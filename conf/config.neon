@@ -82,6 +82,7 @@ parameters:
 		checkStaticAccessThroughStrings: false
 		checkUnionReceiverMembers: false
 		reportCircularInheritance: false
+		reportInvalidInheritDocTag: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

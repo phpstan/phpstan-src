@@ -43,7 +43,7 @@ class ComposerPhpVersionParserTest extends TestCase
 	{
 		$parser = new ComposerPhpVersionParser();
 		[$minVersion, $maxVersion] = $parser->parse(
-			$constraint,
+			[$constraint],
 			static fn (string $version, int $versionId, bool $isMaxVersion): PhpVersion => new PhpVersion($versionId),
 		);
 

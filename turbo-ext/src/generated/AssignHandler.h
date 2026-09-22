@@ -243,7 +243,9 @@ inline constexpr char strings[] =
 	"array\0" /* 4128 */
 	"hasArrayReference\0" /* 4134 */
 	"rhs\0" /* 4152 */
-	"redundant"; /* 4156 */
+	"redundant\0" /* 4156 */
+	"type\0" /* 4166 */
+	"containsFloatZero"; /* 4171 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $templateArgumentObserver */
 	reg::packed(76, 0, 99), /* __construct $varAnnotationProcessor */
@@ -520,6 +522,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1967, 0, 1368), /* redundant $target */
 	reg::packed(1513, 0, 1521), /* redundant $storage */
 	reg::packed(1388, MAY_BE_NULL, 2030), /* redundant return */
+	reg::packed(4166, 0, 2030), /* containsFloatZero $type */
+	reg::packed(1388, MAY_BE_BOOL), /* containsFloatZero return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -573,6 +577,7 @@ inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 3993 /* getLiteralArra
 inline constexpr sigtab::Sig getOriginalPropertyType = { { 4104 /* getOriginalPropertyType */, 3, 265, 3, 268, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig hasArrayReference = { { 4134 /* hasArrayReference */, 1, 269, 1, 270, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig redundant = { { 4156 /* redundant */, 3, 271, 3, 274, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig containsFloatZero = { { 4171 /* containsFloatZero */, 1, 275, 1, 276, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::AssignHandler

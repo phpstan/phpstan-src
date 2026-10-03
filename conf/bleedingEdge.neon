@@ -45,3 +45,4 @@ parameters:
 		checkMixedWitnessTypes: true
 		recursiveLoopTypes: true
 		reportConflictingPurityTags: true
+		reportAbstractMethodPurity: true

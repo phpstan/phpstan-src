@@ -44,3 +44,4 @@ parameters:
 		checkConditionalParameterTypes: true
 		checkMixedWitnessTypes: true
 		recursiveLoopTypes: true
+		reportConflictingPurityTags: true

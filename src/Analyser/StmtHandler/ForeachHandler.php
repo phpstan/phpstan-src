@@ -838,6 +838,7 @@ final class ForeachHandler implements StmtHandler
 		$allBodyScopes = [];
 		$allChainScopes = [];
 		$allBreakScopes = [];
+		$terminatedEndScopes = [];
 
 		$bodyContext = $context->enterUnrolledForeach($totalKeys);
 
@@ -921,6 +922,7 @@ final class ForeachHandler implements StmtHandler
 					}
 
 					// no later iteration runs, the loop is left only through its break statements
+					$terminatedEndScopes[] = $bodyResult->getScope();
 					$chainScope = null;
 					break;
 				}
@@ -970,12 +972,19 @@ final class ForeachHandler implements StmtHandler
 			$endScope = $endScope === null ? $breakScope : $endScope->mergeWith($breakScope, true);
 		}
 
+		if ($endScope === null) {
+			// the code after the loop is unreachable, keep the narrowings that made the last iteration terminate
+			foreach ($terminatedEndScopes as $terminatedEndScope) {
+				$endScope = $endScope === null ? $terminatedEndScope : $endScope->mergeWith($terminatedEndScope);
+			}
+		}
+
 		// Unsealed shapes describe zero-or-more additional entries beyond the
 		// explicit keys. Run the scope-generalizing loop on top of the
 		// unrolled explicit iterations so body-scope variables (e.g. counters)
 		// account for the extra iterations while keeping the lower bound
 		// established by the non-optional explicit keys.
-		if ($hasUnsealed && $chainEndScope !== null && $endScope !== null) {
+		if ($hasUnsealed && $chainEndScope !== null) {
 			$loopScope = $endScope;
 			$count = 0;
 			do {

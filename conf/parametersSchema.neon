@@ -79,6 +79,7 @@ parametersSchema:
 		instanceofStarProjections: bool()
 		checkStaticAccessThroughStrings: bool()
 		checkUnionReceiverMembers: bool()
+		reportCircularInheritance: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

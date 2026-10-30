@@ -70,6 +70,10 @@ final class PhpDocNodeResolver
 	 */
 	public function resolveVarTags(PhpDocNode $phpDocNode, NameScope $nameScope): array
 	{
+		if (count($phpDocNode->getTagsByName('@phpstan-ignore-var')) > 0) {
+			return [];
+		}
+
 		$resolved = [];
 		$resolvedByTag = [];
 		foreach (['@var', '@phan-var', '@psalm-var', '@phpstan-var'] as $tagName) {

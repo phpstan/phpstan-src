@@ -2204,6 +2204,12 @@ final class StatementsHandler
 					continue;
 				}
 
+				// WrongVariableNameInVarTagRule checks these: with their type not assigned, the
+				// second run of this method for an assignment would report them again
+				if ($areVarTagsIgnored) {
+					continue;
+				}
+
 				if ($name === $assignedVariable) {
 					continue;
 				}
@@ -2227,9 +2233,6 @@ final class StatementsHandler
 				$varTagType = TemplateTypeHelper::toArgument($varTag->getType());
 				if (!$originalType->equals($varTagType)) {
 					$nodeScopeResolver->callNodeCallback($nodeCallback, new VarTagChangedExpressionTypeNode($varTag, $variableNode), $scope, $storage);
-				}
-				if ($areVarTagsIgnored) {
-					continue;
 				}
 				$templateArgumentFrame = $nodeScopeResolver->observingTemplateArgumentFrame($scope);
 				if ($templateArgumentFrame !== null) {

@@ -1554,6 +1554,19 @@ static bool cncPushRange(zv::Arr &types, zv::Val range)
 	return true;
 }
 
+/* ...$this->getTypesUnorderedWithNan() */
+static bool cncPushUnorderedWithNan(zv::Arr &types, zval *value)
+{
+	if (Z_TYPE_P(value) != IS_DOUBLE || !zend_isnan(Z_DVAL_P(value))) return true;
+	zval integerType;
+	if (UNEXPECTED(!pt_integer_type_new(&integerType))) return false;
+	types.push(zv::Val::adopt(integerType));
+	zval floatType;
+	if (UNEXPECTED(!pt_float_type_new(&floatType))) return false;
+	types.push(zv::Val::adopt(floatType));
+	return true;
+}
+
 static void constantNumericComparison(INTERNAL_FUNCTION_PARAMETERS, ConstantNumericComparison which)
 {
 	PT_ARGS(1, 1);
@@ -1571,40 +1584,44 @@ static void constantNumericComparison(INTERNAL_FUNCTION_PARAMETERS, ConstantNume
 	if (UNEXPECTED(isFalse < 0)) RETURN_THROWS();
 	bool truthy = isFalse != PT_TRI_YES;
 	double floatValue = zval_get_double(value); /* the float parameter of FloatRangeType::createAll*() */
-	zv::Arr types = zv::Arr::create(6);
+	zv::Arr types = zv::Arr::create(8);
 	bool ok;
 	switch (which) {
 		case CNC_SMALLER:
-			/* [new ConstantBooleanType(true), new ConstantFloatType(NAN), IntegerRangeType::createAllGreaterThanOrEqualTo($this->value), FloatRangeType::createAllGreaterThanOrEqualTo($this->value)]
+			/* [new ConstantBooleanType(true), new ConstantFloatType(NAN), IntegerRangeType::createAllGreaterThanOrEqualTo($this->value), FloatRangeType::createAllGreaterThanOrEqualTo($this->value), ...$this->getTypesUnorderedWithNan()]
 			 * + [new NullType(), new ConstantBooleanType(false)] when falsy */
 			ok = cncPushBoolean(types, true) && cncPushNan(types)
 				&& cncPushRange(types, pt_integer_range_create_all_greater_than_or_equal_to(value))
 				&& cncPushRange(types, pt_float_range_create_all(floatValue, true, true))
+				&& cncPushUnorderedWithNan(types, value)
 				&& (truthy || (cncPushNull(types) && cncPushBoolean(types, false)));
 			break;
 		case CNC_SMALLER_OR_EQUAL:
-			/* [new ConstantFloatType(NAN), IntegerRangeType::createAllGreaterThan($this->value), FloatRangeType::createAllGreaterThan($this->value)]
+			/* [new ConstantFloatType(NAN), IntegerRangeType::createAllGreaterThan($this->value), FloatRangeType::createAllGreaterThan($this->value), ...$this->getTypesUnorderedWithNan()]
 			 * + [new ConstantBooleanType(true)] when falsy */
 			ok = cncPushNan(types)
 				&& cncPushRange(types, pt_integer_range_create_all_greater_than(value))
 				&& cncPushRange(types, pt_float_range_create_all(floatValue, true, false))
+				&& cncPushUnorderedWithNan(types, value)
 				&& (truthy || cncPushBoolean(types, true));
 			break;
 		case CNC_GREATER:
-			/* [new NullType(), new ConstantBooleanType(false), new ConstantFloatType(NAN), IntegerRangeType::createAllSmallerThanOrEqualTo($this->value), FloatRangeType::createAllSmallerThanOrEqualTo($this->value)]
+			/* [new NullType(), new ConstantBooleanType(false), new ConstantFloatType(NAN), IntegerRangeType::createAllSmallerThanOrEqualTo($this->value), FloatRangeType::createAllSmallerThanOrEqualTo($this->value), ...$this->getTypesUnorderedWithNan()]
 			 * + [new ConstantBooleanType(true)] when truthy */
 			ok = cncPushNull(types) && cncPushBoolean(types, false) && cncPushNan(types)
 				&& cncPushRange(types, pt_integer_range_create_all_smaller_than_or_equal_to(value))
 				&& cncPushRange(types, pt_float_range_create_all(floatValue, false, true))
+				&& cncPushUnorderedWithNan(types, value)
 				&& (!truthy || cncPushBoolean(types, true));
 			break;
 		case CNC_GREATER_OR_EQUAL:
 		default:
-			/* [new ConstantFloatType(NAN), IntegerRangeType::createAllSmallerThan($this->value), FloatRangeType::createAllSmallerThan($this->value)]
+			/* [new ConstantFloatType(NAN), IntegerRangeType::createAllSmallerThan($this->value), FloatRangeType::createAllSmallerThan($this->value), ...$this->getTypesUnorderedWithNan()]
 			 * + [new NullType(), new ConstantBooleanType(false)] when truthy */
 			ok = cncPushNan(types)
 				&& cncPushRange(types, pt_integer_range_create_all_smaller_than(value))
 				&& cncPushRange(types, pt_float_range_create_all(floatValue, false, false))
+				&& cncPushUnorderedWithNan(types, value)
 				&& (!truthy || (cncPushNull(types) && cncPushBoolean(types, false)));
 			break;
 	}

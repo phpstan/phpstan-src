@@ -18,7 +18,8 @@ inline constexpr char strings[] =
 	"getSmallerType\0" /* 53 */
 	"getSmallerOrEqualType\0" /* 68 */
 	"getGreaterType\0" /* 90 */
-	"getGreaterOrEqualType"; /* 105 */
+	"getGreaterOrEqualType\0" /* 105 */
+	"getTypesUnorderedWithNan"; /* 127 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 11), /* getSmallerType $phpVersion */
 	reg::packed(34, 0, 35), /* getSmallerType return */
@@ -28,6 +29,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(34, 0, 35), /* getGreaterType return */
 	reg::packed(0, 0, 11), /* getGreaterOrEqualType $phpVersion */
 	reg::packed(34, 0, 35), /* getGreaterOrEqualType return */
+	reg::packed(34, MAY_BE_ARRAY), /* getTypesUnorderedWithNan return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -38,6 +40,7 @@ inline constexpr sigtab::Sig getSmallerType = { { 53 /* getSmallerType */, 1, 0,
 inline constexpr sigtab::Sig getSmallerOrEqualType = { { 68 /* getSmallerOrEqualType */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getGreaterType = { { 90 /* getGreaterType */, 1, 4, 1, 5, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getGreaterOrEqualType = { { 105 /* getGreaterOrEqualType */, 1, 6, 1, 7, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTypesUnorderedWithNan = { { 127 /* getTypesUnorderedWithNan */, 0, 8, 0, 8, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ConstantNumericComparisonTypeTrait

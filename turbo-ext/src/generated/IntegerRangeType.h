@@ -56,60 +56,62 @@ inline constexpr char strings[] =
 	"createAllSmallerThanOrEqualTo\0" /* 142 */
 	"createAllGreaterThan\0" /* 172 */
 	"createAllGreaterThanOrEqualTo\0" /* 193 */
-	"PHPStan\\Type\\NumberSet\0" /* 223 */
-	"toNumberSet\0" /* 246 */
-	"toExactNumberSet\0" /* 258 */
-	"getMin\0" /* 275 */
-	"getMax\0" /* 282 */
-	"level\0" /* 289 */
-	"PHPStan\\Type\\VerbosityLevel\0" /* 295 */
-	"describe\0" /* 323 */
-	"amount\0" /* 332 */
-	"type\0" /* 339 */
-	"strictTypes\0" /* 344 */
-	"PHPStan\\Type\\AcceptsResult\0" /* 356 */
-	"accepts\0" /* 383 */
-	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 391 */
-	"isSuperTypeOf\0" /* 424 */
-	"otherType\0" /* 438 */
-	"isSubTypeOf\0" /* 448 */
-	"PHPStan\\Type\\UnionType\0" /* 460 */
-	"isSubTypeOfUnionWithReason\0" /* 483 */
-	"acceptingType\0" /* 510 */
-	"isAcceptedBy\0" /* 524 */
-	"equals\0" /* 537 */
-	"precision\0" /* 544 */
-	"PHPStan\\Type\\GeneralizePrecision\0" /* 554 */
-	"generalize\0" /* 587 */
-	"phpVersion\0" /* 598 */
-	"PHPStan\\Php\\PhpVersion\0" /* 609 */
-	"PHPStan\\TrinaryLogic\0" /* 632 */
-	"isSmallerThan\0" /* 653 */
-	"isSmallerThanOrEqual\0" /* 667 */
-	"isGreaterThan\0" /* 688 */
-	"isGreaterThanOrEqual\0" /* 702 */
-	"compare\0" /* 723 */
-	"compareEachInteger\0" /* 731 */
-	"getSmallerType\0" /* 750 */
-	"getSmallerOrEqualType\0" /* 765 */
-	"getGreaterType\0" /* 787 */
-	"getGreaterOrEqualType\0" /* 802 */
-	"toFloat\0" /* 824 */
-	"PHPStan\\Type\\BooleanType\0" /* 832 */
-	"toBoolean\0" /* 857 */
-	"toAbsoluteNumber\0" /* 867 */
-	"toBitwiseNotType\0" /* 884 */
-	"toString\0" /* 901 */
-	"tryUnion\0" /* 910 */
-	"tryIntersect\0" /* 919 */
-	"typeToRemove\0" /* 932 */
-	"tryRemove\0" /* 945 */
-	"getFiniteTypes\0" /* 955 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 970 */
-	"toPhpDocNode\0" /* 1009 */
-	"looseCompare\0" /* 1022 */
-	"PHPStan\\Type\\ValueSet\0" /* 1035 */
-	"toValueSet"; /* 1057 */
+	"operator\0" /* 223 */
+	"fromFloatComparison\0" /* 232 */
+	"PHPStan\\Type\\NumberSet\0" /* 252 */
+	"toNumberSet\0" /* 275 */
+	"toExactNumberSet\0" /* 287 */
+	"getMin\0" /* 304 */
+	"getMax\0" /* 311 */
+	"level\0" /* 318 */
+	"PHPStan\\Type\\VerbosityLevel\0" /* 324 */
+	"describe\0" /* 352 */
+	"amount\0" /* 361 */
+	"type\0" /* 368 */
+	"strictTypes\0" /* 373 */
+	"PHPStan\\Type\\AcceptsResult\0" /* 385 */
+	"accepts\0" /* 412 */
+	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 420 */
+	"isSuperTypeOf\0" /* 453 */
+	"otherType\0" /* 467 */
+	"isSubTypeOf\0" /* 477 */
+	"PHPStan\\Type\\UnionType\0" /* 489 */
+	"isSubTypeOfUnionWithReason\0" /* 512 */
+	"acceptingType\0" /* 539 */
+	"isAcceptedBy\0" /* 553 */
+	"equals\0" /* 566 */
+	"precision\0" /* 573 */
+	"PHPStan\\Type\\GeneralizePrecision\0" /* 583 */
+	"generalize\0" /* 616 */
+	"phpVersion\0" /* 627 */
+	"PHPStan\\Php\\PhpVersion\0" /* 638 */
+	"PHPStan\\TrinaryLogic\0" /* 661 */
+	"isSmallerThan\0" /* 682 */
+	"isSmallerThanOrEqual\0" /* 696 */
+	"isGreaterThan\0" /* 717 */
+	"isGreaterThanOrEqual\0" /* 731 */
+	"compare\0" /* 752 */
+	"compareEachInteger\0" /* 760 */
+	"getSmallerType\0" /* 779 */
+	"getSmallerOrEqualType\0" /* 794 */
+	"getGreaterType\0" /* 816 */
+	"getGreaterOrEqualType\0" /* 831 */
+	"toFloat\0" /* 853 */
+	"PHPStan\\Type\\BooleanType\0" /* 861 */
+	"toBoolean\0" /* 886 */
+	"toAbsoluteNumber\0" /* 896 */
+	"toBitwiseNotType\0" /* 913 */
+	"toString\0" /* 930 */
+	"tryUnion\0" /* 939 */
+	"tryIntersect\0" /* 948 */
+	"typeToRemove\0" /* 961 */
+	"tryRemove\0" /* 974 */
+	"getFiniteTypes\0" /* 984 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 999 */
+	"toPhpDocNode\0" /* 1038 */
+	"looseCompare\0" /* 1051 */
+	"PHPStan\\Type\\ValueSet\0" /* 1064 */
+	"toValueSet"; /* 1086 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_NULL | MAY_BE_LONG), /* __construct $min */
 	reg::packed(4, MAY_BE_NULL | MAY_BE_LONG), /* __construct $max */
@@ -131,71 +133,74 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(28, 0, 29), /* createAllGreaterThan return */
 	reg::packed(115, 0), /* createAllGreaterThanOrEqualTo $value */
 	reg::packed(28, 0, 29), /* createAllGreaterThanOrEqualTo return */
-	reg::packed(28, 0, 223), /* toNumberSet return */
-	reg::packed(28, MAY_BE_NULL, 223), /* toExactNumberSet return */
+	reg::packed(115, MAY_BE_DOUBLE), /* fromFloatComparison $value */
+	reg::packed(223, MAY_BE_STRING), /* fromFloatComparison $operator */
+	reg::packed(28, 0, 29), /* fromFloatComparison return */
+	reg::packed(28, 0, 252), /* toNumberSet return */
+	reg::packed(28, MAY_BE_NULL, 252), /* toExactNumberSet return */
 	reg::packed(28, MAY_BE_NULL | MAY_BE_LONG), /* getMin return */
 	reg::packed(28, MAY_BE_NULL | MAY_BE_LONG), /* getMax return */
-	reg::packed(289, 0, 295), /* describe $level */
+	reg::packed(318, 0, 324), /* describe $level */
 	reg::packed(28, MAY_BE_STRING), /* describe return */
-	reg::packed(332, MAY_BE_LONG), /* shift $amount */
+	reg::packed(361, MAY_BE_LONG), /* shift $amount */
 	reg::packed(28, 0, 29), /* shift return */
-	reg::packed(339, 0, 29), /* accepts $type */
-	reg::packed(344, MAY_BE_BOOL), /* accepts $strictTypes */
-	reg::packed(28, 0, 356), /* accepts return */
-	reg::packed(339, 0, 29), /* isSuperTypeOf $type */
-	reg::packed(28, 0, 391), /* isSuperTypeOf return */
-	reg::packed(438, 0, 29), /* isSubTypeOf $otherType */
-	reg::packed(28, 0, 391), /* isSubTypeOf return */
-	reg::packed(438, 0, 460), /* isSubTypeOfUnionWithReason $otherType */
-	reg::packed(28, 0, 391), /* isSubTypeOfUnionWithReason return */
-	reg::packed(510, 0, 29), /* isAcceptedBy $acceptingType */
-	reg::packed(344, MAY_BE_BOOL), /* isAcceptedBy $strictTypes */
-	reg::packed(28, 0, 356), /* isAcceptedBy return */
-	reg::packed(339, 0, 29), /* equals $type */
+	reg::packed(368, 0, 29), /* accepts $type */
+	reg::packed(373, MAY_BE_BOOL), /* accepts $strictTypes */
+	reg::packed(28, 0, 385), /* accepts return */
+	reg::packed(368, 0, 29), /* isSuperTypeOf $type */
+	reg::packed(28, 0, 420), /* isSuperTypeOf return */
+	reg::packed(467, 0, 29), /* isSubTypeOf $otherType */
+	reg::packed(28, 0, 420), /* isSubTypeOf return */
+	reg::packed(467, 0, 489), /* isSubTypeOfUnionWithReason $otherType */
+	reg::packed(28, 0, 420), /* isSubTypeOfUnionWithReason return */
+	reg::packed(539, 0, 29), /* isAcceptedBy $acceptingType */
+	reg::packed(373, MAY_BE_BOOL), /* isAcceptedBy $strictTypes */
+	reg::packed(28, 0, 385), /* isAcceptedBy return */
+	reg::packed(368, 0, 29), /* equals $type */
 	reg::packed(28, MAY_BE_BOOL), /* equals return */
-	reg::packed(544, 0, 554), /* generalize $precision */
+	reg::packed(573, 0, 583), /* generalize $precision */
 	reg::packed(28, 0, 29), /* generalize return */
-	reg::packed(438, 0, 29), /* isSmallerThan $otherType */
-	reg::packed(598, 0, 609), /* isSmallerThan $phpVersion */
-	reg::packed(28, 0, 632), /* isSmallerThan return */
-	reg::packed(438, 0, 29), /* isSmallerThanOrEqual $otherType */
-	reg::packed(598, 0, 609), /* isSmallerThanOrEqual $phpVersion */
-	reg::packed(28, 0, 632), /* isSmallerThanOrEqual return */
-	reg::packed(438, 0, 29), /* isGreaterThan $otherType */
-	reg::packed(598, 0, 609), /* isGreaterThan $phpVersion */
-	reg::packed(28, 0, 632), /* isGreaterThan return */
-	reg::packed(438, 0, 29), /* isGreaterThanOrEqual $otherType */
-	reg::packed(598, 0, 609), /* isGreaterThanOrEqual $phpVersion */
-	reg::packed(28, 0, 632), /* isGreaterThanOrEqual return */
-	reg::packed(438, 0, 29), /* compareEachInteger $otherType */
-	reg::packed(598, 0, 609), /* compareEachInteger $phpVersion */
-	reg::packed(723, MAY_BE_CALLABLE), /* compareEachInteger $compare */
-	reg::packed(28, MAY_BE_NULL, 632), /* compareEachInteger return */
-	reg::packed(598, 0, 609), /* getSmallerType $phpVersion */
+	reg::packed(467, 0, 29), /* isSmallerThan $otherType */
+	reg::packed(627, 0, 638), /* isSmallerThan $phpVersion */
+	reg::packed(28, 0, 661), /* isSmallerThan return */
+	reg::packed(467, 0, 29), /* isSmallerThanOrEqual $otherType */
+	reg::packed(627, 0, 638), /* isSmallerThanOrEqual $phpVersion */
+	reg::packed(28, 0, 661), /* isSmallerThanOrEqual return */
+	reg::packed(467, 0, 29), /* isGreaterThan $otherType */
+	reg::packed(627, 0, 638), /* isGreaterThan $phpVersion */
+	reg::packed(28, 0, 661), /* isGreaterThan return */
+	reg::packed(467, 0, 29), /* isGreaterThanOrEqual $otherType */
+	reg::packed(627, 0, 638), /* isGreaterThanOrEqual $phpVersion */
+	reg::packed(28, 0, 661), /* isGreaterThanOrEqual return */
+	reg::packed(467, 0, 29), /* compareEachInteger $otherType */
+	reg::packed(627, 0, 638), /* compareEachInteger $phpVersion */
+	reg::packed(752, MAY_BE_CALLABLE), /* compareEachInteger $compare */
+	reg::packed(28, MAY_BE_NULL, 661), /* compareEachInteger return */
+	reg::packed(627, 0, 638), /* getSmallerType $phpVersion */
 	reg::packed(28, 0, 29), /* getSmallerType return */
-	reg::packed(598, 0, 609), /* getSmallerOrEqualType $phpVersion */
+	reg::packed(627, 0, 638), /* getSmallerOrEqualType $phpVersion */
 	reg::packed(28, 0, 29), /* getSmallerOrEqualType return */
-	reg::packed(598, 0, 609), /* getGreaterType $phpVersion */
+	reg::packed(627, 0, 638), /* getGreaterType $phpVersion */
 	reg::packed(28, 0, 29), /* getGreaterType return */
-	reg::packed(598, 0, 609), /* getGreaterOrEqualType $phpVersion */
+	reg::packed(627, 0, 638), /* getGreaterOrEqualType $phpVersion */
 	reg::packed(28, 0, 29), /* getGreaterOrEqualType return */
 	reg::packed(28, 0, 29), /* toFloat return */
-	reg::packed(28, 0, 832), /* toBoolean return */
+	reg::packed(28, 0, 861), /* toBoolean return */
 	reg::packed(28, 0, 29), /* toAbsoluteNumber return */
 	reg::packed(28, 0, 29), /* toBitwiseNotType return */
 	reg::packed(28, 0, 29), /* toString return */
-	reg::packed(438, 0, 29), /* tryUnion $otherType */
+	reg::packed(467, 0, 29), /* tryUnion $otherType */
 	reg::packed(28, MAY_BE_NULL, 29), /* tryUnion return */
-	reg::packed(438, 0, 29), /* tryIntersect $otherType */
+	reg::packed(467, 0, 29), /* tryIntersect $otherType */
 	reg::packed(28, MAY_BE_NULL, 29), /* tryIntersect return */
-	reg::packed(932, 0, 29), /* tryRemove $typeToRemove */
+	reg::packed(961, 0, 29), /* tryRemove $typeToRemove */
 	reg::packed(28, MAY_BE_NULL, 29), /* tryRemove return */
 	reg::packed(28, MAY_BE_ARRAY), /* getFiniteTypes return */
-	reg::packed(28, 0, 970), /* toPhpDocNode return */
-	reg::packed(339, 0, 29), /* looseCompare $type */
-	reg::packed(598, 0, 609), /* looseCompare $phpVersion */
-	reg::packed(28, 0, 832), /* looseCompare return */
-	reg::packed(28, 0, 1035), /* toValueSet return */
+	reg::packed(28, 0, 999), /* toPhpDocNode return */
+	reg::packed(368, 0, 29), /* looseCompare $type */
+	reg::packed(627, 0, 638), /* looseCompare $phpVersion */
+	reg::packed(28, 0, 861), /* looseCompare return */
+	reg::packed(28, 0, 1064), /* toValueSet return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -209,40 +214,41 @@ inline constexpr sigtab::Sig createAllSmallerThan = { { 121 /* createAllSmallerT
 inline constexpr sigtab::Sig createAllSmallerThanOrEqualTo = { { 142 /* createAllSmallerThanOrEqualTo */, 1, 14, 1, 15, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createAllGreaterThan = { { 172 /* createAllGreaterThan */, 1, 16, 1, 17, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createAllGreaterThanOrEqualTo = { { 193 /* createAllGreaterThanOrEqualTo */, 1, 18, 1, 19, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig toNumberSet = { { 246 /* toNumberSet */, 0, 20, 0, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toExactNumberSet = { { 258 /* toExactNumberSet */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMin = { { 275 /* getMin */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMax = { { 282 /* getMax */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig describe = { { 323 /* describe */, 1, 24, 1, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig shift = { { 20 /* shift */, 1, 26, 1, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig accepts = { { 383 /* accepts */, 2, 28, 2, 30, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSuperTypeOf = { { 424 /* isSuperTypeOf */, 1, 31, 1, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSubTypeOf = { { 448 /* isSubTypeOf */, 1, 33, 1, 34, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSubTypeOfUnionWithReason = { { 483 /* isSubTypeOfUnionWithReason */, 1, 35, 1, 36, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isAcceptedBy = { { 524 /* isAcceptedBy */, 2, 37, 2, 39, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 537 /* equals */, 1, 40, 1, 41, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalize = { { 587 /* generalize */, 1, 42, 1, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSmallerThan = { { 653 /* isSmallerThan */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSmallerThanOrEqual = { { 667 /* isSmallerThanOrEqual */, 2, 47, 2, 49, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isGreaterThan = { { 688 /* isGreaterThan */, 2, 50, 2, 52, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isGreaterThanOrEqual = { { 702 /* isGreaterThanOrEqual */, 2, 53, 2, 55, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig compareEachInteger = { { 731 /* compareEachInteger */, 3, 56, 3, 59, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getSmallerType = { { 750 /* getSmallerType */, 1, 60, 1, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSmallerOrEqualType = { { 765 /* getSmallerOrEqualType */, 1, 62, 1, 63, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getGreaterType = { { 787 /* getGreaterType */, 1, 64, 1, 65, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getGreaterOrEqualType = { { 802 /* getGreaterOrEqualType */, 1, 66, 1, 67, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toFloat = { { 824 /* toFloat */, 0, 68, 0, 68, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toBoolean = { { 857 /* toBoolean */, 0, 69, 0, 69, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toAbsoluteNumber = { { 867 /* toAbsoluteNumber */, 0, 70, 0, 70, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toBitwiseNotType = { { 884 /* toBitwiseNotType */, 0, 71, 0, 71, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toString = { { 901 /* toString */, 0, 72, 0, 72, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig tryUnion = { { 910 /* tryUnion */, 1, 73, 1, 74, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig tryIntersect = { { 919 /* tryIntersect */, 1, 75, 1, 76, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig tryRemove = { { 945 /* tryRemove */, 1, 77, 1, 78, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFiniteTypes = { { 955 /* getFiniteTypes */, 0, 79, 0, 79, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 1009 /* toPhpDocNode */, 0, 80, 0, 80, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig looseCompare = { { 1022 /* looseCompare */, 2, 81, 2, 83, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toValueSet = { { 1057 /* toValueSet */, 0, 84, 0, 84, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig fromFloatComparison = { { 232 /* fromFloatComparison */, 2, 20, 2, 22, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig toNumberSet = { { 275 /* toNumberSet */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toExactNumberSet = { { 287 /* toExactNumberSet */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMin = { { 304 /* getMin */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMax = { { 311 /* getMax */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describe = { { 352 /* describe */, 1, 27, 1, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig shift = { { 20 /* shift */, 1, 29, 1, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig accepts = { { 412 /* accepts */, 2, 31, 2, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSuperTypeOf = { { 453 /* isSuperTypeOf */, 1, 34, 1, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSubTypeOf = { { 477 /* isSubTypeOf */, 1, 36, 1, 37, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSubTypeOfUnionWithReason = { { 512 /* isSubTypeOfUnionWithReason */, 1, 38, 1, 39, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isAcceptedBy = { { 553 /* isAcceptedBy */, 2, 40, 2, 42, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 566 /* equals */, 1, 43, 1, 44, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalize = { { 616 /* generalize */, 1, 45, 1, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSmallerThan = { { 682 /* isSmallerThan */, 2, 47, 2, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSmallerThanOrEqual = { { 696 /* isSmallerThanOrEqual */, 2, 50, 2, 52, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isGreaterThan = { { 717 /* isGreaterThan */, 2, 53, 2, 55, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isGreaterThanOrEqual = { { 731 /* isGreaterThanOrEqual */, 2, 56, 2, 58, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig compareEachInteger = { { 760 /* compareEachInteger */, 3, 59, 3, 62, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getSmallerType = { { 779 /* getSmallerType */, 1, 63, 1, 64, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSmallerOrEqualType = { { 794 /* getSmallerOrEqualType */, 1, 65, 1, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getGreaterType = { { 816 /* getGreaterType */, 1, 67, 1, 68, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getGreaterOrEqualType = { { 831 /* getGreaterOrEqualType */, 1, 69, 1, 70, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toFloat = { { 853 /* toFloat */, 0, 71, 0, 71, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toBoolean = { { 886 /* toBoolean */, 0, 72, 0, 72, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toAbsoluteNumber = { { 896 /* toAbsoluteNumber */, 0, 73, 0, 73, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toBitwiseNotType = { { 913 /* toBitwiseNotType */, 0, 74, 0, 74, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toString = { { 930 /* toString */, 0, 75, 0, 75, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryUnion = { { 939 /* tryUnion */, 1, 76, 1, 77, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryIntersect = { { 948 /* tryIntersect */, 1, 78, 1, 79, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryRemove = { { 974 /* tryRemove */, 1, 80, 1, 81, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFiniteTypes = { { 984 /* getFiniteTypes */, 0, 82, 0, 82, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 1038 /* toPhpDocNode */, 0, 83, 0, 83, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig looseCompare = { { 1051 /* looseCompare */, 2, 84, 2, 86, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toValueSet = { { 1086 /* toValueSet */, 0, 87, 0, 87, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::IntegerRangeType

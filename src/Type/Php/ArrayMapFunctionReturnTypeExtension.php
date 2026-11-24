@@ -117,6 +117,10 @@ final class ArrayMapFunctionReturnTypeExtension implements DynamicFunctionReturn
 						return null;
 					}
 
+					if (UnpackedArgumentTypes::hasExtraItems($constantArray)) {
+						return null;
+					}
+
 					foreach ($constantArray->getAllArrays() as $array) {
 						if (!self::hasPositionKeys($array)) {
 							continue;

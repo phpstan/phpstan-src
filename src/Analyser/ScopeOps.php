@@ -1214,6 +1214,11 @@ final class ScopeOps
 					}
 
 					$conditions[$conditionalExprString][] = $conditionalExpression;
+					// a holder narrows what the specification already established,
+					// so the later holders keep matching against the specification
+					if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
+						continue;
+					}
 					$specifiedExpressions[$conditionalExprString] = $conditionalExpression->getTypeHolder();
 				}
 
@@ -1234,6 +1239,9 @@ final class ScopeOps
 						}
 
 						$conditions[$conditionalExprString][] = $conditionalExpression;
+						if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
+							continue;
+						}
 						$specifiedExpressions[$conditionalExprString] = $conditionalExpression->getTypeHolder();
 					}
 				}

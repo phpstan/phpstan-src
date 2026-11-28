@@ -29,6 +29,8 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	private bool $checkUnionTypes = true;
 
+	private bool $checkTemplateTypeBounds = false;
+
 	protected function getRule(): Rule
 	{
 		$broker = self::createReflectionProvider();
@@ -54,6 +56,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 				checkArgumentsPassedByReference: true,
 				checkExtraArguments: true,
 				checkMissingTypehints: true,
+				checkTemplateTypeBounds: $this->checkTemplateTypeBounds,
 			),
 		);
 	}
@@ -3810,6 +3813,39 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 				26,
 			],
 		]);
+	}
+
+	public function testInferredTemplateTypeWithinBound(): void
+	{
+		$this->checkTemplateTypeBounds = true;
+		$tip = 'Template type T on class TemplateTypeWithinBound\\Comparable is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>';
+		$this->analyse([__DIR__ . '/data/template-type-within-bound.php'], [
+			[
+				'Parameter #1 $a of function TemplateTypeWithinBound\\max expects TemplateTypeWithinBound\\Comparable<TemplateTypeWithinBound\\Imposter|TemplateTypeWithinBound\\Num>, TemplateTypeWithinBound\\Imposter given.',
+				74,
+				$tip,
+			],
+			[
+				'Parameter #2 $b of function TemplateTypeWithinBound\\max expects TemplateTypeWithinBound\\Comparable<TemplateTypeWithinBound\\Imposter|TemplateTypeWithinBound\\Num>, TemplateTypeWithinBound\\Imposter given.',
+				74,
+				$tip,
+			],
+			[
+				'Parameter #1 $a of function TemplateTypeWithinBound\\max expects TemplateTypeWithinBound\\Comparable<TemplateTypeWithinBound\\Imposter|TemplateTypeWithinBound\\Num>, TemplateTypeWithinBound\\Num given.',
+				75,
+				$tip,
+			],
+			[
+				'Parameter #2 $b of function TemplateTypeWithinBound\\max expects TemplateTypeWithinBound\\Comparable<TemplateTypeWithinBound\\Imposter|TemplateTypeWithinBound\\Num>, TemplateTypeWithinBound\\Imposter given.',
+				75,
+				$tip,
+			],
+		]);
+	}
+
+	public function testInferredTemplateTypeWithinBoundWithoutBleedingEdge(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-type-within-bound.php'], []);
 	}
 
 }

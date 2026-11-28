@@ -37,3 +37,4 @@ parameters:
 		checkWholePhpVersionRange: true
 		replaceCountMismatch: true
 		checkMoreParameterCastableToStringFunctions: true
+		checkTemplateTypeBounds: true

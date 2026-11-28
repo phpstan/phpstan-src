@@ -69,6 +69,7 @@ parameters:
 		checkWholePhpVersionRange: false
 		replaceCountMismatch: false
 		checkMoreParameterCastableToStringFunctions: false
+		checkTemplateTypeBounds: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

@@ -333,9 +333,16 @@ void TemplateTypeHelper::resolveTemplateTypesCallback(zval *state0, zval *state1
 			bool isError;
 			if (UNEXPECTED(!pt_type_instanceof_ce(newType.raw(), pt_ce_error_type, isError))) return;
 			if (isError && !zend_is_true(keepErrorTypes)) {
+				/* TypeTraverser::map($type->getDefault() ?? $type->getBound(), $callback):
+				 * the templates in the fallback resolve too - a fresh callback over
+				 * the same uses is the twin's closure */
 				zv::Val fallback = pt_tth_default_or_bound(type);
 				if (UNEXPECTED(fallback.isUndef())) return;
-				(void) pt_type_traverser_traverse(return_value, traverse, fallback.raw());
+				zv::Val callback = pt_type_native_callback(resolveTemplateTypesCallback, state0, NULL);
+				if (UNEXPECTED(callback.isUndef())) return;
+				zv::Val mapped = map(fallback.raw(), callback.raw());
+				if (UNEXPECTED(mapped.isUndef())) return;
+				mapped.intoReturnValue(return_value);
 				return;
 			}
 

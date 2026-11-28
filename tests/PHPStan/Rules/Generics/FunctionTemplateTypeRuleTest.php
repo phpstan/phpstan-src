@@ -156,4 +156,10 @@ class FunctionTemplateTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/template-f-bound.php'], []);
 	}
 
+	public function testDefaultForwardReference(): void
+	{
+		// a default may refer to a template declared after it, only circular defaults are reported
+		$this->analyse([__DIR__ . '/data/template-default-forward-reference.php'], []);
+	}
+
 }

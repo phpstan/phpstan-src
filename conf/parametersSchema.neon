@@ -67,6 +67,7 @@ parametersSchema:
 		replaceCountMismatch: bool()
 		checkMoreParameterCastableToStringFunctions: bool()
 		checkTemplateTypeBounds: bool()
+		reportTemplateInImportedTypeAlias: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

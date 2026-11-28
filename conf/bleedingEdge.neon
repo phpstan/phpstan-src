@@ -38,3 +38,4 @@ parameters:
 		replaceCountMismatch: true
 		checkMoreParameterCastableToStringFunctions: true
 		checkTemplateTypeBounds: true
+		reportTemplateInImportedTypeAlias: true

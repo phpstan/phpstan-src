@@ -53,6 +53,8 @@ final class LocalTypeAliasesCheck
 		private bool $checkClassCaseSensitivity,
 		#[AutowiredParameter(ref: '%tips.discoveringSymbols%')]
 		private bool $discoveringSymbolsTip,
+		#[AutowiredParameter(ref: '%featureToggles.reportTemplateInImportedTypeAlias%')]
+		private bool $reportTemplateInImportedTypeAlias = false,
 	)
 	{
 	}
@@ -148,6 +150,34 @@ final class LocalTypeAliasesCheck
 			}
 
 			$importedAliases[] = $aliasName;
+
+			if (!$this->reportTemplateInImportedTypeAlias) {
+				continue;
+			}
+
+			$templateTypes = [];
+			TypeTraverser::map($typeAliases[$importedAlias]->resolve($this->typeNodeResolver), static function (Type $type, callable $traverse) use ($importedFromReflection, &$templateTypes): Type {
+				if (
+					$type instanceof TemplateType
+					&& $type->getScope()->getFunctionName() === null
+					&& $type->getScope()->getClassName() === $importedFromReflection->getName()
+				) {
+					$templateTypes[$type->getName()] = $type;
+				}
+
+				return $traverse($type);
+			});
+
+			foreach ($templateTypes as $templateType) {
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'Imported type alias %s refers to template type %s of %s, which resolves to its bound %s in %s.',
+					$aliasName,
+					$templateType->getName(),
+					$importedFromReflection->getDisplayName(),
+					$templateType->getBound()->describe(VerbosityLevel::typeOnly()),
+					$className,
+				))->identifier('typeAlias.importedTemplateType')->build();
+			}
 		}
 
 		foreach ($phpDoc->getTypeAliasTags() as $typeAliasTag) {

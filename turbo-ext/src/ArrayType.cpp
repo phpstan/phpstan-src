@@ -819,7 +819,7 @@ public:
 		return combinator2(PT_LC("union"), k, offsetType);
 	}
 
-	zv::Val setOffsetValueType(zval *offsetTypeArg, zval *valueType, bool unionValues) const
+	zv::Val setOffsetValueType(zval *offsetTypeArg, zval *valueType) const
 	{
 		zv::Val templateType = getKeyTemplate();
 		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
@@ -833,7 +833,7 @@ public:
 				if (UNEXPECTED(written.isUndef())) return zv::Val();
 				if (!written.isNull()) return written;
 			}
-			return ArrayType(Z_OBJ_P(boundForm.raw())).setOffsetValueType(offsetTypeArg, valueType, unionValues);
+			return ArrayType(Z_OBJ_P(boundForm.raw())).setOffsetValueType(offsetTypeArg, valueType);
 		}
 
 		zval *k = keyType();
@@ -904,7 +904,7 @@ public:
 		}
 
 		zv::Val newKeyType = combinator2(PT_LC("union"), k, offsetType.raw());
-		zv::Val newItemType = unionValues ? combinator2(PT_LC("union"), i, valueType) : zv::Val::copyOf(zv::Ref(valueType));
+		zv::Val newItemType = combinator2(PT_LC("union"), i, valueType);
 		zv::Val arrayType = thisWithTypes(std::move(newKeyType), std::move(newItemType));
 		if (UNEXPECTED(arrayType.isUndef())) return zv::Val();
 		zv::Val nonEmpty = nonEmptyArray();
@@ -2553,7 +2553,7 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 		zval *offsetType, *valueType;
 		bool unionValues = true;
 		if (!zp::parse<zp::ObjOrNull, zp::Obj, zp::Opt<zp::Bool>>(execute_data, offsetType, valueType, unionValues)) RETURN_THROWS();
-		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType, unionValues));
+		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType));
 	});
 
 	cls.method(sigs::setExistingOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {

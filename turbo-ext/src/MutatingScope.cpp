@@ -278,6 +278,7 @@ namespace sigs = ptdecl::MutatingScope::sig;
 #include "AnalyserValues.h"
 
 #include <algorithm>
+#include <string>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -9368,6 +9369,75 @@ public:
 	}
 
 	/* private (twin 4393) */
+	/* private (twin completeOffsetWriteBases()): a side of a merge that did
+	 * not write the offset an OffsetWriteBaseExpr is about holds that offset
+	 * in its current container; 1 = one was completed, -1 = pending
+	 * exception */
+	[[nodiscard]] int completeOffsetWriteBases(HashTable *differingKeys, zv::Arr &ourTypes, zv::Arr &theirTypes, zv::Arr &ourNativeTypes, zv::Arr &theirNativeTypes)
+	{
+		bool completed = false;
+		for (auto entry : zv::TableRef(differingKeys)) {
+			zend_string *exprString = entry.stringKeyOrNull();
+			if (exprString == NULL || !zend_string_starts_with_literal(exprString, "__phpstanOffsetWriteBase(")) continue;
+			zval *ours = zend_symtable_find(ourTypes.table(), exprString);
+			zval *theirs = zend_symtable_find(theirTypes.table(), exprString);
+			int done;
+			if (ours != NULL) {
+				if (theirs != NULL) continue;
+				done = completeOffsetWriteBase(exprString, ours, theirTypes, theirNativeTypes);
+			} else if (theirs != NULL) {
+				done = completeOffsetWriteBase(exprString, theirs, ourTypes, ourNativeTypes);
+			} else {
+				continue;
+			}
+			if (UNEXPECTED(done < 0)) return -1;
+			completed = done == 1 || completed;
+		}
+		return completed ? 1 : 0;
+	}
+
+	/* private (twin completeOffsetWriteBase()); -1 = pending exception */
+	[[nodiscard]] int completeOffsetWriteBase(zend_string *exprString, zval *holder, zv::Arr &types, zv::Arr &nativeTypes)
+	{
+		zv::Val writeBaseExpr = holderExpr(zv::Ref(holder));
+		if (UNEXPECTED(writeBaseExpr.isUndef())) return -1;
+		zend_class_entry *writeBaseCe = pt_class_loaded(PT_CLASS_OFFSET_WRITE_BASE_EXPR);
+		if (writeBaseCe == NULL) return EG(exception) != NULL ? -1 : 0;
+		if (!writeBaseExpr.ref().isObject() || !instanceof_function(writeBaseExpr.ref().asObject()->ce, writeBaseCe)) return 0;
+
+		zv::Ref dimFetch = nodeProp(writeBaseExpr.ref().asObject(), PT_LC("dimFetch"));
+		if (UNEXPECTED(dimFetch.raw() == NULL)) return -1;
+		if (UNEXPECTED(!dimFetch.deref().isObject())) {
+			pt_throw_should_not_happen();
+			return -1;
+		}
+		zv::Ref container = nodeProp(dimFetch.deref().asObject(), PT_LC("var"));
+		if (UNEXPECTED(container.raw() == NULL)) return -1;
+		zv::Val containerKey = thisGetNodeKey(container.deref().raw());
+		if (UNEXPECTED(containerKey.isUndef())) return -1;
+		if (UNEXPECTED(!containerKey.ref().isString())) {
+			pt_throw_should_not_happen();
+			return -1;
+		}
+		zval *containerHolder = zend_symtable_find(types.table(), containerKey.ref().asString());
+		zval *containerNativeHolder = zend_symtable_find(nativeTypes.table(), containerKey.ref().asString());
+		if (containerHolder == NULL || containerNativeHolder == NULL) return 0;
+		zend_long certainty = holderCertainty(zv::Ref(containerHolder));
+		if (UNEXPECTED(certainty < 0)) return -1;
+		if (certainty != PT_TRI_YES) return 0;
+		zend_long nativeCertainty = holderCertainty(zv::Ref(containerNativeHolder));
+		if (UNEXPECTED(nativeCertainty < 0)) return -1;
+		if (nativeCertainty != PT_TRI_YES) return 0;
+
+		zv::Val type = holderType(zv::Ref(containerHolder));
+		if (UNEXPECTED(type.isUndef())) return -1;
+		zv::Val nativeType = holderType(zv::Ref(containerNativeHolder));
+		if (UNEXPECTED(nativeType.isUndef())) return -1;
+		setHolder(types, exprString, writeBaseExpr.raw(), type.raw(), PT_TRI_YES);
+		setHolder(nativeTypes, exprString, writeBaseExpr.raw(), nativeType.raw(), PT_TRI_YES);
+		return 1;
+	}
+
 	zv::Val mergeWithVariableState(zval *otherScopeZval, bool preserveVacuousConditionals, bool joinsIterations)
 	{
 		if (otherScopeZval == NULL || Z_TYPE_P(otherScopeZval) != IS_OBJECT) return self_();
@@ -9398,6 +9468,13 @@ public:
 		zv::Arr differingExpressionKeys = zv::Arr::create(8);
 		zv::Val mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table());
 		if (UNEXPECTED(mergedExpressionTypes.isUndef())) return zv::Val();
+		int completedWriteBases = completeOffsetWriteBases(differingExpressionKeys.table(), ourExpressionTypes, theirExpressionTypes, ourNativeExpressionTypes, theirNativeExpressionTypes);
+		if (UNEXPECTED(completedWriteBases < 0)) return zv::Val();
+		if (completedWriteBases == 1) {
+			differingExpressionKeys = zv::Arr::create(8);
+			mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table());
+			if (UNEXPECTED(mergedExpressionTypes.isUndef())) return zv::Val();
+		}
 		zv::Val differing = withoutPreciseClassConstantFetches(differingExpressionKeys.table(), ourExpressionTypes.table(), theirExpressionTypes.table());
 		if (UNEXPECTED(differing.isUndef())) return zv::Val();
 		zv::Val conditionalExpressions = pt_scope_ops_intersect_conditional_expressions(ourConditionalExpressions.table(), theirConditionalExpressions.table());
@@ -10592,6 +10669,21 @@ public:
 				continue;
 			}
 
+			{
+				zend_class_entry *writeBaseCe = pt_class_loaded(PT_CLASS_OFFSET_WRITE_BASE_EXPR);
+				if (UNEXPECTED(writeBaseCe == NULL && EG(exception) != NULL)) return zv::Val();
+				if (writeBaseCe != NULL && instanceof_function(Z_OBJCE_P(variableExpr.raw()), writeBaseCe)) {
+					zv::Val writeBaseType = holderType(zv::Ref(entry.value));
+					zv::Val otherWriteBaseType = holderType(zv::Ref(otherHolder));
+					if (UNEXPECTED(writeBaseType.isUndef() || otherWriteBaseType.isUndef())) return zv::Val();
+					bool sameWriteBase;
+					if (UNEXPECTED(!pt_type_op_bool(Z_OBJ_P(writeBaseType.raw()), PT_OP_EQUALS, 1, otherWriteBaseType.raw(), sameWriteBase))) return zv::Val();
+					/* the container as it was at some point of a pass, widened apart
+					 * from the container itself it would describe no point at all */
+					if (!sameWriteBase) continue;
+				}
+			}
+
 			bool byNarrowingOnly = false;
 			if (writableVariableNames != NULL) {
 				bool isVariable;
@@ -10772,6 +10864,101 @@ public:
 	/* private (twin 5011) */
 	/* $entryType: the type at the loop's entry, NULL for none — a number
 	 * bound only moves when it leaves the loop head (see the twin) */
+	/* private static (twin pairShapes()): each shape of $a with the shape of
+	 * $b that has the same required keys, or, among several such shapes, with
+	 * the only one that holds it; out = null when not every shape on both
+	 * sides has exactly one partner; false = pending exception */
+	[[nodiscard]] static bool pairShapes(zval *a, zval *b, zv::Val &out)
+	{
+		out = zv::Val::null();
+		zv::Val aShapes = pt_type_op(Z_OBJ_P(a), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
+		if (UNEXPECTED(aShapes.isUndef())) return false;
+		zv::Val bShapes = pt_type_op(Z_OBJ_P(b), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
+		if (UNEXPECTED(bShapes.isUndef())) return false;
+		if (UNEXPECTED(!aShapes.ref().isArray() || !bShapes.ref().isArray())) {
+			pt_throw_should_not_happen();
+			return false;
+		}
+		uint32_t aCount = zend_hash_num_elements(Z_ARRVAL_P(aShapes.raw()));
+		if (aCount < 2 || aCount != zend_hash_num_elements(Z_ARRVAL_P(bShapes.raw()))) return true;
+
+		std::vector<zval *> bShapeList;
+		std::vector<std::string> bSignatures;
+		std::vector<bool> bTaken;
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(bShapes.raw()))) {
+			zval *bShape = entry.value().deref().raw();
+			std::string signature;
+			if (UNEXPECTED(!getRequiredKeysSignature(bShape, signature))) return false;
+			bShapeList.push_back(bShape);
+			bSignatures.push_back(std::move(signature));
+			bTaken.push_back(false);
+		}
+
+		zv::Arr pairs = zv::Arr::create(aCount);
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(aShapes.raw()))) {
+			zval *aShape = entry.value().deref().raw();
+			std::string signature;
+			if (UNEXPECTED(!getRequiredKeysSignature(aShape, signature))) return false;
+			std::vector<size_t> candidates;
+			for (size_t i = 0; i < bSignatures.size(); i++) {
+				if (!bTaken[i] && bSignatures[i] == signature) candidates.push_back(i);
+			}
+			if (candidates.size() > 1) {
+				std::vector<size_t> holding;
+				for (size_t i : candidates) {
+					bool holds;
+					if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(bShapeList[i]), aShape, holds))) return false;
+					if (holds) holding.push_back(i);
+				}
+				candidates = std::move(holding);
+			}
+			if (candidates.size() != 1) return true;
+			zv::Arr pair = zv::Arr::create(2);
+			pair.push(zv::Val::copyOf(zv::Ref(aShape)));
+			pair.push(zv::Val::copyOf(zv::Ref(bShapeList[candidates[0]])));
+			pairs.push(zv::Val(std::move(pair)));
+			bTaken[candidates[0]] = true;
+		}
+
+		out = zv::Val(std::move(pairs));
+		return true;
+	}
+
+	/* private static (twin getRequiredKeysSignature()); false = pending exception */
+	[[nodiscard]] static bool getRequiredKeysSignature(zval *shape, std::string &out)
+	{
+		zv::Val keyTypes = pt_type_call(Z_OBJ_P(shape), PT_LC("getkeytypes"), 0, NULL);
+		if (UNEXPECTED(keyTypes.isUndef())) return false;
+		if (UNEXPECTED(!keyTypes.ref().isArray())) {
+			pt_throw_should_not_happen();
+			return false;
+		}
+		std::vector<std::string> keys;
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(keyTypes.raw()))) {
+			zval index;
+			ZVAL_LONG(&index, (zend_long) entry.indexKey());
+			zv::Val optional = pt_type_call(Z_OBJ_P(shape), PT_LC("isoptionalkey"), 1, &index);
+			if (UNEXPECTED(optional.isUndef())) return false;
+			if (zend_is_true(optional.raw())) continue;
+			zval *keyType = entry.value().deref().raw();
+			zv::Val value = pt_type_call(Z_OBJ_P(keyType), PT_LC("getvalue"), 0, NULL);
+			if (UNEXPECTED(value.isUndef())) return false;
+			bool isInteger = pt_ce_constant_integer_type != NULL && instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_integer_type);
+			zend_string *valueString = zval_get_string(value.raw());
+			std::string key = isInteger ? "i:" : "s:";
+			key.append(ZSTR_VAL(valueString), ZSTR_LEN(valueString));
+			zend_string_release(valueString);
+			keys.push_back(std::move(key));
+		}
+		std::sort(keys.begin(), keys.end());
+		out.clear();
+		for (size_t i = 0; i < keys.size(); i++) {
+			if (i > 0) out.push_back('\0');
+			out.append(keys[i]);
+		}
+		return true;
+	}
+
 	zv::Val generalizeType(zval *a, zval *b, zend_long depth, zval *entryType = NULL)
 	{
 		bool equal;
@@ -10961,147 +11148,161 @@ public:
 				if (UNEXPECTED(constantArraysA.isUndef())) return zv::Val();
 				zv::Val constantArraysB = unionOfList(constantArrays.table(1));
 				if (UNEXPECTED(constantArraysB.isUndef())) return zv::Val();
-				zv::Val keyTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-				if (UNEXPECTED(keyTypeA.isUndef())) return zv::Val();
-				zv::Val keyTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-				if (UNEXPECTED(keyTypeB.isUndef())) return zv::Val();
-				bool sameKeys;
-				if (UNEXPECTED(!typeEquals(keyTypeA.raw(), keyTypeB.raw(), sameKeys))) return zv::Val();
-				bool sizeGreaterOrEqual = false;
-				if (sameKeys && UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), sizeGreaterOrEqual))) return zv::Val();
-				if (sameKeys && sizeGreaterOrEqual) {
-					zv::Val builder = pt_constant_array_type_builder_create_empty();
-					if (UNEXPECTED(builder.isUndef())) return zv::Val();
-					zv::Val flattenedKeys = pt_type_utils_flatten_types(keyTypeA.raw());
-					if (UNEXPECTED(flattenedKeys.isUndef() || Z_TYPE_P(flattenedKeys.raw()) != IS_ARRAY)) return zv::Val();
-					for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(flattenedKeys.raw()))) {
-						zv::Ref keyType = keyEntry.value().deref();
-						zv::Val valueA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
-						if (UNEXPECTED(valueA.isUndef())) return zv::Val();
-						zv::Val valueB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
-						if (UNEXPECTED(valueB.isUndef())) return zv::Val();
-						zend_long aDepth, bDepth;
-						if (UNEXPECTED(!getArrayDepth(valueA.raw(), aDepth) || !getArrayDepth(valueB.raw(), bDepth))) return zv::Val();
-						aDepth += depth;
-						bDepth += depth;
-						zv::Val generalizedValue;
-						/* a value nested deeper in every pass, like `$x = [$x]`, would
-						 * otherwise keep growing until the loop runs out of passes */
-						if ((aDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT || bDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT) && aDepth != bDepth) {
-							zval mixedZv;
-							if (UNEXPECTED(!pt_mixed_type_new(&mixedZv))) return zv::Val();
-							generalizedValue = zv::Val::adopt(mixedZv);
-						} else {
-							generalizedValue = generalizeType(valueA.raw(), valueB.raw(), depth + 1);
-							if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
-						}
-						zend_long hasA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
-						if (UNEXPECTED(hasA < 0)) return zv::Val();
-						zend_long hasB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
-						if (UNEXPECTED(hasB < 0)) return zv::Val();
-						/* !$hasA->and($hasB)->negate()->no() — negate()->no()
-						 * holds exactly when the and() is Yes */
-						bool optional = (hasA & hasB) != PT_TRI_YES;
-						if (UNEXPECTED(!pt_constant_array_type_builder_set_offset_value_type(builder.raw(), keyType.raw(), generalizedValue.raw(), optional))) {
-							return zv::Val();
-						}
+				zv::Val shapePairs;
+				if (UNEXPECTED(!pairShapes(constantArraysA.raw(), constantArraysB.raw(), shapePairs))) return zv::Val();
+				if (!shapePairs.isNull()) {
+					/* shapes with different required keys describe different kinds
+					 * of values; merged key by key, every key would become optional
+					 * in all of them */
+					for (auto pairEntry : zv::TableRef(Z_ARRVAL_P(shapePairs.raw()))) {
+						HashTable *pair = Z_ARRVAL_P(pairEntry.value().deref().raw());
+						zv::Val generalizedPair = generalizeType(zend_hash_index_find(pair, 0), zend_hash_index_find(pair, 1), depth);
+						if (UNEXPECTED(generalizedPair.isUndef())) return zv::Val();
+						resultTypes.push(std::move(generalizedPair));
 					}
-					zv::Val resultArray = pt_constant_array_type_builder_get_array(builder.raw());
-					if (UNEXPECTED(resultArray.isUndef())) return zv::Val();
-					resultTypes.push(std::move(resultArray));
 				} else {
-					/* Neither input has unsealed extra keys — see the twin's
-					 * comment: keep the literal union instead of widening the
-					 * keys and values. Shapes of unknown sealedness (isUnsealed
-					 * maybe) are deliberately let through; only yes bails */
-					bool noneUnsealed = true;
-					for (uint32_t side = 0; side < 2 && noneUnsealed; side++) {
-						for (auto checkEntry : zv::TableRef(constantArrays.table((int) side))) {
-							zv::Val constantArrayInstances = pt_type_op(checkEntry.value().deref().asObject(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
-							if (UNEXPECTED(constantArrayInstances.isUndef() || Z_TYPE_P(constantArrayInstances.raw()) != IS_ARRAY)) return zv::Val();
-							for (auto instance : zv::TableRef(Z_ARRVAL_P(constantArrayInstances.raw()))) {
-								zend_long isUnsealed = pt_type_call_trinary(instance.value().deref().asObject(), PT_LC("isunsealed"), 0, NULL);
-								if (UNEXPECTED(isUnsealed < 0)) return zv::Val();
-								if (isUnsealed == PT_TRI_YES) {
-									noneUnsealed = false;
-									break;
-								}
+					zv::Val keyTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+					if (UNEXPECTED(keyTypeA.isUndef())) return zv::Val();
+					zv::Val keyTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+					if (UNEXPECTED(keyTypeB.isUndef())) return zv::Val();
+					bool sameKeys;
+					if (UNEXPECTED(!typeEquals(keyTypeA.raw(), keyTypeB.raw(), sameKeys))) return zv::Val();
+					bool sizeGreaterOrEqual = false;
+					if (sameKeys && UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), sizeGreaterOrEqual))) return zv::Val();
+					if (sameKeys && sizeGreaterOrEqual) {
+						zv::Val builder = pt_constant_array_type_builder_create_empty();
+						if (UNEXPECTED(builder.isUndef())) return zv::Val();
+						zv::Val flattenedKeys = pt_type_utils_flatten_types(keyTypeA.raw());
+						if (UNEXPECTED(flattenedKeys.isUndef() || Z_TYPE_P(flattenedKeys.raw()) != IS_ARRAY)) return zv::Val();
+						for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(flattenedKeys.raw()))) {
+							zv::Ref keyType = keyEntry.value().deref();
+							zv::Val valueA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+							if (UNEXPECTED(valueA.isUndef())) return zv::Val();
+							zv::Val valueB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+							if (UNEXPECTED(valueB.isUndef())) return zv::Val();
+							zend_long aDepth, bDepth;
+							if (UNEXPECTED(!getArrayDepth(valueA.raw(), aDepth) || !getArrayDepth(valueB.raw(), bDepth))) return zv::Val();
+							aDepth += depth;
+							bDepth += depth;
+							zv::Val generalizedValue;
+							/* a value nested deeper in every pass, like `$x = [$x]`, would
+							 * otherwise keep growing until the loop runs out of passes */
+							if ((aDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT || bDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT) && aDepth != bDepth) {
+								zval mixedZv;
+								if (UNEXPECTED(!pt_mixed_type_new(&mixedZv))) return zv::Val();
+								generalizedValue = zv::Val::adopt(mixedZv);
+							} else {
+								generalizedValue = generalizeType(valueA.raw(), valueB.raw(), depth + 1);
+								if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
 							}
-							if (!noneUnsealed) break;
+							zend_long hasA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
+							if (UNEXPECTED(hasA < 0)) return zv::Val();
+							zend_long hasB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
+							if (UNEXPECTED(hasB < 0)) return zv::Val();
+							/* !$hasA->and($hasB)->negate()->no() — negate()->no()
+							 * holds exactly when the and() is Yes */
+							bool optional = (hasA & hasB) != PT_TRI_YES;
+							if (UNEXPECTED(!pt_constant_array_type_builder_set_offset_value_type(builder.raw(), keyType.raw(), generalizedValue.raw(), optional))) {
+								return zv::Val();
+							}
 						}
-					}
+						zv::Val resultArray = pt_constant_array_type_builder_get_array(builder.raw());
+						if (UNEXPECTED(resultArray.isUndef())) return zv::Val();
+						resultTypes.push(std::move(resultArray));
+					} else {
+						/* Neither input has unsealed extra keys — see the twin's
+						 * comment: keep the literal union instead of widening the
+						 * keys and values. Shapes of unknown sealedness (isUnsealed
+						 * maybe) are deliberately let through; only yes bails */
+						bool noneUnsealed = true;
+						for (uint32_t side = 0; side < 2 && noneUnsealed; side++) {
+							for (auto checkEntry : zv::TableRef(constantArrays.table((int) side))) {
+								zv::Val constantArrayInstances = pt_type_op(checkEntry.value().deref().asObject(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
+								if (UNEXPECTED(constantArrayInstances.isUndef() || Z_TYPE_P(constantArrayInstances.raw()) != IS_ARRAY)) return zv::Val();
+								for (auto instance : zv::TableRef(Z_ARRVAL_P(constantArrayInstances.raw()))) {
+									zend_long isUnsealed = pt_type_call_trinary(instance.value().deref().asObject(), PT_LC("isunsealed"), 0, NULL);
+									if (UNEXPECTED(isUnsealed < 0)) return zv::Val();
+									if (isUnsealed == PT_TRI_YES) {
+										noneUnsealed = false;
+										break;
+									}
+								}
+								if (!noneUnsealed) break;
+							}
+						}
 
-					zv::Val valueTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
-					if (UNEXPECTED(valueTypeA.isUndef())) return zv::Val();
-					zv::Val valueTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
-					if (UNEXPECTED(valueTypeB.isUndef())) return zv::Val();
-					zv::Val resultKeyType, resultValueType;
-					if (noneUnsealed) {
-						resultKeyType = unionTypes(keyTypeA.raw(), keyTypeB.raw());
-						if (UNEXPECTED(resultKeyType.isUndef())) return zv::Val();
-						resultValueType = unionTypes(valueTypeA.raw(), valueTypeB.raw());
-						if (UNEXPECTED(resultValueType.isUndef())) return zv::Val();
-						zend_long isOversized = pt_type_call_trinary(Z_OBJ_P(resultValueType.raw()), PT_LC("isoversizedarray"), 0, NULL);
-						if (UNEXPECTED(isOversized < 0)) return zv::Val();
-						if (isOversized == PT_TRI_YES) {
-							/* the literal value union outgrew the shape limit */
+						zv::Val valueTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
+						if (UNEXPECTED(valueTypeA.isUndef())) return zv::Val();
+						zv::Val valueTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
+						if (UNEXPECTED(valueTypeB.isUndef())) return zv::Val();
+						zv::Val resultKeyType, resultValueType;
+						if (noneUnsealed) {
+							resultKeyType = unionTypes(keyTypeA.raw(), keyTypeB.raw());
+							if (UNEXPECTED(resultKeyType.isUndef())) return zv::Val();
+							resultValueType = unionTypes(valueTypeA.raw(), valueTypeB.raw());
+							if (UNEXPECTED(resultValueType.isUndef())) return zv::Val();
+							zend_long isOversized = pt_type_call_trinary(Z_OBJ_P(resultValueType.raw()), PT_LC("isoversizedarray"), 0, NULL);
+							if (UNEXPECTED(isOversized < 0)) return zv::Val();
+							if (isOversized == PT_TRI_YES) {
+								/* the literal value union outgrew the shape limit */
+								zv::Val generalizedValue = generalizeType(valueTypeA.raw(), valueTypeB.raw(), depth + 1);
+								if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
+								resultValueType = pt_type_combinator_union(1, generalizedValue.raw());
+								if (UNEXPECTED(resultValueType.isUndef())) return zv::Val();
+							}
+						} else {
+							zv::Val generalizedKey = generalizeType(keyTypeA.raw(), keyTypeB.raw(), depth + 1);
+							if (UNEXPECTED(generalizedKey.isUndef())) return zv::Val();
+							resultKeyType = pt_type_combinator_union(1, generalizedKey.raw());
+							if (UNEXPECTED(resultKeyType.isUndef())) return zv::Val();
 							zv::Val generalizedValue = generalizeType(valueTypeA.raw(), valueTypeB.raw(), depth + 1);
 							if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
 							resultValueType = pt_type_combinator_union(1, generalizedValue.raw());
 							if (UNEXPECTED(resultValueType.isUndef())) return zv::Val();
 						}
-					} else {
-						zv::Val generalizedKey = generalizeType(keyTypeA.raw(), keyTypeB.raw(), depth + 1);
-						if (UNEXPECTED(generalizedKey.isUndef())) return zv::Val();
-						resultKeyType = pt_type_combinator_union(1, generalizedKey.raw());
-						if (UNEXPECTED(resultKeyType.isUndef())) return zv::Val();
-						zv::Val generalizedValue = generalizeType(valueTypeA.raw(), valueTypeB.raw(), depth + 1);
-						if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
-						resultValueType = pt_type_combinator_union(1, generalizedValue.raw());
-						if (UNEXPECTED(resultValueType.isUndef())) return zv::Val();
-					}
 
-					zval resultTypeZv;
-					if (UNEXPECTED(!pt_array_type_new(&resultTypeZv, resultKeyType.raw(), resultValueType.raw()))) return zv::Val();
-					zv::Val resultType = zv::Val::adopt(resultTypeZv);
+						zval resultTypeZv;
+						if (UNEXPECTED(!pt_array_type_new(&resultTypeZv, resultKeyType.raw(), resultValueType.raw()))) return zv::Val();
+						zv::Val resultType = zv::Val::adopt(resultTypeZv);
 
-					zv::Arr accessories = zv::Arr::create(2);
-					zend_long iterableA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
-					if (UNEXPECTED(iterableA < 0)) return zv::Val();
-					bool nonEmpty = iterableA == PT_TRI_YES;
-					if (nonEmpty) {
-						zend_long iterableB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
-						if (UNEXPECTED(iterableB < 0)) return zv::Val();
-						nonEmpty = iterableB == PT_TRI_YES;
-					}
-					if (nonEmpty) {
-						bool greaterOrEqual;
-						if (UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), greaterOrEqual))) return zv::Val();
-						nonEmpty = greaterOrEqual;
-					}
-					if (nonEmpty) {
-						zval nonEmptyZv;
-						if (UNEXPECTED(!pt_non_empty_array_type_new(&nonEmptyZv))) return zv::Val();
-						accessories.push(zv::Val::adopt(nonEmptyZv));
-					}
-					zend_long listA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_IS_LIST, 0, NULL);
-					if (UNEXPECTED(listA < 0)) return zv::Val();
-					if (listA == PT_TRI_YES) {
-						zend_long listB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_IS_LIST, 0, NULL);
-						if (UNEXPECTED(listB < 0)) return zv::Val();
-						if (listB == PT_TRI_YES) {
-							zval listZv;
-							if (UNEXPECTED(!pt_accessory_array_list_type_new(&listZv))) return zv::Val();
-							accessories.push(zv::Val::adopt(listZv));
+						zv::Arr accessories = zv::Arr::create(2);
+						zend_long iterableA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
+						if (UNEXPECTED(iterableA < 0)) return zv::Val();
+						bool nonEmpty = iterableA == PT_TRI_YES;
+						if (nonEmpty) {
+							zend_long iterableB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
+							if (UNEXPECTED(iterableB < 0)) return zv::Val();
+							nonEmpty = iterableB == PT_TRI_YES;
 						}
-					}
+						if (nonEmpty) {
+							bool greaterOrEqual;
+							if (UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), greaterOrEqual))) return zv::Val();
+							nonEmpty = greaterOrEqual;
+						}
+						if (nonEmpty) {
+							zval nonEmptyZv;
+							if (UNEXPECTED(!pt_non_empty_array_type_new(&nonEmptyZv))) return zv::Val();
+							accessories.push(zv::Val::adopt(nonEmptyZv));
+						}
+						zend_long listA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_IS_LIST, 0, NULL);
+						if (UNEXPECTED(listA < 0)) return zv::Val();
+						if (listA == PT_TRI_YES) {
+							zend_long listB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_IS_LIST, 0, NULL);
+							if (UNEXPECTED(listB < 0)) return zv::Val();
+							if (listB == PT_TRI_YES) {
+								zval listZv;
+								if (UNEXPECTED(!pt_accessory_array_list_type_new(&listZv))) return zv::Val();
+								accessories.push(zv::Val::adopt(listZv));
+							}
+						}
 
-					if (zend_hash_num_elements(accessories.table()) == 0) {
-						resultTypes.push(std::move(resultType));
-					} else {
-						zv::Val intersected = intersectWithAccessories(resultType.raw(), accessories.table());
-						if (UNEXPECTED(intersected.isUndef())) return zv::Val();
-						resultTypes.push(std::move(intersected));
+						if (zend_hash_num_elements(accessories.table()) == 0) {
+							resultTypes.push(std::move(resultType));
+						} else {
+							zv::Val intersected = intersectWithAccessories(resultType.raw(), accessories.table());
+							if (UNEXPECTED(intersected.isUndef())) return zv::Val();
+							resultTypes.push(std::move(intersected));
+						}
 					}
 				}
 			}

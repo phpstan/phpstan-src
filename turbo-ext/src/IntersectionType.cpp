@@ -1638,31 +1638,30 @@ public:
 	 * widens the array instead of adding an offset accessory), a list stays
 	 * a list when the offset is known to be in range; UNDEF = pending
 	 * exception */
-	zv::Val setOffsetValueType(zval *offsetType, zval *valueType, bool unionValues) const
+	zv::Val setOffsetValueType(zval *offsetType, zval *valueType) const
 	{
-		zval args[3];
+		zval args[2];
 		if (offsetType == NULL) {
 			ZVAL_NULL(&args[0]);
 		} else {
 			ZVAL_COPY_VALUE(&args[0], offsetType);
 		}
 		ZVAL_COPY_VALUE(&args[1], valueType);
-		ZVAL_BOOL(&args[2], unionValues);
 
 		zend_long oversized = thisTrinary(PT_LC("isoversizedarray"), &IntersectionType::isOversizedArray);
 		if (UNEXPECTED(oversized < 0)) return zv::Val();
 		if (oversized == PT_TRI_YES) {
 			return intersectTypes([&](zval *type) -> zv::Val {
 				/* avoid new HasOffsetValueType being intersected with oversized array */
-				if (!zv::Ref(type).instanceOf(pt_ce_array_type)) return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 3, args);
+				if (!zv::Ref(type).instanceOf(pt_ce_array_type)) return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 2, args);
 				if (offsetType == NULL || (!zv::Ref(offsetType).instanceOf(pt_ce_constant_string_type) && !zv::Ref(offsetType).instanceOf(pt_ce_constant_integer_type))) {
-					return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 3, args);
+					return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 2, args);
 				}
 				zv::Val keyType = pt_array_type_get_key_type(Z_OBJ_P(type));
 				if (UNEXPECTED(keyType.isUndef())) return zv::Val();
 				zend_long covers = pt_type_call_result_trinary(Z_OBJ_P(offsetType), PT_LC("issupertypeof"), 1, keyType.raw());
 				if (UNEXPECTED(covers < 0)) return zv::Val();
-				if (covers != PT_TRI_YES) return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 3, args);
+				if (covers != PT_TRI_YES) return callType(Z_OBJ_P(type), PT_LC("setoffsetvaluetype"), 2, args);
 				zv::Val itemType = pt_array_type_get_item_type(Z_OBJ_P(type));
 				if (UNEXPECTED(itemType.isUndef())) return zv::Val();
 				zv::Val newKeyType = combinator2(PT_LC("union"), keyType.raw(), offsetType);
@@ -1683,7 +1682,7 @@ public:
 			});
 		}
 
-		zv::Val result = intersectCall(PT_LC("setoffsetvaluetype"), 3, args);
+		zv::Val result = intersectCall(PT_LC("setoffsetvaluetype"), 2, args);
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
 
 		if (offsetType != NULL) {
@@ -3597,7 +3596,7 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 		zval *offsetType, *valueType;
 		bool unionValues = true;
 		if (!zp::parse<zp::ObjOrNull, zp::Obj, zp::Opt<zp::Bool>>(execute_data, offsetType, valueType, unionValues)) RETURN_THROWS();
-		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType, unionValues));
+		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType));
 	});
 	cls.method(sigs::setExistingOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_it_value_two_objects(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::setExistingOffsetValueType);

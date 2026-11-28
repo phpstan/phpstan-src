@@ -39,7 +39,7 @@ function f(array $rows): void
 			$dates[$k][$p]['other'][$r['cat']][] = $r['c'];
 		}
 	}
-	assertType('array<string, non-empty-array<string, array{l1: list<string>, l2: list<string>, l3: list<string>, l4: list<string>, l5: list<string>, l6: list<string>, other: non-empty-array<string, list<string>>}|array{l1: list<string>, l2: list<string>, l3: list<string>, l4: list<string>, l5: list<string>, l6: non-empty-list<string>, other: array<string, list<string>>}|array{l1: list<string>, l2: list<string>, l3: list<string>, l4: list<string>, l5: non-empty-list<string>, l6: list<string>, other: array<string, list<string>>}|array{l1: list<string>, l2: list<string>, l3: list<string>, l4: non-empty-list<string>, l5: list<string>, l6: list<string>, other: array<string, list<string>>}|array{l1: list<string>, l2: list<string>, l3: non-empty-list<string>, l4: list<string>, l5: list<string>, l6: list<string>, other: array<string, list<string>>}|array{l1: list<string>, l2: non-empty-list<string>, l3: list<string>, l4: list<string>, l5: list<string>, l6: list<string>, other: array<string, list<string>>}|array{l1: non-empty-list<string>, l2: list<string>, l3: list<string>, l4: list<string>, l5: list<string>, l6: list<string>, other: array<string, list<string>>}>>', $dates);
+	assertType('array<string, non-empty-array<string, array{l1: list<string>, l2: list<string>, l3: list<string>, l4: list<string>, l5: list<string>, l6: list<string>, other: array<string, non-empty-list<string>>}>>', $dates);
 }
 
 /** @param list<array{k: string, p: string, cat: string, c: string}> $rows */
@@ -264,6 +264,6 @@ function getFormData(string $start_date, string $end_date, string $lname, string
         }
     }
 
-    assertType('array<string, array<lowercase-string&non-falsy-string&uppercase-string, array{name: non-falsy-string, date: string, pubpid: string, dob: string, vitals: string, reason: string, exam: list<string>, prescriptions: list<string>, other: array<string, list<string>>, billing: list<non-falsy-string>, calories: list<array{subcategory: string, item: string, content: string, date: string}>}>>', $dates);
+    assertType('array<string, array<lowercase-string&non-falsy-string&uppercase-string, array{name: non-falsy-string, date: string, pubpid: string, dob: string, vitals: string, reason: string, exam: list<string>, prescriptions: list<string>, other: array<string, non-empty-list<string>>, billing: list<non-falsy-string>, calories: list<array{subcategory: string, item: string, content: string, date: string}>}>>', $dates);
     return $dates;
 }

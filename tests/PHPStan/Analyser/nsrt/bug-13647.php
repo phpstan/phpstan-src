@@ -13,7 +13,7 @@ function foo(): void
 		$a[$i] = [$i, $i + 1];
 	}
 
-	assertType('non-empty-array<int<0, 5>, array{int<0, 5>, int<1, 6>}>', $a);
+	assertType('non-empty-array<int<0, 5>, array{0, 1}|array{int<1, 5>, int<2, 6>}>', $a);
 
 	for ($i = 1; $i < 6; $i++) {
 		$b = $a;

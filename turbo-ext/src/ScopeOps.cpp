@@ -31,6 +31,7 @@ static const pt_superglobal_name pt_so_compositional_virtual_key_prefixes[] = {
 	{ PT_LC("__phpstanForeachValueByRef(") },
 	{ PT_LC("__phpstanIntertwinedVariableByReference(") },
 	{ PT_LC("__phpstanObjectAlias(") },
+	{ PT_LC("__phpstanOffsetWriteBase(") },
 	{ PT_LC("__phpstanPropertyInitialization(") },
 	{ PT_LC("__phpstanRemembered(") },
 };

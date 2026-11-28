@@ -58,7 +58,7 @@ function build(array $entries): void
 			continue;
 		}
 
-		assertType('array{known: list<int>|null, other: string|null, otherEnable: bool, ids: list<int>}', $values['all']);
+		assertType('array{known: list<int>, other: string|null, otherEnable: bool, ids: list<int>}|array{known: null, other: null, otherEnable: false, ids: list<int>}', $values['all']);
 		if (
 			($values['all']['known'] ?? []) === $data->getFlags()->getValues()
 			&& $values['all']['other'] === $data->getOther()

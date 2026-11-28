@@ -1554,17 +1554,16 @@ public:
 		return combinatorUnion(valueTypes.table());
 	}
 
-	zv::Val setOffsetValueType(zval *offsetType, zval *valueType, bool unionValues) const
+	zv::Val setOffsetValueType(zval *offsetType, zval *valueType) const
 	{
-		zval args[3];
+		zval args[2];
 		if (offsetType == NULL) {
 			ZVAL_NULL(&args[0]);
 		} else {
 			ZVAL_COPY_VALUE(&args[0], offsetType);
 		}
 		ZVAL_COPY_VALUE(&args[1], valueType);
-		ZVAL_BOOL(&args[2], unionValues);
-		return unionTypes(UnionMemberOp::call(PT_LC("setoffsetvaluetype"), 3, args));
+		return unionTypes(UnionMemberOp::call(PT_LC("setoffsetvaluetype"), 2, args));
 	}
 
 	zv::Val setExistingOffsetValueType(zval *offsetType, zval *valueType) const
@@ -3429,7 +3428,7 @@ PT_MINIT_REGISTRATION(pt_register_union_type)
 		zval *offsetType, *valueType;
 		bool unionValues = true;
 		if (!zp::parse<zp::ObjOrNull, zp::Obj, zp::Opt<zp::Bool>>(execute_data, offsetType, valueType, unionValues)) RETURN_THROWS();
-		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType, unionValues));
+		PT_RETURN_VAL(PT_THIS.setOffsetValueType(offsetType, valueType));
 	});
 	cls.method(sigs::setExistingOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ut_value_two_objects(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::setExistingOffsetValueType);

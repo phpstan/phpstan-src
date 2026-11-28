@@ -3276,7 +3276,7 @@ private:
 		zv::Val additionalExpressions;
 		{
 			zv::Val produced;
-			AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetTypes, offsetValueType, valueToWrite.raw(), scope.raw(), storage, produced, additionalExpressions));
+			AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetTypes, offsetValueType, valueToWrite.raw(), scope.raw(), storage, scope.raw(), produced, additionalExpressions));
 			valueToWrite = std::move(produced);
 		}
 
@@ -3289,7 +3289,8 @@ private:
 		}
 		if (!offsetEqual || !valueEqual) {
 			zv::Val produced;
-			AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetNativeTypes, offsetNativeValueType, nativeValueToWrite.raw(), scope.raw(), storage, produced, additionalNativeExpressions));
+			AH_VALB(nativeWriteBaseScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
+			AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetNativeTypes, offsetNativeValueType, nativeValueToWrite.raw(), scope.raw(), storage, nativeWriteBaseScope.raw(), produced, additionalNativeExpressions));
 			nativeValueToWrite = std::move(produced);
 		} else {
 			bool rewritten = false;
@@ -3315,7 +3316,8 @@ private:
 
 				zv::Val produced;
 				zv::Val discardedExpressions;
-				AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetNativeTypes, offsetNativeValueType, nativeValueToWrite.raw(), scope.raw(), storage, produced, discardedExpressions));
+				AH_VALB(nativeWriteBaseScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
+				AH_OKB(produceArrayDimFetchAssignValueToWrite(nsr, dimFetchStack, offsetNativeTypes, offsetNativeValueType, nativeValueToWrite.raw(), scope.raw(), storage, nativeWriteBaseScope.raw(), produced, discardedExpressions));
 				nativeValueToWrite = std::move(produced);
 				rewritten = true;
 				break;
@@ -3561,8 +3563,9 @@ private:
 	}
 
 	/* (twin 2590) the [$valueToWrite, $additionalExpressions] pair into the
-	 * two out values; false = pending exception */
-	[[nodiscard]] bool produceArrayDimFetchAssignValueToWrite(zval *nsr, zval *dimFetchStackZv, zval *offsetTypesZv, zval *offsetValueTypeArg, zval *valueToWriteArg, zval *scope, zval *storage, zv::Val &valueToWriteOut, zv::Val &additionalExpressionsOut)
+	 * two out values; $writeBaseScope is the scope to read the remembered
+	 * containers from (see OffsetWriteBaseExpr); false = pending exception */
+	[[nodiscard]] bool produceArrayDimFetchAssignValueToWrite(zval *nsr, zval *dimFetchStackZv, zval *offsetTypesZv, zval *offsetValueTypeArg, zval *valueToWriteArg, zval *scope, zval *storage, zval *writeBaseScope, zv::Val &valueToWriteOut, zv::Val &additionalExpressionsOut)
 	{
 		HashTable *offsetTypes = Z_ARRVAL_P(offsetTypesZv);
 		HashTable *dimFetchStack = Z_ARRVAL_P(dimFetchStackZv);
@@ -3573,11 +3576,6 @@ private:
 		uint32_t offsetCount = zend_hash_num_elements(offsetTypes);
 		zv::Arr offsetValueTypeStack = zv::Arr::create(offsetCount);
 		offsetValueTypeStack.push(offsetValueType.ref());
-		bool generalizeOnWrite;
-		{
-			zval *lastPair = zend_hash_index_find(offsetTypes, offsetCount - 1);
-			generalizeOnWrite = Z_TYPE_P(zend_hash_index_find(Z_ARRVAL_P(lastPair), 0)) != IS_NULL;
-		}
 		zend_long dimDepth = 0;
 		for (uint32_t index = 0; index + 1 < offsetCount; index++) {
 			HashTable *pair = Z_ARRVAL_P(zend_hash_index_find(offsetTypes, index));
@@ -3586,7 +3584,6 @@ private:
 			dimDepth++;
 			if (Z_TYPE_P(offsetType) == IS_NULL) {
 				AH_SETB(offsetValueType, newEmptyConstantArrayType());
-				generalizeOnWrite = false;
 			} else {
 				bool oversized = false;
 				if (dimDepth > PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT) {
@@ -3611,7 +3608,6 @@ private:
 												zend_long trackedValue = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), dimFetch);
 						AH_OKB(trackedValue >= 0);
 						if (trackedValue == PT_TRI_YES) {
-							generalizeOnWrite = false;
 							AH_SETB(offsetValueType, pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(dimFetch)));
 						} else {
 							AH_VALB(inner, ahTypeOp(offsetValueType.raw(), PT_OP_GET_OFFSET_VALUE_TYPE, 1, offsetType));
@@ -3620,7 +3616,6 @@ private:
 							AH_SETB(offsetValueType, pt_type_combinator_union(2, unionArgs));
 						}
 					} else {
-						generalizeOnWrite = false;
 						AH_SETB(offsetValueType, newEmptyConstantArrayType());
 					}
 				}
@@ -3631,6 +3626,7 @@ private:
 
 		zend_long lastDimKey = (zend_long) zend_hash_num_elements(dimFetchStack) - 1;
 		zv::Val computedContainerValues = ahEmptyArray();
+		zv::Val writeBases = ahEmptyArray();
 		HashTable *stack = offsetValueTypeStack.table();
 		for (uint32_t reversedIndex = 0; reversedIndex < offsetCount; reversedIndex++) {
 			zend_long i = (zend_long) reversedIndex;
@@ -3653,6 +3649,20 @@ private:
 					zv::Args intersectArgs{offsetValueType.raw(), accessible.raw()};
 					AH_SETB(offsetValueType, pt_type_combinator_intersect(2, intersectArgs));
 				}
+			}
+
+			// the container as it was before this offset was first written - writing
+			// into it instead of into the current container drops the value the
+			// offset held after the previous write to it
+			zv::Val writeBase = ahNull();
+			if (Z_TYPE_P(offsetType) != IS_NULL && denotesSameOffsetEveryTime(writtenDimFetch)) {
+				AH_VALB(writeBaseExpr, pt_type_new(PT_CLASS_OFFSET_WRITE_BASE_EXPR, 1, writtenDimFetch));
+				zend_long hasWriteBase = pt_mutating_scope_has_expression_type(Z_OBJ_P(writeBaseScope), writeBaseExpr.raw());
+				AH_OKB(hasWriteBase >= 0);
+				if (hasWriteBase == PT_TRI_YES) {
+					AH_SETB(writeBase, pt_mutating_scope_get_state_type(Z_OBJ_P(writeBaseScope), Z_OBJ_P(writeBaseExpr.raw())));
+				}
+				ahPush(writeBases, ahPair(writeBaseExpr.raw(), writeBase.isNull() ? offsetValueType.raw() : writeBase.raw()));
 			}
 
 			// the link of the chain that is looked up in the scope: the written
@@ -3681,9 +3691,18 @@ private:
 				if (ahIsCe(offsetType, pt_ce_constant_string_type) || ahIsCe(offsetType, pt_ce_constant_integer_type)) {
 					AH_SETB(hasOffsetType, newHasOffsetValueType(offsetType, valueToWrite.raw()));
 				}
-				{
+				if (writeBase.isNull()) {
 					zv::Args setArgs{offsetType, valueToWrite.raw()};
 					AH_SETB(valueToWrite, ahCall(offsetValueType.raw(), PT_LC("setexistingoffsetvaluetype"), 2, setArgs));
+				} else {
+					zend_long writeBaseHas = ahTypeOpTri(writeBase.raw(), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, offsetType);
+					AH_OKB(writeBaseHas >= 0);
+					zv::Args setArgs{offsetType, valueToWrite.raw()};
+					if (writeBaseHas == PT_TRI_YES) {
+						AH_SETB(valueToWrite, ahCall(writeBase.raw(), PT_LC("setexistingoffsetvaluetype"), 2, setArgs));
+					} else {
+						AH_SETB(valueToWrite, ahCall(writeBase.raw(), PT_LC("setoffsetvaluetype"), 2, setArgs));
+					}
 				}
 
 				zend_long isArray = ahTypeOpTri(valueToWrite.raw(), PT_OP_IS_ARRAY, 0, NULL);
@@ -3699,26 +3718,8 @@ private:
 					}
 				}
 			} else {
-				// when $unionValues=false the array item-type will be replaced with $valueToWrite
-				// when $unionValues=true the existing array item-type will be union'ed with $valueToWrite -> type gets wider
-				bool unionValues = false;
-				if (i == 0) {
-					unionValues = true;
-				} else if (generalizeOnWrite && i == (zend_long) offsetCount - 1) {
-					zend_long isConstantScalar = ahTypeOpTri(originalValueToWrite, PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
-					AH_OKB(isConstantScalar >= 0);
-					if (isConstantScalar == PT_TRI_YES) {
-						unionValues = true;
-					} else {
-						AH_VALB(iterableValueType, ahTypeOp(offsetValueType.raw(), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL));
-						zend_long isSuper = ahTypeOpTri(iterableValueType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, valueToWrite.raw());
-						AH_OKB(isSuper >= 0);
-						unionValues = isSuper != PT_TRI_YES;
-					}
-				}
-
-				zv::Args setArgs{offsetType, valueToWrite.raw(), unionValues};
-				AH_SETB(valueToWrite, ahCall(offsetValueType.raw(), PT_LC("setoffsetvaluetype"), 3, setArgs));
+				zv::Args setArgs{offsetType, valueToWrite.raw()};
+				AH_SETB(valueToWrite, ahCall(writeBase.isNull() ? offsetValueType.raw() : writeBase.raw(), PT_LC("setoffsetvaluetype"), 2, setArgs));
 			}
 
 			{
@@ -3767,9 +3768,68 @@ private:
 			ahPush(additionalExpressions, ahPair(dimFetch, additionalValueType.raw()));
 		}
 
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(writeBases.raw()))) {
+			ahPushRef(additionalExpressions, entry.value().deref().raw());
+		}
+
 		valueToWriteOut = std::move(valueToWrite);
 		additionalExpressionsOut = std::move(additionalExpressions);
 		return true;
+	}
+
+	/* (twin) whether evaluating the expression again yields the same value as
+	 * long as nothing it consists of is reassigned; `$a[rand()]` or `$a[]`
+	 * denote a new offset every time */
+	static bool denotesSameOffsetEveryTime(zval *expr)
+	{
+		if (ahIs(expr, PT_CLASS_VARIABLE)) {
+			return Z_TYPE_P(AH_PROP(expr, name)) == IS_STRING;
+		}
+		if (ahIs(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
+			zval *dim = AH_PROP(expr, dim);
+			return Z_TYPE_P(dim) != IS_NULL && denotesSameOffsetEveryTime(AH_PROP(expr, var)) && denotesSameOffsetEveryTime(dim);
+		}
+		if (ahIs(expr, PT_CLASS_PROPERTY_FETCH) || ahIs(expr, PT_CLASS_NULLSAFE_PROPERTY_FETCH)) {
+			return ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER) && denotesSameOffsetEveryTime(AH_PROP(expr, var));
+		}
+		if (ahIs(expr, PT_CLASS_STATIC_PROPERTY_FETCH)) {
+			return ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_VAR_LIKE_IDENTIFIER);
+		}
+		if (ahIs(expr, PT_CLASS_CLASS_CONST_FETCH)) {
+			return ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER);
+		}
+		if (ahIs(expr, PT_CLASS_CONST_FETCH)) {
+			return true;
+		}
+		if (ahIs(expr, PT_CLASS_INTERPOLATED_STRING)) {
+			zval *parts = AH_PROP(expr, parts);
+			if (Z_TYPE_P(parts) != IS_ARRAY) return false;
+			for (auto entry : zv::TableRef(Z_ARRVAL_P(parts))) {
+				zval *part = entry.value().deref().raw();
+				if (!ahIs(part, PT_CLASS_INTERPOLATED_STRING_PART) && !denotesSameOffsetEveryTime(part)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+		if (ahIs(expr, PT_CLASS_SCALAR)) {
+			return true;
+		}
+		if (ahIs(expr, PT_CLASS_BINARY_OP_EXPR)) {
+			return denotesSameOffsetEveryTime(AH_PROP(expr, left)) && denotesSameOffsetEveryTime(AH_PROP(expr, right));
+		}
+		if (
+			ahIs(expr, PT_CLASS_UNARY_MINUS)
+			|| ahIs(expr, PT_CLASS_UNARY_PLUS)
+			|| ahIs(expr, PT_CLASS_BITWISE_NOT)
+			|| ahIs(expr, PT_CLASS_BOOLEAN_NOT_EXPR)
+			|| ahIs(expr, PT_CLASS_CAST_EXPR)
+		) {
+			return denotesSameOffsetEveryTime(AH_PROP(expr, expr));
+		}
+
+		return false;
 	}
 
 	/* (twin 2731) false = pending exception */

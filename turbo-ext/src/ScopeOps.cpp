@@ -1371,7 +1371,7 @@ public:
 						continue;
 					}
 
-					recordMatchedCondition(conditions, specified, conditionalKey, conditionalIdx, holder, typeHolder);
+					recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder);
 				}
 
 				/* Pass 2: supertype match, only when Pass 1 found nothing */
@@ -1408,7 +1408,7 @@ public:
 						zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER);
 						if (pt_holder_certainty_value(typeHolder.asObject()) == PT_TRI_NO) continue;
 
-						recordMatchedCondition(conditions, specified, conditionalKey, conditionalIdx, holder, typeHolder);
+						recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder);
 					}
 				}
 
@@ -2220,7 +2220,7 @@ private:
 		zend_hash_merge(candidates.table(), Z_ARRVAL_P(targets), NULL, 0);
 	}
 
-	static void recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
+	static void recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
 	{
 		zval *group = pt_ht_find(conditions.table(), condKey, condIdx);
 		if (group == NULL) {
@@ -2231,6 +2231,9 @@ private:
 		}
 		Z_ADDREF_P(conditionalExpression.raw());
 		add_next_index_zval(group, conditionalExpression.raw());
+		/* a holder narrows what the specification already established, so
+		 * the later holders keep matching against the specification */
+		if (pt_ht_exists(originallySpecified.table(), condKey, condIdx)) return;
 		Z_TRY_ADDREF_P(typeHolder.raw());
 		pt_ht_update(specified.table(), condKey, condIdx, typeHolder.raw());
 	}

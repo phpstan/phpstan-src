@@ -3848,4 +3848,28 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/template-type-within-bound.php'], []);
 	}
 
+	public function testInvariantArgumentPinsTemplateType(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-invariant-pin.php'], [
+			[
+				'Parameter #2 $value of function TemplateInvariantPin\\put expects int, string given.',
+				82,
+			],
+			[
+				'Parameter #1 $value of function TemplateInvariantPin\\putReversed expects int, string given.',
+				83,
+			],
+			[
+				'Parameter #1 $a of function TemplateInvariantPin\\both expects TemplateInvariantPin\\Inv<int|string>, TemplateInvariantPin\\Inv<int> given.',
+				87,
+				'Template type T on class TemplateInvariantPin\\Inv is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $b of function TemplateInvariantPin\\both expects TemplateInvariantPin\\Inv<int|string>, TemplateInvariantPin\\Inv<string> given.',
+				87,
+				'Template type T on class TemplateInvariantPin\\Inv is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+		]);
+	}
+
 }

@@ -1441,4 +1441,15 @@ class ReturnTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug12674(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12674.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug9157(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-9157.php'], []);
+	}
+
 }

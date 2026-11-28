@@ -4722,4 +4722,31 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-7924.php'], []);
 	}
 
+	public function testBug13400(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->checkExplicitMixed = true;
+		$this->checkImplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-13400.php'], []);
+	}
+
+	public function testBug14872(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = false;
+		$this->analyse([__DIR__ . '/data/bug-14872.php'], [
+			[
+				'Parameter #3 $value of method Bug14872\\Builder::where() expects int, string given.',
+				117,
+			],
+			[
+				'Parameter #3 $value of method Bug14872\\Builder::where() expects string, int given.',
+				119,
+			],
+		]);
+	}
+
 }

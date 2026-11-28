@@ -1340,4 +1340,9 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug11404(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11404.php'], []);
+	}
+
 }

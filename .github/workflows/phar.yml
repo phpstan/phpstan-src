@@ -29,7 +29,7 @@ env:
   TURBO_RETIRED_BINARIES: ""
   # The php-parser version whose grammar tables and semantic actions the
   # native parser engine (turbo-ext/src/parser/) was ported against.
-  SUPPORTED_PHP_PARSER_VERSION: "v5.9.0"
+  SUPPORTED_PHP_PARSER_VERSION: "v5.10.0"
 
 jobs:
   compiler-tests:

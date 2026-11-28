@@ -1,5 +1,5 @@
 /*
- * ParserRunnerHelpers.cpp — native ports of php-parser 5.9.0's semantic-action
+ * ParserRunnerHelpers.cpp — native ports of php-parser 5.10.0's semantic-action
  * helper methods (ParserAbstract.php lines 560-1341) plus the Node-side
  * fromString builders they rely on (Int_/String_/Float_::fromString,
  * Name::prepareName, Modifiers::verify*), as phpstanturbo::ParserEngine
@@ -390,7 +390,13 @@ zend_string *ParserEngine::parseEscapeSequences(zend_string *strIn, bool hasQuot
 					k++;
 					digits++;
 				}
-				if (digits == 0 || k >= n || s[k] != '}') break;
+				/* a bare \u{ matches the regex's trailing u\{ alternative without a codepoint group */
+				if (digits == 0 || k >= n || s[k] != '}') {
+					smart_str_free(&out);
+					zend_string_release(str);
+					fatalError("Invalid UTF-8 codepoint escape sequence", zv::Arr::empty());
+					return NULL;
+				}
 				ParsedNum cp = baseToNum(s + i + 3, digits, 16);
 				/* hexdec overflow → PHP_INT_MAX → codePointToUtf8 throws; > 0x10FFFF throws */
 				if (cp.isDouble || cp.lval > 0x10FFFF) {

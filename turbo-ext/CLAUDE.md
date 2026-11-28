@@ -593,7 +593,7 @@ Measured in the July 2026 benchmarks (callback-free absorptions gained
 
 ## The native parser engine
 
-`src/parser/` reimplements php-parser 5.9.0's LALR engine and node building
+`src/parser/` reimplements php-parser 5.10.0's LALR engine and node building
 (`PhpParser\ParserAbstract` + the generated `Parser\Php8` and `Parser\Php7`
 grammars — PHPStan creates `Php7` when `phpVersion` is below 8.0), shadowed through
 the `PHPStan\Parser\ParserRunner` seam. The parsing tables are read at run

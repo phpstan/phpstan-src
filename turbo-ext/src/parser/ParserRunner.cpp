@@ -1,5 +1,5 @@
 /*
- * PHPStanTurbo\ParserRunner — native LALR engine for php-parser 5.9.0.
+ * PHPStanTurbo\ParserRunner — native LALR engine for php-parser 5.10.0.
  * phpstanturbo::ParserEngine mirrors PhpParser\ParserAbstract::parse()/doParse()
  * exactly; the generated reduce actions live in ParserRunnerActions*.cpp, the
  * ported semantic helpers in ParserRunnerHelpers.cpp. PHP twin:
@@ -1202,6 +1202,8 @@ bool ParserEngine::parse(zval *code, zval *return_value)
 	if (lexer.raw() == NULL || !lexer.isObject()) return false;
 	zend_function *tokenizeFn = pt_find_method(Z_OBJCE_P(lexer.raw()), "tokenize", sizeof("tokenize") - 1);
 	if (tokenizeFn == NULL) return false;
+	/* $this->tokens = []; frees the previous file's tokens before tokenizing */
+	propWrite(zv::Ref(parserObj), "tokens", zv::Arr::empty());
 	zval tokensLocal;
 	zv::Args args{code, errorHandler};
 	zend_call_known_function(tokenizeFn, Z_OBJ_P(lexer.raw()), Z_OBJCE_P(lexer.raw()), &tokensLocal, 2, args, NULL);

@@ -1013,16 +1013,19 @@ final class ResultCacheManager
 			: $this->getSymbolsDeclaredIn(array_keys($changedDeclaringFiles));
 		foreach ($cachedValueDependencies as $cachedValueDependency) {
 			$extension = $this->valueDependencyCollector->getExtension($cachedValueDependency['extensionClass']);
-			$key = $extension?->keyFromResultCache($cachedValueDependency['storedKey']);
-			if ($extension === null || $key === null) {
+			if ($extension === null) {
+				$key = null;
 				$currentValue = null;
-			} elseif (
-				$cachedValueDependency['value'] === ValueDependencyCollector::MISSING
-				&& $appearedSymbols->isStillMissing($cachedValueDependency['extensionClass'], $key)
-			) {
-				$currentValue = ValueDependencyCollector::MISSING;
 			} else {
-				$currentValue = $extension->getValue($key);
+				$key = $extension->keyFromResultCache($cachedValueDependency['storedKey']);
+				if (
+					$cachedValueDependency['value'] === ValueDependencyCollector::MISSING
+					&& $appearedSymbols->isStillMissing($cachedValueDependency['extensionClass'], $key)
+				) {
+					$currentValue = ValueDependencyCollector::MISSING;
+				} else {
+					$currentValue = $extension->getValue($key);
+				}
 			}
 			if ($currentValue !== $cachedValueDependency['value']) {
 				$valueDependenciesChanged = true;
@@ -1030,7 +1033,7 @@ final class ResultCacheManager
 					$filesToAnalyse[] = $valueDependentFile;
 				}
 			}
-			if ($key === null || $currentValue === null) {
+			if ($key === null) {
 				continue;
 			}
 

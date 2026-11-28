@@ -4723,6 +4723,25 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 			$changedExpressions[$exprString] = $holder;
 		}
+		// the consequences of the conditional expressions the batch matched
+		// change tracked types too
+		foreach (array_keys($this->conditionalExpressions) as $exprString) {
+			$exprString = (string) $exprString; // @phpstan-ignore cast.useless
+			if (
+				array_key_exists($exprString, $changedExpressions)
+				|| !array_key_exists($exprString, $result->expressionTypes)
+			) {
+				continue;
+			}
+			$holder = $result->expressionTypes[$exprString];
+			if (
+				array_key_exists($exprString, $this->expressionTypes)
+				&& $this->expressionTypes[$exprString]->equals($holder)
+			) {
+				continue;
+			}
+			$changedExpressions[$exprString] = $holder;
+		}
 
 		/** @var static $result */
 		return [$result, $changedExpressions];

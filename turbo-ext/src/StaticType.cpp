@@ -1174,9 +1174,8 @@ PT_MINIT_REGISTRATION(pt_register_static_type)
 	});
 	cls.op(PT_OP_GET_OFFSET_VALUE_TYPE, PT_OP_LAMBDA { return StaticType(self).delegateOp(PT_OP_GET_OFFSET_VALUE_TYPE, argc, argv); });
 	cls.method(sigs::setOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval unionValues;
-		ZVAL_TRUE(&unionValues);
-		stDelegateDefault(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("setoffsetvaluetype"), 2, 3, &unionValues);
+		PT_ARGS(2, 3);
+		PT_RETURN_VAL(PT_THIS.delegate(PT_LC("setoffsetvaluetype"), 2, ZEND_CALL_ARG(execute_data, 1)));
 	});
 	cls.method(sigs::setExistingOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("setexistingoffsetvaluetype"), 2, 2);

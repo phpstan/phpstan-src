@@ -419,138 +419,151 @@ inline constexpr char strings[] =
 	"preserveVacuousConditionals\0" /* 7009 */
 	"joinsIterations\0" /* 7037 */
 	"mergeWith\0" /* 7053 */
-	"ours\0" /* 7063 */
-	"theirs\0" /* 7068 */
-	"collectAbsorbedClosures\0" /* 7075 */
-	"mergeWithVariableState\0" /* 7099 */
-	"differingExpressionKeys\0" /* 7122 */
-	"mergedExpressionTypes\0" /* 7146 */
-	"findMergedCallCandidates\0" /* 7168 */
-	"call\0" /* 7193 */
-	"PhpParser\\Node\\Expr\\FuncCall|PhpParser\\Node\\Expr\\MethodCall|PhpParser\\Node\\Expr\\StaticCall\0" /* 7198 */
-	"hasNarrowableArgument\0" /* 7289 */
-	"candidates\0" /* 7311 */
-	"mergedNativeTypes\0" /* 7322 */
-	"findUninformativeMergedCalls\0" /* 7340 */
-	"ourExpressionTypes\0" /* 7369 */
-	"theirExpressionTypes\0" /* 7388 */
-	"withoutPreciseClassConstantFetches\0" /* 7409 */
-	"currentConditionalExpressions\0" /* 7444 */
-	"sourceConditionalExpressions\0" /* 7474 */
-	"otherExpressionTypes\0" /* 7503 */
-	"preserveVacuousConditionalExpressions\0" /* 7524 */
-	"holder\0" /* 7562 */
-	"PHPStan\\Analyser\\ConditionalExpressionHolder\0" /* 7569 */
-	"isAboutCall\0" /* 7614 */
-	"ourConditionalExpressions\0" /* 7626 */
-	"theirConditionalExpressions\0" /* 7652 */
-	"mergeSameGuardConditionalExpressions\0" /* 7680 */
-	"newConditionalExpressions\0" /* 7717 */
-	"existingConditionalExpressions\0" /* 7743 */
-	"mergeConditionalExpressions\0" /* 7774 */
-	"calledMethodScope\0" /* 7802 */
-	"mergeInitializedProperties\0" /* 7820 */
-	"finallyScope\0" /* 7847 */
-	"originalFinallyScope\0" /* 7860 */
-	"processFinallyScope\0" /* 7881 */
-	"ourVariableTypeHolders\0" /* 7901 */
-	"finallyVariableTypeHolders\0" /* 7924 */
-	"originalVariableTypeHolders\0" /* 7951 */
-	"processFinallyScopeVariableTypeHolders\0" /* 7979 */
-	"closureScope\0" /* 8018 */
-	"prevScope\0" /* 8031 */
-	"byRefUses\0" /* 8041 */
-	"processClosureScope\0" /* 8051 */
-	"finalScope\0" /* 8071 */
-	"processAlwaysIterableForeachScopeWithoutPollute\0" /* 8082 */
-	"writtenVariableNames\0" /* 8130 */
-	"forgetLoopWrittenVariables\0" /* 8151 */
-	"previousScope\0" /* 8178 */
-	"forgetChangedLoopVariables\0" /* 8192 */
-	"getChangedVariableNames\0" /* 8219 */
-	"previousType\0" /* 8243 */
-	"generalizeIteratedType\0" /* 8256 */
-	"writableVariableNames\0" /* 8279 */
-	"loopEntryScope\0" /* 8301 */
-	"generalizeWith\0" /* 8316 */
-	"generalizeWithVariableState\0" /* 8331 */
-	"generalizedExpressionTypes\0" /* 8359 */
-	"withoutWidenedConditionalExpressions\0" /* 8386 */
-	"variableTypeHolders\0" /* 8423 */
-	"otherVariableTypeHolders\0" /* 8443 */
-	"entryVariableTypeHolders\0" /* 8468 */
-	"generalizeVariableTypeHolders\0" /* 8493 */
-	"flattenUnionForGeneralization\0" /* 8523 */
-	"a\0" /* 8553 */
-	"b\0" /* 8555 */
-	"depth\0" /* 8557 */
-	"entryType\0" /* 8563 */
-	"generalizeType\0" /* 8573 */
-	"entryMin\0" /* 8588 */
-	"entryMax\0" /* 8597 */
-	"generalizeConstantFloats\0" /* 8606 */
-	"getArrayDepth\0" /* 8631 */
-	"equals\0" /* 8645 */
-	"otherConditionalExpressions\0" /* 8652 */
-	"compareConditionalExpressions\0" /* 8680 */
-	"compareVariableTypeHolders\0" /* 8710 */
-	"propertyReflection\0" /* 8737 */
-	"PHPStan\\Reflection\\PropertyReflection\0" /* 8756 */
-	"canAccessProperty\0" /* 8794 */
-	"PHPStan\\Reflection\\ExtendedPropertyReflection\0" /* 8812 */
-	"canReadProperty\0" /* 8858 */
-	"canWriteProperty\0" /* 8874 */
-	"methodReflection\0" /* 8891 */
-	"PHPStan\\Reflection\\MethodReflection\0" /* 8908 */
-	"canCallMethod\0" /* 8944 */
-	"constantReflection\0" /* 8958 */
-	"PHPStan\\Reflection\\ClassConstantReflection\0" /* 8977 */
-	"canAccessConstant\0" /* 9020 */
-	"classMemberReflection\0" /* 9038 */
-	"PHPStan\\Reflection\\ClassMemberReflection\0" /* 9060 */
-	"canAccessClassMember\0" /* 9101 */
-	"debug\0" /* 9122 */
-	"typeWithMethod\0" /* 9128 */
-	"methodName\0" /* 9143 */
-	"filterTypeWithMethod\0" /* 9154 */
-	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 9175 */
-	"getMethodReflection\0" /* 9219 */
-	"getNakedMethod\0" /* 9239 */
-	"typeWithProperty\0" /* 9254 */
-	"getPropertyReflection\0" /* 9271 */
-	"getInstancePropertyReflection\0" /* 9293 */
-	"getStaticPropertyReflection\0" /* 9323 */
-	"typeWithConstant\0" /* 9351 */
-	"constantName\0" /* 9368 */
-	"getConstantReflection\0" /* 9381 */
-	"constantType\0" /* 9403 */
-	"getConstantExplicitTypeFromConfig\0" /* 9416 */
-	"getConstantTypes\0" /* 9450 */
-	"getGlobalConstantType\0" /* 9467 */
-	"nameString\0" /* 9489 */
-	"createGlobalConstantFetches\0" /* 9500 */
-	"getNativeConstantTypes\0" /* 9528 */
-	"getIterableKeyType\0" /* 9551 */
-	"getIterableValueType\0" /* 9570 */
-	"PHPStan\\Php\\PhpVersions\0" /* 9591 */
-	"getPhpVersion\0" /* 9615 */
-	"resolvePhpVersion\0" /* 9629 */
-	"getConfiguredPhpVersionRange\0" /* 9647 */
-	"isOverallPhpVersionRange\0" /* 9676 */
-	"PhpParser\\Node\0" /* 9701 */
-	"invokeNodeCallback\0" /* 9716 */
-	"collectorType\0" /* 9735 */
-	"data\0" /* 9749 */
-	"emitCollectedData\0" /* 9754 */
-	"extensionClass\0" /* 9772 */
-	"trackValueDependency\0" /* 9787 */
-	"file\0" /* 9808 */
-	"trackFileDependency\0" /* 9813 */
-	"directory\0" /* 9833 */
-	"pattern\0" /* 9843 */
-	"'*'\0" /* 9851 */
-	"trackDirectoryDependency\0" /* 9855 */
-	"trackClassDependency"; /* 9880 */
+	"differingKeys\0" /* 7063 */
+	"ourTypes\0" /* 7077 */
+	"theirTypes\0" /* 7086 */
+	"ourNativeTypes\0" /* 7097 */
+	"theirNativeTypes\0" /* 7112 */
+	"completeOffsetWriteBases\0" /* 7129 */
+	"holder\0" /* 7154 */
+	"types\0" /* 7161 */
+	"nativeTypes\0" /* 7167 */
+	"completeOffsetWriteBase\0" /* 7179 */
+	"ours\0" /* 7203 */
+	"theirs\0" /* 7208 */
+	"collectAbsorbedClosures\0" /* 7215 */
+	"mergeWithVariableState\0" /* 7239 */
+	"differingExpressionKeys\0" /* 7262 */
+	"mergedExpressionTypes\0" /* 7286 */
+	"findMergedCallCandidates\0" /* 7308 */
+	"call\0" /* 7333 */
+	"PhpParser\\Node\\Expr\\FuncCall|PhpParser\\Node\\Expr\\MethodCall|PhpParser\\Node\\Expr\\StaticCall\0" /* 7338 */
+	"hasNarrowableArgument\0" /* 7429 */
+	"candidates\0" /* 7451 */
+	"mergedNativeTypes\0" /* 7462 */
+	"findUninformativeMergedCalls\0" /* 7480 */
+	"ourExpressionTypes\0" /* 7509 */
+	"theirExpressionTypes\0" /* 7528 */
+	"withoutPreciseClassConstantFetches\0" /* 7549 */
+	"currentConditionalExpressions\0" /* 7584 */
+	"sourceConditionalExpressions\0" /* 7614 */
+	"otherExpressionTypes\0" /* 7643 */
+	"preserveVacuousConditionalExpressions\0" /* 7664 */
+	"PHPStan\\Analyser\\ConditionalExpressionHolder\0" /* 7702 */
+	"isAboutCall\0" /* 7747 */
+	"ourConditionalExpressions\0" /* 7759 */
+	"theirConditionalExpressions\0" /* 7785 */
+	"mergeSameGuardConditionalExpressions\0" /* 7813 */
+	"newConditionalExpressions\0" /* 7850 */
+	"existingConditionalExpressions\0" /* 7876 */
+	"mergeConditionalExpressions\0" /* 7907 */
+	"calledMethodScope\0" /* 7935 */
+	"mergeInitializedProperties\0" /* 7953 */
+	"finallyScope\0" /* 7980 */
+	"originalFinallyScope\0" /* 7993 */
+	"processFinallyScope\0" /* 8014 */
+	"ourVariableTypeHolders\0" /* 8034 */
+	"finallyVariableTypeHolders\0" /* 8057 */
+	"originalVariableTypeHolders\0" /* 8084 */
+	"processFinallyScopeVariableTypeHolders\0" /* 8112 */
+	"closureScope\0" /* 8151 */
+	"prevScope\0" /* 8164 */
+	"byRefUses\0" /* 8174 */
+	"processClosureScope\0" /* 8184 */
+	"finalScope\0" /* 8204 */
+	"processAlwaysIterableForeachScopeWithoutPollute\0" /* 8215 */
+	"writtenVariableNames\0" /* 8263 */
+	"forgetLoopWrittenVariables\0" /* 8284 */
+	"previousScope\0" /* 8311 */
+	"forgetChangedLoopVariables\0" /* 8325 */
+	"getChangedVariableNames\0" /* 8352 */
+	"previousType\0" /* 8376 */
+	"generalizeIteratedType\0" /* 8389 */
+	"writableVariableNames\0" /* 8412 */
+	"loopEntryScope\0" /* 8434 */
+	"generalizeWith\0" /* 8449 */
+	"generalizeWithVariableState\0" /* 8464 */
+	"generalizedExpressionTypes\0" /* 8492 */
+	"withoutWidenedConditionalExpressions\0" /* 8519 */
+	"variableTypeHolders\0" /* 8556 */
+	"otherVariableTypeHolders\0" /* 8576 */
+	"entryVariableTypeHolders\0" /* 8601 */
+	"generalizeVariableTypeHolders\0" /* 8626 */
+	"flattenUnionForGeneralization\0" /* 8656 */
+	"a\0" /* 8686 */
+	"b\0" /* 8688 */
+	"depth\0" /* 8690 */
+	"entryType\0" /* 8696 */
+	"generalizeType\0" /* 8706 */
+	"entryMin\0" /* 8721 */
+	"entryMax\0" /* 8730 */
+	"generalizeConstantFloats\0" /* 8739 */
+	"pairShapes\0" /* 8764 */
+	"shape\0" /* 8775 */
+	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 8781 */
+	"getRequiredKeysSignature\0" /* 8821 */
+	"getArrayDepth\0" /* 8846 */
+	"equals\0" /* 8860 */
+	"otherConditionalExpressions\0" /* 8867 */
+	"compareConditionalExpressions\0" /* 8895 */
+	"compareVariableTypeHolders\0" /* 8925 */
+	"propertyReflection\0" /* 8952 */
+	"PHPStan\\Reflection\\PropertyReflection\0" /* 8971 */
+	"canAccessProperty\0" /* 9009 */
+	"PHPStan\\Reflection\\ExtendedPropertyReflection\0" /* 9027 */
+	"canReadProperty\0" /* 9073 */
+	"canWriteProperty\0" /* 9089 */
+	"methodReflection\0" /* 9106 */
+	"PHPStan\\Reflection\\MethodReflection\0" /* 9123 */
+	"canCallMethod\0" /* 9159 */
+	"constantReflection\0" /* 9173 */
+	"PHPStan\\Reflection\\ClassConstantReflection\0" /* 9192 */
+	"canAccessConstant\0" /* 9235 */
+	"classMemberReflection\0" /* 9253 */
+	"PHPStan\\Reflection\\ClassMemberReflection\0" /* 9275 */
+	"canAccessClassMember\0" /* 9316 */
+	"debug\0" /* 9337 */
+	"typeWithMethod\0" /* 9343 */
+	"methodName\0" /* 9358 */
+	"filterTypeWithMethod\0" /* 9369 */
+	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 9390 */
+	"getMethodReflection\0" /* 9434 */
+	"getNakedMethod\0" /* 9454 */
+	"typeWithProperty\0" /* 9469 */
+	"getPropertyReflection\0" /* 9486 */
+	"getInstancePropertyReflection\0" /* 9508 */
+	"getStaticPropertyReflection\0" /* 9538 */
+	"typeWithConstant\0" /* 9566 */
+	"constantName\0" /* 9583 */
+	"getConstantReflection\0" /* 9596 */
+	"constantType\0" /* 9618 */
+	"getConstantExplicitTypeFromConfig\0" /* 9631 */
+	"getConstantTypes\0" /* 9665 */
+	"getGlobalConstantType\0" /* 9682 */
+	"nameString\0" /* 9704 */
+	"createGlobalConstantFetches\0" /* 9715 */
+	"getNativeConstantTypes\0" /* 9743 */
+	"getIterableKeyType\0" /* 9766 */
+	"getIterableValueType\0" /* 9785 */
+	"PHPStan\\Php\\PhpVersions\0" /* 9806 */
+	"getPhpVersion\0" /* 9830 */
+	"resolvePhpVersion\0" /* 9844 */
+	"getConfiguredPhpVersionRange\0" /* 9862 */
+	"isOverallPhpVersionRange\0" /* 9891 */
+	"PhpParser\\Node\0" /* 9916 */
+	"invokeNodeCallback\0" /* 9931 */
+	"collectorType\0" /* 9950 */
+	"data\0" /* 9964 */
+	"emitCollectedData\0" /* 9969 */
+	"extensionClass\0" /* 9987 */
+	"trackValueDependency\0" /* 10002 */
+	"file\0" /* 10023 */
+	"trackFileDependency\0" /* 10028 */
+	"directory\0" /* 10048 */
+	"pattern\0" /* 10058 */
+	"'*'\0" /* 10066 */
+	"trackDirectoryDependency\0" /* 10070 */
+	"trackClassDependency"; /* 10095 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 9), /* __construct $services */
 	reg::packed(40, 0, 53), /* __construct $scopeFactory */
@@ -996,144 +1009,160 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(7009, MAY_BE_BOOL, reg::NoString, false, false, 148), /* mergeWith $preserveVacuousConditionals */
 	reg::packed(7037, MAY_BE_BOOL, reg::NoString, false, false, 148), /* mergeWith $joinsIterations */
 	reg::packed(738, 0, 523), /* mergeWith return */
-	reg::packed(7063, 0, 523), /* collectAbsorbedClosures $ours */
-	reg::packed(7068, 0, 523), /* collectAbsorbedClosures $theirs */
+	reg::packed(7063, MAY_BE_ARRAY), /* completeOffsetWriteBases $differingKeys */
+	reg::packed(7077, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $ourTypes */
+	reg::packed(7086, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $theirTypes */
+	reg::packed(7097, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $ourNativeTypes */
+	reg::packed(7112, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $theirNativeTypes */
+	reg::packed(738, MAY_BE_BOOL), /* completeOffsetWriteBases return */
+	reg::packed(1913, MAY_BE_STRING), /* completeOffsetWriteBase $exprString */
+	reg::packed(7154, 0, 4726), /* completeOffsetWriteBase $holder */
+	reg::packed(7161, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBase $types */
+	reg::packed(7167, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBase $nativeTypes */
+	reg::packed(738, MAY_BE_BOOL), /* completeOffsetWriteBase return */
+	reg::packed(7203, 0, 523), /* collectAbsorbedClosures $ours */
+	reg::packed(7208, 0, 523), /* collectAbsorbedClosures $theirs */
 	reg::packed(738, MAY_BE_NULL, 672), /* collectAbsorbedClosures return */
 	reg::packed(6998, MAY_BE_NULL, 523), /* mergeWithVariableState $otherScope */
 	reg::packed(7009, MAY_BE_BOOL), /* mergeWithVariableState $preserveVacuousConditionals */
 	reg::packed(7037, MAY_BE_BOOL), /* mergeWithVariableState $joinsIterations */
 	reg::packed(738, 0, 523), /* mergeWithVariableState return */
-	reg::packed(7122, MAY_BE_ARRAY), /* findMergedCallCandidates $differingExpressionKeys */
-	reg::packed(7146, MAY_BE_ARRAY), /* findMergedCallCandidates $mergedExpressionTypes */
+	reg::packed(7262, MAY_BE_ARRAY), /* findMergedCallCandidates $differingExpressionKeys */
+	reg::packed(7286, MAY_BE_ARRAY), /* findMergedCallCandidates $mergedExpressionTypes */
 	reg::packed(738, MAY_BE_ARRAY), /* findMergedCallCandidates return */
-	reg::packed(7193, 0, 7198), /* hasNarrowableArgument $call */
+	reg::packed(7333, 0, 7338), /* hasNarrowableArgument $call */
 	reg::packed(738, MAY_BE_BOOL), /* hasNarrowableArgument return */
-	reg::packed(7311, MAY_BE_ARRAY), /* findUninformativeMergedCalls $candidates */
-	reg::packed(7322, MAY_BE_ARRAY), /* findUninformativeMergedCalls $mergedNativeTypes */
+	reg::packed(7451, MAY_BE_ARRAY), /* findUninformativeMergedCalls $candidates */
+	reg::packed(7462, MAY_BE_ARRAY), /* findUninformativeMergedCalls $mergedNativeTypes */
 	reg::packed(738, MAY_BE_ARRAY), /* findUninformativeMergedCalls return */
-	reg::packed(7122, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $differingExpressionKeys */
-	reg::packed(7369, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $ourExpressionTypes */
-	reg::packed(7388, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $theirExpressionTypes */
+	reg::packed(7262, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $differingExpressionKeys */
+	reg::packed(7509, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $ourExpressionTypes */
+	reg::packed(7528, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches $theirExpressionTypes */
 	reg::packed(738, MAY_BE_ARRAY), /* withoutPreciseClassConstantFetches return */
-	reg::packed(7444, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $currentConditionalExpressions */
-	reg::packed(7474, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $sourceConditionalExpressions */
-	reg::packed(7503, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $otherExpressionTypes */
+	reg::packed(7584, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $currentConditionalExpressions */
+	reg::packed(7614, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $sourceConditionalExpressions */
+	reg::packed(7643, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions $otherExpressionTypes */
 	reg::packed(7037, MAY_BE_BOOL), /* preserveVacuousConditionalExpressions $joinsIterations */
 	reg::packed(738, MAY_BE_ARRAY), /* preserveVacuousConditionalExpressions return */
-	reg::packed(7562, 0, 7569), /* isAboutCall $holder */
+	reg::packed(7154, 0, 7702), /* isAboutCall $holder */
 	reg::packed(738, MAY_BE_BOOL), /* isAboutCall return */
-	reg::packed(7444, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $currentConditionalExpressions */
-	reg::packed(7626, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $ourConditionalExpressions */
-	reg::packed(7652, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $theirConditionalExpressions */
+	reg::packed(7584, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $currentConditionalExpressions */
+	reg::packed(7759, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $ourConditionalExpressions */
+	reg::packed(7785, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions $theirConditionalExpressions */
 	reg::packed(738, MAY_BE_ARRAY), /* mergeSameGuardConditionalExpressions return */
-	reg::packed(7717, MAY_BE_ARRAY), /* mergeConditionalExpressions $newConditionalExpressions */
-	reg::packed(7743, MAY_BE_ARRAY), /* mergeConditionalExpressions $existingConditionalExpressions */
+	reg::packed(7850, MAY_BE_ARRAY), /* mergeConditionalExpressions $newConditionalExpressions */
+	reg::packed(7876, MAY_BE_ARRAY), /* mergeConditionalExpressions $existingConditionalExpressions */
 	reg::packed(738, MAY_BE_ARRAY), /* mergeConditionalExpressions return */
-	reg::packed(7802, 0, 523), /* mergeInitializedProperties $calledMethodScope */
+	reg::packed(7935, 0, 523), /* mergeInitializedProperties $calledMethodScope */
 	reg::packed(738, 0, 523), /* mergeInitializedProperties return */
-	reg::packed(7847, 0, 523), /* processFinallyScope $finallyScope */
-	reg::packed(7860, 0, 523), /* processFinallyScope $originalFinallyScope */
+	reg::packed(7980, 0, 523), /* processFinallyScope $finallyScope */
+	reg::packed(7993, 0, 523), /* processFinallyScope $originalFinallyScope */
 	reg::packed(738, 0, 523), /* processFinallyScope return */
-	reg::packed(7901, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $ourVariableTypeHolders */
-	reg::packed(7924, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $finallyVariableTypeHolders */
-	reg::packed(7951, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $originalVariableTypeHolders */
+	reg::packed(8034, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $ourVariableTypeHolders */
+	reg::packed(8057, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $finallyVariableTypeHolders */
+	reg::packed(8084, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders $originalVariableTypeHolders */
 	reg::packed(738, MAY_BE_ARRAY), /* processFinallyScopeVariableTypeHolders return */
-	reg::packed(8018, 0, 523), /* processClosureScope $closureScope */
-	reg::packed(8031, MAY_BE_NULL, 523), /* processClosureScope $prevScope */
-	reg::packed(8041, MAY_BE_ARRAY), /* processClosureScope $byRefUses */
+	reg::packed(8151, 0, 523), /* processClosureScope $closureScope */
+	reg::packed(8164, MAY_BE_NULL, 523), /* processClosureScope $prevScope */
+	reg::packed(8174, MAY_BE_ARRAY), /* processClosureScope $byRefUses */
 	reg::packed(738, 0, 523), /* processClosureScope return */
-	reg::packed(8071, 0, 523), /* processAlwaysIterableForeachScopeWithoutPollute $finalScope */
+	reg::packed(8204, 0, 523), /* processAlwaysIterableForeachScopeWithoutPollute $finalScope */
 	reg::packed(738, 0, 523), /* processAlwaysIterableForeachScopeWithoutPollute return */
-	reg::packed(8130, MAY_BE_NULL | MAY_BE_ARRAY), /* forgetLoopWrittenVariables $writtenVariableNames */
+	reg::packed(8263, MAY_BE_NULL | MAY_BE_ARRAY), /* forgetLoopWrittenVariables $writtenVariableNames */
 	reg::packed(738, 0, 523), /* forgetLoopWrittenVariables return */
-	reg::packed(8178, 0, 523), /* forgetChangedLoopVariables $previousScope */
+	reg::packed(8311, 0, 523), /* forgetChangedLoopVariables $previousScope */
 	reg::packed(738, MAY_BE_NULL, 523), /* forgetChangedLoopVariables return */
 	reg::packed(6998, 0, 523), /* getChangedVariableNames $otherScope */
 	reg::packed(738, MAY_BE_ARRAY), /* getChangedVariableNames return */
-	reg::packed(8243, 0, 1454), /* generalizeIteratedType $previousType */
+	reg::packed(8376, 0, 1454), /* generalizeIteratedType $previousType */
 	reg::packed(3938, 0, 1454), /* generalizeIteratedType $type */
 	reg::packed(738, 0, 1454), /* generalizeIteratedType return */
 	reg::packed(6998, 0, 523), /* generalizeWith $otherScope */
-	reg::packed(8279, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 222), /* generalizeWith $writableVariableNames */
-	reg::packed(8301, MAY_BE_NULL, 523, false, false, 222), /* generalizeWith $loopEntryScope */
+	reg::packed(8412, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 222), /* generalizeWith $writableVariableNames */
+	reg::packed(8434, MAY_BE_NULL, 523, false, false, 222), /* generalizeWith $loopEntryScope */
 	reg::packed(738, 0, 523), /* generalizeWith return */
 	reg::packed(6998, 0, 523), /* generalizeWithVariableState $otherScope */
-	reg::packed(8279, MAY_BE_NULL | MAY_BE_ARRAY), /* generalizeWithVariableState $writableVariableNames */
-	reg::packed(8301, MAY_BE_NULL, 523), /* generalizeWithVariableState $loopEntryScope */
+	reg::packed(8412, MAY_BE_NULL | MAY_BE_ARRAY), /* generalizeWithVariableState $writableVariableNames */
+	reg::packed(8434, MAY_BE_NULL, 523), /* generalizeWithVariableState $loopEntryScope */
 	reg::packed(738, 0, 523), /* generalizeWithVariableState return */
 	reg::packed(278, MAY_BE_ARRAY), /* withoutWidenedConditionalExpressions $conditionalExpressions */
 	reg::packed(237, MAY_BE_ARRAY), /* withoutWidenedConditionalExpressions $expressionTypes */
-	reg::packed(8359, MAY_BE_ARRAY), /* withoutWidenedConditionalExpressions $generalizedExpressionTypes */
+	reg::packed(8492, MAY_BE_ARRAY), /* withoutWidenedConditionalExpressions $generalizedExpressionTypes */
 	reg::packed(738, MAY_BE_ARRAY), /* withoutWidenedConditionalExpressions return */
-	reg::packed(8423, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $variableTypeHolders */
-	reg::packed(8443, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $otherVariableTypeHolders */
-	reg::packed(8279, MAY_BE_NULL | MAY_BE_ARRAY), /* generalizeVariableTypeHolders $writableVariableNames */
-	reg::packed(8468, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $entryVariableTypeHolders */
+	reg::packed(8556, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $variableTypeHolders */
+	reg::packed(8576, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $otherVariableTypeHolders */
+	reg::packed(8412, MAY_BE_NULL | MAY_BE_ARRAY), /* generalizeVariableTypeHolders $writableVariableNames */
+	reg::packed(8601, MAY_BE_ARRAY), /* generalizeVariableTypeHolders $entryVariableTypeHolders */
 	reg::packed(738, MAY_BE_ARRAY), /* generalizeVariableTypeHolders return */
 	reg::packed(3938, 0, 1454), /* flattenUnionForGeneralization $type */
 	reg::packed(738, MAY_BE_ARRAY), /* flattenUnionForGeneralization return */
-	reg::packed(8553, 0, 1454), /* generalizeType $a */
-	reg::packed(8555, 0, 1454), /* generalizeType $b */
-	reg::packed(8557, MAY_BE_LONG), /* generalizeType $depth */
-	reg::packed(8563, MAY_BE_NULL, 1454, false, false, 222), /* generalizeType $entryType */
+	reg::packed(8686, 0, 1454), /* generalizeType $a */
+	reg::packed(8688, 0, 1454), /* generalizeType $b */
+	reg::packed(8690, MAY_BE_LONG), /* generalizeType $depth */
+	reg::packed(8696, MAY_BE_NULL, 1454, false, false, 222), /* generalizeType $entryType */
 	reg::packed(738, 0, 1454), /* generalizeType return */
-	reg::packed(8553, MAY_BE_ARRAY), /* generalizeConstantFloats $a */
-	reg::packed(8555, MAY_BE_ARRAY), /* generalizeConstantFloats $b */
-	reg::packed(8588, MAY_BE_DOUBLE), /* generalizeConstantFloats $entryMin */
-	reg::packed(8597, MAY_BE_DOUBLE), /* generalizeConstantFloats $entryMax */
+	reg::packed(8686, MAY_BE_ARRAY), /* generalizeConstantFloats $a */
+	reg::packed(8688, MAY_BE_ARRAY), /* generalizeConstantFloats $b */
+	reg::packed(8721, MAY_BE_DOUBLE), /* generalizeConstantFloats $entryMin */
+	reg::packed(8730, MAY_BE_DOUBLE), /* generalizeConstantFloats $entryMax */
 	reg::packed(738, 0, 1454), /* generalizeConstantFloats return */
+	reg::packed(8686, 0, 1454), /* pairShapes $a */
+	reg::packed(8688, 0, 1454), /* pairShapes $b */
+	reg::packed(738, MAY_BE_NULL | MAY_BE_ARRAY), /* pairShapes return */
+	reg::packed(8775, 0, 8781), /* getRequiredKeysSignature $shape */
+	reg::packed(738, MAY_BE_STRING), /* getRequiredKeysSignature return */
 	reg::packed(3938, 0, 1454), /* getArrayDepth $type */
 	reg::packed(738, MAY_BE_LONG), /* getArrayDepth return */
 	reg::packed(6998, 0, 523), /* equals $otherScope */
 	reg::packed(738, MAY_BE_BOOL), /* equals return */
 	reg::packed(278, MAY_BE_ARRAY), /* compareConditionalExpressions $conditionalExpressions */
-	reg::packed(8652, MAY_BE_ARRAY), /* compareConditionalExpressions $otherConditionalExpressions */
+	reg::packed(8867, MAY_BE_ARRAY), /* compareConditionalExpressions $otherConditionalExpressions */
 	reg::packed(738, MAY_BE_BOOL), /* compareConditionalExpressions return */
-	reg::packed(8423, MAY_BE_ARRAY), /* compareVariableTypeHolders $variableTypeHolders */
-	reg::packed(8443, MAY_BE_ARRAY), /* compareVariableTypeHolders $otherVariableTypeHolders */
+	reg::packed(8556, MAY_BE_ARRAY), /* compareVariableTypeHolders $variableTypeHolders */
+	reg::packed(8576, MAY_BE_ARRAY), /* compareVariableTypeHolders $otherVariableTypeHolders */
 	reg::packed(738, MAY_BE_BOOL), /* compareVariableTypeHolders return */
-	reg::packed(8737, 0, 8756), /* canAccessProperty $propertyReflection */
+	reg::packed(8952, 0, 8971), /* canAccessProperty $propertyReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canAccessProperty return */
-	reg::packed(8737, 0, 8812), /* canReadProperty $propertyReflection */
+	reg::packed(8952, 0, 9027), /* canReadProperty $propertyReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canReadProperty return */
-	reg::packed(8737, 0, 8812), /* canWriteProperty $propertyReflection */
+	reg::packed(8952, 0, 9027), /* canWriteProperty $propertyReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canWriteProperty return */
-	reg::packed(8891, 0, 8908), /* canCallMethod $methodReflection */
+	reg::packed(9106, 0, 9123), /* canCallMethod $methodReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canCallMethod return */
-	reg::packed(8958, 0, 8977), /* canAccessConstant $constantReflection */
+	reg::packed(9173, 0, 9192), /* canAccessConstant $constantReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canAccessConstant return */
-	reg::packed(9038, 0, 9060), /* canAccessClassMember $classMemberReflection */
+	reg::packed(9253, 0, 9275), /* canAccessClassMember $classMemberReflection */
 	reg::packed(738, MAY_BE_BOOL), /* canAccessClassMember return */
 	reg::packed(738, MAY_BE_ARRAY), /* debug return */
-	reg::packed(9128, 0, 1454), /* filterTypeWithMethod $typeWithMethod */
-	reg::packed(9143, MAY_BE_STRING), /* filterTypeWithMethod $methodName */
+	reg::packed(9343, 0, 1454), /* filterTypeWithMethod $typeWithMethod */
+	reg::packed(9358, MAY_BE_STRING), /* filterTypeWithMethod $methodName */
 	reg::packed(738, MAY_BE_NULL, 1454), /* filterTypeWithMethod return */
-	reg::packed(9128, 0, 1454), /* getMethodReflection $typeWithMethod */
-	reg::packed(9143, MAY_BE_STRING), /* getMethodReflection $methodName */
-	reg::packed(738, MAY_BE_NULL, 9175), /* getMethodReflection return */
-	reg::packed(9128, 0, 1454), /* getNakedMethod $typeWithMethod */
-	reg::packed(9143, MAY_BE_STRING), /* getNakedMethod $methodName */
-	reg::packed(738, MAY_BE_NULL, 9175), /* getNakedMethod return */
-	reg::packed(9254, 0, 1454), /* getPropertyReflection $typeWithProperty */
+	reg::packed(9343, 0, 1454), /* getMethodReflection $typeWithMethod */
+	reg::packed(9358, MAY_BE_STRING), /* getMethodReflection $methodName */
+	reg::packed(738, MAY_BE_NULL, 9390), /* getMethodReflection return */
+	reg::packed(9343, 0, 1454), /* getNakedMethod $typeWithMethod */
+	reg::packed(9358, MAY_BE_STRING), /* getNakedMethod $methodName */
+	reg::packed(738, MAY_BE_NULL, 9390), /* getNakedMethod return */
+	reg::packed(9469, 0, 1454), /* getPropertyReflection $typeWithProperty */
 	reg::packed(3792, MAY_BE_STRING), /* getPropertyReflection $propertyName */
-	reg::packed(738, MAY_BE_NULL, 8812), /* getPropertyReflection return */
-	reg::packed(9254, 0, 1454), /* getInstancePropertyReflection $typeWithProperty */
+	reg::packed(738, MAY_BE_NULL, 9027), /* getPropertyReflection return */
+	reg::packed(9469, 0, 1454), /* getInstancePropertyReflection $typeWithProperty */
 	reg::packed(3792, MAY_BE_STRING), /* getInstancePropertyReflection $propertyName */
-	reg::packed(738, MAY_BE_NULL, 8812), /* getInstancePropertyReflection return */
-	reg::packed(9254, 0, 1454), /* getStaticPropertyReflection $typeWithProperty */
+	reg::packed(738, MAY_BE_NULL, 9027), /* getInstancePropertyReflection return */
+	reg::packed(9469, 0, 1454), /* getStaticPropertyReflection $typeWithProperty */
 	reg::packed(3792, MAY_BE_STRING), /* getStaticPropertyReflection $propertyName */
-	reg::packed(738, MAY_BE_NULL, 8812), /* getStaticPropertyReflection return */
-	reg::packed(9351, 0, 1454), /* getConstantReflection $typeWithConstant */
-	reg::packed(9368, MAY_BE_STRING), /* getConstantReflection $constantName */
-	reg::packed(738, MAY_BE_NULL, 8977), /* getConstantReflection return */
-	reg::packed(9368, MAY_BE_STRING), /* getConstantExplicitTypeFromConfig $constantName */
-	reg::packed(9403, 0, 1454), /* getConstantExplicitTypeFromConfig $constantType */
+	reg::packed(738, MAY_BE_NULL, 9027), /* getStaticPropertyReflection return */
+	reg::packed(9566, 0, 1454), /* getConstantReflection $typeWithConstant */
+	reg::packed(9583, MAY_BE_STRING), /* getConstantReflection $constantName */
+	reg::packed(738, MAY_BE_NULL, 9192), /* getConstantReflection return */
+	reg::packed(9583, MAY_BE_STRING), /* getConstantExplicitTypeFromConfig $constantName */
+	reg::packed(9618, 0, 1454), /* getConstantExplicitTypeFromConfig $constantType */
 	reg::packed(738, 0, 1454), /* getConstantExplicitTypeFromConfig return */
 	reg::packed(738, MAY_BE_ARRAY), /* getConstantTypes return */
 	reg::packed(1550, 0, 1555), /* getGlobalConstantType $name */
 	reg::packed(738, MAY_BE_NULL, 1454), /* getGlobalConstantType return */
 	reg::packed(1550, 0, 1555), /* createGlobalConstantFetches $name */
-	reg::packed(9489, MAY_BE_STRING), /* createGlobalConstantFetches $nameString */
+	reg::packed(9704, MAY_BE_STRING), /* createGlobalConstantFetches $nameString */
 	reg::packed(227, MAY_BE_NULL | MAY_BE_STRING), /* createGlobalConstantFetches $namespace */
 	reg::packed(738, MAY_BE_ARRAY), /* createGlobalConstantFetches return */
 	reg::packed(738, MAY_BE_ARRAY), /* getNativeConstantTypes return */
@@ -1141,23 +1170,23 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(738, 0, 1454), /* getIterableKeyType return */
 	reg::packed(5202, 0, 1454), /* getIterableValueType $iteratee */
 	reg::packed(738, 0, 1454), /* getIterableValueType return */
-	reg::packed(738, 0, 9591), /* getPhpVersion return */
-	reg::packed(738, 0, 9591), /* resolvePhpVersion return */
+	reg::packed(738, 0, 9806), /* getPhpVersion return */
+	reg::packed(738, 0, 9806), /* resolvePhpVersion return */
 	reg::packed(738, MAY_BE_NULL, 1454), /* getConfiguredPhpVersionRange return */
 	reg::packed(3938, 0, 1454), /* isOverallPhpVersionRange $type */
 	reg::packed(738, MAY_BE_BOOL), /* isOverallPhpVersionRange return */
-	reg::packed(1737, 0, 9701), /* invokeNodeCallback $node */
+	reg::packed(1737, 0, 9916), /* invokeNodeCallback $node */
 	reg::packed(738, MAY_BE_VOID), /* invokeNodeCallback return */
-	reg::packed(9735, MAY_BE_STRING), /* emitCollectedData $collectorType */
-	reg::packed(9749, MAY_BE_ANY), /* emitCollectedData $data */
+	reg::packed(9950, MAY_BE_STRING), /* emitCollectedData $collectorType */
+	reg::packed(9964, MAY_BE_ANY), /* emitCollectedData $data */
 	reg::packed(738, MAY_BE_VOID), /* emitCollectedData return */
-	reg::packed(9772, MAY_BE_STRING), /* trackValueDependency $extensionClass */
+	reg::packed(9987, MAY_BE_STRING), /* trackValueDependency $extensionClass */
 	reg::packed(2604, MAY_BE_STRING), /* trackValueDependency $key */
 	reg::packed(738, MAY_BE_VOID), /* trackValueDependency return */
-	reg::packed(9808, MAY_BE_STRING), /* trackFileDependency $file */
+	reg::packed(10023, MAY_BE_STRING), /* trackFileDependency $file */
 	reg::packed(738, MAY_BE_VOID), /* trackFileDependency return */
-	reg::packed(9833, MAY_BE_STRING), /* trackDirectoryDependency $directory */
-	reg::packed(9843, MAY_BE_STRING, reg::NoString, false, false, 9851), /* trackDirectoryDependency $pattern */
+	reg::packed(10048, MAY_BE_STRING), /* trackDirectoryDependency $directory */
+	reg::packed(10058, MAY_BE_STRING, reg::NoString, false, false, 10066), /* trackDirectoryDependency $pattern */
 	reg::packed(738, MAY_BE_VOID), /* trackDirectoryDependency return */
 	reg::packed(3041, MAY_BE_STRING), /* trackClassDependency $className */
 	reg::packed(738, MAY_BE_VOID), /* trackClassDependency return */
@@ -1329,67 +1358,71 @@ inline constexpr sigtab::Sig addConditionalExpressions = { { 6923 /* addConditio
 inline constexpr sigtab::Sig exitFirstLevelStatements = { { 6949 /* exitFirstLevelStatements */, 0, 438, 0, 438, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isInFirstLevelStatement = { { 6974 /* isInFirstLevelStatement */, 0, 439, 0, 439, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig mergeWith = { { 7053 /* mergeWith */, 1, 440, 3, 443, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig collectAbsorbedClosures = { { 7075 /* collectAbsorbedClosures */, 2, 444, 2, 446, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mergeWithVariableState = { { 7099 /* mergeWithVariableState */, 3, 447, 3, 450, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig findMergedCallCandidates = { { 7168 /* findMergedCallCandidates */, 2, 451, 2, 453, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig hasNarrowableArgument = { { 7289 /* hasNarrowableArgument */, 1, 454, 1, 455, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig findUninformativeMergedCalls = { { 7340 /* findUninformativeMergedCalls */, 2, 456, 2, 458, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig withoutPreciseClassConstantFetches = { { 7409 /* withoutPreciseClassConstantFetches */, 3, 459, 3, 462, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig preserveVacuousConditionalExpressions = { { 7524 /* preserveVacuousConditionalExpressions */, 4, 463, 4, 467, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isAboutCall = { { 7614 /* isAboutCall */, 1, 468, 1, 469, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig mergeSameGuardConditionalExpressions = { { 7680 /* mergeSameGuardConditionalExpressions */, 3, 470, 3, 473, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mergeConditionalExpressions = { { 7774 /* mergeConditionalExpressions */, 2, 474, 2, 476, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mergeInitializedProperties = { { 7820 /* mergeInitializedProperties */, 1, 477, 1, 478, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processFinallyScope = { { 7881 /* processFinallyScope */, 2, 479, 2, 481, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processFinallyScopeVariableTypeHolders = { { 7979 /* processFinallyScopeVariableTypeHolders */, 3, 482, 3, 485, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processClosureScope = { { 8051 /* processClosureScope */, 3, 486, 3, 489, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processAlwaysIterableForeachScopeWithoutPollute = { { 8082 /* processAlwaysIterableForeachScopeWithoutPollute */, 1, 490, 1, 491, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig forgetLoopWrittenVariables = { { 8151 /* forgetLoopWrittenVariables */, 1, 492, 1, 493, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig forgetChangedLoopVariables = { { 8192 /* forgetChangedLoopVariables */, 1, 494, 1, 495, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getChangedVariableNames = { { 8219 /* getChangedVariableNames */, 1, 496, 1, 497, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig generalizeIteratedType = { { 8256 /* generalizeIteratedType */, 2, 498, 2, 500, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalizeWith = { { 8316 /* generalizeWith */, 1, 501, 3, 504, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalizeWithVariableState = { { 8331 /* generalizeWithVariableState */, 3, 505, 3, 508, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig withoutWidenedConditionalExpressions = { { 8386 /* withoutWidenedConditionalExpressions */, 3, 509, 3, 512, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig generalizeVariableTypeHolders = { { 8493 /* generalizeVariableTypeHolders */, 4, 513, 4, 517, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig flattenUnionForGeneralization = { { 8523 /* flattenUnionForGeneralization */, 1, 518, 1, 519, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig generalizeType = { { 8573 /* generalizeType */, 3, 520, 4, 524, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig generalizeConstantFloats = { { 8606 /* generalizeConstantFloats */, 4, 525, 4, 529, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getArrayDepth = { { 8631 /* getArrayDepth */, 1, 530, 1, 531, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equals = { { 8645 /* equals */, 1, 532, 1, 533, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig compareConditionalExpressions = { { 8680 /* compareConditionalExpressions */, 2, 534, 2, 536, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig compareVariableTypeHolders = { { 8710 /* compareVariableTypeHolders */, 2, 537, 2, 539, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig canAccessProperty = { { 8794 /* canAccessProperty */, 1, 540, 1, 541, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canReadProperty = { { 8858 /* canReadProperty */, 1, 542, 1, 543, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canWriteProperty = { { 8874 /* canWriteProperty */, 1, 544, 1, 545, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canCallMethod = { { 8944 /* canCallMethod */, 1, 546, 1, 547, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canAccessConstant = { { 9020 /* canAccessConstant */, 1, 548, 1, 549, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canAccessClassMember = { { 9101 /* canAccessClassMember */, 1, 550, 1, 551, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig debug = { { 9122 /* debug */, 0, 552, 0, 552, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig filterTypeWithMethod = { { 9154 /* filterTypeWithMethod */, 2, 553, 2, 555, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMethodReflection = { { 9219 /* getMethodReflection */, 2, 556, 2, 558, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNakedMethod = { { 9239 /* getNakedMethod */, 2, 559, 2, 561, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getPropertyReflection = { { 9271 /* getPropertyReflection */, 2, 562, 2, 564, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getInstancePropertyReflection = { { 9293 /* getInstancePropertyReflection */, 2, 565, 2, 567, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStaticPropertyReflection = { { 9323 /* getStaticPropertyReflection */, 2, 568, 2, 570, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConstantReflection = { { 9381 /* getConstantReflection */, 2, 571, 2, 573, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConstantExplicitTypeFromConfig = { { 9416 /* getConstantExplicitTypeFromConfig */, 2, 574, 2, 576, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConstantTypes = { { 9450 /* getConstantTypes */, 0, 577, 0, 577, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getGlobalConstantType = { { 9467 /* getGlobalConstantType */, 1, 578, 1, 579, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createGlobalConstantFetches = { { 9500 /* createGlobalConstantFetches */, 3, 580, 3, 583, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getNativeConstantTypes = { { 9528 /* getNativeConstantTypes */, 0, 584, 0, 584, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getIterableKeyType = { { 9551 /* getIterableKeyType */, 1, 585, 1, 586, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getIterableValueType = { { 9570 /* getIterableValueType */, 1, 587, 1, 588, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getPhpVersion = { { 9615 /* getPhpVersion */, 0, 589, 0, 589, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolvePhpVersion = { { 9629 /* resolvePhpVersion */, 0, 590, 0, 590, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getConfiguredPhpVersionRange = { { 9647 /* getConfiguredPhpVersionRange */, 0, 591, 0, 591, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isOverallPhpVersionRange = { { 9676 /* isOverallPhpVersionRange */, 1, 592, 1, 593, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig invokeNodeCallback = { { 9716 /* invokeNodeCallback */, 1, 594, 1, 595, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig emitCollectedData = { { 9754 /* emitCollectedData */, 2, 596, 2, 598, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig trackValueDependency = { { 9787 /* trackValueDependency */, 2, 599, 2, 601, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig trackFileDependency = { { 9813 /* trackFileDependency */, 1, 602, 1, 603, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig trackDirectoryDependency = { { 9855 /* trackDirectoryDependency */, 1, 604, 2, 606, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig trackClassDependency = { { 9880 /* trackClassDependency */, 1, 607, 1, 608, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig completeOffsetWriteBases = { { 7129 /* completeOffsetWriteBases */, 5, 444, 5, 449, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig completeOffsetWriteBase = { { 7179 /* completeOffsetWriteBase */, 4, 450, 4, 454, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectAbsorbedClosures = { { 7215 /* collectAbsorbedClosures */, 2, 455, 2, 457, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mergeWithVariableState = { { 7239 /* mergeWithVariableState */, 3, 458, 3, 461, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findMergedCallCandidates = { { 7308 /* findMergedCallCandidates */, 2, 462, 2, 464, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig hasNarrowableArgument = { { 7429 /* hasNarrowableArgument */, 1, 465, 1, 466, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig findUninformativeMergedCalls = { { 7480 /* findUninformativeMergedCalls */, 2, 467, 2, 469, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig withoutPreciseClassConstantFetches = { { 7549 /* withoutPreciseClassConstantFetches */, 3, 470, 3, 473, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig preserveVacuousConditionalExpressions = { { 7664 /* preserveVacuousConditionalExpressions */, 4, 474, 4, 478, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isAboutCall = { { 7747 /* isAboutCall */, 1, 479, 1, 480, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig mergeSameGuardConditionalExpressions = { { 7813 /* mergeSameGuardConditionalExpressions */, 3, 481, 3, 484, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mergeConditionalExpressions = { { 7907 /* mergeConditionalExpressions */, 2, 485, 2, 487, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mergeInitializedProperties = { { 7953 /* mergeInitializedProperties */, 1, 488, 1, 489, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processFinallyScope = { { 8014 /* processFinallyScope */, 2, 490, 2, 492, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processFinallyScopeVariableTypeHolders = { { 8112 /* processFinallyScopeVariableTypeHolders */, 3, 493, 3, 496, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processClosureScope = { { 8184 /* processClosureScope */, 3, 497, 3, 500, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processAlwaysIterableForeachScopeWithoutPollute = { { 8215 /* processAlwaysIterableForeachScopeWithoutPollute */, 1, 501, 1, 502, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig forgetLoopWrittenVariables = { { 8284 /* forgetLoopWrittenVariables */, 1, 503, 1, 504, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig forgetChangedLoopVariables = { { 8325 /* forgetChangedLoopVariables */, 1, 505, 1, 506, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getChangedVariableNames = { { 8352 /* getChangedVariableNames */, 1, 507, 1, 508, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig generalizeIteratedType = { { 8389 /* generalizeIteratedType */, 2, 509, 2, 511, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalizeWith = { { 8449 /* generalizeWith */, 1, 512, 3, 515, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalizeWithVariableState = { { 8464 /* generalizeWithVariableState */, 3, 516, 3, 519, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig withoutWidenedConditionalExpressions = { { 8519 /* withoutWidenedConditionalExpressions */, 3, 520, 3, 523, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig generalizeVariableTypeHolders = { { 8626 /* generalizeVariableTypeHolders */, 4, 524, 4, 528, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig flattenUnionForGeneralization = { { 8656 /* flattenUnionForGeneralization */, 1, 529, 1, 530, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig generalizeType = { { 8706 /* generalizeType */, 3, 531, 4, 535, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig generalizeConstantFloats = { { 8739 /* generalizeConstantFloats */, 4, 536, 4, 540, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig pairShapes = { { 8764 /* pairShapes */, 2, 541, 2, 543, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getRequiredKeysSignature = { { 8821 /* getRequiredKeysSignature */, 1, 544, 1, 545, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getArrayDepth = { { 8846 /* getArrayDepth */, 1, 546, 1, 547, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equals = { { 8860 /* equals */, 1, 548, 1, 549, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig compareConditionalExpressions = { { 8895 /* compareConditionalExpressions */, 2, 550, 2, 552, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig compareVariableTypeHolders = { { 8925 /* compareVariableTypeHolders */, 2, 553, 2, 555, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig canAccessProperty = { { 9009 /* canAccessProperty */, 1, 556, 1, 557, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canReadProperty = { { 9073 /* canReadProperty */, 1, 558, 1, 559, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canWriteProperty = { { 9089 /* canWriteProperty */, 1, 560, 1, 561, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canCallMethod = { { 9159 /* canCallMethod */, 1, 562, 1, 563, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canAccessConstant = { { 9235 /* canAccessConstant */, 1, 564, 1, 565, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canAccessClassMember = { { 9316 /* canAccessClassMember */, 1, 566, 1, 567, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig debug = { { 9337 /* debug */, 0, 568, 0, 568, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig filterTypeWithMethod = { { 9369 /* filterTypeWithMethod */, 2, 569, 2, 571, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMethodReflection = { { 9434 /* getMethodReflection */, 2, 572, 2, 574, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNakedMethod = { { 9454 /* getNakedMethod */, 2, 575, 2, 577, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getPropertyReflection = { { 9486 /* getPropertyReflection */, 2, 578, 2, 580, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getInstancePropertyReflection = { { 9508 /* getInstancePropertyReflection */, 2, 581, 2, 583, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStaticPropertyReflection = { { 9538 /* getStaticPropertyReflection */, 2, 584, 2, 586, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConstantReflection = { { 9596 /* getConstantReflection */, 2, 587, 2, 589, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConstantExplicitTypeFromConfig = { { 9631 /* getConstantExplicitTypeFromConfig */, 2, 590, 2, 592, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConstantTypes = { { 9665 /* getConstantTypes */, 0, 593, 0, 593, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getGlobalConstantType = { { 9682 /* getGlobalConstantType */, 1, 594, 1, 595, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createGlobalConstantFetches = { { 9715 /* createGlobalConstantFetches */, 3, 596, 3, 599, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getNativeConstantTypes = { { 9743 /* getNativeConstantTypes */, 0, 600, 0, 600, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getIterableKeyType = { { 9766 /* getIterableKeyType */, 1, 601, 1, 602, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getIterableValueType = { { 9785 /* getIterableValueType */, 1, 603, 1, 604, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getPhpVersion = { { 9830 /* getPhpVersion */, 0, 605, 0, 605, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolvePhpVersion = { { 9844 /* resolvePhpVersion */, 0, 606, 0, 606, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getConfiguredPhpVersionRange = { { 9862 /* getConfiguredPhpVersionRange */, 0, 607, 0, 607, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isOverallPhpVersionRange = { { 9891 /* isOverallPhpVersionRange */, 1, 608, 1, 609, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig invokeNodeCallback = { { 9931 /* invokeNodeCallback */, 1, 610, 1, 611, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig emitCollectedData = { { 9969 /* emitCollectedData */, 2, 612, 2, 614, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig trackValueDependency = { { 10002 /* trackValueDependency */, 2, 615, 2, 617, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig trackFileDependency = { { 10028 /* trackFileDependency */, 1, 618, 1, 619, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig trackDirectoryDependency = { { 10070 /* trackDirectoryDependency */, 1, 620, 2, 622, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig trackClassDependency = { { 10095 /* trackClassDependency */, 1, 623, 1, 624, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::MutatingScope

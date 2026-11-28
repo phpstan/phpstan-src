@@ -28,13 +28,13 @@ function parse(string $name, array $messages, array $parts, string $line, int $t
 						$data['message'][$m]['startCurrency'] = trim($line);
 						$data['message'][$m]['startBalance'] = trim($line);
 					}
-					assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: 'header[0][id]'}, endBalance?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, number?: string, sequence?: string, reference?: string, account?: string}>, transaction?: non-empty-array<int, array{description: string}>}", $data);
+					assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: 'header[0][id]'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, reference?: string, account?: string}>, transaction?: non-empty-array<int, array{description: string}>}", $data);
 					$data['transaction'][$t]['description'] .= trim($line);
 				case 'd':
 					$data['message'][$m]['endBalance'] = trim($line);
 			}
 		}
-		assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: 'header[0][id]'}, endBalance?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, number?: string, sequence?: string, reference?: string, account?: string}>, transaction?: non-empty-array<int, array{description: string}>}", $data);
+		assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: 'header[0][id]'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, reference?: string, account?: string}>, transaction?: non-empty-array<int, array{description: string}>}", $data);
 		foreach ($data['transaction'] as $transaction) {
 		}
 	}

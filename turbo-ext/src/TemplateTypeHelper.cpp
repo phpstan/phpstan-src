@@ -397,6 +397,13 @@ static void pt_tth_resolve(zval *type, zval *traverse, bool defaults, zval *retu
 		bool isTemplate;
 		if (UNEXPECTED(!pt_tth_is_template(current.raw(), isTemplate))) return;
 		if (!isTemplate) break;
+		/* the bound of `T of Comparable<T>` contains T again */
+		bool isSelfReference;
+		if (UNEXPECTED(!pt_type_instanceof(current.raw(), PT_CLASS_TEMPLATE_SELF_REFERENCE_TYPE, isSelfReference))) return;
+		if (isSelfReference) {
+			ZVAL_COPY(return_value, current.raw());
+			return;
+		}
 		zv::Val next = defaults ? pt_tth_default_or_bound(current.raw()) : pt_type_call(Z_OBJ_P(current.raw()), PT_LC("getbound"), 0, NULL);
 		if (UNEXPECTED(next.isUndef())) return;
 		if (UNEXPECTED(!zv::Ref(next.raw()).isObject())) {

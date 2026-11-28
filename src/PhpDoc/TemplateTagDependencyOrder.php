@@ -13,11 +13,14 @@ use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
 use function array_fill_keys;
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
+use function array_merge;
 use function array_pop;
 use function array_reverse;
 use function array_shift;
+use function array_values;
 use function count;
 use function in_array;
 use function min;
@@ -33,16 +36,44 @@ final class TemplateTagDependencyOrder
 
 	/**
 	 * @param array<non-empty-string, TemplateTagValueNode> $valueNodes
-	 * @return list<list<non-empty-string>> groups of mutually dependent names, each after the groups it depends on
+	 * @return list<list<non-empty-string>> groups of mutually dependent names, each after the groups it depends on, and inside a group after the names its bound and default mention directly
 	 */
 	public static function order(array $valueNodes): array
 	{
 		$edges = [];
+		$bareEdges = [];
 		foreach ($valueNodes as $name => $valueNode) {
 			$edges[$name] = self::findReferencedNames($valueNode, $valueNodes);
+			$bareNames = [];
+			foreach ([$valueNode->bound, $valueNode->default] as $node) {
+				if ($node === null) {
+					continue;
+				}
+
+				self::collectBareNames($node, $valueNodes, $bareNames);
+			}
+			$bareEdges[$name] = array_keys($bareNames);
 		}
 
-		return self::components($edges);
+		$groups = [];
+		foreach (self::components($edges) as $component) {
+			if (count($component) === 1) {
+				$groups[] = $component;
+				continue;
+			}
+
+			// inside a group, `T of U` with `U of list<T>` resolves U first, so that T is
+			// bounded by U itself and only references inside generic types wait for their
+			// template
+			$members = array_fill_keys($component, true);
+			$groupEdges = [];
+			foreach ($component as $name) {
+				$groupEdges[$name] = array_values(array_filter($bareEdges[$name], static fn (string $dependency): bool => array_key_exists($dependency, $members)));
+			}
+			$groups[] = array_merge(...self::components($groupEdges));
+		}
+
+		return $groups;
 	}
 
 	/**

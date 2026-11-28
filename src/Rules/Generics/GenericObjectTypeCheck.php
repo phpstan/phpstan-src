@@ -10,6 +10,7 @@ use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeHelper;
+use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\TemplateTypeVarianceMap;
 use PHPStan\Type\Generic\TypeProjectionHelper;
@@ -138,6 +139,15 @@ final class GenericObjectTypeCheck
 				}
 
 				$boundType = TemplateTypeHelper::resolveToBounds($templateType);
+				if ($templateType instanceof TemplateType) {
+					// `T of Builder<T>` takes `QB` when QB is a Builder<QB>
+					$boundType = TemplateTypeHelper::resolveTemplateTypes(
+						$boundType,
+						new TemplateTypeMap([$templateType->getName() => $genericTypeType]),
+						TemplateTypeVarianceMap::createEmpty(),
+						TemplateTypeVariance::createStatic(),
+					);
+				}
 				if ($boundType->isSuperTypeOf($genericTypeType)->yes()) {
 					if (!$templateType instanceof TemplateType) {
 						continue;

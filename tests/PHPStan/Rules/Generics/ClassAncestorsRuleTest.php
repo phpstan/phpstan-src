@@ -299,4 +299,14 @@ class ClassAncestorsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-7152.php'], []);
 	}
 
+	public function testFBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-f-bound.php'], [
+			[
+				'Type TemplateFBoundRules\\Num in generic type TemplateFBoundRules\\Builder<TemplateFBoundRules\\Num> in PHPDoc tag @extends is not subtype of template type T of TemplateFBoundRules\\Builder<T> of class TemplateFBoundRules\\Builder.',
+				94,
+			],
+		]);
+	}
+
 }

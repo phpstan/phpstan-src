@@ -85,6 +85,7 @@ use PHPStan\Type\FloatType;
 use PHPStan\Type\Generic\GenericClassStringType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
+use PHPStan\Type\Generic\TemplateSelfReferenceTarget;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeMap;
@@ -1214,13 +1215,26 @@ final class TypeNodeResolver
 		$circularBounds = TemplateTagDependencyOrder::findBareCycles($plainValueNodes, false);
 		$circularDefaults = TemplateTagDependencyOrder::findBareCycles($plainValueNodes, true);
 		foreach ($order as $group) {
+			$selfReferenceTargets = [];
+			foreach ($group as $groupName) {
+				$selfReferenceTargets[$groupName] = new TemplateSelfReferenceTarget($templateTypeScope, $groupName, $valueNodes[$groupName][1]);
+			}
 			foreach ($group as $name) {
 				[$valueNode, $variance] = $valueNodes[$name];
-				$tagNameScope = $nameScope->withTemplateTypeMap(new TemplateTypeMap($resolvedTypes), array_merge($nameScope->getTemplateTags(), $resolvedTags));
-				// a tag not resolved yet, the current one included, must not resolve to
-				// an outer template of the same name
+				// a tag of this group not resolved yet, the current one included, is referenced
+				// through a generic type (`T of Comparable<T>`), so it is a reference that looks
+				// the template up once it exists
+				$groupTypes = $resolvedTypes;
+				foreach ($group as $groupName) {
+					if (array_key_exists($groupName, $groupTypes)) {
+						continue;
+					}
+					$groupTypes[$groupName] = $selfReferenceTargets[$groupName]->getReference();
+				}
+				$tagNameScope = $nameScope->withTemplateTypeMap(new TemplateTypeMap($groupTypes), array_merge($nameScope->getTemplateTags(), $resolvedTags));
+				// a tag of a later group must not resolve to an outer template of the same name
 				foreach (array_keys($valueNodes) as $declaredName) {
-					if (array_key_exists($declaredName, $resolvedTypes)) {
+					if (array_key_exists($declaredName, $groupTypes)) {
 						continue;
 					}
 					$tagNameScope = $tagNameScope->unsetTemplateType($declaredName);
@@ -1238,6 +1252,7 @@ final class TypeNodeResolver
 				);
 				$resolvedTags[$name] = $tag;
 				$resolvedTypes[$name] = TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag);
+				$selfReferenceTargets[$name]->setTemplate($resolvedTypes[$name]);
 			}
 		}
 

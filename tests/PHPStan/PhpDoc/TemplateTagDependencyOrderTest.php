@@ -50,6 +50,29 @@ class TemplateTagDependencyOrderTest extends PHPStanTestCase
 	}
 
 	/**
+	 * Tags that refer to each other only through generic types (F-bounds) form one group,
+	 * resolved together; inside it a tag comes after the tags its bound mentions bare.
+	 *
+	 * @return iterable<string, array{list<string>, list<list<string>>}>
+	 */
+	public static function dataOrderInsideGroup(): iterable
+	{
+		yield 'bare reference first' => [['T of U', 'U of list<T>'], [['U', 'T']]];
+		yield 'bare reference last' => [['U of list<T>', 'T of U'], [['U', 'T']]];
+		yield 'group after its dependency' => [['T of U', 'U of list<T>|V', 'V of int'], [['V'], ['U', 'T']]];
+	}
+
+	/**
+	 * @param list<string> $tags
+	 * @param list<list<string>> $expected
+	 */
+	#[DataProvider('dataOrderInsideGroup')]
+	public function testOrderInsideGroup(array $tags, array $expected): void
+	{
+		$this->assertSame($expected, TemplateTagDependencyOrder::order($this->parse($tags)));
+	}
+
+	/**
 	 * @param list<string> $tags
 	 * @return array<non-empty-string, TemplateTagValueNode>
 	 */

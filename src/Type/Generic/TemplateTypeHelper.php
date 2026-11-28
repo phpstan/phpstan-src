@@ -99,6 +99,10 @@ final class TemplateTypeHelper
 	{
 		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
 			while ($type instanceof TemplateType) {
+				// the bound of `T of Comparable<T>` contains T again
+				if ($type instanceof TemplateSelfReferenceType) {
+					return $type;
+				}
 				$type = $type->getDefault() ?? $type->getBound();
 			}
 
@@ -110,6 +114,10 @@ final class TemplateTypeHelper
 	{
 		return TypeTraverser::mapMemoized($type, static function (Type $type, callable $traverse): Type {
 			while ($type instanceof TemplateType) {
+				// the bound of `T of Comparable<T>` contains T again
+				if ($type instanceof TemplateSelfReferenceType) {
+					return $type;
+				}
 				$type = $type->getBound();
 			}
 

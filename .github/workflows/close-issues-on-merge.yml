@@ -3,7 +3,7 @@
 name: Close issues from merged PRs
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- runs no code from the pull request (no checkout), only reads its body and closes issues with PHPSTAN_BOT_TOKEN
+  pull_request_target: # zizmor: ignore[dangerous-triggers] -- runs no code from the pull request (no checkout), only reads its body and closes issues with PHPSTAN_BOT_ISSUES_TOKEN
     branches:
       - "2.2.x"
     types:
@@ -29,7 +29,7 @@ jobs:
 
       - name: "Find and close linked issues"
         env:
-          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_ISSUES_TOKEN }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: |

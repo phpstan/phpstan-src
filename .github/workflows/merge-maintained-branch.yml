@@ -12,7 +12,8 @@ concurrency:
   group: ${{ github.workflow }}
   cancel-in-progress: true
 
-# The merge is pushed with PHPSTAN_BOT_TOKEN, not the workflow token.
+# The merge is pushed with a phpstan-push App token from the push
+# environment, not the workflow token; it stays authored by phpstan-bot.
 permissions: {}
 
 jobs:
@@ -20,18 +21,30 @@ jobs:
     name: Merge branch
     if: github.repository_owner == 'phpstan'
     runs-on: ubuntu-latest
+    environment:
+      name: push
+      deployment: false
     steps:
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@1d88384fd173af6ecb012dfd0264a306b711241a # v2.22.4
         with:
           egress-policy: audit
 
+      - name: "Mint a push token for phpstan/phpstan-src"
+        id: push-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUSH_APP_PRIVATE_KEY }}
+          repositories: phpstan-src
+          permission-contents: write
+
       - name: "Checkout"
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] -- the persisted PHPSTAN_BOT_TOKEN credentials push the merge below
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] -- the persisted App token credentials push the merge below
         with:
           fetch-depth: 0
           ref: '2.3.x'
-          token: "${{ secrets.PHPSTAN_BOT_TOKEN }}"
+          token: ${{ steps.push-token.outputs.token }}
       - name: "Merge branch"
         run: |
           git config --global user.name "phpstan-bot"

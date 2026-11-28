@@ -1860,7 +1860,7 @@ jobs:
       - name: "Create the phpstan/turbo-ext release and upload the assets"
         if: startsWith(github.ref, 'refs/tags/')
         env:
-          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_CONTENTS_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
           # The release must point at the tag the tag.yml workflow in
@@ -2828,6 +2828,11 @@ jobs:
       - turbo-compile-windows
     runs-on: "ubuntu-latest"
     timeout-minutes: 60
+    # Holds the phpstan-push App key and the phpstan-bot GPG key; only the
+    # maintained branches and release tags can deploy to it.
+    environment:
+      name: push
+      deployment: false
 
     permissions:
       contents: read # actions/checkout of this repository
@@ -2855,15 +2860,25 @@ jobs:
           git_user_signingkey: true
           git_commit_gpgsign: true
 
+      - name: "Mint a push token for phpstan/phpstan"
+        id: push-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUSH_APP_PRIVATE_KEY }}
+          repositories: phpstan
+          permission-contents: write
+
       - name: "Checkout phpstan-dist"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: phpstan/phpstan
           path: phpstan-dist
-          token: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          token: ${{ steps.push-token.outputs.token }}
           ref: 2.3.x
           # deliberately persisted: the push steps below authenticate with
-          # this bot token
+          # this phpstan-push App token (the commits stay authored and signed
+          # by phpstan-bot)
           persist-credentials: true # zizmor: ignore[artipacked]
 
       - name: "Get previous pushed dist commit"

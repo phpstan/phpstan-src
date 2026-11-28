@@ -52,6 +52,11 @@ jobs:
     name: "Replay turbo-ext commits"
     runs-on: "ubuntu-latest"
     timeout-minutes: 10
+    # Holds the phpstan-push App key; only the maintained branches and
+    # release tags can deploy to it.
+    environment:
+      name: push
+      deployment: false
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -65,9 +70,18 @@ jobs:
           persist-credentials: false
           fetch-depth: 0 # the replay walks the full history of the branch
 
+      - name: "Mint a push token for phpstan/turbo-ext"
+        id: push-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ vars.PUSH_APP_CLIENT_ID }}
+          private-key: ${{ secrets.PUSH_APP_PRIVATE_KEY }}
+          repositories: turbo-ext
+          permission-contents: write
+
       - name: "Replay commits touching turbo-ext/ and push them to phpstan/turbo-ext"
         env:
-          PUSH_TOKEN: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          PUSH_TOKEN: ${{ steps.push-token.outputs.token }}
           REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |

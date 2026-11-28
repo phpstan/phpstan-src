@@ -217,7 +217,7 @@ class ConstantArrayType implements Type
 			if ($unsealed[0] instanceof NeverType && $unsealed[0]->isExplicit()) {
 				$unsealed[1] = new NeverType(true);
 			}
-			$template = ArrayKeyTemplateHelper::findTemplate($unsealed[0]);
+			$template = $unsealed[0]->hasTemplateOrLateResolvableType() ? ArrayKeyTemplateHelper::findTemplate($unsealed[0]) : null;
 			if ($template !== null) {
 				$this->unsealedDeclaration = $unsealed;
 				$unsealed = [

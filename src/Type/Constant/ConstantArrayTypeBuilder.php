@@ -129,7 +129,7 @@ final class ConstantArrayTypeBuilder
 	 */
 	private function setUnsealed(array $unsealed): void
 	{
-		$boundUnsealed = ArrayKeyTemplateHelper::getBoundEntryTypes($unsealed);
+		$boundUnsealed = $unsealed[0]->hasTemplateOrLateResolvableType() ? ArrayKeyTemplateHelper::getBoundEntryTypes($unsealed) : $unsealed;
 		$this->unsealed = $boundUnsealed;
 		$this->unsealedDeclaration = $boundUnsealed !== $unsealed ? [$boundUnsealed, $unsealed] : null;
 	}
@@ -146,6 +146,15 @@ final class ConstantArrayTypeBuilder
 	{
 		if ($this->unsealed === null || ($this->unsealed[0] instanceof NeverType && $this->unsealed[0]->isExplicit())) {
 			$this->setUnsealed([$keyType, $valueType]);
+			return;
+		}
+
+		// without a template either side declares, the extras are the union of both
+		if ($this->unsealedDeclaration === null && !$keyType->hasTemplateOrLateResolvableType()) {
+			$this->unsealed = [
+				TypeCombinator::union($this->unsealed[0], $keyType),
+				TypeCombinator::union($this->unsealed[1], $valueType),
+			];
 			return;
 		}
 

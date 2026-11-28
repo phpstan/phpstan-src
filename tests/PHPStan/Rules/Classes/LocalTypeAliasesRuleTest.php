@@ -21,6 +21,8 @@ use PHPUnit\Framework\Attributes\RequiresPhp;
 class LocalTypeAliasesRuleTest extends RuleTestCase
 {
 
+	private bool $reportTemplateInImportedTypeAlias = false;
+
 	protected function getRule(): Rule
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -43,6 +45,7 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 				true,
 				true,
 				true,
+				$this->reportTemplateInImportedTypeAlias,
 			),
 		);
 	}
@@ -160,6 +163,26 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 				8,
 			],
 		]);
+	}
+
+	public function testImportedTemplateType(): void
+	{
+		$this->reportTemplateInImportedTypeAlias = true;
+		$this->analyse([__DIR__ . '/data/imported-type-alias-template.php'], [
+			[
+				'Imported type alias TList refers to template type T of ImportedTypeAliasTemplate\\Coll, which resolves to its bound object in ImportedTypeAliasTemplate\\Importer.',
+				19,
+			],
+			[
+				'Imported type alias Renamed refers to template type T of ImportedTypeAliasTemplate\\Coll, which resolves to its bound object in ImportedTypeAliasTemplate\\Importer.',
+				19,
+			],
+		]);
+	}
+
+	public function testImportedTemplateTypeWithoutToggle(): void
+	{
+		$this->analyse([__DIR__ . '/data/imported-type-alias-template.php'], []);
 	}
 
 }

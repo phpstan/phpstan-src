@@ -10,6 +10,7 @@ use PHPStan\PhpDoc\TypeNodeResolver;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\Type\Generic\TemplateType;
 use function array_key_exists;
 use function sprintf;
 
@@ -119,7 +120,10 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 
 		try {
 			$unresolvedAlias = $localTypeAliases[$aliasName];
-			$resolvedAliasType = $unresolvedAlias->resolve($this->typeNodeResolver);
+			$resolvedAliasType = self::resolveForeignTemplatesToBounds(
+				$unresolvedAlias->resolve($this->typeNodeResolver),
+				$className,
+			);
 		} catch (CircularTypeAliasDefinitionException) {
 			$resolvedAliasType = new CircularTypeAliasErrorType();
 		}
@@ -130,6 +134,26 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		unset($this->inProcess[$aliasNameInClassScope]);
 
 		return $resolvedAliasType;
+	}
+
+	/**
+	 * An alias imported from another class may mention that class's templates,
+	 * which mean nothing in $className, so they are replaced by their bounds.
+	 */
+	private static function resolveForeignTemplatesToBounds(Type $type, string $className): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($className): Type {
+			if (!$type instanceof TemplateType) {
+				return $traverse($type);
+			}
+
+			$scope = $type->getScope();
+			if ($scope->getFunctionName() !== null || $scope->getClassName() === null || $scope->getClassName() === $className) {
+				return $traverse($type);
+			}
+
+			return $traverse($type->getBound());
+		});
 	}
 
 	private function resolveGlobalTypeAlias(string $aliasName, NameScope $nameScope): ?Type

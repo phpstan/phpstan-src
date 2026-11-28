@@ -70,6 +70,7 @@ parameters:
 		replaceCountMismatch: false
 		checkMoreParameterCastableToStringFunctions: false
 		checkTemplateTypeBounds: false
+		reportTemplateInImportedTypeAlias: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

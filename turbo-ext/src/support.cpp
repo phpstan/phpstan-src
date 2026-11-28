@@ -432,6 +432,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_OBJECT_ALIAS_EXPR */ {"objectAliasExpr", "PHPStan\\Node\\Expr\\ObjectAliasExpr"},
 	/* PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE */ {"templateDeclarationTypeNode", "PHPStan\\PhpDocParser\\Ast\\Type\\TemplateDeclarationTypeNode"},
 	/* PT_CLASS_OFFSET_WRITE_BASE_EXPR */ {"offsetWriteBaseExpr", "PHPStan\\Node\\Expr\\OffsetWriteBaseExpr"},
+	/* PT_CLASS_TEMPLATE_SELF_REFERENCE_TYPE */ {"templateSelfReferenceType", "PHPStan\\Type\\Generic\\TemplateSelfReferenceType"},
 };
 
 zend_class_entry *pt_class(int idx)

@@ -151,4 +151,9 @@ class FunctionTemplateTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-f-bound.php'], []);
+	}
+
 }

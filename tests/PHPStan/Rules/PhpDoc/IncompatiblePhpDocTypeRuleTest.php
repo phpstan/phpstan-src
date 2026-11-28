@@ -660,4 +660,14 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFBound(): void
+	{
+		$this->analyse([__DIR__ . '/../Generics/data/template-f-bound.php'], [
+			[
+				'Type TemplateFBoundRules\\Imposter in generic type TemplateFBoundRules\\Sorted<TemplateFBoundRules\\Imposter> in PHPDoc tag @param for parameter $imposters is not subtype of template type T of TemplateFBoundRules\\Comparable<T> of class TemplateFBoundRules\\Sorted.',
+				69,
+			],
+		]);
+	}
+
 }

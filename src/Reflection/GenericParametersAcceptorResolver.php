@@ -232,6 +232,8 @@ final class GenericParametersAcceptorResolver
 			$predicateTypeMap = $predicateTypeMap === null ? $paramPredicateTypeMap : $predicateTypeMap->union($paramPredicateTypeMap);
 		}
 
+		/** @var array<string, list<Type>> $pinnedTypes */
+		$pinnedTypes = [];
 		foreach ($parameters as $param) {
 			$paramName = $param->getName();
 			if (isset($namedArgTypes[$paramName])) {
@@ -245,7 +247,14 @@ final class GenericParametersAcceptorResolver
 			}
 
 			$paramType = $predicateTypeMap === null ? $param->getType() : self::resolvePredicateTemplateTypes($param->getType(), $predicateTypeMap);
-			$typeMap = $typeMap->union($paramType->inferTemplateTypes($argType));
+			$paramTypeMap = $paramType->inferTemplateTypes($argType);
+			$typeMap = $typeMap->union($paramTypeMap);
+			// a bare template refers only to itself, in the parameter's contravariant position, so it never pins
+			if (!$paramType instanceof TemplateType) {
+				$pinnedTypes = self::collectPinnedTemplateTypes($paramType, $paramTypeMap, $pinnedTypes);
+			}
+			// otherwise the last map stays alive until the end of resolve() and raises its peak memory
+			unset($paramTypeMap);
 			$passedArgs['$' . $paramName] = $argType;
 		}
 
@@ -267,6 +276,7 @@ final class GenericParametersAcceptorResolver
 		$resolvedTemplateTypeMap = new TemplateTypeMap(array_merge(
 			$parametersAcceptor->getTemplateTypeMap()->map(static fn (string $name, Type $type): Type => new ErrorType())->getTypes(),
 			$typeMap->getTypes(),
+			$pinnedTypes === [] ? [] : self::resolvePinnedTemplateTypes($pinnedTypes),
 			self::resolveContravariantReturnTemplateTypes($returnType, $typeMap->getUpperBoundTypes()),
 		));
 
@@ -323,6 +333,65 @@ final class GenericParametersAcceptorResolver
 		}
 
 		return $result;
+	}
+
+	/**
+	 * An argument for a parameter that mentions a template only in invariant positions,
+	 * like Inv<int> for Inv<T>, determines the template exactly: other arguments can only
+	 * be checked against it, not widen it. So put(Inv<int>, 'a') blames 'a', not the box.
+	 *
+	 * @param array<string, list<Type>> $pinnedTypes
+	 * @return array<string, list<Type>>
+	 */
+	private static function collectPinnedTemplateTypes(Type $paramType, TemplateTypeMap $paramTypeMap, array $pinnedTypes): array
+	{
+		if (!$paramType->hasTemplateOrLateResolvableType()) {
+			return $pinnedTypes;
+		}
+
+		$onlyInvariant = [];
+		foreach ($paramType->getReferencedTemplateTypes(TemplateTypeVariance::createContravariant()) as $reference) {
+			$name = $reference->getType()->getName();
+			$onlyInvariant[$name] = ($onlyInvariant[$name] ?? true) && $reference->getPositionVariance()->invariant();
+		}
+
+		foreach ($onlyInvariant as $name => $isOnlyInvariant) {
+			if (!$isOnlyInvariant) {
+				continue;
+			}
+
+			$type = $paramTypeMap->getType($name);
+			if ($type === null || $type instanceof ErrorType || $type instanceof NeverType || $type->hasUnresolvedTemplateArgumentType()) {
+				continue;
+			}
+
+			$pinnedTypes[$name][] = $type;
+		}
+
+		return $pinnedTypes;
+	}
+
+	/**
+	 * The pinned type of each template whose pins agree. Pins that disagree, like
+	 * both(Inv<int>, Inv<string>), keep the union, so both arguments are reported.
+	 *
+	 * @param array<string, list<Type>> $pinnedTypes
+	 * @return array<string, Type>
+	 */
+	private static function resolvePinnedTemplateTypes(array $pinnedTypes): array
+	{
+		$resolved = [];
+		foreach ($pinnedTypes as $name => $types) {
+			foreach ($types as $type) {
+				if (!$type->equals($types[0])) {
+					continue 2;
+				}
+			}
+
+			$resolved[$name] = $types[0];
+		}
+
+		return $resolved;
 	}
 
 	/**

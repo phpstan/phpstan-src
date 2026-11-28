@@ -118,13 +118,12 @@ public:
 		bool isCompound;
 		if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_COMPOUND_TYPE, isCompound))) return zv::Val();
 		if (isCompound) {
-			zv::Args args{array, strictTypes};
-			zv::Val result = pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
-			if (UNEXPECTED(result.isUndef())) return zv::Val();
-			zend_long value = pt_type_result_trinary(result.raw());
-			if (UNEXPECTED(value < 0)) return zv::Val();
-			if (value != PT_TRI_NO) {
-				/* what was written at a key of the array is what it is for that key */
+			/* what was written at a key of the array is what it is for that key,
+			 * and the first thing a rejection names */
+			zval yes;
+			if (UNEXPECTED(!pt_accepts_result_singleton(&yes, PT_TRI_YES))) return zv::Val();
+			zv::Val result = zv::Val::adopt(yes);
+			{
 				zv::Val accessoryTypes = pt_type_call_static_ce(pt_ce_type_utils, PT_LC("getaccessorytypes"), 1, type);
 				if (UNEXPECTED(accessoryTypes.isUndef())) return zv::Val();
 				if (UNEXPECTED(!zv::Ref(accessoryTypes.raw()).isArray())) {
@@ -145,7 +144,10 @@ public:
 				}
 			}
 
-			return result;
+			zv::Args args{array, strictTypes};
+			zv::Val acceptedBy = pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
+			if (UNEXPECTED(acceptedBy.isUndef())) return zv::Val();
+			return pt_type_op(Z_OBJ_P(result.raw()), PT_OP_AND, 1, acceptedBy.raw());
 		}
 
 		if (zv::Ref(type).instanceOf(pt_ce_constant_array_type)) {
@@ -549,7 +551,57 @@ private:
 		if (UNEXPECTED(keyResult.isUndef())) return zv::Val();
 		zv::Val valueResult = acceptsValue(pairAt(declared.raw(), 0), pairAt(declared.raw(), 1), templateType, keyType, valueType, strictTypes);
 		if (UNEXPECTED(valueResult.isUndef())) return zv::Val();
-		return pt_type_op(Z_OBJ_P(keyResult.raw()), PT_OP_AND, 1, valueResult.raw());
+		zv::Val result = pt_type_op(Z_OBJ_P(keyResult.raw()), PT_OP_AND, 1, valueResult.raw());
+		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		zend_long value = pt_type_result_trinary(result.raw());
+		if (UNEXPECTED(value < 0)) return zv::Val();
+		if (value == PT_TRI_YES) return result;
+
+		/* the whole array the entry is in does not tell which entry it is */
+		zv::Val expectedType = getValueType(pairAt(declared.raw(), 0), pairAt(declared.raw(), 1), templateType, keyType);
+		if (UNEXPECTED(expectedType.isUndef())) return zv::Val();
+		zv::Val verbosity = pt_type_verbosity_recommended(expectedType.raw(), valueType);
+		if (UNEXPECTED(verbosity.isUndef())) return zv::Val();
+		zv::Val keyDescription = pt_type_call(Z_OBJ_P(keyType), PT_LC("describe"), 1, pt_type_verbosity_level(PT_VERBOSITY_LEVEL_PRECISE).raw());
+		if (UNEXPECTED(keyDescription.isUndef())) return zv::Val();
+		zv::Val expectedDescription = pt_type_call(Z_OBJ_P(expectedType.raw()), PT_LC("describe"), 1, verbosity.raw());
+		if (UNEXPECTED(expectedDescription.isUndef())) return zv::Val();
+		zv::Val valueDescription = pt_type_call(Z_OBJ_P(valueType), PT_LC("describe"), 1, verbosity.raw());
+		if (UNEXPECTED(valueDescription.isUndef())) return zv::Val();
+		if (UNEXPECTED(Z_TYPE_P(keyDescription.raw()) != IS_STRING || Z_TYPE_P(expectedDescription.raw()) != IS_STRING || Z_TYPE_P(valueDescription.raw()) != IS_STRING)) {
+			zend_type_error("phpstan_turbo: describe() must return string");
+			return zv::Val();
+		}
+
+		zval rv;
+		zval *reasons = zend_read_property(Z_OBJCE_P(result.raw()), Z_OBJ_P(result.raw()), PT_LC("reasons"), 0, &rv);
+		if (UNEXPECTED(EG(exception) != NULL || reasons == NULL || Z_TYPE_P(reasons) != IS_ARRAY)) {
+			if (EG(exception) == NULL) zend_type_error("phpstan_turbo: ->reasons must be an array");
+			return zv::Val();
+		}
+		uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(reasons));
+		zv::Arr decorated = zv::Arr::create(count > 0 ? count : 1);
+		const char *k = Z_STRVAL_P(keyDescription.raw()), *e = Z_STRVAL_P(expectedDescription.raw()), *v = Z_STRVAL_P(valueDescription.raw());
+		if (count == 0) {
+			decorated.push(zv::Val::adoptString(zend_strpprintf(0, "Offset %s (%s) does not accept type %s.", k, e, v)));
+		} else {
+			for (zv::ArrayEntry entry : zv::ArrRef(reasons)) {
+				zv::Ref reason = entry.value().deref();
+				if (UNEXPECTED(!reason.isString())) {
+					zend_type_error("phpstan_turbo: a reason must be a string");
+					return zv::Val();
+				}
+				decorated.push(zv::Val::adoptString(zend_strpprintf(0, "Offset %s (%s) does not accept type %s: %s", k, e, v, ZSTR_VAL(reason.asString()))));
+			}
+		}
+		zval trinaryRv;
+		zval *trinary = zend_read_property(Z_OBJCE_P(result.raw()), Z_OBJ_P(result.raw()), PT_LC("result"), 0, &trinaryRv);
+		if (UNEXPECTED(EG(exception) != NULL || trinary == NULL)) return zv::Val();
+		zval reasonsZv;
+		ZVAL_COPY(&reasonsZv, decorated.raw());
+		zval out;
+		if (UNEXPECTED(!pt_accepts_result_create(&out, trinary, &reasonsZv))) return zv::Val();
+		return zv::Val::adopt(out);
 	}
 
 	/* isSuperTypeOfEntry(); UNDEF = pending exception */

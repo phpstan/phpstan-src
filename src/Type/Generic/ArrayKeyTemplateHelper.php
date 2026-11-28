@@ -20,7 +20,9 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
+use PHPStan\Type\VerbosityLevel;
 use function count;
+use function sprintf;
 
 /**
  * The array whose key declares a template its item type is written with, as
@@ -122,19 +124,17 @@ final class ArrayKeyTemplateHelper
 	public static function acceptsEntries(ArrayType $array, TemplateType $template, Type $type, bool $strictTypes): AcceptsResult
 	{
 		if ($type instanceof CompoundType) {
-			$result = $type->isAcceptedBy($array, $strictTypes);
-			if (!$result->no()) {
-				// what was written at a key of the array is what it is for that key
-				foreach (TypeUtils::getAccessoryTypes($type) as $accessoryType) {
-					if (!$accessoryType instanceof HasOffsetValueType) {
-						continue;
-					}
-
-					$result = $result->and(self::acceptsEntry($array, $template, $accessoryType->getOffsetType(), $accessoryType->getValueType(), $strictTypes));
+			// what was written at a key of the array is what it is for that key, and the first thing a rejection names
+			$result = AcceptsResult::createYes();
+			foreach (TypeUtils::getAccessoryTypes($type) as $accessoryType) {
+				if (!$accessoryType instanceof HasOffsetValueType) {
+					continue;
 				}
+
+				$result = $result->and(self::acceptsEntry($array, $template, $accessoryType->getOffsetType(), $accessoryType->getValueType(), $strictTypes));
 			}
 
-			return $result;
+			return $result->and($type->isAcceptedBy($array, $strictTypes));
 		}
 
 		if ($type instanceof ConstantArrayType) {
@@ -166,8 +166,26 @@ final class ArrayKeyTemplateHelper
 		[$keyType, $valueType] = self::getEntryTypes($keyType, $valueType);
 
 		// a key is one of the array when it is one of its bound, whatever it tells K is
-		return $array->getKeyType()->accepts($keyType, $strictTypes)
+		$result = $array->getKeyType()->accepts($keyType, $strictTypes)
 			->and(self::acceptsValue($declaredKeyType, $declaredItemType, $template, $keyType, $valueType, $strictTypes));
+		if ($result->yes()) {
+			return $result;
+		}
+
+		// the whole array the entry is in does not tell which entry it is
+		$expectedType = self::getValueType($declaredKeyType, $declaredItemType, $template, $keyType);
+		$verbosity = VerbosityLevel::getRecommendedLevelByType($expectedType, $valueType);
+		$offset = sprintf(
+			'Offset %s (%s) does not accept type %s',
+			$keyType->describe(VerbosityLevel::precise()),
+			$expectedType->describe($verbosity),
+			$valueType->describe($verbosity),
+		);
+		if ($result->reasons === []) {
+			return new AcceptsResult($result->result, [$offset . '.']);
+		}
+
+		return $result->decorateReasons(static fn (string $reason): string => $offset . ': ' . $reason);
 	}
 
 	/**

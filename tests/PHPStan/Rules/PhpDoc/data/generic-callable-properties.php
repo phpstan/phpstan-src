@@ -35,6 +35,12 @@ class Test
 	 */
 	private $invalid;
 
+	/** @var class-string-map<T of object, T> */
+	private array $classStringMapShadows = [];
+
+	/** @var class-string-map<U of object, U> */
+	private array $classStringMapDoesNotShadow = [];
+
 	/**
 	 * @param Closure<T>(T): T $notReported
 	 */

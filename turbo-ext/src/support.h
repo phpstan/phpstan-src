@@ -542,6 +542,7 @@ enum {
 	/* tryIntersect() of GenericClassStringType */
 	PT_CLASS_CLASS_STRING_ALGEBRA,
 	PT_CLASS_OBJECT_ALIAS_EXPR,
+	PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE,
 	PT_CLASS_COUNT
 };
 
@@ -1332,6 +1333,9 @@ bool pt_template_type_map_new(zval *out, zval *types, zval *upperBoundTypes = NU
  * natively for a native scope, through the scope's own class otherwise;
  * false = pending exception */
 [[nodiscard]] bool pt_template_type_scope_is_anonymous(zval *scope, bool &out);
+/* $scope->isArrayKey() — natively for a native scope, through the method
+ * otherwise; false = pending exception */
+[[nodiscard]] bool pt_template_type_scope_is_array_key(zval *scope, bool &out);
 
 /* merged from the parallel port branch */
 /* merged from the parallel port branch */
@@ -1474,6 +1478,7 @@ zv::Val pt_constant_array_type_builder_create_from_constant_array(zval *array);
  * false / UNDEF = pending exception */
 [[nodiscard]] bool pt_constant_array_type_builder_set_offset_value_type(zval *builder, zval *offsetType, zval *valueType, bool optional = false);
 bool pt_constant_array_type_builder_make_unsealed(zval *builder, zval *keyType, zval *valueType);
+[[nodiscard]] bool pt_constant_array_type_builder_merge_unsealed(zval *builder, zval *keyType, zval *valueType);
 bool pt_constant_array_type_builder_degrade_to_general_array(zval *builder, bool oversized = false);
 zv::Val pt_constant_array_type_builder_get_array(zval *builder);
 /* UnionTypeHelper::sortTypes($types) ($types a borrowed list of Types);
@@ -4216,6 +4221,9 @@ zv::Val pt_initializer_expr_type_resolver_get_bitwise_not_type(zval *resolver, z
 /* $left->arrayUnion($right, $phpVersion) of OperatorTypeTrait (both
  * borrowed); UNDEF = pending exception */
 zv::Val pt_operator_type_trait_array_union(zval *left, zval *right);
+/* OperatorTypeTrait::unionConstantArrays($left, $right) — $left + $right of
+ * two constant arrays (borrowed); UNDEF = pending exception */
+zv::Val pt_operator_type_trait_union_constant_arrays(zval *left, zval *right);
 
 /* }}} */
 

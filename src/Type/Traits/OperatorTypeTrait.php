@@ -8,8 +8,10 @@ use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\NumberSet;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -148,22 +150,7 @@ trait OperatorTypeTrait
 			$resultTypes = [];
 			foreach ($rightConstantArrays as $rightConstantArray) {
 				foreach ($leftConstantArrays as $leftConstantArray) {
-					$newArrayBuilder = ConstantArrayTypeBuilder::createFromConstantArray($rightConstantArray);
-					foreach ($leftConstantArray->getKeyTypes() as $i => $leftKeyType) {
-						$optional = $leftConstantArray->isOptionalKey($i);
-						$valueType = $leftConstantArray->getOffsetValueType($leftKeyType);
-						if (!$optional) {
-							if ($rightConstantArray->hasOffsetValueType($leftKeyType)->maybe()) {
-								$valueType = TypeCombinator::union($valueType, $rightConstantArray->getOffsetValueType($leftKeyType));
-							}
-						}
-						$newArrayBuilder->setOffsetValueType(
-							$leftKeyType,
-							$valueType,
-							$optional,
-						);
-					}
-					$resultTypes[] = $newArrayBuilder->getArray();
+					$resultTypes[] = self::unionConstantArrays($leftConstantArray, $rightConstantArray);
 				}
 			}
 			return TypeCombinator::union(...$resultTypes);
@@ -190,12 +177,10 @@ trait OperatorTypeTrait
 				$resultTypes = [];
 				foreach ($leftConstantArrays as $leftConstantArray) {
 					$newArrayBuilder = ConstantArrayTypeBuilder::createFromConstantArray($leftConstantArray);
-					$existingUnsealed = $leftConstantArray->getUnsealedTypes();
+					$existingUnsealed = $leftConstantArray->getUnsealedDeclaredTypes();
 					if ($leftConstantArray->isUnsealed()->yes() && $existingUnsealed !== null) {
-						$newArrayBuilder->makeUnsealed(
-							TypeCombinator::union($existingUnsealed[0], $rightKeyType),
-							TypeCombinator::union($existingUnsealed[1], $rightValueType),
-						);
+						$unsealed = ArrayKeyTemplateHelper::unionEntryTypes($existingUnsealed, [$rightKeyType, $rightValueType]);
+						$newArrayBuilder->makeUnsealed($unsealed[0], $unsealed[1]);
 					} else {
 						$newArrayBuilder->makeUnsealed($rightKeyType, $rightValueType);
 					}
@@ -272,6 +257,56 @@ trait OperatorTypeTrait
 		}
 
 		return new ErrorType();
+	}
+
+	/**
+	 * $left + $right: the entries of $left, in its order, then the ones $right has at the keys $left does not have.
+	 */
+	private static function unionConstantArrays(ConstantArrayType $left, ConstantArrayType $right): Type
+	{
+		$builder = ConstantArrayTypeBuilder::createFromConstantArray($left);
+
+		$leftKeys = [];
+		foreach ($left->getKeyTypes() as $i => $keyType) {
+			$leftKeys[$keyType->getValue()] = true;
+			if (!$left->isOptionalKey($i)) {
+				continue;
+			}
+
+			// where $left may not have the key, it has what $right has there
+			$rightHasOffset = $right->hasOffsetValueType($keyType);
+			if ($rightHasOffset->no()) {
+				continue;
+			}
+
+			$rightValueType = $right->getOffsetValueType($keyType);
+			if ($rightHasOffset->yes()) {
+				$builder->setOffsetValueType($keyType, TypeCombinator::union($left->getValueTypes()[$i], $rightValueType), false);
+			} else {
+				$builder->setOffsetValueType($keyType, $rightValueType, true);
+			}
+		}
+
+		foreach ($right->getKeyTypes() as $j => $keyType) {
+			if (isset($leftKeys[$keyType->getValue()])) {
+				continue;
+			}
+
+			// a key of the extras of $left keeps what $left may have there
+			$valueType = $right->getValueTypes()[$j];
+			if (!$left->hasOffsetValueType($keyType)->no()) {
+				$valueType = TypeCombinator::union($left->getOffsetValueType($keyType), $valueType);
+			}
+
+			$builder->setOffsetValueType($keyType, $valueType, $right->isOptionalKey($j));
+		}
+
+		$rightUnsealed = $right->getUnsealedDeclaredTypes();
+		if ($right->isUnsealed()->yes() && $rightUnsealed !== null) {
+			$builder->mergeUnsealed($rightUnsealed[0], $rightUnsealed[1]);
+		}
+
+		return $builder->getArray();
 	}
 
 }

@@ -12,6 +12,8 @@ namespace ptdecl::TemplateTypeScope {
 namespace slot {
 inline constexpr uint32_t className = 0;
 inline constexpr uint32_t functionName = 1;
+inline constexpr uint32_t typeDescription = 2;
+inline constexpr uint32_t arrayKey = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -24,6 +26,8 @@ inline void declareProperties(reg::Class &cls)
 {
 	cls.property("className", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL | MAY_BE_STRING);
 	cls.property("functionName", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL | MAY_BE_STRING);
+	cls.property("typeDescription", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL | MAY_BE_STRING);
+	cls.property("arrayKey", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -37,12 +41,20 @@ inline constexpr char strings[] =
 	"className\0" /* 100 */
 	"createWithMethod\0" /* 110 */
 	"createWithClass\0" /* 127 */
-	"__construct\0" /* 143 */
-	"getClassName\0" /* 155 */
-	"getFunctionName\0" /* 168 */
-	"other\0" /* 184 */
-	"equals\0" /* 190 */
-	"describe"; /* 197 */
+	"typeDescription\0" /* 143 */
+	"createWithType\0" /* 159 */
+	"createWithArrayKey\0" /* 174 */
+	"null\0" /* 193 */
+	"arrayKey\0" /* 198 */
+	"false\0" /* 207 */
+	"__construct\0" /* 213 */
+	"getClassName\0" /* 225 */
+	"getFunctionName\0" /* 238 */
+	"getTypeDescription\0" /* 254 */
+	"isArrayKey\0" /* 273 */
+	"other\0" /* 284 */
+	"equals\0" /* 290 */
+	"describe"; /* 297 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 1), /* createWithAnonymousFunction return */
 	reg::packed(68, MAY_BE_STRING), /* createWithFunction $functionName */
@@ -52,11 +64,19 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 1), /* createWithMethod return */
 	reg::packed(100, MAY_BE_STRING), /* createWithClass $className */
 	reg::packed(0, 0, 1), /* createWithClass return */
+	reg::packed(143, MAY_BE_STRING), /* createWithType $typeDescription */
+	reg::packed(0, 0, 1), /* createWithType return */
+	reg::packed(143, MAY_BE_STRING), /* createWithArrayKey $typeDescription */
+	reg::packed(0, 0, 1), /* createWithArrayKey return */
 	reg::packed(100, MAY_BE_NULL | MAY_BE_STRING), /* __construct $className */
 	reg::packed(68, MAY_BE_NULL | MAY_BE_STRING), /* __construct $functionName */
+	reg::packed(143, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 193), /* __construct $typeDescription */
+	reg::packed(198, MAY_BE_BOOL, reg::NoString, false, false, 207), /* __construct $arrayKey */
 	reg::packed(0, MAY_BE_NULL | MAY_BE_STRING), /* getClassName return */
 	reg::packed(0, MAY_BE_NULL | MAY_BE_STRING), /* getFunctionName return */
-	reg::packed(184, 0, 1), /* equals $other */
+	reg::packed(0, MAY_BE_NULL | MAY_BE_STRING), /* getTypeDescription return */
+	reg::packed(0, MAY_BE_BOOL), /* isArrayKey return */
+	reg::packed(284, 0, 1), /* equals $other */
 	reg::packed(0, MAY_BE_BOOL), /* equals return */
 	reg::packed(0, MAY_BE_STRING), /* describe return */
 };
@@ -69,11 +89,15 @@ inline constexpr sigtab::Sig createWithAnonymousFunction = { { 40 /* createWithA
 inline constexpr sigtab::Sig createWithFunction = { { 81 /* createWithFunction */, 1, 1, 1, 2, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createWithMethod = { { 110 /* createWithMethod */, 2, 3, 2, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createWithClass = { { 127 /* createWithClass */, 1, 6, 1, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig __construct = { { 143 /* __construct */, 2, 8, 2, reg::NoArg, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClassName = { { 155 /* getClassName */, 0, 10, 0, 10, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFunctionName = { { 168 /* getFunctionName */, 0, 11, 0, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 190 /* equals */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig describe = { { 197 /* describe */, 0, 14, 0, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createWithType = { { 159 /* createWithType */, 1, 8, 1, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createWithArrayKey = { { 174 /* createWithArrayKey */, 1, 10, 1, 11, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig __construct = { { 213 /* __construct */, 2, 12, 4, reg::NoArg, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getClassName = { { 225 /* getClassName */, 0, 16, 0, 16, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFunctionName = { { 238 /* getFunctionName */, 0, 17, 0, 17, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTypeDescription = { { 254 /* getTypeDescription */, 0, 18, 0, 18, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isArrayKey = { { 273 /* isArrayKey */, 0, 19, 0, 19, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 290 /* equals */, 1, 20, 1, 21, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describe = { { 297 /* describe */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateTypeScope

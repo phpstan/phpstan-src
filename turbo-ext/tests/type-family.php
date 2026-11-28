@@ -9269,6 +9269,150 @@ $observations['native ' . \PHPStan\Reflection\SideEffects::class] = (new Reflect
 	$observations['SideEffects new'] = $catching(static fn () => (new ReflectionClass(\PHPStan\Reflection\SideEffects::class))->newInstance());
 }
 
+// ---- ArrayKeyTemplateHelper and the arrays whose key declares a template ----
+// array<K of 'a'|'b', list<K>>, class-string-map<T of Exception, list<T>> and
+// array{x: int, ...<K of string, list<K>>}: the helper's statics, the array
+// methods that read the key with its value, and the operators building on them
+{
+	$akthCatching = static function (callable $cb) use ($view): mixed {
+		try {
+			return $view($cb());
+		} catch (\Throwable $e) {
+			return ['throws', get_class($e), preg_replace('~, called in .+ on line \d+$~', '', $e->getMessage())];
+		}
+	};
+	$akthInvariant = \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant();
+	$akthA = new \PHPStan\Type\Constant\ConstantStringType('a');
+	$akthB = new \PHPStan\Type\Constant\ConstantStringType('b');
+	$akthC = new \PHPStan\Type\Constant\ConstantStringType('c');
+	$akthInt = new \PHPStan\Type\IntegerType();
+	$akthString = new \PHPStan\Type\StringType();
+	$akthList = static fn (\PHPStan\Type\Type $t): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::intersect(new \PHPStan\Type\ArrayType($akthInt, $t), new \PHPStan\Type\Accessory\AccessoryArrayListType());
+	$akthK = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey("array<K of 'a'|'b', list<K>>"), 'K', new \PHPStan\Type\UnionType([$akthA, $akthB]), $akthInvariant);
+	$akthT = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey('class-string-map<T of Exception, list<T>>'), 'T', new \PHPStan\Type\ObjectType(\Exception::class), $akthInvariant);
+	$akthS = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey('array{x: int, ...<K of string, list<K>>}'), 'K', $akthString, $akthInvariant);
+	$akthOuter = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithFunction('f'), 'K', $akthString, $akthInvariant);
+	$akthKeyed = new \PHPStan\Type\ArrayType($akthK, $akthList($akthK));
+	$akthClassKey = new \PHPStan\Type\Generic\GenericClassStringType($akthT);
+	$akthMap = new \PHPStan\Type\ArrayType($akthClassKey, $akthList($akthT));
+	$akthShape = new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantStringType('x')], [$akthInt], unsealed: [$akthS, $akthList($akthS)]);
+	$akthPlainShape = new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantStringType('x')], [$akthInt], unsealed: [$akthString, $akthList($akthString)]);
+	$akthRuntime = new \PHPStan\Type\Generic\GenericClassStringType(new \PHPStan\Type\ObjectType(\RuntimeException::class));
+	$akthRuntimeConst = new \PHPStan\Type\Constant\ConstantStringType(\RuntimeException::class, true);
+	$akthOffsets = ['a' => $akthA, 'b' => $akthB, 'c' => $akthC, "'a'|'b'" => new \PHPStan\Type\UnionType([$akthA, $akthB]), 'string' => $akthString, 'int' => $akthInt, 'class-string<RuntimeException>' => $akthRuntime, 'RuntimeException::class' => $akthRuntimeConst, 'outer K' => $akthOuter];
+	$akthValues = ["list<'a'>" => $akthList($akthA), "list<'b'>" => $akthList($akthB), 'list<string>' => $akthList($akthString), 'list<RuntimeException>' => $akthList(new \PHPStan\Type\ObjectType(\RuntimeException::class)), 'int' => $akthInt];
+	$akthArrays = ['keyed' => $akthKeyed, 'map' => $akthMap];
+
+	foreach (['K' => [$akthKeyed, $akthK], 'T' => [$akthMap, $akthT]] as $label => [$array, $template]) {
+		[$keyType, $itemType] = $array->getDeclaredTypes();
+		$observations["akth $label findTemplate"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::findTemplate($keyType));
+		$observations["akth $label resolveKeyType"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::resolveKeyType($keyType, $template));
+		$observations["akth $label getValueType null"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getValueType($keyType, $itemType, $template, null));
+		$observations["akth $label getBoundEntryTypes"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getBoundEntryTypes([$keyType, $itemType]));
+		$observations["akth $label getEntryTypes"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getEntryTypes($keyType, $itemType));
+		foreach ($akthOffsets as $offsetName => $offset) {
+			$observations["akth $label getValueType $offsetName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getValueType($keyType, $itemType, $template, $offset));
+			foreach ($akthValues as $valueName => $value) {
+				$observations["akth $label acceptsValue $offsetName $valueName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::acceptsValue($keyType, $itemType, $template, $offset, $value, true));
+				$observations["akth $label isSuperTypeOfValue $offsetName $valueName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::isSuperTypeOfValue($keyType, $itemType, $template, $offset, $value));
+				$observations["akth $label writeEntry $offsetName $valueName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::writeEntry($array, $template, $offset, $value));
+			}
+		}
+	}
+	$observations['native ' . \PHPStan\Type\Generic\ArrayKeyTemplateHelper::class] = (new ReflectionMethod(\PHPStan\Type\Generic\ArrayKeyTemplateHelper::class, 'findTemplate'))->isInternal();
+	$observations['akth findTemplate none'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::findTemplate($akthString));
+	$observations['akth findTemplate outer'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::findTemplate($akthOuter));
+	$observations['akth getEntryTypes plain'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getEntryTypes($akthString, $akthInt));
+	$akthPairs = ['declared' => [$akthS, $akthList($akthS)], 'narrower' => [new \PHPStan\Type\Constant\ConstantStringType('x'), $akthList(new \PHPStan\Type\Constant\ConstantStringType('x'))], 'other' => [$akthString, $akthInt], 'bound' => [$akthString, $akthList($akthString)]];
+	foreach ($akthPairs as $aName => $a) {
+		foreach ($akthPairs as $bName => $b) {
+			$observations["akth unionEntryTypes $aName $bName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::unionEntryTypes($a, $b));
+			$observations["akth intersectEntryTypes $aName $bName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::intersectEntryTypes($a, $b));
+		}
+	}
+	$observations['akth wrong template'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::resolveKeyType($akthString, $akthString));
+	$observations['akth wrong array'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::writeEntry(new \stdClass(), $akthK, $akthA, $akthInt));
+
+	// the other sides the entries are taken from
+	$akthOthers = [
+		'array<string, list<string>>' => new \PHPStan\Type\ArrayType($akthString, $akthList($akthString)),
+		"array{a: list<'a'>}" => new \PHPStan\Type\Constant\ConstantArrayType([$akthA], [$akthList($akthA)]),
+		"array{a: list<'b'>}" => new \PHPStan\Type\Constant\ConstantArrayType([$akthA], [$akthList($akthB)]),
+		'array{}' => new \PHPStan\Type\Constant\ConstantArrayType([], []),
+		"array{a: list<'a'>}&non-empty" => \PHPStan\Type\TypeCombinator::intersect(new \PHPStan\Type\ArrayType($akthK, $akthList($akthK)), new \PHPStan\Type\Accessory\HasOffsetValueType($akthA, $akthList($akthA))),
+		'class-string-map<T of Exception, list<T>>' => $akthMap,
+		"array<K of 'a'|'b', list<K>>" => $akthKeyed,
+		'array{x: int, ...<K of string, list<K>>}' => $akthShape,
+		'array{x: int, ...<string, list<string>>}' => $akthPlainShape,
+		'array<class-string<RuntimeException>, list<RuntimeException>>' => new \PHPStan\Type\ArrayType($akthRuntime, $akthList(new \PHPStan\Type\ObjectType(\RuntimeException::class))),
+		'int' => $akthInt,
+		'mixed' => new \PHPStan\Type\MixedType(),
+	];
+	$akthLevels = ['typeOnly' => \PHPStan\Type\VerbosityLevel::typeOnly(), 'value' => \PHPStan\Type\VerbosityLevel::value(), 'precise' => \PHPStan\Type\VerbosityLevel::precise()];
+	foreach (['keyed' => $akthKeyed, 'map' => $akthMap, 'shape' => $akthShape] as $name => $array) {
+		foreach ($akthLevels as $levelName => $level) {
+			$observations["akth $name describe $levelName"] = $akthCatching(static fn () => $array->describe($level));
+			$observations["akth $name non-empty describe $levelName"] = $akthCatching(static fn () => \PHPStan\Type\TypeCombinator::intersect($array, new \PHPStan\Type\Accessory\NonEmptyArrayType())->describe($level));
+		}
+		foreach ($akthOthers as $otherName => $other) {
+			$observations["akth $name accepts $otherName"] = $akthCatching(static fn () => $array->accepts($other, true));
+			$observations["akth $name isSuperTypeOf $otherName"] = $akthCatching(static fn () => $array->isSuperTypeOf($other));
+			$observations["akth $name equals $otherName"] = $akthCatching(static fn () => $array->equals($other));
+			$observations["akth $otherName union $name"] = $akthCatching(static fn () => \PHPStan\Type\TypeCombinator::union($array, $other));
+			$observations["akth $otherName intersect $name"] = $akthCatching(static fn () => \PHPStan\Type\TypeCombinator::intersect($array, $other));
+			$observations["akth $name + $otherName"] = $akthCatching(static fn () => $array->arrayUnion($other, new \PHPStan\Php\PhpVersion(80400)));
+			$observations["akth $otherName + $name"] = $akthCatching(static fn () => $other->arrayUnion($array, new \PHPStan\Php\PhpVersion(80400)));
+		}
+		foreach ($akthOffsets as $offsetName => $offset) {
+			$observations["akth $name hasOffsetValueType $offsetName"] = $akthCatching(static fn () => $array->hasOffsetValueType($offset));
+			$observations["akth $name getOffsetValueType $offsetName"] = $akthCatching(static fn () => $array->getOffsetValueType($offset));
+			$observations["akth $name unsetOffset $offsetName"] = $akthCatching(static fn () => $array->unsetOffset($offset));
+			$observations["akth $name makeOffsetRequired $offsetName"] = $akthCatching(static fn () => $array instanceof \PHPStan\Type\Constant\ConstantArrayType ? $array->makeOffsetRequired($offset) : null);
+			foreach ($akthValues as $valueName => $value) {
+				$observations["akth $name setOffsetValueType $offsetName $valueName"] = $akthCatching(static fn () => $array->setOffsetValueType($offset, $value));
+				$observations["akth $name setExistingOffsetValueType $offsetName $valueName"] = $akthCatching(static fn () => $array->setExistingOffsetValueType($offset, $value));
+			}
+		}
+		$observations["akth $name append"] = $akthCatching(static fn () => $array->setOffsetValueType(null, $akthInt));
+		foreach (['getKeyType', 'getItemType', 'getIterableKeyType', 'getIterableValueType', 'getKeysArray', 'getValuesArray', 'flipArray', 'popArray', 'shiftArray', 'shuffleArray', 'isList', 'generalizeValues', 'makeListMaybe', 'makeAllArrayKeysOptional', 'filterArrayRemovingFalsey', 'isCallable', 'toPhpDocNode', 'getReferencedClasses', 'getKeyTemplate', 'getDeclaredTypes', 'getUnsealedTypes', 'getUnsealedDeclaredTypes', 'isIterableAtLeastOnce', 'hasTemplateOrLateResolvableType'] as $method) {
+			$observations["akth $name $method"] = $akthCatching(static fn () => method_exists($array, $method) ? $array->$method() : 'n/a');
+		}
+		$observations["akth $name reverseArray"] = $akthCatching(static fn () => $array->reverseArray(\PHPStan\TrinaryLogic::createYes()));
+		$observations["akth $name searchArray"] = $akthCatching(static fn () => $array->searchArray($akthList($akthA)));
+		$observations["akth $name fillKeysArray"] = $akthCatching(static fn () => $array->fillKeysArray($akthInt));
+		$observations["akth $name sliceArray"] = $akthCatching(static fn () => $array->sliceArray(new \PHPStan\Type\Constant\ConstantIntegerType(0), new \PHPStan\Type\Constant\ConstantIntegerType(1), \PHPStan\TrinaryLogic::createYes()));
+		$observations["akth $name changeKeyCaseArray"] = $akthCatching(static fn () => $array->changeKeyCaseArray(CASE_UPPER));
+		$observations["akth $name mapValueType"] = $akthCatching(static fn () => $array->mapValueType(static fn (\PHPStan\Type\Type $t): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::addNull($t)));
+		$observations["akth $name traverse identity"] = $akthCatching(static fn () => $array->traverse(static fn (\PHPStan\Type\Type $t): \PHPStan\Type\Type => $t) === $array);
+		$observations["akth $name traverse"] = $akthCatching(static fn () => $array->traverse(static fn (\PHPStan\Type\Type $t): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::addNull($t)));
+		$observations["akth $name inferTemplateTypes"] = $akthCatching(static fn () => $array->inferTemplateTypes($akthOthers['array<string, list<string>>']));
+		$observations["akth $name getReferencedTemplateTypes"] = $akthCatching(static fn () => count($array->getReferencedTemplateTypes($akthInvariant)));
+		$observations["akth $name resolveTemplateTypes"] = $akthCatching(static fn () => \PHPStan\Type\Generic\TemplateTypeHelper::resolveTemplateTypes($array, new \PHPStan\Type\Generic\TemplateTypeMap(['K' => $akthInt, 'T' => $akthInt]), \PHPStan\Type\Generic\TemplateTypeVarianceMap::createEmpty(), $akthInvariant));
+		$observations["akth $name toArgument"] = $akthCatching(static fn () => \PHPStan\Type\Generic\TemplateTypeHelper::toArgument($array));
+		$observations["akth $name resolveLateResolvableTypes"] = $akthCatching(static fn () => \PHPStan\Type\TypeUtils::resolveLateResolvableTypes($array));
+		if ($array instanceof \PHPStan\Type\Constant\ConstantArrayType) {
+			$observations["akth $name builder"] = $akthCatching(static function () use ($array, $akthC, $akthInt, $akthS, $akthList) {
+				$builder = \PHPStan\Type\Constant\ConstantArrayTypeBuilder::createFromConstantArray($array);
+				$same = $builder->getArray();
+				$builder->setOffsetValueType($akthC, $akthInt);
+				$written = $builder->getArray();
+				$builder->mergeUnsealed(new \PHPStan\Type\Constant\ConstantStringType('y'), $akthList(new \PHPStan\Type\Constant\ConstantStringType('y')));
+				$merged = $builder->getArray();
+				$builder->mergeUnsealed(new \PHPStan\Type\StringType(), $akthInt);
+				$widened = $builder->getArray();
+				$builder->makeUnsealed($akthS, $akthList($akthS));
+				return [$same, $written, $merged, $widened, $builder->getArray()];
+			});
+		}
+	}
+	$observations['akth empty builder unsealed'] = $akthCatching(static function () use ($akthS, $akthList) {
+		$builder = \PHPStan\Type\Constant\ConstantArrayTypeBuilder::createEmpty();
+		$builder->makeUnsealed($akthS, $akthList($akthS));
+		return $builder->getArray();
+	});
+	$observations['akth late-resolvable shape'] = $akthCatching(static fn () => \PHPStan\Type\LateResolvableArrayShapeType::create([], [$akthK, $akthList($akthK)], \PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode::KIND_ARRAY));
+}
+
 // observations holding bytes that are not UTF-8 (the invalid-UTF-8 subject's
 // descriptions) go out base64-encoded so json_encode() keeps every byte; the
 // non-finite floats (the NAN and infinity subjects' values) as their names

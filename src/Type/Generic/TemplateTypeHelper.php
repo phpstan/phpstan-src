@@ -35,7 +35,9 @@ final class TemplateTypeHelper
 		$references = $type->getReferencedTemplateTypes($positionVariance);
 
 		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($standins, $references, $callSiteVariances, $keepErrorTypes): Type {
-			if ($type instanceof TemplateType && !$type instanceof NarrowedSubjectType && !$type->isArgument()) {
+			// the template an array key declares stands only for what the keys of that array are,
+			// whatever other template shares its name - see ArrayKeyTemplateHelper
+			if ($type instanceof TemplateType && !$type instanceof NarrowedSubjectType && !$type->isArgument() && !$type->getScope()->isArrayKey()) {
 				$newType = $standins->getType($type->getName());
 
 				$variance = TemplateTypeVariance::createInvariant();
@@ -154,7 +156,7 @@ final class TemplateTypeHelper
 			if ($type instanceof TemplateType) {
 				// templates declared by a callable<T>(...)/Closure<T>(...) type in the signature
 				// belong to the callable value, not to the entered function
-				if ($type->getScope()->equals(TemplateTypeScope::createWithAnonymousFunction())) {
+				if ($type->getScope()->getClassName() === null && $type->getScope()->getFunctionName() === null) {
 					return $traverse($type);
 				}
 

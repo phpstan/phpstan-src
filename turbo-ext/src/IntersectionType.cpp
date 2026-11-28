@@ -950,6 +950,21 @@ public:
 					if (UNEXPECTED(describedTypes[index].isUndef())) return zv::Val();
 					continue;
 				}
+				if (zv::Ref(type).instanceOf(pt_ce_array_type) && !isList) {
+					/* array<K of 'a'|'b', V> keeps declaring its template */
+					zv::Val keyTemplate = pt_type_call(Z_OBJ_P(type), PT_LC("getkeytemplate"), 0, NULL);
+					if (UNEXPECTED(keyTemplate.isUndef())) return zv::Val();
+					if (!keyTemplate.isNull()) {
+						zv::Val description = describeOf(type, level);
+						if (UNEXPECTED(description.isUndef())) return zv::Val();
+						zend_string *d = zv::Ref(description.raw()).asString();
+						if (isNonEmptyArray && ZSTR_LEN(d) >= 6 && memcmp(ZSTR_VAL(d), "array<", 6) == 0) {
+							description = zv::Val::adoptString(zend_strpprintf(0, "non-empty-%s", ZSTR_VAL(d)));
+						}
+						describedTypes[index] = std::move(description);
+						continue;
+					}
+				}
 				if (zv::Ref(type).instanceOf(pt_ce_array_type)) {
 					zv::Val keyType = pt_array_type_get_key_type(Z_OBJ_P(type));
 					if (UNEXPECTED(keyType.isUndef())) return zv::Val();

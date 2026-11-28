@@ -70,6 +70,11 @@ trait TemplateTypeTrait
 
 	public function describe(VerbosityLevel $level): string
 	{
+		// the array declaring it describes its bound, as array<K of 'a'|'b', list<K>>
+		if ($this->scope->isArrayKey()) {
+			return $this->name;
+		}
+
 		$basicDescription = function () use ($level): string {
 			// @phpstan-ignore booleanAnd.alwaysFalse, instanceof.alwaysFalse, booleanAnd.alwaysFalse, instanceof.alwaysFalse, instanceof.alwaysTrue
 			$boundDescription = $this->bound instanceof MixedType && $this->bound->getSubtractedType() === null && !$this->bound instanceof TemplateMixedType

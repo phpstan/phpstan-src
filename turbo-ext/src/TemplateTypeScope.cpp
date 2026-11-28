@@ -4,8 +4,9 @@
  *
  * When the extension is active, PHPStan\Type\Generic\TemplateTypeScope is
  * this class, declared under that name at activation (final, like the
- * twin). The two nullable names are the object's own slots; equals()
- * compares them natively for two native scopes.
+ * twin). The two nullable names and the nullable type description are
+ * the object's own slots; equals() compares them natively for two native
+ * scopes.
  */
 
 #include "support.h"
@@ -21,7 +22,7 @@ zend_class_entry *pt_ce_template_type_scope = NULL;
 namespace phpstanturbo {
 
 /* Mirrors PHPStan\Type\Generic\TemplateTypeScope. State lives in the PHP
- * object's $className and $functionName. */
+ * object's $className, $functionName and $typeDescription. */
 class TemplateTypeScope
 {
 public:
@@ -31,22 +32,37 @@ public:
 	 * Error pending when uninitialized */
 	zval *className() const { return slot(slots::className, "className"); }
 	zval *functionName() const { return slot(slots::functionName, "functionName"); }
+	zval *typeDescription() const { return slot(slots::typeDescription, "typeDescription"); }
 
-	/* __construct($className, $functionName) — NULL for null */
-	void construct(zend_string *className, zend_string *functionName)
+	/* the `bool $arrayKey` slot, borrowed; NULL with an Error pending when
+	 * uninitialized */
+	zval *arrayKey() const
+	{
+		zval *value = OBJ_PROP_NUM(self, slots::arrayKey);
+		if (UNEXPECTED(Z_TYPE_P(value) != IS_TRUE && Z_TYPE_P(value) != IS_FALSE)) {
+			zend_throw_error(NULL, "Typed property %s::$%s must not be accessed before initialization", ZSTR_VAL(pt_ce_template_type_scope->name), "arrayKey");
+			return NULL;
+		}
+		return value;
+	}
+
+	/* __construct($className, $functionName, $typeDescription, $arrayKey) — NULL for null */
+	void construct(zend_string *className, zend_string *functionName, zend_string *typeDescription, bool arrayKey = false)
 	{
 		zv::ObjRef ref(self);
 		ref.propAtWrite(slots::className, className != NULL ? zv::Val::string(className) : zv::Val::null());
 		ref.propAtWrite(slots::functionName, functionName != NULL ? zv::Val::string(functionName) : zv::Val::null());
+		ref.propAtWrite(slots::typeDescription, typeDescription != NULL ? zv::Val::string(typeDescription) : zv::Val::null());
+		ref.propAtWrite(slots::arrayKey, zv::Val::boolean(arrayKey));
 	}
 
-	/* new self($className, $functionName) (NULL for null); UNDEF =
-	 * pending exception */
-	static zv::Val create(zend_string *className, zend_string *functionName)
+	/* new self($className, $functionName, $typeDescription) (NULL for
+	 * null); UNDEF = pending exception */
+	static zv::Val create(zend_string *className, zend_string *functionName, zend_string *typeDescription = NULL, bool arrayKey = false)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_template_type_scope) != SUCCESS)) return zv::Val();
-		TemplateTypeScope(Z_OBJ(object)).construct(className, functionName);
+		TemplateTypeScope(Z_OBJ(object)).construct(className, functionName, typeDescription, arrayKey);
 		return zv::Val::adopt(object);
 	}
 
@@ -54,6 +70,17 @@ public:
 	static zv::Val createWithFunction(zend_string *functionName) { return create(NULL, functionName); }
 	static zv::Val createWithMethod(zend_string *className, zend_string *functionName) { return create(className, functionName); }
 	static zv::Val createWithClass(zend_string *className) { return create(className, NULL); }
+	static zv::Val createWithType(zend_string *typeDescription) { return create(NULL, NULL, typeDescription); }
+	static zv::Val createWithArrayKey(zend_string *typeDescription) { return create(NULL, NULL, typeDescription, true); }
+
+	/* isArrayKey(); false = pending exception */
+	[[nodiscard]] bool isArrayKey(bool &out) const
+	{
+		zval *value = arrayKey();
+		if (UNEXPECTED(value == NULL)) return false;
+		out = Z_TYPE_P(value) == IS_TRUE;
+		return true;
+	}
 
 	/* getClassName() / getFunctionName(); UNDEF = pending exception */
 	zv::Val getClassName() const
@@ -68,8 +95,14 @@ public:
 		return value == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(value));
 	}
 
-	/* equals(): both names identical (=== on ?string); false = pending
-	 * exception */
+	zv::Val getTypeDescription() const
+	{
+		zval *value = typeDescription();
+		return value == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(value));
+	}
+
+	/* equals(): both names and the type description identical (=== on
+	 * ?string); false = pending exception */
 	[[nodiscard]] bool equals(zend_object *other, bool &out) const
 	{
 		zval *className = this->className();
@@ -81,7 +114,15 @@ public:
 		if (UNEXPECTED(otherClassName == NULL)) return false;
 		zval *otherFunctionName = otherScope.functionName();
 		if (UNEXPECTED(otherFunctionName == NULL)) return false;
-		out = identical(className, otherClassName) && identical(functionName, otherFunctionName);
+		zval *typeDescription = this->typeDescription();
+		if (UNEXPECTED(typeDescription == NULL)) return false;
+		zval *otherTypeDescription = otherScope.typeDescription();
+		if (UNEXPECTED(otherTypeDescription == NULL)) return false;
+		zval *arrayKey = this->arrayKey();
+		if (UNEXPECTED(arrayKey == NULL)) return false;
+		zval *otherArrayKey = otherScope.arrayKey();
+		if (UNEXPECTED(otherArrayKey == NULL)) return false;
+		out = identical(className, otherClassName) && identical(functionName, otherFunctionName) && identical(typeDescription, otherTypeDescription) && Z_TYPE_P(arrayKey) == Z_TYPE_P(otherArrayKey);
 		return true;
 	}
 
@@ -92,6 +133,9 @@ public:
 		if (UNEXPECTED(className == NULL)) return zv::Val();
 		zval *functionName = this->functionName();
 		if (UNEXPECTED(functionName == NULL)) return zv::Val();
+		zval *typeDescription = this->typeDescription();
+		if (UNEXPECTED(typeDescription == NULL)) return zv::Val();
+		if (Z_TYPE_P(typeDescription) == IS_STRING) return zv::Val::adoptString(zend_strpprintf(0, "type %s", Z_STRVAL_P(typeDescription)));
 		bool hasClass = Z_TYPE_P(className) == IS_STRING;
 		bool hasFunction = Z_TYPE_P(functionName) == IS_STRING;
 		if (!hasClass && !hasFunction) return zv::Val::string(PT_LC("anonymous function"));
@@ -165,10 +209,27 @@ bool pt_template_type_scope_is_anonymous(zval *scope, bool &out)
 		return true;
 	}
 	/* the PHP twin declared next to the native class in the differential
-	 * tests: $scope->equals(<its class>::createWithAnonymousFunction()) */
-	zv::Val anonymous = pt_type_call_static_ce(Z_OBJCE_P(scope), PT_LC("createwithanonymousfunction"), 0, NULL);
-	if (UNEXPECTED(anonymous.isUndef())) return false;
-	return pt_template_type_scope_equals(scope, anonymous.raw(), out);
+	 * tests: $scope->getClassName() === null && $scope->getFunctionName() === null */
+	zv::Val className = pt_type_call(Z_OBJ_P(scope), PT_LC("getclassname"), 0, NULL);
+	if (UNEXPECTED(className.isUndef())) return false;
+	zv::Val functionName = pt_type_call(Z_OBJ_P(scope), PT_LC("getfunctionname"), 0, NULL);
+	if (UNEXPECTED(functionName.isUndef())) return false;
+	out = Z_TYPE_P(className.raw()) == IS_NULL && Z_TYPE_P(functionName.raw()) == IS_NULL;
+	return true;
+}
+
+bool pt_template_type_scope_is_array_key(zval *scope, bool &out)
+{
+	if (UNEXPECTED(Z_TYPE_P(scope) != IS_OBJECT)) {
+		zend_type_error("phpstan_turbo: expected %s, %s given", pt_ce_template_type_scope != NULL ? ZSTR_VAL(pt_ce_template_type_scope->name) : "PHPStan\\Type\\Generic\\TemplateTypeScope", zend_zval_value_name(scope));
+		return false;
+	}
+	if (EXPECTED(Z_OBJCE_P(scope) == pt_ce_template_type_scope)) return TemplateTypeScope(Z_OBJ_P(scope)).isArrayKey(out);
+	/* the PHP twin declared next to the native class in the differential tests */
+	zv::Val result = pt_type_call(Z_OBJ_P(scope), PT_LC("isarraykey"), 0, NULL);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
 }
 
 /* }}} */
@@ -185,7 +246,7 @@ PT_MINIT_REGISTRATION(pt_register_template_type_scope)
 
 	reg::Class cls("PHPStan\\Type\\Generic\\TemplateTypeScope");
 	ptdecl::TemplateTypeScope::declareClass(cls);
-	/* the promoted slots in the twin's order: "className" (0), "functionName" (1) */
+	/* the promoted slots in the twin's order: "className" (0), "functionName" (1), "typeDescription" (2), "arrayKey" (3) */
 	ptdecl::TemplateTypeScope::declareProperties(cls);
 
 	cls.method(sigs::createWithAnonymousFunction, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -211,10 +272,30 @@ PT_MINIT_REGISTRATION(pt_register_template_type_scope)
 		PT_RETURN_VAL(TemplateTypeScope::createWithClass(className));
 	});
 
+	cls.method(sigs::createWithType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *typeDescription;
+		if (!zp::parse<zp::Str>(execute_data, typeDescription)) RETURN_THROWS();
+		PT_RETURN_VAL(TemplateTypeScope::createWithType(typeDescription));
+	});
+
+	cls.method(sigs::createWithArrayKey, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *typeDescription;
+		if (!zp::parse<zp::Str>(execute_data, typeDescription)) RETURN_THROWS();
+		PT_RETURN_VAL(TemplateTypeScope::createWithArrayKey(typeDescription));
+	});
+
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zend_string *className, *functionName;
-		if (!zp::parse<zp::StrOrNull, zp::StrOrNull>(execute_data, className, functionName)) RETURN_THROWS();
-		PT_TTS_THIS.construct(className, functionName);
+		zend_string *className, *functionName, *typeDescription = NULL;
+		bool arrayKey = false;
+		if (!zp::parse<zp::StrOrNull, zp::StrOrNull, zp::Opt<zp::StrOrNull>, zp::Opt<zp::Bool>>(execute_data, className, functionName, typeDescription, arrayKey)) RETURN_THROWS();
+		PT_TTS_THIS.construct(className, functionName, typeDescription, arrayKey);
+	});
+
+	cls.method(sigs::isArrayKey, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		bool result;
+		if (UNEXPECTED(!PT_TTS_THIS.isArrayKey(result))) RETURN_THROWS();
+		RETURN_BOOL(result);
 	});
 
 	cls.method(sigs::getClassName, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -225,6 +306,11 @@ PT_MINIT_REGISTRATION(pt_register_template_type_scope)
 	cls.method(sigs::getFunctionName, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		PT_RETURN_VAL(PT_TTS_THIS.getFunctionName());
+	});
+
+	cls.method(sigs::getTypeDescription, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		PT_RETURN_VAL(PT_TTS_THIS.getTypeDescription());
 	});
 
 	cls.method(sigs::equals, [](INTERNAL_FUNCTION_PARAMETERS) {

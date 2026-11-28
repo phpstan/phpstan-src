@@ -3,6 +3,7 @@
 namespace PHPStan\Type\Traverser;
 
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\LateResolvableType;
@@ -31,7 +32,9 @@ final class LateResolvableTraverser implements TypeTraverserCallable
 			$type = $type->resolve();
 		}
 
-		if ($type instanceof CallableType || $type instanceof ClosureType) {
+		// a callable<T>(...) type, and an array whose key declares templates, as array<K of 'a'|'b', Config[K]>,
+		// stand for what their own templates are only where they are used
+		if ($type instanceof CallableType || $type instanceof ClosureType || ($type instanceof ArrayType && $type->getKeyTemplate() !== null)) {
 			$this->ignoreResolveUnresolvableTypesLevel++;
 			$result = $traverse($type);
 			$this->ignoreResolveUnresolvableTypesLevel--;

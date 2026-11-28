@@ -257,7 +257,15 @@ void TemplateTypeHelper::resolveTemplateTypesCallback(zval *state0, zval *state1
 	if (isTemplate) {
 		zv::Val isArgument = pt_type_call(Z_OBJ_P(type), PT_LC("isargument"), 0, NULL);
 		if (UNEXPECTED(isArgument.isUndef())) return;
+		bool isArrayKey = false;
 		if (!zend_is_true(isArgument.raw())) {
+			/* && !$type->getScope()->isArrayKey(): the template an array key declares stands
+			 * only for what the keys of that array are - see ArrayKeyTemplateHelper */
+			zv::Val scope = pt_type_call(Z_OBJ_P(type), PT_LC("getscope"), 0, NULL);
+			if (UNEXPECTED(scope.isUndef())) return;
+			if (UNEXPECTED(!pt_template_type_scope_is_array_key(scope.raw(), isArrayKey))) return;
+		}
+		if (!zend_is_true(isArgument.raw()) && !isArrayKey) {
 			zv::Val name = pt_tth_name(type);
 			if (UNEXPECTED(name.isUndef())) return;
 			zv::Val newType = pt_type_call(Z_OBJ_P(standins), PT_LC("gettype"), 1, name.raw());

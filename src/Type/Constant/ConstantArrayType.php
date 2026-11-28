@@ -14,6 +14,7 @@ use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeUnsealedTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ConstTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TemplateDeclarationTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\Callables\FunctionCallableVariant;
 use PHPStan\Reflection\ClassMemberAccessAnswerer;
@@ -44,6 +45,7 @@ use PHPStan\Type\CompoundType;
 use PHPStan\Type\ConstantScalarType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateStrictMixedType;
 use PHPStan\Type\Generic\TemplateType;
@@ -141,6 +143,15 @@ class ConstantArrayType implements Type
 	/** @var array<int, int>|null */
 	private ?array $optionalKeySet = null;
 
+	/**
+	 * The unsealed key and value types as they are declared when the key declares a template
+	 * the value is written with, as ...<K of key-of<Config>, Config[K]>. $unsealed then holds
+	 * them with the template standing for its bound, for what does not keep a key with its value.
+	 *
+	 * @var array{Type, Type}|null
+	 */
+	private ?array $unsealedDeclaration = null;
+
 	private ?bool $hasTemplateOrLateResolvableType = null;
 
 	/** @var list<non-empty-string>|null */
@@ -206,6 +217,14 @@ class ConstantArrayType implements Type
 			if ($unsealed[0] instanceof NeverType && $unsealed[0]->isExplicit()) {
 				$unsealed[1] = new NeverType(true);
 			}
+			$template = ArrayKeyTemplateHelper::findTemplate($unsealed[0]);
+			if ($template !== null) {
+				$this->unsealedDeclaration = $unsealed;
+				$unsealed = [
+					ArrayKeyTemplateHelper::resolveKeyType($unsealed[0], $template),
+					ArrayKeyTemplateHelper::getValueType($unsealed[0], $unsealed[1], $template, null),
+				];
+			}
 		} elseif (BleedingEdgeToggle::isBleedingEdge()) {
 			$never = new NeverType(true);
 			$unsealed = [$never, $never];
@@ -237,12 +256,48 @@ class ConstantArrayType implements Type
 	}
 
 	/**
+	 * The unsealed key and value types, with the template an unsealed key declares
+	 * standing for its bound: ...<string, list<string>> for ...<K of string, list<K>>.
+	 *
 	 * @phpstan-pure
 	 * @return array{Type, Type}|null
 	 */
 	public function getUnsealedTypes(): ?array
 	{
 		return $this->unsealed;
+	}
+
+	/**
+	 * The unsealed key and value types as they are declared, as ...<K of string, list<K>>
+	 * for an unsealed key that declares a template the value is written with, for what keeps
+	 * each extra key with its value.
+	 *
+	 * @phpstan-pure
+	 * @return array{Type, Type}|null
+	 */
+	public function getUnsealedDeclaredTypes(): ?array
+	{
+		return $this->unsealedDeclaration ?? $this->unsealed;
+	}
+
+	/**
+	 * The template the unsealed key declares, with the declared unsealed key and value types.
+	 *
+	 * @return array{TemplateType, Type, Type}|null
+	 */
+	private function getUnsealedKeyTemplate(): ?array
+	{
+		if ($this->unsealedDeclaration === null) {
+			return null;
+		}
+
+		[$keyType, $valueType] = $this->unsealedDeclaration;
+		$template = ArrayKeyTemplateHelper::findTemplate($keyType);
+		if ($template === null) {
+			return null;
+		}
+
+		return [$template, $keyType, $valueType];
 	}
 
 	/**
@@ -276,7 +331,22 @@ class ConstantArrayType implements Type
 		?array $unsealed,
 	): self
 	{
-		return new self($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $unsealed);
+		return new self($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed));
+	}
+
+	/**
+	 * The declared unsealed types in place of the bound form of them, when they are what is passed on unchanged.
+	 *
+	 * @param array{Type, Type}|null $unsealed
+	 * @return array{Type, Type}|null
+	 */
+	protected function keepUnsealedDeclaration(?array $unsealed): ?array
+	{
+		if ($this->unsealedDeclaration !== null && $unsealed !== null && $this->unsealed !== null && $unsealed[0] === $this->unsealed[0] && $unsealed[1] === $this->unsealed[1]) {
+			return $this->unsealedDeclaration;
+		}
+
+		return $unsealed;
 	}
 
 	public function getConstantArrays(): array
@@ -612,7 +682,12 @@ class ConstantArrayType implements Type
 			return $result;
 		}
 
+		$keyTemplate = $this->getUnsealedKeyTemplate();
 		if (!$type->isConstantArray()->yes()) {
+			if ($keyTemplate !== null) {
+				return $result->and((new ArrayType($keyTemplate[1], $keyTemplate[2]))->accepts($type, $strictTypes));
+			}
+
 			return $result->and($unsealedKeyType->accepts($type->getIterableKeyType(), $strictTypes))
 				->and($unsealedValueType->accepts($type->getIterableValueType(), $strictTypes));
 		}
@@ -653,20 +728,25 @@ class ConstantArrayType implements Type
 			$result = $result->and($acceptsKey);
 
 			$extraValueType = $constantArray->getValueTypes()[$i];
-			$acceptsValue = $unsealedValueType->accepts($extraValueType, $strictTypes)->decorateReasons(
-				static fn (string $reason) => sprintf(
-					'Unsealed array value type %s does not accept extra offset %s with value type %s: %s',
-					$unsealedValueType->describe(VerbosityLevel::value()),
-					$extraKeyType->describe(VerbosityLevel::value()),
-					$extraValueType->describe(VerbosityLevel::value()),
-					$reason,
-				),
-			);
+			$unsealedValueTypeAtKey = $keyTemplate !== null
+				? ArrayKeyTemplateHelper::getValueType($keyTemplate[1], $keyTemplate[2], $keyTemplate[0], $extraKeyType)
+				: $unsealedValueType;
+			$acceptsValue = ($keyTemplate !== null
+				? ArrayKeyTemplateHelper::acceptsValue($keyTemplate[1], $keyTemplate[2], $keyTemplate[0], $extraKeyType, $extraValueType, $strictTypes)
+				: $unsealedValueType->accepts($extraValueType, $strictTypes))->decorateReasons(
+					static fn (string $reason) => sprintf(
+						'Unsealed array value type %s does not accept extra offset %s with value type %s: %s',
+						$unsealedValueTypeAtKey->describe(VerbosityLevel::value()),
+						$extraKeyType->describe(VerbosityLevel::value()),
+						$extraValueType->describe(VerbosityLevel::value()),
+						$reason,
+					),
+				);
 			if (!$acceptsValue->yes() && count($acceptsValue->reasons) === 0) {
 				$acceptsValue = new AcceptsResult($acceptsValue->result, [
 					sprintf(
 						'Unsealed array value type %s does not accept extra offset %s with value type %s.',
-						$unsealedValueType->describe(VerbosityLevel::value()),
+						$unsealedValueTypeAtKey->describe(VerbosityLevel::value()),
 						$extraKeyType->describe(VerbosityLevel::value()),
 						$extraValueType->describe(VerbosityLevel::value()),
 					),
@@ -676,6 +756,10 @@ class ConstantArrayType implements Type
 		}
 
 		$otherUnsealed = $constantArray->unsealed;
+		$otherUnsealedEntryTypes = ($constantArray->isUnsealed()->yes() ? $constantArray->getUnsealedDeclaredTypes() : null);
+		if ($keyTemplate !== null && $otherUnsealedEntryTypes !== null) {
+			return $result->and((new ArrayType($keyTemplate[1], $keyTemplate[2]))->accepts(new ArrayType($otherUnsealedEntryTypes[0], $otherUnsealedEntryTypes[1]), $strictTypes));
+		}
 		if ($otherUnsealed !== null && !$constantArray->isUnsealed()->no()) {
 			[$otherUnsealedKeyType, $otherUnsealedValueType] = $otherUnsealed;
 
@@ -907,7 +991,10 @@ class ConstantArrayType implements Type
 						}
 						return IsSuperTypeOfResult::createNo();
 					}
-					$valueCheck = $thisUnsealedValue->isSuperTypeOf($type->getValueTypes()[$i]);
+					$thisKeyTemplate = $this->getUnsealedKeyTemplate();
+					$valueCheck = $thisKeyTemplate !== null
+						? ArrayKeyTemplateHelper::isSuperTypeOfValue($thisKeyTemplate[1], $thisKeyTemplate[2], $thisKeyTemplate[0], $typeKey, $type->getValueTypes()[$i])
+						: $thisUnsealedValue->isSuperTypeOf($type->getValueTypes()[$i]);
 					if ($valueCheck->no()) {
 						if ($type->isOptionalKey($i)) {
 							$results[] = IsSuperTypeOfResult::createMaybe();
@@ -922,10 +1009,14 @@ class ConstantArrayType implements Type
 					if ($thisUnsealedness->no()) {
 						$results[] = IsSuperTypeOfResult::createMaybe();
 					} else {
-						[$thisUnsealedKey, $thisUnsealedValue] = $this->unsealed;
-						[$typeUnsealedKey, $typeUnsealedValue] = $type->unsealed;
-						$results[] = $thisUnsealedKey->isSuperTypeOf($typeUnsealedKey);
-						$results[] = $thisUnsealedValue->isSuperTypeOf($typeUnsealedValue);
+						[$thisUnsealedKey, $thisUnsealedValue] = $this->unsealedDeclaration ?? $this->unsealed;
+						[$typeUnsealedKey, $typeUnsealedValue] = $type->unsealedDeclaration ?? $type->unsealed;
+						if ($this->unsealedDeclaration !== null || $type->unsealedDeclaration !== null) {
+							$results[] = (new ArrayType($thisUnsealedKey, $thisUnsealedValue))->isSuperTypeOf(new ArrayType($typeUnsealedKey, $typeUnsealedValue));
+						} else {
+							$results[] = $thisUnsealedKey->isSuperTypeOf($typeUnsealedKey);
+							$results[] = $thisUnsealedValue->isSuperTypeOf($typeUnsealedValue);
+						}
 					}
 				}
 			}
@@ -1035,6 +1126,15 @@ class ConstantArrayType implements Type
 		$otherHasExtras = $type->isUnsealed()->yes();
 		if ($thisHasExtras !== $otherHasExtras) {
 			return false;
+		}
+
+		if (($this->unsealedDeclaration === null) !== ($type->unsealedDeclaration === null)) {
+			return false;
+		}
+
+		if ($this->unsealedDeclaration !== null && $type->unsealedDeclaration !== null) {
+			return $this->unsealedDeclaration[0]->equals($type->unsealedDeclaration[0])
+				&& $this->unsealedDeclaration[1]->equals($type->unsealedDeclaration[1]);
 		}
 
 		if ($thisHasExtras && $this->unsealed !== null && $type->unsealed !== null) {
@@ -1411,7 +1511,10 @@ class ConstantArrayType implements Type
 		if ($this->isUnsealed()->yes() && $this->unsealed !== null) {
 			[$unsealedKeyType, $unsealedValueType] = $this->unsealed;
 			if (!$this->getKeyTypesUnion()->isSuperTypeOf($offsetType)->yes() && !$unsealedKeyType->isSuperTypeOf($offsetType)->no()) {
-				$matchingValueTypes[] = $unsealedValueType;
+				$keyTemplate = $this->getUnsealedKeyTemplate();
+				$matchingValueTypes[] = $keyTemplate !== null
+					? ArrayKeyTemplateHelper::getValueType($keyTemplate[1], $keyTemplate[2], $keyTemplate[0], TypeCombinator::intersect($offsetType, $unsealedKeyType))
+					: $unsealedValueType;
 			}
 		}
 
@@ -2745,10 +2848,13 @@ class ConstantArrayType implements Type
 					$append .= ', ';
 				}
 				$append .= '...';
+				$keyTemplate = $this->getUnsealedKeyTemplate();
 				$keyDescription = $this->unsealed[0]->describe(VerbosityLevel::precise());
 				$isMixedKeyType = $this->unsealed[0] instanceof MixedType && $keyDescription === 'mixed' && !$this->unsealed[0]->isExplicitMixed();
 				$isMixedItemType = $this->unsealed[1] instanceof MixedType && $this->unsealed[1]->describe(VerbosityLevel::precise()) === 'mixed' && !$this->unsealed[1]->isExplicitMixed();
-				if ($isMixedKeyType || ($this->isList()->yes() && $keyDescription === 'int<0, max>')) {
+				if ($keyTemplate !== null) {
+					$append .= sprintf('<%s of %s, %s>', $keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->describe($level->isTypeOnly() ? VerbosityLevel::value() : $level), $keyTemplate[2]->describe($level));
+				} elseif ($isMixedKeyType || ($this->isList()->yes() && $keyDescription === 'int<0, max>')) {
 					if (!$isMixedItemType) {
 						$append .= sprintf('<%s>', $this->unsealed[1]->describe($level));
 					}
@@ -3018,7 +3124,7 @@ class ConstantArrayType implements Type
 			$valueTypes[] = $transformedValueType;
 		}
 
-		$unsealed = $this->unsealed;
+		$unsealed = $this->unsealedDeclaration ?? $this->unsealed;
 		if ($unsealed !== null) {
 			[$unsealedKeyType, $unsealedValueType] = $unsealed;
 			$transformedUnsealedKeyType = $cb($unsealedKeyType);
@@ -3214,15 +3320,11 @@ class ConstantArrayType implements Type
 			return $this->legacyMergeWith($otherArray);
 		}
 
-		[$thisUnsealedKey, $thisUnsealedValue] = $this->unsealed;
-		[$otherUnsealedKey, $otherUnsealedValue] = $otherArray->unsealed;
+		// the extras keep the template their key declares when they have all the others
+		$mergedUnsealed = ArrayKeyTemplateHelper::unionEntryTypes($this->unsealedDeclaration ?? $this->unsealed, $otherArray->unsealedDeclaration ?? $otherArray->unsealed);
 
-		$mergedUnsealedKey = TypeCombinator::union($thisUnsealedKey, $otherUnsealedKey);
-		$mergedUnsealedValue = TypeCombinator::union($thisUnsealedValue, $otherUnsealedValue);
-
-		$absorbIntoExtras = static function (Type $keyType, Type $valueType) use (&$mergedUnsealedKey, &$mergedUnsealedValue): void {
-			$mergedUnsealedKey = TypeCombinator::union($mergedUnsealedKey, $keyType);
-			$mergedUnsealedValue = TypeCombinator::union($mergedUnsealedValue, $valueType);
+		$absorbIntoExtras = static function (Type $keyType, Type $valueType) use (&$mergedUnsealed): void {
+			$mergedUnsealed = ArrayKeyTemplateHelper::unionEntryTypes($mergedUnsealed, [$keyType, $valueType]);
 		};
 
 		$canAbsorb = static function (self $side, Type $keyType, Type $valueType): bool {
@@ -3299,7 +3401,7 @@ class ConstantArrayType implements Type
 			$optionalKeys[] = count($keyTypes) - 1;
 		}
 
-		$resultUnsealed = [$mergedUnsealedKey, $mergedUnsealedValue];
+		$resultUnsealed = $mergedUnsealed;
 
 		$nextAutoIndexes = array_values(array_unique(array_merge($this->nextAutoIndexes, $otherArray->nextAutoIndexes)));
 		sort($nextAutoIndexes);
@@ -3316,7 +3418,7 @@ class ConstantArrayType implements Type
 		// on its own counts realizations neither input admits and answers `maybe`
 		// where two list inputs guarantee `yes`.
 		$naiveIsList = $this->isList->and($otherArray->isList);
-		$mergedIsSealed = $mergedUnsealedKey instanceof NeverType && $mergedUnsealedKey->isExplicit();
+		$mergedIsSealed = $mergedUnsealed[0] instanceof NeverType && $mergedUnsealed[0]->isExplicit();
 		$isList = $mergedIsSealed
 			? $naiveIsList->or(self::inferIsListFromShape($keyTypes, $optionalKeys))
 			: $naiveIsList;
@@ -3498,7 +3600,10 @@ class ConstantArrayType implements Type
 				$keyTypes = $this->keyTypes;
 				$valueTypes = $this->valueTypes;
 				$keyTypes[] = $offsetType;
-				$valueTypes[] = $unsealedValueType;
+				$keyTemplate = $this->getUnsealedKeyTemplate();
+				$valueTypes[] = $keyTemplate !== null
+					? ArrayKeyTemplateHelper::getValueType($keyTemplate[1], $keyTemplate[2], $keyTemplate[0], $offsetType)
+					: $unsealedValueType;
 
 				return $this->recreate(
 					$keyTypes,
@@ -3662,10 +3767,12 @@ class ConstantArrayType implements Type
 			$builder->setOffsetValueType($keyType, $value, $this->isOptionalKey($i));
 		}
 
-		if ($this->unsealed !== null) {
-			$unsealedValue = TypeCombinator::remove($this->unsealed[1], $falseyTypes);
+		// removing the falsey values leaves the value at each extra key what it is for that key
+		$unsealed = $this->unsealedDeclaration ?? $this->unsealed;
+		if ($unsealed !== null) {
+			$unsealedValue = TypeCombinator::remove($unsealed[1], $falseyTypes);
 			if (!$unsealedValue instanceof NeverType) {
-				$builder->makeUnsealed($this->unsealed[0], $unsealedValue);
+				$builder->makeUnsealed($unsealed[0], $unsealedValue);
 			}
 		}
 
@@ -3778,6 +3885,18 @@ class ConstantArrayType implements Type
 				null,
 				$isOptional,
 				$valuePhpDocNode,
+			);
+		}
+
+		$keyTemplate = $this->getUnsealedKeyTemplate();
+		if ($keyTemplate !== null && $this->isUnsealed()->yes()) {
+			return ArrayShapeNode::createUnsealed(
+				$exportValuesOnly ? $values : $items,
+				new ArrayShapeUnsealedTypeNode(
+					$keyTemplate[2]->toPhpDocNode(),
+					new TemplateDeclarationTypeNode($keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->toPhpDocNode()),
+				),
+				ArrayShapeNode::KIND_ARRAY,
 			);
 		}
 

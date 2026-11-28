@@ -25,6 +25,7 @@ use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
@@ -180,9 +181,15 @@ final class ArrayFilterFunctionReturnTypeHelper
 				}
 
 				if ($constantArray->isUnsealed()->yes()) {
-					$unsealedTypes = $constantArray->getUnsealedTypes();
+					$unsealedTypes = $constantArray->getUnsealedDeclaredTypes();
 					if ($unsealedTypes !== null) {
 						[$newKey, $newValue] = $this->processKeyAndItemType($scope, $unsealedTypes[0], $unsealedTypes[1], $itemVar, $keyVar, $expr);
+						// a key that declares a template keeps it when the callback narrows only the values,
+						// what is left of the value at each key being what it is for that key
+						if ($newKey !== $unsealedTypes[0] && ArrayKeyTemplateHelper::findTemplate($unsealedTypes[0]) !== null) {
+							$unsealedTypes = $constantArray->getUnsealedTypes() ?? $unsealedTypes;
+							[$newKey, $newValue] = $this->processKeyAndItemType($scope, $unsealedTypes[0], $unsealedTypes[1], $itemVar, $keyVar, $expr);
+						}
 						// Drop the unsealed slot when the predicate
 						// rejects every possible extra (key or value
 						// narrows to `Never`).

@@ -1086,6 +1086,25 @@ zv::Val pt_type_template_type_helper_resolve_to_defaults(zval *type);
 zv::Val pt_type_template_type_helper_resolve_to_bounds(zval *type);
 zv::Val pt_type_template_type_helper_to_argument(zval *type);
 zv::Val pt_type_template_type_helper_remove_final_by_keyword_overrides(zval *type);
+/* ArrayKeyTemplateHelper::<method>(...) (ArrayKeyTemplateHelper.cpp):
+ * the static bodies, offsetType NULL for null; UNDEF = pending exception */
+extern zend_class_entry *pt_ce_array_key_template_helper;
+zv::Val pt_array_key_template_helper_find_template(zval *keyType);
+zv::Val pt_array_key_template_helper_resolve_key_type(zval *keyType, zval *templateType);
+zv::Val pt_array_key_template_helper_get_value_type(zval *keyType, zval *itemType, zval *templateType, zval *offsetType);
+zv::Val pt_array_key_template_helper_accepts_entries(zval *array, zval *templateType, zval *type, bool strictTypes);
+zv::Val pt_array_key_template_helper_is_super_type_of_entries(zval *array, zval *templateType, zval *type);
+zv::Val pt_array_key_template_helper_write_entry(zval *array, zval *templateType, zval *offsetType, zval *valueType);
+zv::Val pt_array_key_template_helper_get_entry_types(zval *offsetType, zval *valueType);
+zv::Val pt_array_key_template_helper_get_bound_entry_types(zval *entryTypes);
+zv::Val pt_array_key_template_helper_union_entry_types(zval *a, zval *b);
+zv::Val pt_array_key_template_helper_intersect_entry_types(zval *a, zval *b);
+zv::Val pt_array_key_template_helper_accepts_value(zval *keyType, zval *itemType, zval *templateType, zval *offsetType, zval *valueType, bool strictTypes);
+zv::Val pt_array_key_template_helper_is_super_type_of_value(zval *keyType, zval *itemType, zval *templateType, zval *offsetType, zval *valueType);
+/* ConstantArrayType::keepUnsealedDeclaration($unsealed) of a ConstantArrayType
+ * object (ConstantArrayType.cpp): $unsealed an array or IS_NULL; UNDEF =
+ * pending exception */
+zv::Val pt_constant_array_type_keep_unsealed_declaration(zend_object *object, zval *unsealed);
 /* $reference->getType() / ->getPositionVariance() of a reference instance
  * (TemplateTypeReference.cpp): the slots of a native instance, the methods
  * of anything else (the PHP twin declared next to the native class in the

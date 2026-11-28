@@ -455,7 +455,11 @@ final class FuncCallScopeEffectsHelper
 						);
 					}
 
+					// the int keys are renumbered, which then are not what a template the key declares was
 					$unsealedTypes = $constantArray->getUnsealedTypes();
+					if ($unsealedTypes !== null && $unsealedTypes[0]->isString()->yes()) {
+						$unsealedTypes = $constantArray->getUnsealedDeclaredTypes();
+					}
 					if ($unsealedTypes !== null) {
 						$arrayTypeBuilder->makeUnsealed($unsealedTypes[0], $unsealedTypes[1]);
 					}

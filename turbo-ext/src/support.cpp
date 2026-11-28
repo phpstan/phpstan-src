@@ -430,6 +430,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_INTERSECTION_ALGEBRA */ {"intersectionAlgebra", "PHPStan\\Type\\IntersectionAlgebra"},
 	/* PT_CLASS_CLASS_STRING_ALGEBRA */ {"classStringAlgebra", "PHPStan\\Type\\ClassStringAlgebra"},
 	/* PT_CLASS_OBJECT_ALIAS_EXPR */ {"objectAliasExpr", "PHPStan\\Node\\Expr\\ObjectAliasExpr"},
+	/* PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE */ {"templateDeclarationTypeNode", "PHPStan\\PhpDocParser\\Ast\\Type\\TemplateDeclarationTypeNode"},
 };
 
 zend_class_entry *pt_class(int idx)

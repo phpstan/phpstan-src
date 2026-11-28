@@ -52,7 +52,7 @@ final class TemplateConstantArrayType extends ConstantArrayType implements Templ
 			$this->strategy,
 			$this->variance,
 			$this->name,
-			new ConstantArrayType($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $unsealed),
+			new ConstantArrayType($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed)),
 			$this->default,
 		);
 	}

@@ -11,6 +11,7 @@ use PHPStan\Type\Accessory\OversizedArrayType;
 use PHPStan\Type\Combinator\SingleValueUnionRule;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateType;
 use function array_key_exists;
 use function array_merge;
@@ -337,7 +338,9 @@ final class ArrayAlgebra
 	{
 		$aSealed = $a->isUnsealed()->no();
 		$bSealed = $b->isUnsealed()->no();
-		$bothUnsealed = !$aSealed && !$bSealed && $a->getUnsealedTypes() !== null && $b->getUnsealedTypes() !== null;
+		$aUnsealed = $a->getUnsealedDeclaredTypes();
+		$bUnsealed = $b->getUnsealedDeclaredTypes();
+		$bothUnsealed = !$aSealed && !$bSealed && $aUnsealed !== null && $bUnsealed !== null;
 
 		$aKeyByValue = [];
 		foreach ($a->getKeyTypes() as $k => $keyType) {
@@ -364,10 +367,7 @@ final class ArrayAlgebra
 		$newArray = ConstantArrayTypeBuilder::createEmpty();
 
 		if ($bothUnsealed) {
-			$aUnsealed = $a->getUnsealedTypes();
-			$bUnsealed = $b->getUnsealedTypes();
-			$unsealedKey = TypeCombinator::intersect($aUnsealed[0], $bUnsealed[0]);
-			$unsealedValue = TypeCombinator::intersect($aUnsealed[1], $bUnsealed[1]);
+			[$unsealedKey, $unsealedValue] = ArrayKeyTemplateHelper::intersectEntryTypes($aUnsealed, $bUnsealed);
 			if ($unsealedKey instanceof NeverType || $unsealedValue instanceof NeverType) {
 				return new NeverType();
 			}
@@ -392,7 +392,8 @@ final class ArrayAlgebra
 			if ($unsealedKey->isSuperTypeOf($keyType)->no()) {
 				return null;
 			}
-			return $unsealedValue;
+			// the value of the extras at the key, which their key may declare a template for
+			return $other->getUnsealedDeclaredTypes() !== $otherUnsealed ? $other->getOffsetValueType($keyType) : $unsealedValue;
 		};
 
 		$keysToProcess = [];

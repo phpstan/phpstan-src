@@ -4346,6 +4346,17 @@ public:
 	/* $level->handle($basic, $basic, fn () => '<basic> (<scope>, argument|parameter)') */
 	zv::Val describe(zval *level) const
 	{
+		/* the array declaring it describes its bound, as array<K of 'a'|'b', list<K>> */
+		zval *declaringScope = scopeSlot();
+		if (UNEXPECTED(declaringScope == NULL)) return zv::Val();
+		bool isArrayKey;
+		if (UNEXPECTED(!pt_template_type_scope_is_array_key(declaringScope, isArrayKey))) return zv::Val();
+		if (isArrayKey) {
+			zval *name = nameSlot();
+			if (UNEXPECTED(name == NULL)) return zv::Val();
+			return zv::Val::copyOf(zv::Ref(name));
+		}
+
 		pt_verbosity_case which;
 		if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
 		zv::Val basic = basicDescription(level);
@@ -5796,6 +5807,20 @@ void pt_type_trait_operator(reg::Class &cls)
 		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, right, phpVersion)) RETURN_THROWS();
 		PT_RETURN_VAL(pt_operator_type_trait_array_union(ZEND_THIS, right));
 	});
+	/* the private static helper of arrayUnion(), declared only where the
+	 * class mirrors its private methods (natively the body is reached
+	 * through arrayUnion()) */
+	if (cls.hasPrivateMethod()) {
+		cls.traitMethod(sigs::unionConstantArrays, [](INTERNAL_FUNCTION_PARAMETERS) {
+			zval *left, *right;
+			if (!zp::parse<zp::Obj, zp::Obj>(execute_data, left, right)) RETURN_THROWS();
+			if (UNEXPECTED(!instanceof_function(Z_OBJCE_P(left), pt_ce_constant_array_type) || !instanceof_function(Z_OBJCE_P(right), pt_ce_constant_array_type))) {
+				zend_type_error("phpstan_turbo: unionConstantArrays() expects two %s", ZSTR_VAL(pt_ce_constant_array_type->name));
+				RETURN_THROWS();
+			}
+			PT_RETURN_VAL(pt_operator_type_trait_union_constant_arrays(left, right));
+		});
+	}
 	/* $this->toValueSet()->getPossiblyLooselyEqualType($phpVersion) */
 	cls.traitMethod(sigs::getPossiblyLooselyEqualType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *phpVersion;

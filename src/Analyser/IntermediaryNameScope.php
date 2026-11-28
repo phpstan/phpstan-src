@@ -3,6 +3,7 @@
 namespace PHPStan\Analyser;
 
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 
 final class IntermediaryNameScope
 {
@@ -11,6 +12,7 @@ final class IntermediaryNameScope
 	 * @param array<string, array{string, TemplateTagValueNode}> $templatePhpDocNodes
 	 * @param array<string, true> $typeAliasesMap
 	 * @param array{string, string, string, string|null, string|null}|null $traitData
+	 * @param array<string, TypeNode> $localTypeAliasNodes the type aliases declared next to the @template tags, inlined into their bounds
 	 */
 	public function __construct(
 		private NamespaceUses $namespaceUses,
@@ -22,6 +24,7 @@ final class IntermediaryNameScope
 		private bool $bypassTypeAliases = false,
 		private ?string $typeAliasClassName = null,
 		private ?array $traitData = null,
+		private array $localTypeAliasNodes = [],
 	)
 	{
 	}
@@ -80,6 +83,7 @@ final class IntermediaryNameScope
 			$this->bypassTypeAliases,
 			$this->typeAliasClassName,
 			[$fileName, $className, $traitName, $lookForTraitName, $docComment],
+			$this->localTypeAliasNodes,
 		);
 	}
 
@@ -102,6 +106,7 @@ final class IntermediaryNameScope
 			$this->bypassTypeAliases,
 			$this->typeAliasClassName,
 			$this->traitData,
+			$this->localTypeAliasNodes,
 		);
 	}
 
@@ -124,6 +129,14 @@ final class IntermediaryNameScope
 	public function getTypeAliasesMap(): array
 	{
 		return $this->typeAliasesMap;
+	}
+
+	/**
+	 * @return array<string, TypeNode>
+	 */
+	public function getLocalTypeAliasNodes(): array
+	{
+		return $this->localTypeAliasNodes;
 	}
 
 	public function shouldBypassTypeAliases(): bool

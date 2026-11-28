@@ -31,6 +31,7 @@ use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprNullNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\MixinTagValueNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\PassedByReference;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeFactory;
@@ -170,20 +171,12 @@ final class PhpDocNodeResolver
 				$templateTags = [];
 
 				if (count($tagValue->templateTypes) > 0 && $nameScope->getClassName() !== null) {
-					foreach ($tagValue->templateTypes as $templateType) {
-						$templateTags[$templateType->name] = new TemplateTag(
-							$templateType->name,
-							$templateType->bound !== null
-								? $this->typeNodeResolver->resolve($templateType->bound, $nameScope)
-								: new MixedType(),
-							$templateType->default !== null
-								? $this->typeNodeResolver->resolve($templateType->default, $nameScope)
-								: null,
-							TemplateTypeVariance::createInvariant(),
-						);
-					}
-
 					$templateTypeScope = TemplateTypeScope::createWithMethod($nameScope->getClassName(), $tagValue->methodName);
+					$valueNodes = [];
+					foreach ($tagValue->templateTypes as $templateType) {
+						$valueNodes[$templateType->name] = [$templateType, TemplateTypeVariance::createInvariant()];
+					}
+					$templateTags = $this->typeNodeResolver->resolveTemplateTags($valueNodes, $nameScope, $templateTypeScope, new MixedType());
 					$templateTypeMap = new TemplateTypeMap(array_map(static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag), $templateTags));
 					$nameScope = $nameScope->withTemplateTypeMap($templateTypeMap, $templateTags);
 				}
@@ -283,12 +276,13 @@ final class PhpDocNodeResolver
 
 	/**
 	 * @param array<string, array{string, TemplateTagValueNode}> $templatePhpDocNodes
+	 * @param array<string, TypeNode> $localTypeAliasNodes
 	 * @return array<string, TemplateTag>
 	 */
-	public function resolveTemplateTags(array $templatePhpDocNodes, NameScope $nameScope): array
+	public function resolveTemplateTags(array $templatePhpDocNodes, NameScope $nameScope, TemplateTypeScope $templateTypeScope, array $localTypeAliasNodes = []): array
 	{
-		$resolved = [];
-		foreach ($templatePhpDocNodes as $name => [$tagName, $valueNode]) {
+		$valueNodes = [];
+		foreach ($templatePhpDocNodes as [$tagName, $valueNode]) {
 			if (in_array($tagName, ['@template', '@phan-template', '@psalm-template', '@phpstan-template'], true)) {
 				$variance = TemplateTypeVariance::createInvariant();
 			} elseif (in_array($tagName, ['@template-covariant', '@psalm-template-covariant', '@phpstan-template-covariant'], true)) {
@@ -299,17 +293,10 @@ final class PhpDocNodeResolver
 				continue;
 			}
 
-			$nameScopeWithoutCurrent = $nameScope->unsetTemplateType($valueNode->name);
-
-			$resolved[$name] = new TemplateTag(
-				$valueNode->name,
-				$valueNode->bound !== null ? $this->typeNodeResolver->resolve($valueNode->bound, $nameScopeWithoutCurrent) : new MixedType(true),
-				$valueNode->default !== null ? $this->typeNodeResolver->resolve($valueNode->default, $nameScopeWithoutCurrent) : null,
-				$variance,
-			);
+			$valueNodes[$valueNode->name] = [$valueNode, $variance];
 		}
 
-		return $resolved;
+		return $this->typeNodeResolver->resolveTemplateTags($valueNodes, $nameScope, $templateTypeScope, new MixedType(true), $localTypeAliasNodes);
 	}
 
 	/**

@@ -8961,6 +8961,31 @@ public:
 			}
 			changedExpressions.set(exprString.get(), zv::Val::copyOf(holder));
 		}
+		/* the consequences of the conditional expressions the batch matched
+		 * change tracked types too */
+		{
+			if (UNEXPECTED(!requireSlot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS, "conditionalExpressions"))) return zv::Val();
+			HashTable *conditionalExpressions = Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw());
+			zend_object *resultObject = requireObject(result, "applySpecifiedTypes");
+			if (UNEXPECTED(resultObject == NULL)) return zv::Val();
+			HashTable *after = otherTable(resultObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+			if (UNEXPECTED(after == NULL)) return zv::Val();
+			for (auto entry : zv::TableRef(conditionalExpressions)) {
+				zend_string *skey = entry.stringKeyOrNull();
+				zv::Str exprString = zv::Str::adopt(skey != NULL ? zend_string_copy(skey) : zend_long_to_str((zend_long) entry.indexKey()));
+				if (zend_symtable_exists(changedExpressions.table(), exprString.get())) continue;
+				zval *holder = zend_symtable_find(after, exprString.get());
+				if (holder == NULL) continue;
+				ZVAL_DEREF(holder);
+				zval *tracked = zend_symtable_find(before, exprString.get());
+				if (tracked != NULL) {
+					bool same;
+					if (UNEXPECTED(!holderEquals(zv::Ref(tracked).deref(), zv::Ref(holder), same))) return zv::Val();
+					if (same) continue;
+				}
+				changedExpressions.set(exprString.get(), zv::Val::copyOf(zv::Ref(holder)));
+			}
+		}
 
 		zv::Arr pair = zv::Arr::create(2);
 		pair.push(std::move(result));

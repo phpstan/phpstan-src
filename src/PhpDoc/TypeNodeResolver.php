@@ -23,6 +23,7 @@ use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprNullNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprTrueNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\ArrayTypeNode;
@@ -123,7 +124,9 @@ use PHPStan\Type\ValueOfType;
 use PHPStan\Type\VoidType;
 use Traversable;
 use function array_key_exists;
+use function array_keys;
 use function array_map;
+use function array_merge;
 use function array_values;
 use function count;
 use function explode;
@@ -1164,24 +1167,92 @@ final class TypeNodeResolver
 		return [$template, $this->resolveType($valueNode, $valueNameScope)];
 	}
 
+	/**
+	 * Resolves the @template tags of one declaration. Each bound and default is resolved
+	 * once, against the tags it mentions, so `@template U of T` sees the resolved T
+	 * whatever order the tags are written in and however long the chain is.
+	 *
+	 * @param array<non-empty-string, array{TemplateTagValueNode, TemplateTypeVariance}> $valueNodes
+	 * @param array<string, TypeNode> $localTypeAliasNodes type aliases declared next to the tags, written into the bounds that need them
+	 * @return array<non-empty-string, TemplateTag> in declaration order
+	 */
+	public function resolveTemplateTags(array $valueNodes, NameScope $nameScope, TemplateTypeScope $templateTypeScope, Type $boundWhenMissing, array $localTypeAliasNodes = []): array
+	{
+		if ($localTypeAliasNodes !== []) {
+			foreach ($valueNodes as $name => [$valueNode, $variance]) {
+				$valueNodes[$name] = [
+					new TemplateTagValueNode(
+						$valueNode->name,
+						$valueNode->bound !== null ? TemplateBoundAliasInliner::inline($valueNode->bound, $localTypeAliasNodes, $valueNodes) : null,
+						$valueNode->description,
+						$valueNode->default !== null ? TemplateBoundAliasInliner::inline($valueNode->default, $localTypeAliasNodes, $valueNodes) : null,
+						$valueNode->lowerBound,
+					),
+					$variance,
+				];
+			}
+		}
+
+		$this->valueDependencyCollector->enterDeclaration($nameScope->getFileName(), $nameScope->getClassName(), $nameScope->getFunctionName());
+		try {
+			return $this->resolveTemplateTagsInDeclaration($valueNodes, $nameScope, $templateTypeScope, $boundWhenMissing);
+		} finally {
+			$this->valueDependencyCollector->leaveDeclaration();
+		}
+	}
+
+	/**
+	 * @param array<non-empty-string, array{TemplateTagValueNode, TemplateTypeVariance}> $valueNodes
+	 * @return array<non-empty-string, TemplateTag>
+	 */
+	private function resolveTemplateTagsInDeclaration(array $valueNodes, NameScope $nameScope, TemplateTypeScope $templateTypeScope, Type $boundWhenMissing): array
+	{
+		$resolvedTags = [];
+		$resolvedTypes = [];
+		$order = TemplateTagDependencyOrder::order(array_map(static fn (array $pair): TemplateTagValueNode => $pair[0], $valueNodes));
+		foreach ($order as $group) {
+			foreach ($group as $name) {
+				[$valueNode, $variance] = $valueNodes[$name];
+				$tagNameScope = $nameScope->withTemplateTypeMap(new TemplateTypeMap($resolvedTypes), array_merge($nameScope->getTemplateTags(), $resolvedTags));
+				// a tag not resolved yet, the current one included, must not resolve to
+				// an outer template of the same name
+				foreach (array_keys($valueNodes) as $declaredName) {
+					if (array_key_exists($declaredName, $resolvedTypes)) {
+						continue;
+					}
+					$tagNameScope = $tagNameScope->unsetTemplateType($declaredName);
+				}
+
+				$tag = new TemplateTag(
+					$valueNode->name,
+					$valueNode->bound !== null ? $this->resolveType($valueNode->bound, $tagNameScope) : $boundWhenMissing,
+					$valueNode->default !== null ? $this->resolveType($valueNode->default, $tagNameScope) : null,
+					$variance,
+				);
+				$resolvedTags[$name] = $tag;
+				$resolvedTypes[$name] = TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag);
+			}
+		}
+
+		$tags = [];
+		foreach (array_keys($valueNodes) as $name) {
+			$tags[$name] = $resolvedTags[$name];
+		}
+
+		return $tags;
+	}
+
 	private function resolveCallableTypeNode(CallableTypeNode $typeNode, NameScope $nameScope): Type
 	{
 		$templateTags = [];
 
 		if (count($typeNode->templateTypes) > 0) {
-			foreach ($typeNode->templateTypes as $templateType) {
-				$templateTags[$templateType->name] = new TemplateTag(
-					$templateType->name,
-					$templateType->bound !== null
-						? $this->resolveType($templateType->bound, $nameScope)
-						: new MixedType(),
-					$templateType->default !== null
-						? $this->resolveType($templateType->default, $nameScope)
-						: null,
-					TemplateTypeVariance::createInvariant(),
-				);
-			}
 			$templateTypeScope = TemplateTypeScope::createWithType((string) $typeNode);
+			$valueNodes = [];
+			foreach ($typeNode->templateTypes as $templateType) {
+				$valueNodes[$templateType->name] = [$templateType, TemplateTypeVariance::createInvariant()];
+			}
+			$templateTags = $this->resolveTemplateTagsInDeclaration($valueNodes, $nameScope, $templateTypeScope, new MixedType());
 
 			$templateTypeMap = new TemplateTypeMap(array_map(
 				static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag),

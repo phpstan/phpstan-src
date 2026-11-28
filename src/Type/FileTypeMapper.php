@@ -27,6 +27,7 @@ use PHPStan\PhpDoc\Tag\TemplateTag;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocTagNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\ReflectionProvider\ReflectionProviderProvider;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\Generic\GenericObjectType;
@@ -337,13 +338,7 @@ final class FileTypeMapper
 
 				$this->inProcessNameScopes[$nameScopeKey] = $nameScope;
 
-				$templateTags = $this->phpDocNodeResolver->resolveTemplateTags($parent->getTemplatePhpDocNodes(), $nameScope);
-				$templateTypeMap = new TemplateTypeMap(array_map(static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag), $templateTags));
-				$nameScope = $nameScope->withTemplateTypeMap($templateTypeMap, $templateTags);
-				$templateTags = $this->phpDocNodeResolver->resolveTemplateTags($parent->getTemplatePhpDocNodes(), $nameScope);
-				$templateTypeMap = new TemplateTypeMap(array_map(static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag), $templateTags));
-				$nameScope = $nameScope->withTemplateTypeMap($templateTypeMap, $templateTags);
-				$templateTags = $this->phpDocNodeResolver->resolveTemplateTags($parent->getTemplatePhpDocNodes(), $nameScope);
+				$templateTags = $this->phpDocNodeResolver->resolveTemplateTags($parent->getTemplatePhpDocNodes(), $nameScope, $templateTypeScope, $parent->getLocalTypeAliasNodes());
 				$templateTypeMap = new TemplateTypeMap(array_map(static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag), $templateTags));
 				foreach (array_keys($templateTags) as $name) {
 					$templateType = $templateTypeMap->getType($name);
@@ -399,7 +394,8 @@ final class FileTypeMapper
 		// v8: the files are recorded with whether the map was built from their simplified AST;
 		// v7 entries may be built from it even under the key of the full AST
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
-		$variableCacheKey = sprintf('v9-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
+		$variableCacheKey = sprintf('v10-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -575,6 +571,7 @@ final class FileTypeMapper
 							$parentNameScope,
 							array_last($typeAliasStack) ?? [],
 							typeAliasClassName: $lookForTrait,
+							localTypeAliasNodes: $node instanceof Node\Stmt\ClassLike ? $this->getLocalTypeAliasNodes($phpDocNode) : [],
 						);
 					} elseif ($node instanceof Node\Stmt\ClassLike) {
 						$typeAliasStack[] = [];
@@ -618,6 +615,7 @@ final class FileTypeMapper
 						$parentNameScope?->getParent(),
 						$typeAliasesMap,
 						typeAliasClassName: $lookForTrait,
+						localTypeAliasNodes: $parentNameScope !== null ? $parentNameScope->getLocalTypeAliasNodes() : [],
 					);
 				}
 
@@ -796,6 +794,21 @@ final class FileTypeMapper
 		}
 
 		return $resolved;
+	}
+
+	/**
+	 * @return array<string, TypeNode>
+	 */
+	private function getLocalTypeAliasNodes(PhpDocNode $phpDocNode): array
+	{
+		$nodes = [];
+		foreach (['@phan-type', '@psalm-type', '@phpstan-type'] as $tagName) {
+			foreach ($phpDocNode->getTypeAliasTagValues($tagName) as $typeAliasTagValue) {
+				$nodes[$typeAliasTagValue->alias] = $typeAliasTagValue->type;
+			}
+		}
+
+		return $nodes;
 	}
 
 	/**

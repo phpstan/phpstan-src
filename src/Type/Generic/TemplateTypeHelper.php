@@ -34,7 +34,7 @@ final class TemplateTypeHelper
 
 		$references = $type->getReferencedTemplateTypes($positionVariance);
 
-		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($standins, $references, $callSiteVariances, $keepErrorTypes): Type {
+		$callback = static function (Type $type, callable $traverse) use ($standins, $references, $callSiteVariances, $keepErrorTypes, &$callback): Type {
 			// the template an array key declares stands only for what the keys of that array are,
 			// whatever other template shares its name - see ArrayKeyTemplateHelper
 			if ($type instanceof TemplateType && !$type instanceof NarrowedSubjectType && !$type->isArgument() && !$type->getScope()->isArrayKey()) {
@@ -66,7 +66,9 @@ final class TemplateTypeHelper
 				}
 
 				if ($newType instanceof ErrorType && !$keepErrorTypes) {
-					return $traverse($type->getDefault() ?? $type->getBound());
+					// the templates in the fallback resolve too, so V of T falls back
+					// to what T resolves to, not to T itself
+					return TypeTraverser::map($type->getDefault() ?? $type->getBound(), $callback);
 				}
 
 				if ($variance->covariant()) {
@@ -92,7 +94,9 @@ final class TemplateTypeHelper
 			}
 
 			return $traverse($type);
-		});
+		};
+
+		return TypeTraverser::map($type, $callback);
 	}
 
 	public static function resolveToDefaults(Type $type): Type

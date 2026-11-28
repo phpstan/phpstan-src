@@ -34,6 +34,10 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\AbsorbedTemplateArgumentType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeHelper;
+use PHPStan\Type\Generic\TemplateTypeMap;
+use PHPStan\Type\Generic\TemplateTypeVariance;
+use PHPStan\Type\Generic\TemplateTypeVarianceMap;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -83,6 +87,8 @@ final class FunctionCallParametersCheck
 		private bool $checkExtraArguments,
 		#[AutowiredParameter]
 		private bool $checkMissingTypehints,
+		#[AutowiredParameter(ref: '%featureToggles.checkTemplateTypeBounds%')]
+		private bool $checkTemplateTypeBounds = false,
 	)
 	{
 	}
@@ -392,6 +398,9 @@ final class FunctionCallParametersCheck
 		}
 
 		$positionalArgumentsFix = null;
+		$templateTypesWithinBounds = $this->checkTemplateTypeBounds && $this->checkArgumentTypes && !$isPartialApplication && $parametersAcceptor instanceof ResolvedFunctionVariant
+			? $this->getTemplateTypesWithinBounds($parametersAcceptor)
+			: null;
 		foreach ($argumentsWithParameters as $i => [$argumentValue, $argumentValueType, $unpack, $argumentName, $argumentLine, $parameter, $originalParameter]) {
 			if ($argumentValue instanceof Node\ArgPlaceholder) {
 				// a placeholder has no value, it becomes a parameter of the closure
@@ -466,6 +475,9 @@ final class FunctionCallParametersCheck
 
 			if ($this->checkArgumentTypes) {
 				$parameterType = TypeUtils::resolveLateResolvableTypes($parameter->getType());
+				if ($templateTypesWithinBounds !== null && $originalParameter !== null) {
+					$parameterType = $this->resolveParameterTypeWithinBounds($originalParameter->getType(), $templateTypesWithinBounds) ?? $parameterType;
+				}
 
 				if (
 					!$parameter->passedByReference()->createsNewVariable()
@@ -759,6 +771,100 @@ final class FunctionCallParametersCheck
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * A template whose bound mentions other templates of the callee, like U in
+	 * `@template U of T` or T in `@template T of Comparable<T>`, must be inferred
+	 * within its bound with those templates replaced by what they were inferred
+	 * as. A bound without them is already checked through the parameter types.
+	 * The parameters a template inferred outside its bound is inferred from
+	 * expect the bound, so those arguments are reported.
+	 *
+	 * @return array{TemplateTypeMap, array<string, true>}|null the inferred types with the violated bounds in place of the templates that violate them, and the names of those templates
+	 */
+	private function getTemplateTypesWithinBounds(ResolvedFunctionVariant $parametersAcceptor): ?array
+	{
+		$inferredTypes = [];
+		foreach ($parametersAcceptor->getResolvedTemplateTypeMap()->getTypes() as $name => $type) {
+			if ($type instanceof ErrorType) {
+				continue;
+			}
+
+			$inferredTypes[$name] = $type;
+		}
+		if ($inferredTypes === []) {
+			return null;
+		}
+
+		$standins = new TemplateTypeMap($inferredTypes);
+		$typesWithinBounds = $inferredTypes;
+		$outsideBounds = [];
+		foreach ($parametersAcceptor->getOriginalParametersAcceptor()->getTemplateTypeMap()->getTypes() as $name => $templateType) {
+			$inferredType = $inferredTypes[$name] ?? null;
+			if (
+				!$templateType instanceof TemplateType
+				|| $inferredType === null
+				|| $inferredType instanceof NeverType
+				|| $inferredType->hasTemplateOrLateResolvableType()
+			) {
+				continue;
+			}
+
+			$bound = $templateType->getBound();
+			if (!$bound->hasTemplateOrLateResolvableType()) {
+				continue;
+			}
+
+			$resolvedBound = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
+				$bound,
+				$standins,
+				TemplateTypeVarianceMap::createEmpty(),
+				TemplateTypeVariance::createStatic(),
+			));
+			if ($resolvedBound->hasTemplateOrLateResolvableType() || !$resolvedBound->isSuperTypeOf($inferredType)->no()) {
+				continue;
+			}
+
+			$typesWithinBounds[$name] = $resolvedBound;
+			$outsideBounds[$name] = true;
+		}
+
+		if ($outsideBounds === []) {
+			return null;
+		}
+
+		return [new TemplateTypeMap($typesWithinBounds), $outsideBounds];
+	}
+
+	/**
+	 * @param array{TemplateTypeMap, array<string, true>} $templateTypesWithinBounds
+	 */
+	private function resolveParameterTypeWithinBounds(Type $originalParameterType, array $templateTypesWithinBounds): ?Type
+	{
+		[$standins, $outsideBounds] = $templateTypesWithinBounds;
+		$referencesOutsideBound = false;
+		foreach ($originalParameterType->getReferencedTemplateTypes(TemplateTypeVariance::createContravariant()) as $reference) {
+			// only an argument the template is inferred from is outside the bound,
+			// like `T $a` and `class-string<T> $a`, not `callable(T) $a`
+			if ($reference->getPositionVariance()->contravariant() && isset($outsideBounds[$reference->getType()->getName()])) {
+				$referencesOutsideBound = true;
+				break;
+			}
+		}
+		if (!$referencesOutsideBound) {
+			return null;
+		}
+
+		$parameterType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
+			$originalParameterType,
+			$standins,
+			TemplateTypeVarianceMap::createEmpty(),
+			TemplateTypeVariance::createContravariant(),
+		));
+
+		// a conditional type for a parameter needs the arguments to resolve
+		return $parameterType->hasTemplateOrLateResolvableType() ? null : $parameterType;
 	}
 
 	/**

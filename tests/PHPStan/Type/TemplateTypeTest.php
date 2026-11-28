@@ -94,6 +94,30 @@ class TemplateTypeTest extends PHPStanTestCase
 				TrinaryLogic::createNo(),
 				TrinaryLogic::createNo(),
 			],
+			'accepts a template bounded by it' => [
+				$templateType('T', null),
+				$templateType('U', $templateType('T', null)),
+				TrinaryLogic::createYes(),
+				TrinaryLogic::createYes(),
+			],
+			'accepts a template bounded by it through a chain' => [
+				$templateType('T', new ObjectType(DateTimeInterface::class)),
+				$templateType('V', $templateType('U', $templateType('T', new ObjectType(DateTimeInterface::class)))),
+				TrinaryLogic::createYes(),
+				TrinaryLogic::createYes(),
+			],
+			'template bounded by another template does not accept it' => [
+				$templateType('U', $templateType('T', new ObjectType(DateTimeInterface::class))),
+				$templateType('T', new ObjectType(DateTimeInterface::class)),
+				TrinaryLogic::createMaybe(),
+				TrinaryLogic::createMaybe(),
+			],
+			'does not accept a template bounded by a same-named template of another function' => [
+				$templateType('T', new ObjectType(DateTimeInterface::class), 'b'),
+				$templateType('U', $templateType('T', new ObjectType(DateTimeInterface::class), 'a'), 'a'),
+				TrinaryLogic::createMaybe(),
+				TrinaryLogic::createMaybe(),
+			],
 		];
 	}
 
@@ -304,6 +328,30 @@ class TemplateTypeTest extends PHPStanTestCase
 				new NonAcceptingNeverType(),
 				TrinaryLogic::createYes(), // (T of DateTime) isSuperTypeTo never - never is bottom type
 				TrinaryLogic::createMaybe(), // never isSuperTypeTo (T of DateTime) - T could be never
+			],
+			'template is a super type of a template bounded by it' => [
+				$templateType('T', null),
+				$templateType('U', $templateType('T', null)),
+				TrinaryLogic::createYes(),
+				TrinaryLogic::createMaybe(),
+			],
+			'template is a super type of a template bounded by it through a chain' => [
+				$templateType('T', new ObjectType(DateTimeInterface::class)),
+				$templateType('V', $templateType('U', $templateType('T', new ObjectType(DateTimeInterface::class)))),
+				TrinaryLogic::createYes(),
+				TrinaryLogic::createMaybe(),
+			],
+			'template is not a super type of a template bounded by a same-named template of another function' => [
+				$templateType('T', null, 'b'),
+				$templateType('U', $templateType('T', null, 'a'), 'a'),
+				TrinaryLogic::createMaybe(),
+				TrinaryLogic::createMaybe(),
+			],
+			'template with a narrower bound is not a super type of a template bounded by an unrelated one' => [
+				$templateType('T', new ObjectType('DateTime')),
+				$templateType('U', $templateType('S', new ObjectType(DateTimeInterface::class))),
+				TrinaryLogic::createMaybe(),
+				TrinaryLogic::createMaybe(),
 			],
 		];
 	}

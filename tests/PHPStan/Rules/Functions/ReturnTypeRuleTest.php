@@ -46,6 +46,34 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/array-object-object-input.php'], []);
 	}
 
+	public function testTemplateBoundedByTemplate(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = false;
+		$this->analyse([__DIR__ . '/data/template-bound-subtype.php'], [
+			[
+				'Function TemplateBoundSubtype\\boundWiderThanTarget() should return T but returns U of int|T.',
+				55,
+			],
+		]);
+	}
+
+	public function testTemplateBoundedByTemplateExplicitMixed(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/template-bound-subtype.php'], [
+			[
+				'Function TemplateBoundSubtype\\downcast() should return U of T but returns T.',
+				39,
+			],
+			[
+				'Function TemplateBoundSubtype\\boundWiderThanTarget() should return T but returns U of int|T.',
+				55,
+			],
+		]);
+	}
+
 	public function testReturnTypeRule(): void
 	{
 		require_once __DIR__ . '/data/returnTypes.php';

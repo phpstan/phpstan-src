@@ -77,7 +77,12 @@ public:
 		zval *variance = strategy == NULL ? NULL : pt_template_type_variance(self, pt_ce_template_mixed_type);
 		zval *defaultType = variance == NULL ? NULL : pt_template_type_default(self, pt_ce_template_mixed_type);
 		if (UNEXPECTED(defaultType == NULL)) return zv::Val();
-		zv::Val strictMixed = pt_type_new_ce(pt_ce_strict_mixed_type, 0, NULL);
+		zval *bound = pt_template_type_bound(self, pt_ce_template_mixed_type);
+		if (UNEXPECTED(bound == NULL)) return zv::Val();
+		/* $this->bound instanceof TemplateMixedType ? $this->bound->toStrictMixedType() : new StrictMixedType() */
+		zv::Val strictMixed = Z_TYPE_P(bound) == IS_OBJECT && instanceof_function(Z_OBJCE_P(bound), pt_ce_template_mixed_type)
+			? pt_type_call(Z_OBJ_P(bound), PT_LC("tostrictmixedtype"), 0, NULL)
+			: pt_type_new_ce(pt_ce_strict_mixed_type, 0, NULL);
 		if (UNEXPECTED(strictMixed.isUndef())) return zv::Val();
 		zval created;
 		if (UNEXPECTED(!pt_template_strict_mixed_type_new(&created, scope, strategy, variance, name, strictMixed.raw(), defaultType))) return zv::Val();

@@ -9,7 +9,7 @@ on:
       - 'src/PhpDoc/PhpDocNodeResolver.php'
 
 # The job only dispatches a workflow in phpstan-bot/phpstan-src with
-# PHPSTAN_BOT_TOKEN; it does not use the workflow token.
+# PHPSTAN_BOT_FORK_DISPATCH_TOKEN; it does not use the workflow token.
 permissions: {}
 
 concurrency:
@@ -28,5 +28,5 @@ jobs:
 
       - name: Trigger Claude Update PHPDoc Tags Docs
         env:
-          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          GH_TOKEN: ${{ secrets.PHPSTAN_BOT_FORK_DISPATCH_TOKEN }}
         run: gh workflow run claude-update-phpdoc-tags-docs.yml --repo phpstan-bot/phpstan-src

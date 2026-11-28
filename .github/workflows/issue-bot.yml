@@ -236,7 +236,7 @@ jobs:
         working-directory: "issue-bot"
         if: "github.repository_owner == 'phpstan' && github.ref == 'refs/heads/2.3.x'"
         env:
-          GITHUB_PAT: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          GITHUB_PAT: ${{ secrets.PHPSTAN_BOT_ISSUES_TOKEN }}
           PHPSTAN_SRC_COMMIT_BEFORE: ${{ github.event.before }}
           PHPSTAN_SRC_COMMIT_AFTER: ${{ github.event.after }}
         run: |

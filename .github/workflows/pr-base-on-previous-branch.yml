@@ -3,7 +3,7 @@
 name: "Base PR on previous branch"
 
 on:
-  pull_request_target: # zizmor: ignore[dangerous-triggers] -- runs no code from the pull request (no checkout), only comments with PHPSTAN_BOT_TOKEN
+  pull_request_target: # zizmor: ignore[dangerous-triggers] -- runs no code from the pull request (no checkout), only comments with PHPSTAN_BOT_ISSUES_TOKEN
     types:
       - opened
     branches:
@@ -32,5 +32,5 @@ jobs:
         uses: peter-evans/create-or-update-comment@e8674b075228eee787fea43ef493e45ece1004c9 # v5.0.0
         with:
           body: "You've opened the pull request against the latest branch 2.4.x. PHPStan 2.4 is not going to be released for months. If your code is relevant on 2.3.x and you want it to be released sooner, please rebase your pull request and change its target to 2.3.x."
-          token: ${{ secrets.PHPSTAN_BOT_TOKEN }}
+          token: ${{ secrets.PHPSTAN_BOT_ISSUES_TOKEN }}
           issue-number: ${{ github.event.pull_request.number }}

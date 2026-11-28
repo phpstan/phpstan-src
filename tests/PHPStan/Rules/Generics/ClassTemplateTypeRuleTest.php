@@ -188,4 +188,19 @@ class ClassTemplateTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/template-f-bound.php'], []);
 	}
 
+	public function testDefaultForwardReference(): void
+	{
+		// a default may refer to a template declared after it, only circular defaults are reported
+		$this->analyse([__DIR__ . '/data/template-default-forward-reference.php'], [
+			[
+				'PHPDoc tag @template T for class TemplateDefaultForwardReference\\Cycle has a circular default: T → U → T.',
+				36,
+			],
+			[
+				'PHPDoc tag @template U for class TemplateDefaultForwardReference\\Cycle has a circular default: U → T → U.',
+				36,
+			],
+		]);
+	}
+
 }

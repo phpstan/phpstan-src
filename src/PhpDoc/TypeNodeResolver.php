@@ -952,13 +952,7 @@ final class TypeNodeResolver
 			$classReflection = $this->getReflectionProvider()->getClass($mainTypeClassName);
 			if ($classReflection->isGeneric()) {
 				$templateTypes = array_values($classReflection->getTemplateTypeMap()->getTypes());
-				for ($i = count($genericTypes), $templateTypesCount = count($templateTypes); $i < $templateTypesCount; $i++) {
-					$templateType = $templateTypes[$i];
-					if (!$templateType instanceof TemplateType || $templateType->getDefault() === null) {
-						continue;
-					}
-					$genericTypes[] = $templateType->getDefault();
-				}
+				$genericTypes = $this->fillTemplateDefaults($mainTypeClassName, $templateTypes, $genericTypes);
 
 				if (in_array($mainTypeClassName, [
 					Traversable::class,
@@ -1166,6 +1160,74 @@ final class TypeNodeResolver
 		);
 
 		return [$template, $this->resolveType($valueNode, $valueNameScope)];
+	}
+
+	/**
+	 * Appends the defaults of the templates that $genericTypes leaves out, with the class's
+	 * own templates in them replaced by the arguments given or defaulted for them, so
+	 * `Foo<3>` with `@template U of int = T` is `Foo<3, 3>`.
+	 *
+	 * @param list<Type> $templateTypes
+	 * @param list<Type> $genericTypes
+	 * @return list<Type>
+	 */
+	private function fillTemplateDefaults(string $className, array $templateTypes, array $genericTypes): array
+	{
+		$arguments = [];
+		foreach ($templateTypes as $i => $templateType) {
+			if (!$templateType instanceof TemplateType || !array_key_exists($i, $genericTypes)) {
+				continue;
+			}
+
+			$arguments[$templateType->getName()] = $genericTypes[$i];
+		}
+
+		/** @var array<string, Type> $omittedDefaults */
+		$omittedDefaults = [];
+		for ($i = count($genericTypes), $templateTypesCount = count($templateTypes); $i < $templateTypesCount; $i++) {
+			$templateType = $templateTypes[$i];
+			if (!$templateType instanceof TemplateType || $templateType->getDefault() === null) {
+				continue;
+			}
+
+			$omittedDefaults[$templateType->getName()] = $templateType->getDefault();
+		}
+
+		// a default is substituted when a default mentions it, so they resolve in dependency
+		// order: `T = U`, `U = V`, `V = string` is string for all three, whatever order they
+		// are declared in; a circular default (reported by TemplateTypeCheck) keeps the template
+		$resolving = [];
+		$argument = static function (string $name) use (&$argument, &$arguments, &$resolving, $omittedDefaults, $className): ?Type {
+			if (array_key_exists($name, $arguments)) {
+				return $arguments[$name];
+			}
+			if (!array_key_exists($name, $omittedDefaults) || array_key_exists($name, $resolving)) {
+				return null;
+			}
+
+			$resolving[$name] = true;
+			$arguments[$name] = TypeTraverser::map($omittedDefaults[$name], static function (Type $type, callable $traverse) use (&$argument, $className): Type {
+				if (!$type instanceof TemplateType) {
+					return $traverse($type);
+				}
+
+				// never descend into a bound, it may be `T of Foo<T>`
+				if ($type->getScope()->getClassName() !== $className || $type->getScope()->getFunctionName() !== null) {
+					return $type;
+				}
+
+				return $argument($type->getName()) ?? $type;
+			});
+			unset($resolving[$name]);
+
+			return $arguments[$name];
+		};
+
+		foreach (array_keys($omittedDefaults) as $name) {
+			$genericTypes[] = $argument($name) ?? $omittedDefaults[$name];
+		}
+
+		return $genericTypes;
 	}
 
 	/**

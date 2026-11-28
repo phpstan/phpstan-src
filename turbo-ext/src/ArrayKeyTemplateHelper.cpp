@@ -362,20 +362,39 @@ private:
 		return true;
 	}
 
-	/* TypeUtils::resolveLateResolvableTypes(TypeTraverser::map($type, $callback)) */
-	static zv::Val mapResolved(zval *type, zv::Val callback)
+	/* TypeTraverser::map($type, $callback) */
+	static zv::Val mapWith(zval *type, zv::Val callback)
 	{
 		if (UNEXPECTED(callback.isUndef())) return zv::Val();
 		zval mapped;
 		if (UNEXPECTED(!pt_type_traverser_map(&mapped, type, callback.raw()))) return zv::Val();
-		zv::Val mappedOwned = zv::Val::adopt(mapped);
-		return pt_type_utils_resolve_late_resolvable_types(mappedOwned.raw());
+		return zv::Val::adopt(mapped);
+	}
+
+	/* resolveChanged(): $traverse($type) into return_value, resolved when it is a
+	 * late-resolvable type the traversal replaced something in */
+	static void traverseResolvingChanged(zval *traverse, zval *type, zval *return_value)
+	{
+		if (UNEXPECTED(!pt_type_traverser_traverse(return_value, traverse, type))) return;
+		if (Z_TYPE_P(return_value) != IS_OBJECT || Z_OBJ_P(return_value) == Z_OBJ_P(type)) return;
+		bool lateResolvable;
+		if (UNEXPECTED(!pt_type_instanceof(return_value, PT_CLASS_LATE_RESOLVABLE_TYPE, lateResolvable))) {
+			zval_ptr_dtor(return_value);
+			ZVAL_UNDEF(return_value);
+			return;
+		}
+		if (!lateResolvable) return;
+		zv::Val traversed = zv::Val::adopt(*return_value);
+		ZVAL_UNDEF(return_value);
+		zv::Val resolved = pt_type_utils_resolve_late_resolvable_types(traversed.raw());
+		if (UNEXPECTED(resolved.isUndef())) return;
+		ZVAL_COPY(return_value, resolved.raw());
 	}
 
 	/* substitute(): use ($template, $standin) in the holder's two slots */
 	static zv::Val substitute(zval *type, zval *templateType, zval *standin)
 	{
-		return mapResolved(type, pt_type_native_callback(substituteCallback, templateType, standin));
+		return mapWith(type, pt_type_native_callback(substituteCallback, templateType, standin));
 	}
 
 	static void substituteCallback(zval *templateType, zval *standin, uint32_t argc, zval *argv, zval *return_value)
@@ -387,7 +406,7 @@ private:
 		if (matches) {
 			RETURN_COPY(standin);
 		}
-		(void) pt_type_traverser_traverse(return_value, traverse, type);
+		traverseResolvingChanged(traverse, type, return_value);
 	}
 
 	/* substituteWhereRead(): use ($template, $standin, $references), packed
@@ -407,7 +426,7 @@ private:
 		uses.push(zv::Ref(templateType));
 		uses.push(zv::Ref(standin));
 		uses.push(std::move(references));
-		return mapResolved(type, pt_type_native_callback(substituteWhereReadCallback, uses.raw(), NULL));
+		return mapWith(type, pt_type_native_callback(substituteWhereReadCallback, uses.raw(), NULL));
 	}
 
 	static void substituteWhereReadCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value)
@@ -424,7 +443,7 @@ private:
 		bool matches;
 		if (UNEXPECTED(!isTemplate(type, templateType, matches))) return;
 		if (!matches) {
-			(void) pt_type_traverser_traverse(return_value, traverse, type);
+			traverseResolvingChanged(traverse, type, return_value);
 			return;
 		}
 

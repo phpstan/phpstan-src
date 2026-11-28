@@ -96,4 +96,15 @@ class MissingFunctionParameterTypehintRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testClassStringMapValue(): void
+	{
+		$this->analyse([__DIR__ . '/data/missing-typehint-class-string-map.php'], [
+			[
+				'Function MissingTypehintClassStringMap\\valueWithoutItsValueType() has parameter $m with no value type specified in iterable type array.',
+				22,
+				MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP,
+			],
+		]);
+	}
+
 }

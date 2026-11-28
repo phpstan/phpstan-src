@@ -13,6 +13,7 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\IsSuperTypeOfResult;
+use PHPStan\Type\LateResolvableType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\Type;
@@ -384,13 +385,26 @@ final class ArrayKeyTemplateHelper
 
 	private static function substitute(Type $type, TemplateType $template, Type $standin): Type
 	{
-		return TypeUtils::resolveLateResolvableTypes(TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($template, $standin): Type {
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($template, $standin): Type {
 			if (self::isTemplate($type, $template)) {
 				return $standin;
 			}
 
-			return $traverse($type);
-		}));
+			return self::resolveChanged($type, $traverse($type));
+		});
+	}
+
+	/**
+	 * A late-resolvable type resolves once the template in it is replaced; one the template
+	 * is not in, as Data[Key] of the templates around it, stays as it is written.
+	 */
+	private static function resolveChanged(Type $type, Type $traversed): Type
+	{
+		if ($traversed === $type || !$traversed instanceof LateResolvableType) {
+			return $traversed;
+		}
+
+		return TypeUtils::resolveLateResolvableTypes($traversed);
 	}
 
 	/**
@@ -401,9 +415,9 @@ final class ArrayKeyTemplateHelper
 	{
 		$references = $type->getReferencedTemplateTypes(TemplateTypeVariance::createCovariant());
 
-		return TypeUtils::resolveLateResolvableTypes(TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($template, $standin, $references): Type {
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($template, $standin, $references): Type {
 			if (!self::isTemplate($type, $template)) {
-				return $traverse($type);
+				return self::resolveChanged($type, $traverse($type));
 			}
 
 			foreach ($references as $reference) {
@@ -414,7 +428,7 @@ final class ArrayKeyTemplateHelper
 			}
 
 			return $standin;
-		}));
+		});
 	}
 
 	private static function isTemplate(Type $type, TemplateType $template): bool

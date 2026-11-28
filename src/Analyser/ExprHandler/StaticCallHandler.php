@@ -520,7 +520,6 @@ final class StaticCallHandler implements ExprHandler
 		$shortCircuit = static fn (Type $type): Type => $expr->class instanceof Expr
 			&& $classResult !== null
 			&& $classResult->containsNullsafe()
-			&& $classType !== null
 			&& TypeCombinator::containsNull($classType)
 			? TypeCombinator::addNull($type)
 			: $type;

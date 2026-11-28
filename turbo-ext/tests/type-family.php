@@ -9323,7 +9323,10 @@ $observations['native ' . \PHPStan\Reflection\SideEffects::class] = (new Reflect
 	$observations['akth findTemplate none'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::findTemplate($akthString));
 	$observations['akth findTemplate outer'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::findTemplate($akthOuter));
 	$observations['akth getEntryTypes plain'] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::getEntryTypes($akthString, $akthInt));
-	$akthPairs = ['declared' => [$akthS, $akthList($akthS)], 'narrower' => [new \PHPStan\Type\Constant\ConstantStringType('x'), $akthList(new \PHPStan\Type\Constant\ConstantStringType('x'))], 'other' => [$akthString, $akthInt], 'bound' => [$akthString, $akthList($akthString)]];
+	// the same key with its template named otherwise, and one with another bound
+	$akthR = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey('array<R of string, R>'), 'R', $akthString, $akthInvariant);
+	$akthO = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey("array<O of 'x', O>"), 'O', new \PHPStan\Type\Constant\ConstantStringType('x'), $akthInvariant);
+	$akthPairs = ['declared' => [$akthS, $akthList($akthS)], 'renamed' => [$akthR, $akthR], 'otherBound' => [$akthO, $akthO], 'narrower' => [new \PHPStan\Type\Constant\ConstantStringType('x'), $akthList(new \PHPStan\Type\Constant\ConstantStringType('x'))], 'other' => [$akthString, $akthInt], 'bound' => [$akthString, $akthList($akthString)]];
 	foreach ($akthPairs as $aName => $a) {
 		foreach ($akthPairs as $bName => $b) {
 			$observations["akth unionEntryTypes $aName $bName"] = $akthCatching(static fn () => \PHPStan\Type\Generic\ArrayKeyTemplateHelper::unionEntryTypes($a, $b));

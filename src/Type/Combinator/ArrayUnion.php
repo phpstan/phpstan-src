@@ -13,6 +13,7 @@ use PHPStan\Type\ArrayAlgebra;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantArrayType;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateArrayType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntersectionType;
@@ -291,6 +292,11 @@ final class ArrayUnion
 	 */
 	public static function mergeIntoGeneralArray(array $arrayTypes, bool $widen = false): Type
 	{
+		$withKeyTemplate = $widen ? null : self::mergeWithKeyTemplate($arrayTypes);
+		if ($withKeyTemplate !== null) {
+			return TypeCombinator::intersect($withKeyTemplate, ...self::getCommonAccessoryTypes($arrayTypes));
+		}
+
 		$keyTypes = [];
 		$valueTypes = [];
 		$seenConstantKeys = [];
@@ -353,6 +359,44 @@ final class ArrayUnion
 		}
 
 		return TypeCombinator::intersect($arrayType, ...self::getCommonAccessoryTypes($arrayTypes));
+	}
+
+	/**
+	 * The array whose key declares a template, as class-string-map<T of Foo, T>, that
+	 * the other arrays are all of, as [] or the same map with its template named otherwise.
+	 *
+	 * @param list<Type> $arrayTypes
+	 */
+	private static function mergeWithKeyTemplate(array $arrayTypes): ?ArrayType
+	{
+		$entryTypes = null;
+		$hasKeyTemplate = false;
+		foreach ($arrayTypes as $arrayType) {
+			foreach ($arrayType->getConstantArrays() as $constantArray) {
+				// [] adds no entries, any other shape is merged by its bound
+				if ($constantArray->getKeyTypes() !== [] || $constantArray->isUnsealed()->yes()) {
+					return null;
+				}
+			}
+			if ($arrayType->getConstantArrays() !== []) {
+				continue;
+			}
+
+			foreach ($arrayType->getArrays() as $array) {
+				if (!$array instanceof ArrayType) {
+					return null;
+				}
+				$hasKeyTemplate = $hasKeyTemplate || $array->getKeyTemplate() !== null;
+				$declared = $array->getDeclaredTypes();
+				$entryTypes = $entryTypes === null ? $declared : ArrayKeyTemplateHelper::unionEntryTypes($entryTypes, $declared);
+			}
+		}
+
+		if (!$hasKeyTemplate || ArrayKeyTemplateHelper::findTemplate($entryTypes[0]) === null) {
+			return null;
+		}
+
+		return new ArrayType($entryTypes[0], $entryTypes[1]);
 	}
 
 	/**

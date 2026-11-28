@@ -292,11 +292,40 @@ final class ArrayKeyTemplateHelper
 				return $b;
 			}
 
+			// the same key with its template named otherwise keeps the template, with the values of both
+			$renamed = self::withKeyTemplateOf($a, $b);
+			if ($renamed !== null) {
+				return [$a[0], TypeCombinator::union($a[1], $renamed[1])];
+			}
+
 			$a = self::getBoundEntryTypes($a);
 			$b = self::getBoundEntryTypes($b);
 		}
 
 		return [TypeCombinator::union($a[0], $b[0]), TypeCombinator::union($a[1], $b[1])];
+	}
+
+	/**
+	 * $b with the template its key declares replaced by the one of $a, when the keys are then the same.
+	 *
+	 * @param array{Type, Type} $a
+	 * @param array{Type, Type} $b
+	 * @return array{Type, Type}|null
+	 */
+	private static function withKeyTemplateOf(array $a, array $b): ?array
+	{
+		$aTemplate = self::findTemplate($a[0]);
+		$bTemplate = self::findTemplate($b[0]);
+		if ($aTemplate === null || $bTemplate === null || !$aTemplate->getBound()->equals($bTemplate->getBound())) {
+			return null;
+		}
+
+		$keyType = self::substitute($b[0], $bTemplate, $aTemplate);
+		if (!$keyType->equals($a[0])) {
+			return null;
+		}
+
+		return [$keyType, self::substitute($b[1], $bTemplate, $aTemplate)];
 	}
 
 	/**

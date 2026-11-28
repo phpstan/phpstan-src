@@ -52,13 +52,16 @@ inline constexpr char strings[] =
 	"a\0" /* 402 */
 	"b\0" /* 404 */
 	"unionEntryTypes\0" /* 406 */
-	"intersectEntryTypes\0" /* 422 */
-	"splitByKnownTemplate\0" /* 442 */
-	"inferStandin\0" /* 463 */
-	"standin\0" /* 476 */
-	"substitute\0" /* 484 */
-	"substituteWhereRead\0" /* 495 */
-	"isTemplate"; /* 515 */
+	"withKeyTemplateOf\0" /* 422 */
+	"intersectEntryTypes\0" /* 440 */
+	"splitByKnownTemplate\0" /* 460 */
+	"inferStandin\0" /* 481 */
+	"standin\0" /* 494 */
+	"substitute\0" /* 502 */
+	"traversed\0" /* 513 */
+	"resolveChanged\0" /* 523 */
+	"substituteWhereRead\0" /* 538 */
+	"isTemplate"; /* 558 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 8), /* findTemplate $keyType */
 	reg::packed(26, MAY_BE_NULL, 27), /* findTemplate return */
@@ -116,6 +119,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(402, MAY_BE_ARRAY), /* unionEntryTypes $a */
 	reg::packed(404, MAY_BE_ARRAY), /* unionEntryTypes $b */
 	reg::packed(26, MAY_BE_ARRAY), /* unionEntryTypes return */
+	reg::packed(402, MAY_BE_ARRAY), /* withKeyTemplateOf $a */
+	reg::packed(404, MAY_BE_ARRAY), /* withKeyTemplateOf $b */
+	reg::packed(26, MAY_BE_NULL | MAY_BE_ARRAY), /* withKeyTemplateOf return */
 	reg::packed(402, MAY_BE_ARRAY), /* intersectEntryTypes $a */
 	reg::packed(404, MAY_BE_ARRAY), /* intersectEntryTypes $b */
 	reg::packed(26, MAY_BE_ARRAY), /* intersectEntryTypes return */
@@ -129,11 +135,14 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(26, 0, 8), /* inferStandin return */
 	reg::packed(274, 0, 8), /* substitute $type */
 	reg::packed(74, 0, 27), /* substitute $template */
-	reg::packed(476, 0, 8), /* substitute $standin */
+	reg::packed(494, 0, 8), /* substitute $standin */
 	reg::packed(26, 0, 8), /* substitute return */
+	reg::packed(274, 0, 8), /* resolveChanged $type */
+	reg::packed(513, 0, 8), /* resolveChanged $traversed */
+	reg::packed(26, 0, 8), /* resolveChanged return */
 	reg::packed(274, 0, 8), /* substituteWhereRead $type */
 	reg::packed(74, 0, 27), /* substituteWhereRead $template */
-	reg::packed(476, 0, 8), /* substituteWhereRead $standin */
+	reg::packed(494, 0, 8), /* substituteWhereRead $standin */
 	reg::packed(26, 0, 8), /* substituteWhereRead return */
 	reg::packed(274, 0, 8), /* isTemplate $type */
 	reg::packed(74, 0, 27), /* isTemplate $template */
@@ -157,12 +166,14 @@ inline constexpr sigtab::Sig writeEntry = { { 347 /* writeEntry */, 4, 43, 4, 47
 inline constexpr sigtab::Sig getEntryTypes = { { 358 /* getEntryTypes */, 2, 48, 2, 50, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig getBoundEntryTypes = { { 383 /* getBoundEntryTypes */, 1, 51, 1, 52, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig unionEntryTypes = { { 406 /* unionEntryTypes */, 2, 53, 2, 55, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig intersectEntryTypes = { { 422 /* intersectEntryTypes */, 2, 56, 2, 58, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig splitByKnownTemplate = { { 442 /* splitByKnownTemplate */, 3, 59, 3, 62, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig inferStandin = { { 463 /* inferStandin */, 3, 63, 3, 66, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig substitute = { { 484 /* substitute */, 3, 67, 3, 70, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig substituteWhereRead = { { 495 /* substituteWhereRead */, 3, 71, 3, 74, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isTemplate = { { 515 /* isTemplate */, 2, 75, 2, 77, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withKeyTemplateOf = { { 422 /* withKeyTemplateOf */, 2, 56, 2, 58, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig intersectEntryTypes = { { 440 /* intersectEntryTypes */, 2, 59, 2, 61, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig splitByKnownTemplate = { { 460 /* splitByKnownTemplate */, 3, 62, 3, 65, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig inferStandin = { { 481 /* inferStandin */, 3, 66, 3, 69, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig substitute = { { 502 /* substitute */, 3, 70, 3, 73, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveChanged = { { 523 /* resolveChanged */, 2, 74, 2, 76, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig substituteWhereRead = { { 538 /* substituteWhereRead */, 3, 77, 3, 80, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isTemplate = { { 558 /* isTemplate */, 2, 81, 2, 83, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ArrayKeyTemplateHelper

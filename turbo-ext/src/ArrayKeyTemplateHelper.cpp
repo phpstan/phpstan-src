@@ -608,6 +608,18 @@ private:
 			if (UNEXPECTED(!isSuperTypeOfYes(second, first, secondHasAll))) return zv::Val();
 			if (secondHasAll) return b;
 
+			/* union: the same key with its template named otherwise keeps the template */
+			if (!intersect) {
+				zv::Val renamed = withKeyTemplateOf(a.raw(), b.raw());
+				if (UNEXPECTED(renamed.isUndef())) return zv::Val();
+				if (!renamed.isNull()) {
+					zv::Args values{pairAt(a.raw(), 1), pairAt(renamed.raw(), 1)};
+					zv::Val valueType = pt_type_combinator_call(PT_LC("union"), 2, values);
+					if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+					return pair(zv::Val::copyOf(zv::Ref(pairAt(a.raw(), 0))), std::move(valueType));
+				}
+			}
+
 			a = getBoundEntryTypes(a.raw());
 			if (UNEXPECTED(a.isUndef())) return zv::Val();
 			b = getBoundEntryTypes(b.raw());
@@ -621,6 +633,40 @@ private:
 		if (UNEXPECTED(keyType.isUndef())) return zv::Val();
 		zv::Args values{pairAt(a.raw(), 1), pairAt(b.raw(), 1)};
 		zv::Val valueType = pt_type_combinator_call(lcname, len, 2, values);
+		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+		return pair(std::move(keyType), std::move(valueType));
+	}
+
+	/* withKeyTemplateOf(): $b with the template of its key replaced by the one
+	 * of $a when the keys are then equal, NULL when not; UNDEF = pending exception */
+	static zv::Val withKeyTemplateOf(zval *a, zval *b)
+	{
+		zval *aKey = pairAt(a, 0);
+		zval *bKey = pairAt(b, 0);
+		if (UNEXPECTED(aKey == NULL || bKey == NULL || pairAt(b, 1) == NULL)) return zv::Val();
+		zv::Val aTemplate = findTemplate(aKey);
+		if (UNEXPECTED(aTemplate.isUndef())) return zv::Val();
+		zv::Val bTemplate = findTemplate(bKey);
+		if (UNEXPECTED(bTemplate.isUndef())) return zv::Val();
+		zval nullZv;
+		ZVAL_NULL(&nullZv);
+		if (aTemplate.isNull() || bTemplate.isNull()) return zv::Val::copyOf(zv::Ref(&nullZv));
+
+		zv::Val aBound = callObject(aTemplate.raw(), PT_LC("getbound"));
+		if (UNEXPECTED(aBound.isUndef())) return zv::Val();
+		zv::Val bBound = callObject(bTemplate.raw(), PT_LC("getbound"));
+		if (UNEXPECTED(bBound.isUndef())) return zv::Val();
+		zv::Val boundsEqual = pt_type_op(Z_OBJ_P(aBound.raw()), PT_OP_EQUALS, 1, bBound.raw());
+		if (UNEXPECTED(boundsEqual.isUndef())) return zv::Val();
+		if (Z_TYPE_P(boundsEqual.raw()) != IS_TRUE) return zv::Val::copyOf(zv::Ref(&nullZv));
+
+		zv::Val keyType = substitute(bKey, bTemplate.raw(), aTemplate.raw());
+		if (UNEXPECTED(keyType.isUndef())) return zv::Val();
+		zv::Val keysEqual = pt_type_op(Z_OBJ_P(keyType.raw()), PT_OP_EQUALS, 1, aKey);
+		if (UNEXPECTED(keysEqual.isUndef())) return zv::Val();
+		if (Z_TYPE_P(keysEqual.raw()) != IS_TRUE) return zv::Val::copyOf(zv::Ref(&nullZv));
+
+		zv::Val valueType = substitute(pairAt(b, 1), bTemplate.raw(), aTemplate.raw());
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		return pair(std::move(keyType), std::move(valueType));
 	}

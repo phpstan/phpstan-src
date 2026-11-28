@@ -2007,7 +2007,7 @@ private:
 
 			zv::Val conditionalExpressions = ahEmptyArray();
 			if (ahIs(assignedExpr.raw(), PT_CLASS_TERNARY_EXPR)) {
-				AH_OKB(ternaryConditionalExpressions(nsr, stmt, storage, varName, conditionalExpressions, assignedExpr.raw(), scope.raw(), impurePoints.raw(), stored));
+				AH_OKB(ternaryConditionalExpressions(nsr, stmt, storage, varName, conditionalExpressions, assignedExpr.raw(), scope.raw(), scopeBeforeAssignEval.raw(), impurePoints.raw(), stored));
 			}
 
 			if (ahIs(assignedExpr.raw(), PT_CLASS_MATCH)) {
@@ -2201,7 +2201,7 @@ private:
 	}
 
 	/* the Ternary part of the KIND_VARIABLE branch (twin 1191-1243) */
-	[[nodiscard]] bool ternaryConditionalExpressions(zval *nsr, zval *stmt, zval *storage, zend_string *varName, zv::Val &conditionalExpressions, zval *assignedExpr, zval *scope, zval *impurePoints, zval *stored)
+	[[nodiscard]] bool ternaryConditionalExpressions(zval *nsr, zval *stmt, zval *storage, zend_string *varName, zv::Val &conditionalExpressions, zval *assignedExpr, zval *scope, zval *scopeBeforeAssignEval, zval *impurePoints, zval *stored)
 	{
 		// a short ternary's truthy arm is its condition
 		zval *ifExpr = AH_PROP(assignedExpr, if);
@@ -2295,7 +2295,62 @@ private:
 			AH_OKB(processTernaryArmValueImpliedTypesAfterAssign(nsr, falsyScope.raw(), storage, varName, conditionalExpressions, elseExpr, falseyRemainder.raw(), truthyType.raw(), impurePoints, assignedExpr, stored));
 		}
 
+		AH_VALB(armScopeExpressions, processTernaryArmScopesForConditionalExpressionsAfterAssign(scopeBeforeAssignEval, truthyScope.raw(), falsyScope.raw(), varName, truthyType.raw(), falseyType.raw(), impurePoints, assignedExpr));
+		mergeConditionalExpressions(conditionalExpressions, armScopeExpressions.raw());
+
 		return true;
+	}
+
+	/* (twin processTernaryArmScopesForConditionalExpressionsAfterAssign) —
+	 * each arm's value assigned on its cond-narrowed scope, the two merged the
+	 * way the equivalent if/else would be; keeps the new holders that narrow
+	 * the variable under a condition safe to project through it */
+	zv::Val processTernaryArmScopesForConditionalExpressionsAfterAssign(zval *scope, zval *truthyScope, zval *falsyScope, zend_string *variableName, zval *truthyType, zval *falseyType, zval *rhsImpurePoints, zval *assignedExpr)
+	{
+		AH_VAL(assignedFalsy, pt_mutating_scope_assign_variable(Z_OBJ_P(falsyScope), variableName, falseyType, falseyType, ahTrinary(PT_TRI_YES)));
+		AH_VAL(assignedTruthy, pt_mutating_scope_assign_variable(Z_OBJ_P(truthyScope), variableName, truthyType, truthyType, ahTrinary(PT_TRI_YES)));
+		AH_VAL(mergedScope, pt_mutating_scope_merge_with(Z_OBJ_P(assignedFalsy.raw()), assignedTruthy.raw(), true));
+
+		zv::Str targetExprString = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName)));
+		AH_VAL(existingConditionalExpressions, pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(scope)));
+		zval *existingHolders = zend_symtable_find(Z_ARRVAL_P(existingConditionalExpressions.raw()), targetExprString.get());
+		if (existingHolders != NULL) ZVAL_DEREF(existingHolders);
+		AH_VAL(mergedConditionalExpressions, pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(mergedScope.raw())));
+		zval *mergedHolders = zend_symtable_find(Z_ARRVAL_P(mergedConditionalExpressions.raw()), targetExprString.get());
+		if (mergedHolders == NULL) return ahEmptyArray();
+		ZVAL_DEREF(mergedHolders);
+
+		zv::Arr newHolders = zv::Arr::create(0);
+		for (auto holderEntry : zv::TableRef(Z_ARRVAL_P(mergedHolders))) {
+			zend_string *key = holderEntry.stringKeyOrNull();
+			if (existingHolders != NULL && Z_TYPE_P(existingHolders) == IS_ARRAY) {
+				zval *found = key != NULL ? zend_hash_find(Z_ARRVAL_P(existingHolders), key) : zend_hash_index_find(Z_ARRVAL_P(existingHolders), holderEntry.indexKey());
+				if (found != NULL && Z_TYPE_P(found) != IS_NULL) continue;
+			}
+			zval *holder = holderEntry.value().deref().raw();
+			bool allSafe = true;
+			for (auto conditionEntry : zv::TableRef(Z_ARRVAL_P(holderConditions(holder)))) {
+				zval *conditionHolder = conditionEntry.value().deref().raw();
+				bool safe;
+				AH_OK(isExprSafeToProjectThroughVariable(OBJ_PROP_NUM(Z_OBJ_P(conditionHolder), PT_ETH_PROP_EXPR), variableName, rhsImpurePoints, assignedExpr, safe));
+				if (!safe) {
+					allSafe = false;
+					break;
+				}
+			}
+			if (!allSafe) continue;
+			if (key != NULL) {
+				newHolders.set(key, zv::Val::copyOf(zv::Ref(holder)));
+			} else {
+				Z_TRY_ADDREF_P(holder);
+				zend_hash_index_update(newHolders.table(), holderEntry.indexKey(), holder);
+			}
+		}
+		if (zend_hash_num_elements(newHolders.table()) == 0) return ahEmptyArray();
+
+		zv::Arr result = zv::Arr::create(1);
+		result.set(targetExprString.get(), zv::Val(std::move(newHolders)));
+		return zv::Val(std::move(result));
 	}
 
 	/* $nodeScopeResolver->findScopeStateType($expr, $scope) ?? $nodeScopeResolver->processSyntheticOnDemand($expr, $scope)->getTypeOnScope($scope, $scope->nativeTypesPromoted) */

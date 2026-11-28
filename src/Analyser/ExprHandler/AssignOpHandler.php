@@ -88,10 +88,6 @@ final class AssignOpHandler implements ExprHandler
 		$valueScope = $valueBeforeScope;
 		$valueContext = $context;
 		if ($expr instanceof Expr\AssignOp\Coalesce) {
-			if ($condResult === null) {
-				throw new ShouldNotHappenException();
-			}
-
 			// the value expr only evaluates when the left side is null or
 			// unset - the falsey isset() narrowing, composed from the left read
 			$valueScope = $valueScope->applySpecifiedTypes($this->coalesceCompositionHelper->getRightSideScopeSpecifiedTypes($valueScope, $expr->var, $condResult, $chainResults, $expr));
@@ -288,7 +284,7 @@ final class AssignOpHandler implements ExprHandler
 		}
 
 		if ($expr instanceof Expr\AssignOp\Coalesce) {
-			if ($condResult === null || $rightResult === null) {
+			if ($rightResult === null) {
 				throw new ShouldNotHappenException();
 			}
 

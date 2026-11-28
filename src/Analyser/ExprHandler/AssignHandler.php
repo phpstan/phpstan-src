@@ -1295,6 +1295,11 @@ final class AssignHandler implements ExprHandler
 						$conditionalExpressions = $this->processSureNotTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $condScope, $storage, $var->name, $conditionalExpressions, $falseySpecifiedTypes, $falseyRemainder, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 						$conditionalExpressions = $this->processTernaryArmValueImpliedTypesAfterAssign($nodeScopeResolver, $falsyScope, $storage, $var->name, $conditionalExpressions, $assignedExpr->else, $falseyRemainder, $truthyType, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 					}
+
+					$conditionalExpressions = $this->mergeConditionalExpressions(
+						$conditionalExpressions,
+						$this->processTernaryArmScopesForConditionalExpressionsAfterAssign($scopeBeforeAssignEval, $truthyScope, $falsyScope, $var->name, $truthyType, $falseyType, $impurePoints, $assignedExpr),
+					);
 				}
 
 				if ($assignedExpr instanceof Match_) {
@@ -2293,6 +2298,50 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return $conditionalExpressions;
+	}
+
+	/**
+	 * The ternary's arm scopes tell what the assigned variable holds in each outcome
+	 * of the condition: `$lines = $withImages ? 5 : 4` makes `$lines` 5 wherever
+	 * `$withImages` is true. Each arm's value is assigned on its cond-narrowed scope
+	 * and the two scopes are merged the way the equivalent `if`/`else` would be, and
+	 * the holders that narrow the variable under a condition are kept. The opposite
+	 * direction, the variable's value narrowing the condition, is recorded from the
+	 * arm remainders above.
+	 *
+	 * @param ImpurePoint[] $rhsImpurePoints
+	 * @return array<string, ConditionalExpressionHolder[]>
+	 */
+	private function processTernaryArmScopesForConditionalExpressionsAfterAssign(
+		MutatingScope $scope,
+		MutatingScope $truthyScope,
+		MutatingScope $falsyScope,
+		string $variableName,
+		Type $truthyType,
+		Type $falseyType,
+		array $rhsImpurePoints,
+		Expr $assignedExpr,
+	): array
+	{
+		$mergedScope = $falsyScope->assignVariable($variableName, $falseyType, $falseyType, TrinaryLogic::createYes())
+			->mergeWith($truthyScope->assignVariable($variableName, $truthyType, $truthyType, TrinaryLogic::createYes()), true);
+
+		$targetExprString = '$' . $variableName;
+		$existingHolders = $scope->getConditionalExpressions()[$targetExprString] ?? [];
+		$newHolders = [];
+		foreach ($mergedScope->getConditionalExpressions()[$targetExprString] ?? [] as $key => $holder) {
+			if (isset($existingHolders[$key])) {
+				continue;
+			}
+			foreach ($holder->getConditionExpressionTypeHolders() as $conditionHolder) {
+				if (!$this->isExprSafeToProjectThroughVariable($conditionHolder->getExpr(), $variableName, $rhsImpurePoints, $assignedExpr)) {
+					continue 2;
+				}
+			}
+			$newHolders[$key] = $holder;
+		}
+
+		return $newHolders === [] ? [] : [$targetExprString => $newHolders];
 	}
 
 	/**

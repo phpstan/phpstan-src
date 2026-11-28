@@ -144,7 +144,7 @@ final class StaticPropertyFetchHandler implements ExprHandler
 				$classType = $classResult !== null
 					? ($nativeTypesPromoted ? $classResult->getNativeType() : $classResult->getType())
 					: null;
-				$shortCircuit = static fn (Type $type): Type => $classResult !== null && $classResult->containsNullsafe() && $classType !== null && TypeCombinator::containsNull($classType)
+				$shortCircuit = static fn (Type $type): Type => $classResult !== null && $classResult->containsNullsafe() && TypeCombinator::containsNull($classType)
 					? TypeCombinator::addNull($type)
 					: $type;
 

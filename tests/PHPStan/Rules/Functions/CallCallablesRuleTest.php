@@ -633,4 +633,9 @@ class CallCallablesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug13400(): void
+	{
+		$this->analyse([__DIR__ . '/../Methods/data/bug-13400.php'], []);
+	}
+
 }

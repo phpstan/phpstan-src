@@ -3872,4 +3872,50 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug11587(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11587.php'], [
+			[
+				'Parameter #2 $handler of function Bug11587\\registerHandler expects callable(Bug11587\\Message<int>): int, static-Closure(Bug11587\\Message): \'shold complain\' given.',
+				27,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug11587Invariant(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11587-invariant.php'], [
+			[
+				'Parameter #3 $b of function Bug11587Invariant\\randomCall expects Closure(int): int, Closure(int): \'String\' given.',
+				41,
+			],
+		]);
+	}
+
+	public function testBug11587Bound(): void
+	{
+		$this->checkTemplateTypeBounds = true;
+		$this->analyse([__DIR__ . '/data/bug-11587-bound.php'], [
+			[
+				'Parameter #1 $message of function Bug11587Bound\\registerHandler expects class-string<Bug11587Bound\\Message<\'shold complain\'|int>>, \'Bug11587Bound\\\\GetSmth\' given.',
+				26,
+				'Template type TResult on class Bug11587Bound\\Message is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug11587InvariantBound(): void
+	{
+		$this->checkTemplateTypeBounds = true;
+		$this->analyse([__DIR__ . '/data/bug-11587-invariant-bound.php'], [
+			[
+				'Parameter #1 $invariant of function Bug11587InvariantBound\\randomCall expects Bug11587InvariantBound\\InvariantDataType<\'String\'|int>, Bug11587InvariantBound\\InvariantDataType<int> given.',
+				43,
+				'Template type T on class Bug11587InvariantBound\\InvariantDataType is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+		]);
+	}
+
 }

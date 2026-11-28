@@ -8,9 +8,18 @@ use PHPStan\PhpDocParser\Ast\Node;
 use PHPStan\PhpDocParser\Ast\NodeTraverser;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TypeNode;
+use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
+use function array_fill_keys;
 use function array_key_exists;
 use function array_keys;
 use function array_pop;
+use function array_reverse;
+use function array_shift;
+use function count;
+use function in_array;
 use function min;
 
 /**
@@ -33,6 +42,119 @@ final class TemplateTagDependencyOrder
 			$edges[$name] = self::findReferencedNames($valueNode, $valueNodes);
 		}
 
+		return self::components($edges);
+	}
+
+	/**
+	 * Finds the tags whose bound (or default, with $defaults) refers back to the tag itself
+	 * through bare templates only: at the top level, or as a member of a union, an
+	 * intersection or a nullable type. Nothing can satisfy such a bound. A reference
+	 * inside a generic type, an array or a shape does not count, so `@template T of
+	 * Comparable<T>` is fine.
+	 *
+	 * @param array<non-empty-string, TemplateTagValueNode> $valueNodes
+	 * @return array<non-empty-string, non-empty-list<non-empty-string>> the cycle starting and ending at each tag on one, e.g. A, B, A
+	 */
+	public static function findBareCycles(array $valueNodes, bool $defaults): array
+	{
+		$edges = [];
+		foreach ($valueNodes as $name => $valueNode) {
+			$node = $defaults ? $valueNode->default : $valueNode->bound;
+			$names = [];
+			if ($node !== null) {
+				self::collectBareNames($node, $valueNodes, $names);
+			}
+			$edges[$name] = array_keys($names);
+		}
+
+		$cycles = [];
+		foreach (self::components($edges) as $component) {
+			$first = $component[0];
+			if (count($component) === 1 && !in_array($first, $edges[$first], true)) {
+				continue;
+			}
+
+			$members = array_fill_keys($component, true);
+			foreach ($component as $name) {
+				$cycles[$name] = self::findPathBack($name, $edges, $members);
+			}
+		}
+
+		return $cycles;
+	}
+
+	/**
+	 * @param array<non-empty-string, TemplateTagValueNode> $valueNodes
+	 * @param array<non-empty-string, true> $names
+	 */
+	private static function collectBareNames(TypeNode $typeNode, array $valueNodes, array &$names): void
+	{
+		if ($typeNode instanceof IdentifierTypeNode) {
+			if (array_key_exists($typeNode->name, $valueNodes)) {
+				$names[$typeNode->name] = true;
+			}
+			return;
+		}
+
+		if ($typeNode instanceof UnionTypeNode || $typeNode instanceof IntersectionTypeNode) {
+			foreach ($typeNode->types as $innerType) {
+				self::collectBareNames($innerType, $valueNodes, $names);
+			}
+			return;
+		}
+
+		if (!($typeNode instanceof NullableTypeNode)) {
+			return;
+		}
+
+		self::collectBareNames($typeNode->type, $valueNodes, $names);
+	}
+
+	/**
+	 * Shortest walk from $start along $edges, staying among $members, back to $start.
+	 *
+	 * @param non-empty-string $start
+	 * @param array<non-empty-string, list<non-empty-string>> $edges
+	 * @param array<non-empty-string, true> $members
+	 * @return non-empty-list<non-empty-string>
+	 */
+	private static function findPathBack(string $start, array $edges, array $members): array
+	{
+		$previous = [];
+		$queue = [$start];
+		while ($queue !== []) {
+			$name = array_shift($queue);
+			foreach ($edges[$name] as $next) {
+				if (!array_key_exists($next, $members)) {
+					continue;
+				}
+				if ($next === $start) {
+					$path = [$start];
+					for ($at = $name; $at !== $start; $at = $previous[$at]) {
+						$path[] = $at;
+					}
+					$path[] = $start;
+
+					return array_reverse($path);
+				}
+				if (array_key_exists($next, $previous)) {
+					continue;
+				}
+
+				$previous[$next] = $name;
+				$queue[] = $next;
+			}
+		}
+
+		return [$start, $start];
+	}
+
+	/**
+	 * @param array<non-empty-string, list<non-empty-string>> $edges
+	 * @return list<list<non-empty-string>>
+	 */
+	private static function components(array $edges): array
+	{
 		// Tarjan's algorithm emits strongly connected components in reverse topological
 		// order of the "depends on" edges, i.e. dependencies first.
 		$index = 0;

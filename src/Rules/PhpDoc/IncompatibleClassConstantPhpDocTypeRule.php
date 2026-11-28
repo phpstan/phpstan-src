@@ -8,6 +8,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\DependencyInjection\ValidatesStubFiles;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
@@ -30,6 +31,7 @@ final class IncompatibleClassConstantPhpDocTypeRule implements Rule
 	public function __construct(
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
+		private CallableCircularTemplateCheck $callableCircularTemplateCheck,
 	)
 	{
 	}
@@ -103,6 +105,11 @@ final class IncompatibleClassConstantPhpDocTypeRule implements Rule
 				))->identifier('classConstant.phpDocType')->build();
 			}
 		}
+
+		$errors = array_merge($errors, $this->callableCircularTemplateCheck->check(
+			$phpDocType,
+			sprintf('PHPDoc tag @var for constant %s::%s', $constantReflection->getDeclaringClass()->getDisplayName(), $constantName),
+		));
 
 		$className = SprintfHelper::escapeFormatString($constantReflection->getDeclaringClass()->getDisplayName());
 		$escapedConstantName = SprintfHelper::escapeFormatString($constantName);

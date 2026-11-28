@@ -2,6 +2,7 @@
 
 namespace PHPStan\Rules\PhpDoc;
 
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
@@ -15,7 +16,7 @@ class IncompatibleClassConstantPhpDocTypeRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new IncompatibleClassConstantPhpDocTypeRule(new GenericObjectTypeCheck(), new UnresolvableTypeHelper());
+		return new IncompatibleClassConstantPhpDocTypeRule(new GenericObjectTypeCheck(), new UnresolvableTypeHelper(), new CallableCircularTemplateCheck());
 	}
 
 	public function testRule(): void
@@ -51,6 +52,20 @@ class IncompatibleClassConstantPhpDocTypeRuleTest extends RuleTestCase
 	public function testBug10911(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-10911.php'], []);
+	}
+
+	public function testCallableTemplateCircularDefault(): void
+	{
+		$this->analyse([__DIR__ . '/data/callable-template-circular-bound-sites.php'], [
+			[
+				'PHPDoc tag @var for constant CallableTemplateCircularBoundSites\\Host::C template T of callable<T of mixed, U of mixed>(T): U has a circular default: T → U → T.',
+				14,
+			],
+			[
+				'PHPDoc tag @var for constant CallableTemplateCircularBoundSites\\Host::C template U of callable<T of mixed, U of mixed>(T): U has a circular default: U → T → U.',
+				14,
+			],
+		]);
 	}
 
 }

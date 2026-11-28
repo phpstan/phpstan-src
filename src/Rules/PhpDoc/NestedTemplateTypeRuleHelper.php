@@ -88,6 +88,7 @@ final class NestedTemplateTypeRuleHelper
 				sprintf('PHPDoc tag %s template %%s of %s has invalid default type %%s.', $location, $typeDescription),
 				sprintf('Default type %%s in PHPDoc tag %s template %%s of %s is not subtype of bound type %%s.', $location, $typeDescription),
 				sprintf('PHPDoc tag %s template %%s of %s does not have a default type but follows an optional template %%s.', $location, $typeDescription),
+				sprintf('PHPDoc tag %s template %%s of %s has a circular %%s: %%s.', $location, $typeDescription),
 			));
 
 			return $this->checkDeclaredTemplates($type, array_keys($type->getTemplateTags()), 'callable.shadowTemplate', $traverse, $errors, $enclosingTemplates, $location, $functionName, $functionTemplateTags, $classReflection);

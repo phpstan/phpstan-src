@@ -11,6 +11,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\Rule;
@@ -35,6 +36,7 @@ final class InvalidPhpDocVarTagTypeRule implements Rule
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private MissingTypehintCheck $missingTypehintCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
+		private CallableCircularTemplateCheck $callableCircularTemplateCheck,
 		#[AutowiredParameter]
 		private bool $checkClassCaseSensitivity,
 		#[AutowiredParameter]
@@ -121,6 +123,10 @@ final class InvalidPhpDocVarTagTypeRule implements Rule
 						->identifier('missingType.generics')
 						->build();
 				}
+			}
+
+			foreach ($this->callableCircularTemplateCheck->check($varTagType, $identifier) as $error) {
+				$errors[] = $error;
 			}
 
 			$escapedIdentifier = SprintfHelper::escapeFormatString($identifier);

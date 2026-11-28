@@ -8,6 +8,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\DependencyInjection\ValidatesStubFiles;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Node\ClassPropertyNode;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -28,6 +29,7 @@ final class IncompatiblePropertyPhpDocTypeRule implements Rule
 	public function __construct(
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
+		private CallableCircularTemplateCheck $callableCircularTemplateCheck,
 		private NestedTemplateTypeRuleHelper $nestedTemplateTypeRuleHelper,
 	)
 	{
@@ -115,6 +117,11 @@ final class IncompatiblePropertyPhpDocTypeRule implements Rule
 				null,
 				[],
 				$classReflection,
+			));
+		} else {
+			$messages = array_merge($messages, $this->callableCircularTemplateCheck->check(
+				$phpDocType,
+				sprintf('%s for property %s::$%s', $description, $classReflection->getDisplayName(), $propertyName),
 			));
 		}
 

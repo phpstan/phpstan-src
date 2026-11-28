@@ -6,6 +6,7 @@ use PHPStan\Classes\ForbiddenClassNameExtension;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
@@ -37,6 +38,7 @@ class MethodTagTraitUseRuleTest extends RuleTestCase
 				new GenericObjectTypeCheck(),
 				new MissingTypehintCheck(true, [], true),
 				new UnresolvableTypeHelper(),
+				new CallableCircularTemplateCheck(),
 				true,
 				true,
 				true,

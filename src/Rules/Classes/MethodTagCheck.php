@@ -12,6 +12,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\MissingTypehintCheck;
@@ -32,6 +33,7 @@ final class MethodTagCheck
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private MissingTypehintCheck $missingTypehintCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
+		private CallableCircularTemplateCheck $callableCircularTemplateCheck,
 		#[AutowiredParameter]
 		private bool $checkClassCaseSensitivity,
 		#[AutowiredParameter]
@@ -267,6 +269,11 @@ final class MethodTagCheck
 		$escapedClassName = SprintfHelper::escapeFormatString($classReflection->getDisplayName());
 		$escapedMethodName = SprintfHelper::escapeFormatString($methodName);
 		$escapedDescription = SprintfHelper::escapeFormatString($description);
+
+		$errors = array_merge($errors, $this->callableCircularTemplateCheck->check(
+			$type,
+			sprintf('PHPDoc tag @method for method %s::%s() %s', $classReflection->getDisplayName(), $methodName, $description),
+		));
 
 		return array_merge(
 			$errors,

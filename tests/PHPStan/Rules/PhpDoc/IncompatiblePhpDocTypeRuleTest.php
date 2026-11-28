@@ -646,4 +646,18 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testCallableTemplateCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/callable-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @param for parameter $cb template A of callable<A of mixed, B of mixed>(A): B has a circular bound: A → B → A.',
+				9,
+			],
+			[
+				'PHPDoc tag @param for parameter $cb template B of callable<A of mixed, B of mixed>(A): B has a circular bound: B → A → B.',
+				9,
+			],
+		]);
+	}
+
 }

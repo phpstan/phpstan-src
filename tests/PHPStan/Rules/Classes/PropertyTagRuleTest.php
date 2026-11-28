@@ -6,6 +6,7 @@ use PHPStan\Classes\ForbiddenClassNameExtension;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
@@ -36,6 +37,7 @@ class PropertyTagRuleTest extends RuleTestCase
 				new GenericObjectTypeCheck(),
 				new MissingTypehintCheck(true, [], true),
 				new UnresolvableTypeHelper(),
+				new CallableCircularTemplateCheck(),
 				true,
 				true,
 				true,
@@ -139,6 +141,20 @@ class PropertyTagRuleTest extends RuleTestCase
 			[
 				'Class PropertyTag\Foo referenced with incorrect case: PropertyTag\fOO.',
 				85,
+			],
+		]);
+	}
+
+	public function testCallableTemplateCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/../PhpDoc/data/callable-template-circular-bound-sites.php'], [
+			[
+				'PHPDoc tag @property for property CallableTemplateCircularBoundSites\\Host::$prop template A of callable<A of mixed, B of mixed>(A): B has a circular bound: A → B → A.',
+				10,
+			],
+			[
+				'PHPDoc tag @property for property CallableTemplateCircularBoundSites\\Host::$prop template B of callable<A of mixed, B of mixed>(A): B has a circular bound: B → A → B.',
+				10,
 			],
 		]);
 	}

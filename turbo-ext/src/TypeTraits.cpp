@@ -4616,6 +4616,17 @@ public:
 		}
 		bool same;
 		if (UNEXPECTED(!sameTemplate(acceptingType, same))) return zv::Val();
+		if (!same) {
+			/* $viaBound = $acceptingType->isSuperTypeOf($this->getBound());
+			 * if ($viaBound->yes()) return $viaBound->toAcceptsResult(); */
+			zv::Val thisBound = thisGetBound();
+			if (UNEXPECTED(thisBound.isUndef())) return zv::Val();
+			zv::Val viaBound = pt_type_op(Z_OBJ_P(acceptingType), PT_OP_IS_SUPER_TYPE_OF, 1, thisBound.raw());
+			if (UNEXPECTED(viaBound.isUndef())) return zv::Val();
+			zend_long value = pt_type_result_trinary(viaBound.raw());
+			if (UNEXPECTED(value < 0)) return zv::Val();
+			if (value == PT_TRI_YES) return pt_type_call(Z_OBJ_P(viaBound.raw()), PT_LC("toacceptsresult"), 0, NULL);
+		}
 		/* $acceptingType->getBound()->accepts($this->getBound(), $strictTypes) */
 		zv::Val acceptingBound = boundOf(acceptingType);
 		if (UNEXPECTED(acceptingBound.isUndef())) return zv::Val();
@@ -4688,6 +4699,17 @@ public:
 		}
 		bool same;
 		if (UNEXPECTED(!sameTemplate(type, same))) return zv::Val();
+		if (!same) {
+			/* $viaBound = $type->isSuperTypeOf($this->getBound());
+			 * if ($viaBound->yes()) return $viaBound; */
+			zv::Val thisBound = thisGetBound();
+			if (UNEXPECTED(thisBound.isUndef())) return zv::Val();
+			zv::Val viaBound = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, thisBound.raw());
+			if (UNEXPECTED(viaBound.isUndef())) return zv::Val();
+			zend_long value = pt_type_result_trinary(viaBound.raw());
+			if (UNEXPECTED(value < 0)) return zv::Val();
+			if (value == PT_TRI_YES) return viaBound;
+		}
 		/* $type->getBound()->isSuperTypeOf($this->getBound()) */
 		zv::Val otherBound = boundOf(type);
 		if (UNEXPECTED(otherBound.isUndef())) return zv::Val();

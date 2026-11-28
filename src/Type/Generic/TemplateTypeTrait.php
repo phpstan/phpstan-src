@@ -226,6 +226,12 @@ trait TemplateTypeTrait
 			return $acceptingType->getBound()->accepts($this->getBound(), $strictTypes);
 		}
 
+		// U of T is accepted by T: U is a subtype of its bound
+		$viaBound = $acceptingType->isSuperTypeOf($this->getBound());
+		if ($viaBound->yes()) {
+			return $viaBound->toAcceptsResult();
+		}
+
 		return $acceptingType->getBound()->accepts($this->getBound(), $strictTypes)
 			->and(new AcceptsResult(TrinaryLogic::createMaybe(), []));
 	}
@@ -268,6 +274,12 @@ trait TemplateTypeTrait
 
 		if ($this->getScope()->equals($type->getScope()) && $this->getName() === $type->getName()) {
 			return $type->getBound()->isSuperTypeOf($this->getBound());
+		}
+
+		// U of T is a subtype of T: U is a subtype of its bound
+		$viaBound = $type->isSuperTypeOf($this->getBound());
+		if ($viaBound->yes()) {
+			return $viaBound;
 		}
 
 		return $type->getBound()->isSuperTypeOf($this->getBound())

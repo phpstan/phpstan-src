@@ -51,7 +51,7 @@ class Test
 	public function filter(array $s): void
 	{
 		assertType("non-empty-list<'foo'>", array_filter($s)['foo']);
-		assertType("list<'foo'>", array_filter($s, static fn (bool|array $v): bool => $v !== false)['foo']);
+		assertType("list<'foo'>", array_filter($s, static fn ($v): bool => $v !== false)['foo']);
 	}
 
 	/**

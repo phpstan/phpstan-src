@@ -169,4 +169,18 @@ class ClassTemplateTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-7152.php'], []);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @template A for class ClassTemplateCircularBound\\ClassCycle has a circular bound: A → B → A.',
+				9,
+			],
+			[
+				'PHPDoc tag @template B for class ClassTemplateCircularBound\\ClassCycle has a circular bound: B → A → B.',
+				9,
+			],
+		]);
+	}
+
 }

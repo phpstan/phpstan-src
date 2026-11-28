@@ -13,6 +13,7 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\MissingTypehintCheck;
@@ -34,6 +35,7 @@ final class PropertyTagCheck
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private MissingTypehintCheck $missingTypehintCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
+		private CallableCircularTemplateCheck $callableCircularTemplateCheck,
 		#[AutowiredParameter]
 		private bool $checkClassCaseSensitivity,
 		#[AutowiredParameter]
@@ -248,6 +250,11 @@ final class PropertyTagCheck
 		$escapedClassName = SprintfHelper::escapeFormatString($classReflection->getDisplayName());
 		$escapedPropertyName = SprintfHelper::escapeFormatString($propertyName);
 		$escapedTagName = SprintfHelper::escapeFormatString($tagName);
+
+		$errors = array_merge($errors, $this->callableCircularTemplateCheck->check(
+			$type,
+			sprintf('PHPDoc tag %s for property %s::$%s', $tagName, $classReflection->getDisplayName(), $propertyName),
+		));
 
 		return array_merge(
 			$errors,

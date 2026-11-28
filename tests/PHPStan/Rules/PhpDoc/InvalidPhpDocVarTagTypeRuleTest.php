@@ -6,6 +6,7 @@ use PHPStan\Classes\ForbiddenClassNameExtension;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
@@ -36,6 +37,7 @@ class InvalidPhpDocVarTagTypeRuleTest extends RuleTestCase
 			new GenericObjectTypeCheck(),
 			new MissingTypehintCheck(true, [], true),
 			new UnresolvableTypeHelper(),
+			new CallableCircularTemplateCheck(),
 			true,
 			true,
 			true,
@@ -184,6 +186,20 @@ class InvalidPhpDocVarTagTypeRuleTest extends RuleTestCase
 				'PHPDoc tag @var for variable $x contains unknown class Bug9055\uncheckedNotExisting.',
 				16,
 				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+		]);
+	}
+
+	public function testCallableTemplateCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/callable-template-circular-bound-sites.php'], [
+			[
+				'PHPDoc tag @var for variable $v template A of Closure<A of mixed, B of mixed>(A): B has a circular bound: A → B → A.',
+				26,
+			],
+			[
+				'PHPDoc tag @var for variable $v template B of Closure<A of mixed, B of mixed>(A): B has a circular bound: B → A → B.',
+				26,
 			],
 		]);
 	}

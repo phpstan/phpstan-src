@@ -1209,7 +1209,10 @@ final class TypeNodeResolver
 	{
 		$resolvedTags = [];
 		$resolvedTypes = [];
-		$order = TemplateTagDependencyOrder::order(array_map(static fn (array $pair): TemplateTagValueNode => $pair[0], $valueNodes));
+		$plainValueNodes = array_map(static fn (array $pair): TemplateTagValueNode => $pair[0], $valueNodes);
+		$order = TemplateTagDependencyOrder::order($plainValueNodes);
+		$circularBounds = TemplateTagDependencyOrder::findBareCycles($plainValueNodes, false);
+		$circularDefaults = TemplateTagDependencyOrder::findBareCycles($plainValueNodes, true);
 		foreach ($order as $group) {
 			foreach ($group as $name) {
 				[$valueNode, $variance] = $valueNodes[$name];
@@ -1223,11 +1226,15 @@ final class TypeNodeResolver
 					$tagNameScope = $tagNameScope->unsetTemplateType($declaredName);
 				}
 
+				$circularBoundPath = $circularBounds[$name] ?? null;
+				$circularDefaultPath = $circularDefaults[$name] ?? null;
 				$tag = new TemplateTag(
 					$valueNode->name,
-					$valueNode->bound !== null ? $this->resolveType($valueNode->bound, $tagNameScope) : $boundWhenMissing,
-					$valueNode->default !== null ? $this->resolveType($valueNode->default, $tagNameScope) : null,
+					$valueNode->bound !== null && $circularBoundPath === null ? $this->resolveType($valueNode->bound, $tagNameScope) : $boundWhenMissing,
+					$valueNode->default !== null && $circularDefaultPath === null ? $this->resolveType($valueNode->default, $tagNameScope) : null,
 					$variance,
+					$circularBoundPath,
+					$circularDefaultPath,
 				);
 				$resolvedTags[$name] = $tag;
 				$resolvedTypes[$name] = TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag);

@@ -93,4 +93,18 @@ class MethodTemplateTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @template U for method ClassTemplateCircularBound\\Foo::methodCycle() has a circular bound: U → V → U.',
+				39,
+			],
+			[
+				'PHPDoc tag @template V for method ClassTemplateCircularBound\\Foo::methodCycle() has a circular bound: V → U → V.',
+				39,
+			],
+		]);
+	}
+
 }

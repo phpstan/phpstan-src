@@ -6,6 +6,7 @@ use PHPStan\Classes\ForbiddenClassNameExtension;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
@@ -36,6 +37,7 @@ class MethodTagRuleTest extends RuleTestCase
 				new GenericObjectTypeCheck(),
 				new MissingTypehintCheck(true, [], true),
 				new UnresolvableTypeHelper(),
+				new CallableCircularTemplateCheck(),
 				true,
 				true,
 				true,
@@ -106,6 +108,24 @@ class MethodTagRuleTest extends RuleTestCase
 			[
 				'Class MethodTag\Foo referenced with incorrect case: MethodTag\fOO.',
 				73,
+			],
+		]);
+	}
+
+	public function testCallableTemplateCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/../PhpDoc/data/callable-template-circular-bound-sites.php'], [
+			[
+				'PHPDoc tag @method for method CallableTemplateCircularBoundSites\\Host::m() parameter #1 $cb template A of callable<A of mixed, B of mixed>(A): B has a circular bound: A → B → A.',
+				10,
+			],
+			[
+				'PHPDoc tag @method for method CallableTemplateCircularBoundSites\\Host::m() parameter #1 $cb template B of callable<A of mixed, B of mixed>(A): B has a circular bound: B → A → B.',
+				10,
+			],
+			[
+				'PHPDoc tag @method for method CallableTemplateCircularBoundSites\\Host::n() return type template T of Closure<T of mixed>(T): T has a circular bound: T → T.',
+				10,
 			],
 		]);
 	}

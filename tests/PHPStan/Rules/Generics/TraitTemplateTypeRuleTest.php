@@ -89,4 +89,14 @@ class TraitTemplateTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @template T for trait ClassTemplateCircularBound\\TraitSelfCycle has a circular bound: T → T.',
+				25,
+			],
+		]);
+	}
+
 }

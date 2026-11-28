@@ -64,4 +64,18 @@ class MethodTagTemplateTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @method template A for method ClassTemplateCircularBound\\MagicCycle::magic() has a circular bound: A → B → A.',
+				48,
+			],
+			[
+				'PHPDoc tag @method template B for method ClassTemplateCircularBound\\MagicCycle::magic() has a circular bound: B → A → B.',
+				48,
+			],
+		]);
+	}
+
 }

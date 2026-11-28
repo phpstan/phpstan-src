@@ -90,4 +90,14 @@ class InterfaceTemplateTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/class-template.php'], []);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-template-circular-bound.php'], [
+			[
+				'PHPDoc tag @template T for interface ClassTemplateCircularBound\\InterfaceSelfCycle has a circular bound: T → T.',
+				17,
+			],
+		]);
+	}
+
 }

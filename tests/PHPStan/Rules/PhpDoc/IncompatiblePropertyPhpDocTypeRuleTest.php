@@ -6,6 +6,7 @@ use PHPStan\Classes\ForbiddenClassNameExtension;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\Generics\CallableCircularTemplateCheck;
 use PHPStan\Rules\Generics\GenericObjectTypeCheck;
 use PHPStan\Rules\Generics\TemplateTypeCheck;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
@@ -28,6 +29,7 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 		return new IncompatiblePropertyPhpDocTypeRule(
 			new GenericObjectTypeCheck(),
 			new UnresolvableTypeHelper(),
+			new CallableCircularTemplateCheck(),
 			new NestedTemplateTypeRuleHelper(
 				new TemplateTypeCheck(
 					$reflectionProvider,
@@ -210,6 +212,20 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 	public function testBug4548(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-4548.php'], []);
+	}
+
+	public function testCallableTemplateCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/callable-template-circular-bound-sites.php'], [
+			[
+				'PHPDoc type for property CallableTemplateCircularBoundSites\\Host::$promoted template A of callable<A of mixed, B of mixed>(A): B has a circular bound: A → B → A.',
+				18,
+			],
+			[
+				'PHPDoc type for property CallableTemplateCircularBoundSites\\Host::$promoted template B of callable<A of mixed, B of mixed>(A): B has a circular bound: B → A → B.',
+				18,
+			],
+		]);
 	}
 
 }

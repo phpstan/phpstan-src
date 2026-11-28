@@ -39,6 +39,7 @@ use PHPStan\Type\VerbosityLevel;
 use function array_map;
 use function array_merge;
 use function get_class;
+use function implode;
 use function sprintf;
 
 #[AutowiredService]
@@ -72,6 +73,7 @@ final class TemplateTypeCheck
 		string $invalidDefaultTypeMessage,
 		string $defaultNotSubtypeOfBoundMessage,
 		string $requiredTypeAfterOptionalMessage,
+		string $circularMessage,
 	): array
 	{
 		$messages = [];
@@ -90,6 +92,22 @@ final class TemplateTypeCheck
 					$templateTagName,
 				))->identifier('generics.existingTypeAlias')->build();
 			}
+			foreach ([
+				'bound' => $templateTag->getCircularBoundPath(),
+				'default' => $templateTag->getCircularDefaultPath(),
+			] as $what => $circularPath) {
+				if ($circularPath === null) {
+					continue;
+				}
+
+				$messages[] = RuleErrorBuilder::message(sprintf(
+					$circularMessage,
+					$templateTagName,
+					$what,
+					implode(' → ', $circularPath),
+				))->identifier($what === 'bound' ? 'generics.circularBound' : 'generics.circularDefault')->build();
+			}
+
 			$boundType = $templateTag->getBound();
 			foreach ($boundType->getReferencedClasses() as $referencedClass) {
 				if (!$this->reflectionProvider->hasClass($referencedClass)) {

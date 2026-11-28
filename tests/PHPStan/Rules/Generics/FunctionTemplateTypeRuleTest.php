@@ -89,4 +89,66 @@ class FunctionTemplateTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-3769.php'], []);
 	}
 
+	public function testCircularBound(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-circular-bound.php'], [
+			[
+				'PHPDoc tag @template T for function TemplateCircularBound\\selfCycle() has a circular bound: T → T.',
+				9,
+			],
+			[
+				'PHPDoc tag @template A for function TemplateCircularBound\\twoCycle() has a circular bound: A → B → A.',
+				17,
+			],
+			[
+				'PHPDoc tag @template B for function TemplateCircularBound\\twoCycle() has a circular bound: B → A → B.',
+				17,
+			],
+			[
+				'PHPDoc tag @template A for function TemplateCircularBound\\threeCycle() has a circular bound: A → B → C → A.',
+				27,
+			],
+			[
+				'PHPDoc tag @template B for function TemplateCircularBound\\threeCycle() has a circular bound: B → C → A → B.',
+				27,
+			],
+			[
+				'PHPDoc tag @template C for function TemplateCircularBound\\threeCycle() has a circular bound: C → A → B → C.',
+				27,
+			],
+			[
+				'PHPDoc tag @template A for function TemplateCircularBound\\unionCycle() has a circular bound: A → B → A.',
+				35,
+			],
+			[
+				'PHPDoc tag @template B for function TemplateCircularBound\\unionCycle() has a circular bound: B → A → B.',
+				35,
+			],
+			[
+				'PHPDoc tag @template A for function TemplateCircularBound\\intersectionAndNullableCycle() has a circular bound: A → B → A.',
+				43,
+			],
+			[
+				'PHPDoc tag @template B for function TemplateCircularBound\\intersectionAndNullableCycle() has a circular bound: B → A → B.',
+				43,
+			],
+			[
+				'PHPDoc tag @template C for function TemplateCircularBound\\onlySomeOnCycle() has a circular bound: C → D → C.',
+				54,
+			],
+			[
+				'PHPDoc tag @template D for function TemplateCircularBound\\onlySomeOnCycle() has a circular bound: D → C → D.',
+				54,
+			],
+			[
+				'PHPDoc tag @template T for function TemplateCircularBound\\defaultCycle() has a circular default: T → U → T.',
+				62,
+			],
+			[
+				'PHPDoc tag @template U for function TemplateCircularBound\\defaultCycle() has a circular default: U → T → U.',
+				62,
+			],
+		]);
+	}
+
 }

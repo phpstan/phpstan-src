@@ -166,8 +166,16 @@ final class ArrayKeyTemplateHelper
 		[$keyType, $valueType] = self::getEntryTypes($keyType, $valueType);
 
 		// a key is one of the array when it is one of its bound, whatever it tells K is
-		$result = $array->getKeyType()->accepts($keyType, $strictTypes)
-			->and(self::acceptsValue($declaredKeyType, $declaredItemType, $template, $keyType, $valueType, $strictTypes));
+		$keyResult = $array->getKeyType()->accepts($keyType, $strictTypes);
+		if ($keyResult->no()) {
+			return new AcceptsResult($keyResult->result, [sprintf(
+				'Array key type %s does not accept offset %s.',
+				$array->getKeyType()->describe(VerbosityLevel::precise()),
+				$keyType->describe(VerbosityLevel::precise()),
+			)]);
+		}
+
+		$result = $keyResult->and(self::acceptsValue($declaredKeyType, $declaredItemType, $template, $keyType, $valueType, $strictTypes));
 		if ($result->yes()) {
 			return $result;
 		}

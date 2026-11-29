@@ -549,6 +549,28 @@ private:
 		zv::Args args{keyType, strictTypes};
 		zv::Val keyResult = pt_type_op(Z_OBJ_P(arrayKeyType.raw()), PT_OP_ACCEPTS, 2, args);
 		if (UNEXPECTED(keyResult.isUndef())) return zv::Val();
+		zend_long keyValue = pt_type_result_trinary(keyResult.raw());
+		if (UNEXPECTED(keyValue < 0)) return zv::Val();
+		if (keyValue == PT_TRI_NO) {
+			zv::Val arrayKeyDescription = pt_type_call(Z_OBJ_P(arrayKeyType.raw()), PT_LC("describe"), 1, pt_type_verbosity_level(PT_VERBOSITY_LEVEL_PRECISE).raw());
+			if (UNEXPECTED(arrayKeyDescription.isUndef())) return zv::Val();
+			zv::Val offsetDescription = pt_type_call(Z_OBJ_P(keyType), PT_LC("describe"), 1, pt_type_verbosity_level(PT_VERBOSITY_LEVEL_PRECISE).raw());
+			if (UNEXPECTED(offsetDescription.isUndef())) return zv::Val();
+			if (UNEXPECTED(Z_TYPE_P(arrayKeyDescription.raw()) != IS_STRING || Z_TYPE_P(offsetDescription.raw()) != IS_STRING)) {
+				zend_type_error("phpstan_turbo: describe() must return string");
+				return zv::Val();
+			}
+			zv::Arr reasons = zv::Arr::create(1);
+			reasons.push(zv::Val::adoptString(zend_strpprintf(0, "Array key type %s does not accept offset %s.", Z_STRVAL_P(arrayKeyDescription.raw()), Z_STRVAL_P(offsetDescription.raw()))));
+			zval trinaryRv;
+			zval *trinary = zend_read_property(Z_OBJCE_P(keyResult.raw()), Z_OBJ_P(keyResult.raw()), PT_LC("result"), 0, &trinaryRv);
+			if (UNEXPECTED(EG(exception) != NULL || trinary == NULL)) return zv::Val();
+			zval reasonsZv;
+			ZVAL_COPY(&reasonsZv, reasons.raw());
+			zval out;
+			if (UNEXPECTED(!pt_accepts_result_create(&out, trinary, &reasonsZv))) return zv::Val();
+			return zv::Val::adopt(out);
+		}
 		zv::Val valueResult = acceptsValue(pairAt(declared.raw(), 0), pairAt(declared.raw(), 1), templateType, keyType, valueType, strictTypes);
 		if (UNEXPECTED(valueResult.isUndef())) return zv::Val();
 		zv::Val result = pt_type_op(Z_OBJ_P(keyResult.raw()), PT_OP_AND, 1, valueResult.raw());

@@ -11,9 +11,64 @@ use PHPStan\Testing\RuleTestCase;
 class FunctionConditionalReturnTypeRuleTest extends RuleTestCase
 {
 
+	private bool $checkConditionalParameterTypes = false;
+
 	protected function getRule(): Rule
 	{
-		return new FunctionConditionalReturnTypeRule(new ConditionalReturnTypeRuleHelper());
+		return new FunctionConditionalReturnTypeRule(new ConditionalReturnTypeRuleHelper($this->checkConditionalParameterTypes));
+	}
+
+	public function testConditionalParameterType(): void
+	{
+		$this->analyse([__DIR__ . '/data/conditional-parameter-type.php'], [
+			[
+				'Conditional return type references unknown parameter $j.',
+				8,
+			],
+			[
+				'Conditional return type uses subject type int which is not part of PHPDoc @template tags.',
+				15,
+			],
+			[
+				'Condition "int is int" in conditional return type is always true.',
+				22,
+			],
+			[
+				'Condition "int is int" in conditional return type is always true.',
+				62,
+			],
+			[
+				'Condition "int is int" in conditional return type is always true.',
+				62,
+			],
+		]);
+	}
+
+	public function testConditionalParameterTypeChecked(): void
+	{
+		$this->checkConditionalParameterTypes = true;
+		$this->analyse([__DIR__ . '/data/conditional-parameter-type.php'], [
+			[
+				'Conditional type in PHPDoc tag @param for parameter $a references unknown parameter $j.',
+				8,
+			],
+			[
+				'Conditional type in PHPDoc tag @param for parameter $a uses subject type int which is not part of PHPDoc @template tags.',
+				15,
+			],
+			[
+				'Condition "int is int" in conditional type in PHPDoc tag @param for parameter $a is always true.',
+				22,
+			],
+			[
+				'Condition "int is int" in conditional return type is always true.',
+				62,
+			],
+			[
+				'Condition "int is int" in conditional type in PHPDoc tag @param for parameter $a is always true.',
+				62,
+			],
+		]);
 	}
 
 	public function testRule(): void

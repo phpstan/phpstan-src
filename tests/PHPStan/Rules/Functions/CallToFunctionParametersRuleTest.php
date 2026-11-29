@@ -3725,13 +3725,14 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	public function testBug15882(): void
 	{
+		$arrayParameterName = PHP_VERSION_ID < 80000 ? '$input' : '$array';
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15882.php'], [
 			[
-				'Parameter #1 $array of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
+				'Parameter #1 ' . $arrayParameterName . ' of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
 				26,
 			],
 			[
-				'Parameter #1 $array of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
+				'Parameter #1 ' . $arrayParameterName . ' of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
 				38,
 			],
 		]);

@@ -647,6 +647,77 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 	/**
 	 * @return iterable<array{string, string}>
 	 */
+	public static function dataRecursiveTypeToPhpDocNode(): iterable
+	{
+		yield ['__recursive<array<string, string|__recursion>>', '__recursive<array<string, (__recursion | string)>>'];
+		yield ['__recursive<array{value: int, next: __recursion|null}>', '__recursive<array{value: int, next: (__recursion | null)}>'];
+		yield ['__recursive<array{value: int, children: list<__recursion>}>', '__recursive<array{value: int, children: list<__recursion>}>'];
+		yield ['__recursive<non-empty-array<int, __recursion|null>>', '__recursive<non-empty-array<int, (__recursion | null)>>'];
+		yield ['__recursive<list<__recursion|int>>', '__recursive<list<(__recursion | int)>>'];
+		yield ['__recursive<iterable<__recursion|int>>', '__recursive<iterable<(__recursion | int)>>'];
+		yield ['__recursive<object{next: __recursion|null}>', '__recursive<object{next: (__recursion | null)}>'];
+		yield ['__recursive<callable(__recursion): __recursion>', '__recursive<callable(__recursion): __recursion>'];
+		yield ['__recursive<\\Closure(__recursion): __recursion>', '__recursive<\\Closure(__recursion): __recursion>'];
+		yield ['__recursive<\\ArrayObject<int, __recursion|int>>', '__recursive<\\ArrayObject<int, (__recursion | int)>>'];
+		yield ['__recursive<array<string, __recursion|string>>|false', '(__recursive<array<string, (__recursion | string)>> | false)'];
+		yield ['__recursive<array<string, __recursion|string>>&non-empty-array', '(__recursive<array<string, (__recursion | string)>> & non-empty-array)'];
+		yield ['__recursive<list<__recursion|int>>&non-empty-array', '(__recursive<list<(__recursion | int)>> & non-empty-array)'];
+		yield ['list<__recursive<array<string, __recursion|string>>>', 'list<__recursive<array<string, (__recursion | string)>>>'];
+		yield ['array{a: __recursive<array<string, __recursion|string>>, b: __recursive<array<string, __recursion|string>>}', 'array{a: __recursive<array<string, (__recursion | string)>>, b: __recursive<array<string, (__recursion | string)>>}'];
+		yield ['__recursive<array{inner: __recursive<array{value: int, next: __recursion|null}>, next: __recursion|null}>', '__recursive<array{inner: __recursive<array{value: int, next: (__recursion | null)}>, next: (__recursion | null)}>'];
+		// `n: int` keeps the outer type from being a value of the inner one, which the union would absorb
+		yield ['__recursive<array{a: __recursive<array<string, __recursion|__recursion<2>>>, n: int}>', '__recursive<array{a: __recursive<array<string, (__recursion | __recursion<2>)>>, n: int}>'];
+		yield [
+			'__recursive<array{a: __recursive<array{b: __recursive<array{c: __recursion|__recursion<2>|__recursion<3>|int}>}>}>',
+			'__recursive<array{a: __recursive<array{b: __recursive<array{c: (__recursion | __recursion<2> | __recursion<3> | int)}>}>}>',
+		];
+		yield [
+			'__recursive<array{a: __recursive<array{b: __recursive<array{c: __recursion<3>|int}>|__recursion}>}>',
+			'__recursive<array{a: __recursive<array{b: (__recursion | array{c: (__recursion<2> | int)})}>}>',
+		];
+	}
+
+	/**
+	 * A recursive type prints in the stub notation, `__recursion<2>` for a reference to the one
+	 * around the innermost one, and resolves from it to the same type.
+	 */
+	#[DataProvider('dataRecursiveTypeToPhpDocNode')]
+	public function testRecursiveTypeToPhpDocNode(string $typeString, string $expected): void
+	{
+		$typeStringResolver = self::getContainer()->getByType(TypeStringResolver::class);
+		$type = $typeStringResolver->resolve($typeString);
+		$this->assertSame($expected, (string) $type->toPhpDocNode());
+
+		$typeAgain = $typeStringResolver->resolve($expected);
+		$this->assertTrue($type->equals($typeAgain));
+		$this->assertSame($expected, (string) $typeAgain->toPhpDocNode());
+	}
+
+	public function testRecursiveTypeUnfoldedToPhpDocNode(): void
+	{
+		$typeStringResolver = self::getContainer()->getByType(TypeStringResolver::class);
+		$type = $typeStringResolver->resolve('__recursive<array{a: __recursive<array<string, __recursion|__recursion<2>>>, n: int}>');
+
+		// taken out of the type around it, the inner type holds that type itself, not a reference to it
+		$inner = $type->getOffsetValueType(new ConstantStringType('a'));
+		$this->assertSame('__recursive<array<string, (__recursion | __recursive<array{a: __recursive<array<string, (__recursion | __recursion<2>)>>, n: int}>)>>', (string) $inner->toPhpDocNode());
+		$this->assertTrue($inner->isSuperTypeOf($typeStringResolver->resolve((string) $inner->toPhpDocNode()))->yes());
+	}
+
+	public function testCreatedRecursiveTypeToPhpDocNode(): void
+	{
+		$type = RecursiveType::create(static fn (Type $self): Type => new ArrayType(new StringType(), TypeCombinator::union(new StringType(), $self)));
+		$this->assertSame('__recursive<array<string, (__recursion | string)>>', (string) $type->toPhpDocNode());
+
+		// built elsewhere, it is the same type, but not with the same id
+		$typeAgain = self::getContainer()->getByType(TypeStringResolver::class)->resolve((string) $type->toPhpDocNode());
+		$this->assertTrue($type->isSuperTypeOf($typeAgain)->yes());
+		$this->assertTrue($typeAgain->isSuperTypeOf($type)->yes());
+	}
+
+	/**
+	 * @return iterable<array{string, string}>
+	 */
 	public static function dataNonDecimalIntegerLiteralToPhpDocNode(): iterable
 	{
 		yield ['0x1F', '31'];

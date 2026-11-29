@@ -38,6 +38,7 @@
 #include "generated/MaybeArrayTypeTrait.h"
 #include "generated/MaybeObjectTypeTrait.h"
 #include "generated/MaybeStringTypeTrait.h"
+#include "generated/DelegatingTypeTrait.h"
 #include "generated/LateResolvableTypeTrait.h"
 #include "generated/OperatorTypeTrait.h"
 #include "generated/TemplateTypeTrait.h"
@@ -3629,9 +3630,10 @@ zv::Val pt_type_just_nullable_is_super_type_of(zend_object *self, zend_class_ent
 /* merged from the parallel port branch */
 /* {{{ LateResolvableTypeTrait (src/Type/Traits/LateResolvableTypeTrait.php) */
 
-/* resolve()'s handler, the fast-path identity for the trait's own
- * `$this->resolve()` calls */
+/* resolve()'s and getDelegate()'s handlers, the fast-path identities for
+ * the traits' own `$this->resolve()` and `$this->getDelegate()` calls */
 static void ZEND_FASTCALL lrResolve(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL lrGetDelegate(INTERNAL_FUNCTION_PARAMETERS);
 
 namespace phpstanturbo {
 
@@ -3684,19 +3686,27 @@ public:
 		return pt_type_call(self, PT_LC("resolve"), 0, NULL);
 	}
 
-	/* $this->resolve() checked to be a Type; UNDEF = pending exception */
+	/* $this->getDelegate() through the object's class entry: LateResolvableTypeTrait's
+	 * `return $this->resolve()` directly when it is the native one */
+	zv::Val thisDelegate() const
+	{
+		if (EXPECTED(pt_type_method_is(self, PT_LC("getdelegate"), lrGetDelegate))) return thisResolve();
+		return pt_type_call(self, PT_LC("getdelegate"), 0, NULL);
+	}
+
+	/* $this->getDelegate() checked to be a Type; UNDEF = pending exception */
 	zv::Val resolved() const
 	{
-		zv::Val result = thisResolve();
+		zv::Val result = thisDelegate();
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
 		if (UNEXPECTED(!zv::Ref(result.raw()).isObject())) {
-			zend_type_error("phpstan_turbo: %s::resolve() must return %s", ZSTR_VAL(self->ce->name), ptcls::type);
+			zend_type_error("phpstan_turbo: %s::getDelegate() must return %s", ZSTR_VAL(self->ce->name), ptcls::type);
 			return zv::Val();
 		}
 		return result;
 	}
 
-	/* $this->resolve()->method(...$args) */
+	/* $this->getDelegate()->method(...$args) */
 	zv::Val delegate(const char *lcname, size_t len, uint32_t argc, zval *argv) const
 	{
 		zv::Val result = resolved();
@@ -3714,7 +3724,7 @@ public:
 	}
 
 	/* the same with the method named by the trait method's own frame (the
-	 * one forward every `return $this->resolve()->x(...)` body is) */
+	 * one forward every `return $this->getDelegate()->x(...)` body is) */
 	zv::Val delegateNamed(zend_string *name, uint32_t argc, zval *argv) const
 	{
 		zv::Val result = resolved();
@@ -3796,7 +3806,7 @@ private:
 	zend_object *self;
 	zend_class_entry *scope;
 
-	/* $result = $this->resolve(); a CompoundType result answers
+	/* $result = $this->getDelegate(); a CompoundType result answers
 	 * $result->compound(...$args), any other is asked the other way round:
 	 * $args[0]->reversed($result, ...$args[1..]) */
 	zv::Val compoundOrReversed(const char *compoundLcname, size_t compoundLen, const char *reversedLcname, size_t reversedLen, uint32_t argc, zval *argv) const
@@ -3899,7 +3909,14 @@ static void ZEND_FASTCALL lrResolve(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_LR_THIS.resolve());
 }
 
-/* `return $this->resolve()->x(...$args)` — the body of every forwarding
+/* LateResolvableTypeTrait::getDelegate(): $this->resolve() */
+static void ZEND_FASTCALL lrGetDelegate(INTERNAL_FUNCTION_PARAMETERS)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+	PT_RETURN_VAL(PT_LR_THIS.thisResolve());
+}
+
+/* `return $this->getDelegate()->x(...$args)` — the body of every forwarding
  * method, for every arity: the method is the frame's own, the arguments
  * the frame's (counted as the twin counts them, their types checked by the
  * resolved type's method as the twin's typed parameters would) */
@@ -3914,14 +3931,14 @@ static void ZEND_FASTCALL lrDelegate(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_LR_THIS.delegateNamed(fn->common.function_name, argc, argc > 0 ? ZEND_CALL_ARG(execute_data, 1) : NULL));
 }
 
-/* getFirstIterableKeyType() / getLastIterableKeyType(): $this->resolve()->getIterableKeyType() */
+/* getFirstIterableKeyType() / getLastIterableKeyType(): $this->getDelegate()->getIterableKeyType() */
 static void ZEND_FASTCALL lrIterableKeyType(INTERNAL_FUNCTION_PARAMETERS)
 {
 	ZEND_PARSE_PARAMETERS_NONE();
 	PT_RETURN_VAL(PT_LR_THIS.delegate(PT_LC("getiterablekeytype"), 0, NULL));
 }
 
-/* getFirstIterableValueType() / getLastIterableValueType(): $this->resolve()->getIterableValueType() */
+/* getFirstIterableValueType() / getLastIterableValueType(): $this->getDelegate()->getIterableValueType() */
 static void ZEND_FASTCALL lrIterableValueType(INTERNAL_FUNCTION_PARAMETERS)
 {
 	ZEND_PARSE_PARAMETERS_NONE();
@@ -3938,11 +3955,26 @@ static void ZEND_FASTCALL lrIsSuperTypeOfDefault(INTERNAL_FUNCTION_PARAMETERS)
 void pt_type_trait_late_resolvable(reg::Class &cls)
 {
 	namespace sigs = ptdecl::LateResolvableTypeTrait::sig;
-	cls.traitMethod(sigs::getStringRefinement, pt_type_null_handler);
 	/* the trait's `private ?Type $result = null`, bound behind the class's
 	 * own properties as PHP binds a trait's */
 	cls.privateTypedClassPropertyDefaultNull("result", ptcls::type);
 
+	cls.traitMethod(sigs::isSuperTypeOf, lrIsSuperTypeOfDefault);
+	cls.traitMethod(sigs::isSuperTypeOfDefault, lrIsSuperTypeOfDefault);
+	cls.traitMethod(sigs::resolve, lrResolve);
+	cls.traitMethod(sigs::getDelegate, lrGetDelegate);
+	cls.traitMethod(sigs::hasTemplateOrLateResolvableType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		RETURN_TRUE;
+	});
+}
+
+/* src/Type/Traits/DelegatingTypeTrait.php — the forwarding methods, which ask
+ * $this->getDelegate() (LateResolvableTypeTrait's is $this->resolve()) */
+void pt_type_trait_delegating(reg::Class &cls)
+{
+	namespace sigs = ptdecl::DelegatingTypeTrait::sig;
+	cls.traitMethod(sigs::getStringRefinement, pt_type_null_handler);
 	cls.traitMethod(sigs::toValueSet, lrDelegate);
 	cls.traitMethod(sigs::getObjectClassNames, lrDelegate);
 	cls.traitMethod(sigs::getObjectClassReflections, lrDelegate);
@@ -3951,8 +3983,6 @@ void pt_type_trait_late_resolvable(reg::Class &cls)
 	cls.traitMethod(sigs::getConstantArrays, lrDelegate);
 	cls.traitMethod(sigs::getConstantStrings, lrDelegate);
 	cls.traitMethod(sigs::accepts, lrDelegate);
-	cls.traitMethod(sigs::isSuperTypeOf, lrIsSuperTypeOfDefault);
-	cls.traitMethod(sigs::isSuperTypeOfDefault, lrIsSuperTypeOfDefault);
 	cls.traitMethod(sigs::getTemplateType, lrDelegate);
 	cls.traitMethod(sigs::isObject, lrDelegate);
 	cls.traitMethod(sigs::getClassStringType, lrDelegate);
@@ -4106,13 +4136,7 @@ void pt_type_trait_late_resolvable(reg::Class &cls)
 	});
 	cls.traitMethod(sigs::arithmeticPower, lrDelegate);
 	cls.traitMethod(sigs::getFiniteTypes, lrDelegate);
-	cls.traitMethod(sigs::resolve, lrResolve);
 	cls.traitMethod(sigs::toNativePhpTypeNode, lrDelegate);
-
-	cls.traitMethod(sigs::hasTemplateOrLateResolvableType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_TRUE;
-	});
 	cls.traitOp(PT_OP_HAS_TEMPLATE_OR_LATE_RESOLVABLE_TYPE, PT_OP_LAMBDA { return zv::Val::boolean(true); });
 	cls.traitMethod(sigs::hasUnresolvedTemplateArgumentType, lrDelegate);
 }

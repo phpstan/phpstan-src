@@ -886,6 +886,14 @@ public:
 			for (zv::ArrayEntry entry : zv::ArrRef(types)) {
 				bool isTemplateArray;
 				if (UNEXPECTED(!isInstance(entry.value().deref().raw(), pt_ce_template_array_type, isTemplateArray))) return zv::Val();
+				/* a RecursiveType or a reference to one describes its array itself, like a TemplateArrayType */
+				for (int recursiveClass : {PT_CLASS_RECURSIVE_TYPE, PT_CLASS_RECURSIVE_TYPE_REFERENCE}) {
+					if (isTemplateArray) break;
+					/* not loaded yet: no member is one */
+					zend_class_entry *recursiveType = pt_class_loaded(recursiveClass);
+					if (UNEXPECTED(recursiveType == NULL && EG(exception) != NULL)) return zv::Val();
+					isTemplateArray = recursiveType != NULL && zv::Ref(entry.value().deref().raw()).instanceOf(recursiveType);
+				}
 				if (isTemplateArray) {
 					hasTemplateArray = true;
 					break;
@@ -2373,6 +2381,16 @@ public:
 	 * array accessories absorbed (a constant array's shape re-kinded), the
 	 * other accessories' nodes unless empty; one node alone, none throws,
 	 * more an IntersectionTypeNode; UNDEF = pending exception */
+	/* whether a member is an ArrayType or a ConstantArrayType, which prints the array accessories */
+	static bool hasArrayPrintingArrayAccessories(zval *types)
+	{
+		for (zv::ArrayEntry entry : zv::ArrRef(types)) {
+			zv::Ref member = entry.value().deref();
+			if (member.instanceOf(pt_ce_array_type) || member.instanceOf(pt_ce_constant_array_type)) return true;
+		}
+		return false;
+	}
+
 	zv::Val toPhpDocNode() const
 	{
 		zend_long isListValue = thisTrinary(PT_LC("islist"), &IntersectionType::isList);
@@ -2519,7 +2537,8 @@ public:
 						continue;
 					}
 				}
-				if (zv::Ref(type).instanceOf(pt_ce_non_empty_array_type) || zv::Ref(type).instanceOf(pt_ce_accessory_array_list_type)) continue;
+				/* an array or a shape prints them, a recursive type like `__recursive<…>&non-empty-array` does not */
+				if ((zv::Ref(type).instanceOf(pt_ce_non_empty_array_type) || zv::Ref(type).instanceOf(pt_ce_accessory_array_list_type)) && hasArrayPrintingArrayAccessories(sorted.raw())) continue;
 			}
 
 			bool isAccessory;

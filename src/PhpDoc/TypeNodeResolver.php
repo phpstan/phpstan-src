@@ -108,6 +108,8 @@ use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\OffsetAccessType;
+use PHPStan\Type\RecursiveType;
+use PHPStan\Type\RecursiveTypeReference;
 use PHPStan\Type\ResourceType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\StaticTypeFactory;
@@ -158,6 +160,12 @@ final class TypeNodeResolver
 	private array $genericTypeResolvingStack = [];
 
 	/**
+	 * How many `__recursive<…>` the node being resolved is in. The references in an
+	 * alias or another declaration resolved meanwhile do not see them.
+	 */
+	private int $recursiveTypeDepth = 0;
+
+	/**
 	 * @param ReportUnsafeArrayStringKeyCastingLevel $reportUnsafeArrayStringKeyCasting
 	 */
 	public function __construct(
@@ -179,9 +187,12 @@ final class TypeNodeResolver
 		// The resolved type is remembered with the reflection of what the PHPDoc describes, so a name
 		// in it that is not a class yet is what it declares depends on.
 		$this->valueDependencyCollector->enterDeclaration($nameScope->getFileName(), $nameScope->getClassName(), $nameScope->getFunctionName());
+		$recursiveTypeDepth = $this->recursiveTypeDepth;
+		$this->recursiveTypeDepth = 0;
 		try {
 			return $this->resolveType($typeNode, $nameScope);
 		} finally {
+			$this->recursiveTypeDepth = $recursiveTypeDepth;
 			$this->valueDependencyCollector->leaveDeclaration();
 		}
 	}
@@ -255,9 +266,69 @@ final class TypeNodeResolver
 		return new ObjectType($nameScope->resolveStringName($typeNode->toCodeString()));
 	}
 
+	/**
+	 * `__recursive<array<string, string|__recursion>>` is a type that contains itself
+	 * wherever `__recursion` is, for the stubs of functions that walk nested arrays.
+	 * A `__recursion` refers to the innermost `__recursive<…>` around it.
+	 */
+	private function resolveRecursiveTypeNode(GenericTypeNode $typeNode, NameScope $nameScope): Type
+	{
+		if (count($typeNode->genericTypes) !== 1) {
+			return new ErrorType();
+		}
+
+		$this->recursiveTypeDepth++;
+		$id = '#' . $this->recursiveTypeDepth;
+		try {
+			$body = $this->resolveType($typeNode->genericTypes[0], $nameScope);
+		} finally {
+			$this->recursiveTypeDepth--;
+		}
+
+		if (!RecursiveType::hasFreeReferences($body, $id)) {
+			return $body;
+		}
+
+		if (!RecursiveType::isGuarded($body, $id)) {
+			return new ErrorType();
+		}
+
+		return new RecursiveType($body, $id, null);
+	}
+
+	/** `__recursion<2>` refers to the `__recursive<…>` around the innermost one, and so on. */
+	private function resolveOuterRecursionTypeNode(GenericTypeNode $typeNode): Type
+	{
+		if (count($typeNode->genericTypes) !== 1) {
+			return new ErrorType();
+		}
+
+		$levelNode = $typeNode->genericTypes[0];
+		if (
+			!$levelNode instanceof ConstTypeNode
+			|| !$levelNode->constExpr instanceof ConstExprIntegerNode
+		) {
+			return new ErrorType();
+		}
+
+		$level = (int) $levelNode->constExpr->value;
+		if ($level < 1 || $level > $this->recursiveTypeDepth) {
+			return new ErrorType();
+		}
+
+		return new RecursiveTypeReference('#' . ($this->recursiveTypeDepth - $level + 1), null);
+	}
+
 	private function resolveIdentifierTypeNode(IdentifierTypeNode $typeNode, NameScope $nameScope): Type
 	{
 		switch (strtolower($typeNode->name)) {
+			case '__recursion':
+				if ($this->recursiveTypeDepth === 0) {
+					return new ErrorType();
+				}
+
+				return new RecursiveTypeReference('#' . $this->recursiveTypeDepth, null);
+
 			case 'int':
 				return new IntegerType();
 
@@ -753,6 +824,14 @@ final class TypeNodeResolver
 			|| (isset($typeNode->genericTypes[0]) && $typeNode->genericTypes[0] instanceof TemplateDeclarationTypeNode)
 		) {
 			return $this->resolveDependentArrayTypeNode($typeNode, $mainTypeName, $nameScope);
+		}
+
+		if ($mainTypeName === '__recursive') {
+			return $this->resolveRecursiveTypeNode($typeNode, $nameScope);
+		}
+
+		if ($mainTypeName === '__recursion') {
+			return $this->resolveOuterRecursionTypeNode($typeNode);
 		}
 
 		$genericTypes = $this->resolveMultiple($typeNode->genericTypes, $nameScope);

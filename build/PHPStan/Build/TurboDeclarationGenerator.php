@@ -30,9 +30,11 @@ use function is_int;
 use function is_string;
 use function ksort;
 use function max;
+use function preg_match;
 use function preg_match_all;
 use function preg_replace;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 use function str_starts_with;
 use function strlen;
@@ -360,6 +362,7 @@ final class TurboDeclarationGenerator
 		foreach ($importMatches as $match) {
 			$imports[($match[2] ?? '') !== '' ? $match[2] : substr((string) strrchr('\\' . $match[1], '\\'), 1)] = $match[1];
 		}
+		$namespace = preg_match('~^namespace ([\w\\\\]+);~m', $source, $namespaceMatch) === 1 ? $namespaceMatch[1] : null;
 		$start = max(strpos($source, 'trait ') === false ? -1 : strpos($source, 'trait '), strpos($source, 'class ') === false ? -1 : strpos($source, 'class '));
 		if ($start < 0) {
 			return [];
@@ -374,7 +377,7 @@ final class TurboDeclarationGenerator
 				if ($name === '') {
 					continue;
 				}
-				$names[] = $imports[$name] ?? $name;
+				$names[] = $imports[$name] ?? ($namespace !== null && !str_contains($name, '\\') ? $namespace . '\\' . $name : $name);
 			}
 		}
 

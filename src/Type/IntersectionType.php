@@ -499,16 +499,16 @@ class IntersectionType implements CompoundType
 		$isList = $this->isList()->yes();
 		$isArray = $this->isArray()->yes();
 		$isNonEmptyArray = $this->isIterableAtLeastOnce()->yes();
-		// When a TemplateArrayType carries the array refinement, we describe
-		// it via its own describe() (e.g. "T of array") rather than collapsing
-		// it into a generic `array<...>` prefix. In that case the
+		// When a TemplateArrayType, a RecursiveType or a reference to one carries the array refinement,
+		// we describe it via its own describe() (e.g. "T of array") rather than
+		// collapsing it into a generic `array<...>` prefix. In that case the
 		// `NonEmptyArrayType` and `AccessoryArrayListType` markers must
 		// describe themselves explicitly — they cannot be absorbed into a
 		// non-existent `non-empty-array` prefix.
 		$hasTemplateArray = false;
 		if ($isArray || $isList) {
 			foreach ($this->types as $type) {
-				if ($type instanceof TemplateArrayType) {
+				if ($type instanceof TemplateArrayType || $type instanceof RecursiveType || $type instanceof RecursiveTypeReference) {
 					$hasTemplateArray = true;
 					break;
 				}
@@ -2031,6 +2031,14 @@ class IntersectionType implements CompoundType
 		$isArray = $this->isArray()->yes();
 		$isNonEmptyArray = $this->isIterableAtLeastOnce()->yes();
 		$describedTypes = [];
+		$arrayPrintsArrayAccessories = false;
+		foreach ($this->types as $type) {
+			if (!$type instanceof ArrayType && !$type instanceof ConstantArrayType) {
+				continue;
+			}
+
+			$arrayPrintsArrayAccessories = true;
+		}
 
 		foreach ($this->getSortedTypes() as $i => $type) {
 			if ($type instanceof AccessoryNonEmptyStringType
@@ -2121,7 +2129,8 @@ class IntersectionType implements CompoundType
 						continue;
 					}
 				}
-				if ($type instanceof NonEmptyArrayType || $type instanceof AccessoryArrayListType) {
+				// an array or a shape prints them, a recursive type like `__recursive<…>&non-empty-array` does not
+				if (($type instanceof NonEmptyArrayType || $type instanceof AccessoryArrayListType) && $arrayPrintsArrayAccessories) {
 					continue;
 				}
 			}

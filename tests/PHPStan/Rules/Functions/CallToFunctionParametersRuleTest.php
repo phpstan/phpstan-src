@@ -3959,4 +3959,39 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testRecursiveTypes(): void
+	{
+		$this->analyse([__DIR__ . '/data/recursive-types.php'], [
+			[
+				'Parameter #1 $nested of function RecursiveTypesArguments\\nested expects array<string, *RECURSION*|string>, array<string, int> given.',
+				31,
+			],
+			[
+				'Parameter #1 $nested of function RecursiveTypesArguments\\nested expects array<string, *RECURSION*|string>, array<string, array<string, array<string, int>>> given.',
+				32,
+			],
+			[
+				'Parameter #1 $nested of function RecursiveTypesArguments\\nested expects array<string, *RECURSION*|string>, array<string, *RECURSION*|true> given.',
+				35,
+			],
+			[
+				'Parameter #1 $nested of function RecursiveTypesArguments\\nested expects array<string, *RECURSION*|string>, array<string, array<string, int>|string> given.',
+				37,
+			],
+			[
+				'Parameter #1 $tree of function RecursiveTypesArguments\\tree expects array{value: int, children: list<*RECURSION*>}, array{value: 1, children: array{array{value: 2, children: array{array{value: \'x\', children: array{}}}}}} given.',
+				40,
+				'Offset \'children\' (list<array{value: int, children: list<*RECURSION*>}>) does not accept type array{array{value: 2, children: array{array{value: \'x\', children: array{}}}}}: Offset \'children\' (list<array{value: int, children: list<*RECURSION*>}>) does not accept type array{array{value: \'x\', children: array{}}}: Offset \'value\' (int) does not accept type string.',
+			],
+			[
+				'Parameter #1 $selection of function RecursiveTypesArguments\\selection expects array<string, *RECURSION*|true>, array{a: true, b: array{c: false}} given.',
+				43,
+			],
+			[
+				'Parameter #1 $selection of function RecursiveTypesArguments\\selection expects array<string, *RECURSION*|true>, array<string, *RECURSION*|string> given.',
+				45,
+			],
+		]);
+	}
+
 }

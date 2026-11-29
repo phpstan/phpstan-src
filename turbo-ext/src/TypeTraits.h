@@ -1130,6 +1130,8 @@ zv::Val pt_constant_array_type_keep_unsealed_declaration(zend_object *object, zv
  * properties as PHP binds a trait's properties, so run it after the
  * class's own methods and properties */
 void pt_type_trait_late_resolvable(reg::Class &cls);
+/* src/Type/Traits/DelegatingTypeTrait.php, which LateResolvableTypeTrait uses */
+void pt_type_trait_delegating(reg::Class &cls);
 /* $this->resolve() on an object of a class using the trait: the trait's
  * body (`$this->result ??= $this->getResult()`) directly when the
  * object's resolve() is the native one, the object's own method otherwise;

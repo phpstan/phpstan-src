@@ -18,6 +18,8 @@ use PHPStan\Type\Generic\TemplateArrayType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\LateResolvableType;
+use PHPStan\Type\RecursiveType;
+use PHPStan\Type\RecursiveTypeReference;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeKind;
@@ -67,7 +69,9 @@ final class ArrayUnion
 	/**
 	 * The members that are arrays, by their index. A late-resolvable type, such
 	 * as a conditional type, stays as it is until it resolves: merged with the
-	 * other arrays, it would lose its condition and its accessory types.
+	 * other arrays, it would lose its condition and its accessory types. A
+	 * recursive type stays as it is too, because merging it merges its body,
+	 * which contains it again.
 	 *
 	 * @param list<Type> $types
 	 * @return array<int, Type>
@@ -76,7 +80,7 @@ final class ArrayUnion
 	{
 		$arrays = [];
 		foreach ($types as $i => $type) {
-			if (($type->getKindMask() & ~TypeKind::ARRAY) !== 0 || !$type->isArray()->yes() || $type instanceof LateResolvableType) {
+			if (($type->getKindMask() & ~TypeKind::ARRAY) !== 0 || !$type->isArray()->yes() || $type instanceof LateResolvableType || $type instanceof RecursiveType || $type instanceof RecursiveTypeReference) {
 				continue;
 			}
 			$arrays[$i] = $type;
@@ -686,6 +690,11 @@ final class ArrayUnion
 
 			// -0.0 === 0.0
 			return serialize($values[0] === 0.0 ? 0.0 : $values[0]);
+		}
+
+		// a type that contains itself has no value or infinitely many
+		if ($type instanceof RecursiveType || $type instanceof RecursiveTypeReference) {
+			return null;
 		}
 
 		$shapes = $type->getConstantArrays();

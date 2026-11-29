@@ -820,6 +820,12 @@ public:
 				// stands for its delegate, which can itself be a union
 				|| instanceof_function(Z_OBJCE_P(otherType), pt_ce_unresolved_template_argument_type);
 		}
+		if (!delegate) {
+			/* unfolds to its members, each of which another member here can hold */
+			zend_class_entry *recursiveType = pt_class_loaded(PT_CLASS_RECURSIVE_TYPE);
+			if (UNEXPECTED(recursiveType == NULL && EG(exception) != NULL)) return zv::Val();
+			delegate = recursiveType != NULL && instanceof_function(Z_OBJCE_P(otherType), recursiveType);
+		}
 		if (delegate) return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUB_TYPE_OF, 1, &selfZv);
 
 		zv::Val types = getTypes();
@@ -1829,8 +1835,8 @@ public:
 
 	/* inferTemplateTypes(): a received member some member definitely accepts
 	 * is absorbed by it (never excepted), only the rest is inferred against
-	 * the non-naked-template members, then — when that gave nothing —
-	 * against every member; UNDEF = pending exception */
+	 * the non-naked-template members, then the parts none of them takes
+	 * against the naked templates; UNDEF = pending exception */
 	zv::Val inferTemplateTypes(zval *receivedTypeArg) const
 	{
 		zv::Val receivedType = zv::Val::copyOf(zv::Ref(receivedTypeArg));
@@ -1901,66 +1907,80 @@ public:
 			if (UNEXPECTED(types.isUndef())) return zv::Val();
 		}
 
-		int empty = pt_type_call_is_true(Z_OBJ_P(types.raw()), PT_LC("isempty"), 0, NULL);
-		if (UNEXPECTED(empty < 0)) return zv::Val();
-		if (empty == 0) {
-			/* the parts of the argument the other members infer nothing from,
-			 * like 1 of 1|array{2} for T|array<T>, are values of the naked templates */
-			zv::Val receivedParts;
-			if (zv::Ref(receivedType.raw()).instanceOf(pt_ce_union_type)) {
-				receivedParts = getTypesOf(Z_OBJ_P(receivedType.raw()));
-				if (UNEXPECTED(receivedParts.isUndef())) return zv::Val();
-			} else {
-				zv::Arr single = zv::Arr::create(1);
-				single.push(zv::Ref(receivedType.raw()));
-				receivedParts = zv::Val(std::move(single));
-			}
-			zv::Arr receivedForNaked = zv::Arr::create(0);
-			for (zv::ArrayEntry received : zv::ArrRef(receivedParts.raw())) {
-				zval *receivedInnerType = received.value().deref().raw();
-				bool inferredByOther = false;
-				for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
-					zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
-					if (UNEXPECTED(naked.isUndef())) return zv::Val();
-					if (!zv::Ref(naked.raw()).isNull()) continue;
-					zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedInnerType);
-					if (UNEXPECTED(inferred.isUndef())) return zv::Val();
-					int inferredEmpty = pt_type_call_is_true(Z_OBJ_P(inferred.raw()), PT_LC("isempty"), 0, NULL);
-					if (UNEXPECTED(inferredEmpty < 0)) return zv::Val();
-					if (inferredEmpty == 0) {
-						inferredByOther = true;
-						break;
-					}
-				}
-				if (!inferredByOther) {
-					receivedForNaked.push(zv::Ref(receivedInnerType));
-				}
-			}
-			if (zend_hash_num_elements(receivedForNaked.table()) == 0) return types;
-
-			zv::Val receivedForNakedType = combinatorUnion(receivedForNaked.table());
-			if (UNEXPECTED(receivedForNakedType.isUndef())) return zv::Val();
+		/* the parts of the argument the other members infer nothing from,
+		 * like 1 of 1|array{2} for T|array<T>, are values of the naked templates */
+		zv::Val receivedParts;
+		if (zv::Ref(receivedType.raw()).instanceOf(pt_ce_union_type)) {
+			receivedParts = getTypesOf(Z_OBJ_P(receivedType.raw()));
+			if (UNEXPECTED(receivedParts.isUndef())) return zv::Val();
+		} else {
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Ref(receivedType.raw()));
+			receivedParts = zv::Val(std::move(single));
+		}
+		zv::Arr receivedForNaked = zv::Arr::create(0);
+		for (zv::ArrayEntry received : zv::ArrRef(receivedParts.raw())) {
+			zval *receivedInnerType = received.value().deref().raw();
+			bool inferredByOther = false;
 			for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
 				zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
 				if (UNEXPECTED(naked.isUndef())) return zv::Val();
-				if (zv::Ref(naked.raw()).isNull()) continue;
-				zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedForNakedType.raw());
+				if (!zv::Ref(naked.raw()).isNull()) continue;
+				zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedInnerType);
 				if (UNEXPECTED(inferred.isUndef())) return zv::Val();
-				types = mapUnion(std::move(types), inferred.raw());
-				if (UNEXPECTED(types.isUndef())) return zv::Val();
+				int inferredEmpty = pt_type_call_is_true(Z_OBJ_P(inferred.raw()), PT_LC("isempty"), 0, NULL);
+				if (UNEXPECTED(inferredEmpty < 0)) return zv::Val();
+				if (inferredEmpty == 0) {
+					inferredByOther = true;
+					break;
+				}
+				/* a recursive member infers nothing from what it is already inferring
+				 * from further out, like the nested arrays of __recursive<array<T|__recursion>> */
+				bool recursiveSuperType;
+				if (UNEXPECTED(!isRecursiveSuperTypeOf(entry.value().deref().raw(), receivedInnerType, recursiveSuperType))) return zv::Val();
+				if (recursiveSuperType) {
+					inferredByOther = true;
+					break;
+				}
 			}
-
-			return types;
+			if (!inferredByOther) {
+				receivedForNaked.push(zv::Ref(receivedInnerType));
+			}
 		}
+		if (zend_hash_num_elements(receivedForNaked.table()) == 0) return types;
 
+		zv::Val receivedForNakedType = combinatorUnion(receivedForNaked.table());
+		if (UNEXPECTED(receivedForNakedType.isUndef())) return zv::Val();
 		for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
-			zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedType.raw());
+			zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
+			if (UNEXPECTED(naked.isUndef())) return zv::Val();
+			if (zv::Ref(naked.raw()).isNull()) continue;
+			zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedForNakedType.raw());
 			if (UNEXPECTED(inferred.isUndef())) return zv::Val();
 			types = mapUnion(std::move(types), inferred.raw());
 			if (UNEXPECTED(types.isUndef())) return zv::Val();
 		}
 
 		return types;
+	}
+
+	/* $type instanceof RecursiveType && !$receivedType instanceof NeverType
+	 * && TemplateTypeHelper::resolveToBounds($type)->isSuperTypeOf($receivedType)->yes();
+	 * false = pending exception */
+	[[nodiscard]] static bool isRecursiveSuperTypeOf(zval *type, zval *receivedType, bool &out)
+	{
+		out = false;
+		/* not loaded yet: no member is one */
+		zend_class_entry *recursiveType = pt_class_loaded(PT_CLASS_RECURSIVE_TYPE);
+		if (UNEXPECTED(recursiveType == NULL && EG(exception) != NULL)) return false;
+		if (recursiveType == NULL || !zv::Ref(type).instanceOf(recursiveType)) return true;
+		if (zv::Ref(receivedType).instanceOf(pt_ce_never_type)) return true;
+		zv::Val bounds = pt_type_template_type_helper_resolve_to_bounds(type);
+		if (UNEXPECTED(bounds.isUndef())) return false;
+		zend_long isSuperType = pt_type_call_result_trinary(Z_OBJ_P(bounds.raw()), PT_LC("issupertypeof"), 1, receivedType);
+		if (UNEXPECTED(isSuperType < 0)) return false;
+		out = isSuperType == PT_TRI_YES;
+		return true;
 	}
 
 	/* the TemplateType a member is, or wraps as a GenericClassStringType's

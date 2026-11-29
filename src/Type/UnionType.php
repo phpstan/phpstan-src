@@ -32,6 +32,7 @@ use PHPStan\Type\Generic\GenericClassStringType;
 use PHPStan\Type\Generic\TemplateIterableType;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\TemplateUnionType;
@@ -391,6 +392,8 @@ class UnionType implements CompoundType
 			|| $otherType instanceof IntegerRangeType
 			// stands for its delegate, which can itself be a union
 			|| $otherType instanceof UnresolvedTemplateArgumentType
+			// unfolds to its members, each of which another member here can hold
+			|| $otherType instanceof RecursiveType
 		) {
 			return $otherType->isSubTypeOf($this);
 		}
@@ -1547,35 +1550,35 @@ class UnionType implements CompoundType
 			$types = $types->union($type->inferTemplateTypes($receivedType));
 		}
 
-		if (!$types->isEmpty()) {
-			// the parts of the argument the other members infer nothing from, like 1 of
-			// 1|array{2} for T|array<T>, are values of the naked templates
-			$receivedForNaked = [];
-			foreach ($receivedType instanceof UnionType ? $receivedType->getTypes() : [$receivedType] as $receivedInnerType) {
-				foreach ($this->types as $type) {
-					if (self::getNakedTemplateType($type) === null && !$type->inferTemplateTypes($receivedInnerType)->isEmpty()) {
-						continue 2;
-					}
-				}
-				$receivedForNaked[] = $receivedInnerType;
-			}
-			if (count($receivedForNaked) === 0) {
-				return $types;
-			}
-
-			$receivedForNakedType = TypeCombinator::union(...$receivedForNaked);
+		// the parts of the argument the other members infer nothing from, like 1 of
+		// 1|array{2} for T|array<T>, are values of the naked templates
+		$receivedForNaked = [];
+		foreach ($receivedType instanceof UnionType ? $receivedType->getTypes() : [$receivedType] as $receivedInnerType) {
 			foreach ($this->types as $type) {
-				if (self::getNakedTemplateType($type) === null) {
+				if (self::getNakedTemplateType($type) !== null) {
 					continue;
 				}
-				$types = $types->union($type->inferTemplateTypes($receivedForNakedType));
+				// a recursive member infers nothing from what it is already inferring from
+				// further out, like the nested arrays of __recursive<array<T|__recursion>>
+				if (
+					!$type->inferTemplateTypes($receivedInnerType)->isEmpty()
+					|| ($type instanceof RecursiveType && !$receivedInnerType instanceof NeverType && TemplateTypeHelper::resolveToBounds($type)->isSuperTypeOf($receivedInnerType)->yes())
+				) {
+					continue 2;
+				}
 			}
-
+			$receivedForNaked[] = $receivedInnerType;
+		}
+		if (count($receivedForNaked) === 0) {
 			return $types;
 		}
 
+		$receivedForNakedType = TypeCombinator::union(...$receivedForNaked);
 		foreach ($this->types as $type) {
-			$types = $types->union($type->inferTemplateTypes($receivedType));
+			if (self::getNakedTemplateType($type) === null) {
+				continue;
+			}
+			$types = $types->union($type->inferTemplateTypes($receivedForNakedType));
 		}
 
 		return $types;

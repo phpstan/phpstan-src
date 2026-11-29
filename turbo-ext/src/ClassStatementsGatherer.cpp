@@ -238,6 +238,30 @@ private:
 		return pt_type_call_static_ce(typeUtils, PT_LC("findthistype"), 1, type);
 	}
 
+	/* PHPStan\Node\Property\PropertyReferenceBinding::isReadThroughReference($expr, $scope, $this->methods),
+	 * resolved by name like findThisType(); only reached for reference
+	 * assignments to a property, so the PHP helper is not ported */
+	bool isReadThroughReference(zval *expr, zval *scope, bool &result)
+	{
+		static const char name[] = "PHPStan\\Node\\Property\\PropertyReferenceBinding";
+		zv::Str className = zv::Str::adopt(zend_string_init(name, sizeof(name) - 1, 0));
+		zend_class_entry *helper = zend_lookup_class(className.get());
+		if (UNEXPECTED(helper == NULL)) {
+			if (!EG(exception)) {
+				zend_throw_error(NULL, "Class \"%s\" not found", name);
+			}
+			return false;
+		}
+		zval args[3];
+		ZVAL_COPY_VALUE(&args[0], expr);
+		ZVAL_COPY_VALUE(&args[1], scope);
+		ZVAL_COPY_VALUE(&args[2], OBJ_PROP_NUM(self, slots::methods));
+		zv::Val isRead = pt_type_call_static_ce(helper, PT_LC("isreadthroughreference"), 3, args);
+		if (UNEXPECTED(isRead.isUndef())) return false;
+		result = Z_TYPE_P(isRead.raw()) == IS_TRUE;
+		return true;
+	}
+
 	bool gatherNodes(zend_object *node, zval *scope)
 	{
 		bool inClass;
@@ -327,11 +351,13 @@ private:
 		}
 		if (isInstanceOf(node, PT_CLASS_ASSIGN_REF_EXPR)) {
 			zval *var = pt_csg_assign_ref_var.of(node);
-			if (var != NULL && Z_TYPE_P(var) == IS_OBJECT && isPropertyFetchLike(Z_OBJ_P(var))) {
-				if (UNEXPECTED(!pushNodeScope(slots::propertyUsages, PT_CLASS_PROPERTY_READ, var, scope))) return false;
-			}
 			zval *expr = pt_csg_assign_ref_expr.of(node);
 			if (UNEXPECTED(expr == NULL || Z_TYPE_P(expr) != IS_OBJECT)) return !EG(exception);
+			if (var != NULL && Z_TYPE_P(var) == IS_OBJECT && isPropertyFetchLike(Z_OBJ_P(var))) {
+				bool isRead;
+				if (UNEXPECTED(!isReadThroughReference(expr, scope, isRead))) return false;
+				if (isRead && UNEXPECTED(!pushNodeScope(slots::propertyUsages, PT_CLASS_PROPERTY_READ, var, scope))) return false;
+			}
 			if (!isPropertyFetchLike(Z_OBJ_P(expr))) return gatherNodes(Z_OBJ_P(expr), scope);
 			if (UNEXPECTED(!pushNodeScope(slots::propertyUsages, PT_CLASS_PROPERTY_READ, expr, scope))) return false;
 			return pushPropertyWrite(expr, scope, false, &nodeZv);

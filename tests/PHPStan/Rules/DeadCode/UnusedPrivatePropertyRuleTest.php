@@ -541,4 +541,28 @@ class UnusedPrivatePropertyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15886-static.php'], []);
 	}
 
+	public function testBug15886Local(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-local.php'], [
+			[
+				'Property Bug15886Local\\ThrowawayLocal::$cache is never read, only written.',
+				9,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Property Bug15886Local\\ByValueParameter::$cache is never read, only written.',
+				28,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Static property Bug15886Local\\StaticPropertyThrowawayLocal::$cache is never read, only written.',
+				173,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
 }

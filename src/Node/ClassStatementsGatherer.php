@@ -18,6 +18,7 @@ use PHPStan\Node\Expr\SetOffsetValueTypeExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\Property\PropertyAssign;
 use PHPStan\Node\Property\PropertyRead;
+use PHPStan\Node\Property\PropertyReferenceBinding;
 use PHPStan\Node\Property\PropertyWrite;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
@@ -234,8 +235,10 @@ final class ClassStatementsGatherer
 			return;
 		}
 		if ($node instanceof Expr\AssignRef) {
-			if ($node->var instanceof PropertyFetch || $node->var instanceof StaticPropertyFetch) {
-				// the property now shares its value with the referenced variable, which can read it elsewhere
+			if (
+				($node->var instanceof PropertyFetch || $node->var instanceof StaticPropertyFetch)
+				&& PropertyReferenceBinding::isReadThroughReference($node->expr, $scope, $this->methods)
+			) {
 				$this->propertyUsages[] = new PropertyRead($node->var, $scope);
 			}
 			if (!$node->expr instanceof PropertyFetch && !$node->expr instanceof StaticPropertyFetch) {

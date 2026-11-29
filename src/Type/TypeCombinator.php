@@ -223,7 +223,7 @@ final class TypeCombinator
 		$arrayTypes = [];
 		$otherTypes = [];
 		foreach ($types as $member) {
-			if ($member->isArray()->yes() && !$member instanceof LateResolvableType) {
+			if ($member->isArray()->yes() && !$member instanceof LateResolvableType && !$member instanceof RecursiveType && !$member instanceof RecursiveTypeReference) {
 				$arrayTypes[] = $member;
 				continue;
 			}
@@ -954,6 +954,14 @@ final class TypeCombinator
 		$types = array_values($types);
 		if ($typesCount === 1) {
 			return $types[0];
+		}
+
+		// a reference not bound yet is only known to be itself, which would make the intersection never;
+		// it is kept until the reference is bound and answers like the recursive type it refers to
+		foreach ($types as $type) {
+			if ($type instanceof RecursiveTypeReference && $type->getBinder() === null) {
+				return new IntersectionType($types);
+			}
 		}
 
 		// The comparator only orders UnionTypes relative to each other, so sorting is

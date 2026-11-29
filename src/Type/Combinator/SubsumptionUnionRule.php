@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Type\RecursiveType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
 use PHPStan\Type\VerbosityLevel;
@@ -187,6 +188,10 @@ final class SubsumptionUnionRule implements UnionRule
 	 */
 	private static function getClass(Type $type): int
 	{
+		// ShapeUnionRule leaves a type that contains itself apart from the shapes
+		if ($type instanceof RecursiveType) {
+			return self::OTHER;
+		}
 		if ($type->isConstantArray()->yes()) {
 			return self::SHAPE;
 		}
@@ -272,7 +277,7 @@ final class SubsumptionUnionRule implements UnionRule
 		}
 
 		// ShapeUnionRule merged the shapes that merge
-		if ($a->isConstantArray()->yes() && $b->isConstantArray()->yes()) {
+		if (self::getClass($a) === self::SHAPE && self::getClass($b) === self::SHAPE) {
 			return null;
 		}
 

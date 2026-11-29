@@ -249,6 +249,13 @@ static CePlan cePlan(zend_class_entry *ce)
 		|| ceNameHasPrefix(ce, "PHPStan\\Php\\", sizeof("PHPStan\\Php\\") - 1)) {
 		kind = CE_STRUCTURAL;
 	}
+	/* A type that contains itself is hashed by identity: its references are bound
+	 * to it while it is being built, and a structurally equal one built later would
+	 * be handed results whose references are bound to the first one */
+	if (zend_string_equals_literal(ce->name, "PHPStan\\Type\\RecursiveType")
+		|| zend_string_equals_literal(ce->name, "PHPStan\\Type\\RecursiveTypeReference")) {
+		kind = CE_IDENTITY;
+	}
 
 	CePlan plan = { kind, (uint32_t) PT_CE(ce, default_properties_count) };
 	zval packed;

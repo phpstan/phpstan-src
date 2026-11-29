@@ -676,4 +676,22 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-10231.php'], []);
 	}
 
+	public function testInvalidRecursiveTypes(): void
+	{
+		$this->analyse([__DIR__ . '/data/invalid-recursive-types.php'], [
+			[
+				'PHPDoc tag @param for parameter $outside contains unresolvable type.',
+				12,
+			],
+			[
+				'PHPDoc tag @param for parameter $unguarded contains unresolvable type.',
+				12,
+			],
+			[
+				'PHPDoc tag @param for parameter $twoTypes contains unresolvable type.',
+				12,
+			],
+		]);
+	}
+
 }

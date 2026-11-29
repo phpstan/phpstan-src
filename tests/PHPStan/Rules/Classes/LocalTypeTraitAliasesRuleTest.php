@@ -63,10 +63,6 @@ class LocalTypeTraitAliasesRuleTest extends RuleTestCase
 				23,
 			],
 			[
-				'Circular definition detected in type alias RecursiveTypeAlias.',
-				23,
-			],
-			[
 				'Circular definition detected in type alias CircularTypeAlias1.',
 				23,
 			],

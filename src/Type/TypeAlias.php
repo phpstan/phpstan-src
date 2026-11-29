@@ -30,10 +30,17 @@ final class TypeAlias
 
 	public function resolve(TypeNodeResolver $typeNodeResolver): Type
 	{
-		return $this->resolvedType ??= $typeNodeResolver->resolve(
-			$this->typeNode,
-			$this->nameScope,
-		);
+		if ($this->resolvedType !== null) {
+			return $this->resolvedType;
+		}
+
+		$type = $typeNodeResolver->resolve($this->typeNode, $this->nameScope);
+		// inside an alias that is being resolved, its references are not bound yet
+		if (!RecursiveType::hasFreeReferences($type)) {
+			$this->resolvedType = $type;
+		}
+
+		return $type;
 	}
 
 }

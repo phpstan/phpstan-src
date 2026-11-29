@@ -4600,8 +4600,32 @@ public:
 			if (UNEXPECTED(parameterNameRaw == NULL)) return zv::Val();
 			zv::Str parameterName = zv::Str::adopt(parameterNameRaw);
 
+			/* the ConditionalTypeForParameter itself, or the ones in a union:
+			 * `($a is int ? int : string)|null` */
+			bool hasConditionalParameterTypes = false;
 			if (parameterType.ref().isObject() && parameterType.ref().instanceOf(pt_ce_conditional_type_for_parameter)) {
-				if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, parameterType.ref(), parameterName.get()))) return zv::Val();
+				hasConditionalParameterTypes = true;
+				if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, parameterType.ref(), parameterType.raw(), parameterName.get()))) return zv::Val();
+			} else if (parameterType.ref().isObject() && parameterType.ref().instanceOf(pt_ce_union_type)) {
+				zv::Val innerTypes = pt_type_call(parameterType.ref().asObject(), PT_LC("gettypes"), 0, NULL);
+				if (UNEXPECTED(innerTypes.isUndef())) return zv::Val();
+				if (UNEXPECTED(!innerTypes.ref().isArray())) {
+					zend_type_error("phpstan_turbo: getTypes() must return array, %s returned", zend_zval_value_name(innerTypes.raw()));
+					return zv::Val();
+				}
+				for (auto inner : zv::ArrRef(innerTypes.raw())) {
+					zv::Ref innerType = inner.value().deref();
+					if (!innerType.isObject() || !innerType.instanceOf(pt_ce_conditional_type_for_parameter)) continue;
+					hasConditionalParameterTypes = true;
+					if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, innerType, parameterType.raw(), parameterName.get()))) return zv::Val();
+				}
+			}
+
+			if (hasConditionalParameterTypes) {
+				/* the holders narrow it, so the type itself is the union of the branches */
+				zv::Val resolved = pt_type_utils_resolve_late_resolvable_types(parameterType.raw());
+				if (UNEXPECTED(resolved.isUndef())) return zv::Val();
+				parameterType = std::move(resolved);
 			}
 
 			zv::Str paramExprString = zv::Str::adopt(zend_strpprintf(0, "$%s", ZSTR_VAL(parameterName.get())));
@@ -4694,11 +4718,13 @@ public:
 		return true;
 	}
 
-	/* the two ConditionalExpressionHolders a ConditionalTypeForParameter
-	 * parameter adds to $conditionalTypes; false = pending exception */
-	[[nodiscard]] bool addConditionalParameterTypes(zv::Arr &conditionalTypes, zv::Arr &parametersByName, zv::Ref parameterType, zend_string *parameterName)
+	/* the two ConditionalExpressionHolders a ConditionalTypeForParameter in
+	 * the type of a parameter adds to $conditionalTypes: conditionalType is
+	 * parameterType itself or one of its union members; false = pending exception */
+	[[nodiscard]] bool addConditionalParameterTypes(zv::Arr &conditionalTypes, zv::Arr &parametersByName, zv::Ref conditionalType, zval *parameterType, zend_string *parameterName)
 	{
-		zend_object *conditional = parameterType.asObject();
+		zend_object *conditional = conditionalType.asObject();
+		bool isTopLevel = Z_TYPE_P(parameterType) == IS_OBJECT && Z_OBJ_P(parameterType) == conditional;
 		zv::Val targetParameterName = pt_type_call(conditional, PT_LC("getparametername"), 0, NULL);
 		if (UNEXPECTED(targetParameterName.isUndef())) return false;
 		zend_string *rawTargetName = zval_get_string(targetParameterName.raw());
@@ -4726,7 +4752,11 @@ public:
 			? pt_type_call(conditional, PT_LC("getif"), 0, NULL)
 			: pt_type_call(conditional, PT_LC("getelse"), 0, NULL);
 		if (UNEXPECTED(elseType.isUndef())) return false;
-		zv::Val targetParameterType = pt_type_call(Z_OBJ_P(targetParameter), PT_LC("gettype"), 0, NULL);
+		zv::Val declaredTargetParameterType = pt_type_call(Z_OBJ_P(targetParameter), PT_LC("gettype"), 0, NULL);
+		if (UNEXPECTED(declaredTargetParameterType.isUndef())) return false;
+		/* TypeUtils::resolveLateResolvableTypes($targetParameter->getType()): a condition
+		 * on a parameter with its own conditional type matches its narrowed type */
+		zv::Val targetParameterType = pt_type_utils_resolve_late_resolvable_types(declaredTargetParameterType.raw());
 		if (UNEXPECTED(targetParameterType.isUndef())) return false;
 		zv::Val target = pt_type_call(conditional, PT_LC("gettarget"), 0, NULL);
 		if (UNEXPECTED(target.isUndef())) return false;
@@ -4758,8 +4788,21 @@ public:
 			zv::Val condition = zv::Val::adopt(conditionHolder);
 			zv::Arr conditions = zv::Arr::create(1);
 			conditions.set(fullTargetName.get(), std::move(condition));
+			zv::Val narrowedType;
+			if (isTopLevel) {
+				narrowedType = zv::Val::copyOf(zv::Ref(i == 0 ? ifType.raw() : elseType.raw()));
+			} else {
+				/* TypeUtils::resolveLateResolvableTypes(ConditionalTypeForParameter::resolveInType(
+				 * $parameterType, fn ($name) => $name === $targetName ? $subjectType : null)) */
+				zv::Arr subjectArgs = zv::Arr::create(1);
+				subjectArgs.set(fullTargetName.get(), zv::Val::copyOf(zv::Ref(i == 0 ? intersected.raw() : removed.raw())));
+				zv::Val resolvedInType = pt_conditional_type_for_parameter_resolve_in_type_with_args(parameterType, subjectArgs.raw());
+				if (UNEXPECTED(resolvedInType.isUndef())) return false;
+				narrowedType = pt_type_utils_resolve_late_resolvable_types(resolvedInType.raw());
+				if (UNEXPECTED(narrowedType.isUndef())) return false;
+			}
 			zval typeHolder;
-			pt_holder_create(&typeHolder, parameterVariable.raw(), i == 0 ? ifType.raw() : elseType.raw(), PT_TRI_YES);
+			pt_holder_create(&typeHolder, parameterVariable.raw(), narrowedType.raw(), PT_TRI_YES);
 			zv::Val holderType = zv::Val::adopt(typeHolder);
 			zv::Args holderArgs{conditions.raw(), holderType.raw()};
 			zv::Val holder = pt_type_new_ce(pt_ce_cond_expr_holder, 2, holderArgs);

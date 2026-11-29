@@ -126,10 +126,20 @@ final class ConditionalParameterTypeInference
 			return $paramType;
 		}
 
-		$type = ConditionalTypeForParameter::resolveInType(
-			$paramType,
-			static fn (string $parameterName): ?Type => $passedArgs[$parameterName] ?? null,
-		);
+		// only the conditions the arguments decide; an undecided one stays, so each of its
+		// branches infers on its own (see inferTemplateTypes())
+		$type = TypeTraverser::map($paramType, static function (Type $type, callable $traverse) use ($passedArgs): Type {
+			if (!$type instanceof ConditionalTypeForParameter || !array_key_exists($type->getParameterName(), $passedArgs)) {
+				return $traverse($type);
+			}
+
+			$isSuperType = $type->getTarget()->isSuperTypeOf($passedArgs[$type->getParameterName()]);
+			if ($isSuperType->maybe()) {
+				return $traverse($type);
+			}
+
+			return $traverse($isSuperType->yes() !== $type->isNegated() ? $type->getIf() : $type->getElse());
+		});
 
 		$known = [];
 		foreach ($this->conditionTemplateTypes[$paramName] ?? [] as $name) {
@@ -182,7 +192,58 @@ final class ConditionalParameterTypeInference
 			$keptMap = $keptMap->unsetType($reference->getType()->getName());
 		}
 
-		return $decidedType->inferTemplateTypes($argType)->union($keptMap);
+		return self::inferTemplateTypes($decidedType, $argType)->union($keptMap);
+	}
+
+	/**
+	 * Infers from a parameter type whose top-level conditions may be undecided. An undecided
+	 * condition is either branch, so the templates are what the branches the argument may be
+	 * infer: `($mode is 'list' ? list<T> : T)` given `array{1}` is T = `1|array{1}`, where
+	 * the union of the branches would let `list<T>` take the whole argument. A branch without
+	 * templates that takes the argument tells nothing about the other one, as for `T|null`.
+	 */
+	public static function inferTemplateTypes(Type $type, Type $argType): TemplateTypeMap
+	{
+		if ($type instanceof ConditionalType && $type->isResolvable()) {
+			return self::inferTemplateTypes($type->resolve(), $argType);
+		}
+		if (!$type instanceof ConditionalType && !$type instanceof ConditionalTypeForParameter) {
+			return $type->inferTemplateTypes($argType);
+		}
+
+		$branches = [$type->getIf(), $type->getElse()];
+		foreach ($branches as $branch) {
+			if (!$branch->hasTemplateOrLateResolvableType() && $branch->isSuperTypeOf($argType)->yes()) {
+				return TemplateTypeMap::createEmpty();
+			}
+		}
+
+		$map = null;
+		foreach ($branches as $i => $branch) {
+			if ($branch->isSuperTypeOf($argType)->no()) {
+				continue;
+			}
+
+			$branchMap = self::inferTemplateTypes($branch, $argType);
+			// what a branch infers must take that branch: `(T is int ? list<T> : T)` given
+			// `array{'a'}` does not make T `'a'`, which is no int
+			if ($type instanceof ConditionalType && !self::takesBranch($type, $i === 0, $branchMap)) {
+				continue;
+			}
+
+			$map = $map === null ? $branchMap : $map->union($branchMap);
+		}
+
+		// the argument is no branch, so it is reported against what the union of them infers
+		return $map ?? $type->inferTemplateTypes($argType);
+	}
+
+	private static function takesBranch(ConditionalType $type, bool $if, TemplateTypeMap $branchMap): bool
+	{
+		$isSuperType = $type->getTarget()->isSuperTypeOf(self::resolveKnown($type->getSubject(), $branchMap));
+		$conditionHolds = $if !== $type->isNegated();
+
+		return $conditionHolds ? !$isSuperType->no() : !$isSuperType->yes();
 	}
 
 	private static function resolveKnown(Type $type, TemplateTypeMap $known): Type

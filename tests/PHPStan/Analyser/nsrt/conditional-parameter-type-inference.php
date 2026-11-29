@@ -81,7 +81,9 @@ function test(): void
 	assertType('array{\'v\'}', chainedAfter(['v'], 5, 1));
 	assertType('\'v\'', chainedAfter(['v'], ['u'], 'a'));
 
-	// T is inferred only from the conditional on T itself, so both branches still infer it
-	assertType('1', onlyThroughItself([1]));
+	// T is inferred only from the conditional on T itself: T = 1 takes the list<T> branch
+	// and T = array{1} the other one, while T = 'a' cannot take the list<T> branch
+	assertType('1|array{1}', onlyThroughItself([1]));
+	assertType('array{\'a\'}', onlyThroughItself(['a']));
 	assertType('\'a\'', onlyThroughItself('a'));
 }

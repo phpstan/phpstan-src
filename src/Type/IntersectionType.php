@@ -573,7 +573,13 @@ class IntersectionType implements CompoundType
 					if ($isList) {
 						$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
 						$valueTypeDescription = '';
-						if (!$isMixedValueType) {
+						if (
+							$level->isCache()
+							&& !($keyType instanceof IntegerRangeType && $keyType->getMin() === 0 && $keyType->getMax() === null)
+						) {
+							// the cache key of list<X> with fewer keys than int<0, max>, as array<0|1, X>&list
+							$valueTypeDescription = sprintf('<%s, %s>', $keyType->describe($level), $valueType->describe($level));
+						} elseif (!$isMixedValueType) {
 							$valueTypeDescription = sprintf('<%s>', $valueType->describe($level));
 						}
 

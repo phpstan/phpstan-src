@@ -979,7 +979,42 @@ public:
 						} else {
 							smart_str_appendl(&described, "list", 4);
 						}
-						if (!plainMixedValue) {
+						/* the cache key of list<X> with fewer keys than
+						 * int<0, max>, as array<0|1, X>&list */
+						bool narrowedKey = false;
+						if (which == PT_VERBOSITY_CACHE) {
+							bool isRange;
+							if (UNEXPECTED(!isInstance(keyType.raw(), pt_ce_integer_range_type, isRange))) {
+								smart_str_free(&described);
+								return zv::Val();
+							}
+							narrowedKey = true;
+							if (isRange) {
+								NullableLong min, max;
+								if (UNEXPECTED(!pt_integer_range_bounds(Z_OBJ_P(keyType.raw()), min, max))) {
+									smart_str_free(&described);
+									return zv::Val();
+								}
+								narrowedKey = min.isNull || min.value != 0 || !max.isNull;
+							}
+						}
+						if (narrowedKey) {
+							zv::Val innerKey = describeOf(keyType.raw(), level);
+							if (UNEXPECTED(innerKey.isUndef())) {
+								smart_str_free(&described);
+								return zv::Val();
+							}
+							zv::Val innerValue = describeOf(valueType.raw(), level);
+							if (UNEXPECTED(innerValue.isUndef())) {
+								smart_str_free(&described);
+								return zv::Val();
+							}
+							smart_str_appendc(&described, '<');
+							smart_str_append(&described, zv::Ref(innerKey.raw()).asString());
+							smart_str_appendl(&described, ", ", 2);
+							smart_str_append(&described, zv::Ref(innerValue.raw()).asString());
+							smart_str_appendc(&described, '>');
+						} else if (!plainMixedValue) {
 							zv::Val inner = describeOf(valueType.raw(), level);
 							if (UNEXPECTED(inner.isUndef())) {
 								smart_str_free(&described);

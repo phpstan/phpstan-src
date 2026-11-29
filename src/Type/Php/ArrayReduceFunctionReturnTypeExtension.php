@@ -7,7 +7,9 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Type\ArrayType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -45,7 +47,8 @@ final class ArrayReduceFunctionReturnTypeExtension implements DynamicFunctionRet
 			$initialType = new NullType();
 		}
 
-		$iterableAtLeastOnce = $scope->getType($args[0]->value)->isIterableAtLeastOnce();
+		// only the array part of the argument reaches the callback, anything else throws a TypeError
+		$iterableAtLeastOnce = TypeCombinator::intersect($scope->getType($args[0]->value), new ArrayType(new MixedType(), new MixedType()))->isIterableAtLeastOnce();
 		if ($iterableAtLeastOnce->no()) {
 			return $initialType;
 		}

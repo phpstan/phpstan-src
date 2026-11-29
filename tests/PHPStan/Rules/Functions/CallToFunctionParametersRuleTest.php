@@ -3725,7 +3725,16 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	public function testBug15882(): void
 	{
-		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15882.php'], []);
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15882.php'], [
+			[
+				'Parameter #1 $array of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
+				26,
+			],
+			[
+				'Parameter #1 $array of function array_reduce expects array<stdClass>, array<stdClass>|stdClass given.',
+				38,
+			],
+		]);
 	}
 
 	public function testFloatConstantLoopGeneralize(): void

@@ -1402,6 +1402,12 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14598.php'], []);
 	}
 
+	public function testBug13669(): void
+	{
+		$this->reportPossiblyNonexistentGeneralArrayOffset = true;
+		$this->analyse([__DIR__ . '/data/bug-13669.php'], []);
+	}
+
 	public function testBug15854(): void
 	{
 		$this->reportPossiblyNonexistentConstantArrayOffset = true;

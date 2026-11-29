@@ -3723,6 +3723,11 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15861.php'], []);
 	}
 
+	public function testBug15882(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15882.php'], []);
+	}
+
 	public function testFloatConstantLoopGeneralize(): void
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/float-constant-loop-generalize.php'], []);

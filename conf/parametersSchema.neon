@@ -68,6 +68,7 @@ parametersSchema:
 		checkMoreParameterCastableToStringFunctions: bool()
 		checkTemplateTypeBounds: bool()
 		reportTemplateInImportedTypeAlias: bool()
+		checkConditionalParameterTypes: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

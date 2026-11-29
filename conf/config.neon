@@ -71,6 +71,7 @@ parameters:
 		checkMoreParameterCastableToStringFunctions: false
 		checkTemplateTypeBounds: false
 		reportTemplateInImportedTypeAlias: false
+		checkConditionalParameterTypes: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

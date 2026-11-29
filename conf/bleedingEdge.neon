@@ -39,3 +39,4 @@ parameters:
 		checkMoreParameterCastableToStringFunctions: true
 		checkTemplateTypeBounds: true
 		reportTemplateInImportedTypeAlias: true
+		checkConditionalParameterTypes: true

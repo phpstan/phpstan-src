@@ -719,3 +719,28 @@ class Test
 	}
 
 }
+
+class UnsealedKeyTemplates
+{
+
+	/** @var array{a: bool, ...<K of string, list<K>>} */
+	public array $shape = ['a' => true];
+
+	/** @var array<K of string, list<K>> */
+	public array $arr = [];
+
+	/**
+	 * @param array{a: bool, ...<K of string, list<K>>} $exact
+	 * @param array{a: bool, ...<K of string, list<string>>} $loose
+	 * @param array{a: list<'a'>, ...<K of string, list<K>>} $exactExtras
+	 * @param array{a: list<'a'>, ...<K of string, list<string>>} $looseExtras
+	 */
+	public function doFoo(array $exact, array $loose, array $exactExtras, array $looseExtras): void
+	{
+		$this->shape = $exact;
+		$this->shape = $loose;
+		$this->arr = $exactExtras;
+		$this->arr = $looseExtras;
+	}
+
+}

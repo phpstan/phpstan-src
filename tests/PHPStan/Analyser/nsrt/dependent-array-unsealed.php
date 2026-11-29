@@ -175,4 +175,35 @@ class Test
 		assertType('array{a: bool, z: 1|list<string>, ...<int|string, float|list<string>>}', $unsealed + $unsealedRight);
 	}
 
+	/**
+	 * @param array{a: int} $sealed
+	 * @param array{b: int, ...<K of string, list<K>>} $s
+	 */
+	public function plusKeepsRightKeyTemplate(array $sealed, array $s): void
+	{
+		assertType('array{a: int, b: int, ...<K of string, list<K>>}', $sealed + $s);
+		assertType("list<'foo'>", ($sealed + $s)['foo']);
+	}
+
+	/**
+	 * @param array{a: list<'a'>, ...<string, list<string>>}&array{b: list<'b'>|int, ...<K of string, list<K>>} $templateRight
+	 * @param array{b: list<'b'>|int, ...<K of string, list<K>>}&array{a: list<'a'>, ...<string, list<string>>} $templateLeft
+	 */
+	public function intersectKeepsKeyTemplate(array $templateRight, array $templateLeft): void
+	{
+		assertType("array{b: list<'b'>, a: list<'a'>, ...<K of string, list<K>>}", $templateRight);
+		assertType("array{a: list<'a'>, b: list<'b'>, ...<K of string, list<K>>}", $templateLeft);
+	}
+
+	/**
+	 * @param array<K of string, list<K>> $arr
+	 * @param array{a: list<'a'>, ...<K of string, list<K>>} $exact
+	 * @param array{a: list<'a'>, ...<K of string, list<string>>} $loose
+	 */
+	public function unionWithArray(bool $b, array $arr, array $exact, array $loose): void
+	{
+		assertType('array<K of string, list<K>>', $b ? $arr : $exact);
+		assertType("array<K of string, list<K>>|array{a: list<'a'>, ...<K of string, list<string>>}", $b ? $arr : $loose);
+	}
+
 }

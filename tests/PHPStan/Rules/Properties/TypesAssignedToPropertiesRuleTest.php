@@ -1326,6 +1326,16 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 				718,
 				'Unsealed array key type \'host\'|\'port\'|int does not accept extra key type \'zzz\'.',
 			],
+			[
+				'Property DependentArrayAccepts\\UnsealedKeyTemplates::$shape (array{a: bool, ...<K of string, list<K>>}) does not accept array{a: bool, ...<K of string, list<string>>}.',
+				741,
+				'Offset K (list<K>) does not accept type list<string>: Type string is not always the same as K. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\UnsealedKeyTemplates::$arr (array<K of string, list<K>>) does not accept array{a: list<\'a\'>, ...<K of string, list<string>>}.',
+				743,
+				'Offset K (list<K>) does not accept type list<string>: Type string is not always the same as K. It breaks the contract for some argument types, typically subtypes.',
+			],
 		]);
 	}
 

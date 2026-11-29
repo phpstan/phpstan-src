@@ -232,22 +232,39 @@ final class GenericParametersAcceptorResolver
 			$predicateTypeMap = $predicateTypeMap === null ? $paramPredicateTypeMap : $predicateTypeMap->union($paramPredicateTypeMap);
 		}
 
+		// null when no parameter has a conditional type, which is almost always
+		$conditionalInference = self::createConditionalInference($parameters, $namedArgTypes, $parametersAcceptor->getTemplateTypeMap());
+		if ($conditionalInference !== null) {
+			// conditions on later parameters are decided by their arguments, so all of them are known up front
+			foreach ($parameters as $param) {
+				$argType = self::getArgType($param, $namedArgTypes);
+				if ($argType === null) {
+					continue;
+				}
+
+				$passedArgs['$' . $param->getName()] = $argType;
+			}
+		}
+
 		/** @var array<string, list<Type>> $pinnedTypes */
 		$pinnedTypes = [];
-		foreach ($parameters as $param) {
-			$paramName = $param->getName();
-			if (isset($namedArgTypes[$paramName])) {
-				$argType = $namedArgTypes[$paramName];
-			} elseif ($param->getDefaultValue() !== null) {
-				$argType = $param->getDefaultValue();
-			} elseif ($param->isVariadic()) {
-				$argType = new NeverType(true);
-			} else {
+		foreach ($conditionalInference === null ? $parameters : $conditionalInference->order() as $param) {
+			$argType = self::getArgType($param, $namedArgTypes);
+			if ($argType === null) {
 				continue;
 			}
 
+			$paramName = $param->getName();
+			$passedArgs['$' . $paramName] = $argType;
 			$paramType = $predicateTypeMap === null ? $param->getType() : self::resolvePredicateTemplateTypes($param->getType(), $predicateTypeMap);
 			$paramTypeMap = $paramType->inferTemplateTypes($argType);
+			if ($conditionalInference !== null) {
+				$decidedParamType = $conditionalInference->resolve($paramName, $paramType, $passedArgs, $typeMap);
+				if ($decidedParamType !== $paramType) {
+					$paramTypeMap = ConditionalParameterTypeInference::inferFromDecided($decidedParamType, $argType, $paramTypeMap);
+					$paramType = $decidedParamType;
+				}
+			}
 			$typeMap = $typeMap->union($paramTypeMap);
 			// a bare template refers only to itself, in the parameter's contravariant position, so it never pins
 			if (!$paramType instanceof TemplateType) {
@@ -255,7 +272,6 @@ final class GenericParametersAcceptorResolver
 			}
 			// otherwise the last map stays alive until the end of resolve() and raises its peak memory
 			unset($paramTypeMap);
-			$passedArgs['$' . $paramName] = $argType;
 		}
 
 		if ($predicateTypeMap !== null) {
@@ -333,6 +349,52 @@ final class GenericParametersAcceptorResolver
 		}
 
 		return $result;
+	}
+
+	/**
+	 * @param array<string, Type> $namedArgTypes
+	 */
+	private static function getArgType(ParameterReflection $param, array $namedArgTypes): ?Type
+	{
+		if (isset($namedArgTypes[$param->getName()])) {
+			return $namedArgTypes[$param->getName()];
+		}
+		if ($param->getDefaultValue() !== null) {
+			return $param->getDefaultValue();
+		}
+		if ($param->isVariadic()) {
+			return new NeverType(true);
+		}
+
+		return null;
+	}
+
+	/**
+	 * @param list<ParameterReflection> $parameters
+	 * @param array<string, Type> $namedArgTypes
+	 */
+	private static function createConditionalInference(array $parameters, array $namedArgTypes, TemplateTypeMap $templateTypeMap): ?ConditionalParameterTypeInference
+	{
+		foreach ($parameters as $param) {
+			$type = $param->getType();
+			// a bare template type is the common case and has no conditional type in it
+			if ($type instanceof TemplateType || !ConditionalParameterTypeInference::hasConditionalType($type)) {
+				continue;
+			}
+
+			$parametersWithArgs = [];
+			foreach ($parameters as $parameter) {
+				if (self::getArgType($parameter, $namedArgTypes) === null) {
+					continue;
+				}
+
+				$parametersWithArgs[$parameter->getName()] = $parameter;
+			}
+
+			return new ConditionalParameterTypeInference($parametersWithArgs, $templateTypeMap);
+		}
+
+		return null;
 	}
 
 	/**

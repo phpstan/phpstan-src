@@ -353,6 +353,9 @@ private:
 			zval *var = pt_csg_assign_ref_var.of(node);
 			zval *expr = pt_csg_assign_ref_expr.of(node);
 			if (UNEXPECTED(expr == NULL || Z_TYPE_P(expr) != IS_OBJECT)) return !EG(exception);
+			while (var != NULL && Z_TYPE_P(var) == IS_OBJECT && isInstanceOf(Z_OBJ_P(var), PT_CLASS_ARRAY_DIM_FETCH)) {
+				var = pt_csg_array_dim_fetch_var.of(Z_OBJ_P(var));
+			}
 			if (var != NULL && Z_TYPE_P(var) == IS_OBJECT && isPropertyFetchLike(Z_OBJ_P(var))) {
 				bool isRead;
 				if (UNEXPECTED(!isReadThroughReference(expr, scope, isRead))) return false;

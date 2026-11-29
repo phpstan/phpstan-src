@@ -235,11 +235,15 @@ final class ClassStatementsGatherer
 			return;
 		}
 		if ($node instanceof Expr\AssignRef) {
+			$boundVar = $node->var;
+			while ($boundVar instanceof ArrayDimFetch) {
+				$boundVar = $boundVar->var;
+			}
 			if (
-				($node->var instanceof PropertyFetch || $node->var instanceof StaticPropertyFetch)
+				($boundVar instanceof PropertyFetch || $boundVar instanceof StaticPropertyFetch)
 				&& PropertyReferenceBinding::isReadThroughReference($node->expr, $scope, $this->methods)
 			) {
-				$this->propertyUsages[] = new PropertyRead($node->var, $scope);
+				$this->propertyUsages[] = new PropertyRead($boundVar, $scope);
 			}
 			if (!$node->expr instanceof PropertyFetch && !$node->expr instanceof StaticPropertyFetch) {
 				$this->gatherNodes($node->expr, $scope);

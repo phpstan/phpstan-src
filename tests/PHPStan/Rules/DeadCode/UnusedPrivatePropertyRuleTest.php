@@ -565,4 +565,18 @@ class UnusedPrivatePropertyRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15886ArrayOffset(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-array-offset.php'], [
+			[
+				'Property Bug15886ArrayOffset\\ArrayOffsetThrowawayLocal::$counters is never read, only written.',
+				56,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
 }

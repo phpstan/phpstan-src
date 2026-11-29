@@ -14,6 +14,7 @@ use PHPStan\Type\ClosureType;
 use PHPStan\Type\FunctionParameterClosureTypeExtension;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
+use function in_array;
 
 #[AutowiredService]
 final class ArrayWalkParameterClosureTypeExtension implements FunctionParameterClosureTypeExtension
@@ -21,7 +22,7 @@ final class ArrayWalkParameterClosureTypeExtension implements FunctionParameterC
 
 	public function isFunctionSupported(FunctionReflection $functionReflection, ParameterReflection $parameter): bool
 	{
-		return $functionReflection->getName() === 'array_walk' && $parameter->getName() === 'callback';
+		return in_array($functionReflection->getName(), ['array_walk', 'array_walk_recursive'], true) && $parameter->getName() === 'callback';
 	}
 
 	public function getTypeFromFunctionCall(FunctionReflection $functionReflection, FuncCall $functionCall, ParameterReflection $parameter, Scope $scope): ?Type
@@ -32,9 +33,16 @@ final class ArrayWalkParameterClosureTypeExtension implements FunctionParameterC
 		}
 
 		$arrayType = $scope->getType($args[0]->value);
+		if ($functionReflection->getName() === 'array_walk_recursive' && $arrayType->isArray()->yes()) {
+			// the callback is called with the values that are not arrays, at any depth
+			[$keyType, $valueType] = NestedArrayLeaves::get($arrayType);
+		} else {
+			$keyType = $scope->getIterableKeyType($arrayType);
+			$valueType = $scope->getIterableValueType($arrayType);
+		}
 		$parameters = [
-			new NativeParameterReflection('item', false, $scope->getIterableValueType($arrayType), PassedByReference::createReadsArgument(), false, null),
-			new NativeParameterReflection('key', false, $scope->getIterableKeyType($arrayType), PassedByReference::createNo(), false, null),
+			new NativeParameterReflection('item', false, $valueType, PassedByReference::createReadsArgument(), false, null),
+			new NativeParameterReflection('key', false, $keyType, PassedByReference::createNo(), false, null),
 		];
 		if (isset($args[2])) {
 			$parameters[] = new NativeParameterReflection('arg', false, $scope->getType($args[2]->value), PassedByReference::createNo(), false, null);

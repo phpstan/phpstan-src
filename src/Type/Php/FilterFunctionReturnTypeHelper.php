@@ -23,6 +23,8 @@ use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
+use PHPStan\Type\RecursiveType;
+use PHPStan\Type\RecursiveTypeReference;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -169,9 +171,18 @@ final class FilterFunctionReturnTypeHelper
 			return $mixedType;
 		}
 
+		$nestedArraysPossible = false;
 		if ($inputIsArray->yes() && ($hasRequireArrayFlag->yes() || $hasForceArrayFlag->yes())) {
 			$inputArrayKeyType = $inputType->getIterableKeyType();
-			$inputType = $inputType->getIterableValueType();
+			// the filter is applied to the values that are not arrays, at any depth,
+			// and the nested arrays are kept; an array of mixed is left to level 9
+			$inputValueType = $inputType->getIterableValueType();
+			if (!$inputValueType instanceof MixedType && !$inputValueType->isArray()->no()) {
+				$nestedArraysPossible = true;
+				[, $inputType] = NestedArrayLeaves::get($inputType);
+			} else {
+				$inputType = $inputValueType;
+			}
 		}
 
 		if ($inputType->isScalar()->no() && $inputType->isNull()->no()) {
@@ -203,6 +214,15 @@ final class FilterFunctionReturnTypeHelper
 
 		if ($hasThrowOnFailureFlag->yes()) {
 			$type = TypeCombinator::remove($type, $defaultType);
+		}
+
+		if ($nestedArraysPossible) {
+			$reference = new RecursiveTypeReference('#1', null);
+			$type = TypeCombinator::union($type, new RecursiveType(
+				new ArrayType(new UnionType([new IntegerType(), new StringType()]), TypeCombinator::union($type, $reference)),
+				'#1',
+				null,
+			));
 		}
 
 		if ($hasRequireArrayFlag->yes()) {

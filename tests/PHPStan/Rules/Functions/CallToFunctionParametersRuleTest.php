@@ -3994,4 +3994,34 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testRecursiveBuiltinParameters(): void
+	{
+		$errors = [
+			[
+				'Parameter #1 $value of function mb_check_encoding expects array<*RECURSION*|bool|float|int|string|null>|string|null, array<string, array<int, RecursiveBuiltinParameters\\Obj>> given.',
+				18,
+			],
+			[
+				'Parameter #1 $string of function mb_convert_encoding expects array<*RECURSION*|bool|float|int|string|null>|string, array<string, array<string, RecursiveBuiltinParameters\\Obj>> given.',
+				21,
+			],
+			[
+				'Parameter #2 ...$var_names of function compact expects array<*RECURSION*|string>|string, array<int, list<int>|string> given.',
+				25,
+			],
+		];
+		if (PHP_VERSION_ID >= 80600) {
+			$errors[] = [
+				'Parameter #1 $array of function array_walk_recursive expects array, array<string, list<int>>|RecursiveBuiltinParameters\\Obj given.',
+				34,
+			];
+		}
+		$errors[] = [
+			'Parameter #1 $string of function strlen expects string, list<int> given.',
+			35,
+		];
+		$this->analyse([__DIR__ . '/data/recursive-builtin-parameters.php'], $errors);
+	}
+
 }

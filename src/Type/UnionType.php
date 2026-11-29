@@ -1548,6 +1548,29 @@ class UnionType implements CompoundType
 		}
 
 		if (!$types->isEmpty()) {
+			// the parts of the argument the other members infer nothing from, like 1 of
+			// 1|array{2} for T|array<T>, are values of the naked templates
+			$receivedForNaked = [];
+			foreach ($receivedType instanceof UnionType ? $receivedType->getTypes() : [$receivedType] as $receivedInnerType) {
+				foreach ($this->types as $type) {
+					if (self::getNakedTemplateType($type) === null && !$type->inferTemplateTypes($receivedInnerType)->isEmpty()) {
+						continue 2;
+					}
+				}
+				$receivedForNaked[] = $receivedInnerType;
+			}
+			if (count($receivedForNaked) === 0) {
+				return $types;
+			}
+
+			$receivedForNakedType = TypeCombinator::union(...$receivedForNaked);
+			foreach ($this->types as $type) {
+				if (self::getNakedTemplateType($type) === null) {
+					continue;
+				}
+				$types = $types->union($type->inferTemplateTypes($receivedForNakedType));
+			}
+
 			return $types;
 		}
 

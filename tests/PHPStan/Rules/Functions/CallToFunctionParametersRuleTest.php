@@ -779,6 +779,16 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug11130(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11130.php'], []);
+	}
+
+	public function testBug8707(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-8707.php'], []);
+	}
+
 	public function testArrayUdiffCallback(): void
 	{
 		$this->analyse([__DIR__ . '/data/array_udiff.php'], [

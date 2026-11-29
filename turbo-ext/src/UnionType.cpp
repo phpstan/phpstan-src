@@ -1903,7 +1903,55 @@ public:
 
 		int empty = pt_type_call_is_true(Z_OBJ_P(types.raw()), PT_LC("isempty"), 0, NULL);
 		if (UNEXPECTED(empty < 0)) return zv::Val();
-		if (empty == 0) return types;
+		if (empty == 0) {
+			/* the parts of the argument the other members infer nothing from,
+			 * like 1 of 1|array{2} for T|array<T>, are values of the naked templates */
+			zv::Val receivedParts;
+			if (zv::Ref(receivedType.raw()).instanceOf(pt_ce_union_type)) {
+				receivedParts = getTypesOf(Z_OBJ_P(receivedType.raw()));
+				if (UNEXPECTED(receivedParts.isUndef())) return zv::Val();
+			} else {
+				zv::Arr single = zv::Arr::create(1);
+				single.push(zv::Ref(receivedType.raw()));
+				receivedParts = zv::Val(std::move(single));
+			}
+			zv::Arr receivedForNaked = zv::Arr::create(0);
+			for (zv::ArrayEntry received : zv::ArrRef(receivedParts.raw())) {
+				zval *receivedInnerType = received.value().deref().raw();
+				bool inferredByOther = false;
+				for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
+					zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
+					if (UNEXPECTED(naked.isUndef())) return zv::Val();
+					if (!zv::Ref(naked.raw()).isNull()) continue;
+					zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedInnerType);
+					if (UNEXPECTED(inferred.isUndef())) return zv::Val();
+					int inferredEmpty = pt_type_call_is_true(Z_OBJ_P(inferred.raw()), PT_LC("isempty"), 0, NULL);
+					if (UNEXPECTED(inferredEmpty < 0)) return zv::Val();
+					if (inferredEmpty == 0) {
+						inferredByOther = true;
+						break;
+					}
+				}
+				if (!inferredByOther) {
+					receivedForNaked.push(zv::Ref(receivedInnerType));
+				}
+			}
+			if (zend_hash_num_elements(receivedForNaked.table()) == 0) return types;
+
+			zv::Val receivedForNakedType = combinatorUnion(receivedForNaked.table());
+			if (UNEXPECTED(receivedForNakedType.isUndef())) return zv::Val();
+			for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
+				zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
+				if (UNEXPECTED(naked.isUndef())) return zv::Val();
+				if (zv::Ref(naked.raw()).isNull()) continue;
+				zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedForNakedType.raw());
+				if (UNEXPECTED(inferred.isUndef())) return zv::Val();
+				types = mapUnion(std::move(types), inferred.raw());
+				if (UNEXPECTED(types.isUndef())) return zv::Val();
+			}
+
+			return types;
+		}
 
 		for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
 			zv::Val inferred = pt_type_call(entry.value().deref().asObject(), PT_LC("infertemplatetypes"), 1, receivedType.raw());

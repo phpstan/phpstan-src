@@ -67,6 +67,7 @@ using visitors::isInstanceOf;
 
 static NodeProp pt_csg_class_property_node_name = PT_NODE_PROP(PT_CLASS_CLASS_PROPERTY_NODE, "name");
 static NodeProp pt_csg_class_property_node_is_promoted = PT_NODE_PROP(PT_CLASS_CLASS_PROPERTY_NODE, "isPromoted");
+static NodeProp pt_csg_class_property_node_original = PT_NODE_PROP(PT_CLASS_CLASS_PROPERTY_NODE, "originalNode");
 static NodeProp pt_csg_static_call_name = PT_NODE_PROP(PT_CLASS_STATIC_CALL, "name");
 static NodeProp pt_csg_static_call_class = PT_NODE_PROP(PT_CLASS_STATIC_CALL, "class");
 static NodeProp pt_csg_identifier_name = PT_IDENTIFIER_PROP;
@@ -88,6 +89,7 @@ static NodeProp pt_csg_assign_ref_var = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "
 static NodeProp pt_csg_variable_name = PT_NODE_PROP(PT_CLASS_VARIABLE, "name");
 static NodeProp pt_csg_array_dim_fetch_var = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
 static NodeProp pt_csg_param_flags = PT_NODE_PROP(PT_CLASS_PARAM, "flags");
+static NodeProp pt_csg_param_by_ref = PT_NODE_PROP(PT_CLASS_PARAM, "byRef");
 static NodeProp pt_csg_param_hooks = PT_NODE_PROP(PT_CLASS_PARAM, "hooks");
 static NodeProp pt_csg_param_var = PT_NODE_PROP(PT_CLASS_PARAM, "var");
 static NodeProp pt_csg_arg_value = PT_NODE_PROP(PT_CLASS_ARG, "value");
@@ -263,6 +265,13 @@ private:
 				}
 				zv::Val fetch = thisPropertyFetch(name, NULL);
 				if (UNEXPECTED(fetch.isUndef())) return false;
+				zval *original = pt_csg_class_property_node_original.of(node);
+				if (original != NULL && Z_TYPE_P(original) == IS_OBJECT && isInstanceOf(Z_OBJ_P(original), PT_CLASS_PARAM)) {
+					zval *byRef = pt_csg_param_by_ref.of(Z_OBJ_P(original));
+					if (byRef != NULL && Z_TYPE_P(byRef) == IS_TRUE) {
+						if (UNEXPECTED(!pushNodeScope(slots::propertyUsages, PT_CLASS_PROPERTY_READ, fetch.raw(), scope))) return false;
+					}
+				}
 				return pushPropertyWrite(fetch.raw(), scope, true, &nodeZv);
 			}
 			return true;

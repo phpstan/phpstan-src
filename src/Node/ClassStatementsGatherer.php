@@ -159,8 +159,14 @@ final class ClassStatementsGatherer
 		if ($node instanceof ClassPropertyNode) {
 			$this->properties[] = $node;
 			if ($node->isPromoted()) {
+				$propertyFetch = new PropertyFetch(new Expr\Variable('this'), new Identifier($node->getName()));
+				$originalNode = $node->getOriginalNode();
+				if ($originalNode instanceof Node\Param && $originalNode->byRef) {
+					// the property shares its value with the referenced argument, which can read it elsewhere
+					$this->propertyUsages[] = new PropertyRead($propertyFetch, $scope);
+				}
 				$this->propertyUsages[] = new PropertyWrite(
-					new PropertyFetch(new Expr\Variable('this'), new Identifier($node->getName())),
+					$propertyFetch,
 					$scope,
 					true,
 					$node,

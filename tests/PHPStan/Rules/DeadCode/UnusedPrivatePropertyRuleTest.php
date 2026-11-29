@@ -524,4 +524,13 @@ class UnusedPrivatePropertyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15886.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15886Promoted(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-promoted.php'], []);
+	}
+
 }

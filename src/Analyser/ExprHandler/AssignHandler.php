@@ -61,6 +61,7 @@ use PHPStan\Node\Expr\ExistingArrayDimFetch;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OffsetWriteBaseExpr;
+use PHPStan\Node\Expr\OriginalForeachKeyExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\Expr\SetOffsetValueTypeExpr;
 use PHPStan\Node\Expr\TypeExpr;
@@ -2958,7 +2959,7 @@ final class AssignHandler implements ExprHandler
 				&& !$offsetValueType->hasOffsetValueType($offsetType)->no()
 				&& (
 					$trackedDimFetch === $writtenDimFetch
-					|| $this->trackedLinkImpliesOffset($offsetValueType, $offsetType)
+					|| $this->trackedLinkImpliesOffset($offsetValueType, $offsetType, $writtenDimFetch, $scope)
 				)
 			) {
 				$hasOffsetType = null;
@@ -3140,14 +3141,25 @@ final class AssignHandler implements ExprHandler
 	/**
 	 * A link of the chain other than the written one being tracked does not
 	 * prove the written offset is there. It is the usual evidence when the
-	 * offset comes from the written structure itself, like in
-	 * `foreach ($rows as $k => $v) { $matrix[$i][$k] = ...; }`, so it only
-	 * counts as long as the offset stays within the keys the container can have.
+	 * offset is the key of a foreach over the written structure, like in
+	 * `foreach ($rows as $k => $row) { foreach ($row as $c => $v) { $rows[$k][$c] = ...; } }`,
+	 * so it only counts for an unmodified foreach key that stays within the keys
+	 * the container can have. Any other offset in that range, like `rand(0, 100)`
+	 * on a list, may be a new key.
 	 */
-	private function trackedLinkImpliesOffset(Type $offsetValueType, Type $offsetType): bool
+	private function trackedLinkImpliesOffset(Type $offsetValueType, Type $offsetType, ArrayDimFetch $writtenDimFetch, MutatingScope $scope): bool
 	{
 		if (!$offsetValueType->isArray()->yes()) {
 			return true;
+		}
+
+		$dim = $writtenDimFetch->dim;
+		if (
+			!$dim instanceof Variable
+			|| !is_string($dim->name)
+			|| !$scope->hasExpressionType(new OriginalForeachKeyExpr($dim->name))->yes()
+		) {
+			return false;
 		}
 
 		return $offsetValueType->getIterableKeyType()->isSuperTypeOf($offsetType)->yes();

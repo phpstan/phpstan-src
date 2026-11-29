@@ -3681,7 +3681,7 @@ private:
 						if (Z_TYPE_P(trackedDimFetch) == IS_OBJECT && Z_TYPE_P(writtenDimFetch) == IS_OBJECT && Z_OBJ_P(trackedDimFetch) == Z_OBJ_P(writtenDimFetch)) {
 							existing = true;
 						} else {
-							AH_OKB(trackedLinkImpliesOffset(offsetValueType.raw(), offsetType, existing));
+							AH_OKB(trackedLinkImpliesOffset(offsetValueType.raw(), offsetType, writtenDimFetch, scope, existing));
 						}
 					}
 				}
@@ -3937,13 +3937,12 @@ private:
 		return Z_TYPE_P(value) == IS_LONG && Z_LVAL_P(value) == 1;
 	}
 
-	/* private (twin 2819): a link of the chain other than the written one
-	 * being tracked does not prove the written offset is there. It is the
-	 * usual evidence when the offset comes from the written structure itself,
-	 * like in `foreach ($rows as $k => $v) { $matrix[$i][$k] = ...; }`, so it
-	 * only counts as long as the offset stays within the keys the container
-	 * can have. false = pending exception */
-	[[nodiscard]] static bool trackedLinkImpliesOffset(zval *offsetValueType, zval *offsetType, bool &out)
+	/* (twin) a link of the chain other than the written one being tracked
+	 * does not prove the written offset is there. It is the usual evidence
+	 * when the offset is the key of a foreach over the written structure, so
+	 * it only counts for an unmodified foreach key that stays within the keys
+	 * the container can have. false = pending exception */
+	[[nodiscard]] static bool trackedLinkImpliesOffset(zval *offsetValueType, zval *offsetType, zval *writtenDimFetch, zval *scope, bool &out)
 	{
 		zend_long isArray = ahTypeOpTri(offsetValueType, PT_OP_IS_ARRAY, 0, NULL);
 		AH_OKB(isArray >= 0);
@@ -3951,6 +3950,18 @@ private:
 			out = true;
 			return true;
 		}
+
+		out = false;
+		zval *dim = AH_PROP(writtenDimFetch, dim);
+		if (!ahIs(dim, PT_CLASS_VARIABLE)) return true;
+		zend_string *dimName = ahVariableName(dim);
+		if (dimName == NULL) return true;
+		zval nameZv;
+		ZVAL_STR(&nameZv, dimName);
+		AH_VALB(originalKeyExpr, pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &nameZv));
+		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), originalKeyExpr.raw());
+		AH_OKB(tracked >= 0);
+		if (tracked != PT_TRI_YES) return true;
 
 		AH_VALB(keyType, ahTypeOp(offsetValueType, PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL));
 		zend_long isSuper = ahTypeOpTri(keyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, offsetType);

@@ -223,19 +223,20 @@ inline constexpr char strings[] =
 	"offsetType\0" /* 3720 */
 	"shouldKeepList\0" /* 3731 */
 	"denotesSameOffsetEveryTime\0" /* 3746 */
-	"trackedLinkImpliesOffset\0" /* 3773 */
-	"a\0" /* 3798 */
-	"b\0" /* 3800 */
-	"isSameVariable\0" /* 3802 */
-	"isSameOffset\0" /* 3817 */
-	"getLiteralArrayKeyType\0" /* 3830 */
-	"propertyFetch\0" /* 3853 */
-	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 3867 */
-	"getOriginalPropertyType\0" /* 3941 */
-	"array\0" /* 3965 */
-	"hasArrayReference\0" /* 3971 */
-	"rhs\0" /* 3989 */
-	"redundant"; /* 3993 */
+	"writtenDimFetch\0" /* 3773 */
+	"trackedLinkImpliesOffset\0" /* 3789 */
+	"a\0" /* 3814 */
+	"b\0" /* 3816 */
+	"isSameVariable\0" /* 3818 */
+	"isSameOffset\0" /* 3833 */
+	"getLiteralArrayKeyType\0" /* 3846 */
+	"propertyFetch\0" /* 3869 */
+	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 3883 */
+	"getOriginalPropertyType\0" /* 3957 */
+	"array\0" /* 3981 */
+	"hasArrayReference\0" /* 3987 */
+	"rhs\0" /* 4005 */
+	"redundant"; /* 4009 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $templateArgumentObserver */
 	reg::packed(76, 0, 99), /* __construct $varAnnotationProcessor */
@@ -479,22 +480,24 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1388, MAY_BE_BOOL), /* denotesSameOffsetEveryTime return */
 	reg::packed(3589, 0, 2030), /* trackedLinkImpliesOffset $offsetValueType */
 	reg::packed(3720, 0, 2030), /* trackedLinkImpliesOffset $offsetType */
+	reg::packed(3773, 0, 3686), /* trackedLinkImpliesOffset $writtenDimFetch */
+	reg::packed(1476, 0, 1482), /* trackedLinkImpliesOffset $scope */
 	reg::packed(1388, MAY_BE_BOOL), /* trackedLinkImpliesOffset return */
-	reg::packed(3798, 0, 1368), /* isSameVariable $a */
-	reg::packed(3800, 0, 1368), /* isSameVariable $b */
+	reg::packed(3814, 0, 1368), /* isSameVariable $a */
+	reg::packed(3816, 0, 1368), /* isSameVariable $b */
 	reg::packed(1388, MAY_BE_BOOL), /* isSameVariable return */
-	reg::packed(3798, 0, 1368), /* isSameOffset $a */
-	reg::packed(3800, 0, 1368), /* isSameOffset $b */
+	reg::packed(3814, 0, 1368), /* isSameOffset $a */
+	reg::packed(3816, 0, 1368), /* isSameOffset $b */
 	reg::packed(1388, MAY_BE_BOOL), /* isSameOffset return */
 	reg::packed(1363, 0, 1368), /* getLiteralArrayKeyType $expr */
 	reg::packed(1388, MAY_BE_NULL, 2030), /* getLiteralArrayKeyType return */
 	reg::packed(1398, 0, 1416), /* getOriginalPropertyType $nodeScopeResolver */
-	reg::packed(3853, 0, 3867), /* getOriginalPropertyType $propertyFetch */
+	reg::packed(3869, 0, 3883), /* getOriginalPropertyType $propertyFetch */
 	reg::packed(1476, 0, 1482), /* getOriginalPropertyType $scope */
 	reg::packed(1388, 0, 2030), /* getOriginalPropertyType return */
-	reg::packed(3965, 0, 3408), /* hasArrayReference $array */
+	reg::packed(3981, 0, 3408), /* hasArrayReference $array */
 	reg::packed(1388, MAY_BE_BOOL), /* hasArrayReference return */
-	reg::packed(3989, 0, 1618), /* redundant $rhs */
+	reg::packed(4005, 0, 1618), /* redundant $rhs */
 	reg::packed(1967, 0, 1368), /* redundant $target */
 	reg::packed(1513, 0, 1521), /* redundant $storage */
 	reg::packed(1388, MAY_BE_NULL, 2030), /* redundant return */
@@ -541,13 +544,13 @@ inline constexpr sigtab::Sig advanceImplicitIndex = { { 3556 /* advanceImplicitI
 inline constexpr sigtab::Sig produceArrayDimFetchAssignValueToWrite = { { 3633 /* produceArrayDimFetchAssignValueToWrite */, 8, 222, 8, 230, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig shouldKeepList = { { 3731 /* shouldKeepList */, 6, 231, 6, 237, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig denotesSameOffsetEveryTime = { { 3746 /* denotesSameOffsetEveryTime */, 1, 238, 1, 239, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 3773 /* trackedLinkImpliesOffset */, 2, 240, 2, 242, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameVariable = { { 3802 /* isSameVariable */, 2, 243, 2, 245, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameOffset = { { 3817 /* isSameOffset */, 2, 246, 2, 248, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 3830 /* getLiteralArrayKeyType */, 1, 249, 1, 250, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getOriginalPropertyType = { { 3941 /* getOriginalPropertyType */, 3, 251, 3, 254, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasArrayReference = { { 3971 /* hasArrayReference */, 1, 255, 1, 256, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig redundant = { { 3993 /* redundant */, 3, 257, 3, 260, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 3789 /* trackedLinkImpliesOffset */, 4, 240, 4, 244, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameVariable = { { 3818 /* isSameVariable */, 2, 245, 2, 247, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameOffset = { { 3833 /* isSameOffset */, 2, 248, 2, 250, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 3846 /* getLiteralArrayKeyType */, 1, 251, 1, 252, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getOriginalPropertyType = { { 3957 /* getOriginalPropertyType */, 3, 253, 3, 256, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasArrayReference = { { 3987 /* hasArrayReference */, 1, 257, 1, 258, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig redundant = { { 4009 /* redundant */, 3, 259, 3, 262, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::AssignHandler

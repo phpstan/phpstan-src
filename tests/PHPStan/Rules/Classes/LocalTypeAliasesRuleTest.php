@@ -66,10 +66,6 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 				23,
 			],
 			[
-				'Circular definition detected in type alias RecursiveTypeAlias.',
-				23,
-			],
-			[
 				'Circular definition detected in type alias CircularTypeAlias1.',
 				23,
 			],
@@ -183,6 +179,32 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 	public function testImportedTemplateTypeWithoutToggle(): void
 	{
 		$this->analyse([__DIR__ . '/data/imported-type-alias-template.php'], []);
+	}
+
+	public function testRecursiveTypeAliases(): void
+	{
+		$this->analyse([__DIR__ . '/data/recursive-type-aliases.php'], [
+			[
+				'Circular definition detected in type alias ItselfOrInt.',
+				16,
+			],
+			[
+				'Circular definition detected in type alias Ping.',
+				16,
+			],
+			[
+				'Circular definition detected in type alias Pong.',
+				16,
+			],
+			[
+				'Circular definition detected in type alias ThroughUnion.',
+				16,
+			],
+			[
+				'Circular definition detected in type alias ThroughUnion2.',
+				16,
+			],
+		]);
 	}
 
 }

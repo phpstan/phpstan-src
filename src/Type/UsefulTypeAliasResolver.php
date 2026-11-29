@@ -112,8 +112,7 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		}
 
 		if (array_key_exists($aliasNameInClassScope, $this->inProcess)) {
-			// resolve circular reference as ErrorType to make it easier to detect
-			throw new CircularTypeAliasDefinitionException();
+			return new RecursiveTypeReference($aliasNameInClassScope, $aliasName);
 		}
 
 		$this->inProcess[$aliasNameInClassScope] = true;
@@ -124,16 +123,39 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 				$unresolvedAlias->resolve($this->typeNodeResolver),
 				$className,
 			);
-		} catch (CircularTypeAliasDefinitionException) {
-			$resolvedAliasType = new CircularTypeAliasErrorType();
+			$resolvedAliasType = self::bindRecursion($resolvedAliasType, $aliasNameInClassScope, $aliasName);
+		} finally {
+			unset($this->inProcess[$aliasNameInClassScope]);
 		}
 
-		// resolved alias types transitively pin ClassReflections and their whole
-		// reflection trees, so the cache is bounded and evicts the least recently used
-		$this->resolvedLocalTypeAliases->set($aliasNameInClassScope, $resolvedAliasType, 0);
-		unset($this->inProcess[$aliasNameInClassScope]);
+		// an alias that refers to another one being resolved, like B in A = array<B>
+		// and B = A|int, is only what it is inside that one
+		if (!RecursiveType::hasFreeReferences($resolvedAliasType)) {
+			// resolved alias types transitively pin ClassReflections and their whole
+			// reflection trees, so the cache is bounded and evicts the least recently used
+			$this->resolvedLocalTypeAliases->set($aliasNameInClassScope, $resolvedAliasType, 0);
+		}
 
 		return $resolvedAliasType;
+	}
+
+	/**
+	 * An alias that refers to itself, like `Selection = array<string, true|Selection>`,
+	 * is a type that contains itself. One that is nothing but itself and other types,
+	 * like `A = A|int` or `A = B` and `B = A`, is circular.
+	 *
+	 */
+	private static function bindRecursion(Type $type, string $id, string $aliasName): Type
+	{
+		if (!RecursiveType::hasFreeReferences($type, $id)) {
+			return $type;
+		}
+
+		if (!RecursiveType::isGuarded($type, $id)) {
+			return new CircularTypeAliasErrorType();
+		}
+
+		return new RecursiveType($type, $id, $aliasName);
 	}
 
 	/**
@@ -171,16 +193,25 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		}
 
 		if (array_key_exists($aliasName, $this->inProcess)) {
-			throw new ShouldNotHappenException(sprintf('Circular definition for type alias %s.', $aliasName));
+			return new RecursiveTypeReference($aliasName, $aliasName);
 		}
 
 		$this->inProcess[$aliasName] = true;
 
-		$aliasTypeString = $this->globalTypeAliases[$aliasName];
-		$aliasType = $this->typeStringResolver->resolve($aliasTypeString);
-		$this->resolvedGlobalTypeAliases[$aliasName] = $aliasType;
+		try {
+			$aliasTypeString = $this->globalTypeAliases[$aliasName];
+			$aliasType = self::bindRecursion($this->typeStringResolver->resolve($aliasTypeString), $aliasName, $aliasName);
+		} finally {
+			unset($this->inProcess[$aliasName]);
+		}
 
-		unset($this->inProcess[$aliasName]);
+		if ($aliasType instanceof CircularTypeAliasErrorType) {
+			throw new ShouldNotHappenException(sprintf('Circular definition for type alias %s.', $aliasName));
+		}
+
+		if (!RecursiveType::hasFreeReferences($aliasType)) {
+			$this->resolvedGlobalTypeAliases[$aliasName] = $aliasType;
+		}
 
 		return $aliasType;
 	}

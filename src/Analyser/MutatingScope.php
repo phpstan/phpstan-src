@@ -6322,10 +6322,20 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$resultTypes[] = TypeCombinator::union(...$floatRanges['b']);
 		}
 
-		$accessoryTypes = array_map(
-			static fn (Type $type): Type => $type->generalize(GeneralizePrecision::moreSpecific()),
-			TypeUtils::getAccessoryTypes($a),
-		);
+		// an accessory a type of the other pass may lack would leave that
+		// type out of the widened one, and a convergence would keep walking
+		// back to it
+		$bTypes = $this->flattenUnionForGeneralization($b);
+		$accessoryTypes = [];
+		foreach (TypeUtils::getAccessoryTypes($a) as $accessoryType) {
+			$accessoryType = $accessoryType->generalize(GeneralizePrecision::moreSpecific());
+			foreach ($bTypes as $bType) {
+				if ($accessoryType->isSuperTypeOf($bType)->maybe()) {
+					continue 2;
+				}
+			}
+			$accessoryTypes[] = $accessoryType;
+		}
 
 		$combined = TypeCombinator::union(...$resultTypes, ...$emptyArrays, ...$otherTypes);
 		if ($wrapBenevolent) {

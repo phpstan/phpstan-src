@@ -2193,23 +2193,58 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$parameterType = $parameter->getType();
 
 			if ($parameterType instanceof ConditionalTypeForParameter) {
-				$targetParameterName = substr($parameterType->getParameterName(), 1);
-				if (array_key_exists($targetParameterName, $parametersByName)) {
-					$targetParameter = $parametersByName[$targetParameterName];
+				$conditionalParameterTypes = [$parameterType];
+			} elseif ($parameterType instanceof UnionType) {
+				// `($a is int ? int : string)|null`
+				$conditionalParameterTypes = [];
+				foreach ($parameterType->getTypes() as $innerType) {
+					if (!$innerType instanceof ConditionalTypeForParameter) {
+						continue;
+					}
 
-					$ifType = $parameterType->isNegated() ? $parameterType->getElse() : $parameterType->getIf();
-					$elseType = $parameterType->isNegated() ? $parameterType->getIf() : $parameterType->getElse();
+					$conditionalParameterTypes[] = $innerType;
+				}
+			} else {
+				$conditionalParameterTypes = [];
+			}
+
+			foreach ($conditionalParameterTypes as $conditionalParameterType) {
+				$targetParameterName = substr($conditionalParameterType->getParameterName(), 1);
+				if (!array_key_exists($targetParameterName, $parametersByName)) {
+					continue;
+				}
+
+				// the target parameter's own conditional type is resolved, so a condition
+				// on it matches its narrowed type and the conditions chain:
+				// `$a` narrows `($a is int ? int : string) $b`, which narrows `($b is int ? … : …) $c`
+				$targetParameterType = TypeUtils::resolveLateResolvableTypes($parametersByName[$targetParameterName]->getType());
+				$subjectTypes = [
+					TypeCombinator::intersect($targetParameterType, $conditionalParameterType->getTarget()),
+					TypeCombinator::remove($targetParameterType, $conditionalParameterType->getTarget()),
+				];
+				foreach ($subjectTypes as $i => $subjectType) {
+					if ($parameterType === $conditionalParameterType) {
+						$isIf = ($i === 0) !== $conditionalParameterType->isNegated();
+						$narrowedType = $isIf ? $conditionalParameterType->getIf() : $conditionalParameterType->getElse();
+					} else {
+						$narrowedType = TypeUtils::resolveLateResolvableTypes(ConditionalTypeForParameter::resolveInType(
+							$parameterType,
+							static fn (string $parameterName): ?Type => $parameterName === $conditionalParameterType->getParameterName() ? $subjectType : null,
+						));
+					}
 
 					$holder = new ConditionalExpressionHolder([
-						$parameterType->getParameterName() => ExpressionTypeHolder::createYes(new Variable($targetParameterName), TypeCombinator::intersect($targetParameter->getType(), $parameterType->getTarget())),
-					], ExpressionTypeHolder::createYes(new Variable($parameter->getName()), $ifType));
-					$conditionalTypes['$' . $parameter->getName()][$holder->getKey()] = $holder;
-
-					$holder = new ConditionalExpressionHolder([
-						$parameterType->getParameterName() => ExpressionTypeHolder::createYes(new Variable($targetParameterName), TypeCombinator::remove($targetParameter->getType(), $parameterType->getTarget())),
-					], ExpressionTypeHolder::createYes(new Variable($parameter->getName()), $elseType));
+						$conditionalParameterType->getParameterName() => ExpressionTypeHolder::createYes(new Variable($targetParameterName), $subjectType),
+					], ExpressionTypeHolder::createYes(new Variable($parameter->getName()), $narrowedType));
 					$conditionalTypes['$' . $parameter->getName()][$holder->getKey()] = $holder;
 				}
+			}
+
+			if ($conditionalParameterTypes !== []) {
+				// the holders above narrow it, so the type itself is the union of the branches;
+				// narrowing an unresolved conditional type, like `is_int($b)`, would intersect
+				// it into `($a is int ? int : string)&int` that matches no condition on `$b`
+				$parameterType = TypeUtils::resolveLateResolvableTypes($parameterType);
 			}
 
 			$paramExprString = '$' . $parameter->getName();

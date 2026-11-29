@@ -30,11 +30,11 @@ final class TemplateTypeScope
 	}
 
 	/**
-	 * For templates a type declares for itself, like the T of callable<T>(T): T
-	 * or the K of array<K of key-of<Config>, Config[K]>.
+	 * For templates a callable type declares for itself, like the T of callable<T>(T): T
+	 * or of Closure<T>(T): T.
 	 *
-	 * The type, as written, tells apart the templates of different types that
-	 * share a name, like the two Ts of callable<T>(callable<T of int>(T): T, T): T.
+	 * The scope names the type that declares the template, as it is written. A template
+	 * that shadows another one already in scope is reported, see NestedTemplateTypeRuleHelper.
 	 */
 	public static function createWithType(string $typeDescription): self
 	{
@@ -42,11 +42,12 @@ final class TemplateTypeScope
 	}
 
 	/**
-	 * For a template the key of an array declares, like the K of array<K of key-of<Config>, Config[K]>
-	 * or the T of class-string-map<T of Foo, T>: the item type of that array is what it is for each key.
+	 * For a template an array key declares, like the T of class-string-map<T of Foo, list<T>>:
+	 * the value at each key is the item type with T standing for what that key is.
 	 *
-	 * Only the array declaring it gives its template that meaning. Other templates in an array key,
-	 * like the T of callable<T>(array<class-string<T>, T>): T, keep the meaning of an ordinary key.
+	 * A key only declares a template with `of` (or `as`), except in class-string-map. A key that refers
+	 * to a template declared elsewhere, like array<class-string<T>, T> in callable<T>(...),
+	 * keeps the meaning of an ordinary key.
 	 */
 	public static function createWithArrayKey(string $typeDescription): self
 	{

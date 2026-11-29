@@ -29,7 +29,7 @@ final class IncompatiblePhpDocTypeCheck
 	public function __construct(
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
-		private GenericCallableRuleHelper $genericCallableRuleHelper,
+		private NestedTemplateTypeRuleHelper $nestedTemplateTypeRuleHelper,
 	)
 	{
 	}
@@ -122,7 +122,7 @@ final class IncompatiblePhpDocTypeCheck
 						),
 					));
 
-					$errors = array_merge($errors, $this->genericCallableRuleHelper->check(
+					$errors = array_merge($errors, $this->nestedTemplateTypeRuleHelper->check(
 						$node,
 						$scope,
 						sprintf('%s for parameter $%s', $escapedTagName, $escapedParameterName),
@@ -232,7 +232,7 @@ final class IncompatiblePhpDocTypeCheck
 					$errors[] = $errorBuilder->build();
 				}
 
-				$errors = array_merge($errors, $this->genericCallableRuleHelper->check(
+				$errors = array_merge($errors, $this->nestedTemplateTypeRuleHelper->check(
 					$node,
 					$scope,
 					'@return',

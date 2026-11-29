@@ -25,7 +25,7 @@ use function array_merge;
 use function sprintf;
 
 #[AutowiredService]
-final class GenericCallableRuleHelper
+final class NestedTemplateTypeRuleHelper
 {
 
 	public function __construct(
@@ -70,7 +70,7 @@ final class GenericCallableRuleHelper
 					return $traverse($type);
 				}
 
-				return $this->checkDeclaredTemplates($type, [$keyTemplate->getName()], $traverse, $errors, $enclosingTemplates, $location, $functionName, $functionTemplateTags, $classReflection);
+				return $this->checkDeclaredTemplates($type, [$keyTemplate->getName()], 'arrayKey.shadowTemplate', $traverse, $errors, $enclosingTemplates, $location, $functionName, $functionTemplateTags, $classReflection);
 			}
 
 			$typeDescription = $type->describe(VerbosityLevel::precise());
@@ -90,7 +90,7 @@ final class GenericCallableRuleHelper
 				sprintf('PHPDoc tag %s template %%s of %s does not have a default type but follows an optional template %%s.', $location, $typeDescription),
 			));
 
-			return $this->checkDeclaredTemplates($type, array_keys($type->getTemplateTags()), $traverse, $errors, $enclosingTemplates, $location, $functionName, $functionTemplateTags, $classReflection);
+			return $this->checkDeclaredTemplates($type, array_keys($type->getTemplateTags()), 'callable.shadowTemplate', $traverse, $errors, $enclosingTemplates, $location, $functionName, $functionTemplateTags, $classReflection);
 		});
 
 		return $errors;
@@ -101,6 +101,7 @@ final class GenericCallableRuleHelper
 	 * and traverses into it with them in scope.
 	 *
 	 * @param list<string> $templateNames
+	 * @param non-empty-string $identifier
 	 * @param callable(Type): Type $traverse
 	 * @param list<IdentifierRuleError> $errors
 	 * @param array<string, string> $enclosingTemplates
@@ -109,6 +110,7 @@ final class GenericCallableRuleHelper
 	private function checkDeclaredTemplates(
 		Type $type,
 		array $templateNames,
+		string $identifier,
 		callable $traverse,
 		array &$errors,
 		array &$enclosingTemplates,
@@ -144,7 +146,7 @@ final class GenericCallableRuleHelper
 					$typeDescription,
 					$name,
 					$functionDescription,
-				))->identifier('callable.shadowTemplate')->build();
+				))->identifier($identifier)->build();
 			}
 		}
 
@@ -161,7 +163,7 @@ final class GenericCallableRuleHelper
 					$typeDescription,
 					$name,
 					$classDescription,
-				))->identifier('callable.shadowTemplate')->build();
+				))->identifier($identifier)->build();
 			}
 		}
 
@@ -177,7 +179,7 @@ final class GenericCallableRuleHelper
 				$typeDescription,
 				$name,
 				$enclosingTemplates[$name],
-			))->identifier('callable.shadowTemplate')->build();
+			))->identifier($identifier)->build();
 		}
 
 		$outerEnclosingTemplates = $enclosingTemplates;

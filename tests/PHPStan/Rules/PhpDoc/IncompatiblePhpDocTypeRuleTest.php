@@ -13,6 +13,11 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPStan\Type\FileTypeMapper;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function preg_match;
+use function str_contains;
 
 /**
  * @extends RuleTestCase<IncompatiblePhpDocTypeRule>
@@ -31,7 +36,7 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 			new IncompatiblePhpDocTypeCheck(
 				new GenericObjectTypeCheck(),
 				new UnresolvableTypeHelper(),
-				new GenericCallableRuleHelper(
+				new NestedTemplateTypeRuleHelper(
 					new TemplateTypeCheck(
 						$reflectionProvider,
 						new ClassNameCheck(
@@ -456,6 +461,24 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 				253,
 			],
 		]);
+	}
+
+	public function testShadowTemplateIdentifiers(): void
+	{
+		// a template declared by an array key is told apart from one declared by a callable
+		$identifiers = [];
+		foreach ($this->gatherAnalyserErrors([__DIR__ . '/data/generic-callables-incompatible.php']) as $error) {
+			if (!str_contains($error->getMessage(), ' shadows ')) {
+				continue;
+			}
+
+			// the type declaring the shadowing template, as array<K of 'a', list<K>> or Closure<T of mixed>(T): T
+			preg_match('~ template \\w+ of ([\\w-]+)~', $error->getMessage(), $matches);
+			$identifiers[in_array($matches[1] ?? null, ['array', 'class-string-map'], true) ? 'array key' : 'callable'][] = $error->getIdentifier();
+		}
+
+		$this->assertSame(['arrayKey.shadowTemplate'], array_values(array_unique($identifiers['array key'] ?? [])));
+		$this->assertSame(['callable.shadowTemplate'], array_values(array_unique($identifiers['callable'] ?? [])));
 	}
 
 	public function testBug10622(): void

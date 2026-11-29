@@ -28,7 +28,7 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 		return new IncompatiblePropertyPhpDocTypeRule(
 			new GenericObjectTypeCheck(),
 			new UnresolvableTypeHelper(),
-			new GenericCallableRuleHelper(
+			new NestedTemplateTypeRuleHelper(
 				new TemplateTypeCheck(
 					$reflectionProvider,
 					new ClassNameCheck(

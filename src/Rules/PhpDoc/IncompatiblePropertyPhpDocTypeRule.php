@@ -28,7 +28,7 @@ final class IncompatiblePropertyPhpDocTypeRule implements Rule
 	public function __construct(
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
-		private GenericCallableRuleHelper $genericCallableRuleHelper,
+		private NestedTemplateTypeRuleHelper $nestedTemplateTypeRuleHelper,
 	)
 	{
 	}
@@ -107,7 +107,7 @@ final class IncompatiblePropertyPhpDocTypeRule implements Rule
 		$escapedPropertyName = SprintfHelper::escapeFormatString($propertyName);
 
 		if ($node->isPromoted() === false) {
-			$messages = array_merge($messages, $this->genericCallableRuleHelper->check(
+			$messages = array_merge($messages, $this->nestedTemplateTypeRuleHelper->check(
 				$node,
 				$scope,
 				'@var',

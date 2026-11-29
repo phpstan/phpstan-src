@@ -31,7 +31,7 @@ class IncompatiblePropertyHookPhpDocTypeRuleTest extends RuleTestCase
 			new IncompatiblePhpDocTypeCheck(
 				new GenericObjectTypeCheck(),
 				new UnresolvableTypeHelper(),
-				new GenericCallableRuleHelper(
+				new NestedTemplateTypeRuleHelper(
 					new TemplateTypeCheck(
 						$reflectionProvider,
 						new ClassNameCheck(

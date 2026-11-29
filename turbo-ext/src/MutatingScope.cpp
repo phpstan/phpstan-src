@@ -11379,12 +11379,36 @@ public:
 			resultTypes.push(std::move(united));
 		}
 
+		/* an accessory a type of the other pass may lack is left out (see the twin) */
+		zv::Arr bTypesList = zv::Arr::create(4);
+		if (UNEXPECTED(!flattenUnionForGeneralization(b, bTypesList))) return zv::Val();
+		zv::Val bTypes(std::move(bTypesList));
 		zv::Val accessoryTypes = pt_type_call_static_ce(pt_ce_type_utils, PT_LC("getaccessorytypes"), 1, a);
 		if (UNEXPECTED(accessoryTypes.isUndef() || Z_TYPE_P(accessoryTypes.raw()) != IS_ARRAY)) return zv::Val();
 		zv::Arr generalizedAccessories = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(accessoryTypes.raw())));
 		for (auto accessoryEntry : zv::TableRef(Z_ARRVAL_P(accessoryTypes.raw()))) {
 			zv::Val generalized = generalizeMoreSpecific(accessoryEntry.value().deref().raw());
 			if (UNEXPECTED(generalized.isUndef())) return zv::Val();
+			if (UNEXPECTED(Z_TYPE_P(generalized.raw()) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(generalized.raw()));
+				return zv::Val();
+			}
+			bool lackedByB = false;
+			for (auto bEntry : zv::TableRef(Z_ARRVAL_P(bTypes.raw()))) {
+				zv::Val superResult = pt_type_op(Z_OBJ_P(generalized.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, bEntry.value().deref().raw());
+				if (UNEXPECTED(superResult.isUndef())) return zv::Val();
+				if (UNEXPECTED(Z_TYPE_P(superResult.raw()) != IS_OBJECT)) {
+					zend_throw_error(NULL, "Call to a member function maybe() on %s", zend_zval_value_name(superResult.raw()));
+					return zv::Val();
+				}
+				zv::Val maybe = pt_type_call(Z_OBJ_P(superResult.raw()), PT_LC("maybe"), 0, NULL);
+				if (UNEXPECTED(maybe.isUndef())) return zv::Val();
+				if (zend_is_true(maybe.raw())) {
+					lackedByB = true;
+					break;
+				}
+			}
+			if (lackedByB) continue;
 			generalizedAccessories.push(std::move(generalized));
 		}
 

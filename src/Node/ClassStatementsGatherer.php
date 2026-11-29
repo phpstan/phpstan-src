@@ -228,6 +228,10 @@ final class ClassStatementsGatherer
 			return;
 		}
 		if ($node instanceof Expr\AssignRef) {
+			if ($node->var instanceof PropertyFetch || $node->var instanceof StaticPropertyFetch) {
+				// the property now shares its value with the referenced variable, which can read it elsewhere
+				$this->propertyUsages[] = new PropertyRead($node->var, $scope);
+			}
 			if (!$node->expr instanceof PropertyFetch && !$node->expr instanceof StaticPropertyFetch) {
 				$this->gatherNodes($node->expr, $scope);
 				return;

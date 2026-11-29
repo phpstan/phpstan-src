@@ -84,6 +84,7 @@ static NodeProp pt_csg_property_assign_fetch = PT_NODE_PROP(PT_CLASS_PROPERTY_AS
 static NodeProp pt_csg_property_assign_expr = PT_NODE_PROP(PT_CLASS_PROPERTY_ASSIGN_NODE, "assignedExpr");
 static NodeProp pt_csg_coalesce_var = PT_NODE_PROP(PT_CLASS_COALESCE_ASSIGN_OP_EXPR, "var");
 static NodeProp pt_csg_assign_ref_expr = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "expr");
+static NodeProp pt_csg_assign_ref_var = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "var");
 static NodeProp pt_csg_variable_name = PT_NODE_PROP(PT_CLASS_VARIABLE, "name");
 static NodeProp pt_csg_array_dim_fetch_var = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
 static NodeProp pt_csg_param_flags = PT_NODE_PROP(PT_CLASS_PARAM, "flags");
@@ -316,6 +317,10 @@ private:
 			return gatherNodes(Z_OBJ_P(var), scope);
 		}
 		if (isInstanceOf(node, PT_CLASS_ASSIGN_REF_EXPR)) {
+			zval *var = pt_csg_assign_ref_var.of(node);
+			if (var != NULL && Z_TYPE_P(var) == IS_OBJECT && isPropertyFetchLike(Z_OBJ_P(var))) {
+				if (UNEXPECTED(!pushNodeScope(slots::propertyUsages, PT_CLASS_PROPERTY_READ, var, scope))) return false;
+			}
 			zval *expr = pt_csg_assign_ref_expr.of(node);
 			if (UNEXPECTED(expr == NULL || Z_TYPE_P(expr) != IS_OBJECT)) return !EG(exception);
 			if (!isPropertyFetchLike(Z_OBJ_P(expr))) return gatherNodes(Z_OBJ_P(expr), scope);

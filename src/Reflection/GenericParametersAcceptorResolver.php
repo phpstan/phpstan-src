@@ -257,7 +257,7 @@ final class GenericParametersAcceptorResolver
 			$paramName = $param->getName();
 			$passedArgs['$' . $paramName] = $argType;
 			$paramType = $predicateTypeMap === null ? $param->getType() : self::resolvePredicateTemplateTypes($param->getType(), $predicateTypeMap);
-			$paramTypeMap = $paramType->inferTemplateTypes($argType);
+			$paramTypeMap = $conditionalInference === null ? $paramType->inferTemplateTypes($argType) : ConditionalParameterTypeInference::inferTemplateTypes($paramType, $argType);
 			if ($conditionalInference !== null) {
 				$decidedParamType = $conditionalInference->resolve($paramName, $paramType, $passedArgs, $typeMap);
 				if ($decidedParamType !== $paramType) {

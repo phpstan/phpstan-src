@@ -286,7 +286,14 @@ final class GenericParametersAcceptorResolver
 		) {
 			$paramType = $predicateTypeMap === null ? $returnType->getTarget() : self::resolvePredicateTemplateTypes($returnType->getTarget(), $predicateTypeMap);
 			$argType = $passedArgs[$returnType->getParameterName()];
-			$typeMap = $typeMap->union($paramType->inferTemplateTypes($argType));
+			// the condition binds only the templates the parameters say nothing about, as T in
+			// `($id is class-string<T> ? T : mixed)`; T inferred from `T $t` is not widened by
+			// what the argument for the condition is, or `($x is T ? …)` would always hold
+			$conditionTypeMap = $paramType->inferTemplateTypes($argType);
+			foreach (array_keys($typeMap->getTypes()) as $name) {
+				$conditionTypeMap = $conditionTypeMap->unsetType($name);
+			}
+			$typeMap = $typeMap->union($conditionTypeMap);
 		}
 
 		$resolvedTemplateTypeMap = new TemplateTypeMap(array_merge(

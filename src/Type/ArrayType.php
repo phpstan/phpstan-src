@@ -6,6 +6,7 @@ use PhpParser\Node\Identifier;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TemplateDeclarationTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\ClassMemberAccessAnswerer;
 use PHPStan\Reflection\TrivialParametersAcceptor;
@@ -28,6 +29,7 @@ use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateStrictMixedType;
 use PHPStan\Type\Generic\TemplateType;
@@ -73,6 +75,11 @@ class ArrayType implements Type
 
 	private ?TrinaryLogic $isList = null;
 
+	/** The template the key declares for itself, false when it declares none. */
+	private TemplateType|false|null $keyTemplate = null;
+
+	private ?self $boundForm = null;
+
 	/** @api */
 	public function __construct(Type $keyType, private Type $itemType)
 	{
@@ -102,12 +109,95 @@ class ArrayType implements Type
 
 	public function getKeyType(): Type
 	{
+		// the key and item types make an array of their own, which the template does not leave
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->keyType;
+		}
+
 		return $this->keyType;
 	}
 
 	public function getItemType(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->itemType;
+		}
+
 		return $this->itemType;
+	}
+
+	/**
+	 * The template the key type declares for itself, as the K of array<K of key-of<Config>, Config[K]>
+	 * or the T of class-string-map<T of Foo, T>, the array<class-string<T>, T>. The item type is written
+	 * with it: the value at each key is the item type with K standing for that key.
+	 *
+	 * @internal
+	 */
+	public function getKeyTemplate(): ?TemplateType
+	{
+		// most keys hold no template, which spares loading the helper for them
+		$this->keyTemplate ??= ($this->keyType->hasTemplateOrLateResolvableType() ? ArrayKeyTemplateHelper::findTemplate($this->keyType) : null) ?? false;
+
+		return $this->keyTemplate === false ? null : $this->keyTemplate;
+	}
+
+	/**
+	 * For an array whose key declares a template, the array of the same keys and values
+	 * with the template standing for its bound, as array<class-string<Foo>, Foo> for
+	 * class-string-map<T of Foo, T>.
+	 *
+	 * What does not keep each key with its value, as array_values() or array_flip(), is
+	 * what it is for that array.
+	 */
+	private function getBoundForm(): ?self
+	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		if ($template === null) {
+			return null;
+		}
+
+		return $this->boundForm ??= new self(
+			ArrayKeyTemplateHelper::resolveKeyType($this->keyType, $template),
+			ArrayKeyTemplateHelper::getValueType($this->keyType, $this->itemType, $template, null),
+		);
+	}
+
+	/**
+	 * How the array declares the template of its key, as it is written:
+	 * array<K of 'a'|'b', ...> for a key that is the template itself, and
+	 * class-string-map<T of Foo, ...> for a key that is the class-string of it.
+	 *
+	 * @return array{'array'|'class-string-map', TemplateType}|null
+	 */
+	private function getKeyTemplateDeclaration(): ?array
+	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		if ($template === null) {
+			return null;
+		}
+
+		if ($this->keyType === $template) {
+			return ['array', $template];
+		}
+
+		if ($this->keyType->isClassString()->yes() && $this->keyType->getClassStringObjectType() === $template) {
+			return ['class-string-map', $template];
+		}
+
+		return null;
+	}
+
+	/**
+	 * The key and item types as they are written, the template the key declares in them.
+	 *
+	 * @internal
+	 * @return array{Type, Type}
+	 */
+	public function getDeclaredTypes(): array
+	{
+		return [$this->keyType, $this->itemType];
 	}
 
 	/**
@@ -136,6 +226,11 @@ class ArrayType implements Type
 
 	public function accepts(Type $type, bool $strictTypes): AcceptsResult
 	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		if ($template !== null) {
+			return ArrayKeyTemplateHelper::acceptsEntries($this, $template, $type, $strictTypes);
+		}
+
 		if ($type instanceof CompoundType) {
 			return $type->isAcceptedBy($this, $strictTypes);
 		}
@@ -164,6 +259,11 @@ class ArrayType implements Type
 
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
 	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		if ($template !== null) {
+			return ArrayKeyTemplateHelper::isSuperTypeOfEntries($this, $template, $type);
+		}
+
 		$isGeneralArray = $type instanceof self;
 		if ($isGeneralArray || $type instanceof ConstantArrayType) {
 			// a subtracted mixed key type, as `mixed~'a'`, keeps its subtraction
@@ -197,6 +297,13 @@ class ArrayType implements Type
 
 	public function equals(Type $type): bool
 	{
+		if ($this->keyTemplate !== false && $this->getKeyTemplate() !== null) {
+			// the item type is what it is for each key, so it is the one written that is compared
+			return $type instanceof self
+				&& $this->keyType->equals($type->keyType)
+				&& $this->itemType->equals($type->itemType);
+		}
+
 		return $type instanceof self
 			&& $this->getItemType()->equals($type->getIterableValueType())
 			&& $this->keyType->equals($type->keyType);
@@ -204,6 +311,13 @@ class ArrayType implements Type
 
 	public function describe(VerbosityLevel $level): string
 	{
+		$declaration = $this->getKeyTemplateDeclaration();
+		if ($declaration !== null) {
+			[$mainType, $template] = $declaration;
+
+			return sprintf('%s<%s of %s, %s>', $mainType, $template->getName(), $template->getBound()->describe($level->isTypeOnly() ? VerbosityLevel::value() : $level), $this->itemType->describe($level));
+		}
+
 		$isMixedKeyType = $this->keyType instanceof MixedType && $this->keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->keyType->isExplicitMixed();
 		$isMixedItemType = $this->itemType instanceof MixedType && $this->itemType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->itemType->isExplicitMixed();
 
@@ -238,21 +352,41 @@ class ArrayType implements Type
 
 	public function generalizeValues(): self
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->generalizeValues();
+		}
+
 		return new self($this->keyType, $this->itemType->generalize(GeneralizePrecision::lessSpecific()));
 	}
 
 	public function getKeysArrayFiltered(Type $filterValueType, TrinaryLogic $strict): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->getKeysArrayFiltered($filterValueType, $strict);
+		}
+
 		return $this->getKeysArray();
 	}
 
 	public function getKeysArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->getKeysArray();
+		}
+
 		return TypeCombinator::intersect(new self(new IntegerType(), $this->getIterableKeyType()), new AccessoryArrayListType());
 	}
 
 	public function getValuesArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->getValuesArray();
+		}
+
 		return TypeCombinator::intersect(new self(new IntegerType(), $this->itemType), new AccessoryArrayListType());
 	}
 
@@ -271,6 +405,11 @@ class ArrayType implements Type
 		if ($this->cachedIterableKeyType !== null) {
 			return $this->cachedIterableKeyType;
 		}
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $this->cachedIterableKeyType = $boundForm->getIterableKeyType();
+		}
+
 		$keyType = $this->keyType;
 		if ($keyType instanceof MixedType && !$keyType instanceof TemplateMixedType) {
 			$keyType = (new BenevolentUnionType([new IntegerType(), new StringType()]))->toArrayKey();
@@ -336,6 +475,11 @@ class ArrayType implements Type
 
 	public function looseCompare(Type $type, PhpVersion $phpVersion): BooleanType
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->looseCompare($type, $phpVersion);
+		}
+
 		if ($type->isInteger()->yes()) {
 			return new ConstantBooleanType(false);
 		}
@@ -373,7 +517,10 @@ class ArrayType implements Type
 			return new ErrorType();
 		}
 
-		$type = $this->getItemType();
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		$type = $template !== null
+			? ArrayKeyTemplateHelper::getValueType($this->keyType, $this->itemType, $template, $offsetType)
+			: $this->getItemType();
 		if ($type instanceof ErrorType) {
 			return new MixedType();
 		}
@@ -383,6 +530,17 @@ class ArrayType implements Type
 
 	public function setOffsetValueType(?Type $offsetType, Type $valueType, bool $unionValues = true): Type
 	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($template !== null && $boundForm !== null) {
+			$written = $offsetType !== null ? ArrayKeyTemplateHelper::writeEntry($this, $template, $offsetType, $valueType) : null;
+			if ($written !== null) {
+				return $written;
+			}
+
+			return $boundForm->setOffsetValueType($offsetType, $valueType, $unionValues);
+		}
+
 		if ($offsetType === null) {
 			$isKeyTypeInteger = $this->keyType->isInteger();
 			if ($isKeyTypeInteger->no()) {
@@ -481,6 +639,13 @@ class ArrayType implements Type
 
 	public function setExistingOffsetValueType(Type $offsetType, Type $valueType): Type
 	{
+		$template = $this->keyTemplate !== false ? $this->getKeyTemplate() : null;
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($template !== null && $boundForm !== null) {
+			return ArrayKeyTemplateHelper::writeEntry($this, $template, $offsetType, $valueType)
+				?? $boundForm->setExistingOffsetValueType($offsetType, $valueType);
+		}
+
 		if ($this->itemType->isConstantArray()->yes() && $valueType->isConstantArray()->yes()) {
 			$newItemTypes = [];
 
@@ -566,6 +731,11 @@ class ArrayType implements Type
 
 	public function unsetOffset(Type $offsetType): Type
 	{
+		// what is left of the array is still what it was
+		if ($this->keyTemplate !== false && $this->getKeyTemplate() !== null) {
+			return $this;
+		}
+
 		$offsetType = $offsetType->toArrayKey();
 
 		if (
@@ -585,6 +755,11 @@ class ArrayType implements Type
 
 	public function fillKeysArray(Type $valueType): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->fillKeysArray($valueType);
+		}
+
 		$itemType = $this->getItemType();
 		if ($itemType->isInteger()->no()) {
 			$stringKeyType = $itemType->toString();
@@ -600,11 +775,21 @@ class ArrayType implements Type
 
 	public function flipArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->flipArray();
+		}
+
 		return new self($this->getIterableValueType()->toArrayKey(), $this->getIterableKeyType());
 	}
 
 	public function intersectKeyArray(Type $otherArraysType): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->intersectKeyArray($otherArraysType);
+		}
+
 		$isKeySuperType = $otherArraysType->getIterableKeyType()->isSuperTypeOf($this->getIterableKeyType());
 		if ($isKeySuperType->no()) {
 			return ConstantArrayTypeBuilder::createEmpty()->getArray();
@@ -667,16 +852,31 @@ class ArrayType implements Type
 
 	public function popArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->popArray();
+		}
+
 		return $this;
 	}
 
 	public function reverseArray(TrinaryLogic $preserveKeys): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->reverseArray($preserveKeys);
+		}
+
 		return $this;
 	}
 
 	public function searchArray(Type $needleType, ?TrinaryLogic $strict = null): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->searchArray($needleType, $strict);
+		}
+
 		$strict ??= TrinaryLogic::createMaybe();
 		if ($strict->yes() && $this->getIterableValueType()->isSuperTypeOf($needleType)->no()) {
 			return new ConstantBooleanType(false);
@@ -687,16 +887,31 @@ class ArrayType implements Type
 
 	public function shiftArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->shiftArray();
+		}
+
 		return $this;
 	}
 
 	public function shuffleArray(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->shuffleArray();
+		}
+
 		return new IntersectionType([$this->withTypes(IntegerRangeType::createAllGreaterThanOrEqualTo(0), $this->itemType), new AccessoryArrayListType()]);
 	}
 
 	public function sliceArray(Type $offsetType, Type $lengthType, TrinaryLogic $preserveKeys): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->sliceArray($offsetType, $lengthType, $preserveKeys);
+		}
+
 		if ((new ConstantIntegerType(0))->isSuperTypeOf($lengthType)->yes()) {
 			return new ConstantArrayType([], []);
 		}
@@ -710,6 +925,11 @@ class ArrayType implements Type
 
 	public function spliceArray(Type $offsetType, Type $lengthType, Type $replacementType): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->spliceArray($offsetType, $lengthType, $replacementType);
+		}
+
 		$replacementArrayType = $replacementType->toArray();
 		$replacementArrayTypeIsIterableAtLeastOnce = $replacementArrayType->isIterableAtLeastOnce();
 
@@ -753,6 +973,11 @@ class ArrayType implements Type
 
 	public function makeListMaybe(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->makeListMaybe();
+		}
+
 		// `ArrayType` doesn't carry list-ness on its own — that's an
 		// `AccessoryArrayListType` in an enclosing `IntersectionType`.
 		return $this;
@@ -760,6 +985,11 @@ class ArrayType implements Type
 
 	public function truncateListToSize(Type $sizeType): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->truncateListToSize($sizeType);
+		}
+
 		[$min, $max] = ConstantArrayType::extractTruncateListBounds($sizeType);
 
 		// `isList()` is deliberately NOT checked here — see the matching
@@ -828,22 +1058,42 @@ class ArrayType implements Type
 
 	public function mapValueType(callable $cb): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->mapValueType($cb);
+		}
+
 		return $this->withTypes($this->keyType, $cb($this->getItemType()));
 	}
 
 	public function mapKeyType(callable $cb): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->mapKeyType($cb);
+		}
+
 		return $this->withTypes($cb($this->keyType), $this->getItemType());
 	}
 
 	public function makeAllArrayKeysOptional(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->makeAllArrayKeysOptional();
+		}
+
 		// `ArrayType` already models arbitrary key subsets.
 		return $this;
 	}
 
 	public function changeKeyCaseArray(?int $case): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->changeKeyCaseArray($case);
+		}
+
 		$newKeyType = TypeTraverser::map($this->keyType, static function (Type $type, callable $traverse) use ($case): Type {
 			if ($type instanceof UnionType) {
 				return $traverse($type);
@@ -889,6 +1139,11 @@ class ArrayType implements Type
 
 	public function filterArrayRemovingFalsey(): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->filterArrayRemovingFalsey();
+		}
+
 		$falseyTypes = StaticTypeFactory::falsey();
 		$valueType = TypeCombinator::remove($this->getItemType(), $falseyTypes);
 		if ($valueType instanceof NeverType) {
@@ -915,6 +1170,11 @@ class ArrayType implements Type
 
 	public function isCallable(): TrinaryLogic
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->isCallable();
+		}
+
 		if (!$this->itemType->isString()->no()) {
 			return TrinaryLogic::createMaybe();
 		}
@@ -931,6 +1191,11 @@ class ArrayType implements Type
 
 	public function getCallableParametersAcceptors(ClassMemberAccessAnswerer $scope): array
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->getCallableParametersAcceptors($scope);
+		}
+
 		if ($this->isCallable()->no()) {
 			throw new ShouldNotHappenException();
 		}
@@ -956,6 +1221,11 @@ class ArrayType implements Type
 
 	public function inferTemplateTypes(Type $receivedType): TemplateTypeMap
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->inferTemplateTypes($receivedType);
+		}
+
 		if ($receivedType instanceof UnionType || $receivedType instanceof IntersectionType) {
 			return $receivedType->inferTemplateTypesOn($this);
 		}
@@ -972,6 +1242,11 @@ class ArrayType implements Type
 
 	public function getReferencedTemplateTypes(TemplateTypeVariance $positionVariance): array
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->getReferencedTemplateTypes($positionVariance);
+		}
+
 		$variance = $positionVariance->compose(TemplateTypeVariance::createCovariant());
 
 		return array_merge(
@@ -998,6 +1273,20 @@ class ArrayType implements Type
 
 	public function toPhpDocNode(): TypeNode
 	{
+		$declaration = $this->getKeyTemplateDeclaration();
+		if ($declaration !== null) {
+			[$mainType, $template] = $declaration;
+
+			return new GenericTypeNode(
+				new IdentifierTypeNode($mainType),
+				[
+					new TemplateDeclarationTypeNode($template->getName(), $template->getBound()->toPhpDocNode()),
+					$this->itemType->toPhpDocNode(),
+				],
+				[GenericTypeNode::VARIANCE_INVARIANT, GenericTypeNode::VARIANCE_INVARIANT],
+			);
+		}
+
 		$isMixedKeyType = $this->keyType instanceof MixedType && $this->keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->keyType->isExplicitMixed();
 		$isMixedItemType = $this->itemType instanceof MixedType && $this->itemType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->itemType->isExplicitMixed();
 
@@ -1025,11 +1314,21 @@ class ArrayType implements Type
 
 	public function toNativePhpTypeNode(NativeTypePosition $position)
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->toNativePhpTypeNode($position);
+		}
+
 		return $position->isArrayAllowed() ? new Identifier('array') : null;
 	}
 
 	public function traverseSimultaneously(Type $right, callable $cb): Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->traverseSimultaneously($right, $cb);
+		}
+
 		$keyType = $cb($this->keyType, $right->getIterableKeyType());
 		$itemType = $cb($this->itemType, $right->getIterableValueType());
 
@@ -1046,6 +1345,11 @@ class ArrayType implements Type
 
 	public function tryRemove(Type $typeToRemove): ?Type
 	{
+		$boundForm = $this->keyTemplate !== false ? $this->getBoundForm() : null;
+		if ($boundForm !== null) {
+			return $boundForm->tryRemove($typeToRemove);
+		}
+
 		if ($typeToRemove->isSuperTypeOf(new ConstantArrayType([], []))->yes()) {
 			return TypeCombinator::intersect($this, new NonEmptyArrayType());
 		}

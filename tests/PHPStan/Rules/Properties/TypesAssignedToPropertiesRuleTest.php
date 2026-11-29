@@ -1238,4 +1238,105 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testDependentArrays(): void
+	{
+		$this->analyse([__DIR__ . '/data/dependent-array-accepts.php'], [
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<class-string<DependentArrayAccepts\\Foo>, DependentArrayAccepts\\Foo>.',
+				63,
+				'• Offset \'DependentArrayAccepts\\\\Bar\' (DependentArrayAccepts\\Bar) does not accept type DependentArrayAccepts\\Baz.' . "\n" . '• Offset class-string<DependentArrayAccepts\\Foo> (DependentArrayAccepts\\Foo) does not accept type DependentArrayAccepts\\Foo: Type DependentArrayAccepts\\Foo is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<class-string<DependentArrayAccepts\\Foo>, DependentArrayAccepts\\Foo>.',
+				83,
+				'Offset class-string<DependentArrayAccepts\\Foo> (DependentArrayAccepts\\Foo) does not accept type DependentArrayAccepts\\Foo: Type DependentArrayAccepts\\Foo is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<class-string<DependentArrayAccepts\\Foo>, DependentArrayAccepts\\Foo>.',
+				122,
+				'Offset class-string<DependentArrayAccepts\\Foo> (DependentArrayAccepts\\Foo) does not accept type DependentArrayAccepts\\Foo: Type DependentArrayAccepts\\Foo is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$lists (class-string-map<T of DependentArrayAccepts\\Foo, list<T>>) does not accept non-empty-array<class-string<DependentArrayAccepts\\Foo>, list<DependentArrayAccepts\\Foo>>.',
+				160,
+				'• Offset \'DependentArrayAccepts\\\\Bar\' (list<DependentArrayAccepts\\Bar>) does not accept type non-empty-list<DependentArrayAccepts\\Bar|DependentArrayAccepts\\Baz>.' . "\n" . '• Offset class-string<DependentArrayAccepts\\Foo> (list<DependentArrayAccepts\\Foo>) does not accept type list<DependentArrayAccepts\\Foo>: Type DependentArrayAccepts\\Foo is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$config (array<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>) does not accept non-empty-array<\'host\'|\'port\'|int, float|int|string>.',
+				198,
+				'Offset \'host\' (string) does not accept type int.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$config (array<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>) does not accept non-empty-array<\'host\'|\'port\'|int, float|int|string>.',
+				255,
+				'Offset 5 (float) does not accept type string.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$config (array<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>) does not accept non-empty-array<int|string, float|int|string>.',
+				294,
+				'Offset int|string (float) does not accept type float|int|string.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$shape (array{a: bool, ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}) does not accept array{a: bool, host: 1, ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}.',
+				351,
+				'Unsealed array value type string does not accept extra offset \'host\' with value type 1.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$shape (array{a: bool, ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}) does not accept array{a: bool, 5: \'x\', ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}.',
+				389,
+				'Unsealed array value type float does not accept extra offset 5 with value type \'x\'.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<string, DependentArrayAccepts\\Baz>.',
+				446,
+				'Offset \'DependentArrayAccepts\\\\Bar\' (DependentArrayAccepts\\Bar) does not accept type DependentArrayAccepts\\Baz.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<class-string<DependentArrayAccepts\\Foo>, DependentArrayAccepts\\Foo>.',
+				466,
+				'Offset class-string<DependentArrayAccepts\\Foo> (DependentArrayAccepts\\Foo) does not accept type DependentArrayAccepts\\Foo: Type DependentArrayAccepts\\Foo is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept array<class-string<DependentArrayAccepts\\Bar>, DependentArrayAccepts\\Bar>.',
+				486,
+				'Offset class-string<DependentArrayAccepts\\Bar> (DependentArrayAccepts\\Bar) does not accept type DependentArrayAccepts\\Bar: Type DependentArrayAccepts\\Bar is not always the same as T. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$map (class-string-map<T of DependentArrayAccepts\\Foo, T>) does not accept class-string-map<U of DependentArrayAccepts\\Foo, DependentArrayAccepts\\Foo>.',
+				564,
+				'Offset class-string<U> (U) does not accept type DependentArrayAccepts\\Foo: Type DependentArrayAccepts\\Foo is not always the same as U. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$lists (class-string-map<T of DependentArrayAccepts\\Foo, list<T>>) does not accept class-string-map<U of DependentArrayAccepts\\Foo, list<DependentArrayAccepts\\Foo>>.',
+				603,
+				'Offset class-string<U> (list<U>) does not accept type list<DependentArrayAccepts\\Foo>: Type DependentArrayAccepts\\Foo is not always the same as U. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$config (array<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>) does not accept array{host: 1}.',
+				661,
+				'Offset \'host\' (string) does not accept type int.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$shape (array{a: bool, ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}) does not accept array{a: true, port: \'x\'}.',
+				699,
+				'Unsealed array value type int does not accept extra offset \'port\' with value type \'x\'.',
+			],
+			[
+				'Property DependentArrayAccepts\\Test::$shape (array{a: bool, ...<K of \'host\'|\'port\'|int, array{host: string, port: int, ...<int, float>}[K]>}) does not accept array{a: true, zzz: \'x\'}.',
+				718,
+				'Unsealed array key type \'host\'|\'port\'|int does not accept extra key type \'zzz\'.',
+			],
+			[
+				'Property DependentArrayAccepts\\UnsealedKeyTemplates::$shape (array{a: bool, ...<K of string, list<K>>}) does not accept array{a: bool, ...<K of string, list<string>>}.',
+				741,
+				'Offset K (list<K>) does not accept type list<string>: Type string is not always the same as K. It breaks the contract for some argument types, typically subtypes.',
+			],
+			[
+				'Property DependentArrayAccepts\\UnsealedKeyTemplates::$arr (array<K of string, list<K>>) does not accept array{a: list<\'a\'>, ...<K of string, list<string>>}.',
+				743,
+				'Offset K (list<K>) does not accept type list<string>: Type string is not always the same as K. It breaks the contract for some argument types, typically subtypes.',
+			],
+		]);
+	}
+
 }

@@ -561,6 +561,12 @@ class IntersectionType implements CompoundType
 					$describedTypes[$i] = $type->describe($level);
 					continue;
 				}
+				if ($type instanceof ArrayType && !$isList && $type->getKeyTemplate() !== null) {
+					// array<K of 'a'|'b', V> keeps declaring its template
+					$description = $type->describe($level);
+					$describedTypes[$i] = $isNonEmptyArray && str_starts_with($description, 'array<') ? 'non-empty-' . $description : $description;
+					continue;
+				}
 				if ($type instanceof ArrayType) {
 					$keyType = $type->getKeyType();
 					$valueType = $type->getItemType();

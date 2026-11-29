@@ -1133,6 +1133,20 @@ private:
 
 					zv::Val unsealedTypes = pt_type_call(Z_OBJ_P(constantArrayIn), PT_LC("getunsealedtypes"), 0, NULL);
 					if (UNEXPECTED(unsealedTypes.isUndef())) return zv::Val();
+					/* the int keys are renumbered, which then are not what a template the key declares was */
+					if (Z_TYPE_P(unsealedTypes.raw()) == IS_ARRAY) {
+						zval *boundKey = zend_hash_index_find(Z_ARRVAL_P(unsealedTypes.raw()), 0);
+						if (UNEXPECTED(boundKey == NULL || Z_TYPE_P(boundKey) != IS_OBJECT)) {
+							zend_type_error("phpstan_turbo: getUnsealedTypes() must return a pair of Types");
+							return zv::Val();
+						}
+						zend_long keyIsString = pt_type_op_trinary(Z_OBJ_P(boundKey), PT_OP_IS_STRING, 0, NULL);
+						if (UNEXPECTED(keyIsString < 0)) return zv::Val();
+						if (keyIsString == PT_TRI_YES) {
+							unsealedTypes = pt_type_call(Z_OBJ_P(constantArrayIn), PT_LC("getunsealeddeclaredtypes"), 0, NULL);
+							if (UNEXPECTED(unsealedTypes.isUndef())) return zv::Val();
+						}
+					}
 					if (Z_TYPE_P(unsealedTypes.raw()) != IS_NULL) {
 						zval zeroIndex, oneIndex;
 						ZVAL_LONG(&zeroIndex, 0);

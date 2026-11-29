@@ -202,3 +202,54 @@ class Test3
 	 */
 	public function __construct(private Closure $shadows) {}
 }
+
+/**
+ * @param Closure<T>(Closure<T of int>(T): T, T): T $shadowsEnclosing
+ * @param Closure<T>(Closure<U of int>(U): T, T): T $doesNotShadow
+ */
+function testShadowEnclosingCallable(Closure $shadowsEnclosing, Closure $doesNotShadow): void
+{
+}
+
+/**
+ * @template T of object
+ */
+class ArrayKeyTemplates
+{
+
+	/**
+	 * @template K of string
+	 * @param array<K of 'a'|'b', list<K>> $shadowsMethod
+	 * @param array{a: int, ...<K of string, list<K>>} $shadowsMethodInShape
+	 * @param Closure<V>(array<V of 'a', V>): void $shadowsCallable
+	 * @param array<J of 'a', Closure<J>(J): void> $callableShadowsKey
+	 * @param array<class-string<T>, T> $declaresNothing
+	 * @return array<K of 'a'|'b', K>
+	 */
+	public function doFoo(array $shadowsMethod, array $shadowsMethodInShape, Closure $shadowsCallable, array $callableShadowsKey, array $declaresNothing): array
+	{
+		return [];
+	}
+
+}
+
+/**
+ * @template T
+ */
+interface Box {}
+
+/**
+ * Only an array key declares a template.
+ *
+ * @param array<int, K of string> $inValue
+ * @param list<K of int> $inList
+ * @param Box<K of int> $inGenericObject
+ * @param iterable<K of int, K> $inIterable
+ * @param array<K of int> $withoutValue
+ * @param array<K of object, K> $boundNotArrayKey
+ * @param class-string-map<T of int, T> $boundNotObject
+ * @param array<K of int, K> $declared
+ */
+function templateDeclarations(array $inValue, array $inList, Box $inGenericObject, iterable $inIterable, array $withoutValue, array $boundNotArrayKey, array $boundNotObject, array $declared): void
+{
+}

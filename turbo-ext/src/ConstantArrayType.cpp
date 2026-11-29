@@ -887,6 +887,7 @@ public:
 			isList = zv::Val::copyOf(zv::Ref(isListArg));
 		}
 
+		zv::Val unsealedDeclaration = zv::Val::null();
 		if (!unsealed.isNull()) {
 			zval *unsealedKeyType = unsealedKeyOf(unsealed.raw());
 			if (UNEXPECTED(unsealedKeyType == NULL)) return false;
@@ -934,6 +935,22 @@ public:
 				if (UNEXPECTED(never.isUndef())) return false;
 				zv::ArrRef(unsealed.raw()).setIndex(1, zv::Ref(never.raw()));
 			}
+			/* an unsealed key declaring a template: the declared pair kept,
+			 * $unsealed with the template standing for its bound */
+			zval *declaredKeyType = unsealedKeyOf(unsealed.raw());
+			if (UNEXPECTED(declaredKeyType == NULL)) return false;
+			zv::Val templateType = pt_array_key_template_helper_find_template(declaredKeyType);
+			if (UNEXPECTED(templateType.isUndef())) return false;
+			if (!templateType.isNull()) {
+				zval *declaredValueType;
+				if (UNEXPECTED(!unsealedPair(unsealed.raw(), declaredKeyType, declaredValueType))) return false;
+				zv::Val boundKeyType = pt_array_key_template_helper_resolve_key_type(declaredKeyType, templateType.raw());
+				if (UNEXPECTED(boundKeyType.isUndef())) return false;
+				zv::Val boundValueType = pt_array_key_template_helper_get_value_type(declaredKeyType, declaredValueType, templateType.raw(), NULL);
+				if (UNEXPECTED(boundValueType.isUndef())) return false;
+				unsealedDeclaration = std::move(unsealed);
+				unsealed = pairOf(boundKeyType.raw(), boundValueType.raw());
+			}
 		} else {
 			bool bleedingEdge;
 			if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return false;
@@ -961,6 +978,7 @@ public:
 		}
 		writeSlot(ref, slots::isList, std::move(isList));
 		writeSlot(ref, slots::unsealed, std::move(unsealed));
+		if (!unsealedDeclaration.isNull()) writeSlot(ref, slots::unsealedDeclaration, std::move(unsealedDeclaration));
 		return true;
 	}
 
@@ -1021,6 +1039,56 @@ public:
 		return unsealed == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(unsealed));
 	}
 
+	/* getUnsealedDeclaredTypes(): $this->unsealedDeclaration ?? $this->unsealed */
+	zv::Val getUnsealedDeclaredTypes() const
+	{
+		zval *declaration = unsealedDeclarationSlot();
+		if (Z_TYPE_P(declaration) == IS_ARRAY) return zv::Val::copyOf(zv::Ref(declaration));
+		return getUnsealedTypes();
+	}
+
+	/* $this->unsealedDeclaration ?? $this->unsealed (borrowed); NULL = pending exception */
+	zval *unsealedDeclaredSlot() const
+	{
+		zval *declaration = unsealedDeclarationSlot();
+		if (Z_TYPE_P(declaration) == IS_ARRAY) return declaration;
+		return unsealedSlot();
+	}
+
+	/* private getUnsealedKeyTemplate(): the template the declared unsealed
+	 * key declares (null for none) with the declared key and value types;
+	 * false = pending exception */
+	[[nodiscard]] bool getUnsealedKeyTemplate(zv::Val &templateType, zval *&keyType, zval *&valueType) const
+	{
+		templateType = zv::Val::null();
+		keyType = valueType = NULL;
+		zval *declaration = unsealedDeclarationSlot();
+		if (Z_TYPE_P(declaration) != IS_ARRAY) return true;
+		if (UNEXPECTED(!unsealedPair(declaration, keyType, valueType))) return false;
+		templateType = pt_array_key_template_helper_find_template(keyType);
+		return !templateType.isUndef();
+	}
+
+	/* protected keepUnsealedDeclaration(): the declared pair in place of
+	 * the bound one when it is the bound pair passed on unchanged;
+	 * $unsealed an array or IS_NULL */
+	zv::Val keepUnsealedDeclaration(zval *unsealed) const
+	{
+		zval *declaration = unsealedDeclarationSlot();
+		zval *own = unsealedSlot();
+		if (UNEXPECTED(own == NULL)) return zv::Val();
+		if (Z_TYPE_P(declaration) == IS_ARRAY && Z_TYPE_P(unsealed) == IS_ARRAY && Z_TYPE_P(own) == IS_ARRAY) {
+			zval *a0 = zend_hash_index_find(Z_ARRVAL_P(unsealed), 0);
+			zval *a1 = zend_hash_index_find(Z_ARRVAL_P(unsealed), 1);
+			zval *b0 = zend_hash_index_find(Z_ARRVAL_P(own), 0);
+			zval *b1 = zend_hash_index_find(Z_ARRVAL_P(own), 1);
+			if (a0 != NULL && a1 != NULL && b0 != NULL && b1 != NULL && zend_is_identical(a0, b0) && zend_is_identical(a1, b1)) {
+				return zv::Val::copyOf(zv::Ref(declaration));
+			}
+		}
+		return zv::Val::copyOf(zv::Ref(unsealed));
+	}
+
 	/* $this->recreate(..., null) */
 	zv::Val dropUnsealedTypes() const
 	{
@@ -1036,10 +1104,12 @@ public:
 		return thisRecreate(k, v, n, o, l, &nullZv);
 	}
 
-	/* protected recreate(): new self(...) */
-	static zv::Val recreate(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed)
+	/* protected recreate(): new self(..., $this->keepUnsealedDeclaration($unsealed)) */
+	zv::Val recreate(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed) const
 	{
-		return create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed);
+		zv::Val kept = keepUnsealedDeclaration(unsealed);
+		if (UNEXPECTED(kept.isUndef())) return zv::Val();
+		return create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw());
 	}
 
 	/* [$this] */
@@ -1532,6 +1602,19 @@ public:
 			return result;
 		}
 
+		zv::Val keyTemplate;
+		zval *templateKeyType, *templateValueType;
+		if (UNEXPECTED(!getUnsealedKeyTemplate(keyTemplate, templateKeyType, templateValueType))) return zv::Val();
+		if (typeIsConstantArray != PT_TRI_YES && !keyTemplate.isNull()) {
+			/* $result->and((new ArrayType($keyTemplate[1], $keyTemplate[2]))->accepts($type, $strictTypes)) */
+			zv::Val declared = arrayTypeOf(templateKeyType, templateValueType);
+			if (UNEXPECTED(declared.isUndef())) return zv::Val();
+			zv::Args args{type, strictTypes};
+			zv::Val accepted = pt_type_op(Z_OBJ_P(declared.raw()), PT_OP_ACCEPTS, 2, args);
+			if (UNEXPECTED(accepted.isUndef())) return zv::Val();
+			return pt_type_result_and(std::move(result), accepted.raw());
+		}
+
 		if (typeIsConstantArray != PT_TRI_YES) {
 			/* $result->and($unsealedKeyType->accepts($type->getIterableKeyType(), $strictTypes))
 			 *   ->and($unsealedValueType->accepts($type->getIterableValueType(), $strictTypes)) */
@@ -1608,15 +1691,25 @@ public:
 			}
 			zval *extraValueType = arrayIndexObject(otherValueTypes.raw(), Z_LVAL_P(iZv), "valueTypes");
 			if (UNEXPECTED(extraValueType == NULL)) return zv::Val();
-			ZVAL_COPY_VALUE(&args[0], extraValueType);
-			zv::Val acceptsValue = pt_type_op(Z_OBJ_P(unsealedValueType), PT_OP_ACCEPTS, 2, args);
+			/* the value type at the extra key, for a key declaring a template */
+			zv::Val unsealedValueTypeAtKey;
+			zv::Val acceptsValue;
+			if (!keyTemplate.isNull()) {
+				unsealedValueTypeAtKey = pt_array_key_template_helper_get_value_type(templateKeyType, templateValueType, keyTemplate.raw(), extraKeyType);
+				if (UNEXPECTED(unsealedValueTypeAtKey.isUndef())) return zv::Val();
+				acceptsValue = pt_array_key_template_helper_accepts_value(templateKeyType, templateValueType, keyTemplate.raw(), extraKeyType, extraValueType, strictTypes);
+			} else {
+				unsealedValueTypeAtKey = zv::Val::copyOf(zv::Ref(unsealedValueType));
+				ZVAL_COPY_VALUE(&args[0], extraValueType);
+				acceptsValue = pt_type_op(Z_OBJ_P(unsealedValueType), PT_OP_ACCEPTS, 2, args);
+			}
 			if (UNEXPECTED(acceptsValue.isUndef())) return zv::Val();
-			zv::Val captured = tripleOf(unsealedValueType, extraKeyType, extraValueType);
+			zv::Val captured = tripleOf(unsealedValueTypeAtKey.raw(), extraKeyType, extraValueType);
 			acceptsValue = decorateReasons(acceptsValue.raw(), unsealedValueReasonCallback, captured.raw(), NULL);
 			if (UNEXPECTED(acceptsValue.isUndef())) return zv::Val();
 			if (UNEXPECTED(!isNonYesWithoutReasons(acceptsValue.raw(), reasonless))) return zv::Val();
 			if (reasonless) {
-				acceptsValue = acceptsResultWithReason(acceptsValue.raw(), unsealedValueReason(unsealedValueType, extraKeyType, extraValueType, NULL));
+				acceptsValue = acceptsResultWithReason(acceptsValue.raw(), unsealedValueReason(unsealedValueTypeAtKey.raw(), extraKeyType, extraValueType, NULL));
 				if (UNEXPECTED(acceptsValue.isUndef())) return zv::Val();
 			}
 			result = pt_type_result_and(std::move(result), acceptsValue.raw());
@@ -1631,6 +1724,27 @@ public:
 		}
 		zval *otherUnsealed = slotOf(Z_OBJ_P(constantArray), slots::unsealed, "unsealed", true);
 		if (UNEXPECTED(otherUnsealed == NULL)) return zv::Val();
+		if (!keyTemplate.isNull()) {
+			/* $otherUnsealedEntryTypes = ($constantArray->isUnsealed()->yes() ? $constantArray->getUnsealedDeclaredTypes() : null) */
+			zend_long otherUnsealedness = pt_type_call_trinary(Z_OBJ_P(constantArray), PT_LC("isunsealed"), 0, NULL);
+			if (UNEXPECTED(otherUnsealedness < 0)) return zv::Val();
+			if (otherUnsealedness == PT_TRI_YES) {
+				zv::Val otherEntryTypes = pt_type_call(Z_OBJ_P(constantArray), PT_LC("getunsealeddeclaredtypes"), 0, NULL);
+				if (UNEXPECTED(otherEntryTypes.isUndef())) return zv::Val();
+				if (!otherEntryTypes.isNull()) {
+					zval *otherKeyType, *otherValueType;
+					if (UNEXPECTED(!unsealedPair(otherEntryTypes.raw(), otherKeyType, otherValueType))) return zv::Val();
+					zv::Val declared = arrayTypeOf(templateKeyType, templateValueType);
+					if (UNEXPECTED(declared.isUndef())) return zv::Val();
+					zv::Val otherDeclared = arrayTypeOf(otherKeyType, otherValueType);
+					if (UNEXPECTED(otherDeclared.isUndef())) return zv::Val();
+					zv::Args args{otherDeclared.raw(), strictTypes};
+					zv::Val accepted = pt_type_op(Z_OBJ_P(declared.raw()), PT_OP_ACCEPTS, 2, args);
+					if (UNEXPECTED(accepted.isUndef())) return zv::Val();
+					return pt_type_result_and(std::move(result), accepted.raw());
+				}
+			}
+		}
 		if (Z_TYPE_P(otherUnsealed) != IS_NULL) {
 			zend_long otherUnsealedness = pt_type_call_trinary(Z_OBJ_P(constantArray), PT_LC("isunsealed"), 0, NULL);
 			if (UNEXPECTED(otherUnsealedness < 0)) return zv::Val();
@@ -1968,7 +2082,12 @@ public:
 					}
 					zval *typeValue = arrayIndexObject(typeValueTypes.raw(), i, "valueTypes");
 					if (UNEXPECTED(typeValue == NULL)) return zv::Val();
-					zv::Val valueCheck = pt_type_op(Z_OBJ_P(thisUnsealedValue), PT_OP_IS_SUPER_TYPE_OF, 1, typeValue);
+					zv::Val thisKeyTemplate;
+					zval *templateKeyType, *templateValueType;
+					if (UNEXPECTED(!getUnsealedKeyTemplate(thisKeyTemplate, templateKeyType, templateValueType))) return zv::Val();
+					zv::Val valueCheck = !thisKeyTemplate.isNull()
+						? pt_array_key_template_helper_is_super_type_of_value(templateKeyType, templateValueType, thisKeyTemplate.raw(), typeKey, typeValue)
+						: pt_type_op(Z_OBJ_P(thisUnsealedValue), PT_OP_IS_SUPER_TYPE_OF, 1, typeValue);
 					if (UNEXPECTED(valueCheck.isUndef())) return zv::Val();
 					zend_long valueCheckValue = pt_type_result_trinary(valueCheck.raw());
 					if (UNEXPECTED(valueCheckValue < 0)) return zv::Val();
@@ -1994,16 +2113,31 @@ public:
 						if (UNEXPECTED(maybe.isUndef())) return zv::Val();
 						results.push(std::move(maybe));
 					} else {
+						/* $this->unsealedDeclaration ?? $this->unsealed, and the same of $type */
+						zval *thisDeclaration = unsealedDeclarationSlot();
+						zval *typeDeclaration = OBJ_PROP_NUM(Z_OBJ_P(type), slots::unsealedDeclaration);
+						bool declared = Z_TYPE_P(thisDeclaration) == IS_ARRAY || Z_TYPE_P(typeDeclaration) == IS_ARRAY;
 						zval *thisUnsealedKey, *thisUnsealedValue, *typeUnsealedKey, *typeUnsealedValue;
-						if (UNEXPECTED(!unsealedPair(unsealed, thisUnsealedKey, thisUnsealedValue) || !unsealedPair(typeUnsealed, typeUnsealedKey, typeUnsealedValue))) {
+						if (UNEXPECTED(!unsealedPair(Z_TYPE_P(thisDeclaration) == IS_ARRAY ? thisDeclaration : unsealed, thisUnsealedKey, thisUnsealedValue)
+							|| !unsealedPair(Z_TYPE_P(typeDeclaration) == IS_ARRAY ? typeDeclaration : typeUnsealed, typeUnsealedKey, typeUnsealedValue))) {
 							return zv::Val();
 						}
-						zv::Val keyCheck = pt_type_op(Z_OBJ_P(thisUnsealedKey), PT_OP_IS_SUPER_TYPE_OF, 1, typeUnsealedKey);
-						if (UNEXPECTED(keyCheck.isUndef())) return zv::Val();
-						results.push(std::move(keyCheck));
-						zv::Val valueCheck = pt_type_op(Z_OBJ_P(thisUnsealedValue), PT_OP_IS_SUPER_TYPE_OF, 1, typeUnsealedValue);
-						if (UNEXPECTED(valueCheck.isUndef())) return zv::Val();
-						results.push(std::move(valueCheck));
+						if (declared) {
+							zv::Val thisArray = arrayTypeOf(thisUnsealedKey, thisUnsealedValue);
+							if (UNEXPECTED(thisArray.isUndef())) return zv::Val();
+							zv::Val typeArray = arrayTypeOf(typeUnsealedKey, typeUnsealedValue);
+							if (UNEXPECTED(typeArray.isUndef())) return zv::Val();
+							zv::Val check = pt_type_op(Z_OBJ_P(thisArray.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, typeArray.raw());
+							if (UNEXPECTED(check.isUndef())) return zv::Val();
+							results.push(std::move(check));
+						} else {
+							zv::Val keyCheck = pt_type_op(Z_OBJ_P(thisUnsealedKey), PT_OP_IS_SUPER_TYPE_OF, 1, typeUnsealedKey);
+							if (UNEXPECTED(keyCheck.isUndef())) return zv::Val();
+							results.push(std::move(keyCheck));
+							zv::Val valueCheck = pt_type_op(Z_OBJ_P(thisUnsealedValue), PT_OP_IS_SUPER_TYPE_OF, 1, typeUnsealedValue);
+							if (UNEXPECTED(valueCheck.isUndef())) return zv::Val();
+							results.push(std::move(valueCheck));
+						}
 					}
 				}
 			}
@@ -2173,6 +2307,19 @@ public:
 		if (thisHasExtras != otherHasExtras) {
 			out = false;
 			return true;
+		}
+
+		zval *thisDeclaration = unsealedDeclarationSlot();
+		zval *otherDeclaration = OBJ_PROP_NUM(other, slots::unsealedDeclaration);
+		if ((Z_TYPE_P(thisDeclaration) == IS_ARRAY) != (Z_TYPE_P(otherDeclaration) == IS_ARRAY)) {
+			out = false;
+			return true;
+		}
+		if (Z_TYPE_P(thisDeclaration) == IS_ARRAY) {
+			zval *thisKey, *thisValue, *otherKey, *otherValue;
+			if (UNEXPECTED(!unsealedPair(thisDeclaration, thisKey, thisValue) || !unsealedPair(otherDeclaration, otherKey, otherValue))) return false;
+			out = pt_call_type_equals(thisKey, otherKey) && pt_call_type_equals(thisValue, otherValue);
+			return !EG(exception);
 		}
 
 		zval *unsealed = unsealedSlot();
@@ -2719,7 +2866,19 @@ public:
 				zend_long unsealedCovers = isSuperTypeOfValue(unsealedKeyType, offsetType.raw());
 				if (UNEXPECTED(unsealedCovers < 0)) return zv::Val();
 				if (unsealedCovers != PT_TRI_NO) {
-					matchingValueTypes.push(zv::Ref(unsealedValueType));
+					zv::Val keyTemplate;
+					zval *templateKeyType, *templateValueType;
+					if (UNEXPECTED(!getUnsealedKeyTemplate(keyTemplate, templateKeyType, templateValueType))) return zv::Val();
+					if (!keyTemplate.isNull()) {
+						/* the value at the extra keys the offset may be */
+						zv::Val extraKeys = combinator2(PT_LC("intersect"), offsetType.raw(), unsealedKeyType);
+						if (UNEXPECTED(extraKeys.isUndef())) return zv::Val();
+						zv::Val valueAtKey = pt_array_key_template_helper_get_value_type(templateKeyType, templateValueType, keyTemplate.raw(), extraKeys.raw());
+						if (UNEXPECTED(valueAtKey.isUndef())) return zv::Val();
+						matchingValueTypes.push(std::move(valueAtKey));
+					} else {
+						matchingValueTypes.push(zv::Ref(unsealedValueType));
+					}
 				}
 			}
 		}
@@ -4759,6 +4918,8 @@ public:
 			valueTypesNew.push(zv::Val::adopt(transformed));
 		}
 
+		/* $this->unsealedDeclaration ?? $this->unsealed */
+		if (Z_TYPE_P(unsealedDeclarationSlot()) == IS_ARRAY) u = unsealedDeclarationSlot();
 		zv::Val unsealed = zv::Val::copyOf(zv::Ref(u));
 		if (Z_TYPE_P(u) != IS_NULL) {
 			zval *unsealedKeyType, *unsealedValueType;
@@ -5066,20 +5227,20 @@ public:
 		if (UNEXPECTED(otherU == NULL)) return zv::Val();
 		if (Z_TYPE_P(u) == IS_NULL || Z_TYPE_P(otherU) == IS_NULL) return legacyMergeWith(otherArray);
 
-		zval *thisUnsealedKey, *thisUnsealedValue, *otherUnsealedKey, *otherUnsealedValue;
-		if (UNEXPECTED(!unsealedPair(u, thisUnsealedKey, thisUnsealedValue) || !unsealedPair(otherU, otherUnsealedKey, otherUnsealedValue))) return zv::Val();
-
-		zv::Val mergedUnsealedKey = combinator2(PT_LC("union"), thisUnsealedKey, otherUnsealedKey);
-		if (UNEXPECTED(mergedUnsealedKey.isUndef())) return zv::Val();
-		zv::Val mergedUnsealedValue = combinator2(PT_LC("union"), thisUnsealedValue, otherUnsealedValue);
-		if (UNEXPECTED(mergedUnsealedValue.isUndef())) return zv::Val();
+		/* the extras keep the template their key declares when they have all the others */
+		zval *thisDeclaration = unsealedDeclarationSlot();
+		zval *otherDeclaration = OBJ_PROP_NUM(other, slots::unsealedDeclaration);
+		zv::Val mergedUnsealed = pt_array_key_template_helper_union_entry_types(
+			Z_TYPE_P(thisDeclaration) == IS_ARRAY ? thisDeclaration : u,
+			Z_TYPE_P(otherDeclaration) == IS_ARRAY ? otherDeclaration : otherU
+		);
+		if (UNEXPECTED(mergedUnsealed.isUndef())) return zv::Val();
 
 		/* $absorbIntoExtras: the merged pair widened by a key/value */
 		auto absorbIntoExtras = [&](zval *keyType, zval *valueType) -> bool {
-			mergedUnsealedKey = combinator2(PT_LC("union"), mergedUnsealedKey.raw(), keyType);
-			if (UNEXPECTED(mergedUnsealedKey.isUndef())) return false;
-			mergedUnsealedValue = combinator2(PT_LC("union"), mergedUnsealedValue.raw(), valueType);
-			return !mergedUnsealedValue.isUndef();
+			zv::Val entry = pairOf(keyType, valueType);
+			mergedUnsealed = pt_array_key_template_helper_union_entry_types(mergedUnsealed.raw(), entry.raw());
+			return !mergedUnsealed.isUndef();
 		};
 
 		/* $canAbsorb: whether a side's real extras cover a key/value; the
@@ -5205,7 +5366,7 @@ public:
 			optionalKeysNew.push(zv::Val::integer((zend_long) keyTypesNew.arrRef().size() - 1));
 		}
 
-		zv::Val resultUnsealed = pairOf(mergedUnsealedKey.raw(), mergedUnsealedValue.raw());
+		zv::Val resultUnsealed = std::move(mergedUnsealed);
 
 		zv::Arr nextAutoIndexesNew = mergedNextAutoIndexes(n, otherN);
 		zv::Arr optionalKeysUnique = uniqueLongs(optionalKeysNew.raw());
@@ -5222,7 +5383,8 @@ public:
 		if (UNEXPECTED(otherIsListValue < 0)) return zv::Val();
 		zend_long naiveIsList = thisIsListValue & otherIsListValue;
 		bool mergedIsSealed;
-		if (UNEXPECTED(!isExplicitNever(mergedUnsealedKey.raw(), mergedIsSealed))) return zv::Val();
+		zval *mergedUnsealedKey = unsealedKeyOf(resultUnsealed.raw());
+		if (UNEXPECTED(mergedUnsealedKey == NULL || !isExplicitNever(mergedUnsealedKey, mergedIsSealed))) return zv::Val();
 		zend_long isListValue = naiveIsList;
 		if (mergedIsSealed) {
 			zend_long inferred = inferIsListFromShape(keyTypesNew.raw(), optionalKeysUnique.raw());
@@ -5509,7 +5671,16 @@ public:
 				zv::Arr keyTypesCopy = zv::Arr::adoptVal(zv::Val::copyOf(zv::Ref(k)));
 				zv::Arr valueTypesCopy = zv::Arr::adoptVal(zv::Val::copyOf(zv::Ref(v)));
 				keyTypesCopy.push(zv::Ref(offsetType.raw()));
-				valueTypesCopy.push(zv::Ref(unsealedValueType));
+				zv::Val keyTemplate;
+				zval *templateKeyType, *templateValueType;
+				if (UNEXPECTED(!getUnsealedKeyTemplate(keyTemplate, templateKeyType, templateValueType))) return zv::Val();
+				if (!keyTemplate.isNull()) {
+					zv::Val valueAtKey = pt_array_key_template_helper_get_value_type(templateKeyType, templateValueType, keyTemplate.raw(), offsetType.raw());
+					if (UNEXPECTED(valueAtKey.isUndef())) return zv::Val();
+					valueTypesCopy.push(std::move(valueAtKey));
+				} else {
+					valueTypesCopy.push(zv::Ref(unsealedValueType));
+				}
 
 				return thisRecreate(keyTypesCopy.raw(), valueTypesCopy.raw(), n, o, pt_trinary_singleton(PT_TRI_NO), u);
 			}
@@ -5735,6 +5906,8 @@ public:
 			if (UNEXPECTED(!builderSet(builder.raw(), keyType, value, optional ? 1 : 0))) return zv::Val();
 		}
 
+		/* removing the falsey values leaves the value at each extra key what it is for that key */
+		if (Z_TYPE_P(unsealedDeclarationSlot()) == IS_ARRAY) u = unsealedDeclarationSlot();
 		if (Z_TYPE_P(u) != IS_NULL) {
 			zval *unsealedKey, *unsealedValueType;
 			if (UNEXPECTED(!unsealedPair(u, unsealedKey, unsealedValueType))) return zv::Val();
@@ -5902,11 +6075,38 @@ public:
 			values.push(std::move(valueItem));
 		}
 
+		zv::Arr &chosen = exportValuesOnly ? values : items;
+		zv::Val keyTemplate;
+		zval *templateKeyType, *templateValueType;
+		if (UNEXPECTED(!getUnsealedKeyTemplate(keyTemplate, templateKeyType, templateValueType))) return zv::Val();
+		if (!keyTemplate.isNull()) {
+			zend_long templateUnsealedness = thisIsUnsealed();
+			if (UNEXPECTED(templateUnsealedness < 0)) return zv::Val();
+			if (templateUnsealedness == PT_TRI_YES) {
+				/* ArrayShapeNode::createUnsealed($items, new ArrayShapeUnsealedTypeNode($keyTemplate[2]->toPhpDocNode(),
+				 * new TemplateDeclarationTypeNode($keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->toPhpDocNode())), KIND_ARRAY) */
+				zv::Val valueNode = pt_type_call(Z_OBJ_P(templateValueType), PT_LC("tophpdocnode"), 0, NULL);
+				if (UNEXPECTED(valueNode.isUndef())) return zv::Val();
+				zv::Val name = pt_type_call(Z_OBJ_P(keyTemplate.raw()), PT_LC("getname"), 0, NULL);
+				if (UNEXPECTED(name.isUndef())) return zv::Val();
+				zv::Val bound = callType(Z_OBJ_P(keyTemplate.raw()), PT_LC("getbound"), 0, NULL);
+				if (UNEXPECTED(bound.isUndef())) return zv::Val();
+				zv::Val boundNode = pt_type_call(Z_OBJ_P(bound.raw()), PT_LC("tophpdocnode"), 0, NULL);
+				if (UNEXPECTED(boundNode.isUndef())) return zv::Val();
+				zv::Args declarationArgs{name.raw(), boundNode.raw()};
+				zv::Val declaration = pt_type_new(PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE, 2, declarationArgs);
+				if (UNEXPECTED(declaration.isUndef())) return zv::Val();
+				zv::Args args{valueNode.raw(), declaration.raw()};
+				zv::Val unsealedNode = pt_type_new(PT_CLASS_ARRAY_SHAPE_UNSEALED_TYPE_NODE, 2, args);
+				if (UNEXPECTED(unsealedNode.isUndef())) return zv::Val();
+				return arrayShapeNode(false, chosen, unsealedNode.raw(), false);
+			}
+		}
+
 		zend_long unsealedness = thisIsUnsealed();
 		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 		zval *unsealed = unsealedSlot();
 		if (UNEXPECTED(unsealed == NULL)) return zv::Val();
-		zv::Arr &chosen = exportValuesOnly ? values : items;
 		if (unsealedness == PT_TRI_YES && Z_TYPE_P(unsealed) != IS_NULL) {
 			zval *unsealedKeyType, *unsealedValueType;
 			if (UNEXPECTED(!unsealedPair(unsealed, unsealedKeyType, unsealedValueType))) return zv::Val();
@@ -6192,6 +6392,41 @@ private:
 		return isExact() || pt_type_method_is(self, lcname, len, handler);
 	}
 
+	/* new ArrayType($keyType, $valueType); UNDEF = pending exception */
+	static zv::Val arrayTypeOf(zval *keyType, zval *valueType)
+	{
+		zval array;
+		if (UNEXPECTED(!pt_array_type_new(&array, keyType, valueType))) return zv::Val();
+		return zv::Val::adopt(array);
+	}
+
+	/* '<K of bound, value>' of an unsealed key declaring $template; UNDEF = pending exception */
+	static zv::Val describeKeyTemplate(zval *templateType, zval *valueType, zval *level)
+	{
+		zv::Val name = pt_type_call(Z_OBJ_P(templateType), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(name.raw()).isString())) {
+			zend_type_error("phpstan_turbo: getName() must return string");
+			return zv::Val();
+		}
+		zv::Val bound = callType(Z_OBJ_P(templateType), PT_LC("getbound"), 0, NULL);
+		if (UNEXPECTED(bound.isUndef())) return zv::Val();
+		pt_verbosity_case which;
+		if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
+		zv::Val boundDescription;
+		if (which == PT_VERBOSITY_TYPE_ONLY) {
+			zv::Val valueLevel = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_VALUE);
+			if (UNEXPECTED(valueLevel.isUndef())) return zv::Val();
+			boundDescription = describeOf(bound.raw(), valueLevel.raw());
+		} else {
+			boundDescription = describeOf(bound.raw(), level);
+		}
+		if (UNEXPECTED(boundDescription.isUndef())) return zv::Val();
+		zv::Val valueDescription = describeOf(valueType, level);
+		if (UNEXPECTED(valueDescription.isUndef())) return zv::Val();
+		return zv::Val::adoptString(zend_strpprintf(0, "<%s of %s, %s>", Z_STRVAL_P(name.raw()), ZSTR_VAL(zv::Ref(boundDescription.raw()).asString()), ZSTR_VAL(zv::Ref(valueDescription.raw()).asString())));
+	}
+
 	/* $this as a zval (borrowed) */
 	zval *thisZv() const
 	{
@@ -6222,6 +6457,8 @@ private:
 	zval *isListSlot() const { return slotOf(self, slots::isList, "isList"); }
 	/* IS_NULL or IS_ARRAY */
 	zval *unsealedSlot() const { return slotOf(self, slots::unsealed, "unsealed", true); }
+	/* $this->unsealedDeclaration: a defaulted ?array slot, never uninitialized */
+	zval *unsealedDeclarationSlot() const { return OBJ_PROP_NUM(self, slots::unsealedDeclaration); }
 
 	/* the constructor's slot initialization: the value in, IS_PROP_UNINIT
 	 * cleared */
@@ -7288,52 +7525,69 @@ private:
 				smart_str_free(&append);
 				return zv::Val();
 			}
-			zv::Val keyDescription = describePrecise(unsealedKeyType);
-			if (UNEXPECTED(keyDescription.isUndef())) {
+			zv::Val keyTemplate;
+			zval *templateKeyType, *templateValueType;
+			if (UNEXPECTED(!getUnsealedKeyTemplate(keyTemplate, templateKeyType, templateValueType))) {
 				smart_str_free(&append);
 				return zv::Val();
 			}
-			bool isMixedKeyType, isMixedItemType;
-			if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, keyDescription.raw(), isMixedKeyType) || !isImplicitMixed(unsealedValueType, isMixedItemType))) {
-				smart_str_free(&append);
-				return zv::Val();
-			}
-			bool listKey = false;
-			if (!isMixedKeyType) {
-				zend_long isListValue = thisIsList();
-				if (UNEXPECTED(isListValue < 0)) {
+			if (!keyTemplate.isNull()) {
+				/* sprintf('<%s of %s, %s>', $keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->describe(
+				 * $level->isTypeOnly() ? VerbosityLevel::value() : $level), $keyTemplate[2]->describe($level)) */
+				zv::Val description = describeKeyTemplate(keyTemplate.raw(), templateValueType, level);
+				if (UNEXPECTED(description.isUndef())) {
 					smart_str_free(&append);
 					return zv::Val();
 				}
-				listKey = isListValue == PT_TRI_YES && zv::Ref(keyDescription.raw()).stringEquals("int<0, max>");
-			}
-			if (isMixedKeyType || listKey) {
-				if (!isMixedItemType) {
+				smart_str_append(&append, zv::Ref(description.raw()).asString());
+			} else {
+				zv::Val keyDescription = describePrecise(unsealedKeyType);
+				if (UNEXPECTED(keyDescription.isUndef())) {
+					smart_str_free(&append);
+					return zv::Val();
+				}
+				bool isMixedKeyType, isMixedItemType;
+				if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, keyDescription.raw(), isMixedKeyType) || !isImplicitMixed(unsealedValueType, isMixedItemType))) {
+					smart_str_free(&append);
+					return zv::Val();
+				}
+				bool listKey = false;
+				if (!isMixedKeyType) {
+					zend_long isListValue = thisIsList();
+					if (UNEXPECTED(isListValue < 0)) {
+						smart_str_free(&append);
+						return zv::Val();
+					}
+					listKey = isListValue == PT_TRI_YES && zv::Ref(keyDescription.raw()).stringEquals("int<0, max>");
+				}
+				if (isMixedKeyType || listKey) {
+					if (!isMixedItemType) {
+						zv::Val valueDescription = describeOf(unsealedValueType, level);
+						if (UNEXPECTED(valueDescription.isUndef())) {
+							smart_str_free(&append);
+							return zv::Val();
+						}
+						smart_str_appendc(&append, '<');
+						smart_str_append(&append, zv::Ref(valueDescription.raw()).asString());
+						smart_str_appendc(&append, '>');
+					}
+				} else {
+					zv::Val keyLevelDescription = describeOf(unsealedKeyType, level);
+					if (UNEXPECTED(keyLevelDescription.isUndef())) {
+						smart_str_free(&append);
+						return zv::Val();
+					}
 					zv::Val valueDescription = describeOf(unsealedValueType, level);
 					if (UNEXPECTED(valueDescription.isUndef())) {
 						smart_str_free(&append);
 						return zv::Val();
 					}
 					smart_str_appendc(&append, '<');
+					smart_str_append(&append, zv::Ref(keyLevelDescription.raw()).asString());
+					smart_str_appendl(&append, ", ", 2);
 					smart_str_append(&append, zv::Ref(valueDescription.raw()).asString());
 					smart_str_appendc(&append, '>');
 				}
-			} else {
-				zv::Val keyLevelDescription = describeOf(unsealedKeyType, level);
-				if (UNEXPECTED(keyLevelDescription.isUndef())) {
-					smart_str_free(&append);
-					return zv::Val();
-				}
-				zv::Val valueDescription = describeOf(unsealedValueType, level);
-				if (UNEXPECTED(valueDescription.isUndef())) {
-					smart_str_free(&append);
-					return zv::Val();
-				}
-				smart_str_appendc(&append, '<');
-				smart_str_append(&append, zv::Ref(keyLevelDescription.raw()).asString());
-				smart_str_appendl(&append, ", ", 2);
-				smart_str_append(&append, zv::Ref(valueDescription.raw()).asString());
-				smart_str_appendc(&append, '>');
 			}
 		}
 
@@ -7365,6 +7619,11 @@ HashTable *ConstantArrayType::pt_carr_sort_values = nullptr;
 
 using phpstanturbo::ConstantArrayType;
 using phpstanturbo::NullableLong;
+
+zv::Val pt_constant_array_type_keep_unsealed_declaration(zend_object *object, zval *unsealed)
+{
+	return ConstantArrayType(object).keepUnsealedDeclaration(unsealed);
+}
 
 bool pt_constant_array_type_new(zval *out, zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed)
 {
@@ -7436,7 +7695,7 @@ static void ZEND_FASTCALL catRecreate(INTERNAL_FUNCTION_PARAMETERS)
 	zval nullZv;
 	ZVAL_NULL(&nullZv);
 	if (isList != NULL && UNEXPECTED(!ConstantArrayType::checkNullableTrinary(isList, 5))) RETURN_THROWS();
-	PT_RETURN_VAL(ConstantArrayType::recreate(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList != NULL ? isList : &nullZv, unsealed != NULL ? unsealed : &nullZv));
+	PT_RETURN_VAL(PT_THIS.recreate(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList != NULL ? isList : &nullZv, unsealed != NULL ? unsealed : &nullZv));
 }
 
 static void ZEND_FASTCALL catGetIterableKeyType(INTERNAL_FUNCTION_PARAMETERS)
@@ -7571,6 +7830,7 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 	cls.privateTypedClassPropertyDefaultNull("keyTypesUnion", ptcls::type);
 	cls.privateTypedPropertyDefaultNull("keyIndexMap", MAY_BE_ARRAY | MAY_BE_NULL);
 	cls.privateTypedPropertyDefaultNull("optionalKeySet", MAY_BE_ARRAY | MAY_BE_NULL);
+	cls.privateTypedPropertyDefaultNull("unsealedDeclaration", MAY_BE_ARRAY | MAY_BE_NULL);
 	cls.privateTypedPropertyDefaultNull("hasTemplateOrLateResolvableType", MAY_BE_BOOL | MAY_BE_NULL);
 	cls.privateTypedPropertyDefaultNull("referencedClasses", MAY_BE_ARRAY | MAY_BE_NULL);
 	cls.privateTypedPropertyDefaultNull("referencedTemplateTypes", MAY_BE_ARRAY | MAY_BE_NULL);
@@ -7599,6 +7859,14 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 	cls.op<PT_OP_IS_UNSEALED, &ConstantArrayType::isUnsealed>();
 
 	cls.method(sigs::getUnsealedTypes, catGetUnsealedTypes);
+	cls.method<&ConstantArrayType::getUnsealedDeclaredTypes>(sigs::getUnsealedDeclaredTypes);
+	cls.method(sigs::keepUnsealedDeclaration, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *unsealed;
+		if (!zp::parse<zp::ArrOrNull>(execute_data, unsealed)) RETURN_THROWS();
+		zval nullZv;
+		ZVAL_NULL(&nullZv);
+		PT_RETURN_VAL(PT_THIS.keepUnsealedDeclaration(unsealed != NULL ? unsealed : &nullZv));
+	});
 
 	cls.method(sigs::dropUnsealedTypes, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::dropUnsealedTypes);

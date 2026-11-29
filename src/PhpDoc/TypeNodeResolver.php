@@ -39,6 +39,7 @@ use PHPStan\PhpDocParser\Ast\Type\NameNode;
 use PHPStan\PhpDocParser\Ast\Type\NullableTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\OffsetAccessTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TemplateDeclarationTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
@@ -233,6 +234,9 @@ final class TypeNodeResolver
 			return $this->resolveOffsetAccessNode($typeNode, $nameScope);
 		} elseif ($typeNode instanceof InvalidTypeNode) {
 			return new MixedType(true);
+		} elseif ($typeNode instanceof TemplateDeclarationTypeNode) {
+			// only the key of an array declares a template, see resolveDependentArrayTypeNode()
+			return new ErrorType();
 		}
 
 		return new ErrorType();
@@ -739,6 +743,13 @@ final class TypeNodeResolver
 	private function resolveGenericTypeNode(GenericTypeNode $typeNode, NameScope $nameScope): Type
 	{
 		$mainTypeName = $typeNode->type instanceof NameNode ? null : strtolower($typeNode->type->name);
+		if (
+			$mainTypeName === 'class-string-map'
+			|| (isset($typeNode->genericTypes[0]) && $typeNode->genericTypes[0] instanceof TemplateDeclarationTypeNode)
+		) {
+			return $this->resolveDependentArrayTypeNode($typeNode, $mainTypeName, $nameScope);
+		}
+
 		$genericTypes = $this->resolveMultiple($typeNode->genericTypes, $nameScope);
 		$variances = array_map(
 			static function (string $variance): TemplateTypeVariance {
@@ -1076,6 +1087,83 @@ final class TypeNodeResolver
 		]))->toArrayKey();
 	}
 
+	/**
+	 * An array whose key declares a template the value is written with, as array<K of key-of<Config>, Config[K]>:
+	 * the value of each key is the value type with the template standing for that key.
+	 *
+	 * class-string-map<T of Foo, V> is the array<class-string<T>, V> whose template T is the object of the class each
+	 * key names. Its template may be written without a bound, which is then object.
+	 */
+	private function resolveDependentArrayTypeNode(GenericTypeNode $typeNode, ?string $mainTypeName, NameScope $nameScope): Type
+	{
+		if (
+			!in_array($mainTypeName, ['array', 'non-empty-array', 'class-string-map'], true)
+			|| count($typeNode->genericTypes) !== 2
+			|| $typeNode->variances !== [GenericTypeNode::VARIANCE_INVARIANT, GenericTypeNode::VARIANCE_INVARIANT]
+		) {
+			return new ErrorType();
+		}
+
+		[$keyNode, $valueNode] = $typeNode->genericTypes;
+		if ($keyNode instanceof TemplateDeclarationTypeNode) {
+			$name = $keyNode->name;
+			$bound = $this->resolveType($keyNode->bound, $nameScope);
+		} elseif ($mainTypeName === 'class-string-map' && $keyNode instanceof IdentifierTypeNode) {
+			$name = $keyNode->name;
+			$bound = new ObjectWithoutClassType();
+		} else {
+			return new ErrorType();
+		}
+		if ($name === '') {
+			return new ErrorType();
+		}
+
+		if ($mainTypeName === 'class-string-map') {
+			if (!$bound->isObject()->yes()) {
+				return new ErrorType();
+			}
+		} elseif (!$this->isArrayKeyTemplateBound($bound)) {
+			return new ErrorType();
+		}
+
+		[$template, $valueType] = $this->resolveWithArrayKeyTemplate($name, $bound, (string) $typeNode, $valueNode, $nameScope);
+		$keyType = $mainTypeName === 'class-string-map' ? new GenericClassStringType($template) : $template;
+
+		$arrayType = new ArrayType($keyType, $valueType);
+		if ($mainTypeName === 'non-empty-array') {
+			return TypeCombinator::intersect($arrayType, new NonEmptyArrayType());
+		}
+
+		return $arrayType;
+	}
+
+	private function isArrayKeyTemplateBound(Type $bound): bool
+	{
+		return (new UnionType([new IntegerType(), new StringType()]))->isSuperTypeOf($bound)->yes();
+	}
+
+	/**
+	 * The template an array key declares, and the value type written with it.
+	 *
+	 * @param non-empty-string $name
+	 * @return array{TemplateType, Type}
+	 */
+	private function resolveWithArrayKeyTemplate(string $name, Type $bound, string $declaration, TypeNode $valueNode, NameScope $nameScope): array
+	{
+		$template = TemplateTypeFactory::create(
+			TemplateTypeScope::createWithArrayKey($declaration),
+			$name,
+			$bound,
+			TemplateTypeVariance::createInvariant(),
+		);
+		$valueNameScope = $nameScope->withTemplateTypeMap(
+			new TemplateTypeMap([$name => $template]),
+			$nameScope->getTemplateTags(),
+		);
+
+		return [$template, $this->resolveType($valueNode, $valueNameScope)];
+	}
+
 	private function resolveCallableTypeNode(CallableTypeNode $typeNode, NameScope $nameScope): Type
 	{
 		$templateTags = [];
@@ -1093,7 +1181,7 @@ final class TypeNodeResolver
 					TemplateTypeVariance::createInvariant(),
 				);
 			}
-			$templateTypeScope = TemplateTypeScope::createWithAnonymousFunction();
+			$templateTypeScope = TemplateTypeScope::createWithType((string) $typeNode);
 
 			$templateTypeMap = new TemplateTypeMap(array_map(
 				static fn (TemplateTag $tag): Type => TemplateTypeFactory::fromTemplateTag($templateTypeScope, $tag),
@@ -1208,7 +1296,16 @@ final class TypeNodeResolver
 		}
 
 		$unsealed = null;
-		if (!$typeNode->sealed) {
+		if (!$typeNode->sealed && $typeNode->unsealedType !== null && $typeNode->unsealedType->keyType instanceof TemplateDeclarationTypeNode) {
+			// array{a: int, ...<K of key-of<Config>, Config[K]>}: the value of each extra key is the value type with K standing for it
+			$keyNode = $typeNode->unsealedType->keyType;
+			$bound = $this->resolveType($keyNode->bound, $nameScope);
+			if ($keyNode->name === '' || !$this->isArrayKeyTemplateBound($bound)) {
+				return new ErrorType();
+			}
+
+			$unsealed = $this->resolveWithArrayKeyTemplate($keyNode->name, $bound, (string) $typeNode, $typeNode->unsealedType->valueType, $nameScope);
+		} elseif (!$typeNode->sealed) {
 			// A key type that is not written down is derived from the shape kind
 			// when the shape gets built, so that it can be printed back as `...`.
 			$unsealedKeyType = $typeNode->unsealedType === null || $typeNode->unsealedType->keyType === null

@@ -17,6 +17,7 @@ use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -79,8 +80,7 @@ final class ArrayReplaceFunctionReturnTypeExtension implements DynamicFunctionRe
 
 		if ($allConstant->yes()) {
 			$newArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
-			$unsealedKeys = [];
-			$unsealedValues = [];
+			$unsealed = null;
 
 			foreach ($argTypes as $argIndex => $argType) {
 				$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
@@ -95,13 +95,12 @@ final class ArrayReplaceFunctionReturnTypeExtension implements DynamicFunctionRe
 						continue;
 					}
 
-					$unsealedTypes = $constantArray->getUnsealedTypes();
+					$unsealedTypes = $constantArray->getUnsealedDeclaredTypes();
 					if ($unsealedTypes === null) {
 						continue;
 					}
 
-					$unsealedKeys[] = $unsealedTypes[0];
-					$unsealedValues[] = $unsealedTypes[1];
+					$unsealed = $unsealed === null ? $unsealedTypes : ArrayKeyTemplateHelper::unionEntryTypes($unsealed, $unsealedTypes);
 				}
 
 				foreach ($keyTypes as $keyType) {
@@ -113,13 +112,10 @@ final class ArrayReplaceFunctionReturnTypeExtension implements DynamicFunctionRe
 				}
 			}
 
-			if (count($unsealedKeys) > 0) {
+			if ($unsealed !== null) {
 				// Union all input unsealed slots — extras can come from
 				// any of the input arrays at otherwise-unmentioned keys.
-				$newArrayBuilder->makeUnsealed(
-					TypeCombinator::union(...$unsealedKeys),
-					TypeCombinator::union(...$unsealedValues),
-				);
+				$newArrayBuilder->makeUnsealed($unsealed[0], $unsealed[1]);
 			}
 
 			return $newArrayBuilder->getArray();

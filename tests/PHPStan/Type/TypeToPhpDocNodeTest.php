@@ -627,6 +627,10 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 
 		yield ['list{0?: int, 1?: int, 2?: int, ...}'];
 		yield ['list{0?: int, 1?: int, 2?: int, ...<\\Foo>}'];
+
+		yield ['class-string-map<T of \\Foo, T>'];
+		yield ['class-string-map<T of \\Foo, list<T>>'];
+		yield ["array<K of 'a', list<K>>"];
 	}
 
 	#[DataProvider('dataFromTypeStringToPhpDocNode')]

@@ -24,6 +24,18 @@ namespace sigs = ptdecl::ArrayType::sig;
 
 zend_class_entry *pt_ce_array_type = nullptr;
 
+/* the prologue of the methods the twin hands to the bound form of an array
+ * whose key declares a template: `$boundForm = $this->getBoundForm(); if
+ * ($boundForm !== null) return $boundForm->call;` — the bound form is
+ * always exactly this class, so the call is the C++ method; `failure` is
+ * the method's pending-exception value */
+#define PT_AT_BOUND_FORM(failure, call) \
+	do { \
+		zv::Val boundForm_ = getBoundForm(); \
+		if (UNEXPECTED(boundForm_.isUndef())) return failure; \
+		if (!boundForm_.isNull()) return ArrayType(Z_OBJ_P(boundForm_.raw())).call; \
+	} while (0)
+
 /* the twin's private const TRUNCATE_ACCESSORIES_LIMIT */
 #define PT_AT_TRUNCATE_ACCESSORIES_LIMIT 8
 
@@ -195,16 +207,105 @@ public:
 	[[nodiscard]] zval *keyType() const { return slotOf(self, slots::keyType, "keyType"); }
 	zval *itemType() const { return slotOf(self, slots::itemType, "itemType"); }
 
+	/* the bound form's key / item type for an array whose key declares a
+	 * template: the key and item types make an array of their own, which
+	 * the template does not leave */
 	zv::Val getKeyType() const
 	{
-		zval *t = keyType();
+		zv::Val boundForm = getBoundForm();
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		zval *t = boundForm.isNull() ? keyType() : slotOf(Z_OBJ_P(boundForm.raw()), slots::keyType, "keyType");
 		return t == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(t));
 	}
 
 	zv::Val getItemType() const
 	{
-		zval *t = itemType();
+		zv::Val boundForm = getBoundForm();
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		zval *t = boundForm.isNull() ? itemType() : slotOf(Z_OBJ_P(boundForm.raw()), slots::itemType, "itemType");
 		return t == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(t));
+	}
+
+	/* getKeyTemplate(): memoized in $keyTemplate, false for a key declaring
+	 * none; the template or null, UNDEF = pending exception */
+	zv::Val getKeyTemplate() const
+	{
+		zval *memo = OBJ_PROP_NUM(self, slots::keyTemplate);
+		if (Z_TYPE_P(memo) == IS_NULL) {
+			zval *k = keyType();
+			if (UNEXPECTED(k == NULL)) return zv::Val();
+			zv::Val found = pt_array_key_template_helper_find_template(k);
+			if (UNEXPECTED(found.isUndef())) return zv::Val();
+			zv::ObjRef(self).propAtWrite(slots::keyTemplate, found.isNull() ? zv::Val::boolean(false) : std::move(found));
+			memo = OBJ_PROP_NUM(self, slots::keyTemplate);
+		}
+		if (Z_TYPE_P(memo) == IS_FALSE) return zv::Val::null();
+		return zv::Val::copyOf(zv::Ref(memo));
+	}
+
+	/* private getBoundForm(): memoized in $boundForm — new self() of the
+	 * key and the value at any key with the template standing for its
+	 * bound; null for a key declaring no template, UNDEF = pending exception */
+	zv::Val getBoundForm() const
+	{
+		zval *memo = OBJ_PROP_NUM(self, slots::boundForm);
+		if (EXPECTED(Z_TYPE_P(memo) == IS_OBJECT)) return zv::Val::copyOf(zv::Ref(memo));
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		if (templateType.isNull()) return zv::Val::null();
+		zval *k = keyType();
+		zval *i = k != NULL ? itemType() : NULL;
+		if (UNEXPECTED(i == NULL)) return zv::Val();
+		zv::Val boundKeyType = pt_array_key_template_helper_resolve_key_type(k, templateType.raw());
+		if (UNEXPECTED(boundKeyType.isUndef())) return zv::Val();
+		zv::Val boundItemType = pt_array_key_template_helper_get_value_type(k, i, templateType.raw(), NULL);
+		if (UNEXPECTED(boundItemType.isUndef())) return zv::Val();
+		zv::Val boundForm = create(boundKeyType.raw(), boundItemType.raw());
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		zv::ObjRef(self).propAtWrite(slots::boundForm, zv::Val::copyOf(zv::Ref(boundForm.raw())));
+		return boundForm;
+	}
+
+	/* private getKeyTemplateDeclaration(): 'array' for a key that is the
+	 * template itself, 'class-string-map' for a key that is the
+	 * class-string of it, NULL otherwise (templateType then null); false =
+	 * pending exception */
+	[[nodiscard]] bool getKeyTemplateDeclaration(const char *&mainType, zv::Val &templateType) const
+	{
+		mainType = NULL;
+		templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return false;
+		if (templateType.isNull()) return true;
+		zval *k = keyType();
+		if (UNEXPECTED(k == NULL)) return false;
+		if (Z_OBJ_P(k) == Z_OBJ_P(templateType.raw())) {
+			mainType = "array";
+			return true;
+		}
+		zend_long isClassString = pt_type_call_trinary(Z_OBJ_P(k), PT_LC("isclassstring"), 0, NULL);
+		if (UNEXPECTED(isClassString < 0)) return false;
+		if (isClassString == PT_TRI_YES) {
+			zv::Val objectType = pt_type_call(Z_OBJ_P(k), PT_LC("getclassstringobjecttype"), 0, NULL);
+			if (UNEXPECTED(objectType.isUndef())) return false;
+			if (zv::Ref(objectType.raw()).isObject() && Z_OBJ_P(objectType.raw()) == Z_OBJ_P(templateType.raw())) {
+				mainType = "class-string-map";
+				return true;
+			}
+		}
+		templateType = zv::Val::null();
+		return true;
+	}
+
+	/* getDeclaredTypes(): [$this->keyType, $this->itemType]; UNDEF = pending exception */
+	zv::Val getDeclaredTypes() const
+	{
+		zval *k = keyType();
+		zval *i = k != NULL ? itemType() : NULL;
+		if (UNEXPECTED(i == NULL)) return zv::Val();
+		zv::Arr result = zv::Arr::create(2);
+		result.push(zv::Ref(k));
+		result.push(zv::Ref(i));
+		return zv::Val(std::move(result));
 	}
 
 	/* protected withTypes(): new self($keyType, $itemType) */
@@ -231,6 +332,14 @@ public:
 	 * accepted; no otherwise; UNDEF = pending exception */
 	zv::Val accepts(zval *type, bool strictTypes) const
 	{
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		if (!templateType.isNull()) {
+			zval selfZv;
+			ZVAL_OBJ(&selfZv, self);
+			return pt_array_key_template_helper_accepts_entries(&selfZv, templateType.raw(), type, strictTypes);
+		}
+
 		bool compound;
 		if (UNEXPECTED(!isInstance(type, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
 		if (compound) {
@@ -314,6 +423,14 @@ public:
 	 * pending exception */
 	zv::Val isSuperTypeOf(zval *type) const
 	{
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		if (!templateType.isNull()) {
+			zval selfZv;
+			ZVAL_OBJ(&selfZv, self);
+			return pt_array_key_template_helper_is_super_type_of_entries(&selfZv, templateType.raw(), type);
+		}
+
 		bool isArray = instanceof_function(Z_OBJCE_P(type), pt_ce_array_type);
 		bool isConstantArray = instanceof_function(Z_OBJCE_P(type), pt_ce_constant_array_type);
 		if (isArray || isConstantArray) {
@@ -375,9 +492,23 @@ public:
 	 * false = pending exception */
 	[[nodiscard]] bool equals(zval *type, bool &out) const
 	{
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return false;
 		if (!instanceof_function(Z_OBJCE_P(type), pt_ce_array_type)) {
 			out = false;
 			return true;
+		}
+		if (!templateType.isNull()) {
+			/* the item type is what it is for each key, so it is the one written that is compared */
+			zval *thisKeyType = keyType();
+			zval *thatKeyType = thisKeyType != NULL ? slotOf(Z_OBJ_P(type), slots::keyType, "keyType") : NULL;
+			if (UNEXPECTED(thatKeyType == NULL)) return false;
+			if (UNEXPECTED(!pt_type_op_bool(Z_OBJ_P(thisKeyType), PT_OP_EQUALS, 1, thatKeyType, out))) return false;
+			if (!out) return true;
+			zval *thisItemType = itemType();
+			zval *thatItemType = thisItemType != NULL ? slotOf(Z_OBJ_P(type), slots::itemType, "itemType") : NULL;
+			if (UNEXPECTED(thatItemType == NULL)) return false;
+			return pt_type_op_bool(Z_OBJ_P(thisItemType), PT_OP_EQUALS, 1, thatItemType, out);
 		}
 		zv::Val itemType = thisGetItemType();
 		if (UNEXPECTED(itemType.isUndef())) return false;
@@ -401,6 +532,38 @@ public:
 	 * otherwise; UNDEF = pending exception */
 	zv::Val describe(zval *level) const
 	{
+		const char *mainType;
+		zv::Val templateType;
+		if (UNEXPECTED(!getKeyTemplateDeclaration(mainType, templateType))) return zv::Val();
+		if (mainType != NULL) {
+			/* sprintf('%s<%s of %s, %s>', $mainType, $template->getName(), $template->getBound()->describe(
+			 * $level->isTypeOnly() ? VerbosityLevel::value() : $level), $this->itemType->describe($level)) */
+			zv::Val name = pt_type_call(Z_OBJ_P(templateType.raw()), PT_LC("getname"), 0, NULL);
+			if (UNEXPECTED(name.isUndef())) return zv::Val();
+			if (UNEXPECTED(!zv::Ref(name.raw()).isString())) {
+				zend_type_error("phpstan_turbo: getName() must return string");
+				return zv::Val();
+			}
+			zv::Val bound = callType(Z_OBJ_P(templateType.raw()), PT_LC("getbound"), 0, NULL);
+			if (UNEXPECTED(bound.isUndef())) return zv::Val();
+			pt_verbosity_case which;
+			if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
+			zv::Val boundDescription;
+			if (which == PT_VERBOSITY_TYPE_ONLY) {
+				zv::Val valueLevel = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_VALUE);
+				if (UNEXPECTED(valueLevel.isUndef())) return zv::Val();
+				boundDescription = describeOf(bound.raw(), valueLevel.raw());
+			} else {
+				boundDescription = describeOf(bound.raw(), level);
+			}
+			if (UNEXPECTED(boundDescription.isUndef())) return zv::Val();
+			zval *i = itemType();
+			if (UNEXPECTED(i == NULL)) return zv::Val();
+			zv::Val item = describeOf(i, level);
+			if (UNEXPECTED(item.isUndef())) return zv::Val();
+			return zv::Val::adoptString(zend_strpprintf(0, "%s<%s of %s, %s>", mainType, Z_STRVAL_P(name.raw()), ZSTR_VAL(zv::Ref(boundDescription.raw()).asString()), ZSTR_VAL(zv::Ref(item.raw()).asString())));
+		}
+
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
@@ -437,6 +600,8 @@ public:
 	/* new self($this->keyType, $this->itemType->generalize(GeneralizePrecision::lessSpecific())) */
 	zv::Val generalizeValues() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), generalizeValues());
+
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
@@ -450,6 +615,8 @@ public:
 	/* $this->getKeysArray() */
 	zv::Val getKeysArrayFiltered() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), getKeysArrayFiltered());
+
 		if (EXPECTED(isExact())) return getKeysArray();
 		return pt_type_call(self, PT_LC("getkeysarray"), 0, NULL);
 	}
@@ -457,6 +624,8 @@ public:
 	/* TypeCombinator::intersect(new self(new IntegerType(), $this->getIterableKeyType()), new AccessoryArrayListType()) */
 	zv::Val getKeysArray() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), getKeysArray());
+
 		zv::Val keyType = thisGetIterableKeyType();
 		if (UNEXPECTED(keyType.isUndef())) return zv::Val();
 		return listOfIntersected(keyType.raw());
@@ -465,6 +634,8 @@ public:
 	/* TypeCombinator::intersect(new self(new IntegerType(), $this->itemType), new AccessoryArrayListType()) */
 	zv::Val getValuesArray() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), getValuesArray());
+
 		zval *i = itemType();
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		return listOfIntersected(i);
@@ -483,6 +654,15 @@ public:
 	{
 		zval *cached = OBJ_PROP_NUM(self, slots::cachedIterableKeyType);
 		if (Z_TYPE_P(cached) == IS_OBJECT) return zv::Val::copyOf(zv::Ref(cached));
+		zv::Val boundForm = getBoundForm();
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		if (!boundForm.isNull()) {
+			zv::Val boundKeyType = ArrayType(Z_OBJ_P(boundForm.raw())).getIterableKeyType();
+			if (UNEXPECTED(boundKeyType.isUndef())) return zv::Val();
+			zv::ObjRef(self).propAtWrite(slots::cachedIterableKeyType, zv::Val::copyOf(zv::Ref(boundKeyType.raw())));
+			return boundKeyType;
+		}
+
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		zv::Val keyType = zv::Val::copyOf(zv::Ref(k));
@@ -521,6 +701,8 @@ public:
 	 * pending exception */
 	zend_long isList() const
 	{
+		PT_AT_BOUND_FORM(-1, isList());
+
 		zval *memo = OBJ_PROP_NUM(self, slots::isList);
 		if (Z_TYPE_P(memo) == IS_OBJECT) return pt_type_trinary_value(memo);
 		zv::Val range = getArraySize();
@@ -591,7 +773,17 @@ public:
 		bool outside;
 		if (UNEXPECTED(!offsetOutsideKeyType(offsetType.raw(), outside))) return zv::Val();
 		if (outside) return pt_type_new_error_type();
-		zv::Val type = thisGetItemType();
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		zv::Val type;
+		if (!templateType.isNull()) {
+			zval *k = keyType();
+			zval *i = k != NULL ? itemType() : NULL;
+			if (UNEXPECTED(i == NULL)) return zv::Val();
+			type = pt_array_key_template_helper_get_value_type(k, i, templateType.raw(), offsetType.raw());
+		} else {
+			type = thisGetItemType();
+		}
 		if (UNEXPECTED(type.isUndef())) return zv::Val();
 		bool isError;
 		if (UNEXPECTED(!isInstance(type.raw(), pt_ce_error_type, isError))) return zv::Val();
@@ -629,6 +821,21 @@ public:
 
 	zv::Val setOffsetValueType(zval *offsetTypeArg, zval *valueType, bool unionValues) const
 	{
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		zv::Val boundForm = getBoundForm();
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		if (!templateType.isNull() && !boundForm.isNull()) {
+			if (offsetTypeArg != NULL) {
+				zval selfZv;
+				ZVAL_OBJ(&selfZv, self);
+				zv::Val written = pt_array_key_template_helper_write_entry(&selfZv, templateType.raw(), offsetTypeArg, valueType);
+				if (UNEXPECTED(written.isUndef())) return zv::Val();
+				if (!written.isNull()) return written;
+			}
+			return ArrayType(Z_OBJ_P(boundForm.raw())).setOffsetValueType(offsetTypeArg, valueType, unionValues);
+		}
+
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
@@ -731,6 +938,19 @@ public:
 	 * always a new self; UNDEF = pending exception */
 	zv::Val setExistingOffsetValueType(zval *offsetType, zval *valueType) const
 	{
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		zv::Val boundForm = getBoundForm();
+		if (UNEXPECTED(boundForm.isUndef())) return zv::Val();
+		if (!templateType.isNull() && !boundForm.isNull()) {
+			zval selfZv;
+			ZVAL_OBJ(&selfZv, self);
+			zv::Val written = pt_array_key_template_helper_write_entry(&selfZv, templateType.raw(), offsetType, valueType);
+			if (UNEXPECTED(written.isUndef())) return zv::Val();
+			if (!written.isNull()) return written;
+			return ArrayType(Z_OBJ_P(boundForm.raw())).setExistingOffsetValueType(offsetType, valueType);
+		}
+
 		(void) offsetType;
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
@@ -919,6 +1139,11 @@ public:
 	 * exception */
 	zv::Val unsetOffset(zval *offsetTypeArg) const
 	{
+		/* what is left of the array is still what it was */
+		zv::Val templateType = getKeyTemplate();
+		if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+		if (!templateType.isNull()) return thisValue();
+
 		zv::Val offsetType = callType(Z_OBJ_P(offsetTypeArg), PT_LC("toarraykey"), 0, NULL);
 		if (UNEXPECTED(offsetType.isUndef())) return zv::Val();
 		zend_class_entry *offsetCe = Z_OBJCE_P(offsetType.raw());
@@ -946,6 +1171,8 @@ public:
 	 * ArrayType($itemType, $valueType) otherwise; UNDEF = pending exception */
 	zv::Val fillKeysArray(zval *valueType) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), fillKeysArray(valueType));
+
 		zv::Val itemType = thisGetItemType();
 		if (UNEXPECTED(itemType.isUndef())) return zv::Val();
 		zend_long isInteger = pt_type_op_trinary(Z_OBJ_P(itemType.raw()), PT_OP_IS_INTEGER, 0, NULL);
@@ -968,6 +1195,8 @@ public:
 	/* new self($this->getIterableValueType()->toArrayKey(), $this->getIterableKeyType()) */
 	zv::Val flipArray() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), flipArray());
+
 		zv::Val valueType = thisGetIterableValueType();
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		zv::Val keyType = callType(Z_OBJ_P(valueType.raw()), PT_LC("toarraykey"), 0, NULL);
@@ -983,6 +1212,8 @@ public:
 	 * other key type; UNDEF = pending exception */
 	zv::Val intersectKeyArray(zval *otherArraysType) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), intersectKeyArray(otherArraysType));
+
 		zv::Val otherKeyType = callType(Z_OBJ_P(otherArraysType), PT_LC("getiterablekeytype"), 0, NULL);
 		if (UNEXPECTED(otherKeyType.isUndef())) return zv::Val();
 		zv::Val keyType = thisGetIterableKeyType();
@@ -1084,14 +1315,24 @@ public:
 		return pt_type_call(Z_OBJ_P(builder.raw()), PT_LC("getarray"), 0, NULL);
 	}
 
-	zv::Val popArray() const { return thisValue(); }
-	zv::Val reverseArray() const { return thisValue(); }
+	zv::Val popArray() const
+	{
+		PT_AT_BOUND_FORM(zv::Val(), popArray());
+		return thisValue();
+	}
+	zv::Val reverseArray() const
+	{
+		PT_AT_BOUND_FORM(zv::Val(), reverseArray());
+		return thisValue();
+	}
 
 	/* false for a strict search of a needle outside the value type, the
 	 * iterable key type or false otherwise; strict NULL = the twin's null;
 	 * UNDEF = pending exception */
 	zv::Val searchArray(zval *needleType, zval *strict) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), searchArray(needleType, strict));
+
 		zend_long strictValue = PT_TRI_MAYBE;
 		if (strict != NULL) {
 			strictValue = pt_type_trinary_value(strict);
@@ -1110,11 +1351,17 @@ public:
 		return combinator2(PT_LC("union"), keyType.raw(), falseType.raw());
 	}
 
-	zv::Val shiftArray() const { return thisValue(); }
+	zv::Val shiftArray() const
+	{
+		PT_AT_BOUND_FORM(zv::Val(), shiftArray());
+		return thisValue();
+	}
 
 	/* new IntersectionType([$this->withTypes(int<0, max>, $this->itemType), new AccessoryArrayListType()]) */
 	zv::Val shuffleArray() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), shuffleArray());
+
 		zval *i = itemType();
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		return listIntersection(thisWithTypes(nonNegativeIntegers(), zv::Val::copyOf(zv::Ref(i))));
@@ -1124,6 +1371,8 @@ public:
 	 * of an integer key type, $this otherwise; UNDEF = pending exception */
 	zv::Val sliceArray(zval *offsetType, zval *lengthType, zval *preserveKeys) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), sliceArray(offsetType, lengthType, preserveKeys));
+
 		(void) offsetType;
 		zend_long lengthIsZero;
 		if (UNEXPECTED(!zeroIsSuperTypeOf(lengthType, lengthIsZero))) return zv::Val();
@@ -1148,6 +1397,8 @@ public:
 	 * pending exception */
 	zv::Val spliceArray(zval *offsetType, zval *lengthType, zval *replacementType) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), spliceArray(offsetType, lengthType, replacementType));
+
 		zv::Val replacementArrayType = callType(Z_OBJ_P(replacementType), PT_LC("toarray"), 0, NULL);
 		if (UNEXPECTED(replacementArrayType.isUndef())) return zv::Val();
 		zend_long replacementAtLeastOnce = pt_type_op_trinary(Z_OBJ_P(replacementArrayType.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
@@ -1201,7 +1452,11 @@ public:
 
 	/* `ArrayType` doesn't carry list-ness on its own — that's an
 	 * `AccessoryArrayListType` in an enclosing `IntersectionType`. */
-	zv::Val makeListMaybe() const { return thisValue(); }
+	zv::Val makeListMaybe() const
+	{
+		PT_AT_BOUND_FORM(zv::Val(), makeListMaybe());
+		return thisValue();
+	}
 
 	/* the list narrowed to the size's bounds: a non-empty array unless the
 	 * key type covers int<0, bound - 1> and the bound is below the builder's
@@ -1210,6 +1465,8 @@ public:
 	 * exception */
 	zv::Val truncateListToSize(zval *sizeType) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), truncateListToSize(sizeType));
+
 		/* [$min, $max] = ConstantArrayType::extractTruncateListBounds($sizeType) */
 		zv::Val bounds = pt_type_call_static_ce(pt_ce_constant_array_type, PT_LC("extracttruncatelistbounds"), 1, sizeType);
 		if (UNEXPECTED(bounds.isUndef())) return zv::Val();
@@ -1324,6 +1581,8 @@ public:
 	/* $this->withTypes($this->keyType, $cb($this->getItemType())) */
 	zv::Val mapValueType(zend_fcall_info *fci, zend_fcall_info_cache *fcc) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), mapValueType(fci, fcc));
+
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		zv::Val itemType = thisGetItemType();
@@ -1336,6 +1595,8 @@ public:
 	/* $this->withTypes($cb($this->keyType), $this->getItemType()) */
 	zv::Val mapKeyType(zend_fcall_info *fci, zend_fcall_info_cache *fcc) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), mapKeyType(fci, fcc));
+
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		zval mapped;
@@ -1344,12 +1605,18 @@ public:
 	}
 
 	/* `ArrayType` already models arbitrary key subsets. */
-	zv::Val makeAllArrayKeysOptional() const { return thisValue(); }
+	zv::Val makeAllArrayKeysOptional() const
+	{
+		PT_AT_BOUND_FORM(zv::Val(), makeAllArrayKeysOptional());
+		return thisValue();
+	}
 
 	/* the key type with its constant strings case-folded and its string
 	 * members re-accessorized for the case; UNDEF = pending exception */
 	zv::Val changeKeyCaseArray(NullableLong caseArg) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), changeKeyCaseArray(caseArg));
+
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		zv::Val caseZv = caseArg.toVal();
@@ -1363,6 +1630,8 @@ public:
 	 * when nothing remains); UNDEF = pending exception */
 	zv::Val filterArrayRemovingFalsey() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), filterArrayRemovingFalsey());
+
 		zv::Val falseyTypes = pt_static_type_factory_falsey();
 		if (UNEXPECTED(falseyTypes.isUndef())) return zv::Val();
 		zv::Val itemType = thisGetItemType();
@@ -1382,6 +1651,8 @@ public:
 	 * isString()); no otherwise; -1 = pending exception */
 	[[nodiscard]] zend_long isCallable() const
 	{
+		PT_AT_BOUND_FORM(-1, isCallable());
+
 		zval *i = itemType();
 		if (UNEXPECTED(i == NULL)) return -1;
 		zend_long isString = pt_type_op_trinary(Z_OBJ_P(i), PT_OP_IS_STRING, 0, NULL);
@@ -1402,6 +1673,8 @@ public:
 	 * which throws; UNDEF = pending exception */
 	zv::Val getCallableParametersAcceptors() const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), getCallableParametersAcceptors());
+
 		zend_long callable;
 		if (EXPECTED(isExact())) {
 			callable = isCallable();
@@ -1448,6 +1721,8 @@ public:
 	 * an array; the empty map otherwise; UNDEF = pending exception */
 	zv::Val inferTemplateTypes(zval *receivedType) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), inferTemplateTypes(receivedType));
+
 		bool isUnion, isIntersection = false;
 		if (UNEXPECTED(!pt_union_type_instanceof(receivedType, isUnion))) return zv::Val();
 		if (!isUnion && UNEXPECTED(!pt_intersection_type_instanceof(receivedType, isIntersection))) return zv::Val();
@@ -1486,6 +1761,8 @@ public:
 	 * under the covariant composition of the position's variance */
 	zv::Val getReferencedTemplateTypes(zval *positionVariance) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), getReferencedTemplateTypes(positionVariance));
+
 		zv::Val covariant = pt_type_template_type_variance(PT_TEMPLATE_TYPE_VARIANCE_COVARIANT);
 		if (UNEXPECTED(covariant.isUndef())) return zv::Val();
 		/* $positionVariance->compose(...) — the native body for the native class */
@@ -1524,6 +1801,39 @@ public:
 	 * UNDEF = pending exception */
 	zv::Val toPhpDocNode() const
 	{
+		const char *mainType;
+		zv::Val templateType;
+		if (UNEXPECTED(!getKeyTemplateDeclaration(mainType, templateType))) return zv::Val();
+		if (mainType != NULL) {
+			/* new GenericTypeNode(new IdentifierTypeNode($mainType), [new TemplateDeclarationTypeNode(
+			 * $template->getName(), $template->getBound()->toPhpDocNode()), $this->itemType->toPhpDocNode()],
+			 * [GenericTypeNode::VARIANCE_INVARIANT, GenericTypeNode::VARIANCE_INVARIANT]) */
+			zv::Val mainName = zv::Val::string(mainType, strlen(mainType));
+			zv::Val identifier = pt_type_new(PT_CLASS_IDENTIFIER_TYPE_NODE, 1, mainName.raw());
+			if (UNEXPECTED(identifier.isUndef())) return zv::Val();
+			zv::Val name = pt_type_call(Z_OBJ_P(templateType.raw()), PT_LC("getname"), 0, NULL);
+			if (UNEXPECTED(name.isUndef())) return zv::Val();
+			zv::Val bound = callType(Z_OBJ_P(templateType.raw()), PT_LC("getbound"), 0, NULL);
+			if (UNEXPECTED(bound.isUndef())) return zv::Val();
+			zv::Val boundNode = pt_type_call(Z_OBJ_P(bound.raw()), PT_LC("tophpdocnode"), 0, NULL);
+			if (UNEXPECTED(boundNode.isUndef())) return zv::Val();
+			zv::Args declarationArgs{name.raw(), boundNode.raw()};
+			zv::Val declaration = pt_type_new(PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE, 2, declarationArgs);
+			if (UNEXPECTED(declaration.isUndef())) return zv::Val();
+			zval *i = itemType();
+			if (UNEXPECTED(i == NULL)) return zv::Val();
+			zv::Val itemNode = pt_type_call(Z_OBJ_P(i), PT_LC("tophpdocnode"), 0, NULL);
+			if (UNEXPECTED(itemNode.isUndef())) return zv::Val();
+			zv::Arr genericTypes = zv::Arr::create(2);
+			genericTypes.push(std::move(declaration));
+			genericTypes.push(std::move(itemNode));
+			zv::Arr variances = zv::Arr::create(2);
+			variances.push(zv::Val::string(PT_LC("invariant")));
+			variances.push(zv::Val::string(PT_LC("invariant")));
+			zv::Args args{identifier.raw(), genericTypes.raw(), variances.raw()};
+			return pt_type_new(PT_CLASS_GENERIC_TYPE_NODE, 3, args);
+		}
+
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
@@ -1550,6 +1860,8 @@ public:
 	 * callback's second arguments */
 	zv::Val traverseSimultaneously(zval *right, zend_fcall_info *fci, zend_fcall_info_cache *fcc) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), traverseSimultaneously(right, fci, fcc));
+
 		zval *k = keyType();
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
@@ -1574,6 +1886,8 @@ public:
 	 * item type; null otherwise; UNDEF = pending exception */
 	zv::Val tryRemove(zval *typeToRemove) const
 	{
+		PT_AT_BOUND_FORM(zv::Val(), tryRemove(typeToRemove));
+
 		zv::Val empty = emptyConstantArray();
 		if (UNEXPECTED(empty.isUndef())) return zv::Val();
 		zend_long coversEmpty = pt_type_call_result_trinary(Z_OBJ_P(typeToRemove), PT_LC("issupertypeof"), 1, empty.raw());
@@ -2103,18 +2417,6 @@ static void ZEND_FASTCALL atMaybe0(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_TRINARY(PT_TRI_MAYBE);
 }
 
-static void ZEND_FASTCALL atThis0(INTERNAL_FUNCTION_PARAMETERS)
-{
-	ZEND_PARSE_PARAMETERS_NONE();
-	RETURN_OBJ_COPY(Z_OBJ_P(ZEND_THIS));
-}
-
-static void ZEND_FASTCALL atThis1(INTERNAL_FUNCTION_PARAMETERS)
-{
-	PT_ARGS(1, 1);
-	RETURN_OBJ_COPY(Z_OBJ_P(ZEND_THIS));
-}
-
 /* $this->getIterableKeyType() — through the object's class */
 static void ZEND_FASTCALL atThisGetIterableKeyType0(INTERNAL_FUNCTION_PARAMETERS)
 {
@@ -2153,13 +2455,15 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 	/* mirrors tryUnion() and tryIntersect() */
 	cls.method(sigs::tryUnion, pt_type_try_null_handler);
 	cls.method(sigs::tryIntersect, pt_type_array_try_intersect_handler);
-	/* the slots PT_AT_PROP_*: the three class-body properties first, the
+	/* the slots PT_AT_PROP_*: the five class-body properties first, the
 	 * promoted $itemType after them, then the generalize() memo (unused
 	 * natively: TypeCombinatorCache memoizes the work it saves) */
 	cls.privateClassConstantLong("TRUNCATE_ACCESSORIES_LIMIT", PT_AT_TRUNCATE_ACCESSORIES_LIMIT);
 	cls.privateTypedClassProperty("keyType", ptcls::type, false);
 	cls.privateTypedClassPropertyDefaultNull("cachedIterableKeyType", ptcls::type);
 	cls.privateTypedClassPropertyDefaultNull("isList", ptcls::trinaryLogic);
+	cls.property("keyTemplate", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_FALSE, "PHPStan\\Type\\Generic\\TemplateType");
+	cls.property("boundForm", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL, "PHPStan\\Type\\ArrayType");
 	cls.privateTypedClassProperty("itemType", ptcls::type, false);
 	cls.privateTypedArrayPropertyDefaultEmpty("generalizedTypes");
 
@@ -2176,6 +2480,10 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 
 	cls.method<&ArrayType::getItemType>(sigs::getItemType);
 	cls.op<PT_OP_GET_ITEM_TYPE, &ArrayType::getItemType>();
+
+	cls.method<&ArrayType::getKeyTemplate>(sigs::getKeyTemplate);
+
+	cls.method<&ArrayType::getDeclaredTypes>(sigs::getDeclaredTypes);
 
 	cls.method(sigs::withTypes, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *keyType, *itemType;
@@ -2283,8 +2591,11 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 		pt_at_one_type(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ArrayType::intersectKeyArray);
 	});
 
-	cls.method(sigs::popArray, atThis0);
-	cls.method(sigs::reverseArray, atThis1);
+	cls.method<&ArrayType::popArray>(sigs::popArray);
+	cls.method(sigs::reverseArray, [](INTERNAL_FUNCTION_PARAMETERS) {
+		PT_ARGS(1, 1);
+		PT_RETURN_VAL(PT_THIS.reverseArray());
+	});
 
 	cls.method(sigs::searchArray, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *needleType, *strict = NULL;
@@ -2292,7 +2603,7 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 		PT_RETURN_VAL(PT_THIS.searchArray(needleType, strict));
 	});
 
-	cls.method(sigs::shiftArray, atThis0);
+	cls.method<&ArrayType::shiftArray>(sigs::shiftArray);
 
 	cls.method<&ArrayType::shuffleArray>(sigs::shuffleArray);
 
@@ -2300,7 +2611,7 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 
 	cls.method<&ArrayType::spliceArray, zp::Obj, zp::Obj, zp::Obj>(sigs::spliceArray);
 
-	cls.method(sigs::makeListMaybe, atThis0);
+	cls.method<&ArrayType::makeListMaybe>(sigs::makeListMaybe);
 
 	cls.method(sigs::truncateListToSize, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_at_one_type(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ArrayType::truncateListToSize);
@@ -2324,7 +2635,7 @@ PT_MINIT_REGISTRATION(pt_register_array_type)
 		PT_RETURN_VAL(PT_THIS.mapKeyType(&fci, &fcc));
 	});
 
-	cls.method(sigs::makeAllArrayKeysOptional, atThis0);
+	cls.method<&ArrayType::makeAllArrayKeysOptional>(sigs::makeAllArrayKeysOptional);
 
 	cls.method(sigs::changeKeyCaseArray, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_long caseValue = 0;

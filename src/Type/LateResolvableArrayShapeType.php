@@ -17,6 +17,7 @@ use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Traits\LateResolvableTypeTrait;
@@ -185,7 +186,12 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 			}
 		}
 
-		if ($this->unsealed !== null && $this->unsealed[0] !== null && TypeUtils::containsTemplateType($this->unsealed[0])) {
+		if (
+			$this->unsealed !== null
+			&& $this->unsealed[0] !== null
+			&& TypeUtils::containsTemplateType($this->unsealed[0])
+			&& ArrayKeyTemplateHelper::findTemplate($this->unsealed[0]) === null
+		) {
 			return false;
 		}
 
@@ -218,7 +224,23 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 			ArrayShapeNode::KIND_NON_EMPTY_LIST,
 		], true);
 
-		if ($this->unsealed !== null) {
+		$keyTemplate = $this->unsealed !== null && $this->unsealed[0] !== null ? ArrayKeyTemplateHelper::findTemplate($this->unsealed[0]) : null;
+		if ($this->unsealed !== null && $this->unsealed[0] !== null && $keyTemplate !== null) {
+			// ...<K of 'a'|'b', V>: each of the few extra keys there may be has the value V with K standing for it
+			[$unsealedKeyType, $unsealedValueType] = $this->unsealed;
+			$boundFiniteTypes = $keyTemplate->getBound()->toArrayKey()->getFiniteTypes();
+			if (count($boundFiniteTypes) > 0) {
+				foreach ($boundFiniteTypes as $boundFiniteType) {
+					$finiteKeyValues = $boundFiniteType->getConstantScalarValues();
+					if (count($finiteKeyValues) === 1 && in_array($finiteKeyValues[0], $explicitKeyValues, true)) {
+						continue;
+					}
+					$builder->setOffsetValueType($boundFiniteType, ArrayKeyTemplateHelper::getValueType($unsealedKeyType, $unsealedValueType, $keyTemplate, $boundFiniteType), true);
+				}
+			} else {
+				$builder->mergeUnsealed($unsealedKeyType, $unsealedValueType);
+			}
+		} elseif ($this->unsealed !== null) {
 			$unsealedValueType = $this->unsealed[1];
 			$unsealedKeyType = $this->toArrayKeyType($this->getUnsealedKeyType());
 			$unsealedKeyFiniteTypes = $unsealedKeyType->getFiniteTypes();

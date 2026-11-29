@@ -3772,4 +3772,29 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15873.php'], []);
 	}
 
+	public function testClassStringMapOfOuterTemplates(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-string-map-outer-templates.php'], [
+			[
+				'Parameter #3 $m of function ClassStringMapOuterTemplatesCall\\valueOfOuterTemplates expects class-string-map<T of ClassStringMapOuterTemplatesCall\\Foo, \'a\'>, array{ClassStringMapOuterTemplatesCall\\Foo: 1} given.',
+				24,
+				'Offset \'ClassStringMapOuterTemplatesCall\\\\Foo\' (\'a\') does not accept type 1.',
+			],
+			[
+				'Parameter #3 $m of function ClassStringMapOuterTemplatesCall\\valueOfOuterTemplates expects class-string-map<T of ClassStringMapOuterTemplatesCall\\Foo, \'a\'>, array{stdClass: \'a\'} given.',
+				25,
+				'Array key type class-string<ClassStringMapOuterTemplatesCall\\Foo> does not accept offset \'stdClass\'.',
+			],
+			[
+				// Key is not a key of Data, as without a class-string-map
+				'Parameter #3 $m of function ClassStringMapOuterTemplatesCall\\valueOfOuterTemplates contains unresolvable type.',
+				26,
+			],
+			[
+				'Return type of call to function ClassStringMapOuterTemplatesCall\\valueOfOuterTemplates contains unresolvable type.',
+				26,
+			],
+		]);
+	}
+
 }

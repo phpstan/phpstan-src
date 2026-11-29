@@ -28,7 +28,7 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 		return new IncompatiblePropertyPhpDocTypeRule(
 			new GenericObjectTypeCheck(),
 			new UnresolvableTypeHelper(),
-			new GenericCallableRuleHelper(
+			new NestedTemplateTypeRuleHelper(
 				new TemplateTypeCheck(
 					$reflectionProvider,
 					new ClassNameCheck(
@@ -193,6 +193,10 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 			[
 				'PHPDoc tag @var template TInvalid of callable<TInvalid of GenericCallableProperties\Invalid>(TInvalid): TInvalid has invalid bound type GenericCallableProperties\Invalid.',
 				36,
+			],
+			[
+				'PHPDoc tag @var template T of class-string-map<T of object, T> shadows @template T for class GenericCallableProperties\\Test.',
+				39,
 			],
 		]);
 	}

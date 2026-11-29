@@ -977,6 +977,17 @@ public:
 		return false;
 	}
 
+	/* whether the builder already declares a private method: a class that
+	 * mirrors one of its twin's private methods mirrors all of them (see
+	 * tests/signature-parity.php), the private methods of its traits too */
+	bool hasPrivateMethod() const
+	{
+		for (const FunctionEntry &entry : entries) {
+			if (entry.flags & ZEND_ACC_PRIVATE) return true;
+		}
+		return false;
+	}
+
 	/*
 	 * A method contributed by a PHP trait (the pt_type_trait_* registrars in
 	 * TypeTraits.cpp): registered only when the class did not declare a

@@ -12,6 +12,7 @@ use PHPStan\Type\Accessory\OversizedArrayType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
+use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -66,6 +67,21 @@ final class ConstantArrayTypeBuilder
 		$this->isNonEmpty = TrinaryLogic::createNo();
 	}
 
+	/** @var array{array{Type, Type}|null, array{Type, Type}}|null */
+	private ?array $unsealedDeclaration = null;
+
+	/**
+	 * @return array{Type, Type}|null
+	 */
+	private function getUnsealedForArray(): ?array
+	{
+		if ($this->unsealedDeclaration !== null && $this->unsealedDeclaration[0] === $this->unsealed) {
+			return $this->unsealedDeclaration[1];
+		}
+
+		return $this->unsealed;
+	}
+
 	public static function createEmpty(): self
 	{
 		$unsealed = null;
@@ -88,6 +104,12 @@ final class ConstantArrayTypeBuilder
 		);
 		$builder->isNonEmpty = $startArrayType->isIterableAtLeastOnce();
 
+		// an array built on keeps the unsealed key that declares a template for as long as its extras stay as they are
+		$unsealedEntryTypes = ($startArrayType->isUnsealed()->yes() ? $startArrayType->getUnsealedDeclaredTypes() : null);
+		if ($unsealedEntryTypes !== null && $unsealedEntryTypes !== $builder->unsealed) {
+			$builder->unsealedDeclaration = [$builder->unsealed, $unsealedEntryTypes];
+		}
+
 		if (count($startArrayType->getKeyTypes()) > self::ARRAY_COUNT_LIMIT) {
 			$builder->degradeToGeneralArray(true);
 		}
@@ -97,7 +119,19 @@ final class ConstantArrayTypeBuilder
 
 	public function makeUnsealed(Type $keyType, Type $valueType): void
 	{
-		$this->unsealed = [$keyType, $valueType];
+		$this->setUnsealed([$keyType, $valueType]);
+	}
+
+	/**
+	 * Keeps the bound form of extras whose key declares a template, and the declared ones for the array it builds.
+	 *
+	 * @param array{Type, Type} $unsealed
+	 */
+	private function setUnsealed(array $unsealed): void
+	{
+		$boundUnsealed = $unsealed[0]->hasTemplateOrLateResolvableType() ? ArrayKeyTemplateHelper::getBoundEntryTypes($unsealed) : $unsealed;
+		$this->unsealed = $boundUnsealed;
+		$this->unsealedDeclaration = $boundUnsealed !== $unsealed ? [$boundUnsealed, $unsealed] : null;
 	}
 
 	/**
@@ -110,21 +144,21 @@ final class ConstantArrayTypeBuilder
 	 */
 	public function mergeUnsealed(Type $keyType, Type $valueType): void
 	{
-		if ($this->unsealed === null) {
-			$this->unsealed = [$keyType, $valueType];
+		if ($this->unsealed === null || ($this->unsealed[0] instanceof NeverType && $this->unsealed[0]->isExplicit())) {
+			$this->setUnsealed([$keyType, $valueType]);
 			return;
 		}
 
-		[$existingKey, $existingValue] = $this->unsealed;
-		if ($existingKey instanceof NeverType && $existingKey->isExplicit()) {
-			$this->unsealed = [$keyType, $valueType];
+		// without a template either side declares, the extras are the union of both
+		if ($this->unsealedDeclaration === null && !$keyType->hasTemplateOrLateResolvableType()) {
+			$this->unsealed = [
+				TypeCombinator::union($this->unsealed[0], $keyType),
+				TypeCombinator::union($this->unsealed[1], $valueType),
+			];
 			return;
 		}
 
-		$this->unsealed = [
-			TypeCombinator::union($existingKey, $keyType),
-			TypeCombinator::union($existingValue, $valueType),
-		];
+		$this->setUnsealed(ArrayKeyTemplateHelper::unionEntryTypes($this->getUnsealedForArray() ?? $this->unsealed, [$keyType, $valueType]));
 	}
 
 	public function setOffsetValueType(?Type $offsetType, Type $valueType, bool $optional = false): void
@@ -478,9 +512,9 @@ final class ConstantArrayTypeBuilder
 		$keyTypesCount = count($this->keyTypes);
 		if ($keyTypesCount === 0) {
 			if ($this->unsealed !== null) {
-				[$unsealedKey, $unsealedValue] = $this->unsealed;
-				$isExplicitNever = $unsealedKey instanceof NeverType && $unsealedKey->isExplicit();
+				$isExplicitNever = $this->unsealed[0] instanceof NeverType && $this->unsealed[0]->isExplicit();
 				if (!$isExplicitNever) {
+					[$unsealedKey, $unsealedValue] = $this->getUnsealedForArray() ?? $this->unsealed;
 					$arrayType = new ArrayType($unsealedKey, $unsealedValue);
 					if ($this->isNonEmpty->yes()) {
 						return TypeCombinator::intersect($arrayType, new NonEmptyArrayType());
@@ -488,13 +522,13 @@ final class ConstantArrayTypeBuilder
 					return $arrayType;
 				}
 			}
-			return new ConstantArrayType([], [], unsealed: $this->unsealed);
+			return new ConstantArrayType([], [], unsealed: $this->getUnsealedForArray());
 		}
 
 		if (!$this->degradeToGeneralArray) {
 			/** @var list<ConstantIntegerType|ConstantStringType> $keyTypes */
 			$keyTypes = $this->keyTypes;
-			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->unsealed);
+			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->getUnsealedForArray());
 			if ($this->isNonEmpty->yes() && !$array->isIterableAtLeastOnce()->yes()) {
 				return TypeCombinator::intersect($array, new NonEmptyArrayType());
 			}

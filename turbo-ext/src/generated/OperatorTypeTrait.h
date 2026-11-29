@@ -38,7 +38,10 @@ inline constexpr char strings[] =
 	"getPossiblyLooselyEqualType\0" /* 356 */
 	"getAlwaysLooselyEqualType\0" /* 384 */
 	"stringConcatenate\0" /* 410 */
-	"arrayUnion"; /* 428 */
+	"arrayUnion\0" /* 428 */
+	"left\0" /* 439 */
+	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 444 */
+	"unionConstantArrays"; /* 484 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 9), /* exponentiate $exponent */
 	reg::packed(27, 0, 9), /* exponentiate return */
@@ -90,6 +93,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(126, 0, 9), /* arrayUnion $right */
 	reg::packed(132, 0, 143), /* arrayUnion $phpVersion */
 	reg::packed(27, 0, 9), /* arrayUnion return */
+	reg::packed(439, 0, 444), /* unionConstantArrays $left */
+	reg::packed(126, 0, 444), /* unionConstantArrays $right */
+	reg::packed(27, 0, 9), /* unionConstantArrays return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -116,6 +122,7 @@ inline constexpr sigtab::Sig getPossiblyLooselyEqualType = { { 356 /* getPossibl
 inline constexpr sigtab::Sig getAlwaysLooselyEqualType = { { 384 /* getAlwaysLooselyEqualType */, 1, 42, 1, 43, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig stringConcatenate = { { 410 /* stringConcatenate */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig arrayUnion = { { 428 /* arrayUnion */, 2, 47, 2, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig unionConstantArrays = { { 484 /* unionConstantArrays */, 2, 50, 2, 52, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::OperatorTypeTrait

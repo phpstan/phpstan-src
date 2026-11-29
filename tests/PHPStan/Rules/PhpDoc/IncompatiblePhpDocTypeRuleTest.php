@@ -13,6 +13,11 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPStan\Type\FileTypeMapper;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use function array_unique;
+use function array_values;
+use function in_array;
+use function preg_match;
+use function str_contains;
 
 /**
  * @extends RuleTestCase<IncompatiblePhpDocTypeRule>
@@ -31,7 +36,7 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 			new IncompatiblePhpDocTypeCheck(
 				new GenericObjectTypeCheck(),
 				new UnresolvableTypeHelper(),
-				new GenericCallableRuleHelper(
+				new NestedTemplateTypeRuleHelper(
 					new TemplateTypeCheck(
 						$reflectionProvider,
 						new ClassNameCheck(
@@ -403,7 +408,77 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 				'PHPDoc tag @param for parameter $shadows template T of Closure<T of mixed>(T): T shadows @template T for class GenericCallablesIncompatible\Test3.',
 				203,
 			],
+			[
+				'PHPDoc tag @param for parameter $shadowsEnclosing template T of Closure<T of int>(T): T shadows template T of Closure<T of mixed>(Closure<T of int>(T): T, T): T.',
+				210,
+			],
+			[
+				'PHPDoc tag @param for parameter $callableShadowsKey template J of Closure<J of mixed>(J): void shadows template J of array<J of \'a\', Closure<J of mixed>(J): void>.',
+				229,
+			],
+			[
+				'PHPDoc tag @param for parameter $shadowsCallable template V of array<V of \'a\', V> shadows template V of Closure<V of mixed>(array<V of \'a\', V>): void.',
+				229,
+			],
+			[
+				'PHPDoc tag @param for parameter $shadowsMethod template K of array<K of \'a\'|\'b\', list<K>> shadows @template K for method GenericCallablesIncompatible\\ArrayKeyTemplates::doFoo.',
+				229,
+			],
+			[
+				'PHPDoc tag @param for parameter $shadowsMethodInShape template K of array{a: int, ...<K of string, list<K>>} shadows @template K for method GenericCallablesIncompatible\\ArrayKeyTemplates::doFoo.',
+				229,
+			],
+			[
+				'PHPDoc tag @return template K of array<K of \'a\'|\'b\', K> shadows @template K for method GenericCallablesIncompatible\\ArrayKeyTemplates::doFoo.',
+				229,
+			],
+			[
+				'PHPDoc tag @param for parameter $boundNotArrayKey contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $boundNotObject contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $inGenericObject contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $inIterable contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $inList contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $inValue contains unresolvable type.',
+				253,
+			],
+			[
+				'PHPDoc tag @param for parameter $withoutValue contains unresolvable type.',
+				253,
+			],
 		]);
+	}
+
+	public function testShadowTemplateIdentifiers(): void
+	{
+		// a template declared by an array key is told apart from one declared by a callable
+		$identifiers = [];
+		foreach ($this->gatherAnalyserErrors([__DIR__ . '/data/generic-callables-incompatible.php']) as $error) {
+			if (!str_contains($error->getMessage(), ' shadows ')) {
+				continue;
+			}
+
+			// the type declaring the shadowing template, as array<K of 'a', list<K>> or Closure<T of mixed>(T): T
+			preg_match('~ template \\w+ of ([\\w-]+)~', $error->getMessage(), $matches);
+			$identifiers[in_array($matches[1] ?? null, ['array', 'class-string-map'], true) ? 'array key' : 'callable'][] = $error->getIdentifier();
+		}
+
+		$this->assertSame(['arrayKey.shadowTemplate'], array_values(array_unique($identifiers['array key'] ?? [])));
+		$this->assertSame(['callable.shadowTemplate'], array_values(array_unique($identifiers['callable'] ?? [])));
 	}
 
 	public function testBug10622(): void

@@ -207,8 +207,13 @@ public:
 				bool contains;
 				if (UNEXPECTED(!pt_type_utils_contains_template_type(unsealedKeyType, contains))) return false;
 				if (contains) {
-					out = false;
-					return true;
+					/* && ArrayKeyTemplateHelper::findTemplate($this->unsealed[0]) === null */
+					zv::Val keyTemplate = pt_array_key_template_helper_find_template(unsealedKeyType);
+					if (UNEXPECTED(keyTemplate.isUndef())) return false;
+					if (keyTemplate.isNull()) {
+						out = false;
+						return true;
+					}
 				}
 			}
 		}
@@ -266,7 +271,50 @@ public:
 
 		zval *u = unsealed();
 		if (UNEXPECTED(u == NULL)) return zv::Val();
+		zv::Val keyTemplate = zv::Val::null();
 		if (Z_TYPE_P(u) != IS_NULL) {
+			zval *unsealedKeyTypeWritten, *unsealedValueType;
+			if (UNEXPECTED(!unsealedParts(u, unsealedKeyTypeWritten, unsealedValueType))) return zv::Val();
+			if (unsealedKeyTypeWritten != NULL) {
+				keyTemplate = pt_array_key_template_helper_find_template(unsealedKeyTypeWritten);
+				if (UNEXPECTED(keyTemplate.isUndef())) return zv::Val();
+			}
+		}
+		if (!keyTemplate.isNull()) {
+			/* ...<K of 'a'|'b', V>: each of the few extra keys there may be has the value V with K standing for it */
+			zval *unsealedKeyType, *unsealedValueType;
+			if (UNEXPECTED(!unsealedParts(u, unsealedKeyType, unsealedValueType))) return zv::Val();
+			zv::Val bound = pt_type_call_type(Z_OBJ_P(keyTemplate.raw()), PT_LC("getbound"), 0, NULL);
+			if (UNEXPECTED(bound.isUndef())) return zv::Val();
+			zv::Val boundKey = toArrayKeyType(bound.raw());
+			if (UNEXPECTED(boundKey.isUndef())) return zv::Val();
+			zv::Val boundFiniteTypes = callArray(boundKey.raw(), PT_LC("getfinitetypes"));
+			if (UNEXPECTED(boundFiniteTypes.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(boundFiniteTypes.raw())) > 0) {
+				for (zv::ArrayEntry entry : zv::ArrRef(boundFiniteTypes.raw())) {
+					zval *boundFiniteType = entry.value().deref().raw();
+					if (UNEXPECTED(Z_TYPE_P(boundFiniteType) != IS_OBJECT)) {
+						zend_type_error("phpstan_turbo: getFiniteTypes() must return a list of Type");
+						return zv::Val();
+					}
+					zv::Val finiteKeyValues = callArray(boundFiniteType, PT_LC("getconstantscalarvalues"));
+					if (UNEXPECTED(finiteKeyValues.isUndef())) return zv::Val();
+					if (zend_hash_num_elements(Z_ARRVAL_P(finiteKeyValues.raw())) == 1) {
+						zval *first = zend_hash_index_find(Z_ARRVAL_P(finiteKeyValues.raw()), 0);
+						if (first != NULL && inArrayStrict(first, explicitKeyValues.arrRef())) continue;
+					}
+					zv::Val valueAtKey = pt_array_key_template_helper_get_value_type(unsealedKeyType, unsealedValueType, keyTemplate.raw(), boundFiniteType);
+					if (UNEXPECTED(valueAtKey.isUndef())) return zv::Val();
+					zv::Args args{boundFiniteType, valueAtKey.raw(), true};
+					zv::Val set = pt_type_call(builderObject, PT_LC("setoffsetvaluetype"), 3, args);
+					if (UNEXPECTED(set.isUndef())) return zv::Val();
+				}
+			} else {
+				zv::Args args{unsealedKeyType, unsealedValueType};
+				zv::Val merged = pt_type_call(builderObject, PT_LC("mergeunsealed"), 2, args);
+				if (UNEXPECTED(merged.isUndef())) return zv::Val();
+			}
+		} else if (Z_TYPE_P(u) != IS_NULL) {
 			zval *unsealedKeyTypeWritten, *unsealedValueType;
 			if (UNEXPECTED(!unsealedParts(u, unsealedKeyTypeWritten, unsealedValueType))) return zv::Val();
 			zv::Val writtenOrImplicit = getUnsealedKeyType();

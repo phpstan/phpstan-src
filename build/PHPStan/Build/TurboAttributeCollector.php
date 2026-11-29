@@ -186,6 +186,7 @@ use PHPStan\PhpDocParser\Ast\Type\IntersectionTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeItemNode;
 use PHPStan\PhpDocParser\Ast\Type\ObjectShapeNode;
 use PHPStan\PhpDocParser\Ast\Type\OffsetAccessTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\TemplateDeclarationTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\ThisTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
 use PHPStan\Turbo\ReferencedByTurboExtension;
@@ -284,6 +285,7 @@ final class TurboAttributeCollector
 		'arrayShapeNode' => ArrayShapeNode::class,
 		'arrayShapeItemNode' => ArrayShapeItemNode::class,
 		'arrayShapeUnsealedTypeNode' => ArrayShapeUnsealedTypeNode::class,
+		'templateDeclarationTypeNode' => TemplateDeclarationTypeNode::class,
 		'unionTypeNode' => UnionTypeNode::class,
 		'intersectionTypeNode' => IntersectionTypeNode::class,
 		'reflectionUnionType' => ReflectionUnionType::class,

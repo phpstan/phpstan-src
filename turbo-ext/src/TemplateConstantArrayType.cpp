@@ -57,11 +57,16 @@ public:
 	/* new self($this->scope, $this->strategy, $this->variance, $this->name, $bound, $this->default) over a rebuilt bound; UNDEF = pending exception (also for an UNDEF $bound) */
 	zv::Val rebuild(zv::Val bound) const { return pt_template_type_rebuild<TemplateConstantArrayType>(self, pt_ce_template_constant_array_type, std::move(bound)); }
 
-	/* protected recreate(): new self($this->scope, $this->strategy, $this->variance, $this->name, new ConstantArrayType($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $unsealed), $this->default) */
+	/* protected recreate(): new self($this->scope, $this->strategy, $this->variance, $this->name, new ConstantArrayType($keyTypes,
+	 * $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed)), $this->default) */
 	zv::Val recreate(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed) const
 	{
+		zval nullZv;
+		ZVAL_NULL(&nullZv);
+		zv::Val kept = pt_constant_array_type_keep_unsealed_declaration(self, unsealed != NULL ? unsealed : &nullZv);
+		if (UNEXPECTED(kept.isUndef())) return zv::Val();
 		zval constantArray;
-		if (UNEXPECTED(!pt_constant_array_type_new(&constantArray, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed))) return zv::Val();
+		if (UNEXPECTED(!pt_constant_array_type_new(&constantArray, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw()))) return zv::Val();
 		return rebuild(zv::Val::adopt(constantArray));
 	}
 

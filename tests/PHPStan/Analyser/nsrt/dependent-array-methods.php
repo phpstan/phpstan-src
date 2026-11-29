@@ -23,6 +23,7 @@ class Test
 	 */
 	public function offsets(array $c, string $ab, string $s, int $i): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		assertType('int', $c['a']);
 		assertType('string', $c['b']);
 		assertType('int|string', $c[$ab]);
@@ -40,6 +41,7 @@ class Test
 	 */
 	public function classStringOffsets(array $m, string $class, string $tClass, string $barOrBaz): void
 	{
+		assertType('class-string-map<T of DependentArrayMethods\\Foo, list<T>>', $m);
 		assertType('list<DependentArrayMethods\Bar>', $m[Bar::class]);
 		assertType('list<DependentArrayMethods\Foo>', $m[$class]);
 		assertType('list<T of DependentArrayMethods\Foo (method DependentArrayMethods\Test::classStringOffsets(), argument)>', $m[$tClass]);
@@ -54,6 +56,8 @@ class Test
 	 */
 	public function whatDoesNotKeepKeysWithValues(array $c, array $m): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
+		assertType('class-string-map<T of DependentArrayMethods\\Foo, list<T>>', $m);
 		assertType("list<'a'|'b'|'c'>", array_keys($c));
 		assertType('list<bool|int|string>', array_values($c));
 		assertType('list<class-string<DependentArrayMethods\Foo>>', array_keys($m));
@@ -82,6 +86,7 @@ class Test
 	 */
 	public function pop(array $c): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		assertType('bool|int|string|null', array_pop($c));
 		assertType("array<'a'|'b'|'c', bool|int|string>", $c);
 	}
@@ -91,6 +96,7 @@ class Test
 	 */
 	public function shift(array $m): void
 	{
+		assertType('class-string-map<T of DependentArrayMethods\\Foo, list<T>>', $m);
 		assertType('list<DependentArrayMethods\Foo>|null', array_shift($m));
 		assertType('array<class-string<DependentArrayMethods\Foo>, list<DependentArrayMethods\Foo>>', $m);
 	}
@@ -101,6 +107,7 @@ class Test
 	 */
 	public function narrowing(array $c, string $ab): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		if (isset($c['a'])) {
 			assertType('int', $c['a']);
 			assertType('string', $c['b']);
@@ -118,6 +125,7 @@ class Test
 	 */
 	public function writes(array $c): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		$c['a'] = 5;
 		assertType("non-empty-array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>&hasOffsetValue('a', 5)", $c);
 		assertType('5', $c['a']);
@@ -135,6 +143,7 @@ class Test
 	 */
 	public function unsets(array $c): void
 	{
+		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		unset($c['a']);
 		assertType("array<K of 'a'|'b'|'c', array{a: int, b: string, c: bool}[K]>", $c);
 		assertType('string', $c['b']);
@@ -145,6 +154,7 @@ class Test
 	 */
 	public function nestedWrite(array $m): void
 	{
+		assertType('class-string-map<T of DependentArrayMethods\\Foo, list<T>>', $m);
 		$m[Bar::class][] = new Bar();
 		assertType('non-empty-list<DependentArrayMethods\Bar>', $m[Bar::class]);
 		assertType('list<DependentArrayMethods\Baz>', $m[Baz::class]);

@@ -1064,13 +1064,9 @@ final class TypeNodeResolver
 
 	private function transformUnsafeArrayKey(Type $keyType): Type
 	{
-		// key-of<T> and similar types that still depend on a template type would be resolved
-		// to their bound by toArrayKey() and lose the template; keep them when the bound is a valid key
-		if (
-			$keyType instanceof LateResolvableType
-			&& !$keyType->isResolvable()
-			&& (new UnionType([new IntegerType(), new StringType()]))->isSuperTypeOf($keyType->resolve())->yes()
-		) {
+		// key-of<T> and the like would resolve against the bound of T here,
+		// so they stay as written until T is resolved
+		if ($this->containsUnresolvableLateResolvableType($keyType)) {
 			return $keyType;
 		}
 
@@ -1094,6 +1090,21 @@ final class TypeNodeResolver
 			new IntegerType(),
 			new StringType(),
 		]))->toArrayKey();
+	}
+
+	private function containsUnresolvableLateResolvableType(Type $type): bool
+	{
+		$contains = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains): Type {
+			if ($type instanceof LateResolvableType && !$type->isResolvable()) {
+				$contains = true;
+				return $type;
+			}
+
+			return $contains ? $type : $traverse($type);
+		});
+
+		return $contains;
 	}
 
 	/**

@@ -369,7 +369,7 @@ final class ArrayUnion
 	 */
 	private static function mergeWithKeyTemplate(array $arrayTypes): ?ArrayType
 	{
-		$entryTypes = null;
+		$generalArrays = [];
 		$hasKeyTemplate = false;
 		foreach ($arrayTypes as $arrayType) {
 			foreach ($arrayType->getConstantArrays() as $constantArray) {
@@ -387,12 +387,23 @@ final class ArrayUnion
 					return null;
 				}
 				$hasKeyTemplate = $hasKeyTemplate || $array->getKeyTemplate() !== null;
-				$declared = $array->getDeclaredTypes();
-				$entryTypes = $entryTypes === null ? $declared : ArrayKeyTemplateHelper::unionEntryTypes($entryTypes, $declared);
+				$generalArrays[] = $array;
 			}
 		}
 
-		if (!$hasKeyTemplate || ArrayKeyTemplateHelper::findTemplate($entryTypes[0]) === null) {
+		// without a key template, uniting the entry types here would only
+		// repeat the union the caller makes - for every nesting level of the values
+		if (!$hasKeyTemplate) {
+			return null;
+		}
+
+		$entryTypes = null;
+		foreach ($generalArrays as $array) {
+			$declared = $array->getDeclaredTypes();
+			$entryTypes = $entryTypes === null ? $declared : ArrayKeyTemplateHelper::unionEntryTypes($entryTypes, $declared);
+		}
+
+		if (ArrayKeyTemplateHelper::findTemplate($entryTypes[0]) === null) {
 			return null;
 		}
 

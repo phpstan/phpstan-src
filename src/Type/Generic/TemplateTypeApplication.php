@@ -9,6 +9,7 @@ use PHPStan\Reflection\ClassMemberAccessAnswerer;
 use PHPStan\Reflection\ConsistentTemplatesHelper;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedPropertyReflection;
+use PHPStan\Reflection\ReflectionProviderStaticAccessor;
 use PHPStan\Reflection\Type\UnresolvedMethodPrototypeReflection;
 use PHPStan\Reflection\Type\UnresolvedPropertyPrototypeReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -24,6 +25,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\VerbosityLevel;
 use function array_map;
 use function array_merge;
+use function count;
 use function implode;
 use function sprintf;
 
@@ -82,6 +84,38 @@ final class TemplateTypeApplication implements CompoundType, LateResolvableType
 		}
 
 		return new self($calledOnType, $static, true);
+	}
+
+	/**
+	 * `new $class(…)` on a class-string<TColl> is a TColl<…> when the class TColl is bound by
+	 * has `@phpstan-consistent-templates`: this application of TColl to that class's own
+	 * template types, for the caller to resolve from the constructor's arguments.
+	 */
+	public static function ofInstantiation(Type $objectType): ?self
+	{
+		if (!$objectType instanceof TemplateType) {
+			return null;
+		}
+
+		$classReflections = $objectType->getBound()->getObjectClassReflections();
+		if (count($classReflections) !== 1) {
+			return null;
+		}
+
+		$classReflection = ReflectionProviderStaticAccessor::getInstance()->getClass($classReflections[0]->getName());
+		if (!$classReflection->isGeneric()) {
+			return null;
+		}
+
+		if ((new ConsistentTemplatesHelper())->findConsistentTemplatesClass($classReflection) === null) {
+			return null;
+		}
+
+		return new self(
+			$objectType,
+			new GenericStaticType($classReflection, $classReflection->typeMapToList($classReflection->getTemplateTypeMap()), null, []),
+			true,
+		);
 	}
 
 	public function isConsistent(): bool
@@ -187,6 +221,35 @@ final class TemplateTypeApplication implements CompoundType, LateResolvableType
 		}
 
 		return $accepts;
+	}
+
+	public function isSubTypeOf(Type $otherType): IsSuperTypeOfResult
+	{
+		// a TColl<X> is a TColl
+		if (!$this->isResolvable() && $otherType->isSuperTypeOf($this->constructor)->yes()) {
+			return IsSuperTypeOfResult::createYes();
+		}
+
+		$result = $this->resolve();
+		if ($result instanceof CompoundType) {
+			return $result->isSubTypeOf($otherType);
+		}
+
+		return $otherType->isSuperTypeOf($result);
+	}
+
+	public function isAcceptedBy(Type $acceptingType, bool $strictTypes): AcceptsResult
+	{
+		if (!$this->isResolvable() && $acceptingType->accepts($this->constructor, $strictTypes)->yes()) {
+			return AcceptsResult::createYes();
+		}
+
+		$result = $this->resolve();
+		if ($result instanceof CompoundType) {
+			return $result->isAcceptedBy($acceptingType, $strictTypes);
+		}
+
+		return $acceptingType->accepts($result, $strictTypes);
 	}
 
 	public function inferTemplateTypes(Type $receivedType): TemplateTypeMap

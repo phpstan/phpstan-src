@@ -88,6 +88,67 @@ public:
 		return createInstance(calledOnType, staticType, true);
 	}
 
+	/* ofInstantiation(Type $objectType): ?self — `new $class(…)` on a
+	 * class-string<TColl> whose bound class has consistent templates is
+	 * TColl applied to that class's own template types; IS_NULL for none,
+	 * UNDEF = pending exception */
+	static zv::Val ofInstantiation(zval *objectType)
+	{
+		bool isTemplate;
+		if (UNEXPECTED(!pt_type_instanceof(objectType, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
+		if (!isTemplate) return zv::Val::null();
+
+		zv::Val bound = pt_type_call(Z_OBJ_P(objectType), PT_LC("getbound"), 0, NULL);
+		if (UNEXPECTED(bound.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(bound.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getBound() must return %s", ptcls::type);
+			return zv::Val();
+		}
+		zv::Val reflections = pt_type_call(Z_OBJ_P(bound.raw()), PT_LC("getobjectclassreflections"), 0, NULL);
+		if (UNEXPECTED(reflections.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(reflections.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: getObjectClassReflections() must return an array");
+			return zv::Val();
+		}
+		if (zend_hash_num_elements(Z_ARRVAL_P(reflections.raw())) != 1) return zv::Val::null();
+		zval *first = zend_hash_index_find(Z_ARRVAL_P(reflections.raw()), 0);
+		if (UNEXPECTED(first == NULL)) {
+			zend_throw_error(NULL, "phpstan_turbo: getObjectClassReflections() must return a list");
+			return zv::Val();
+		}
+		ZVAL_DEREF(first);
+		zv::Val name = pt_type_call(Z_OBJ_P(first), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		zv::Val provider = pt_reflection_provider_instance();
+		if (UNEXPECTED(provider.isUndef())) return zv::Val();
+		zv::Val classReflection = pt_reflection_provider_get_class(Z_OBJ_P(provider.raw()), name.raw());
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(classReflection.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getClass() must return an object");
+			return zv::Val();
+		}
+		bool isGeneric;
+		if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(classReflection.raw()), PT_LC("isgeneric"), 0, NULL, isGeneric))) return zv::Val();
+		if (!isGeneric) return zv::Val::null();
+
+		zv::Val helper = pt_type_new(PT_CLASS_CONSISTENT_TEMPLATES_HELPER, 0, NULL);
+		if (UNEXPECTED(helper.isUndef())) return zv::Val();
+		zv::Val found = pt_type_call(Z_OBJ_P(helper.raw()), PT_LC("findconsistenttemplatesclass"), 1, classReflection.raw());
+		if (UNEXPECTED(found.isUndef())) return zv::Val();
+		if (Z_TYPE_P(found.raw()) == IS_NULL) return zv::Val::null();
+
+		zv::Val templateTypeMap = pt_class_reflection_get_template_type_map(Z_OBJ_P(classReflection.raw()));
+		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
+		zv::Val types = pt_class_reflection_type_map_to_list(Z_OBJ_P(classReflection.raw()), templateTypeMap.raw());
+		if (UNEXPECTED(types.isUndef())) return zv::Val();
+		zv::Arr noVariances = zv::Arr::empty();
+		zval application;
+		if (UNEXPECTED(!pt_generic_static_type_new(&application, classReflection.raw(), types.raw(), NULL, noVariances.raw()))) return zv::Val();
+		zv::Val applicationVal = zv::Val::adopt(application);
+
+		return createInstance(objectType, applicationVal.raw(), true);
+	}
+
 	/* the slots (borrowed); NULL with an Error pending when the constructor
 	 * never ran — the twin's typed-property read raises the same */
 	[[nodiscard]] zval *constructor() const { return slot(self, slots::constructor, "constructor"); }
@@ -478,6 +539,40 @@ public:
 	zv::Val getUnresolvedInstancePropertyPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedinstancepropertyprototype"), name, scope, PT_LC("withfechedontype")); }
 	zv::Val getUnresolvedStaticPropertyPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedstaticpropertyprototype"), name, scope, PT_LC("withfechedontype")); }
 
+	/* a TColl<X> is a TColl: yes while the constructor is not known yet and
+	 * $otherType is a supertype of it (accepts it); else the trait's body;
+	 * UNDEF = pending exception */
+	zv::Val isSubTypeOf(zval *otherType) const
+	{
+		bool resolvable;
+		if (UNEXPECTED(!isResolvable(resolvable))) return zv::Val();
+		if (!resolvable) {
+			zval *ctor = constructor();
+			if (UNEXPECTED(ctor == NULL)) return zv::Val();
+			zend_long result = pt_type_call_result_trinary(Z_OBJ_P(otherType), PT_LC("issupertypeof"), 1, ctor);
+			if (UNEXPECTED(result < 0)) return zv::Val();
+			if (result == PT_TRI_YES) return pt_type_is_super_type_of_result(PT_TRI_YES);
+		}
+		return pt_type_late_resolvable_is_sub_type_of(self, pt_ce_template_type_application, otherType);
+	}
+
+	zv::Val isAcceptedBy(zval *acceptingType, bool strictTypes) const
+	{
+		bool resolvable;
+		if (UNEXPECTED(!isResolvable(resolvable))) return zv::Val();
+		if (!resolvable) {
+			zval *ctor = constructor();
+			if (UNEXPECTED(ctor == NULL)) return zv::Val();
+			zval args[2];
+			ZVAL_COPY_VALUE(&args[0], ctor);
+			ZVAL_BOOL(&args[1], strictTypes);
+			zend_long result = pt_type_call_result_trinary(Z_OBJ_P(acceptingType), PT_LC("accepts"), 2, args);
+			if (UNEXPECTED(result < 0)) return zv::Val();
+			if (result == PT_TRI_YES) return pt_type_accepts_result(PT_TRI_YES);
+		}
+		return pt_type_late_resolvable_is_accepted_by(self, pt_ce_template_type_application, acceptingType, strictTypes);
+	}
+
 private:
 	zend_object *self;
 
@@ -633,6 +728,17 @@ PT_MINIT_REGISTRATION(pt_register_template_type_application)
 		PT_RETURN_VAL(TemplateTypeApplication::ofCalledOnType(calledOnType, staticType));
 	});
 
+	cls.method(sigs::ofInstantiation, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *objectType;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(objectType, pt_ce_type_interface())
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(TemplateTypeApplication::ofInstantiation(objectType));
+	});
+
+	cls.method<&TemplateTypeApplication::isSubTypeOf, zp::TypeObj>(sigs::isSubTypeOf);
+	cls.method<&TemplateTypeApplication::isAcceptedBy, zp::TypeObj, zp::Bool>(sigs::isAcceptedBy);
+
 	cls.method<&TemplateTypeApplication::isConsistent>(sigs::isConsistent);
 
 	cls.method<&TemplateTypeApplication::getConstructor>(sigs::getConstructor);
@@ -704,4 +810,14 @@ PT_MINIT_REGISTRATION(pt_register_template_type_application)
 zv::Val pt_template_type_application_of_called_on_type(zval *calledOnType, zval *staticType)
 {
 	return TemplateTypeApplication::ofCalledOnType(calledOnType, staticType);
+}
+
+zv::Val pt_template_type_application_of_instantiation(zval *objectType)
+{
+	return TemplateTypeApplication::ofInstantiation(objectType);
+}
+
+zv::Val pt_template_type_application_new(zval *constructor, zval *application, bool consistent)
+{
+	return TemplateTypeApplication::createInstance(constructor, application, consistent);
 }

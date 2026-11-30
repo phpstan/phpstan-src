@@ -22,6 +22,7 @@ final class RecursionGuard
 	/**
 	 * @template T
 	 * @param callable(): T $callback
+	 * @param-immediately-invoked-callable $callback
 	 * @return T|ErrorType
 	 */
 	public static function run(Type $type, callable $callback)
@@ -42,6 +43,7 @@ final class RecursionGuard
 	/**
 	 * @template T
 	 * @param callable(): T $callback
+	 * @param-immediately-invoked-callable $callback
 	 * @return T|ErrorType
 	 */
 	public static function runOnObjectIdentity(Type $type, callable $callback)

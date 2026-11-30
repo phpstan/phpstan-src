@@ -540,6 +540,11 @@ static const InternalScopeFactorySlots *internalScopeFactorySlots(zend_object *f
 
 /* }}} */
 
+/* ImmediatelyInvokedClosureVisitor::ATTRIBUTE_NAME and
+ * CallbackArgVisitor::ATTRIBUTE_NAME, read by isInvokedWhereCreated() */
+static zend_string *pt_ms_immediately_invoked_closure_attribute_str = nullptr;
+static zend_string *pt_ms_callback_arg_attribute_str = nullptr;
+
 namespace phpstanturbo {
 
 /* the 18 arguments of InternalScopeFactory::create(), in its parameter
@@ -5480,6 +5485,8 @@ public:
 			setHolder(nativeTypes, key.get(), var.deref().raw(), variableNativeType.raw(), PT_TRI_YES);
 		}
 
+		bool invokedWhereCreated;
+		if (UNEXPECTED(!isInvokedWhereCreated(closure, invokedWhereCreated))) return zv::Val();
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
 		zv::Val nonStaticExpressions = invalidateStaticExpressions(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()));
 		if (UNEXPECTED(nonStaticExpressions.isUndef())) return zv::Val();
@@ -5511,7 +5518,13 @@ public:
 					break;
 				}
 			}
-			if (skip || exprString == NULL) continue;
+			if (skip) continue;
+			if (!invokedWhereCreated) {
+				bool mutable_;
+				if (UNEXPECTED(!containsMutablePropertyFetch(expr.ref().asObject(), mutable_))) return zv::Val();
+				if (mutable_) continue;
+			}
+			if (exprString == NULL) continue;
 			expressionTypes.set(exprString, zv::Val::copyOf(entry.value().deref()));
 		}
 
@@ -5599,6 +5612,183 @@ public:
 		a.setBool(CreateArgs::AFTER_EXTRACT_CALL, false);
 		a.set(CreateArgs::PARENT_SCOPE, zv::Ref(thisZval()));
 		return scopeFactoryCreate(a);
+	}
+
+	/* private isInvokedWhereCreated(); false = pending exception */
+	[[nodiscard]] bool isInvokedWhereCreated(zend_object *function, bool &out)
+	{
+		out = false;
+		zval *immediatelyInvoked = pt_node_attribute(function, pt_ms_immediately_invoked_closure_attribute_str);
+		if (immediatelyInvoked != NULL) {
+			ZVAL_DEREF(immediatelyInvoked);
+			if (Z_TYPE_P(immediatelyInvoked) == IS_TRUE) {
+				out = true;
+				return true;
+			}
+		}
+
+		zval *callbackArg = pt_node_attribute(function, pt_ms_callback_arg_attribute_str);
+		if (callbackArg != NULL) {
+			ZVAL_DEREF(callbackArg);
+		}
+		if (callbackArg == NULL || Z_TYPE_P(callbackArg) != IS_TRUE) return true;
+		if (UNEXPECTED(!requireSlot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK, "inFunctionCallsStack"))) return false;
+		zval *top = arrayLast(Z_ARRVAL_P(slot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK).raw()));
+		if (top == NULL) return true;
+		if (UNEXPECTED(Z_TYPE_P(top) != IS_ARRAY)) {
+			zend_throw_error(NULL, "phpstan_turbo: an inFunctionCallsStack entry must be an array");
+			return false;
+		}
+		zval *calleeReflection = zend_hash_index_find(Z_ARRVAL_P(top), 0);
+		zval *parameter = zend_hash_index_find(Z_ARRVAL_P(top), 1);
+		if (parameter != NULL) ZVAL_DEREF(parameter);
+		if (parameter == NULL || Z_TYPE_P(parameter) == IS_NULL) return true;
+		if (UNEXPECTED(Z_TYPE_P(parameter) != IS_OBJECT)) {
+			zend_throw_error(NULL, "phpstan_turbo: an inFunctionCallsStack parameter must be an object");
+			return false;
+		}
+
+		bool isExtended;
+		if (UNEXPECTED(!isInstance(zv::Ref(parameter), PT_CLASS_EXTENDED_PARAMETER_REFLECTION, isExtended))) return false;
+		if (isExtended) {
+			zv::Val isImmediatelyInvoked = pt_type_call(Z_OBJ_P(parameter), PT_LC("isimmediatelyinvokedcallable"), 0, NULL);
+			if (UNEXPECTED(isImmediatelyInvoked.isUndef())) return false;
+			zend_long value = pt_type_trinary_value(isImmediatelyInvoked.raw());
+			if (UNEXPECTED(value < 0)) return false;
+			if (value != PT_TRI_MAYBE) {
+				out = value == PT_TRI_YES;
+				return true;
+			}
+		}
+
+		bool isFunction = false;
+		if (calleeReflection != NULL) {
+			ZVAL_DEREF(calleeReflection);
+			if (UNEXPECTED(!isInstance(zv::Ref(calleeReflection), PT_CLASS_FUNCTION_REFLECTION, isFunction))) return false;
+		}
+		if (!isFunction) return true;
+		zv::Val parameterType = pt_type_call(Z_OBJ_P(parameter), PT_LC("gettype"), 0, NULL);
+		if (UNEXPECTED(parameterType.isUndef())) return false;
+		zv::Val callableType = pt_type_utils_find_callable_type(parameterType.raw());
+		if (UNEXPECTED(callableType.isUndef())) return false;
+		out = !callableType.isNull();
+		return true;
+	}
+
+	struct MutablePropertyFetchCtx
+	{
+		pt_find_ctx base;
+		MutatingScope *scope;
+		zend_class_entry *propertyFetch;
+		zend_class_entry *nullsafePropertyFetch;
+	};
+
+	static bool mutablePropertyFetchMatcher(zend_object *node, void *vctx)
+	{
+		MutablePropertyFetchCtx *ctx = (MutablePropertyFetchCtx *) vctx;
+		if (ctx->base.failed) return false;
+		if (instanceof_function(node->ce, ctx->nullsafePropertyFetch)) return true;
+		if (!instanceof_function(node->ce, ctx->propertyFetch)) return false;
+		zval nodeZv;
+		ZVAL_OBJ(&nodeZv, node);
+		bool readonly;
+		if (UNEXPECTED(!ctx->scope->thisIsReadonlyPropertyFetch(&nodeZv, false, readonly))) {
+			ctx->base.failed = true;
+			return false;
+		}
+		return !readonly;
+	}
+
+	/* private containsMutablePropertyFetch(); false = pending exception */
+	[[nodiscard]] bool containsMutablePropertyFetch(zend_object *expr, bool &out)
+	{
+		MutablePropertyFetchCtx ctx;
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.scope = this;
+		ctx.propertyFetch = pt_class(PT_CLASS_PROPERTY_FETCH);
+		ctx.nullsafePropertyFetch = pt_class(PT_CLASS_NULLSAFE_PROPERTY_FETCH);
+		if (UNEXPECTED(ctx.propertyFetch == NULL || ctx.nullsafePropertyFetch == NULL)) return false;
+		zend_object *found = pt_find_first_recursive(expr, mutablePropertyFetchMatcher, &ctx);
+		if (UNEXPECTED(ctx.base.failed)) return false;
+		out = found != NULL;
+		return true;
+	}
+
+	/* private invalidateMutablePropertyFetches() */
+	zv::Val invalidateMutablePropertyFetches(HashTable *expressionTypes)
+	{
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		if (UNEXPECTED(variableCe == NULL)) return zv::Val();
+		zv::Arr filtered = zv::Arr::create(zend_hash_num_elements(expressionTypes));
+		for (auto entry : zv::TableRef(expressionTypes)) {
+			zv::Val expr = holderExpr(entry.value());
+			if (UNEXPECTED(expr.isUndef())) return zv::Val();
+			if (UNEXPECTED(!expr.ref().isObject())) {
+				zend_throw_error(NULL, "phpstan_turbo: ExpressionTypeHolder::getExpr() must return an object");
+				return zv::Val();
+			}
+			if (!instanceof_function(expr.ref().asObject()->ce, variableCe)) {
+				bool mutable_;
+				if (UNEXPECTED(!containsMutablePropertyFetch(expr.ref().asObject(), mutable_))) return zv::Val();
+				if (mutable_) continue;
+			}
+			zval copy;
+			ZVAL_COPY(&copy, entry.value().deref().raw());
+			pt_ht_update(filtered.table(), entry.stringKeyOrNull(), entry.indexKey(), &copy);
+		}
+		return zv::Val(std::move(filtered));
+	}
+
+	/* whether the holder's expression contains a mutable property fetch;
+	 * false = pending exception */
+	[[nodiscard]] bool holderContainsMutablePropertyFetch(zv::Ref holder, bool &out)
+	{
+		zv::Val expr = holderExpr(holder);
+		if (UNEXPECTED(expr.isUndef())) return false;
+		if (UNEXPECTED(!expr.ref().isObject())) {
+			zend_throw_error(NULL, "phpstan_turbo: ExpressionTypeHolder::getExpr() must return an object");
+			return false;
+		}
+		return containsMutablePropertyFetch(expr.ref().asObject(), out);
+	}
+
+	/* private invalidateMutablePropertyFetchConditionalExpressions() */
+	zv::Val invalidateMutablePropertyFetchConditionalExpressions(HashTable *conditionalExpressions)
+	{
+		zv::Arr filtered = zv::Arr::create(0);
+		for (auto entry : zv::TableRef(conditionalExpressions)) {
+			zv::Arr filteredHolders = zv::Arr::create(0);
+			for (auto holderEntry : zv::ArrRef(entry.value().deref().raw())) {
+				zv::Ref holder = holderEntry.value().deref();
+				if (UNEXPECTED(!holder.isObject())) {
+					zend_throw_error(NULL, "Call to a member function getTypeHolder() on %s", zend_zval_value_name(holder.raw()));
+					return zv::Val();
+				}
+				zv::Val typeHolder = pt_type_call(holder.asObject(), PT_LC("gettypeholder"), 0, NULL);
+				if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
+				bool mutable_;
+				if (UNEXPECTED(!holderContainsMutablePropertyFetch(typeHolder.ref(), mutable_))) return zv::Val();
+				if (mutable_) continue;
+				zv::Val conditionHolders = pt_type_call(holder.asObject(), PT_LC("getconditionexpressiontypeholders"), 0, NULL);
+				if (UNEXPECTED(conditionHolders.isUndef())) return zv::Val();
+				bool skip = false;
+				for (auto conditionEntry : zv::ArrRef(conditionHolders.raw())) {
+					if (UNEXPECTED(!holderContainsMutablePropertyFetch(conditionEntry.value(), mutable_))) return zv::Val();
+					if (mutable_) {
+						skip = true;
+						break;
+					}
+				}
+				if (skip) continue;
+				zval copy;
+				ZVAL_COPY(&copy, holder.raw());
+				pt_ht_update(filteredHolders.table(), holderEntry.stringKeyOrNull(), holderEntry.indexKey(), &copy);
+			}
+			zend_string *exprString = entry.stringKeyOrNull();
+			if (exprString == NULL || zend_hash_num_elements(filteredHolders.table()) == 0) continue;
+			filtered.set(exprString, zv::Val(std::move(filteredHolders)));
+		}
+		return zv::Val(std::move(filtered));
 	}
 
 	/* private (twin 2741); false = pending exception */
@@ -5777,9 +5967,19 @@ public:
 		a.setBool(CreateArgs::DECLARE_STRICT_TYPES, declareStrictTypes);
 		PT_MS_ARG_CREATE(a, CreateArgs::FUNCTION, pt_type_call(scopeObject, PT_LC("getfunction"), 0, NULL));
 		PT_MS_ARG_CREATE(a, CreateArgs::NAMESPACE_, pt_type_call(scopeObject, PT_LC("getnamespace"), 0, NULL));
-		PT_MS_ARG_CREATE(a, CreateArgs::EXPRESSION_TYPES, invalidateStaticExpressions(Z_ARRVAL_P(scopeExpressionTypes)));
-		a.set(CreateArgs::NATIVE_EXPRESSION_TYPES, zv::Ref(scopeNativeExpressionTypes));
-		a.set(CreateArgs::CONDITIONAL_EXPRESSIONS, zv::Ref(scopeConditionalExpressions));
+		zv::Val expressionTypes = invalidateStaticExpressions(Z_ARRVAL_P(scopeExpressionTypes));
+		if (UNEXPECTED(expressionTypes.isUndef())) return zv::Val();
+		bool invokedWhereCreated;
+		if (UNEXPECTED(!isInvokedWhereCreated(arrowFunction, invokedWhereCreated))) return zv::Val();
+		if (invokedWhereCreated) {
+			a.setOwned(CreateArgs::EXPRESSION_TYPES, std::move(expressionTypes));
+			a.set(CreateArgs::NATIVE_EXPRESSION_TYPES, zv::Ref(scopeNativeExpressionTypes));
+			a.set(CreateArgs::CONDITIONAL_EXPRESSIONS, zv::Ref(scopeConditionalExpressions));
+		} else {
+			PT_MS_ARG_CREATE(a, CreateArgs::EXPRESSION_TYPES, invalidateMutablePropertyFetches(Z_ARRVAL_P(expressionTypes.raw())));
+			PT_MS_ARG_CREATE(a, CreateArgs::NATIVE_EXPRESSION_TYPES, invalidateMutablePropertyFetches(Z_ARRVAL_P(scopeNativeExpressionTypes)));
+			PT_MS_ARG_CREATE(a, CreateArgs::CONDITIONAL_EXPRESSIONS, invalidateMutablePropertyFetchConditionalExpressions(Z_ARRVAL_P(scopeConditionalExpressions)));
+		}
 		a.set(CreateArgs::IN_CLOSURE_BIND_SCOPE_CLASSES, zv::Ref(scopeInClosureBindScopeClasses));
 		zval closureTypeZv;
 		if (UNEXPECTED(!pt_closure_type_new(&closureTypeZv))) return zv::Val();
@@ -14616,6 +14816,9 @@ static void pt_ms_custom_serialization_methods_constant(zval *out)
 PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 {
 	using namespace pt_ms;
+
+	pt_ms_immediately_invoked_closure_attribute_str = zend_string_init_interned(PT_LC("isImmediatelyInvokedClosure"), 1);
+	pt_ms_callback_arg_attribute_str = zend_string_init_interned(PT_LC("isCallbackArg"), 1);
 
 	reg::Class cls("PHPStan\\Analyser\\MutatingScope");
 	/* not final: NodeCallbackScope extends it in PHP (and a third party

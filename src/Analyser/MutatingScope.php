@@ -46,6 +46,8 @@ use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\VirtualNode;
+use PHPStan\Parser\CallbackArgVisitor;
+use PHPStan\Parser\ImmediatelyInvokedClosureVisitor;
 use PHPStan\Php\PhpVersionFactory;
 use PHPStan\Php\PhpVersions;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
@@ -55,6 +57,7 @@ use PHPStan\Reflection\ClassConstantReflection;
 use PHPStan\Reflection\ClassMemberReflection;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -2586,6 +2589,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$nativeTypes[$paramExprString] = ExpressionTypeHolder::createYes($use->var, $variableNativeType);
 		}
 
+		$isInvokedWhereCreated = $this->isInvokedWhereCreated($closure);
 		$nonStaticExpressions = $this->invalidateStaticExpressions($this->expressionTypes);
 		foreach ($nonStaticExpressions as $exprString => $typeHolder) {
 			$expr = $typeHolder->getExpr();
@@ -2606,6 +2610,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				if (!array_key_exists($variable->name, $nonRefVariableNames)) {
 					continue 2;
 				}
+			}
+
+			if (!$isInvokedWhereCreated && $this->containsMutablePropertyFetch($expr)) {
+				continue;
 			}
 
 			$expressionTypes[$exprString] = $typeHolder;
@@ -2672,6 +2680,91 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$this->templateArgumentFrame,
 			$this->templateArgumentConstraints,
 		);
+	}
+
+	/**
+	 * A captured object is shared with the closure, so its properties can be
+	 * reassigned between the closure's creation and its invocation - unless
+	 * it runs right where it is written: immediately invoked, or passed to a
+	 * parameter that calls it during the call (as ArgumentsHandler decides).
+	 */
+	private function isInvokedWhereCreated(Expr\Closure|Expr\ArrowFunction $function): bool
+	{
+		if ($function->getAttribute(ImmediatelyInvokedClosureVisitor::ATTRIBUTE_NAME) === true) {
+			return true;
+		}
+
+		if ($function->getAttribute(CallbackArgVisitor::ATTRIBUTE_NAME) !== true || $this->inFunctionCallsStack === []) {
+			return false;
+		}
+
+		[$calleeReflection, $parameter] = $this->inFunctionCallsStack[count($this->inFunctionCallsStack) - 1];
+		if ($parameter === null) {
+			return false;
+		}
+
+		if ($parameter instanceof ExtendedParameterReflection) {
+			$isImmediatelyInvoked = $parameter->isImmediatelyInvokedCallable();
+			if (!$isImmediatelyInvoked->maybe()) {
+				return $isImmediatelyInvoked->yes();
+			}
+		}
+
+		return $calleeReflection instanceof FunctionReflection && TypeUtils::findCallableType($parameter->getType()) !== null;
+	}
+
+	private function containsMutablePropertyFetch(Expr $expr): bool
+	{
+		return (new NodeFinder())->findFirst(
+			[$expr],
+			fn (Node $node): bool => $node instanceof Expr\NullsafePropertyFetch
+				|| ($node instanceof PropertyFetch && !$this->isReadonlyPropertyFetch($node, false)),
+		) !== null;
+	}
+
+	/**
+	 * @param array<string, ExpressionTypeHolder> $expressionTypes
+	 * @return array<string, ExpressionTypeHolder>
+	 */
+	private function invalidateMutablePropertyFetches(array $expressionTypes): array
+	{
+		$filteredExpressionTypes = [];
+		foreach ($expressionTypes as $exprString => $expressionType) {
+			$expr = $expressionType->getExpr();
+			if (!$expr instanceof Variable && $this->containsMutablePropertyFetch($expr)) {
+				continue;
+			}
+			$filteredExpressionTypes[$exprString] = $expressionType;
+		}
+		return $filteredExpressionTypes;
+	}
+
+	/**
+	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
+	 * @return array<string, ConditionalExpressionHolder[]>
+	 */
+	private function invalidateMutablePropertyFetchConditionalExpressions(array $conditionalExpressions): array
+	{
+		$filteredConditionalExpressions = [];
+		foreach ($conditionalExpressions as $exprString => $holders) {
+			$filteredHolders = [];
+			foreach ($holders as $key => $holder) {
+				if ($this->containsMutablePropertyFetch($holder->getTypeHolder()->getExpr())) {
+					continue;
+				}
+				foreach ($holder->getConditionExpressionTypeHolders() as $conditionTypeHolder) {
+					if ($this->containsMutablePropertyFetch($conditionTypeHolder->getExpr())) {
+						continue 2;
+					}
+				}
+				$filteredHolders[$key] = $holder;
+			}
+			if ($filteredHolders === []) {
+				continue;
+			}
+			$filteredConditionalExpressions[$exprString] = $filteredHolders;
+		}
+		return $filteredConditionalExpressions;
 	}
 
 	private function expressionTypeIsUnchangeable(ExpressionTypeHolder $typeHolder): bool
@@ -2779,14 +2872,23 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$arrowFunctionScope = $arrowFunctionScope->invalidateExpression(new Variable('this'));
 		}
 
+		$expressionTypes = $this->invalidateStaticExpressions($arrowFunctionScope->expressionTypes);
+		$nativeExpressionTypes = $arrowFunctionScope->nativeExpressionTypes;
+		$conditionalExpressions = $arrowFunctionScope->conditionalExpressions;
+		if (!$this->isInvokedWhereCreated($arrowFunction)) {
+			$expressionTypes = $this->invalidateMutablePropertyFetches($expressionTypes);
+			$nativeExpressionTypes = $this->invalidateMutablePropertyFetches($nativeExpressionTypes);
+			$conditionalExpressions = $this->invalidateMutablePropertyFetchConditionalExpressions($conditionalExpressions);
+		}
+
 		return $this->scopeFactory->create(
 			$arrowFunctionScope->context,
 			$this->isDeclareStrictTypes(),
 			$arrowFunctionScope->getFunction(),
 			$arrowFunctionScope->getNamespace(),
-			$this->invalidateStaticExpressions($arrowFunctionScope->expressionTypes),
-			$arrowFunctionScope->nativeExpressionTypes,
-			$arrowFunctionScope->conditionalExpressions,
+			$expressionTypes,
+			$nativeExpressionTypes,
+			$conditionalExpressions,
 			$arrowFunctionScope->inClosureBindScopeClasses,
 			new ClosureType(),
 			true,

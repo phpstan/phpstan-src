@@ -3754,6 +3754,21 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug15891(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15891.php'], [
+			[
+				'Parameter #1 $string of function strlen expects string, string|null given.',
+				22,
+			],
+			[
+				'Parameter #1 $string of function strlen expects string, string|null given.',
+				35,
+			],
+		]);
+	}
+
 	public function testFloatConstantLoopGeneralize(): void
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/float-constant-loop-generalize.php'], []);

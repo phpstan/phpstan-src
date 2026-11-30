@@ -160,6 +160,8 @@ final class ResolvedPhpDocBlock
 
 	private ?bool $hasConsistentConstructor = null;
 
+	private ?bool $hasConsistentTemplates = null;
+
 	private ?bool $acceptsNamedArguments = null;
 
 	private function __construct()
@@ -254,6 +256,7 @@ final class ResolvedPhpDocBlock
 		$self->isImmutable = false;
 		$self->isAllowedPrivateMutation = false;
 		$self->hasConsistentConstructor = false;
+		$self->hasConsistentTemplates = false;
 		$self->acceptsNamedArguments = true;
 
 		return $self;
@@ -312,6 +315,7 @@ final class ResolvedPhpDocBlock
 		$result->isImmutable = $this->isImmutable();
 		$result->isAllowedPrivateMutation = $this->isAllowedPrivateMutation();
 		$result->hasConsistentConstructor = $this->hasConsistentConstructor();
+		$result->hasConsistentTemplates = $this->hasConsistentTemplates();
 		$result->acceptsNamedArguments = $acceptsNamedArguments;
 
 		return $result;
@@ -824,6 +828,13 @@ final class ResolvedPhpDocBlock
 	public function hasConsistentConstructor(): bool
 	{
 		return $this->hasConsistentConstructor ??= $this->phpDocNodeResolver->resolveHasConsistentConstructor(
+			$this->phpDocNode,
+		);
+	}
+
+	public function hasConsistentTemplates(): bool
+	{
+		return $this->hasConsistentTemplates ??= $this->phpDocNodeResolver->resolveHasConsistentTemplates(
 			$this->phpDocNode,
 		);
 	}

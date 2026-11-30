@@ -42,3 +42,4 @@ parameters:
 		checkConditionalParameterTypes: true
 		checkMixedWitnessTypes: true
 		recursiveLoopTypes: true
+		checkConsistentTemplates: true

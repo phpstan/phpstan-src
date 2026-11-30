@@ -74,6 +74,7 @@ parameters:
 		checkConditionalParameterTypes: false
 		checkMixedWitnessTypes: false
 		recursiveLoopTypes: false
+		fixMissingReturnTypes: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

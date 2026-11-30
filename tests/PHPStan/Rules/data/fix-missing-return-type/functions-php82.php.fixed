@@ -1,0 +1,141 @@
+<?php
+
+namespace FixMissingReturnTypeFunction;
+
+function returnsInt(): int
+{
+	return 1;
+}
+
+/**
+ * Does nothing.
+ */
+function returnsNothing(): void
+{
+	echo 'x';
+}
+
+/**
+ * @return array{a: 1}
+ */
+function returnsArray(): array
+{
+	return ['a' => 1];
+}
+
+/**
+ * @return \Generator<'a', 1, mixed, true>
+ */
+function generator(): \Generator
+{
+	yield 'a' => 1;
+	return true;
+}
+
+function alwaysThrows(): never
+{
+	throw new \Exception();
+}
+
+function maybeReturnsInt(bool $b)
+{
+	if ($b) {
+		return 1;
+	}
+}
+
+function bareReturn(bool $b)
+{
+	if ($b) {
+		return;
+	}
+
+	return 1;
+}
+
+/**
+ * @return \ArrayIterator<never, never>|\ArrayObject<never, never>
+ */
+function returnsObjects(bool $b): \ArrayObject|\ArrayIterator
+{
+	if ($b) {
+		return new \ArrayObject([]);
+	}
+
+	return new \ArrayIterator([]);
+}
+
+function returnsFalse(): false
+{
+	return false;
+}
+
+/**
+ * @return \Generator<int, string, float, bool>
+ */
+function receivesFloats(): \Generator
+{
+	$x = yield 'a';
+	return true;
+}
+
+/**
+ * @return \Generator<int, string, int|float, void>
+ */
+function receivesNumbers(): \Generator
+{
+	$x = yield 'b';
+}
+
+/**
+ * @return \Generator<int, string, float, void>
+ */
+function delegates(bool $b): \Generator
+{
+	yield from [1 => 'c'];
+	yield from receivesFloats();
+	yield from receivesNumbers();
+	yield from $b ? receivesFloats() : ['d'];
+}
+
+/**
+ * @return \Generator<string, string, mixed, void>
+ */
+function delegatesToIterator(): \Generator
+{
+	yield from new \ArrayIterator(['e' => 'f']);
+}
+
+/**
+ * @param mixed $m
+ */
+function returnsMixed($m)
+{
+	return $m;
+}
+
+/**
+ * @param array<string, mixed> $a
+ */
+function returnsArrayOfMixed(array $a)
+{
+	return ['a' => $a];
+}
+
+/**
+ * @param mixed $m
+ */
+function yieldsMixed($m)
+{
+	yield $m;
+}
+
+/**
+ * @param array<string> $a
+ * @param iterable<int> $i
+ * @return array<string>|iterable<int>
+ */
+function returnsArrayOfStrings(array $a, iterable $i, bool $b): iterable
+{
+	return $b ? $a : $i;
+}

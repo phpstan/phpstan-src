@@ -2,8 +2,10 @@
 
 namespace PHPStan\Rules\Methods;
 
+use PHPStan\Rules\MissingReturnTypeFixer;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
@@ -15,7 +17,11 @@ class MissingImplementedMethodReturnTypehintRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new MissingImplementedMethodReturnTypehintRule(new MissingTypehintCheck(true, [], true));
+		return new MissingImplementedMethodReturnTypehintRule(
+			new MissingTypehintCheck(true, [], true),
+			self::getContainer()->getByType(MissingReturnTypeFixer::class),
+			new OverridableMemberHelper('open'),
+		);
 	}
 
 	public function testRule(): void

@@ -1,0 +1,452 @@
+<?php declare(strict_types = 1);
+
+namespace PHPStan\Rules;
+
+use Generator;
+use PhpParser\Node\ComplexType;
+use PhpParser\Node\Expr\Yield_;
+use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
+use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Fixable\PhpDoc\PhpDocEditor;
+use PHPStan\Node\FunctionReturnStatementsNode;
+use PHPStan\Node\MethodReturnStatementsNode;
+use PHPStan\Php\PhpVersion;
+use PHPStan\Php\PhpVersionFactory;
+use PHPStan\PhpDocParser\Ast\Node as PhpDocAstNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocTagNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
+use PHPStan\PhpDocParser\Printer\Printer;
+use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\ArrayType;
+use PHPStan\Type\ErrorType;
+use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\IntegerType;
+use PHPStan\Type\IntersectionType;
+use PHPStan\Type\IterableType;
+use PHPStan\Type\MixedType;
+use PHPStan\Type\NativeTypePosition;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\NullType;
+use PHPStan\Type\ObjectType;
+use PHPStan\Type\ParserNodeTypeToPHPStanType;
+use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\UnionType;
+use PHPStan\Type\VoidType;
+use function array_splice;
+use function array_values;
+use function count;
+use function sprintf;
+use function str_starts_with;
+use function strtolower;
+
+/**
+ * Infers the return type of a function from its body and fixes the missing return type
+ * with a native type and a @return PHPDoc tag. Experimental, enabled by the fixMissingReturnTypes feature toggle.
+ *
+ * What a function returns is described by its return info: the union of the returned values (never when
+ * there are none), and whether it returns without a value, falling off its end or with a bare return statement.
+ * A generator returns the Generator described by its yields.
+ *
+ * @phpstan-type ReturnInfo array{values: Type, void: bool}
+ */
+#[AutowiredService]
+final class MissingReturnTypeFixer
+{
+
+	public function __construct(
+		#[AutowiredParameter(ref: '%featureToggles.fixMissingReturnTypes%')]
+		private bool $enabled,
+		private PhpDocEditor $phpDocEditor,
+		private ReflectionProvider $reflectionProvider,
+		private PhpVersion $phpVersion,
+		private MissingTypehintCheck $missingTypehintCheck,
+		private Printer $printer,
+	)
+	{
+	}
+
+	/**
+	 * Identifies a function or a method in the collected data. A method of a trait is a method of the class using it.
+	 */
+	public static function getKey(?string $className, string $functionName): string
+	{
+		if ($className === null) {
+			return sprintf('function %s', strtolower($functionName));
+		}
+
+		return sprintf('%s::%s', $className, strtolower($functionName));
+	}
+
+	/**
+	 * The PHPDoc type MissingReturnTypeFixRule resolves back in the context of $className, null when it cannot.
+	 * Template types are resolved by their name only in their own class or function.
+	 */
+	public function serialize(Type $type): ?string
+	{
+		if ($type->hasTemplateOrLateResolvableType()) {
+			return null;
+		}
+
+		return $this->printer->print($type->toPhpDocNode());
+	}
+
+	/**
+	 * @param ReturnInfo $returnInfo
+	 * @return array{values: string, void: bool}|null
+	 */
+	public function serializeReturnInfo(array $returnInfo): ?array
+	{
+		$values = $this->serialize($returnInfo['values']);
+		if ($values === null) {
+			return null;
+		}
+
+		return ['values' => $values, 'void' => $returnInfo['void']];
+	}
+
+	public function isEnabled(): bool
+	{
+		return $this->enabled;
+	}
+
+	/**
+	 * @return ReturnInfo
+	 */
+	public function getReturnInfo(MethodReturnStatementsNode|FunctionReturnStatementsNode $node): array
+	{
+		$values = [];
+		$void = false;
+		foreach ($node->getReturnStatements() as $returnStatement) {
+			$expr = $returnStatement->getReturnNode()->expr;
+			if ($expr === null) {
+				$void = true;
+				continue;
+			}
+
+			$values[] = $returnStatement->getScope()->getType($expr);
+		}
+
+		$returnInfo = [
+			'values' => count($values) === 0 ? new NeverType(true) : TypeCombinator::union(...$values),
+			'void' => $void || !$node->getStatementResult()->isAlwaysTerminating(),
+		];
+		if (!$node->isGenerator()) {
+			return $returnInfo;
+		}
+
+		$keyTypes = [];
+		$valueTypes = [];
+		$sendTypes = [];
+		foreach ($node->getYieldStatementsWithScope() as $yieldStatement) {
+			$yieldNode = $yieldStatement->getYieldNode();
+			$yieldScope = $yieldStatement->getScope();
+			if ($yieldNode instanceof Yield_) {
+				$keyTypes[] = $yieldNode->key === null ? new IntegerType() : $yieldScope->getType($yieldNode->key);
+				$valueTypes[] = $yieldNode->value === null ? new NullType() : $yieldScope->getType($yieldNode->value);
+				continue;
+			}
+
+			$iterableType = $yieldScope->getType($yieldNode->expr);
+			$keyTypes[] = $iterableType->getIterableKeyType();
+			$valueTypes[] = $iterableType->getIterableValueType();
+
+			// the values sent to the generator are sent on to the generators it delegates to
+			$generatorType = new ObjectType(Generator::class);
+			if ($generatorType->isSuperTypeOf($iterableType)->no()) {
+				continue;
+			}
+
+			$sendType = TypeCombinator::intersect($iterableType, $generatorType)->getTemplateType(Generator::class, 'TSend');
+			if ($sendType->isSuperTypeOf(new MixedType())->yes()) {
+				continue;
+			}
+
+			$sendTypes[] = $sendType;
+		}
+
+		return $this->createGeneratorReturnInfo(
+			TypeCombinator::union(...$keyTypes),
+			TypeCombinator::union(...$valueTypes),
+			count($sendTypes) === 0 ? new MixedType(true) : TypeCombinator::intersect(...$sendTypes),
+			$returnInfo,
+		);
+	}
+
+	/**
+	 * @param ReturnInfo $returnInfo what the generator returns
+	 * @return ReturnInfo
+	 */
+	private function createGeneratorReturnInfo(Type $keyType, Type $valueType, Type $sendType, array $returnInfo): array
+	{
+		// a generator returning nothing returns null to Generator::getReturn()
+		$generatorReturnType = $this->combine([$returnInfo]) ?? TypeCombinator::addNull($returnInfo['values']);
+
+		return [
+			'values' => new GenericObjectType(Generator::class, [
+				$keyType,
+				$valueType,
+				$sendType,
+				$generatorReturnType,
+			]),
+			'void' => false,
+		];
+	}
+
+	/**
+	 * The type the functions with these return infos return together, null when no return type
+	 * can be declared for them: some return nothing, others a value. With a declared return type,
+	 * PHPStan reports falling off the end of the function, and PHP a bare return statement.
+	 *
+	 * @param non-empty-list<ReturnInfo> $returnInfos
+	 */
+	public function combine(array $returnInfos): ?Type
+	{
+		$values = [];
+		$void = false;
+		foreach ($returnInfos as $returnInfo) {
+			$values[] = $returnInfo['values'];
+			$void = $void || $returnInfo['void'];
+		}
+
+		$type = TypeCombinator::union(...$values);
+		if (!$void) {
+			return $type;
+		}
+
+		if ($type instanceof NeverType) {
+			return new VoidType();
+		}
+
+		return null;
+	}
+
+	/**
+	 * The fix that declares the return type of the function. The native type is declared when the function
+	 * does not have one, it is $nativeSourceType widened to what PHP allows, or to the closest common
+	 * parent class of the returned objects. Null when $phpDocType cannot be written, or a native type cannot be declared.
+	 *
+	 * The @return tag is added or changed only when the native type does not say enough: with $phpDocType
+	 * when the native type has an iterable, a generic class or a callable, whose value types, type arguments
+	 * or signature only PHPDoc describes, and with the native type of the newest PHP version when the PHP version
+	 * does not allow it, like static or a union type.
+	 *
+	 * @template TNode of ClassMethod|Function_
+	 * @param TNode $node
+	 * @return (callable(TNode): TNode)|null
+	 */
+	public function createFix(
+		ClassMethod|Function_ $node,
+		Type $phpDocType,
+		Type $nativeSourceType,
+		?ClassReflection $classReflection,
+	): ?callable
+	{
+		if (!$this->canWrite($phpDocType)) {
+			return null;
+		}
+
+		$nativeTypeNode = null;
+		if ($node->returnType === null) {
+			$nativeTypeNode = $this->createNativeTypeNode($nativeSourceType);
+			if ($nativeTypeNode === null) {
+				return null;
+			}
+			$nativeType = ParserNodeTypeToPHPStanType::resolve($nativeTypeNode, $classReflection);
+		} else {
+			$nativeType = ParserNodeTypeToPHPStanType::resolve($node->returnType, $classReflection);
+		}
+
+		if ($nativeType->isSuperTypeOf($phpDocType)->no()) {
+			return null;
+		}
+
+		$phpDocTypeNode = null;
+		$returnedPhpDocType = $this->getPhpDocType($phpDocType, $classReflection);
+		if (!$nativeType->equals($returnedPhpDocType)) {
+			$phpDocTypeNode = $returnedPhpDocType->toPhpDocNode();
+		}
+
+		$phpDocEditor = $this->phpDocEditor;
+
+		return static function (ClassMethod|Function_ $node) use ($nativeTypeNode, $phpDocTypeNode, $phpDocEditor): ClassMethod|Function_ {
+			if ($nativeTypeNode !== null) {
+				$node->returnType = $nativeTypeNode;
+			}
+
+			if ($phpDocTypeNode === null) {
+				return $node;
+			}
+
+			$phpDocEditor->edit($node, static function (PhpDocAstNode $phpDocNode) use ($phpDocTypeNode): PhpDocAstNode {
+				if ($phpDocNode instanceof ReturnTagValueNode) {
+					$phpDocNode->type = $phpDocTypeNode;
+					return $phpDocNode;
+				}
+
+				if (!$phpDocNode instanceof PhpDocNode || count($phpDocNode->getReturnTagValues()) > 0) {
+					return $phpDocNode;
+				}
+
+				// the ignore tags at the end of the PHPDoc stay last
+				$position = count($phpDocNode->children);
+				while ($position > 0 && $phpDocNode->children[$position - 1] instanceof PhpDocTagNode && str_starts_with($phpDocNode->children[$position - 1]->name, '@phpstan-ignore')) {
+					$position--;
+				}
+				array_splice($phpDocNode->children, $position, 0, [new PhpDocTagNode('@return', new ReturnTagValueNode($phpDocTypeNode, ''))]);
+
+				return $phpDocNode;
+			});
+
+			return $node;
+		};
+	}
+
+	/**
+	 * Whether the type can be written as the return type without causing other errors:
+	 * it has to be known and every iterable, generic class and callable in it has to be described.
+	 *
+	 * A type with mixed in it, even explicit, is not written, except as the key type of array<V>.
+	 * The analysis of the callers would stop at it, while the next round of fixes may infer a more
+	 * precise type once the callees are typed. Only the TSend of a Generator is mixed when nothing
+	 * restricts what can be sent to it.
+	 */
+	private function canWrite(Type $type): bool
+	{
+		$canWrite = true;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$canWrite): Type {
+			if ($type instanceof TemplateType) {
+				return $type;
+			}
+
+			if ($type instanceof ErrorType || $type instanceof MixedType) {
+				$canWrite = false;
+				return $type;
+			}
+
+			// array<string> has a mixed key type, PHPDoc cannot say more about the keys than array-key
+			if (($type instanceof ArrayType || $type instanceof IterableType) && $type->getKeyType() instanceof MixedType) {
+				$traverse($type->getItemType());
+				return $type;
+			}
+
+			if ($type instanceof GenericObjectType && $type->getClassName() === Generator::class) {
+				$typeArguments = $type->getTypes();
+				if (($typeArguments[2] ?? null) instanceof MixedType) {
+					$typeArguments[2] = new NeverType(true);
+				}
+				$traverse(new GenericObjectType(Generator::class, $typeArguments));
+
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return $canWrite
+			&& $this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($type) === []
+			&& $this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($type) === []
+			&& $this->missingTypehintCheck->getCallablesWithMissingSignature($type) === [];
+	}
+
+	/**
+	 * The type the @return tag describes: the native type of the newest PHP version,
+	 * or the returned type when that native type does not describe everything a return type has to.
+	 */
+	private function getPhpDocType(Type $type, ?ClassReflection $classReflection): Type
+	{
+		$typeNode = $this->createNativeTypeNode($type, new PhpVersion(PhpVersionFactory::MAX_PHP_VERSION));
+		if ($typeNode === null) {
+			return $type;
+		}
+
+		$nativeType = ParserNodeTypeToPHPStanType::resolve($typeNode, $classReflection);
+		$describesEverything = true;
+		TypeTraverser::map($nativeType, static function (Type $type, callable $traverse) use (&$describesEverything): Type {
+			if ($type instanceof UnionType || $type instanceof IntersectionType) {
+				return $traverse($type);
+			}
+
+			if ($type->isIterable()->yes() || $type->isCallable()->yes()) {
+				$describesEverything = false;
+			}
+
+			foreach ($type->getObjectClassReflections() as $typeClassReflection) {
+				if (!$typeClassReflection->isGeneric()) {
+					continue;
+				}
+
+				$describesEverything = false;
+			}
+
+			return $type;
+		});
+
+		return $describesEverything ? $nativeType : $type;
+	}
+
+	/**
+	 * @return Identifier|Name|ComplexType|null
+	 */
+	private function createNativeTypeNode(Type $type, ?PhpVersion $phpVersion = null)
+	{
+		$position = NativeTypePosition::returnType($phpVersion ?? $this->phpVersion);
+		$typeNode = $type->toNativePhpTypeNode($position);
+		if ($typeNode !== null) {
+			return $typeNode;
+		}
+
+		// never before PHP 8.1
+		if ($type instanceof NeverType) {
+			return (new VoidType())->toNativePhpTypeNode($position);
+		}
+
+		$commonParentType = $this->findCommonParentType(TypeCombinator::removeNull($type));
+		if ($commonParentType === null) {
+			return null;
+		}
+
+		if (!$type->isNull()->no()) {
+			$commonParentType = TypeCombinator::addNull($commonParentType);
+		}
+
+		return $commonParentType->toNativePhpTypeNode($position);
+	}
+
+	/**
+	 * The closest class or interface all the objects of the type are instances of, without union types before PHP 8.0.
+	 */
+	private function findCommonParentType(Type $type): ?Type
+	{
+		if (!$type->isObject()->yes()) {
+			return null;
+		}
+
+		$classNames = $type->getObjectClassNames();
+		if (count($classNames) < 2) {
+			return null;
+		}
+
+		$firstClass = $this->reflectionProvider->getClass($classNames[0]);
+		$candidates = [$firstClass, ...$firstClass->getParents(), ...array_values($firstClass->getInterfaces())];
+		foreach ($candidates as $candidate) {
+			$candidateType = new ObjectType($candidate->getName());
+			if (!$candidateType->isSuperTypeOf($type)->yes()) {
+				continue;
+			}
+
+			return $candidateType;
+		}
+
+		return null;
+	}
+
+}

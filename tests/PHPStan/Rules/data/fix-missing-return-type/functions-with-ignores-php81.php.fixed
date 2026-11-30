@@ -1,0 +1,43 @@
+<?php
+
+namespace FixMissingReturnTypeIgnores;
+
+/**
+ * Returns the list.
+ *
+ * @param list<int> $a
+ * @return list<int>
+ * @phpstan-ignore missingType.parameter
+ */
+function ignoreByIdentifier(array $a, $b): array
+{
+	return $a;
+}
+
+/**
+ * @param list<int> $a
+ * @phpstan-ignore-next-line
+ */
+function ignoreNextLine(array $a, $b)
+{
+	return $a;
+}
+
+/**
+ * @phpstan-ignore missingType.parameter
+ * @param list<int> $a
+ * @return list<int>
+ */
+function ignoreAboveParam(array $a, $b): array
+{
+	return $a;
+}
+
+/**
+ * @return array{a: int}
+ * @phpstan-ignore missingType.parameter
+ */
+function ignoreOnly(int $i, $b): array
+{
+	return ['a' => $i];
+}

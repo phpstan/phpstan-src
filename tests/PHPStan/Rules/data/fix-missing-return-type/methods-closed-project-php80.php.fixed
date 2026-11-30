@@ -1,0 +1,125 @@
+<?php
+
+namespace FixMissingReturnTypeMethod;
+
+class Animal {}
+class Dog extends Animal {}
+class Cat extends Animal {}
+
+final class FinalClass
+{
+
+	public function returnsString(): string
+	{
+		return 'foo';
+	}
+
+	public function returnsThis(): static
+	{
+		return $this;
+	}
+
+	/**
+	 * @return never
+	 */
+	public function alwaysThrows(): void
+	{
+		throw new \Exception();
+	}
+
+}
+
+class ParentClass
+{
+
+	private function privateMethod(): int
+	{
+		return 1;
+	}
+
+	public function overriddenWithString(): int|string
+	{
+		return 1;
+	}
+
+	public function createAnimal(): Dog|Cat
+	{
+		return new Dog();
+	}
+
+	public function overriddenByPhpDocOnly()
+	{
+		return 1;
+	}
+
+	/**
+	 * @return array{1, 2}
+	 */
+	public function notOverridden(): array
+	{
+		return [1, 2];
+	}
+
+	/**
+	 * @return \Generator<int, 1, mixed, void>
+	 */
+	public function generator(): \Generator
+	{
+		yield 1;
+	}
+
+	public function returnsThis(): static
+	{
+		return $this;
+	}
+
+}
+
+class ChildClass extends ParentClass
+{
+
+	public function overriddenWithString(): string
+	{
+		return 'foo';
+	}
+
+	public function createAnimal(): Cat
+	{
+		return new Cat();
+	}
+
+	/**
+	 * @return int
+	 */
+	public function overriddenByPhpDocOnly()
+	{
+		return 2;
+	}
+
+}
+
+class IterableParent
+{
+
+	/**
+	 * @return array{int}|array{string}
+	 */
+	public function items(int $i, string $s): array
+	{
+		return [$i];
+	}
+
+}
+
+final class IterableChild extends IterableParent
+{
+
+	/**
+	 * @return array{string}
+	 */
+	public function items(int $i, string $s): array
+	{
+		return [$s];
+	}
+
+}

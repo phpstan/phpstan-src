@@ -3,13 +3,17 @@
 namespace PHPStan\Rules\Methods;
 
 use PhpParser\Node;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\DependencyInjection\ValidatesStubFiles;
 use PHPStan\Node\InClassMethodNode;
+use PHPStan\Rules\MissingReturnTypeCollector;
+use PHPStan\Rules\MissingReturnTypeFixer;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\VerbosityLevel;
 use function sprintf;
@@ -22,7 +26,11 @@ use function sprintf;
 final class MissingMethodReturnTypehintRule implements Rule
 {
 
-	public function __construct(private MissingTypehintCheck $missingTypehintCheck)
+	public function __construct(
+		private MissingTypehintCheck $missingTypehintCheck,
+		private MissingReturnTypeFixer $fixer,
+		private OverridableMemberHelper $overridableMemberHelper,
+	)
 	{
 	}
 
@@ -31,7 +39,7 @@ final class MissingMethodReturnTypehintRule implements Rule
 		return InClassMethodNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope): array
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		$methodReflection = $node->getMethodReflection();
 		if ($scope->isInTrait()) {
@@ -45,6 +53,9 @@ final class MissingMethodReturnTypehintRule implements Rule
 
 		// MissingImplementedMethodReturnTypehintRule reports these for methods with a body
 		$hasBody = $node->getOriginalNode()->stmts !== null;
+		if (!$hasBody) {
+			$this->emitOverridingMethodWithoutBody($node, $scope);
+		}
 		if ($returnType instanceof MixedType && !$returnType->isExplicitMixed()) {
 			if ($hasBody) {
 				return [];
@@ -96,6 +107,45 @@ final class MissingMethodReturnTypehintRule implements Rule
 		}
 
 		return $messages;
+	}
+
+	/**
+	 * An abstract method overriding a method with a body has to declare a native return type
+	 * before MissingReturnTypeFixRule can declare one in the overridden method.
+	 */
+	private function emitOverridingMethodWithoutBody(InClassMethodNode $node, Scope&CollectedDataEmitter $scope): void
+	{
+		if (!$this->fixer->isEnabled() || !$this->overridableMemberHelper->isClosedProject()) {
+			return;
+		}
+
+		$classReflection = $node->getClassReflection();
+		$methodReflection = $node->getMethodReflection();
+		$overrides = [];
+		foreach ($this->overridableMemberHelper->findOverriddenMethods($classReflection, $methodReflection->getName()) as $overriddenMethod) {
+			$overrides[] = MissingReturnTypeFixer::getKey($overriddenMethod->getDeclaringClass()->getName(), $overriddenMethod->getName());
+		}
+
+		if ($overrides === []) {
+			return;
+		}
+
+		$classMethod = $node->getOriginalNode();
+		$scope->emitCollectedData(MissingReturnTypeCollector::class, [
+			'key' => MissingReturnTypeFixer::getKey($classReflection->getName(), $methodReflection->getName()),
+			'traitMethod' => null,
+			'class' => $classReflection->getName(),
+			'overrides' => $overrides,
+			'overridable' => true,
+			'returnInfo' => null,
+			'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) : null,
+			'fixedNatively' => false,
+			'errors' => [],
+			'file' => $scope->getFile(),
+			'fileDescription' => $scope->getFileDescription(),
+			'line' => $node->getStartLine(),
+			'startPos' => $classMethod->getStartFilePos(),
+		]);
 	}
 
 }

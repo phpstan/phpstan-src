@@ -71,6 +71,7 @@ parametersSchema:
 		checkConditionalParameterTypes: bool()
 		checkMixedWitnessTypes: bool()
 		recursiveLoopTypes: bool()
+		fixMissingReturnTypes: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

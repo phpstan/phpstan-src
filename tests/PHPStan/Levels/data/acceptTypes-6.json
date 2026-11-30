@@ -132,12 +132,14 @@
     {
         "message": "Method Levels\\AcceptTypes\\Baz::requireArray() has no return type specified.",
         "line": 550,
-        "ignorable": true
+        "ignorable": true,
+        "fixable": true
     },
     {
         "message": "Method Levels\\AcceptTypes\\Baz::requireFoo() has no return type specified.",
         "line": 555,
-        "ignorable": true
+        "ignorable": true,
+        "fixable": true
     },
     {
         "message": "Method Levels\\AcceptTypes\\ArrayShapes::doFoo() has no return type specified.",

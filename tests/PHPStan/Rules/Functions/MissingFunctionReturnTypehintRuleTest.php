@@ -2,6 +2,7 @@
 
 namespace PHPStan\Rules\Functions;
 
+use PHPStan\Rules\MissingReturnTypeFixer;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
@@ -14,7 +15,10 @@ class MissingFunctionReturnTypehintRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new MissingFunctionReturnTypehintRule(new MissingTypehintCheck(true, [], true));
+		$missingTypehintCheck = new MissingTypehintCheck(true, [], true);
+		$fixer = self::getContainer()->getByType(MissingReturnTypeFixer::class);
+
+		return new MissingFunctionReturnTypehintRule($missingTypehintCheck, $fixer);
 	}
 
 	public function testRule(): void

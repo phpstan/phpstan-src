@@ -1,0 +1,4 @@
+parameters:
+	phpVersion: 70400
+	featureToggles:
+		fixMissingReturnTypes: true

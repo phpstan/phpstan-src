@@ -12,6 +12,7 @@ parameters:
 		checkExtensionsForComparisonOperators: true
 		checkGenericIterableClasses: true
 		reportTooWideBool: true
+		fixMissingReturnTypes: true
 		rawMessageInBaseline: true
 		reportNestedTooWideType: false # tmp
 		assignToByRefForeachExpr: true

@@ -99,6 +99,7 @@ use PHPStan\Type\IterableType;
 use PHPStan\Type\KeyOfType;
 use PHPStan\Type\LateResolvableArrayShapeType;
 use PHPStan\Type\LateResolvableObjectShapeType;
+use PHPStan\Type\LateResolvableType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NewObjectType;
 use PHPStan\Type\NonAcceptingNeverType;
@@ -1063,6 +1064,16 @@ final class TypeNodeResolver
 
 	private function transformUnsafeArrayKey(Type $keyType): Type
 	{
+		// key-of<T> and similar types that still depend on a template type would be resolved
+		// to their bound by toArrayKey() and lose the template; keep them when the bound is a valid key
+		if (
+			$keyType instanceof LateResolvableType
+			&& !$keyType->isResolvable()
+			&& (new UnionType([new IntegerType(), new StringType()]))->isSuperTypeOf($keyType->resolve())->yes()
+		) {
+			return $keyType;
+		}
+
 		if ($this->reportUnsafeArrayStringKeyCasting === ReportUnsafeArrayStringKeyCastingToggle::PREVENT) {
 			if (!$keyType->isSuperTypeOf(new IntegerType())->yes()) {
 				$keyType = TypeTraverser::map($keyType, static function (Type $type, callable $traverse) {

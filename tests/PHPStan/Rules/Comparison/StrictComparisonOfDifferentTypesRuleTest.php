@@ -1227,6 +1227,24 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug14394(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14394.php'], [
+			[
+				'Strict comparison using === between float and NAN will always evaluate to false.',
+				9,
+			],
+			[
+				'Strict comparison using === between list and array{NAN} will always evaluate to false.',
+				11,
+			],
+			[
+				'Strict comparison using === between NAN and NAN will always evaluate to false.',
+				18,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug14407(): void
 	{

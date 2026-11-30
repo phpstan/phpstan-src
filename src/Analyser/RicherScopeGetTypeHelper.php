@@ -32,16 +32,6 @@ final class RicherScopeGetTypeHelper
 	 */
 	public function getIdenticalResult(Scope $scope, Identical $expr, ?NodeScopeResolver $nodeScopeResolver = null, ?Type $leftType = null, ?Type $rightType = null): TypeResult
 	{
-		if (
-			$expr->left instanceof Variable
-			&& is_string($expr->left->name)
-			&& $expr->right instanceof Variable
-			&& is_string($expr->right->name)
-			&& $expr->left->name === $expr->right->name
-		) {
-			return new TypeResult(new ConstantBooleanType(true), []);
-		}
-
 		// operand types passed from inside-out callbacks (e.g. BinaryOp's
 		// typeCallback) come from the already computed ExpressionResults;
 		// $nodeScopeResolver reads them from storage instead of Scope::getType();
@@ -52,6 +42,18 @@ final class RicherScopeGetTypeHelper
 		$rightType ??= $nodeScopeResolver !== null
 			? $nodeScopeResolver->readTypeOfMaybeStored($expr->right, $scope->toWalkScope())
 			: $scope->getType($expr->right);
+
+		if (
+			$expr->left instanceof Variable
+			&& is_string($expr->left->name)
+			&& $expr->right instanceof Variable
+			&& is_string($expr->right->name)
+			&& $expr->left->name === $expr->right->name
+			&& $leftType->isFloat()->no()
+		) {
+			// a variable is identical to itself unless it holds NAN
+			return new TypeResult(new ConstantBooleanType(true), []);
+		}
 
 		if (
 			(

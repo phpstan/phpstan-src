@@ -631,6 +631,16 @@ public:
 	 * NotEqual ask builds an Equal node only to carry them) */
 	zv::Val resolveEqualType(zval *scope, zval *left, zval *right, zval *leftResult, zval *rightResult) const
 	{
+		// the operands were processed during processExpr; use their results' types.
+		bool nativeTypesPromoted;
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
+		zv::Val leftType = pt_expression_result_get_type_on_scope(leftResult, scope, nativeTypesPromoted);
+		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
+		zv::Val rightType = pt_expression_result_get_type_on_scope(rightResult, scope, nativeTypesPromoted);
+		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
+
+		// a variable equals itself unless it holds NAN
 		int leftIsVariable = ptoh::isInstance(left, PT_CLASS_VARIABLE);
 		if (UNEXPECTED(leftIsVariable < 0)) return zv::Val();
 		if (leftIsVariable) {
@@ -642,19 +652,18 @@ public:
 				if (rightIsVariable) {
 					zval *rightName = ptoh::operand(pt_boh_variable_name, right);
 					if (UNEXPECTED(rightName == NULL)) return zv::Val();
-					if (Z_TYPE_P(rightName) == IS_STRING && zend_string_equals(Z_STR_P(leftName), Z_STR_P(rightName))) return ptoh::constantBoolean(true);
+					if (Z_TYPE_P(rightName) == IS_STRING && zend_string_equals(Z_STR_P(leftName), Z_STR_P(rightName))) {
+						if (UNEXPECTED(Z_TYPE_P(leftType.raw()) != IS_OBJECT)) {
+							zend_throw_error(NULL, "Call to a member function isFloat() on %s", zend_zval_value_name(leftType.raw()));
+							return zv::Val();
+						}
+						zend_long leftIsFloat = pt_type_op_trinary(Z_OBJ_P(leftType.raw()), PT_OP_IS_FLOAT, 0, NULL);
+						if (UNEXPECTED(leftIsFloat < 0)) return zv::Val();
+						if (leftIsFloat == PT_TRI_NO) return ptoh::constantBoolean(true);
+					}
 				}
 			}
 		}
-
-		// the operands were processed during processExpr; use their results' types.
-		bool nativeTypesPromoted;
-		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
-		zv::Val leftType = pt_expression_result_get_type_on_scope(leftResult, scope, nativeTypesPromoted);
-		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
-		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
-		zv::Val rightType = pt_expression_result_get_type_on_scope(rightResult, scope, nativeTypesPromoted);
-		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
 
 		zv::Val phpVersions = pt_type_call(Z_OBJ_P(scope), PT_LC("getphpversion"), 0, NULL);
 		if (UNEXPECTED(phpVersions.isUndef())) return zv::Val();

@@ -728,6 +728,16 @@ public:
 		}
 
 		{
+			int leftNan = isNan(leftType);
+			if (UNEXPECTED(leftNan < 0)) return zv::Val();
+			int rightNan = leftNan ? 0 : isNan(rightType);
+			if (UNEXPECTED(rightNan < 0)) return zv::Val();
+			if (leftNan || rightNan) {
+				return newTypeResult(newConstantBooleanType(false));
+			}
+		}
+
+		{
 			IETR_VAL(leftTypeFiniteTypes, callOn(leftType, mGetFiniteTypes));
 			IETR_VAL(rightTypeFiniteType, callOn(rightType, mGetFiniteTypes));
 			if (UNEXPECTED(!requireCountable(leftTypeFiniteTypes.raw()) || !requireCountable(rightTypeFiniteType.raw()))) return zv::Val();
@@ -759,7 +769,99 @@ public:
 			return resolveConstantArrayTypeComparison(leftType, rightType, true);
 		}
 
+		{
+			int neverTrue = hasRequiredValueNeverComparingTrue(leftType, rightType, [this](zval *leftValueType, zval *rightValueType) { return resolveIdenticalType(leftValueType, rightValueType); });
+			if (UNEXPECTED(neverTrue < 0)) return zv::Val();
+			if (neverTrue) {
+				return newTypeResult(newConstantBooleanType(false));
+			}
+		}
+
 		return newTypeResult(newBooleanType());
+	}
+
+	/* Mirrors isNan(): 1 when every constant scalar value of the type is NAN
+	 * (and there is one), 0 when not, -1 = pending exception. */
+	static int isNan(zval *type)
+	{
+		zv::Val values = callOn(type, mGetConstantScalarValues);
+		if (UNEXPECTED(values.isUndef() || !requireArray(values.raw()))) return -1;
+		if (zend_hash_num_elements(Z_ARRVAL_P(values.raw())) == 0) return 0;
+		for (zv::ArrayEntry entry : zv::ArrRef(values.raw())) {
+			zval *value = entry.value().raw();
+			if (Z_TYPE_P(value) != IS_DOUBLE || !std::isnan(Z_DVAL_P(value))) return 0;
+		}
+		return 1;
+	}
+
+	/* Mirrors hasRequiredValueNeverComparingTrue(); compare(valueType,
+	 * otherValueType) stands for the twin's value comparison callback and
+	 * returns its TypeResult. 1 / 0, -1 = pending exception. */
+	template<typename Compare>
+	static int hasRequiredValueNeverComparingTrue(zval *leftType, zval *rightType, const Compare &compare)
+	{
+		for (int side = 0; side < 2; side++) {
+			zval *constantArraysType = side == 0 ? leftType : rightType;
+			zval *otherType = side == 0 ? rightType : leftType;
+			zend_long isConstantArray = triOn(constantArraysType, mIsConstantArray);
+			if (UNEXPECTED(isConstantArray < 0)) return -1;
+			if (isConstantArray != PT_TRI_YES) continue;
+			zend_long otherIsArray = triOn(otherType, mIsArray);
+			if (UNEXPECTED(otherIsArray < 0)) return -1;
+			if (otherIsArray != PT_TRI_YES) continue;
+
+			zv::Val constantArrays = callOn(constantArraysType, mGetConstantArrays);
+			if (UNEXPECTED(constantArrays.isUndef() || !requireArray(constantArrays.raw()))) return -1;
+			if (zend_hash_num_elements(Z_ARRVAL_P(constantArrays.raw())) == 0) continue;
+
+			bool all = true;
+			for (zv::ArrayEntry entry : zv::ArrRef(constantArrays.raw())) {
+				int neverTrue = hasRequiredValueNeverComparingTrueToArray(entry.value().raw(), otherType, compare);
+				if (UNEXPECTED(neverTrue < 0)) return -1;
+				if (!neverTrue) {
+					all = false;
+					break;
+				}
+			}
+			if (all) return 1;
+		}
+
+		return 0;
+	}
+
+	/* Mirrors hasRequiredValueNeverComparingTrueToArray(); 1 / 0, -1 = pending exception. */
+	template<typename Compare>
+	static int hasRequiredValueNeverComparingTrueToArray(zval *constantArray, zval *otherType, const Compare &compare)
+	{
+		zv::Val valueTypes = callOn(constantArray, mGetValueTypes);
+		if (UNEXPECTED(valueTypes.isUndef() || !requireArray(valueTypes.raw()))) return -1;
+		zv::Val keyTypes = callOn(constantArray, mGetKeyTypes);
+		if (UNEXPECTED(keyTypes.isUndef() || !requireArray(keyTypes.raw()))) return -1;
+		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes.raw())) {
+			zval *keyType = entry.value().raw();
+			zval i;
+			entryKey(entry, i);
+			zv::Val optional = callOn(constantArray, mIsOptionalKey, 1, &i);
+			if (UNEXPECTED(optional.isUndef())) return -1;
+			if (zend_is_true(optional.raw())) continue;
+
+			zval *valueType = arrayOffsetForRead(valueTypes.raw(), &i);
+			if (UNEXPECTED(valueType == NULL)) {
+				if (EG(exception) != NULL) return -1;
+				continue;
+			}
+			zv::Val offsetValueType = callOn(otherType, mGetOffsetValueType, 1, keyType);
+			if (UNEXPECTED(offsetValueType.isUndef())) return -1;
+			zv::Val result = compare(valueType, offsetValueType.raw());
+			if (UNEXPECTED(result.isUndef())) return -1;
+			zv::Val resultType = typeResultType(result.raw());
+			if (UNEXPECTED(resultType.isUndef())) return -1;
+			zend_long isFalse = triOn(resultType.raw(), mIsFalse);
+			if (UNEXPECTED(isFalse < 0)) return -1;
+			if (isFalse == PT_TRI_YES) return 1;
+		}
+
+		return 0;
 	}
 
 	/* Mirrors isNonNumericString(): 1 when the strings are numeric in none of
@@ -870,6 +972,14 @@ public:
 
 		if (isA(leftType, pt_ce_constant_array_type) && isA(rightType, pt_ce_constant_array_type)) {
 			return resolveConstantArrayTypeComparison(leftType, rightType, false, NULL, phpVersions);
+		}
+
+		{
+			int neverTrue = hasRequiredValueNeverComparingTrue(leftType, rightType, [this, phpVersions](zval *leftValueType, zval *rightValueType) { return resolveEqualType(leftValueType, rightValueType, phpVersions); });
+			if (UNEXPECTED(neverTrue < 0)) return zv::Val();
+			if (neverTrue) {
+				return newTypeResult(newConstantBooleanType(false));
+			}
 		}
 
 		bool singleVersion = versions.isUndef() || zend_hash_num_elements(Z_ARRVAL_P(versions.raw())) == 1;
@@ -3994,6 +4104,43 @@ PT_MINIT_REGISTRATION(pt_register_initializer_expr_type_resolver)
 		int nonNumeric = InitializerExprTypeResolver::isNonNumericString(type, phpVersions, NULL);
 		if (UNEXPECTED(nonNumeric < 0)) RETURN_THROWS();
 		RETURN_BOOL(nonNumeric == 1);
+	});
+
+	cls.method(sigs::isNan, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type;
+		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
+		if (UNEXPECTED(!ietrArgType(type, 1))) RETURN_THROWS();
+		int nan = InitializerExprTypeResolver::isNan(type);
+		if (UNEXPECTED(nan < 0)) RETURN_THROWS();
+		RETURN_BOOL(nan == 1);
+	});
+
+	cls.method(sigs::hasRequiredValueNeverComparingTrue, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *leftType, *rightType, *valueComparisonCallback;
+		if (!zp::parse<zp::Obj, zp::Obj, zp::Zval>(execute_data, leftType, rightType, valueComparisonCallback)) RETURN_THROWS();
+		if (UNEXPECTED(!ietrArgType(leftType, 1) || !ietrArgType(rightType, 2) || !ietrArgCallable(valueComparisonCallback, 3))) RETURN_THROWS();
+		int neverTrue = InitializerExprTypeResolver::hasRequiredValueNeverComparingTrue(leftType, rightType, [valueComparisonCallback](zval *leftValueType, zval *rightValueType) {
+			zv::Args argv{leftValueType, rightValueType};
+			return pt_type_call_callable(valueComparisonCallback, 2, argv);
+		});
+		if (UNEXPECTED(neverTrue < 0)) RETURN_THROWS();
+		RETURN_BOOL(neverTrue == 1);
+	});
+
+	cls.method(sigs::hasRequiredValueNeverComparingTrueToArray, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *constantArray, *otherType, *valueComparisonCallback;
+		if (!zp::parse<zp::Obj, zp::Obj, zp::Zval>(execute_data, constantArray, otherType, valueComparisonCallback)) RETURN_THROWS();
+		if (UNEXPECTED(
+			!ietrArgNativeClass(constantArray, 1, pt_ce_constant_array_type, "PHPStan\\Type\\Constant\\ConstantArrayType")
+			|| !ietrArgType(otherType, 2)
+			|| !ietrArgCallable(valueComparisonCallback, 3)
+		)) RETURN_THROWS();
+		int neverTrue = InitializerExprTypeResolver::hasRequiredValueNeverComparingTrueToArray(constantArray, otherType, [valueComparisonCallback](zval *leftValueType, zval *rightValueType) {
+			zv::Args argv{leftValueType, rightValueType};
+			return pt_type_call_callable(valueComparisonCallback, 2, argv);
+		});
+		if (UNEXPECTED(neverTrue < 0)) RETURN_THROWS();
+		RETURN_BOOL(neverTrue == 1);
 	});
 
 	cls.method(sigs::getNeverType, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -1009,19 +1009,21 @@ final class BinaryOpHandler implements ExprHandler
 	 */
 	private function resolveEqualType(MutatingScope $scope, BinaryOp\Equal $expr, ExpressionResult $leftResult, ExpressionResult $rightResult): Type
 	{
+		// the operands were processed during processExpr; use their results' types.
+		$leftType = $leftResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
+		$rightType = $rightResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
+
 		if (
 			$expr->left instanceof Variable
 			&& is_string($expr->left->name)
 			&& $expr->right instanceof Variable
 			&& is_string($expr->right->name)
 			&& $expr->left->name === $expr->right->name
+			&& $leftType->isFloat()->no()
 		) {
+			// a variable equals itself unless it holds NAN
 			return new ConstantBooleanType(true);
 		}
-
-		// the operands were processed during processExpr; use their results' types.
-		$leftType = $leftResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
-		$rightType = $rightResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
 
 		return $this->initializerExprTypeResolver->resolveEqualType($leftType, $rightType, $scope->getPhpVersion())->type;
 	}

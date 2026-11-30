@@ -160,6 +160,12 @@ private:
 	/* the body over the operands (borrowed) */
 	zv::Val identicalResult(zval *scope, zval *left, zval *right, zval *nodeScopeResolver, zval *leftTypeArg, zval *rightTypeArg) const
 	{
+		zv::Val leftType = operandType(scope, left, nodeScopeResolver, leftTypeArg);
+		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
+		zv::Val rightType = operandType(scope, right, nodeScopeResolver, rightTypeArg);
+		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
+
+		/* a variable is identical to itself unless it holds NAN */
 		bool leftVariable, rightVariable;
 		if (UNEXPECTED(!isA(left, PT_CLASS_VARIABLE, leftVariable))) return zv::Val();
 		if (leftVariable) {
@@ -169,16 +175,19 @@ private:
 				if (rightVariable) {
 					zval *rightName = pt_rsgth_variable_name.of(Z_OBJ_P(right));
 					if (rightName != NULL && Z_TYPE_P(rightName) == IS_STRING && zend_string_equals(Z_STR_P(leftName), Z_STR_P(rightName))) {
-						return booleanResult(1);
+						if (UNEXPECTED(!leftType.ref().isObject())) {
+							zend_throw_error(NULL, "Call to a member function isFloat() on %s", zend_zval_value_name(leftType.raw()));
+							return zv::Val();
+						}
+						zend_long sameVariableIsFloat = pt_type_op_trinary(leftType.ref().asObject(), PT_OP_IS_FLOAT, 0, NULL);
+						if (UNEXPECTED(sameVariableIsFloat < 0)) return zv::Val();
+						if (sameVariableIsFloat == PT_TRI_NO) {
+							return booleanResult(1);
+						}
 					}
 				}
 			}
 		}
-
-		zv::Val leftType = operandType(scope, left, nodeScopeResolver, leftTypeArg);
-		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
-		zv::Val rightType = operandType(scope, right, nodeScopeResolver, rightTypeArg);
-		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
 
 		bool untypedGuard;
 		if (UNEXPECTED(!untypedNativePropertyComparedToNull(scope, left, rightType.raw(), untypedGuard))) return zv::Val();

@@ -109,6 +109,8 @@ use function array_values;
 use function count;
 use function dirname;
 use function in_array;
+use function is_float;
+use function is_nan;
 use function is_string;
 use function sprintf;
 use function strtolower;
@@ -1279,6 +1281,10 @@ final class InitializerExprTypeResolver
 			return new TypeResult(new ConstantBooleanType($leftType->getValue() === $rightType->getValue()), []);
 		}
 
+		if (self::isNan($leftType) || self::isNan($rightType)) {
+			return new TypeResult(new ConstantBooleanType(false), []);
+		}
+
 		$leftTypeFiniteTypes = $leftType->getFiniteTypes();
 		$rightTypeFiniteType = $rightType->getFiniteTypes();
 		if (count($leftTypeFiniteTypes) === 1 && count($rightTypeFiniteType) === 1) {
@@ -1293,6 +1299,10 @@ final class InitializerExprTypeResolver
 
 		if ($leftType instanceof ConstantArrayType && $rightType instanceof ConstantArrayType) {
 			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveIdenticalType($leftValueType, $rightValueType));
+		}
+
+		if (self::hasRequiredValueNeverComparingTrue($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveIdenticalType($leftValueType, $rightValueType))) {
+			return new TypeResult(new ConstantBooleanType(false), []);
 		}
 
 		return new TypeResult(new BooleanType(), []);
@@ -1327,6 +1337,10 @@ final class InitializerExprTypeResolver
 
 		if ($leftType instanceof ConstantArrayType && $rightType instanceof ConstantArrayType) {
 			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveEqualType($leftValueType, $rightValueType, $phpVersions));
+		}
+
+		if (self::hasRequiredValueNeverComparingTrue($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveEqualType($leftValueType, $rightValueType, $phpVersions))) {
+			return new TypeResult(new ConstantBooleanType(false), []);
 		}
 
 		// constant only when every PHP version agrees
@@ -1364,6 +1378,75 @@ final class InitializerExprTypeResolver
 		}
 
 		return new TypeResult($result, []);
+	}
+
+	/** NAN is neither identical nor equal to anything, not even to itself. */
+	private static function isNan(Type $type): bool
+	{
+		$values = $type->getConstantScalarValues();
+		if (count($values) === 0) {
+			return false;
+		}
+
+		foreach ($values as $value) {
+			if (!is_float($value) || !is_nan($value)) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Arrays are identical or equal only if the other array holds every key of
+	 * a constant array with an identical or equal value. Comparing a required
+	 * value of a constant array with the value type of the other array at that
+	 * key rules out the comparison when they can never be identical or equal,
+	 * e.g. `array<float> === array{NAN}`.
+	 *
+	 * @param callable(Type, Type): TypeResult<BooleanType> $valueComparisonCallback
+	 */
+	private static function hasRequiredValueNeverComparingTrue(Type $leftType, Type $rightType, callable $valueComparisonCallback): bool
+	{
+		foreach ([[$leftType, $rightType], [$rightType, $leftType]] as [$constantArraysType, $otherType]) {
+			if (!$constantArraysType->isConstantArray()->yes() || !$otherType->isArray()->yes()) {
+				continue;
+			}
+
+			$constantArrays = $constantArraysType->getConstantArrays();
+			if (count($constantArrays) === 0) {
+				continue;
+			}
+
+			foreach ($constantArrays as $constantArray) {
+				if (!self::hasRequiredValueNeverComparingTrueToArray($constantArray, $otherType, $valueComparisonCallback)) {
+					continue 2;
+				}
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param callable(Type, Type): TypeResult<BooleanType> $valueComparisonCallback
+	 */
+	private static function hasRequiredValueNeverComparingTrueToArray(ConstantArrayType $constantArray, Type $otherType, callable $valueComparisonCallback): bool
+	{
+		$valueTypes = $constantArray->getValueTypes();
+		foreach ($constantArray->getKeyTypes() as $i => $keyType) {
+			if ($constantArray->isOptionalKey($i)) {
+				continue;
+			}
+
+			if ($valueComparisonCallback($valueTypes[$i], $otherType->getOffsetValueType($keyType))->type->isFalse()->yes()) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

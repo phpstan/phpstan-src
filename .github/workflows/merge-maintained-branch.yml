@@ -38,6 +38,8 @@ jobs:
           private-key: ${{ secrets.PUSH_APP_PRIVATE_KEY }}
           repositories: phpstan-src
           permission-contents: write
+          # the merge may bring changes to .github/workflows
+          permission-workflows: write
 
       - name: "Checkout"
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] -- the persisted App token credentials push the merge below

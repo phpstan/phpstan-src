@@ -69,7 +69,9 @@ final class ParameterAllowedConstants
 				continue;
 			}
 
-			$name = $constant->describe();
+			$name = $constant instanceof ClassConstantReflection
+				? $constant->getDeclaringClass()->getName() . '::' . $constant->getName()
+				: $constant->getName();
 			$names[] = $name;
 
 			if (in_array($name, $this->constants, true)) {

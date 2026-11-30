@@ -44,7 +44,7 @@ final class RealClassClassConstantReflection implements ClassConstantReflection
 
 	public function describe(): string
 	{
-		return sprintf('%s::%s', $this->declaringClass->getDisplayName(), $this->getName());
+		return sprintf('%s::%s', $this->declaringClass->getDisplayName(false), $this->getName());
 	}
 
 	public function isBuiltin(): TrinaryLogic

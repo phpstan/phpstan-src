@@ -222,6 +222,21 @@ class GenericObjectType extends ObjectType
 		return $result;
 	}
 
+	/**
+	 * The class reflection given to the constructor can already carry the type arguments
+	 * (GenericStaticType::getStaticObjectType() passes one), and its members would then
+	 * resolve the class's template types before they are called on this type.
+	 */
+	public function getNakedClassReflection(): ?ClassReflection
+	{
+		$classReflection = parent::getNakedClassReflection();
+		if ($classReflection === null || !$classReflection->isGeneric()) {
+			return $classReflection;
+		}
+
+		return ReflectionProviderStaticAccessor::getInstance()->getClass($classReflection->getName());
+	}
+
 	public function getClassReflection(): ?ClassReflection
 	{
 		if ($this->classReflection !== null) {

@@ -749,6 +749,7 @@ void pt_object_type_construct(zend_object *self, zend_string *className, zval *s
  * UNDEF = pending exception (equals(): false = pending exception) */
 zv::Val pt_object_type_describe(zend_object *self, zval *level);
 zv::Val pt_object_type_get_class_reflection(zend_object *self);
+zv::Val pt_object_type_get_naked_class_reflection(zend_object *self);
 bool pt_object_type_equals(zend_object *self, zval *type, bool &out);
 zv::Val pt_object_type_get_referenced_classes(zend_object *self);
 zv::Val pt_object_type_is_super_type_of(zend_object *self, zval *type);

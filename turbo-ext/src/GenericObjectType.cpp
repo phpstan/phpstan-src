@@ -49,6 +49,7 @@ zend_class_entry *pt_ce_generic_object_type = nullptr;
 
 /* the handlers the $this-dispatch fast paths identify */
 static void ZEND_FASTCALL gotGetClassReflection(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL gotGetNakedClassReflection(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotGetTypes(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotRecreate(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotGetUnresolvedPropertyPrototype(INTERNAL_FUNCTION_PARAMETERS);
@@ -422,6 +423,26 @@ public:
 		}
 
 		return result;
+	}
+
+	/* parent::getNakedClassReflection(), but the provider's reflection for
+	 * a generic class: the constructor's can already carry the type
+	 * arguments (GenericStaticType::getStaticObjectType() passes one);
+	 * null for an unknown class; UNDEF = pending exception */
+	zv::Val getNakedClassReflection() const
+	{
+		zv::Val reflection = pt_object_type_get_naked_class_reflection(self);
+		if (UNEXPECTED(reflection.isUndef())) return zv::Val();
+		if (!zv::Ref(reflection.raw()).isObject()) return reflection;
+		bool isGeneric;
+		if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(reflection.raw()), PT_LC("isgeneric"), 0, NULL, isGeneric))) return zv::Val();
+		if (!isGeneric) return reflection;
+
+		zv::Val name = pt_type_call(Z_OBJ_P(reflection.raw()), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		zv::Val provider = pt_reflection_provider_instance();
+		if (UNEXPECTED(provider.isUndef())) return zv::Val();
+		return pt_reflection_provider_get_class(Z_OBJ_P(provider.raw()), name.raw());
 	}
 
 	/* the constructor's reflection, else the provider's parameterized with
@@ -1063,6 +1084,7 @@ static void pt_got_value_of(INTERNAL_FUNCTION_PARAMETERS, zv::Val (GenericObject
 }
 
 static void ZEND_FASTCALL gotGetClassReflection(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getClassReflection); }
+static void ZEND_FASTCALL gotGetNakedClassReflection(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getNakedClassReflection); }
 static void ZEND_FASTCALL gotGetTypes(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getTypes); }
 
 static void ZEND_FASTCALL gotRecreate(INTERNAL_FUNCTION_PARAMETERS)
@@ -1126,6 +1148,7 @@ PT_MINIT_REGISTRATION(pt_register_generic_object_type)
 	});
 	cls.op<PT_OP_IS_SUPER_TYPE_OF, &GenericObjectType::isSuperTypeOf>();
 
+	cls.method(sigs::getNakedClassReflection, gotGetNakedClassReflection);
 	cls.method(sigs::getClassReflection, gotGetClassReflection);
 	cls.op<PT_OP_GET_CLASS_REFLECTION, &GenericObjectType::getClassReflection>();
 

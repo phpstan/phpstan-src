@@ -359,29 +359,6 @@ zv::Val unionOf(const zv::Val &a, const zv::Val &b)
 	return unionOf(a, tableOf(b));
 }
 
-/* Mirrors withoutKeys(): unset($next[$key]) for every key of $keys,
- * walking the smaller of the two sets */
-void withoutKeys(zv::Val &next, HashTable *keys)
-{
-	if (keys == NULL || zend_hash_num_elements(keys) == 0) return;
-	if (zend_hash_num_elements(keys) <= countOf(next)) {
-		for (auto entry : zv::TableRef(keys)) {
-			zend_string *key = entry.stringKeyOrNull();
-			if (key != NULL) {
-				unsetKey(next, key);
-			}
-		}
-		return;
-	}
-	/* a snapshot to walk while the live set loses keys */
-	zv::Val live = shareArray(next);
-	for (auto entry : zv::TableRef(tableOf(live))) {
-		zend_string *key = entry.stringKeyOrNull();
-		if (key == NULL || !zend_hash_exists(keys, key)) continue;
-		unsetKey(next, key);
-	}
-}
-
 /* $array[$index] = isset($array[$index]) ? $array[$index] + $keys : $keys
  * ($keys shared, not copied, when the entry is new) */
 void addKeysAt(zv::Val &array, zend_long index, const zv::Val &keys)
@@ -419,6 +396,152 @@ bool isTrueAt(const zv::Val &array, zend_string *key)
 bool isTrueAtIndex(const zv::Val &array, zend_long index)
 {
 	return zend_hash_index_exists(tableOf(array), (zend_ulong) index);
+}
+
+/* }}} */
+
+/* {{{ the live sets, grouped as in the twin's liveBefore(): group => key => true,
+ * a variable's read keys under its name, its binding probes under "\0" . name
+ * and its overwrite markers under "\1" . name; a group is never empty */
+
+/* $prefix . $name: the group of a variable's binding probes ('\0') or overwrite markers ('\1') */
+zv::Str prefixedGroup(char prefix, zend_string *name)
+{
+	zend_string *group = zend_string_alloc(ZSTR_LEN(name) + 1, 0);
+	ZSTR_VAL(group)[0] = prefix;
+	memcpy(ZSTR_VAL(group) + 1, ZSTR_VAL(name), ZSTR_LEN(name));
+	ZSTR_VAL(group)[ZSTR_LEN(name) + 1] = '\0';
+	return zv::Str::adopt(group);
+}
+
+/* Mirrors size(): the number of keys in all groups */
+uint32_t sizeOf(const zv::Val &set)
+{
+	uint32_t size = 0;
+	for (auto entry : zv::TableRef(tableOf(set))) {
+		zval *keys = entry.value().deref().raw();
+		if (Z_TYPE_P(keys) == IS_ARRAY) size += zend_hash_num_elements(Z_ARRVAL_P(keys));
+	}
+	return size;
+}
+
+/* isset($set[$group][$key]) */
+bool isGroupKey(const zv::Val &set, zend_string *group, zend_string *key)
+{
+	HashTable *keys = innerTableByKey(set, group);
+	return keys != NULL && zend_hash_exists(keys, key);
+}
+
+/* $set[$group][$key] = true */
+void setGroupKey(zv::Val &set, zend_string *group, zend_string *key)
+{
+	zval *keys = innerSlotByKey(set, group);
+	zval trueValue;
+	ZVAL_TRUE(&trueValue);
+	zend_hash_update(Z_ARRVAL_P(keys), key, &trueValue);
+}
+
+/* unset($set[$group]) */
+void unsetGroup(zv::Val &set, zend_string *group)
+{
+	if (innerTableByKey(set, group) == NULL) return;
+	unsetKey(set, group);
+}
+
+/* Mirrors withKeys(): $set[$group] = isset($set[$group]) ? $set[$group] + $keys : $keys
+ * ($keys borrowed, shared when the group is new) */
+void addGroupKeys(zv::Val &set, zend_string *group, zval *keys)
+{
+	if (keys == NULL) return;
+	ZVAL_DEREF(keys);
+	if (Z_TYPE_P(keys) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(keys)) == 0) return;
+	SEPARATE_ARRAY(set.raw());
+	zval *existing = zend_hash_find(Z_ARRVAL_P(set.raw()), group);
+	if (existing == NULL) {
+		Z_TRY_ADDREF_P(keys);
+		zend_hash_add_new(Z_ARRVAL_P(set.raw()), group, keys);
+		return;
+	}
+	SEPARATE_ARRAY(existing);
+	zend_hash_merge(Z_ARRVAL_P(existing), Z_ARRVAL_P(keys), zval_add_ref, 0);
+}
+
+/* Mirrors union(): $a with every group of $b added to the same group of $a */
+zv::Val unionGroups(const zv::Val &a, const zv::Val &b)
+{
+	if (countOf(a) == 0) return shareArray(b);
+	zv::Val result = shareArray(a);
+	for (auto entry : zv::TableRef(tableOf(b))) {
+		zend_string *group = entry.stringKeyOrNull();
+		zval *keys = entry.value().deref().raw();
+		SEPARATE_ARRAY(result.raw());
+		HashTable *table = Z_ARRVAL_P(result.raw());
+		zval *existing = group != NULL ? zend_hash_find(table, group) : zend_hash_index_find(table, entry.indexKey());
+		if (existing == NULL) {
+			Z_TRY_ADDREF_P(keys);
+			if (group != NULL) {
+				zend_hash_add_new(table, group, keys);
+			} else {
+				zend_hash_index_add_new(table, entry.indexKey(), keys);
+			}
+			continue;
+		}
+		SEPARATE_ARRAY(existing);
+		zend_hash_merge(Z_ARRVAL_P(existing), Z_ARRVAL_P(keys), zval_add_ref, 0);
+	}
+	return result;
+}
+
+/* Mirrors withoutKeys(): unset($set[$group][$key]) for every key of $keys,
+ * walking the smaller of the two sets; a group left empty is dropped */
+void withoutGroupKeys(zv::Val &set, zend_string *group, HashTable *keys)
+{
+	if (keys == NULL || zend_hash_num_elements(keys) == 0) return;
+	if (innerTableByKey(set, group) == NULL) return;
+	SEPARATE_ARRAY(set.raw());
+	zval *live = zend_hash_find(Z_ARRVAL_P(set.raw()), group);
+	if (zend_hash_num_elements(keys) <= zend_hash_num_elements(Z_ARRVAL_P(live))) {
+		SEPARATE_ARRAY(live);
+		for (auto entry : zv::TableRef(keys)) {
+			zend_string *key = entry.stringKeyOrNull();
+			if (key != NULL) {
+				zend_hash_del(Z_ARRVAL_P(live), key);
+			}
+		}
+	} else {
+		/* a snapshot to walk while the group loses keys */
+		zv::Val snapshot = zv::Val::copyOf(zv::Ref(live));
+		SEPARATE_ARRAY(live);
+		for (auto entry : zv::TableRef(tableOf(snapshot))) {
+			zend_string *key = entry.stringKeyOrNull();
+			if (key == NULL || !zend_hash_exists(keys, key)) continue;
+			zend_hash_del(Z_ARRVAL_P(live), key);
+		}
+	}
+	if (zend_hash_num_elements(Z_ARRVAL_P(live)) == 0) {
+		zend_hash_del(Z_ARRVAL_P(set.raw()), group);
+	}
+}
+
+/* Mirrors covers(): every key of every group of $subset is in the same group of $set */
+bool groupsCover(const zv::Val &set, const zv::Val &subset)
+{
+	if (countOf(set) < countOf(subset)) return false;
+	for (auto entry : zv::TableRef(tableOf(subset))) {
+		zend_string *group = entry.stringKeyOrNull();
+		HashTable *setKeys = group != NULL ? innerTableByKey(set, group) : innerTable(set, (zend_long) entry.indexKey());
+		zval *keysValue = entry.value().deref().raw();
+		if (Z_TYPE_P(keysValue) != IS_ARRAY) continue;
+		HashTable *keys = Z_ARRVAL_P(keysValue);
+		if ((setKeys != NULL ? zend_hash_num_elements(setKeys) : 0) < zend_hash_num_elements(keys)) return false;
+		for (auto keyEntry : zv::TableRef(keys)) {
+			zend_string *key = keyEntry.stringKeyOrNull();
+			if (setKeys == NULL || (key != NULL ? !zend_hash_exists(setKeys, key) : !zend_hash_index_exists(setKeys, keyEntry.indexKey()))) {
+				return false;
+			}
+		}
+	}
+	return true;
 }
 
 /* }}} */
@@ -480,18 +603,10 @@ struct Context
 		return copy;
 	}
 
-	/* Mirrors covers(): every key of $subset is in $set */
+	/* Mirrors covers() */
 	static bool covers(const zv::Val &set, const zv::Val &subset)
 	{
-		if (countOf(set) < countOf(subset)) return false;
-		HashTable *setTable = tableOf(set);
-		for (auto entry : zv::TableRef(tableOf(subset))) {
-			zend_string *key = entry.stringKeyOrNull();
-			if (key != NULL ? !zend_hash_exists(setTable, key) : !zend_hash_index_exists(setTable, entry.indexKey())) {
-				return false;
-			}
-		}
-		return true;
+		return groupsCover(set, subset);
 	}
 
 	static bool coversAll(const std::vector<zv::Val> &sets, const std::vector<zv::Val> &subsets)
@@ -669,9 +784,9 @@ private:
 	zv::Val redundantTypes = emptyArray();
 	zv::Val accesses = emptyArray();
 	zv::Val readKeys = emptyArray();
-	zv::Val nameKeys = emptyArray();
 	zv::Val observedKeys = emptyArray();
-	zv::Val killedKeys = emptyArray();
+	zv::Val killedKeys = emptyArray(); /* read keys an offset write kills */
+	zv::Val killsVariable = emptyArray(); /* writes that kill every read key of their variable */
 	zv::Val dependencies = emptyArray();
 	zv::Val inputCopies = emptyArray();
 	zv::Val inputSinks = emptyArray();
@@ -679,9 +794,8 @@ private:
 	zv::Val coveredIds = emptyArray();
 	zv::Val overwriteMarkers = emptyArray();
 	zv::Val markersBySlot = emptyArray(); /* name => slot => marker => writer id */
-	zv::Val markersByName = emptyArray(); /* name => marker => writer id */
 	zv::Val overwrittenIds = emptyArray();
-	zv::Val allReadKeys = emptyArray();
+	zv::Val allReadKeys = emptyArray(); /* name => key => true */
 	zv::Val loopStatements = emptyArray();
 	zv::Val ownWriteIds = emptyArray();
 	zv::Val variableOverwritingLoops = emptyArray();
@@ -934,7 +1048,8 @@ private:
 					next = passBindingProbes(std::move(next), Z_STR_P(name), NULL, false);
 					if (UNEXPECTED(next.isUndef())) return zv::Val();
 				}
-				return unionOf(next, innerTable(readKeys, (zend_long) flow->handle));
+				addGroupKeys(next, Z_STR_P(name), zend_hash_index_find(tableOf(readKeys), (zend_ulong) flow->handle));
+				return next;
 			}
 			zval *write = slot(flow, slots.accessWrite, "write");
 			if (UNEXPECTED(write == NULL)) return zv::Val();
@@ -947,23 +1062,28 @@ private:
 			}
 			zend_long id = view.id;
 			if (kind != PT_VLR_DISCARD) {
-				observeWrite(id, next);
+				observeWrite(view, next);
 				observeOverwrite(view, next);
 				HashTable *items = innerTable(literalItems, id);
 				if (items != NULL) {
 					for (auto entry : zv::TableRef(items)) {
 						WriteView item;
 						if (UNEXPECTED(!item.load(entry.value().deref().raw()))) return zv::Val();
-						observeWrite(item.id, next);
+						observeWrite(item, next);
 						observeOverwrite(item, next);
 					}
 				}
 			}
-			withoutKeys(next, innerTable(killedKeys, id));
+			if (isTrueAtIndex(killsVariable, id)) {
+				unsetGroup(next, Z_STR_P(name));
+			} else {
+				withoutGroupKeys(next, Z_STR_P(name), innerTable(killedKeys, id));
+			}
 			killOverwriteMarkers(view, next);
 			zval *marker = zend_hash_index_find(tableOf(overwriteMarkers), (zend_ulong) id);
 			if (marker != NULL) {
-				setTrue(next, Z_STR_P(marker));
+				zv::Str markers = prefixedGroup('\1', Z_STR_P(name));
+				setGroupKey(next, markers.get(), Z_STR_P(marker));
 			}
 			return next;
 		}
@@ -986,7 +1106,7 @@ private:
 				for (auto entry : zv::TableRef(childTable)) {
 					zv::Val childNames = liveBefore(flowOf(entry.value().deref().raw()), shareArray(next), context);
 					if (UNEXPECTED(childNames.isUndef())) return zv::Val();
-					names = unionOf(names, childNames);
+					names = unionGroups(names, childNames);
 				}
 			}
 			return names;
@@ -1010,15 +1130,10 @@ private:
 				for (auto entry : zv::TableRef(bindingTable)) {
 					WriteView binding;
 					if (UNEXPECTED(!binding.load(entry.value().deref().raw()))) return zv::Val();
-					HashTable *keys = innerTableByKey(nameKeys, binding.nameStr);
-					if (keys == NULL) continue;
-					for (auto keyEntry : zv::TableRef(keys)) {
-						zend_string *key = keyEntry.stringKeyOrNull();
-						if (key == NULL || !isTrueAt(next, key)) continue;
-						zv::Str probe = bindingProbe(binding, false);
-						setTrue(next, probe.get());
-						break;
-					}
+					if (innerTableByKey(next, binding.nameStr) == NULL) continue;
+					zv::Str probes = prefixedGroup('\0', binding.nameStr);
+					zv::Str probe = bindingProbe(binding, false);
+					setGroupKey(next, probes.get(), probe.get());
 				}
 			}
 			zv::Val names = liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, std::move(next), context);
@@ -1027,11 +1142,13 @@ private:
 				for (auto entry : zv::TableRef(bindingTable)) {
 					WriteView binding;
 					if (UNEXPECTED(!binding.load(entry.value().deref().raw()))) return zv::Val();
+					zv::Str probes = prefixedGroup('\0', binding.nameStr);
 					zv::Str probe = bindingProbe(binding, false);
-					if (!isTrueAt(names, probe.get())) continue;
-					unsetKey(names, probe.get());
+					if (!isGroupKey(names, probes.get(), probe.get())) continue;
+					zval *probeKeys = innerSlotByKey(names, probes.get());
+					zend_hash_del(Z_ARRVAL_P(probeKeys), probe.get());
 					zv::Str armed = bindingProbe(binding, true);
-					setTrue(names, armed.get());
+					setGroupKey(names, probes.get(), armed.get());
 				}
 			}
 			return names;
@@ -1060,30 +1177,20 @@ private:
 						var = var.deref();
 						zend_string *paramName = var.instanceOf(variableCe) ? variableName(var.asObject()) : NULL;
 						if (paramName == NULL) continue;
-						HashTable *keys = innerTableByKey(nameKeys, paramName);
-						if (keys == NULL) continue;
-						/* array_keys() snapshots the keys; $names is a
-						 * different table, so walking $keys directly is the
-						 * same walk */
-						for (auto keyEntry : zv::TableRef(keys)) {
-							zend_string *key = keyEntry.stringKeyOrNull();
-							if (key != NULL) {
-								unsetKey(names, key);
-							}
-						}
+						unsetGroup(names, paramName);
 					}
 				}
 				// the arrow function's own writes replace nothing outside of it
 				std::vector<zv::Str> ownMarkers;
 				for (auto entry : zv::TableRef(tableOf(names))) {
-					zend_string *key = entry.stringKeyOrNull();
-					if (key == NULL || ZSTR_LEN(key) == 0 || ZSTR_VAL(key)[0] != '\1') continue;
-					ownMarkers.push_back(zv::Str::copyOf(key));
+					zend_string *group = entry.stringKeyOrNull();
+					if (group == NULL || ZSTR_LEN(group) == 0 || ZSTR_VAL(group)[0] != '\1') continue;
+					ownMarkers.push_back(zv::Str::copyOf(group));
 				}
 				for (const zv::Str &ownMarker : ownMarkers) {
 					unsetKey(names, ownMarker.get());
 				}
-				return unionOf(next, names);
+				return unionGroups(next, names);
 			}
 		}
 		if (kind == PT_VLR_LOOP) {
@@ -1105,7 +1212,7 @@ private:
 			zv::Val body;
 			uint32_t previousCount;
 			do {
-				previousCount = countOf(head);
+				previousCount = sizeOf(head);
 				zv::Val update = liveBefore(updateFlow, shareArray(head), context);
 				if (UNEXPECTED(update.isUndef())) return zv::Val();
 				Context loopContext;
@@ -1117,11 +1224,11 @@ private:
 				body = liveBefore(bodyFlow, shareArray(update), loopContext);
 				if (UNEXPECTED(body.isUndef())) return zv::Val();
 				zv::Val afterCondition = zend_is_true(canRepeat)
-					? (zend_is_true(canExit) ? unionOf(body, next) : shareArray(body))
+					? (zend_is_true(canExit) ? unionGroups(body, next) : shareArray(body))
 					: shareArray(next);
 				head = liveBefore(condition, std::move(afterCondition), context);
 				if (UNEXPECTED(head.isUndef())) return zv::Val();
-			} while (countOf(head) != previousCount);
+			} while (sizeOf(head) != previousCount);
 			loopHeads[flow->handle] = LoopHead{shareArray(next), context.share(), shareArray(head)};
 
 			return zend_is_true(atLeastOnce) ? liveBefore(condition, std::move(body), context) : std::move(head);
@@ -1159,7 +1266,7 @@ private:
 				zval *condition = caseParts != NULL ? childAt(caseParts, 0) : NULL;
 				zval *isDefault = caseParts != NULL ? zend_hash_index_find(caseParts, 2) : NULL;
 				if (isDefault != NULL && zend_is_true(isDefault)) continue;
-				unmatched = liveBefore(condition, unionOf(entries[(size_t) i], unmatched), context);
+				unmatched = liveBefore(condition, unionGroups(entries[(size_t) i], unmatched), context);
 				if (UNEXPECTED(unmatched.isUndef())) return zv::Val();
 			}
 			return liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, std::move(unmatched), context);
@@ -1180,7 +1287,7 @@ private:
 			zval *canContainAnyThrowable = slot(flow, slots.controlCanContainAnyThrowable, "canContainAnyThrowable");
 			if (UNEXPECTED(canExit == NULL || type == NULL || canContainAnyThrowable == NULL)) return zv::Val();
 			zv::Val names = zend_is_true(canExit) ? std::move(next) : emptyArray();
-			if (context.catches.empty()) return unionOf(names, context.uncaught);
+			if (context.catches.empty()) return unionGroups(names, context.uncaught);
 			if (Z_TYPE_P(type) != IS_OBJECT) {
 				pt_throw_should_not_happen();
 				return zv::Val();
@@ -1199,7 +1306,7 @@ private:
 					zend_long accepts = isSuperTypeOf(entry.first, throwable.raw());
 					if (UNEXPECTED(accepts < 0)) return zv::Val();
 					if (accepts != PT_TRI_YES) continue;
-					names = unionOf(names, entry.second);
+					names = unionGroups(names, entry.second);
 					break;
 				}
 			}
@@ -1213,11 +1320,11 @@ private:
 					destinationReached = reverse != PT_TRI_NO;
 				}
 				if (destinationReached) {
-					names = unionOf(names, entry.second);
+					names = unionGroups(names, entry.second);
 				}
 				if (accepts == PT_TRI_YES) return names;
 			}
-			return unionOf(names, context.uncaught);
+			return unionGroups(names, context.uncaught);
 		}
 		if (kind == PT_VLR_TRY_CATCH) {
 			zval *finally = childTable != NULL ? childAt(childTable, 1) : NULL;
@@ -1281,7 +1388,7 @@ private:
 		}
 		if (kind == PT_VLR_READ_ALL) {
 			readNames = unionOf(readNames, mentionedNames);
-			return unionOf(next, allReadKeys);
+			return unionGroups(next, allReadKeys);
 		}
 		return next;
 	}
@@ -1324,22 +1431,16 @@ private:
 	/* Mirrors passBindingProbes(); $write NULL for null; UNDEF = pending exception. */
 	zv::Val passBindingProbes(zv::Val next, zend_string *name, const WriteView *write, bool discard)
 	{
-		/* sprintf("\0%s\0", $name) */
+		/* strlen(sprintf("\0%s\0", $name)) */
 		size_t prefixLen = ZSTR_LEN(name) + 2;
-		zv::Str prefixStr = zv::Str::adopt(zend_string_alloc(prefixLen, 0));
-		char *prefix = ZSTR_VAL(prefixStr.get());
-		prefix[0] = '\0';
-		memcpy(prefix + 1, ZSTR_VAL(name), ZSTR_LEN(name));
-		prefix[prefixLen - 1] = '\0';
-		prefix[prefixLen] = '\0';
-		/* array_keys($next) snapshots the keys: the table walked is the one
-		 * before any removal (a removal separates a shared table and marks a
-		 * bucket of an unshared one — the walk sees every original key
-		 * either way) */
-		HashTable *keys = tableOf(next);
-		for (auto entry : zv::TableRef(keys)) {
+		zv::Str group = prefixedGroup('\0', name);
+		zval *probes = zend_hash_find(tableOf(next), group.get());
+		if (probes == NULL) return next;
+		/* array_keys($next[$group]) snapshots the keys */
+		zv::Val keys = zv::Val::copyOf(zv::Ref(probes));
+		for (auto entry : zv::TableRef(tableOf(keys))) {
 			zend_string *key = entry.stringKeyOrNull();
-			if (key == NULL || ZSTR_LEN(key) < prefixLen || memcmp(ZSTR_VAL(key), prefix, prefixLen) != 0) continue;
+			if (key == NULL || ZSTR_LEN(key) < prefixLen) continue;
 			const char *id = ZSTR_VAL(key) + prefixLen;
 			size_t idLen = ZSTR_LEN(key) - prefixLen;
 			bool armed = idLen > 0 && id[idLen - 1] == '\0';
@@ -1365,8 +1466,12 @@ private:
 				// carries on to the assignment that created it
 				continue;
 			}
-			zv::Str held = zv::Str::copyOf(key);
-			unsetKey(next, held.get());
+			zval *live = innerSlotByKey(next, group.get());
+			zend_hash_del(Z_ARRVAL_P(live), key);
+		}
+		zval *live = zend_hash_find(tableOf(next), group.get());
+		if (live != NULL && zend_hash_num_elements(Z_ARRVAL_P(live)) == 0) {
+			unsetKey(next, group.get());
 		}
 
 		return next;
@@ -1477,8 +1582,6 @@ private:
 					zval trueValue;
 					ZVAL_TRUE(&trueValue);
 					zend_hash_update(Z_ARRVAL_P(byAccess), key.get(), &trueValue);
-					zval *byName = innerSlotByKey(nameKeys, name);
-					zend_hash_update(Z_ARRVAL_P(byName), key.get(), &trueValue);
 				}
 			}
 			// A dynamic observation sees every offset, including ones never named by a read.
@@ -1491,11 +1594,7 @@ private:
 					zval nullValue;
 					ZVAL_NULL(&nullValue);
 					zend_hash_update(Z_ARRVAL_P(bySlot), key.get(), &nullValue);
-					setTrue(allReadKeys, key.get());
-					zval *byName = innerSlotByKey(nameKeys, name);
-					zval trueValue;
-					ZVAL_TRUE(&trueValue);
-					zend_hash_update(Z_ARRVAL_P(byName), key.get(), &trueValue);
+					setGroupKey(allReadKeys, name, key.get());
 				}
 			}
 			/* the keys of every slot, shared by all writes of the whole
@@ -1517,7 +1616,6 @@ private:
 					}
 				}
 			}
-			zv::Val allKills = trueForKeys(allKeys);
 			for (auto entry : zv::TableRef(accessTable)) {
 				zend_object *access = Z_OBJ_P(entry.value().deref().raw());
 				zval *write = slot(access, slots.accessWrite, "write");
@@ -1545,7 +1643,8 @@ private:
 				if (!kills) continue;
 
 				if (whole) {
-					addKeysAt(killedKeys, id, allKills);
+					// every read key of the variable is in $allKeys
+					setTrueIndex(killsVariable, id);
 				} else {
 					addKeysAt(killedKeys, id, trueForKeys(keys));
 				}
@@ -1594,16 +1693,6 @@ private:
 		zval *stored = innerSlotByKey(markersBySlot, name);
 		zval_ptr_dtor(stored);
 		ZVAL_COPY(stored, slotMarkers.raw());
-		zv::Val markersOfName = emptyArray();
-		for (auto slotEntry : zv::TableRef(tableOf(slotMarkers))) {
-			zv::Ref markers = slotEntry.value().deref();
-			if (!markers.isArray()) continue;
-			SEPARATE_ARRAY(markersOfName.raw());
-			zend_hash_merge(Z_ARRVAL_P(markersOfName.raw()), markers.asArrayTable(), zval_add_ref, 0);
-		}
-		zval *storedOfName = innerSlotByKey(markersByName, name);
-		zval_ptr_dtor(storedOfName);
-		ZVAL_COPY(storedOfName, markersOfName.raw());
 		return true;
 	}
 
@@ -1624,33 +1713,36 @@ private:
 	{
 		HashTable *bySlot = innerTableByKey(markersBySlot, write.nameStr);
 		if (bySlot == NULL) return;
-		if (observesOverwriteMarker(write, zend_hash_find(bySlot, ZSTR_EMPTY_ALLOC()), next)) {
+		zv::Str group = prefixedGroup('\1', write.nameStr);
+		HashTable *live = innerTableByKey(next, group.get());
+		if (observesOverwriteMarker(write, zend_hash_find(bySlot, ZSTR_EMPTY_ALLOC()), live)) {
 			setTrueIndex(overwrittenIds, write.id);
 			return;
 		}
 		if (write.offsetWrite && !write.offsetIsNull) {
 			zv::Str offsetSlot = offsetKey(write.offset.raw());
-			if (observesOverwriteMarker(write, zend_hash_find(bySlot, offsetSlot.get()), next)) {
+			if (observesOverwriteMarker(write, zend_hash_find(bySlot, offsetSlot.get()), live)) {
 				setTrueIndex(overwrittenIds, write.id);
 			}
 		}
 	}
 
-	/* whether $next holds one of $markers left by another write than $write
-	 * and the array literal it is an item of - walking the smaller of the two */
-	static bool observesOverwriteMarker(const WriteView &write, zval *markersValue, const zv::Val &next)
+	/* whether the live markers of the variable hold one of $markers left by
+	 * another write than $write and the array literal it is an item of -
+	 * walking the smaller of the two */
+	static bool observesOverwriteMarker(const WriteView &write, zval *markersValue, HashTable *live)
 	{
-		if (markersValue == NULL) return false;
+		if (markersValue == NULL || live == NULL) return false;
 		ZVAL_DEREF(markersValue);
 		if (Z_TYPE_P(markersValue) != IS_ARRAY) return false;
 		HashTable *markers = Z_ARRVAL_P(markersValue);
-		bool walkMarkers = zend_hash_num_elements(markers) <= countOf(next);
-		for (auto entry : zv::TableRef(walkMarkers ? markers : tableOf(next))) {
+		bool walkMarkers = zend_hash_num_elements(markers) <= zend_hash_num_elements(live);
+		for (auto entry : zv::TableRef(walkMarkers ? markers : live)) {
 			zend_string *key = entry.stringKeyOrNull();
 			if (key == NULL) continue;
 			zval *writer;
 			if (walkMarkers) {
-				if (!isTrueAt(next, key)) continue;
+				if (!zend_hash_exists(live, key)) continue;
 				writer = entry.value().deref().raw();
 			} else {
 				writer = zend_hash_find(markers, key);
@@ -1673,27 +1765,31 @@ private:
 		if (bySlot == NULL) return;
 		zv::Str slotName;
 		if (!replacedSlot(write, slotName)) return;
+		zv::Str group = prefixedGroup('\1', write.nameStr);
 		if (ZSTR_LEN(slotName.get()) == 0) {
-			withoutKeys(next, innerTableByKey(markersByName, write.nameStr));
+			// the group holds only markers of this variable
+			unsetGroup(next, group.get());
 			return;
 		}
 		zval *markers = zend_hash_find(bySlot, slotName.get());
 		if (markers == NULL) return;
 		ZVAL_DEREF(markers);
 		if (Z_TYPE_P(markers) != IS_ARRAY) return;
-		withoutKeys(next, Z_ARRVAL_P(markers));
+		withoutGroupKeys(next, group.get(), Z_ARRVAL_P(markers));
 	}
 
 	/* Mirrors observeWrite(). */
-	void observeWrite(zend_long id, const zv::Val &next)
+	void observeWrite(const WriteView &write, const zv::Val &next)
 	{
+		zend_long id = write.id;
+		HashTable *liveKeys = innerTableByKey(next, write.nameStr);
 		HashTable *observed = innerTable(observedKeys, id);
-		if (observed == NULL) return;
+		if (observed == NULL || liveKeys == NULL) return;
 		/* walk the smaller of the two sets */
 		zv::Val live;
-		if (zend_hash_num_elements(observed) > countOf(next)) {
+		if (zend_hash_num_elements(observed) > zend_hash_num_elements(liveKeys)) {
 			live = emptyArray();
-			for (auto entry : zv::TableRef(tableOf(next))) {
+			for (auto entry : zv::TableRef(liveKeys)) {
 				zend_string *key = entry.stringKeyOrNull();
 				if (key == NULL) continue;
 				zval *targetId = zend_hash_find(observed, key);
@@ -1706,7 +1802,7 @@ private:
 		}
 		for (auto entry : zv::TableRef(observed)) {
 			zend_string *key = entry.stringKeyOrNull();
-			if (key == NULL || !isTrueAt(next, key)) continue;
+			if (key == NULL || !zend_hash_exists(liveKeys, key)) continue;
 			setTrueIndex(observedIds, id);
 			zv::Ref targetId = entry.value().deref();
 			if (targetId.isNull()) {

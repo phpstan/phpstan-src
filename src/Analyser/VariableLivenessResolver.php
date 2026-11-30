@@ -62,14 +62,14 @@ final class VariableLivenessResolver
 	/** @var array<int, array<string, true>> */
 	private array $readKeys = [];
 
-	/** @var array<string, array<string, true>> */
-	private array $nameKeys = [];
-
 	/** @var array<int, array<string, int|null>> */
 	private array $observedKeys = [];
 
-	/** @var array<int, array<string, true>> */
+	/** @var array<int, array<string, true>> read keys an offset write kills */
 	private array $killedKeys = [];
+
+	/** @var array<int, true> writes that kill every read key of their variable */
+	private array $killsVariable = [];
 
 	/** @var array<int, array<int, true>> */
 	private array $dependencies = [];
@@ -92,13 +92,10 @@ final class VariableLivenessResolver
 	/** @var array<string, array<string, array<string, int>>> variable name => replaced slot => marker => id of the write leaving it */
 	private array $markersBySlot = [];
 
-	/** @var array<string, array<string, int>> variable name => marker => id of the write leaving it */
-	private array $markersByName = [];
-
 	/** @var array<int, true> */
 	private array $overwrittenIds = [];
 
-	/** @var array<string, true> */
+	/** @var array<string, array<string, true>> */
 	private array $allReadKeys = [];
 
 	/** @var array<int, Foreach_|For_> */
@@ -118,7 +115,7 @@ final class VariableLivenessResolver
 
 	private bool $returnsByReference = false;
 
-	/** @var array<int, array{array<string, true>, VariableFlowContext, array<string, true>}> loop flow id => the live sets after it and the head they resolved to */
+	/** @var array<int, array{array<string, array<string, true>>, VariableFlowContext, array<string, array<string, true>>}> loop flow id => the live sets after it and the head they resolved to */
 	private array $loopHeads = [];
 
 	private function __construct()
@@ -243,8 +240,13 @@ final class VariableLivenessResolver
 	}
 
 	/**
-	 * @param array<string, true> $next
-	 * @return array<string, true>
+	 * A live set groups its keys: a variable's read keys under its name, its
+	 * binding probes under "\0" . name and its overwrite markers under
+	 * "\1" . name, so a write replacing the variable drops one group instead
+	 * of every read key of the variable. A group is never empty.
+	 *
+	 * @param array<string, array<string, true>> $next
+	 * @return array<string, array<string, true>>
 	 */
 	private function liveBefore(?VariableFlow $flow, array $next, VariableFlowContext $context): array
 	{
@@ -266,7 +268,7 @@ final class VariableLivenessResolver
 				if ($flow->kind === VariableFlow::ESCAPE && $this->loopStatements !== []) {
 					$next = $this->passBindingProbes($next, $flow->name, null);
 				}
-				return $next + ($this->readKeys[spl_object_id($flow)] ?? []);
+				return self::withKeys($next, $flow->name, $this->readKeys[spl_object_id($flow)] ?? []);
 			}
 			if ($flow->write === null || $flow->kind === VariableFlow::DEFINE) {
 				return $next;
@@ -276,17 +278,21 @@ final class VariableLivenessResolver
 			}
 			$id = $flow->write->getId();
 			if ($flow->kind !== VariableFlow::DISCARD) {
-				$this->observeWrite($id, $next);
+				$this->observeWrite($flow->write, $next);
 				$this->observeOverwrite($flow->write, $next);
 				foreach ($this->literalItems[$id] ?? [] as $item) {
-					$this->observeWrite($item->getId(), $next);
+					$this->observeWrite($item, $next);
 					$this->observeOverwrite($item, $next);
 				}
 			}
-			$next = self::withoutKeys($next, $this->killedKeys[$id] ?? []);
+			if (isset($this->killsVariable[$id])) {
+				unset($next[$flow->name]);
+			} else {
+				$next = self::withoutKeys($next, $flow->name, $this->killedKeys[$id] ?? []);
+			}
 			$next = $this->killOverwriteMarkers($flow->write, $next);
 			if (isset($this->overwriteMarkers[$id])) {
-				$next[$this->overwriteMarkers[$id]] = true;
+				$next["\1" . $flow->name][$this->overwriteMarkers[$id]] = true;
 			}
 			return $next;
 		}
@@ -299,7 +305,7 @@ final class VariableLivenessResolver
 			}
 			$names = [];
 			foreach ($flow->children as $child) {
-				$names += $this->liveBefore($child, $next, $context);
+				$names = self::union($names, $this->liveBefore($child, $next, $context));
 			}
 			return $names;
 		}
@@ -312,25 +318,20 @@ final class VariableLivenessResolver
 			// surviving to its entry, it is armed to catch the assignment
 			// before the loop whose value the binding replaces
 			foreach ($flow->bindings as $binding) {
-				if (!isset($this->nameKeys[$binding->getVariableName()])) {
+				if (!isset($next[$binding->getVariableName()])) {
 					continue;
 				}
-				foreach (array_keys($this->nameKeys[$binding->getVariableName()]) as $key) {
-					if (!isset($next[$key])) {
-						continue;
-					}
-					$next[self::bindingProbe($binding, false)] = true;
-					break;
-				}
+				$next["\0" . $binding->getVariableName()][self::bindingProbe($binding, false)] = true;
 			}
 			$names = $this->liveBefore($flow->children[0], $next, $context);
 			foreach ($flow->bindings as $binding) {
+				$group = "\0" . $binding->getVariableName();
 				$probe = self::bindingProbe($binding, false);
-				if (!isset($names[$probe])) {
+				if (!isset($names[$group][$probe])) {
 					continue;
 				}
-				unset($names[$probe]);
-				$names[self::bindingProbe($binding, true)] = true;
+				unset($names[$group][$probe]);
+				$names[$group][self::bindingProbe($binding, true)] = true;
 			}
 			return $names;
 		}
@@ -341,18 +342,16 @@ final class VariableLivenessResolver
 				if (!$param->var instanceof Node\Expr\Variable || !is_string($param->var->name)) {
 					continue;
 				}
-				foreach (array_keys($this->nameKeys[$param->var->name] ?? []) as $key) {
-					unset($names[$key]);
-				}
+				unset($names[$param->var->name]);
 			}
 			// the arrow function's own writes replace nothing outside of it
-			foreach (array_keys($names) as $key) {
-				if (!str_starts_with($key, "\1")) {
+			foreach (array_keys($names) as $group) {
+				if (!str_starts_with($group, "\1")) {
 					continue;
 				}
-				unset($names[$key]);
+				unset($names[$group]);
 			}
-			return $next + $names;
+			return self::union($next, $names);
 		}
 		if ($flow->kind === VariableFlow::LOOP) {
 			// Liveness only grows with the live sets after the loop, so the head the loop
@@ -368,13 +367,13 @@ final class VariableLivenessResolver
 				}
 			}
 			do {
-				$previousCount = count($head);
+				$previousCount = self::size($head);
 				$update = $this->liveBefore($flow->children[2], $head, $context);
 				$loopContext = new VariableFlowContext($context->return, [$next, ...$context->breaks], [$update, ...$context->continues], $context->catches, $context->uncaught);
 				$body = $this->liveBefore($flow->children[1], $update, $loopContext);
-				$afterCondition = $flow->canRepeat ? ($flow->canExit ? $body + $next : $body) : $next;
+				$afterCondition = $flow->canRepeat ? ($flow->canExit ? self::union($body, $next) : $body) : $next;
 				$head = $this->liveBefore($flow->children[0], $afterCondition, $context);
-			} while (count($head) !== $previousCount);
+			} while (self::size($head) !== $previousCount);
 			$this->loopHeads[$flowId] = [$next, $context, $head];
 
 			return $flow->atLeastOnce ? $this->liveBefore($flow->children[0], $body, $context) : $head;
@@ -399,7 +398,7 @@ final class VariableLivenessResolver
 				if ($default) {
 					continue;
 				}
-				$unmatched = $this->liveBefore($condition, $entries[$i] + $unmatched, $context);
+				$unmatched = $this->liveBefore($condition, self::union($entries[$i], $unmatched), $context);
 			}
 			return $this->liveBefore($flow->children[0], $unmatched, $context);
 		}
@@ -418,7 +417,7 @@ final class VariableLivenessResolver
 		if ($flow->kind === VariableFlow::THROW) {
 			$names = $flow->canExit ? $next : [];
 			if ($context->catches === []) {
-				return $names + $context->uncaught;
+				return self::union($names, $context->uncaught);
 			}
 			if ($flow->type === null) {
 				throw new ShouldNotHappenException();
@@ -428,20 +427,20 @@ final class VariableLivenessResolver
 					if (!$catchType->isSuperTypeOf(new ObjectType(Throwable::class))->yes()) {
 						continue;
 					}
-					$names += $destination;
+					$names = self::union($names, $destination);
 					break;
 				}
 			}
 			foreach ($context->catches as [$catchType, $destination]) {
 				$accepts = $catchType->isSuperTypeOf($flow->type);
 				if (!$accepts->no() || !$flow->type->isSuperTypeOf($catchType)->no()) {
-					$names += $destination;
+					$names = self::union($names, $destination);
 				}
 				if ($accepts->yes()) {
 					return $names;
 				}
 			}
-			return $names + $context->uncaught;
+			return self::union($names, $context->uncaught);
 		}
 		if ($flow->kind === VariableFlow::TRY_CATCH) {
 			$finally = $flow->children[1];
@@ -467,7 +466,7 @@ final class VariableLivenessResolver
 		}
 		if ($flow->kind === VariableFlow::READ_ALL) {
 			$this->readNames += $this->mentionedNames;
-			return $next + $this->allReadKeys;
+			return self::union($next, $this->allReadKeys);
 		}
 		return $next;
 	}
@@ -484,16 +483,17 @@ final class VariableLivenessResolver
 	}
 
 	/**
-	 * @param array<string, true> $next
-	 * @return array<string, true>
+	 * @param array<string, array<string, true>> $next
+	 * @return array<string, array<string, true>>
 	 */
 	private function passBindingProbes(array $next, string $name, ?VariableWrite $write, bool $discard = false): array
 	{
+		$group = "\0" . $name;
+		if (!isset($next[$group])) {
+			return $next;
+		}
 		$prefix = sprintf("\0%s\0", $name);
-		foreach (array_keys($next) as $key) {
-			if (!str_starts_with($key, $prefix)) {
-				continue;
-			}
+		foreach (array_keys($next[$group]) as $key) {
 			$id = substr($key, strlen($prefix));
 			$armed = str_ends_with($id, "\0");
 			$bindingId = (int) ($armed ? substr($id, 0, -1) : $id);
@@ -508,7 +508,10 @@ final class VariableLivenessResolver
 				// carries on to the assignment that created it
 				continue;
 			}
-			unset($next[$key]);
+			unset($next[$group][$key]);
+		}
+		if ($next[$group] === []) {
+			unset($next[$group]);
 		}
 
 		return $next;
@@ -549,7 +552,6 @@ final class VariableLivenessResolver
 					$key = $name . "\0" . $slot . "\0" . ($access->targetId ?? 0);
 					$keysBySlot[$slot][$key] = $access->targetId;
 					$this->readKeys[spl_object_id($access)][$key] = true;
-					$this->nameKeys[$name][$key] = true;
 				}
 			}
 			// A dynamic observation sees every offset, including ones never named by a read.
@@ -557,8 +559,7 @@ final class VariableLivenessResolver
 				foreach (array_keys($slots) as $slot) {
 					$key = $name . "\0" . $slot . "\0" . 0;
 					$keysBySlot[$slot][$key] = null;
-					$this->allReadKeys[$key] = true;
-					$this->nameKeys[$name][$key] = true;
+					$this->allReadKeys[$name][$key] = true;
 				}
 			}
 			// the keys of every slot, shared by all writes of the whole variable
@@ -568,7 +569,6 @@ final class VariableLivenessResolver
 				$allKeys += $keys;
 			}
 			$offsetKeys = array_diff_key($allKeys, $keysBySlot['container'] ?? []);
-			$allKills = array_fill_keys(array_keys($allKeys), true);
 			foreach ($accesses as $access) {
 				$write = $access->write;
 				if ($write === null) {
@@ -590,7 +590,12 @@ final class VariableLivenessResolver
 				if (!$kills) {
 					continue;
 				}
-				$killedKeys = $keys === $allKeys ? $allKills : array_fill_keys(array_keys($keys), true);
+				if (!$write->isOffsetWrite()) {
+					// every read key of the variable is in $allKeys
+					$this->killsVariable[$id] = true;
+					continue;
+				}
+				$killedKeys = array_fill_keys(array_keys($keys), true);
 				$this->killedKeys[$id] = isset($this->killedKeys[$id]) ? $this->killedKeys[$id] + $killedKeys : $killedKeys;
 			}
 			$this->compileOverwrites($name, $accesses);
@@ -630,11 +635,6 @@ final class VariableLivenessResolver
 		}
 
 		$this->markersBySlot[$name] = $markersBySlot;
-		$markersOfName = [];
-		foreach ($markersBySlot as $markers) {
-			$markersOfName += $markers;
-		}
-		$this->markersByName[$name] = $markersOfName;
 	}
 
 	/** The slot a write replaces: '' for the whole variable, null when it keeps the old value. */
@@ -651,9 +651,11 @@ final class VariableLivenessResolver
 		return self::offsetKey($offset);
 	}
 
-	/** @param array<string, true> $next */
-	private function observeWrite(int $id, array $next): void
+	/** @param array<string, array<string, true>> $next */
+	private function observeWrite(VariableWrite $write, array $next): void
 	{
+		$id = $write->getId();
+		$next = $next[$write->getVariableName()] ?? [];
 		$observedKeys = $this->observedKeys[$id] ?? [];
 		// walk the smaller of the two sets
 		if (count($observedKeys) > count($next)) {
@@ -679,13 +681,14 @@ final class VariableLivenessResolver
 		}
 	}
 
-	/** @param array<string, true> $next */
+	/** @param array<string, array<string, true>> $next */
 	private function observeOverwrite(VariableWrite $write, array $next): void
 	{
 		$markersBySlot = $this->markersBySlot[$write->getVariableName()] ?? null;
 		if ($markersBySlot === null) {
 			return;
 		}
+		$next = $next["\1" . $write->getVariableName()] ?? [];
 		$id = $write->getId();
 		$parentId = $write->getParentId();
 		$observedSlots = [''];
@@ -726,8 +729,8 @@ final class VariableLivenessResolver
 	 * Drops the markers of the slots $write replaces - all of the variable's
 	 * when it replaces the whole variable.
 	 *
-	 * @param array<string, true> $next
-	 * @return array<string, true>
+	 * @param array<string, array<string, true>> $next
+	 * @return array<string, array<string, true>>
 	 */
 	private function killOverwriteMarkers(VariableWrite $write, array $next): array
 	{
@@ -739,29 +742,81 @@ final class VariableLivenessResolver
 		if ($slot === null) {
 			return $next;
 		}
+		$group = "\1" . $write->getVariableName();
 		if ($slot === '') {
-			return self::withoutKeys($next, $this->markersByName[$write->getVariableName()]);
+			// the group holds only markers of this variable
+			unset($next[$group]);
+			return $next;
 		}
 
-		return self::withoutKeys($next, $markersBySlot[$slot] ?? []);
+		return self::withoutKeys($next, $group, $markersBySlot[$slot] ?? []);
 	}
 
 	/**
-	 * @param array<string, true> $set
-	 * @param array<string, true> $subset
+	 * @param array<string, array<string, true>> $set
+	 * @param array<string, array<string, true>> $subset
 	 */
 	private static function covers(array $set, array $subset): bool
 	{
 		if (count($set) < count($subset)) {
 			return false;
 		}
-		foreach (array_keys($subset) as $key) {
-			if (!isset($set[$key])) {
+		foreach ($subset as $group => $keys) {
+			$setKeys = $set[$group] ?? [];
+			if (count($setKeys) < count($keys)) {
 				return false;
+			}
+			foreach (array_keys($keys) as $key) {
+				if (!isset($setKeys[$key])) {
+					return false;
+				}
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * @param array<string, array<string, true>> $a
+	 * @param array<string, array<string, true>> $b
+	 * @return array<string, array<string, true>>
+	 */
+	private static function union(array $a, array $b): array
+	{
+		if ($a === []) {
+			return $b;
+		}
+		foreach ($b as $group => $keys) {
+			$a[$group] = isset($a[$group]) ? $a[$group] + $keys : $keys;
+		}
+
+		return $a;
+	}
+
+	/**
+	 * @param array<string, array<string, true>> $next
+	 * @param array<string, true> $keys
+	 * @return array<string, array<string, true>>
+	 */
+	private static function withKeys(array $next, string $group, array $keys): array
+	{
+		if ($keys === []) {
+			return $next;
+		}
+		$next[$group] = isset($next[$group]) ? $next[$group] + $keys : $keys;
+
+		return $next;
+	}
+
+	/** @param array<string, array<string, true>> $set */
+	private static function size(array $set): int
+	{
+		$size = 0;
+		foreach ($set as $keys) {
+			$size += count($keys);
+		}
+
+		return $size;
 	}
 
 	/** Whether each destination of $context covers the same one of $subcontext. */
@@ -798,24 +853,32 @@ final class VariableLivenessResolver
 	/**
 	 * Walks the smaller of the two sets.
 	 *
-	 * @param array<string, true> $next
+	 * @param array<string, array<string, true>> $next
 	 * @param array<string, mixed> $keys
-	 * @return array<string, true>
+	 * @return array<string, array<string, true>>
 	 */
-	private static function withoutKeys(array $next, array $keys): array
+	private static function withoutKeys(array $next, string $group, array $keys): array
 	{
-		if (count($keys) <= count($next)) {
-			foreach (array_keys($keys) as $key) {
-				unset($next[$key]);
-			}
-
+		if (!isset($next[$group]) || $keys === []) {
 			return $next;
 		}
-		foreach (array_keys($next) as $key) {
-			if (!array_key_exists($key, $keys)) {
-				continue;
+		$live = $next[$group];
+		if (count($keys) <= count($live)) {
+			foreach (array_keys($keys) as $key) {
+				unset($live[$key]);
 			}
-			unset($next[$key]);
+		} else {
+			foreach (array_keys($live) as $key) {
+				if (!array_key_exists($key, $keys)) {
+					continue;
+				}
+				unset($live[$key]);
+			}
+		}
+		if ($live === []) {
+			unset($next[$group]);
+		} else {
+			$next[$group] = $live;
 		}
 
 		return $next;

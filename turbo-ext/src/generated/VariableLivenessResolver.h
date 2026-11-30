@@ -19,9 +19,9 @@ inline constexpr uint32_t escapedNames = 5;
 inline constexpr uint32_t redundantTypes = 6;
 inline constexpr uint32_t accesses = 7;
 inline constexpr uint32_t readKeys = 8;
-inline constexpr uint32_t nameKeys = 9;
-inline constexpr uint32_t observedKeys = 10;
-inline constexpr uint32_t killedKeys = 11;
+inline constexpr uint32_t observedKeys = 9;
+inline constexpr uint32_t killedKeys = 10;
+inline constexpr uint32_t killsVariable = 11;
 inline constexpr uint32_t dependencies = 12;
 inline constexpr uint32_t inputCopies = 13;
 inline constexpr uint32_t inputSinks = 14;
@@ -29,17 +29,16 @@ inline constexpr uint32_t literalItems = 15;
 inline constexpr uint32_t coveredIds = 16;
 inline constexpr uint32_t overwriteMarkers = 17;
 inline constexpr uint32_t markersBySlot = 18;
-inline constexpr uint32_t markersByName = 19;
-inline constexpr uint32_t overwrittenIds = 20;
-inline constexpr uint32_t allReadKeys = 21;
-inline constexpr uint32_t loopStatements = 22;
-inline constexpr uint32_t ownWriteIds = 23;
-inline constexpr uint32_t variableOverwritingLoops = 24;
-inline constexpr uint32_t opaque = 25;
-inline constexpr uint32_t readsAllVariables = 26;
-inline constexpr uint32_t allNamesMentioned = 27;
-inline constexpr uint32_t returnsByReference = 28;
-inline constexpr uint32_t loopHeads = 29;
+inline constexpr uint32_t overwrittenIds = 19;
+inline constexpr uint32_t allReadKeys = 20;
+inline constexpr uint32_t loopStatements = 21;
+inline constexpr uint32_t ownWriteIds = 22;
+inline constexpr uint32_t variableOverwritingLoops = 23;
+inline constexpr uint32_t opaque = 24;
+inline constexpr uint32_t readsAllVariables = 25;
+inline constexpr uint32_t allNamesMentioned = 26;
+inline constexpr uint32_t returnsByReference = 27;
+inline constexpr uint32_t loopHeads = 28;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -59,9 +58,9 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("redundantTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("accesses", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("readKeys", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
-	cls.property("nameKeys", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("observedKeys", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("killedKeys", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("killsVariable", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("dependencies", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("inputCopies", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("inputSinks", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
@@ -69,7 +68,6 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("coveredIds", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("overwriteMarkers", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("markersBySlot", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
-	cls.property("markersByName", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("overwrittenIds", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("allReadKeys", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("loopStatements", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
@@ -113,19 +111,24 @@ inline constexpr char strings[] =
 	"accesses\0" /* 333 */
 	"compileOverwrites\0" /* 342 */
 	"replacedSlot\0" /* 360 */
-	"id\0" /* 373 */
-	"observeWrite\0" /* 376 */
-	"observeOverwrite\0" /* 389 */
-	"killOverwriteMarkers\0" /* 406 */
-	"set\0" /* 427 */
-	"subset\0" /* 431 */
-	"covers\0" /* 438 */
-	"subcontext\0" /* 445 */
-	"contextCovers\0" /* 456 */
-	"keys\0" /* 470 */
-	"withoutKeys\0" /* 475 */
-	"resolveDependencies\0" /* 487 */
-	"resolveCoverage"; /* 507 */
+	"observeWrite\0" /* 373 */
+	"observeOverwrite\0" /* 386 */
+	"killOverwriteMarkers\0" /* 403 */
+	"set\0" /* 424 */
+	"subset\0" /* 428 */
+	"covers\0" /* 435 */
+	"a\0" /* 442 */
+	"b\0" /* 444 */
+	"union\0" /* 446 */
+	"group\0" /* 452 */
+	"keys\0" /* 458 */
+	"withKeys\0" /* 463 */
+	"size\0" /* 472 */
+	"subcontext\0" /* 477 */
+	"contextCovers\0" /* 488 */
+	"withoutKeys\0" /* 502 */
+	"resolveDependencies\0" /* 514 */
+	"resolveCoverage"; /* 534 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(12, 0, 21), /* resolve $function */
 	reg::packed(49, MAY_BE_NULL, 54), /* resolve $flow */
@@ -152,7 +155,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(84, MAY_BE_VOID), /* compileOverwrites return */
 	reg::packed(262, 0, 202), /* replacedSlot $write */
 	reg::packed(84, MAY_BE_NULL | MAY_BE_STRING), /* replacedSlot return */
-	reg::packed(373, MAY_BE_LONG), /* observeWrite $id */
+	reg::packed(262, 0, 202), /* observeWrite $write */
 	reg::packed(133, MAY_BE_ARRAY), /* observeWrite $next */
 	reg::packed(84, MAY_BE_VOID), /* observeWrite return */
 	reg::packed(262, 0, 202), /* observeOverwrite $write */
@@ -161,14 +164,24 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(262, 0, 202), /* killOverwriteMarkers $write */
 	reg::packed(133, MAY_BE_ARRAY), /* killOverwriteMarkers $next */
 	reg::packed(84, MAY_BE_ARRAY), /* killOverwriteMarkers return */
-	reg::packed(427, MAY_BE_ARRAY), /* covers $set */
-	reg::packed(431, MAY_BE_ARRAY), /* covers $subset */
+	reg::packed(424, MAY_BE_ARRAY), /* covers $set */
+	reg::packed(428, MAY_BE_ARRAY), /* covers $subset */
 	reg::packed(84, MAY_BE_BOOL), /* covers return */
+	reg::packed(442, MAY_BE_ARRAY), /* union $a */
+	reg::packed(444, MAY_BE_ARRAY), /* union $b */
+	reg::packed(84, MAY_BE_ARRAY), /* union return */
+	reg::packed(133, MAY_BE_ARRAY), /* withKeys $next */
+	reg::packed(452, MAY_BE_STRING), /* withKeys $group */
+	reg::packed(458, MAY_BE_ARRAY), /* withKeys $keys */
+	reg::packed(84, MAY_BE_ARRAY), /* withKeys return */
+	reg::packed(424, MAY_BE_ARRAY), /* size $set */
+	reg::packed(84, MAY_BE_LONG), /* size return */
 	reg::packed(138, 0, 146), /* contextCovers $context */
-	reg::packed(445, 0, 146), /* contextCovers $subcontext */
+	reg::packed(477, 0, 146), /* contextCovers $subcontext */
 	reg::packed(84, MAY_BE_BOOL), /* contextCovers return */
 	reg::packed(133, MAY_BE_ARRAY), /* withoutKeys $next */
-	reg::packed(470, MAY_BE_ARRAY), /* withoutKeys $keys */
+	reg::packed(452, MAY_BE_STRING), /* withoutKeys $group */
+	reg::packed(458, MAY_BE_ARRAY), /* withoutKeys $keys */
 	reg::packed(84, MAY_BE_ARRAY), /* withoutKeys return */
 	reg::packed(84, MAY_BE_VOID), /* resolveDependencies return */
 	reg::packed(84, MAY_BE_VOID), /* resolveCoverage return */
@@ -188,14 +201,17 @@ inline constexpr sigtab::Sig offsetKey = { { 307 /* offsetKey */, 1, 17, 1, 18, 
 inline constexpr sigtab::Sig compileAccesses = { { 317 /* compileAccesses */, 0, 19, 0, 19, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig compileOverwrites = { { 342 /* compileOverwrites */, 2, 20, 2, 22, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig replacedSlot = { { 360 /* replacedSlot */, 1, 23, 1, 24, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig observeWrite = { { 376 /* observeWrite */, 2, 25, 2, 27, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeOverwrite = { { 389 /* observeOverwrite */, 2, 28, 2, 30, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig killOverwriteMarkers = { { 406 /* killOverwriteMarkers */, 2, 31, 2, 33, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig covers = { { 438 /* covers */, 2, 34, 2, 36, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig contextCovers = { { 456 /* contextCovers */, 2, 37, 2, 39, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig withoutKeys = { { 475 /* withoutKeys */, 2, 40, 2, 42, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveDependencies = { { 487 /* resolveDependencies */, 0, 43, 0, 43, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveCoverage = { { 507 /* resolveCoverage */, 0, 44, 0, 44, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeWrite = { { 373 /* observeWrite */, 2, 25, 2, 27, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeOverwrite = { { 386 /* observeOverwrite */, 2, 28, 2, 30, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig killOverwriteMarkers = { { 403 /* killOverwriteMarkers */, 2, 31, 2, 33, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig covers = { { 435 /* covers */, 2, 34, 2, 36, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig union_ = { { 446 /* union */, 2, 37, 2, 39, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withKeys = { { 463 /* withKeys */, 3, 40, 3, 43, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig size = { { 472 /* size */, 1, 44, 1, 45, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig contextCovers = { { 488 /* contextCovers */, 2, 46, 2, 48, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withoutKeys = { { 502 /* withoutKeys */, 3, 49, 3, 52, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveDependencies = { { 514 /* resolveDependencies */, 0, 53, 0, 53, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveCoverage = { { 534 /* resolveCoverage */, 0, 54, 0, 54, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::VariableLivenessResolver

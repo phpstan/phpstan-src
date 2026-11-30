@@ -12,6 +12,7 @@ use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\StatementResult;
 use PHPStan\Reflection\Php\PhpFunctionFromParserNodeReflection;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use function array_map;
 use function count;
 
 /**
@@ -24,7 +25,7 @@ final class FunctionReturnStatementsNode extends NodeAbstract implements ReturnS
 	/**
 	 * @param list<ReturnStatement> $returnStatements
 	 * @param list<ReturnStatement> $returnStatementsAfterFinally
-	 * @param list<Yield_|YieldFrom> $yieldStatements
+	 * @param list<YieldStatement> $yieldStatements
 	 * @param list<ExecutionEndNode> $executionEnds
 	 * @param ImpurePoint[] $impurePoints
 	 */
@@ -83,6 +84,16 @@ final class FunctionReturnStatementsNode extends NodeAbstract implements ReturnS
 	}
 
 	public function getYieldStatements(): array
+	{
+		return array_map(static fn (YieldStatement $statement): Yield_|YieldFrom => $statement->getYieldNode(), $this->yieldStatements);
+	}
+
+	/**
+	 * The yields with the scopes they are in.
+	 *
+	 * @return list<YieldStatement>
+	 */
+	public function getYieldStatementsWithScope(): array
 	{
 		return $this->yieldStatements;
 	}

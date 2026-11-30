@@ -300,6 +300,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_FUNCTION_RETURN_STATEMENTS_NODE */ {"functionReturnStatementsNode", "PHPStan\\Node\\FunctionReturnStatementsNode"},
 	/* PT_CLASS_RETURN_AFTER_FINALLY_NODE */ {"returnAfterFinallyNode", "PHPStan\\Node\\ReturnAfterFinallyNode"},
 	/* PT_CLASS_RETURN_STATEMENT */ {"returnStatement", "PHPStan\\Node\\ReturnStatement"},
+	/* PT_CLASS_YIELD_STATEMENT */ {"yieldStatement", "PHPStan\\Node\\YieldStatement"},
 	/* PT_CLASS_IN_CLASS_NODE */ {"inClassNode", "PHPStan\\Node\\InClassNode"},
 	/* PT_CLASS_CLASS_PROPERTIES_NODE */ {"classPropertiesNode", "PHPStan\\Node\\ClassPropertiesNode"},
 	/* PT_CLASS_CLASS_METHODS_NODE */ {"classMethodsNode", "PHPStan\\Node\\ClassMethodsNode"},

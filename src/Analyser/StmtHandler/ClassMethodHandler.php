@@ -34,6 +34,7 @@ use PHPStan\Node\MethodReturnStatementsNode;
 use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Node\ReturnAfterFinallyNode;
 use PHPStan\Node\ReturnStatement;
+use PHPStan\Node\YieldStatement;
 use PHPStan\Reflection\Php\PhpMethodFromParserNodeReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -228,7 +229,7 @@ final class ClassMethodHandler implements StmtHandler
 						return;
 					}
 					if ($node instanceof Expr\Yield_ || $node instanceof Expr\YieldFrom) {
-						$gatheredYieldStatements[] = $node;
+						$gatheredYieldStatements[] = new YieldStatement($scope, $node);
 					}
 					if (!$node instanceof Return_) {
 						return;

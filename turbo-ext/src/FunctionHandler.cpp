@@ -353,7 +353,10 @@ private:
 		bool isYield = ptsh::isInstanceOf(node, PT_CLASS_YIELD, error) || ptsh::isInstanceOf(node, PT_CLASS_YIELD_FROM, error);
 		if (UNEXPECTED(error)) return;
 		if (isYield) {
-			ptsh::appendToReference(&captures[3], node);
+			zv::Args yieldStatementArgv{scope, node};
+			zv::Val yieldStatement = pt_type_new(PT_CLASS_YIELD_STATEMENT, 2, yieldStatementArgv);
+			if (UNEXPECTED(yieldStatement.isUndef())) return;
+			ptsh::appendToReference(&captures[3], yieldStatement.raw());
 		}
 		bool isReturn = ptsh::isInstanceOf(node, PT_CLASS_RETURN_STMT, error);
 		if (!isReturn) return;

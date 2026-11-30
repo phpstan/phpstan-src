@@ -126,6 +126,10 @@ final class AssignHandler implements ExprHandler
 
 	private const DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT = 16;
 
+	private const DESTRUCTURED_MEMBERS_LIMIT = 8;
+
+	private const DESTRUCTURED_VARIABLES_LIMIT = 8;
+
 	private const ASSIGN_OP_BINARY_OPS = [
 		Expr\AssignOp\BitwiseAnd::class => Expr\BinaryOp\BitwiseAnd::class,
 		Expr\AssignOp\BitwiseOr::class => Expr\BinaryOp\BitwiseOr::class,
@@ -1755,6 +1759,7 @@ final class AssignHandler implements ExprHandler
 			$scope = $result->getScope();
 			$assignedExprType = $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope);
 			$assignedExprNativeType = $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain());
+			$destructuredVariables = [];
 			foreach ($var->items as $i => $arrayItem) {
 				if ($arrayItem === null) {
 					continue;
@@ -1785,6 +1790,9 @@ final class AssignHandler implements ExprHandler
 				} else {
 					$dimType = new ConstantIntegerType($i);
 					$nativeDimType = $dimType;
+				}
+				if ($arrayItem->value instanceof Variable && is_string($arrayItem->value->name) && !$arrayItem->byRef) {
+					$destructuredVariables[] = [$arrayItem->value->name, $dimType];
 				}
 				$getOffsetValueTypeExpr = new NativeTypeExpr(
 					$assignedExprType->getOffsetValueType($dimType),
@@ -1833,6 +1841,7 @@ final class AssignHandler implements ExprHandler
 				$writeDependencies[] = $keyResult?->getDependencies();
 				$writeDependencies[] = $result->getDependencies();
 			}
+			$scope = $this->addDestructuredMemberConditionalHolders($scope, $assignedExprType, $destructuredVariables);
 		} elseif ($kind === PreparedAssignTarget::KIND_EXISTING_ARRAY_DIM_FETCH) {
 			$var = $target->getRootVar();
 			$varResult = $target->getVarResult();
@@ -1929,6 +1938,84 @@ final class AssignHandler implements ExprHandler
 		$constraints = $constraints->merge($this->templateArgumentObserver->collectArgument($parameters[1]->getType(), $valueType));
 		$constraints = $constraints->merge($this->templateArgumentObserver->collectClosureArgument($parameters[1]->getType(), $valueType));
 		return $constraints;
+	}
+
+	/**
+	 * A destructuring reads all of its variables from the same member of a
+	 * union like `array{kind: 'int', payload: int}|array{kind: 'string', payload: string}`.
+	 * Ties the variables together by the member: `$kind === 'int'` narrows
+	 * `$payload` to `int`. A variable guards the others only when its types in
+	 * the members are equal or share no value, so that it tells the members apart.
+	 *
+	 * @param list<array{string, Type}> $destructuredVariables variable names with their offsets
+	 */
+	private function addDestructuredMemberConditionalHolders(MutatingScope $scope, Type $assignedType, array $destructuredVariables): MutatingScope
+	{
+		if (count($destructuredVariables) < 2 || count($destructuredVariables) > self::DESTRUCTURED_VARIABLES_LIMIT || !$assignedType->isConstantArray()->yes()) {
+			return $scope;
+		}
+		$members = $assignedType->getConstantArrays();
+		if (count($members) < 2 || count($members) > self::DESTRUCTURED_MEMBERS_LIMIT) {
+			return $scope;
+		}
+
+		$memberTypes = [];
+		foreach ($destructuredVariables as [$variableName, $offsetType]) {
+			if (array_key_exists($variableName, $memberTypes)) {
+				return $scope;
+			}
+			foreach ($members as $member) {
+				if (!$member->hasOffsetValueType($offsetType)->yes()) {
+					return $scope;
+				}
+				$memberTypes[$variableName][] = $member->getOffsetValueType($offsetType);
+			}
+		}
+
+		$holders = [];
+		foreach ($memberTypes as $guardName => $guardTypes) {
+			$groupTypes = [];
+			$groupMemberIndices = [];
+			foreach ($guardTypes as $i => $guardType) {
+				foreach ($groupTypes as $g => $groupType) {
+					if ($groupType->equals($guardType)) {
+						$groupMemberIndices[$g][] = $i;
+						continue 2;
+					}
+					if (!$groupType->isSuperTypeOf($guardType)->no()) {
+						continue 3;
+					}
+				}
+				$groupTypes[] = $guardType;
+				$groupMemberIndices[] = [$i];
+			}
+			if (count($groupTypes) < 2) {
+				continue;
+			}
+
+			$guardExprString = '$' . $guardName;
+			foreach ($groupTypes as $g => $guardType) {
+				$memberIndices = $groupMemberIndices[$g];
+				$conditions = [$guardExprString => ExpressionTypeHolder::createYes(new Variable($guardName), $guardType)];
+				foreach ($memberTypes as $targetName => $targetTypes) {
+					if ($targetName === $guardName) {
+						continue;
+					}
+					$groupTargetTypes = [];
+					foreach ($memberIndices as $i) {
+						$groupTargetTypes[] = $targetTypes[$i];
+					}
+					$holder = new ConditionalExpressionHolder($conditions, ExpressionTypeHolder::createYes(new Variable($targetName), TypeCombinator::union(...$groupTargetTypes)));
+					$holders['$' . $targetName][$holder->getKey()] = $holder;
+				}
+			}
+		}
+
+		foreach ($holders as $target => $targetHolders) {
+			$scope = $scope->addConditionalExpressions($target, $targetHolders);
+		}
+
+		return $scope;
 	}
 
 	private function createArrayDimFetchConditionalExpressionHolder(

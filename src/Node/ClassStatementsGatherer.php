@@ -25,9 +25,11 @@ use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\TypeUtils;
 use ReflectionProperty;
+use function array_key_exists;
 use function count;
 use function in_array;
 use function is_string;
+use function spl_object_id;
 use function strtolower;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/ClassStatementsGatherer.cpp')]
@@ -65,6 +67,9 @@ final class ClassStatementsGatherer
 
 	/** @var list<PropertyAssign> */
 	private array $propertyAssigns = [];
+
+	/** @var array<string, array<int, array{string, PropertyWrite}>> lowercase method name => AssignRef object id => bound variable name and by-reference write */
+	private array $referenceBindings = [];
 
 	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
@@ -220,6 +225,10 @@ final class ClassStatementsGatherer
 			$this->propertyAssigns[] = new PropertyAssign($node, $scope);
 			return;
 		}
+		if ($node instanceof VariableWritesNode) {
+			$this->resolveReferenceBindings($node, $scope);
+			return;
+		}
 		if (!$node instanceof Expr) {
 			return;
 		}
@@ -228,6 +237,25 @@ final class ClassStatementsGatherer
 			return;
 		}
 		if ($node instanceof Expr\AssignRef) {
+			$boundVar = $node->var;
+			while ($boundVar instanceof ArrayDimFetch) {
+				$boundVar = $boundVar->var;
+			}
+			if ($boundVar instanceof PropertyFetch || $boundVar instanceof StaticPropertyFetch) {
+				$write = new PropertyWrite($boundVar, $scope, false, $node);
+				$function = $scope->getFunction();
+				if (
+					$node->expr instanceof Expr\Variable
+					&& is_string($node->expr->name)
+					&& $function !== null
+					&& !$scope->isInAnonymousFunction()
+				) {
+					// whether the local is read through elsewhere is known once the method's VariableWritesNode arrives
+					$this->referenceBindings[strtolower($function->getName())][spl_object_id($node)] = [$node->expr->name, $write];
+				} else {
+					$this->propertyUsages[] = $write;
+				}
+			}
 			if (!$node->expr instanceof PropertyFetch && !$node->expr instanceof StaticPropertyFetch) {
 				$this->gatherNodes($node->expr, $scope);
 				return;
@@ -260,6 +288,58 @@ final class ClassStatementsGatherer
 		}
 
 		$this->propertyUsages[] = new PropertyRead($node, $scope);
+	}
+
+	/**
+	 * A property bound by reference to a local variable ($this->prop = &$local) is read
+	 * through that variable only when the method uses the variable apart from the binding:
+	 * reads it, passes it on, or shares it as a by-ref parameter, global or static.
+	 */
+	private function resolveReferenceBindings(VariableWritesNode $node, Scope $scope): void
+	{
+		if ($this->referenceBindings === [] || $scope->isInAnonymousFunction()) {
+			return;
+		}
+		$function = $scope->getFunction();
+		if ($function === null) {
+			return;
+		}
+		$methodKey = strtolower($function->getName());
+		if (!array_key_exists($methodKey, $this->referenceBindings)) {
+			return;
+		}
+		$bindings = $this->referenceBindings[$methodKey];
+		unset($this->referenceBindings[$methodKey]);
+
+		$sharedVariableNames = [];
+		foreach ($node->getFunctionLike()->getParams() as $param) {
+			if (!$param->byRef && $param->flags === 0) {
+				continue;
+			}
+			if (!$param->var instanceof Expr\Variable || !is_string($param->var->name)) {
+				continue;
+			}
+			$sharedVariableNames[$param->var->name] = true;
+		}
+
+		$bindingCounts = [];
+		foreach ($bindings as [$variableName]) {
+			$bindingCounts[$variableName] = ($bindingCounts[$variableName] ?? 0) + 1;
+		}
+
+		foreach ($bindings as [$variableName, $write]) {
+			if (
+				!array_key_exists($variableName, $sharedVariableNames)
+				&& !$node->areAllVariableNamesReferenced()
+				&& !$node->isOpaque()
+				// each binding itself reads the variable and lets it escape once
+				&& $node->getObservingAccessCount($variableName) <= 2 * $bindingCounts[$variableName]
+			) {
+				continue;
+			}
+
+			$this->propertyUsages[] = $write;
+		}
 	}
 
 	private function tryToApplyPropertyReads(Expr\FuncCall $node, Scope $scope): void

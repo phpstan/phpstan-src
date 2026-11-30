@@ -19,7 +19,8 @@ inline constexpr uint32_t constants = 5;
 inline constexpr uint32_t constantFetches = 6;
 inline constexpr uint32_t returnStatementNodes = 7;
 inline constexpr uint32_t propertyAssigns = 8;
-inline constexpr uint32_t classReflection = 9;
+inline constexpr uint32_t referenceBindings = 9;
+inline constexpr uint32_t classReflection = 10;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -39,6 +40,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("constantFetches", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("returnStatementNodes", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("propertyAssigns", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("referenceBindings", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("classReflection", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Reflection\\ClassReflection");
 }
 
@@ -64,13 +66,15 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\Scope\0" /* 237 */
 	"__invoke\0" /* 260 */
 	"gatherNodes\0" /* 269 */
-	"PhpParser\\Node\\Expr\\FuncCall\0" /* 281 */
-	"tryToApplyPropertyReads\0" /* 310 */
-	"PhpParser\\Node\\Expr\\Variable\0" /* 334 */
-	"tryToApplyPromotedParameterRead\0" /* 363 */
-	"ancestorConstructorCall\0" /* 395 */
-	"PhpParser\\Node\\Expr\\StaticCall\0" /* 419 */
-	"tryToApplyPropertyWritesFromAncestorConstructor"; /* 450 */
+	"PHPStan\\Node\\VariableWritesNode\0" /* 281 */
+	"resolveReferenceBindings\0" /* 313 */
+	"PhpParser\\Node\\Expr\\FuncCall\0" /* 338 */
+	"tryToApplyPropertyReads\0" /* 367 */
+	"PhpParser\\Node\\Expr\\Variable\0" /* 391 */
+	"tryToApplyPromotedParameterRead\0" /* 420 */
+	"ancestorConstructorCall\0" /* 452 */
+	"PhpParser\\Node\\Expr\\StaticCall\0" /* 476 */
+	"tryToApplyPropertyWritesFromAncestorConstructor"; /* 507 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 16), /* __construct $classReflection */
 	reg::packed(51, MAY_BE_CALLABLE), /* __construct $nodeCallback */
@@ -88,13 +92,16 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(211, 0, 216), /* gatherNodes $node */
 	reg::packed(231, 0, 237), /* gatherNodes $scope */
 	reg::packed(76, MAY_BE_VOID), /* gatherNodes return */
-	reg::packed(211, 0, 281), /* tryToApplyPropertyReads $node */
+	reg::packed(211, 0, 281), /* resolveReferenceBindings $node */
+	reg::packed(231, 0, 237), /* resolveReferenceBindings $scope */
+	reg::packed(76, MAY_BE_VOID), /* resolveReferenceBindings return */
+	reg::packed(211, 0, 338), /* tryToApplyPropertyReads $node */
 	reg::packed(231, 0, 237), /* tryToApplyPropertyReads $scope */
 	reg::packed(76, MAY_BE_VOID), /* tryToApplyPropertyReads return */
-	reg::packed(211, 0, 334), /* tryToApplyPromotedParameterRead $node */
+	reg::packed(211, 0, 391), /* tryToApplyPromotedParameterRead $node */
 	reg::packed(231, 0, 237), /* tryToApplyPromotedParameterRead $scope */
 	reg::packed(76, MAY_BE_VOID), /* tryToApplyPromotedParameterRead return */
-	reg::packed(395, 0, 419), /* tryToApplyPropertyWritesFromAncestorConstructor $ancestorConstructorCall */
+	reg::packed(452, 0, 476), /* tryToApplyPropertyWritesFromAncestorConstructor $ancestorConstructorCall */
 	reg::packed(231, 0, 237), /* tryToApplyPropertyWritesFromAncestorConstructor $scope */
 	reg::packed(76, MAY_BE_VOID), /* tryToApplyPropertyWritesFromAncestorConstructor return */
 };
@@ -114,9 +121,10 @@ inline constexpr sigtab::Sig getReturnStatementsNodes = { { 167 /* getReturnStat
 inline constexpr sigtab::Sig getPropertyAssigns = { { 192 /* getPropertyAssigns */, 0, 9, 0, 9, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig __invoke = { { 260 /* __invoke */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig gatherNodes = { { 269 /* gatherNodes */, 2, 13, 2, 15, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig tryToApplyPropertyReads = { { 310 /* tryToApplyPropertyReads */, 2, 16, 2, 18, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig tryToApplyPromotedParameterRead = { { 363 /* tryToApplyPromotedParameterRead */, 2, 19, 2, 21, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig tryToApplyPropertyWritesFromAncestorConstructor = { { 450 /* tryToApplyPropertyWritesFromAncestorConstructor */, 2, 22, 2, 24, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveReferenceBindings = { { 313 /* resolveReferenceBindings */, 2, 16, 2, 18, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig tryToApplyPropertyReads = { { 367 /* tryToApplyPropertyReads */, 2, 19, 2, 21, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig tryToApplyPromotedParameterRead = { { 420 /* tryToApplyPromotedParameterRead */, 2, 22, 2, 24, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig tryToApplyPropertyWritesFromAncestorConstructor = { { 507 /* tryToApplyPropertyWritesFromAncestorConstructor */, 2, 25, 2, 27, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ClassStatementsGatherer

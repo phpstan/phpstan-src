@@ -145,4 +145,9 @@ class MissingReadOnlyByPhpDocPropertyAssignRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15886(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15886-readonly-phpdoc.php'], []);
+	}
+
 }

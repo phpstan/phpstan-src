@@ -619,8 +619,28 @@ public:
 		for (auto entry : zv::TableRef(tableOf(self.writes))) {
 			writeList.push(entry.value());
 		}
+		/* how many read or escape sites each variable has */
+		zv::Arr observingAccessCounts = zv::Arr::create(0);
+		for (auto entry : zv::TableRef(tableOf(self.accesses))) {
+			zend_long count = 0;
+			for (auto access : zv::TableRef(Z_ARRVAL_P(entry.value().deref().raw()))) {
+				FlowKind kind = self.kindOfFlow(Z_OBJ_P(access.value().deref().raw()), self.slots.accessKind);
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+				if (kind == PT_VLR_READ || kind == PT_VLR_ESCAPE) count++;
+			}
+			if (count == 0) continue;
+			zval countValue;
+			ZVAL_LONG(&countValue, count);
+			zend_string *name = entry.stringKeyOrNull();
+			if (name != NULL) {
+				zend_hash_update(observingAccessCounts.table(), name, &countValue);
+			} else {
+				zend_hash_index_update(observingAccessCounts.table(), entry.indexKey(), &countValue);
+			}
+		}
+
 		zv::Val readWriteIds = unionOf(self.observedIds, self.readIds);
-		zval argv[13];
+		zval argv[14];
 		ZVAL_COPY_VALUE(&argv[0], function);
 		ZVAL_COPY_VALUE(&argv[1], writeList.raw());
 		ZVAL_COPY_VALUE(&argv[2], readWriteIds.raw());
@@ -634,7 +654,8 @@ public:
 		ZVAL_COPY_VALUE(&argv[10], self.variableOverwritingLoops.raw());
 		ZVAL_BOOL(&argv[11], self.opaque);
 		ZVAL_BOOL(&argv[12], self.allNamesMentioned);
-		return pt_type_new(PT_CLASS_VARIABLE_WRITES_NODE, 13, argv);
+		ZVAL_COPY_VALUE(&argv[13], observingAccessCounts.raw());
+		return pt_type_new(PT_CLASS_VARIABLE_WRITES_NODE, 14, argv);
 	}
 
 private:

@@ -26,23 +26,6 @@ class MissingMethodReturnTypehintRuleTest extends RuleTestCase
 				8,
 			],
 			[
-				'Method MissingMethodReturnTypehint\FooParent::getBar() has no return type specified.',
-				15,
-			],
-			[
-				'Method MissingMethodReturnTypehint\Foo::getFoo() has no return type specified.',
-				25,
-			],
-			[
-				'Method MissingMethodReturnTypehint\Foo::getBar() has no return type specified.',
-				33,
-			],
-			[
-				'Method MissingMethodReturnTypehint\Foo::unionTypeWithUnknownArrayValueTypehint() return type has no value type specified in iterable type array.',
-				46,
-				MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP,
-			],
-			[
 				'Method MissingMethodReturnTypehint\Bar::returnsGenericInterface() return type with generic interface MissingMethodReturnTypehint\GenericInterface does not specify its types: T, U',
 				79,
 			],
@@ -53,11 +36,6 @@ class MissingMethodReturnTypehintRuleTest extends RuleTestCase
 			[
 				'Method MissingMethodReturnTypehint\CallableSignature::doFoo() return type has no signature specified for callable.',
 				99,
-			],
-			[
-				'Method MissingMethodReturnTypehint\IterableIntersection::doFoo() return type has no value type specified in iterable type Traversable.',
-				110,
-				MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP,
 			],
 			[
 				'Method MissingMethodReturnTypehint\Baz::returnsGenericWithSomeDefaults() return type with generic class MissingMethodReturnTypehint\GenericClassWithSomeDefaults does not specify its types: T, U (1-2 required)',
@@ -108,13 +86,7 @@ class MissingMethodReturnTypehintRuleTest extends RuleTestCase
 
 	public function testGenericStatic(): void
 	{
-		$this->analyse([__DIR__ . '/data/missing-return-type-generic-static.php'], [
-			[
-				'Method MissingReturnTypeGenericStatic\Foo::doFoo() return type has no value type specified in iterable type array.',
-				12,
-				MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP,
-			],
-		]);
+		$this->analyse([__DIR__ . '/data/missing-return-type-generic-static.php'], []);
 	}
 
 	#[RequiresPhp('>= 8.0.0')]

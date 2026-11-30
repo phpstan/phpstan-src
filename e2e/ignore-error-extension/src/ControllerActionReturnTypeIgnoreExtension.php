@@ -9,6 +9,7 @@ use PHPStan\Analyser\Error;
 use PHPStan\Analyser\IgnoreErrorExtension;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\InClassMethodNode;
+use PHPStan\Node\MethodReturnStatementsNode;
 
 // This extension will ignore "missingType.iterableValue" errors for public Action methods inside Controller classes.
 final class ControllerActionReturnTypeIgnoreExtension implements IgnoreErrorExtension
@@ -19,8 +20,10 @@ final class ControllerActionReturnTypeIgnoreExtension implements IgnoreErrorExte
 			return false;
 		}
 
-		// @phpstan-ignore phpstanApi.instanceofAssumption
-		if (! $node instanceof InClassMethodNode) {
+		// Methods with a body report missing return types on MethodReturnStatementsNode,
+		// abstract methods and methods in interfaces on InClassMethodNode.
+		// @phpstan-ignore phpstanApi.instanceofAssumption, phpstanApi.instanceofAssumption
+		if (! $node instanceof InClassMethodNode && ! $node instanceof MethodReturnStatementsNode) {
 			return false;
 		}
 

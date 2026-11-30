@@ -6,7 +6,7 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\DependencyInjection\ValidatesStubFiles;
-use PHPStan\Node\InFunctionNode;
+use PHPStan\Node\FunctionReturnStatementsNode;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -15,7 +15,7 @@ use PHPStan\Type\VerbosityLevel;
 use function sprintf;
 
 /**
- * @implements Rule<InFunctionNode>
+ * @implements Rule<FunctionReturnStatementsNode>
  */
 #[RegisteredRule(level: 6)]
 #[ValidatesStubFiles]
@@ -30,7 +30,7 @@ final class MissingFunctionReturnTypehintRule implements Rule
 
 	public function getNodeType(): string
 	{
-		return InFunctionNode::class;
+		return FunctionReturnStatementsNode::class;
 	}
 
 	public function processNode(Node $node, Scope $scope): array

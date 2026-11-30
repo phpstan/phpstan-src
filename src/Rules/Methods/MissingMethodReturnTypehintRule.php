@@ -43,7 +43,13 @@ final class MissingMethodReturnTypehintRule implements Rule
 		}
 		$returnType = $methodReflection->getReturnType();
 
+		// MissingImplementedMethodReturnTypehintRule reports these for methods with a body
+		$hasBody = $node->getOriginalNode()->stmts !== null;
 		if ($returnType instanceof MixedType && !$returnType->isExplicitMixed()) {
+			if ($hasBody) {
+				return [];
+			}
+
 			return [
 				RuleErrorBuilder::message(sprintf(
 					'Method %s::%s() has no return type specified.',
@@ -54,16 +60,18 @@ final class MissingMethodReturnTypehintRule implements Rule
 		}
 
 		$messages = [];
-		foreach ($this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($returnType) as $iterableTypeDescription) {
-			$messages[] = RuleErrorBuilder::message(sprintf(
-				'Method %s::%s() return type has no value type specified in %s.',
-				$methodReflection->getDeclaringClass()->getDisplayName(),
-				$methodReflection->getName(),
-				$iterableTypeDescription,
-			))
-				->tip(MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP)
-				->identifier('missingType.iterableValue')
-				->build();
+		if (!$hasBody) {
+			foreach ($this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($returnType) as $iterableTypeDescription) {
+				$messages[] = RuleErrorBuilder::message(sprintf(
+					'Method %s::%s() return type has no value type specified in %s.',
+					$methodReflection->getDeclaringClass()->getDisplayName(),
+					$methodReflection->getName(),
+					$iterableTypeDescription,
+				))
+					->tip(MissingTypehintCheck::MISSING_ITERABLE_VALUE_TYPE_TIP)
+					->identifier('missingType.iterableValue')
+					->build();
+			}
 		}
 
 		foreach ($this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($returnType) as [$name, $genericTypeNames]) {

@@ -1065,8 +1065,8 @@ final class TypeNodeResolver
 	private function transformUnsafeArrayKey(Type $keyType): Type
 	{
 		// key-of<T> and the like would resolve against the bound of T here,
-		// so they stay as written until T is resolved
-		if ($this->containsUnresolvableLateResolvableType($keyType)) {
+		// so they stay as written until T is resolved, unless their bound allows values that are not array keys
+		if ($this->isUnresolvedArrayKey($keyType)) {
 			return $keyType;
 		}
 
@@ -1092,19 +1092,26 @@ final class TypeNodeResolver
 		]))->toArrayKey();
 	}
 
-	private function containsUnresolvableLateResolvableType(Type $type): bool
+	private function isUnresolvedArrayKey(Type $type): bool
 	{
 		$contains = false;
-		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains): Type {
-			if ($type instanceof LateResolvableType && !$type->isResolvable()) {
-				$contains = true;
+		$validKeys = true;
+		$arrayKeyType = new UnionType([new IntegerType(), new StringType()]);
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains, &$validKeys, $arrayKeyType): Type {
+			if (!$validKeys) {
 				return $type;
 			}
 
-			return $contains ? $type : $traverse($type);
+			if ($type instanceof LateResolvableType && !$type->isResolvable()) {
+				$contains = true;
+				$validKeys = $arrayKeyType->isSuperTypeOf($type->resolve())->yes();
+				return $type;
+			}
+
+			return $traverse($type);
 		});
 
-		return $contains;
+		return $contains && $validKeys;
 	}
 
 	/**

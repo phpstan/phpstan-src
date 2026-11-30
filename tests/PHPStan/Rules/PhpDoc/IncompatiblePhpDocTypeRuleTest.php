@@ -670,4 +670,10 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0')]
+	public function testBug10231(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10231.php'], []);
+	}
+
 }

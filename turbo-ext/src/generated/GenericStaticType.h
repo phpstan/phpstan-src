@@ -55,24 +55,26 @@ inline constexpr char strings[] =
 	"getAncestorWithClassName\0" /* 239 */
 	"PHPStan\\Type\\StaticType\0" /* 264 */
 	"changeBaseClass\0" /* 288 */
-	"type\0" /* 304 */
-	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 309 */
-	"isSuperTypeOf\0" /* 342 */
-	"cb\0" /* 356 */
-	"traverse\0" /* 359 */
-	"right\0" /* 368 */
-	"traverseSimultaneously\0" /* 374 */
-	"changeSubtractedType\0" /* 397 */
-	"receivedType\0" /* 418 */
-	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 431 */
-	"inferTemplateTypes\0" /* 468 */
-	"positionVariance\0" /* 487 */
-	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 504 */
-	"getReferencedTemplateTypes\0" /* 546 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 573 */
-	"toPhpDocNode\0" /* 612 */
-	"hasTemplateOrLateResolvableType\0" /* 625 */
-	"hasUnresolvedTemplateArgumentType"; /* 657 */
+	"changed\0" /* 304 */
+	"keepingTypeArguments\0" /* 312 */
+	"type\0" /* 333 */
+	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 338 */
+	"isSuperTypeOf\0" /* 371 */
+	"cb\0" /* 385 */
+	"traverse\0" /* 388 */
+	"right\0" /* 397 */
+	"traverseSimultaneously\0" /* 403 */
+	"changeSubtractedType\0" /* 426 */
+	"receivedType\0" /* 447 */
+	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 460 */
+	"inferTemplateTypes\0" /* 497 */
+	"positionVariance\0" /* 516 */
+	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 533 */
+	"getReferencedTemplateTypes\0" /* 575 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 602 */
+	"toPhpDocNode\0" /* 641 */
+	"hasTemplateOrLateResolvableType\0" /* 654 */
+	"hasUnresolvedTemplateArgumentType"; /* 686 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 16), /* __construct $classReflection */
 	reg::packed(51, MAY_BE_ARRAY), /* __construct $types */
@@ -86,20 +88,22 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(112, MAY_BE_NULL, 208), /* getAncestorWithClassName return */
 	reg::packed(0, 0, 16), /* changeBaseClass $classReflection */
 	reg::packed(112, 0, 264), /* changeBaseClass return */
-	reg::packed(304, 0, 72), /* isSuperTypeOf $type */
-	reg::packed(112, 0, 309), /* isSuperTypeOf return */
-	reg::packed(356, MAY_BE_CALLABLE), /* traverse $cb */
+	reg::packed(304, 0, 264), /* keepingTypeArguments $changed */
+	reg::packed(112, 0, 264), /* keepingTypeArguments return */
+	reg::packed(333, 0, 72), /* isSuperTypeOf $type */
+	reg::packed(112, 0, 338), /* isSuperTypeOf return */
+	reg::packed(385, MAY_BE_CALLABLE), /* traverse $cb */
 	reg::packed(112, 0, 72), /* traverse return */
-	reg::packed(368, 0, 72), /* traverseSimultaneously $right */
-	reg::packed(356, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
+	reg::packed(397, 0, 72), /* traverseSimultaneously $right */
+	reg::packed(385, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
 	reg::packed(112, 0, 72), /* traverseSimultaneously return */
 	reg::packed(57, MAY_BE_NULL, 72), /* changeSubtractedType $subtractedType */
 	reg::packed(112, 0, 72), /* changeSubtractedType return */
-	reg::packed(418, 0, 72), /* inferTemplateTypes $receivedType */
-	reg::packed(112, 0, 431), /* inferTemplateTypes return */
-	reg::packed(487, 0, 504), /* getReferencedTemplateTypes $positionVariance */
+	reg::packed(447, 0, 72), /* inferTemplateTypes $receivedType */
+	reg::packed(112, 0, 460), /* inferTemplateTypes return */
+	reg::packed(516, 0, 533), /* getReferencedTemplateTypes $positionVariance */
 	reg::packed(112, MAY_BE_ARRAY), /* getReferencedTemplateTypes return */
-	reg::packed(112, 0, 573), /* toPhpDocNode return */
+	reg::packed(112, 0, 602), /* toPhpDocNode return */
 	reg::packed(112, MAY_BE_BOOL), /* hasTemplateOrLateResolvableType return */
 	reg::packed(112, MAY_BE_BOOL), /* hasUnresolvedTemplateArgumentType return */
 };
@@ -115,15 +119,16 @@ inline constexpr sigtab::Sig getClassReflection = { { 135 /* getClassReflection 
 inline constexpr sigtab::Sig getStaticObjectType = { { 178 /* getStaticObjectType */, 0, 7, 0, 7, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getAncestorWithClassName = { { 239 /* getAncestorWithClassName */, 1, 8, 1, 9, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig changeBaseClass = { { 288 /* changeBaseClass */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSuperTypeOf = { { 342 /* isSuperTypeOf */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverse = { { 359 /* traverse */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseSimultaneously = { { 374 /* traverseSimultaneously */, 2, 16, 2, 18, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig changeSubtractedType = { { 397 /* changeSubtractedType */, 1, 19, 1, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig inferTemplateTypes = { { 468 /* inferTemplateTypes */, 1, 21, 1, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReferencedTemplateTypes = { { 546 /* getReferencedTemplateTypes */, 1, 23, 1, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 612 /* toPhpDocNode */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 625 /* hasTemplateOrLateResolvableType */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 657 /* hasUnresolvedTemplateArgumentType */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig keepingTypeArguments = { { 312 /* keepingTypeArguments */, 1, 12, 1, 13, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSuperTypeOf = { { 371 /* isSuperTypeOf */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverse = { { 388 /* traverse */, 1, 16, 1, 17, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverseSimultaneously = { { 403 /* traverseSimultaneously */, 2, 18, 2, 20, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig changeSubtractedType = { { 426 /* changeSubtractedType */, 1, 21, 1, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig inferTemplateTypes = { { 497 /* inferTemplateTypes */, 1, 23, 1, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReferencedTemplateTypes = { { 575 /* getReferencedTemplateTypes */, 1, 25, 1, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 641 /* toPhpDocNode */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 654 /* hasTemplateOrLateResolvableType */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 686 /* hasUnresolvedTemplateArgumentType */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::GenericStaticType

@@ -46,6 +46,22 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/array-object-object-input.php'], []);
 	}
 
+	public function testGenericStaticSubclassArguments(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = false;
+		$this->analyse([__DIR__ . '/data/generic-static-subclass-arguments.php'], [
+			[
+				'Function GenericStaticSubclassArgumentsRules\\mapToString() should return GenericStaticSubclassArgumentsRules\\IntVec but returns GenericStaticSubclassArgumentsRules\\Coll<string>.',
+				51,
+			],
+			[
+				'Function GenericStaticSubclassArgumentsRules\\positives() should return GenericStaticSubclassArgumentsRules\\IntVec but returns GenericStaticSubclassArgumentsRules\\Coll<int<1, max>>.',
+				57,
+			],
+		]);
+	}
+
 	public function testTemplateBoundedByTemplate(): void
 	{
 		$this->checkNullables = true;

@@ -244,6 +244,55 @@ void TemplateTypeHelper::resolveTemplateTypesCallback(zval *state0, zval *state1
 	zval *keepErrorTypes = zend_hash_index_find(uses, PT_TTH_USE_KEEP_ERROR_TYPES);
 	ZEND_ASSERT(standins != NULL && references != NULL && callSiteVariances != NULL && keepErrorTypes != NULL);
 
+	/* a generic callable like Closure<T>(T): T declares its own templates,
+	 * which shadow the ones being resolved - see the twin */
+	bool isParametersAcceptor;
+	if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_PARAMETERS_ACCEPTOR, isParametersAcceptor))) return;
+	if (isParametersAcceptor) {
+		zv::Val ownTemplateTypeMap = pt_type_call(Z_OBJ_P(type), PT_LC("gettemplatetypemap"), 0, NULL);
+		if (UNEXPECTED(ownTemplateTypeMap.isUndef())) return;
+		if (UNEXPECTED(!zv::Ref(ownTemplateTypeMap.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getTemplateTypeMap() must return an object");
+			return;
+		}
+		zv::Val ownTemplateTypes = pt_type_call(Z_OBJ_P(ownTemplateTypeMap.raw()), PT_LC("gettypes"), 0, NULL);
+		if (UNEXPECTED(ownTemplateTypes.isUndef())) return;
+		if (UNEXPECTED(!zv::Ref(ownTemplateTypes.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: getTypes() must return array");
+			return;
+		}
+		zv::Val innerStandins = zv::Val::copyOf(zv::Ref(standins));
+		for (zv::ArrayEntry entry : zv::ArrRef(ownTemplateTypes.raw())) {
+			zend_string *ownName = entry.stringKeyOrNull();
+			if (ownName == NULL) continue;
+			zval nameZv;
+			ZVAL_STR(&nameZv, ownName);
+			if (UNEXPECTED(!zv::Ref(innerStandins.raw()).isObject())) {
+				zend_type_error("phpstan_turbo: unsetType() must return an object");
+				return;
+			}
+			innerStandins = pt_type_call(Z_OBJ_P(innerStandins.raw()), PT_LC("unsettype"), 1, &nameZv);
+			if (UNEXPECTED(innerStandins.isUndef())) return;
+		}
+		if (UNEXPECTED(!zv::Ref(innerStandins.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: unsetType() must return an object");
+			return;
+		}
+		if (Z_OBJ_P(innerStandins.raw()) != Z_OBJ_P(standins)) {
+			zv::Arr innerUses = zv::Arr::create(4);
+			innerUses.push(zv::Ref(innerStandins.raw()));
+			innerUses.push(zv::Ref(references));
+			innerUses.push(zv::Ref(callSiteVariances));
+			innerUses.push(zv::Ref(keepErrorTypes));
+			zv::Val callback = pt_type_native_callback(resolveTemplateTypesCallback, innerUses.raw(), NULL);
+			if (UNEXPECTED(callback.isUndef())) return;
+			zv::Val mapped = map(type, callback.raw());
+			if (UNEXPECTED(mapped.isUndef())) return;
+			mapped.intoReturnValue(return_value);
+			return;
+		}
+	}
+
 	bool isTemplate;
 	if (UNEXPECTED(!pt_tth_is_template(type, isTemplate))) return;
 	if (isTemplate) {

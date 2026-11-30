@@ -3,14 +3,19 @@
 namespace PHPStan\Reflection;
 
 use PHPStan\Analyser\OutOfClassScope;
+use PHPStan\PhpDoc\Tag\TemplateTag;
 use PHPStan\Reflection\Callables\CallableParametersAcceptor;
+use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\Php\ExtendedDummyParameter;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\CallableAssertionsHelper;
+use PHPStan\Type\CallableType;
+use PHPStan\Type\ClosureType;
 use PHPStan\Type\ConditionalTypeForParameter;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
@@ -21,6 +26,8 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
+use function array_diff_key;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
@@ -187,6 +194,13 @@ final class GenericParametersAcceptorResolver
 		$passedArgs = [];
 
 		$parameters = $parametersAcceptor->getParameters();
+		foreach ($parameters as $parameter) {
+			if ($parameter->getName() === '') {
+				$parameters = self::nameParameters($parameters);
+				break;
+			}
+		}
+
 		$namedArgTypes = [];
 		foreach ($argTypes as $i => $argType) {
 			if (is_int($i)) {
@@ -210,6 +224,10 @@ final class GenericParametersAcceptorResolver
 
 			$namedArgTypes[$i] = $argType;
 		}
+
+		// null when no generic callable like identity(...) is passed for a callable parameter, which is almost always
+		$genericCallables = self::instantiateGenericCallables($parameters, $namedArgTypes, $parametersAcceptor);
+		$genericCallableTypeMaps = $genericCallables === null ? [] : $genericCallables[0];
 
 		// type predicates of passed callables determine their template types exactly,
 		// so they are inferred first and substituted into the parameter types —
@@ -257,7 +275,7 @@ final class GenericParametersAcceptorResolver
 			$paramName = $param->getName();
 			$passedArgs['$' . $paramName] = $argType;
 			$paramType = $predicateTypeMap === null ? $param->getType() : self::resolvePredicateTemplateTypes($param->getType(), $predicateTypeMap);
-			$paramTypeMap = $conditionalInference === null ? $paramType->inferTemplateTypes($argType) : ConditionalParameterTypeInference::inferTemplateTypes($paramType, $argType);
+			$paramTypeMap = $genericCallableTypeMaps[$paramName] ?? ($conditionalInference === null ? $paramType->inferTemplateTypes($argType) : ConditionalParameterTypeInference::inferTemplateTypes($paramType, $argType));
 			if ($conditionalInference !== null) {
 				$decidedParamType = $conditionalInference->resolve($paramName, $paramType, $passedArgs, $typeMap);
 				if ($decidedParamType !== $paramType) {
@@ -325,13 +343,17 @@ final class GenericParametersAcceptorResolver
 					null,
 					TrinaryLogic::createNo(),
 					TrinaryLogic::createNo(),
-				), $parameters),
+				), $parametersAcceptor->getParameters()),
 				$parametersAcceptor->isVariadic(),
 				$returnType,
 				$returnType,
 				new MixedType(),
 				TemplateTypeVarianceMap::createEmpty(),
 			);
+		}
+
+		if ($genericCallables !== null && $genericCallables[1] !== []) {
+			[$parametersAcceptor, $resolvedTemplateTypeMap] = self::bindFreeTemplateTypes($parametersAcceptor, $resolvedTemplateTypeMap, $genericCallables[1]);
 		}
 
 		$result = new ResolvedFunctionVariantWithOriginal(
@@ -356,6 +378,374 @@ final class GenericParametersAcceptorResolver
 		}
 
 		return $result;
+	}
+
+	/**
+	 * A generic callable like identity(...) passed for a callable parameter that
+	 * mentions the called function's templates, like callable(A): B, is
+	 * instantiated in the context of the parameter, not with the templates
+	 * themselves (that would leak A out of the call): its templates take the
+	 * types the parameter's parameters (and return type) get from the other
+	 * arguments, and those the arguments say nothing about stay its own, free
+	 * for the result to bind - compose(toList(...), box(...)) is
+	 * Closure<T>(T): array{boxed: list<T>}. TypeScript calls this higher order
+	 * function type inference.
+	 *
+	 * Returns what each such argument infers by parameter name and the free
+	 * templates by name, renamed apart from the called function's templates
+	 * and from the ones the arguments mention.
+	 *
+	 * @param list<ParameterReflection> $parameters
+	 * @param array<string, Type> $namedArgTypes
+	 * @return array{array<string, TemplateTypeMap>, array<string, TemplateType>}|null null when no such argument is passed
+	 */
+	private static function instantiateGenericCallables(array $parameters, array $namedArgTypes, ParametersAcceptor $parametersAcceptor): ?array
+	{
+		$calleeTemplateTypeMap = $parametersAcceptor->getTemplateTypeMap();
+		if ($calleeTemplateTypeMap->isEmpty()) {
+			return null;
+		}
+
+		$scope = new OutOfClassScope();
+		$genericCallables = [];
+		foreach ($parameters as $param) {
+			$paramName = $param->getName();
+			if (!isset($namedArgTypes[$paramName])) {
+				continue;
+			}
+
+			$paramType = $param->getType();
+			if (!$paramType->hasTemplateOrLateResolvableType() || !$paramType->isCallable()->yes()) {
+				continue;
+			}
+
+			$argType = $namedArgTypes[$paramName];
+			if (!$argType->isCallable()->yes()) {
+				continue;
+			}
+
+			$argAcceptors = $argType->getCallableParametersAcceptors($scope);
+			if (
+				count($argAcceptors) !== 1
+				|| $argAcceptors[0]->getTemplateTypeMap()->isEmpty()
+				|| !$argAcceptors[0]->getResolvedTemplateTypeMap()->isEmpty()
+			) {
+				continue;
+			}
+
+			$paramAcceptors = $paramType->getCallableParametersAcceptors($scope);
+			if (count($paramAcceptors) !== 1) {
+				continue;
+			}
+
+			$genericCallables[$paramName] = [$paramType, $paramAcceptors[0], $argAcceptors[0]];
+		}
+
+		if ($genericCallables === []) {
+			return null;
+		}
+
+		$usedNames = [];
+		foreach (array_keys($calleeTemplateTypeMap->getTypes()) as $name) {
+			$usedNames[$name] = true;
+		}
+		foreach ($namedArgTypes as $paramName => $argType) {
+			$ownTemplateTypeMap = isset($genericCallables[$paramName]) ? $genericCallables[$paramName][2]->getTemplateTypeMap() : TemplateTypeMap::createEmpty();
+			foreach ($argType->getReferencedTemplateTypes(TemplateTypeVariance::createCovariant()) as $reference) {
+				if (self::isTemplateTypeOf($reference->getType(), $ownTemplateTypeMap)) {
+					continue;
+				}
+
+				$usedNames[$reference->getType()->getName()] = true;
+			}
+		}
+
+		$contextTypes = [];
+		$siblingArgTypes = array_diff_key($namedArgTypes, $genericCallables);
+		if ($siblingArgTypes !== []) {
+			foreach (self::resolve($siblingArgTypes, $parametersAcceptor)->getResolvedTemplateTypeMap()->getTypes() as $name => $type) {
+				if ($type instanceof ErrorType) {
+					continue;
+				}
+
+				$contextTypes[$name] = $type;
+			}
+		}
+
+		$typeMaps = [];
+		$freeTemplateTypes = [];
+		foreach ($genericCallables as $paramName => [$paramType, $paramAcceptor, $argAcceptor]) {
+			$contextAcceptor = TemplateTypeHelper::resolveTemplateTypes(
+				$paramType,
+				new TemplateTypeMap($contextTypes),
+				TemplateTypeVarianceMap::createEmpty(),
+				TemplateTypeVariance::createContravariant(),
+			)->getCallableParametersAcceptors($scope)[0];
+
+			$contextParameterTypes = [];
+			foreach ($contextAcceptor->getParameters() as $i => $contextParameter) {
+				if (self::referencesTemplateTypeOf($contextParameter->getType(), $calleeTemplateTypeMap)) {
+					continue;
+				}
+
+				$contextParameterTypes[$i] = $contextParameter->getType();
+			}
+
+			$ownTypes = [];
+			foreach (self::resolve($contextParameterTypes, $argAcceptor)->getResolvedTemplateTypeMap()->getTypes() as $name => $type) {
+				if ($type instanceof ErrorType) {
+					continue;
+				}
+
+				$ownTypes[$name] = $type;
+			}
+
+			// a template the parameters leave open takes what the result is expected to be,
+			// as T of identity(...) passed for callable(A): B with B known to be int,
+			// but only when that is something the other arguments determine, not the void of callable(A): void
+			$contextReturnType = $contextAcceptor->getReturnType();
+			if (
+				$paramAcceptor->getReturnType()->hasTemplateOrLateResolvableType()
+				&& !self::referencesTemplateTypeOf($contextReturnType, $calleeTemplateTypeMap)
+			) {
+				foreach ($argAcceptor->getReturnType()->inferTemplateTypes($contextReturnType)->getTypes() as $name => $type) {
+					if (isset($ownTypes[$name]) || !$argAcceptor->getTemplateTypeMap()->hasType($name)) {
+						continue;
+					}
+
+					$ownTypes[$name] = $type;
+				}
+			}
+
+			foreach ($argAcceptor->getTemplateTypeMap()->getTypes() as $name => $templateType) {
+				if (isset($ownTypes[$name]) || !$templateType instanceof TemplateType) {
+					continue;
+				}
+
+				$freeName = $templateType->getName();
+				for ($i = 2; isset($usedNames[$freeName]); $i++) {
+					$freeName = $templateType->getName() . $i;
+				}
+				if ($freeName !== $name) {
+					$templateType = TemplateTypeFactory::create(
+						$templateType->getScope(),
+						$freeName,
+						$templateType->getBound(),
+						$templateType->getVariance(),
+						$templateType->getStrategy(),
+						$templateType->getDefault(),
+					);
+				}
+
+				$usedNames[$freeName] = true;
+				$freeTemplateTypes[$freeName] = $templateType;
+				$ownTypes[$name] = $templateType;
+			}
+
+			// resolved like a call with these types, so its conditional return type is decided too
+			$ownTypeMap = new TemplateTypeMap($ownTypes);
+			$instantiationArgTypes = $contextParameterTypes;
+			foreach ($argAcceptor->getParameters() as $i => $parameter) {
+				$instantiationArgTypes[$i] ??= TemplateTypeHelper::resolveTemplateTypes($parameter->getType(), $ownTypeMap, TemplateTypeVarianceMap::createEmpty(), TemplateTypeVariance::createContravariant());
+			}
+			$typeMap = self::inferTemplateTypesFromInstantiatedCallable($paramAcceptor, self::resolve($instantiationArgTypes, $argAcceptor));
+			foreach ($typeMap->getTypes() as $name => $type) {
+				$contextTypes[$name] ??= $type;
+			}
+			$typeMaps[$paramName] = $typeMap;
+		}
+
+		return [$typeMaps, $freeTemplateTypes];
+	}
+
+	/**
+	 * What CallableType::inferTemplateTypes() infers from a callable, without
+	 * first instantiating it with the parameter's own types - the instantiated
+	 * callable's free templates would take the called function's templates.
+	 */
+	private static function inferTemplateTypesFromInstantiatedCallable(ParametersAcceptor $parameterAcceptor, ParametersAcceptor $instantiatedAcceptor): TemplateTypeMap
+	{
+		$instantiatedParameters = $instantiatedAcceptor->getParameters();
+		$lastInstantiatedParameter = array_last($instantiatedParameters);
+		$typeMap = TemplateTypeMap::createEmpty();
+		foreach ($parameterAcceptor->getParameters() as $i => $parameter) {
+			$parameterType = $parameter->getType();
+			if (isset($instantiatedParameters[$i])) {
+				$argType = $instantiatedParameters[$i]->getType();
+			} elseif ($lastInstantiatedParameter !== null && $lastInstantiatedParameter->isVariadic()) {
+				$argType = $lastInstantiatedParameter->getType();
+			} elseif ($parameterType instanceof TemplateType) {
+				$argType = TemplateTypeHelper::resolveToBounds($parameterType);
+			} else {
+				$argType = new NeverType();
+			}
+
+			$typeMap = $typeMap->union($parameterType->inferTemplateTypes($argType)->swapBounds());
+		}
+
+		return $typeMap->union($parameterAcceptor->getReturnType()->inferTemplateTypes($instantiatedAcceptor->getReturnType()));
+	}
+
+	/**
+	 * The free templates of generic callables passed to the call (see
+	 * instantiateGenericCallables()) that the parameters of a returned
+	 * callable mention become its templates: compose(identity(...), identity(...))
+	 * is Closure<T>(T): T. The rest resolve to their bounds - no type outside
+	 * the callable they came from can bind them.
+	 *
+	 * @param array<string, TemplateType> $freeTemplateTypes
+	 * @return array{ExtendedParametersAcceptor, TemplateTypeMap}
+	 */
+	private static function bindFreeTemplateTypes(ExtendedParametersAcceptor $parametersAcceptor, TemplateTypeMap $resolvedTemplateTypeMap, array $freeTemplateTypes): array
+	{
+		$freeTemplateTypeMap = new TemplateTypeMap($freeTemplateTypes);
+		$returnType = $parametersAcceptor->getReturnType();
+		$boundTemplateTypes = [];
+		if (($returnType instanceof ClosureType || $returnType instanceof CallableType) && !$returnType->isCommonCallable()) {
+			foreach ($returnType->getParameters() as $parameter) {
+				$parameterType = TemplateTypeHelper::resolveTemplateTypes($parameter->getType(), $resolvedTemplateTypeMap, TemplateTypeVarianceMap::createEmpty(), TemplateTypeVariance::createContravariant());
+				foreach ($parameterType->getReferencedTemplateTypes(TemplateTypeVariance::createContravariant()) as $reference) {
+					$templateType = $reference->getType();
+					if (!self::isTemplateTypeOf($templateType, $freeTemplateTypeMap)) {
+						continue;
+					}
+
+					$boundTemplateTypes[$templateType->getName()] = true;
+				}
+			}
+		}
+
+		// in the order the callables declare them, not the order the parameters mention them
+		$boundTemplateTypes = array_intersect_key($freeTemplateTypes, $boundTemplateTypes);
+		$unboundTemplateTypeMap = new TemplateTypeMap(array_diff_key($freeTemplateTypes, $boundTemplateTypes));
+		if (!$unboundTemplateTypeMap->isEmpty()) {
+			$resolvedTemplateTypeMap = $resolvedTemplateTypeMap->map(static fn (string $name, Type $type): Type => TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($unboundTemplateTypeMap): Type {
+				if (self::isTemplateTypeOf($type, $unboundTemplateTypeMap)) {
+					return TemplateTypeHelper::resolveToBounds($type);
+				}
+
+				return $traverse($type);
+			}));
+		}
+
+		if ($boundTemplateTypes === []) {
+			return [$parametersAcceptor, $resolvedTemplateTypeMap];
+		}
+
+		$phpDocReturnType = $parametersAcceptor->getPhpDocReturnType();
+
+		return [
+			new ExtendedFunctionVariant(
+				$parametersAcceptor->getTemplateTypeMap(),
+				$parametersAcceptor->getResolvedTemplateTypeMap(),
+				$parametersAcceptor->getParameters(),
+				$parametersAcceptor->isVariadic(),
+				self::withTemplateTypes($returnType, $boundTemplateTypes),
+				self::withTemplateTypes($phpDocReturnType, $boundTemplateTypes),
+				$parametersAcceptor->getNativeReturnType(),
+				$parametersAcceptor->getCallSiteVarianceMap(),
+			),
+			$resolvedTemplateTypeMap,
+		];
+	}
+
+	/**
+	 * @param array<string, TemplateType> $templateTypes
+	 */
+	private static function withTemplateTypes(Type $type, array $templateTypes): Type
+	{
+		$templateTags = [];
+		foreach ($templateTypes as $templateType) {
+			$templateTags[$templateType->getName()] = new TemplateTag($templateType->getName(), $templateType->getBound(), $templateType->getDefault(), $templateType->getVariance());
+		}
+
+		if ($type instanceof CallableType && !$type->isCommonCallable()) {
+			return new CallableType(
+				$type->getParameters(),
+				$type->getReturnType(),
+				$type->isVariadic(),
+				new TemplateTypeMap(array_merge($type->getTemplateTypeMap()->getTypes(), $templateTypes)),
+				$type->getResolvedTemplateTypeMap(),
+				array_merge($type->getTemplateTags(), $templateTags),
+				$type->isPure(),
+				$type->getAsserts(),
+			);
+		}
+
+		if ($type instanceof ClosureType && !$type->isCommonCallable()) {
+			return new ClosureType(
+				$type->getParameters(),
+				$type->getReturnType(),
+				$type->isVariadic(),
+				new TemplateTypeMap(array_merge($type->getTemplateTypeMap()->getTypes(), $templateTypes)),
+				$type->getResolvedTemplateTypeMap(),
+				$type->getCallSiteVarianceMap(),
+				array_merge($type->getTemplateTags(), $templateTags),
+				$type->getThrowPoints(),
+				$type->getImpurePoints(),
+				$type->getInvalidateExpressions(),
+				$type->getUsedVariables(),
+				$type->acceptsNamedArguments(),
+				$type->mustUseReturnValue(),
+				$type->getAsserts(),
+				$type->isStaticClosure(),
+				$type->getByRefUseTypes(),
+				$type->getOrigin(),
+			);
+		}
+
+		return $type;
+	}
+
+	private static function referencesTemplateTypeOf(Type $type, TemplateTypeMap $templateTypeMap): bool
+	{
+		if (!$type->hasTemplateOrLateResolvableType()) {
+			return false;
+		}
+
+		foreach ($type->getReferencedTemplateTypes(TemplateTypeVariance::createCovariant()) as $reference) {
+			if (self::isTemplateTypeOf($reference->getType(), $templateTypeMap)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function isTemplateTypeOf(Type $type, TemplateTypeMap $templateTypeMap): bool
+	{
+		if (!$type instanceof TemplateType) {
+			return false;
+		}
+
+		$templateType = $templateTypeMap->getType($type->getName());
+
+		return $templateType instanceof TemplateType && $templateType->getScope()->equals($type->getScope());
+	}
+
+	/**
+	 * The parameters of a callable type like callable(list<B>, list<A>) have no
+	 * names, but each takes its own argument, so they are inferred from under
+	 * names of their own.
+	 *
+	 * @param list<ParameterReflection> $parameters
+	 * @return list<ParameterReflection>
+	 */
+	private static function nameParameters(array $parameters): array
+	{
+		$namedParameters = [];
+		foreach ($parameters as $i => $parameter) {
+			$namedParameters[] = $parameter->getName() !== '' ? $parameter : new NativeParameterReflection(
+				'#' . $i,
+				$parameter->isOptional(),
+				$parameter->getType(),
+				$parameter->passedByReference(),
+				$parameter->isVariadic(),
+				$parameter->getDefaultValue(),
+			);
+		}
+
+		return $namedParameters;
 	}
 
 	/**

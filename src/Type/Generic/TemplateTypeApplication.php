@@ -5,11 +5,18 @@ namespace PHPStan\Type\Generic;
 use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
+use PHPStan\Reflection\ClassMemberAccessAnswerer;
+use PHPStan\Reflection\ConsistentTemplatesHelper;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ExtendedPropertyReflection;
+use PHPStan\Reflection\Type\UnresolvedMethodPrototypeReflection;
+use PHPStan\Reflection\Type\UnresolvedPropertyPrototypeReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\AcceptsResult;
 use PHPStan\Type\CompoundType;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\LateResolvableType;
+use PHPStan\Type\StaticType;
 use PHPStan\Type\Traits\LateResolvableTypeTrait;
 use PHPStan\Type\Traits\NonGeneralizableTypeTrait;
 use PHPStan\Type\Type;
@@ -46,6 +53,35 @@ final class TemplateTypeApplication implements CompoundType, LateResolvableType
 		private bool $consistent,
 	)
 	{
+	}
+
+	/**
+	 * `static<U>` called on a TColl, or on a TColl<…> that is not known yet, is TColl<U>
+	 * when the class has `@phpstan-consistent-templates`.
+	 */
+	public static function ofCalledOnType(Type $calledOnType, StaticType $static): ?self
+	{
+		if (!$static instanceof GenericStaticType) {
+			return null;
+		}
+
+		if ($calledOnType instanceof self) {
+			if ($calledOnType->isResolvable()) {
+				return null;
+			}
+
+			return new self($calledOnType->constructor, $static, true);
+		}
+
+		if (!$calledOnType instanceof TemplateType) {
+			return null;
+		}
+
+		if ((new ConsistentTemplatesHelper())->findConsistentTemplatesClass($static->getClassReflection()) === null) {
+			return null;
+		}
+
+		return new self($calledOnType, $static, true);
 	}
 
 	public function isConsistent(): bool
@@ -159,6 +195,68 @@ final class TemplateTypeApplication implements CompoundType, LateResolvableType
 		// and its type arguments are what the application has
 		return $this->constructor->inferTemplateTypes($receivedType)
 			->union($this->application->getStaticObjectType()->inferTemplateTypes($receivedType));
+	}
+
+	// the methods and properties of the class TColl will be, where `static` is that class
+
+	public function getMethod(string $methodName, ClassMemberAccessAnswerer $scope): ExtendedMethodReflection
+	{
+		return $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
+	}
+
+	public function getProperty(string $propertyName, ClassMemberAccessAnswerer $scope): ExtendedPropertyReflection
+	{
+		return $this->getUnresolvedPropertyPrototype($propertyName, $scope)->getTransformedProperty();
+	}
+
+	public function getInstanceProperty(string $propertyName, ClassMemberAccessAnswerer $scope): ExtendedPropertyReflection
+	{
+		return $this->getUnresolvedInstancePropertyPrototype($propertyName, $scope)->getTransformedProperty();
+	}
+
+	public function getStaticProperty(string $propertyName, ClassMemberAccessAnswerer $scope): ExtendedPropertyReflection
+	{
+		return $this->getUnresolvedStaticPropertyPrototype($propertyName, $scope)->getTransformedProperty();
+	}
+
+	public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
+	{
+		$prototype = $this->resolve()->getUnresolvedMethodPrototype($methodName, $scope);
+		if ($this->isResolvable()) {
+			return $prototype;
+		}
+
+		return $prototype->withCalledOnType($this);
+	}
+
+	public function getUnresolvedPropertyPrototype(string $propertyName, ClassMemberAccessAnswerer $scope): UnresolvedPropertyPrototypeReflection
+	{
+		$prototype = $this->resolve()->getUnresolvedPropertyPrototype($propertyName, $scope);
+		if ($this->isResolvable()) {
+			return $prototype;
+		}
+
+		return $prototype->withFechedOnType($this);
+	}
+
+	public function getUnresolvedInstancePropertyPrototype(string $propertyName, ClassMemberAccessAnswerer $scope): UnresolvedPropertyPrototypeReflection
+	{
+		$prototype = $this->resolve()->getUnresolvedInstancePropertyPrototype($propertyName, $scope);
+		if ($this->isResolvable()) {
+			return $prototype;
+		}
+
+		return $prototype->withFechedOnType($this);
+	}
+
+	public function getUnresolvedStaticPropertyPrototype(string $propertyName, ClassMemberAccessAnswerer $scope): UnresolvedPropertyPrototypeReflection
+	{
+		$prototype = $this->resolve()->getUnresolvedStaticPropertyPrototype($propertyName, $scope);
+		if ($this->isResolvable()) {
+			return $prototype;
+		}
+
+		return $prototype->withFechedOnType($this);
 	}
 
 	/** @phpstan-assert-if-true self $type */

@@ -170,6 +170,10 @@ zv::Val pt_type_call_static(int classIdx, const char *lcname, size_t len, uint32
  * declares one; UNDEF = pending exception */
 zv::Val pt_type_new(int classIdx, uint32_t argc, zval *argv);
 
+/* TemplateTypeApplication::ofCalledOnType($calledOnType, $static): the
+ * application, or NULL (IS_NULL) for none; UNDEF = pending exception */
+zv::Val pt_template_type_application_of_called_on_type(zval *calledOnType, zval *staticType);
+
 /* {{{ Type::toValueSet() (ValueSet.cpp) */
 
 /* ValueSet::<factory>(...$args); UNDEF = pending exception */

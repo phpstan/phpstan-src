@@ -55,6 +55,39 @@ public:
 		return zv::Val::adopt(object);
 	}
 
+	/* ofCalledOnType(Type $calledOnType, StaticType $static): ?self —
+	 * `static<U>` called on a TColl, or on a TColl<…> that is not known yet,
+	 * is TColl<U> when the class has `@phpstan-consistent-templates`;
+	 * IS_NULL for none, UNDEF = pending exception */
+	static zv::Val ofCalledOnType(zval *calledOnType, zval *staticType)
+	{
+		if (!instanceof_function(Z_OBJCE_P(staticType), pt_ce_generic_static_type)) return zv::Val::null();
+
+		if (instanceof_function(Z_OBJCE_P(calledOnType), pt_ce_template_type_application)) {
+			TemplateTypeApplication calledOn(Z_OBJ_P(calledOnType));
+			bool resolvable;
+			if (UNEXPECTED(!calledOn.isResolvable(resolvable))) return zv::Val();
+			if (resolvable) return zv::Val::null();
+			zval *ctor = calledOn.constructor();
+			if (UNEXPECTED(ctor == NULL)) return zv::Val();
+			return createInstance(ctor, staticType, true);
+		}
+
+		bool isTemplate;
+		if (UNEXPECTED(!pt_type_instanceof(calledOnType, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
+		if (!isTemplate) return zv::Val::null();
+
+		zv::Val classReflection = pt_type_call(Z_OBJ_P(staticType), PT_LC("getclassreflection"), 0, NULL);
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		zv::Val helper = pt_type_new(PT_CLASS_CONSISTENT_TEMPLATES_HELPER, 0, NULL);
+		if (UNEXPECTED(helper.isUndef())) return zv::Val();
+		zv::Val found = pt_type_call(Z_OBJ_P(helper.raw()), PT_LC("findconsistenttemplatesclass"), 1, classReflection.raw());
+		if (UNEXPECTED(found.isUndef())) return zv::Val();
+		if (Z_TYPE_P(found.raw()) == IS_NULL) return zv::Val::null();
+
+		return createInstance(calledOnType, staticType, true);
+	}
+
 	/* the slots (borrowed); NULL with an Error pending when the constructor
 	 * never ran — the twin's typed-property read raises the same */
 	[[nodiscard]] zval *constructor() const { return slot(self, slots::constructor, "constructor"); }
@@ -429,8 +462,59 @@ public:
 		return createInstance(newConstructor, newApplication, isConsistent);
 	}
 
+	/* the methods and properties of the class TColl will be, where `static`
+	 * is that class: $this->getUnresolved…Prototype(…)->getTransformed…();
+	 * UNDEF = pending exception */
+	zv::Val getMethod(zend_string *name, zval *scope) const { return transformed(PT_LC("getunresolvedmethodprototype"), name, scope, PT_LC("gettransformedmethod")); }
+	zv::Val getProperty(zend_string *name, zval *scope) const { return transformed(PT_LC("getunresolvedpropertyprototype"), name, scope, PT_LC("gettransformedproperty")); }
+	zv::Val getInstanceProperty(zend_string *name, zval *scope) const { return transformed(PT_LC("getunresolvedinstancepropertyprototype"), name, scope, PT_LC("gettransformedproperty")); }
+	zv::Val getStaticProperty(zend_string *name, zval *scope) const { return transformed(PT_LC("getunresolvedstaticpropertyprototype"), name, scope, PT_LC("gettransformedproperty")); }
+
+	/* $this->resolve()->getUnresolved…Prototype($name, $scope), called on
+	 * (fetched on) $this while the constructor is not known yet; UNDEF =
+	 * pending exception */
+	zv::Val getUnresolvedMethodPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedmethodprototype"), name, scope, PT_LC("withcalledontype")); }
+	zv::Val getUnresolvedPropertyPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedpropertyprototype"), name, scope, PT_LC("withfechedontype")); }
+	zv::Val getUnresolvedInstancePropertyPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedinstancepropertyprototype"), name, scope, PT_LC("withfechedontype")); }
+	zv::Val getUnresolvedStaticPropertyPrototype(zend_string *name, zval *scope) const { return prototype(PT_LC("getunresolvedstaticpropertyprototype"), name, scope, PT_LC("withfechedontype")); }
+
 private:
 	zend_object *self;
+
+	zv::Val prototype(const char *lcname, size_t len, zend_string *name, zval *scope, const char *withLcname, size_t withLen) const
+	{
+		zv::Val resolved = resolve();
+		if (UNEXPECTED(resolved.isUndef())) return zv::Val();
+		zval args[2];
+		ZVAL_STR(&args[0], name);
+		ZVAL_COPY_VALUE(&args[1], scope);
+		zv::Val found = pt_type_call(Z_OBJ_P(resolved.raw()), lcname, len, 2, args);
+		if (UNEXPECTED(found.isUndef())) return zv::Val();
+		bool resolvable;
+		if (UNEXPECTED(!isResolvable(resolvable))) return zv::Val();
+		if (resolvable) return found;
+		if (UNEXPECTED(!zv::Ref(found.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: an unresolved member prototype must be an object");
+			return zv::Val();
+		}
+		zv::Val thisVal = thisValue();
+		return pt_type_call(Z_OBJ_P(found.raw()), withLcname, withLen, 1, thisVal.raw());
+	}
+
+	zv::Val transformed(const char *lcname, size_t len, zend_string *name, zval *scope, const char *getLcname, size_t getLen) const
+	{
+		zval args[2];
+		ZVAL_STR(&args[0], name);
+		ZVAL_COPY_VALUE(&args[1], scope);
+		zv::Val thisVal = thisValue();
+		zv::Val found = pt_type_call(Z_OBJ_P(thisVal.raw()), lcname, len, 2, args);
+		if (UNEXPECTED(found.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(found.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: an unresolved member prototype must be an object");
+			return zv::Val();
+		}
+		return pt_type_call(Z_OBJ_P(found.raw()), getLcname, getLen, 0, NULL);
+	}
 
 	zv::Val thisValue() const { return pt_this_value(self); }
 
@@ -539,6 +623,16 @@ PT_MINIT_REGISTRATION(pt_register_template_type_application)
 		PT_THIS.construct(constructor, application, consistent);
 	});
 
+	cls.method(sigs::ofCalledOnType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *calledOnType;
+		zval *staticType;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(calledOnType, pt_ce_type_interface())
+			Z_PARAM_OBJECT_OF_CLASS(staticType, pt_ce_static_type)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(TemplateTypeApplication::ofCalledOnType(calledOnType, staticType));
+	});
+
 	cls.method<&TemplateTypeApplication::isConsistent>(sigs::isConsistent);
 
 	cls.method<&TemplateTypeApplication::getConstructor>(sigs::getConstructor);
@@ -589,6 +683,15 @@ PT_MINIT_REGISTRATION(pt_register_template_type_application)
 
 	cls.method<&TemplateTypeApplication::toPhpDocNode>(sigs::toPhpDocNode);
 
+	cls.method<&TemplateTypeApplication::getMethod, zp::Str, zp::Obj>(sigs::getMethod);
+	cls.method<&TemplateTypeApplication::getProperty, zp::Str, zp::Obj>(sigs::getProperty);
+	cls.method<&TemplateTypeApplication::getInstanceProperty, zp::Str, zp::Obj>(sigs::getInstanceProperty);
+	cls.method<&TemplateTypeApplication::getStaticProperty, zp::Str, zp::Obj>(sigs::getStaticProperty);
+	cls.method<&TemplateTypeApplication::getUnresolvedMethodPrototype, zp::Str, zp::Obj>(sigs::getUnresolvedMethodPrototype);
+	cls.method<&TemplateTypeApplication::getUnresolvedPropertyPrototype, zp::Str, zp::Obj>(sigs::getUnresolvedPropertyPrototype);
+	cls.method<&TemplateTypeApplication::getUnresolvedInstancePropertyPrototype, zp::Str, zp::Obj>(sigs::getUnresolvedInstancePropertyPrototype);
+	cls.method<&TemplateTypeApplication::getUnresolvedStaticPropertyPrototype, zp::Str, zp::Obj>(sigs::getUnresolvedStaticPropertyPrototype);
+
 	/* the traits, in the twin's `use` order; the class body above wins over
 	 * every name it declares */
 	ptdecl::TemplateTypeApplication::registerTraits(cls);
@@ -597,3 +700,8 @@ PT_MINIT_REGISTRATION(pt_register_template_type_application)
 }
 
 /* }}} */
+
+zv::Val pt_template_type_application_of_called_on_type(zval *calledOnType, zval *staticType)
+{
+	return TemplateTypeApplication::ofCalledOnType(calledOnType, staticType);
+}

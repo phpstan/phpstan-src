@@ -133,7 +133,7 @@ zv::Val weakReferenceCreate(zval *object)
 #define PT_RFV_CLASS "PHPStan\\Reflection\\ResolvedFunctionVariantWithOriginal"
 /* the closure names differ: PHP 8.3 names a closure by its namespace alone */
 #define PT_RFV_CLOSURE(method, line) PT_ABI_SINCE(80400, PT_RFV_CLASS "::{closure:" PT_RFV_CLASS "::" method "():" line "}", PT_RFV_CLASS "::PHPStan\\Reflection\\{closure}")
-#define PT_RFV_PARAMETERS_CLOSURE PT_RFV_CLOSURE("getParameters", "90")
+#define PT_RFV_PARAMETERS_CLOSURE PT_RFV_CLOSURE("getParameters", "91")
 
 /* }}} */
 
@@ -683,7 +683,7 @@ private:
 	static void typeCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 2)) {
-			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("resolveResolvableTemplateTypes", "338"), argc);
+			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("resolveResolvableTemplateTypes", "339"), argc);
 			return;
 		}
 		zend_object *self = Z_OBJ(captures[0]);
@@ -695,7 +695,8 @@ private:
 			return;
 		}
 		zend_class_entry *ce = Z_OBJCE_P(type);
-		if (instanceof_function(ce, pt_ce_generic_object_type) || instanceof_function(ce, pt_ce_generic_static_type)) {
+		/* TColl<…> holds its arguments like the object it will be */
+		if (instanceof_function(ce, pt_ce_generic_object_type) || instanceof_function(ce, pt_ce_generic_static_type) || instanceof_function(ce, pt_ce_template_type_application)) {
 			(void) pt_type_traverser_map(return_value, type, &captures[2]);
 			return;
 		}
@@ -746,7 +747,7 @@ private:
 	static void objectCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 2)) {
-			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("resolveResolvableTemplateTypes", "292"), argc);
+			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("resolveResolvableTemplateTypes", "293"), argc);
 			return;
 		}
 		zend_object *self = Z_OBJ(captures[0]);
@@ -807,7 +808,7 @@ private:
 	static void narrowCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 2)) {
-			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("narrowTemplateTypesInConditionalTypesForParameter", "427"), argc);
+			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("narrowTemplateTypesInConditionalTypesForParameter", "429"), argc);
 			return;
 		}
 		zend_object *self = Z_OBJ(captures[0]);
@@ -864,7 +865,7 @@ private:
 	static void referencesCallbackBody(zval *references, zval *templateType, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 2)) {
-			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("referencesTemplateType", "490"), argc);
+			zend_throw_error(zend_ce_argument_count_error, "Too few arguments to function %s(), %u passed and exactly 2 expected", PT_RFV_CLOSURE("referencesTemplateType", "492"), argc);
 			return;
 		}
 		zval *type = &argv[0];

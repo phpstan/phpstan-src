@@ -3,6 +3,7 @@
 namespace PHPStan\Reflection;
 
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Turbo\ReferencedByTurboExtension;
 use function array_shift;
 
 /**
@@ -11,6 +12,7 @@ use function array_shift;
  * class of an object together with other type arguments is a type, like `static<U>`.
  */
 #[AutowiredService]
+#[ReferencedByTurboExtension(key: 'consistentTemplatesHelper')]
 final class ConsistentTemplatesHelper
 {
 

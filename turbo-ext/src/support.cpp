@@ -435,6 +435,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_TEMPLATE_SELF_REFERENCE_TYPE */ {"templateSelfReferenceType", "PHPStan\\Type\\Generic\\TemplateSelfReferenceType"},
 	/* PT_CLASS_RECURSIVE_TYPE */ {"recursiveType", "PHPStan\\Type\\RecursiveType"},
 	/* PT_CLASS_RECURSIVE_TYPE_REFERENCE */ {"recursiveTypeReference", "PHPStan\\Type\\RecursiveTypeReference"},
+	/* PT_CLASS_CONSISTENT_TEMPLATES_HELPER */ {"consistentTemplatesHelper", "PHPStan\\Reflection\\ConsistentTemplatesHelper"},
 };
 
 zend_class_entry *pt_class(int idx)

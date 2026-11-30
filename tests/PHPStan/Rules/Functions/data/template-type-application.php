@@ -59,3 +59,65 @@ function test(Vec $strings, Vec $ints): void
 	ints($strings);
 	ints(new \stdClass());
 }
+
+/**
+ * @template-covariant T
+ * @phpstan-consistent-templates
+ */
+interface Mappable
+{
+
+	/**
+	 * @template U
+	 * @param callable(T): U $f
+	 * @return static<U>
+	 */
+	public function map(callable $f);
+
+}
+
+/**
+ * @template TMappable of Mappable
+ * @param TMappable<int> $m
+ * @return TMappable<string>
+ */
+function mapped(Mappable $m): Mappable
+{
+	return $m->map(static fn (int $i): string => (string) $i);
+}
+
+/**
+ * @template TMappable of Mappable
+ * @param TMappable<int> $m
+ * @return TMappable<int>
+ */
+function mappedWrongly(Mappable $m): Mappable
+{
+	return $m->map(static fn (int $i): string => (string) $i);
+}
+
+/**
+ * @template T
+ * @phpstan-consistent-templates
+ */
+interface InvariantMappable
+{
+
+	/**
+	 * @template U
+	 * @param callable(T): U $f
+	 * @return static<U>
+	 */
+	public function map(callable $f);
+
+}
+
+/**
+ * @template TMappable of InvariantMappable
+ * @param TMappable<int> $m
+ * @return TMappable<string>
+ */
+function mappedInvariant(InvariantMappable $m): InvariantMappable
+{
+	return $m->map(static fn (int $i): string => (string) $i);
+}

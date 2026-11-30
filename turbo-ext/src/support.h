@@ -547,6 +547,8 @@ enum {
 	PT_CLASS_TEMPLATE_SELF_REFERENCE_TYPE,
 	PT_CLASS_RECURSIVE_TYPE,
 	PT_CLASS_RECURSIVE_TYPE_REFERENCE,
+	/* the class with @phpstan-consistent-templates of a static<…> */
+	PT_CLASS_CONSISTENT_TEMPLATES_HELPER,
 	PT_CLASS_COUNT
 };
 
@@ -686,6 +688,7 @@ extern zend_class_entry *pt_ce_object_without_class_type;
 extern zend_class_entry *pt_ce_static_type;
 extern zend_class_entry *pt_ce_this_type;
 extern zend_class_entry *pt_ce_generic_static_type;
+extern zend_class_entry *pt_ce_template_type_application;
 extern zend_class_entry *pt_ce_object_shape_type;
 extern zend_class_entry *pt_ce_nonexistent_parent_class_type;
 

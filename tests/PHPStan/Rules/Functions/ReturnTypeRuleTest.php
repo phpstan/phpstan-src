@@ -706,6 +706,10 @@ class ReturnTypeRuleTest extends RuleTestCase
 				'Function TemplateTypeApplicationRules\\same() should return TColl<string> but returns TColl<int>.',
 				36,
 			],
+			[
+				'Function TemplateTypeApplicationRules\\mappedWrongly() should return TMappable<int> but returns TMappable<string>.',
+				96,
+			],
 		]);
 	}
 

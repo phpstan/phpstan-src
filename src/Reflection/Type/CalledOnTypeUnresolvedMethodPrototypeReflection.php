@@ -12,6 +12,7 @@ use PHPStan\Reflection\Php\ExtendedDummyParameter;
 use PHPStan\Reflection\ResolvedMethodReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Generic\GenericStaticType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\ThisType;
 use PHPStan\Type\Type;
@@ -148,8 +149,13 @@ final class CalledOnTypeUnresolvedMethodPrototypeReflection implements Unresolve
 				$calledOnTypeReflections = $this->calledOnType->getObjectClassReflections();
 				if (count($calledOnTypeReflections) === 1) {
 					$calledOnTypeReflection = $calledOnTypeReflections[0];
+					$changed = $type->changeBaseClass($calledOnTypeReflection);
+					$application = TemplateTypeApplication::ofCalledOnType($this->calledOnType, $changed);
+					if ($application !== null) {
+						return $application;
+					}
 
-					return $traverse($type->changeBaseClass($calledOnTypeReflection)->getStaticObjectType());
+					return $traverse($changed->getStaticObjectType());
 				}
 
 				return $this->calledOnType;

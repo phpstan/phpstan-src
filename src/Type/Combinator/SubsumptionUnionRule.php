@@ -156,9 +156,6 @@ final class SubsumptionUnionRule implements UnionRule
 					}
 					continue;
 				}
-				if ($b === null) {
-					continue;
-				}
 
 				$isNew = $b !== $types[$j];
 				$types[$j] = $b;

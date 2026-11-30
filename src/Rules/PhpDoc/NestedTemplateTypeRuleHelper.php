@@ -102,7 +102,7 @@ final class NestedTemplateTypeRuleHelper
 	 * and traverses into it with them in scope.
 	 *
 	 * @param list<string> $templateNames
-	 * @param non-empty-string $identifier
+	 * @param 'arrayKey.shadowTemplate'|'callable.shadowTemplate' $identifier
 	 * @param callable(Type): Type $traverse
 	 * @param list<IdentifierRuleError> $errors
 	 * @param array<string, string> $enclosingTemplates

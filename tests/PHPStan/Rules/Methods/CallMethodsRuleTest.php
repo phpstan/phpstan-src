@@ -4749,7 +4749,7 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
-	#[RequiresPhp('>= 8.2')]
+	#[RequiresPhp('>= 8.2.0')]
 	public function testBug14571(): void
 	{
 		$this->checkThisOnly = false;

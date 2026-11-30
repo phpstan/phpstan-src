@@ -12,6 +12,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
+use function array_keys;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/TemplateTypeHelper.cpp')]
 final class TemplateTypeHelper
@@ -32,9 +33,39 @@ final class TemplateTypeHelper
 			return $type;
 		}
 
-		$references = $type->getReferencedTemplateTypes($positionVariance);
+		return TypeTraverser::map($type, self::createResolveTemplateTypesCallback(
+			$standins,
+			$type->getReferencedTemplateTypes($positionVariance),
+			$callSiteVariances,
+			$keepErrorTypes,
+		));
+	}
 
+	/**
+	 * @param list<TemplateTypeReference> $references
+	 * @return callable(Type, callable(Type): Type): Type
+	 */
+	private static function createResolveTemplateTypesCallback(
+		TemplateTypeMap $standins,
+		array $references,
+		TemplateTypeVarianceMap $callSiteVariances,
+		bool $keepErrorTypes,
+	): callable
+	{
 		$callback = static function (Type $type, callable $traverse) use ($standins, $references, $callSiteVariances, $keepErrorTypes, &$callback): Type {
+			// a generic callable like Closure<T>(T): T declares its own templates, which
+			// shadow the ones being resolved: identity(identity(...)) resolves identity's T
+			// to the closure, but the T the closure declares stays its own
+			if ($type instanceof ParametersAcceptor) {
+				$innerStandins = $standins;
+				foreach (array_keys($type->getTemplateTypeMap()->getTypes()) as $name) {
+					$innerStandins = $innerStandins->unsetType($name);
+				}
+				if ($innerStandins !== $standins) {
+					return TypeTraverser::map($type, self::createResolveTemplateTypesCallback($innerStandins, $references, $callSiteVariances, $keepErrorTypes));
+				}
+			}
+
 			// the template an array key declares stands only for what the keys of that array are,
 			// whatever other template shares its name - see ArrayKeyTemplateHelper
 			if ($type instanceof TemplateType && !$type instanceof NarrowedSubjectType && !$type->isArgument() && !$type->getScope()->isArrayKey()) {
@@ -96,7 +127,7 @@ final class TemplateTypeHelper
 			return $traverse($type);
 		};
 
-		return TypeTraverser::map($type, $callback);
+		return $callback;
 	}
 
 	public static function resolveToDefaults(Type $type): Type

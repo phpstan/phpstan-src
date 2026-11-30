@@ -34,13 +34,15 @@ inline constexpr char strings[] =
 	"false\0" /* 206 */
 	"\0" /* 212 */
 	"resolveTemplateTypes\0" /* 213 */
-	"resolveToDefaults\0" /* 234 */
-	"resolveToBounds\0" /* 252 */
-	"toArgument\0" /* 268 */
-	"removeFinalByKeywordOverrides\0" /* 279 */
-	"templateType\0" /* 309 */
-	"PHPStan\\Type\\Generic\\TemplateType\0" /* 322 */
-	"generalizeInferredTemplateType"; /* 356 */
+	"references\0" /* 234 */
+	"createResolveTemplateTypesCallback\0" /* 245 */
+	"resolveToDefaults\0" /* 280 */
+	"resolveToBounds\0" /* 298 */
+	"toArgument\0" /* 314 */
+	"removeFinalByKeywordOverrides\0" /* 325 */
+	"templateType\0" /* 355 */
+	"PHPStan\\Type\\Generic\\TemplateType\0" /* 368 */
+	"generalizeInferredTemplateType"; /* 402 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* resolveTemplateTypes $type */
 	reg::packed(23, 0, 32), /* resolveTemplateTypes $standins */
@@ -48,6 +50,11 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(132, 0, 149), /* resolveTemplateTypes $positionVariance */
 	reg::packed(191, MAY_BE_BOOL, reg::NoString, false, false, 206), /* resolveTemplateTypes $keepErrorTypes */
 	reg::packed(212, 0, 5), /* resolveTemplateTypes return */
+	reg::packed(23, 0, 32), /* createResolveTemplateTypesCallback $standins */
+	reg::packed(234, MAY_BE_ARRAY), /* createResolveTemplateTypesCallback $references */
+	reg::packed(69, 0, 87), /* createResolveTemplateTypesCallback $callSiteVariances */
+	reg::packed(191, MAY_BE_BOOL), /* createResolveTemplateTypesCallback $keepErrorTypes */
+	reg::packed(212, MAY_BE_CALLABLE), /* createResolveTemplateTypesCallback return */
 	reg::packed(0, 0, 5), /* resolveToDefaults $type */
 	reg::packed(212, 0, 5), /* resolveToDefaults return */
 	reg::packed(0, 0, 5), /* resolveToBounds $type */
@@ -56,7 +63,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(212, 0, 5), /* toArgument return */
 	reg::packed(0, 0, 5), /* removeFinalByKeywordOverrides $type */
 	reg::packed(212, 0, 5), /* removeFinalByKeywordOverrides return */
-	reg::packed(309, 0, 322), /* generalizeInferredTemplateType $templateType */
+	reg::packed(355, 0, 368), /* generalizeInferredTemplateType $templateType */
 	reg::packed(0, 0, 5), /* generalizeInferredTemplateType $type */
 	reg::packed(212, 0, 5), /* generalizeInferredTemplateType return */
 };
@@ -66,11 +73,12 @@ using Sig = reg::Sig<strings, args>;
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
 inline constexpr sigtab::Sig resolveTemplateTypes = { { 213 /* resolveTemplateTypes */, 4, 0, 5, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveToDefaults = { { 234 /* resolveToDefaults */, 1, 6, 1, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveToBounds = { { 252 /* resolveToBounds */, 1, 8, 1, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig toArgument = { { 268 /* toArgument */, 1, 10, 1, 11, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig removeFinalByKeywordOverrides = { { 279 /* removeFinalByKeywordOverrides */, 1, 12, 1, 13, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig generalizeInferredTemplateType = { { 356 /* generalizeInferredTemplateType */, 2, 14, 2, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createResolveTemplateTypesCallback = { { 245 /* createResolveTemplateTypesCallback */, 4, 6, 4, 10, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveToDefaults = { { 280 /* resolveToDefaults */, 1, 11, 1, 12, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveToBounds = { { 298 /* resolveToBounds */, 1, 13, 1, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig toArgument = { { 314 /* toArgument */, 1, 15, 1, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig removeFinalByKeywordOverrides = { { 325 /* removeFinalByKeywordOverrides */, 1, 17, 1, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig generalizeInferredTemplateType = { { 402 /* generalizeInferredTemplateType */, 2, 19, 2, 21, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateTypeHelper

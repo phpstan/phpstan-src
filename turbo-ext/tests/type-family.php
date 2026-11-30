@@ -5066,6 +5066,7 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 		'T|U|null' => new \PHPStan\Type\UnionType([$t, $u, new \PHPStan\Type\NullType()]),
 		'Closure(T): U' => new \PHPStan\Type\ClosureType([new \PHPStan\Reflection\Native\NativeParameterReflection('x', false, $t, \PHPStan\Reflection\PassedByReference::createNo(), false, null)], $u, false),
 		'owning Closure(T): U' => $ownedClosure,
+		'array<T, Closure<T>(T): U>' => new \PHPStan\Type\ArrayType($t, new \PHPStan\Type\ClosureType([new \PHPStan\Reflection\Native\NativeParameterReflection('x', false, $t, \PHPStan\Reflection\PassedByReference::createNo(), false, null)], $u, false, new \PHPStan\Type\Generic\TemplateTypeMap(['T' => $t]))),
 		'array<A, T>' => new \PHPStan\Type\ArrayType($a, $t),
 		'final stdClass' => $finalStd,
 		'array<int, final stdClass>' => new \PHPStan\Type\ArrayType($int, $finalStd),

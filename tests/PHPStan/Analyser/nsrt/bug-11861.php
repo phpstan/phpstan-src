@@ -56,4 +56,4 @@ $mappedAWithFirstClassSyntax = mapArray(
 );
 
 assertType('array<int<0, max>, array<string, int>>', $mappedA);
-assertType('array<int<0, max>, array<int|string, mixed>>', $mappedAWithFirstClassSyntax);
+assertType('array<int<0, max>, array<string, int>>', $mappedAWithFirstClassSyntax);

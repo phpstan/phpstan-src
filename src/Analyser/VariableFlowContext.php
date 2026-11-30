@@ -9,11 +9,13 @@ final class VariableFlowContext
 {
 
 	/**
-	 * @param array<string, true> $return
-	 * @param list<array<string, true>> $breaks
-	 * @param list<array<string, true>> $continues
-	 * @param list<array{Type, array<string, true>}> $catches
-	 * @param array<string, true> $uncaught
+	 * Each live set is grouped like the ones VariableLivenessResolver::liveBefore() passes around.
+	 *
+	 * @param array<string, array<string, true>> $return
+	 * @param list<array<string, array<string, true>>> $breaks
+	 * @param list<array<string, array<string, true>>> $continues
+	 * @param list<array{Type, array<string, array<string, true>>}> $catches
+	 * @param array<string, array<string, true>> $uncaught
 	 */
 	public function __construct(
 		public readonly array $return,

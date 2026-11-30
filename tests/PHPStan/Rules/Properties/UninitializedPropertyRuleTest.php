@@ -193,4 +193,10 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14983-uninitialized.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15886(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15886-uninitialized.php'], []);
+	}
+
 }

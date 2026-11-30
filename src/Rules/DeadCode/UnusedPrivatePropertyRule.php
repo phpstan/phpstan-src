@@ -247,6 +247,10 @@ final class UnusedPrivatePropertyRule implements Rule
 					}
 				} else {
 					$properties[$propertyName]['written'] = true;
+					if ($usage->isByReference()) {
+						$properties[$propertyName]['read'] = true;
+						$properties[$propertyName]['hasTrueRead'] = true;
+					}
 				}
 			}
 		}

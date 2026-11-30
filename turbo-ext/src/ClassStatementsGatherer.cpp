@@ -18,7 +18,7 @@
  * read directly.
  *
  * State is the twin's properties in declaration order: the untyped
- * $nodeCallback, the eight collected arrays, then the promoted
+ * $nodeCallback, the eight collected arrays, the deferred reference bindings, then the promoted
  * $classReflection.
  */
 
@@ -83,12 +83,14 @@ static NodeProp pt_csg_array_items = PT_NODE_PROP(PT_CLASS_ARRAY_EXPR, "items");
 static NodeProp pt_csg_property_assign_fetch = PT_NODE_PROP(PT_CLASS_PROPERTY_ASSIGN_NODE, "propertyFetch");
 static NodeProp pt_csg_property_assign_expr = PT_NODE_PROP(PT_CLASS_PROPERTY_ASSIGN_NODE, "assignedExpr");
 static NodeProp pt_csg_coalesce_var = PT_NODE_PROP(PT_CLASS_COALESCE_ASSIGN_OP_EXPR, "var");
+static NodeProp pt_csg_assign_ref_var = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "var");
 static NodeProp pt_csg_assign_ref_expr = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "expr");
 static NodeProp pt_csg_variable_name = PT_NODE_PROP(PT_CLASS_VARIABLE, "name");
 static NodeProp pt_csg_array_dim_fetch_var = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
 static NodeProp pt_csg_param_flags = PT_NODE_PROP(PT_CLASS_PARAM, "flags");
 static NodeProp pt_csg_param_hooks = PT_NODE_PROP(PT_CLASS_PARAM, "hooks");
 static NodeProp pt_csg_param_var = PT_NODE_PROP(PT_CLASS_PARAM, "var");
+static NodeProp pt_csg_param_by_ref = PT_NODE_PROP(PT_CLASS_PARAM, "byRef");
 static NodeProp pt_csg_arg_value = PT_NODE_PROP(PT_CLASS_ARG, "value");
 static NodeProp pt_csg_gathered_class_method_node = PT_NODE_PROP(PT_CLASS_GATHERED_CLASS_METHOD, "node");
 
@@ -309,6 +311,7 @@ private:
 		}
 		if (isInstanceOf(node, PT_CLASS_CLASS_CONST_FETCH)) return pushNodeScope(slots::constantFetches, PT_CLASS_CLASS_CONSTANT_FETCH, &nodeZv, scope);
 		if (isInstanceOf(node, PT_CLASS_PROPERTY_ASSIGN_NODE)) return addPropertyAssign(node, &nodeZv, scope);
+		if (isInstanceOf(node, PT_CLASS_VARIABLE_WRITES_NODE)) return resolveReferenceBindings(node, scope);
 		if (!isInstanceOf(node, PT_CLASS_EXPR)) return !EG(exception);
 		if (isInstanceOf(node, PT_CLASS_COALESCE_ASSIGN_OP_EXPR)) {
 			zval *var = pt_csg_coalesce_var.of(node);
@@ -316,6 +319,13 @@ private:
 			return gatherNodes(Z_OBJ_P(var), scope);
 		}
 		if (isInstanceOf(node, PT_CLASS_ASSIGN_REF_EXPR)) {
+			zval *var = pt_csg_assign_ref_var.of(node);
+			if (UNEXPECTED(var == NULL || Z_TYPE_P(var) != IS_OBJECT)) return !EG(exception);
+			while (isInstanceOf(Z_OBJ_P(var), PT_CLASS_ARRAY_DIM_FETCH)) {
+				var = pt_csg_array_dim_fetch_var.of(Z_OBJ_P(var));
+				if (UNEXPECTED(var == NULL || Z_TYPE_P(var) != IS_OBJECT)) return !EG(exception);
+			}
+			if (isPropertyFetchLike(Z_OBJ_P(var)) && UNEXPECTED(!addReferenceBinding(node, var, scope, &nodeZv))) return false;
 			zval *expr = pt_csg_assign_ref_expr.of(node);
 			if (UNEXPECTED(expr == NULL || Z_TYPE_P(expr) != IS_OBJECT)) return !EG(exception);
 			if (!isPropertyFetchLike(Z_OBJ_P(expr))) return gatherNodes(Z_OBJ_P(expr), scope);
@@ -393,6 +403,158 @@ private:
 		}
 		if (UNEXPECTED(!pushPropertyWrite(propertyFetch, scope, false, nodeZv))) return false;
 		return pushNodeScope(slots::propertyAssigns, PT_CLASS_PROPERTY_ASSIGN, nodeZv, scope);
+	}
+
+	/* the lowercased $scope->getFunction()->getName() outside closures, NULL
+	 * otherwise (or on a pending exception, which ok = false reports) */
+	static zend_string *bindingMethodKey(zval *scope, bool &ok)
+	{
+		ok = true;
+		zv::Val function = pt_mutating_scope_get_function(Z_OBJ_P(scope));
+		if (UNEXPECTED(function.isUndef())) {
+			ok = false;
+			return NULL;
+		}
+		if (Z_TYPE_P(function.raw()) != IS_OBJECT) return NULL;
+		bool inAnonymousFunction;
+		if (UNEXPECTED(!pt_mutating_scope_is_in_anonymous_function(Z_OBJ_P(scope), inAnonymousFunction))) {
+			ok = false;
+			return NULL;
+		}
+		if (inAnonymousFunction) return NULL;
+		zv::Val functionName = pt_type_call(Z_OBJ_P(function.raw()), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(functionName.isUndef())) {
+			ok = false;
+			return NULL;
+		}
+		if (Z_TYPE_P(functionName.raw()) != IS_STRING) return NULL;
+		return zend_string_tolower(Z_STR_P(functionName.raw()));
+	}
+
+	/* the AssignRef branch's new PropertyWrite: deferred into
+	 * $referenceBindings[method][spl_object_id($node)] when it binds a local
+	 * variable, appended to $propertyUsages otherwise */
+	bool addReferenceBinding(zend_object *node, zval *boundVar, zval *scope, zval *nodeZv)
+	{
+		zval args[4];
+		ZVAL_COPY_VALUE(&args[0], boundVar);
+		ZVAL_COPY_VALUE(&args[1], scope);
+		ZVAL_FALSE(&args[2]);
+		ZVAL_COPY_VALUE(&args[3], nodeZv);
+		zv::Val write = pt_type_new(PT_CLASS_PROPERTY_WRITE, 4, args);
+		if (UNEXPECTED(write.isUndef())) return false;
+
+		zval *expr = pt_csg_assign_ref_expr.of(node);
+		zval *variableName = expr != NULL && Z_TYPE_P(expr) == IS_OBJECT && isInstanceOf(Z_OBJ_P(expr), PT_CLASS_VARIABLE) ? pt_csg_variable_name.of(Z_OBJ_P(expr)) : NULL;
+		if (variableName == NULL || Z_TYPE_P(variableName) != IS_STRING) {
+			push(slots::propertyUsages, write.raw());
+			return !EG(exception);
+		}
+		bool ok;
+		zend_string *key = bindingMethodKey(scope, ok);
+		if (UNEXPECTED(!ok)) return false;
+		if (key == NULL) {
+			push(slots::propertyUsages, write.raw());
+			return true;
+		}
+		zval *bindings = OBJ_PROP_NUM(self, slots::referenceBindings);
+		SEPARATE_ARRAY(bindings);
+		zval *methodBindings = zend_symtable_find(Z_ARRVAL_P(bindings), key);
+		if (methodBindings == NULL) {
+			zval empty;
+			array_init(&empty);
+			methodBindings = zend_symtable_update(Z_ARRVAL_P(bindings), key, &empty);
+		}
+		zend_string_release(key);
+		SEPARATE_ARRAY(methodBindings);
+		zval pair;
+		array_init_size(&pair, 2);
+		Z_TRY_ADDREF_P(variableName);
+		add_next_index_zval(&pair, variableName);
+		Z_ADDREF_P(write.raw());
+		add_next_index_zval(&pair, write.raw());
+		zend_hash_index_update(Z_ARRVAL_P(methodBindings), (zend_ulong) node->handle, &pair);
+		return true;
+	}
+
+	bool resolveReferenceBindings(zend_object *node, zval *scope)
+	{
+		zval *bindingsSlot = OBJ_PROP_NUM(self, slots::referenceBindings);
+		if (Z_TYPE_P(bindingsSlot) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(bindingsSlot)) == 0) return true;
+		bool ok;
+		zend_string *key = bindingMethodKey(scope, ok);
+		if (UNEXPECTED(!ok)) return false;
+		if (key == NULL) return true;
+		zval *found = zend_symtable_find(Z_ARRVAL_P(bindingsSlot), key);
+		if (found == NULL) {
+			zend_string_release(key);
+			return true;
+		}
+		zv::Val bindings = zv::Val::copyOf(zv::Ref(found));
+		SEPARATE_ARRAY(bindingsSlot);
+		zend_symtable_del(Z_ARRVAL_P(bindingsSlot), key);
+		zend_string_release(key);
+
+		/* by-ref and promoted parameters share the variable with the caller */
+		zv::Arr sharedNames = zv::Arr::create(0);
+		zv::Val functionLike = pt_type_call(node, PT_LC("getfunctionlike"), 0, NULL);
+		if (UNEXPECTED(functionLike.isUndef())) return false;
+		if (Z_TYPE_P(functionLike.raw()) == IS_OBJECT) {
+			zv::Val params = pt_type_call(Z_OBJ_P(functionLike.raw()), PT_LC("getparams"), 0, NULL);
+			if (UNEXPECTED(params.isUndef())) return false;
+			if (Z_TYPE_P(params.raw()) == IS_ARRAY) {
+				for (zv::ArrayEntry entry : zv::ArrRef(params.raw())) {
+					zval *param = entry.value().deref().raw();
+					if (UNEXPECTED(Z_TYPE_P(param) != IS_OBJECT)) continue;
+					zval *byRef = pt_csg_param_by_ref.of(Z_OBJ_P(param));
+					zval *flags = pt_csg_param_flags.of(Z_OBJ_P(param));
+					bool shared = (byRef != NULL && zend_is_true(byRef)) || (flags != NULL && Z_TYPE_P(flags) == IS_LONG && Z_LVAL_P(flags) != 0);
+					if (!shared) continue;
+					zend_object *var = pt_csg_param_var.objectOf(Z_OBJ_P(param), PT_CLASS_VARIABLE);
+					zval *paramName = var != NULL ? pt_csg_variable_name.of(var) : NULL;
+					if (paramName == NULL || Z_TYPE_P(paramName) != IS_STRING) continue;
+					zval trueValue;
+					ZVAL_TRUE(&trueValue);
+					zend_symtable_update(sharedNames.table(), Z_STR_P(paramName), &trueValue);
+				}
+			}
+		}
+
+		zv::Val allReferenced = pt_type_call(node, PT_LC("areallvariablenamesreferenced"), 0, NULL);
+		if (UNEXPECTED(allReferenced.isUndef())) return false;
+		zv::Val opaque = pt_type_call(node, PT_LC("isopaque"), 0, NULL);
+		if (UNEXPECTED(opaque.isUndef())) return false;
+		bool everyBindingRead = zend_is_true(allReferenced.raw()) || zend_is_true(opaque.raw());
+
+		zv::Arr bindingCounts = zv::Arr::create(0);
+		for (zv::ArrayEntry entry : zv::ArrRef(bindings.raw())) {
+			zval *name = zend_hash_index_find(Z_ARRVAL_P(entry.value().deref().raw()), 0);
+			if (UNEXPECTED(name == NULL || Z_TYPE_P(name) != IS_STRING)) continue;
+			zval *count = zend_symtable_find(bindingCounts.table(), Z_STR_P(name));
+			if (count != NULL) {
+				Z_LVAL_P(count)++;
+			} else {
+				zval one;
+				ZVAL_LONG(&one, 1);
+				zend_symtable_update(bindingCounts.table(), Z_STR_P(name), &one);
+			}
+		}
+
+		for (zv::ArrayEntry entry : zv::ArrRef(bindings.raw())) {
+			HashTable *pair = Z_ARRVAL_P(entry.value().deref().raw());
+			zval *name = zend_hash_index_find(pair, 0);
+			zval *write = zend_hash_index_find(pair, 1);
+			if (UNEXPECTED(name == NULL || write == NULL || Z_TYPE_P(name) != IS_STRING)) continue;
+			if (!everyBindingRead && zend_symtable_find(sharedNames.table(), Z_STR_P(name)) == NULL) {
+				zv::Val accessCount = pt_type_call(node, PT_LC("getobservingaccesscount"), 1, name);
+				if (UNEXPECTED(accessCount.isUndef())) return false;
+				zval *count = zend_symtable_find(bindingCounts.table(), Z_STR_P(name));
+				/* each binding itself reads the variable and lets it escape once */
+				if (zval_get_long(accessCount.raw()) <= 2 * (count != NULL ? Z_LVAL_P(count) : 0)) continue;
+			}
+			push(slots::propertyUsages, write);
+		}
+		return true;
 	}
 
 	bool tryToApplyPropertyReads(zend_object *node, zval *scope)
@@ -608,7 +770,7 @@ PT_MINIT_REGISTRATION(pt_register_class_statements_gatherer)
 {
 	reg::Class cls("PHPStan\\Node\\ClassStatementsGatherer");
 	ptdecl::ClassStatementsGatherer::declareClass(cls);
-	/* the slots PT_CSG_PROP_*: the nine class-body properties first, the
+	/* the slots PT_CSG_PROP_*: the ten class-body properties first, the
 	 * promoted constructor property after them */
 	cls.privateNullProperty("nodeCallback");
 	cls.privateTypedArrayPropertyDefaultEmpty("properties");
@@ -619,6 +781,7 @@ PT_MINIT_REGISTRATION(pt_register_class_statements_gatherer)
 	cls.privateTypedArrayPropertyDefaultEmpty("constantFetches");
 	cls.privateTypedArrayPropertyDefaultEmpty("returnStatementNodes");
 	cls.privateTypedArrayPropertyDefaultEmpty("propertyAssigns");
+	cls.privateTypedArrayPropertyDefaultEmpty("referenceBindings");
 	cls.privateTypedClassProperty("classReflection", "PHPStan\\Reflection\\ClassReflection", false);
 	cls.privateClassConstantValue("PROPERTY_ENUMERATING_FUNCTIONS", pt_csg_property_enumerating_functions_constant);
 

@@ -516,4 +516,113 @@ class UnusedPrivatePropertyRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15886(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886.php'], [
+			[
+				'Property Bug15886\OnlyWritten::$log is never read, only written.',
+				54,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15886Promoted(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-promoted.php'], []);
+	}
+
+	public function testBug15886Static(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-static.php'], []);
+	}
+
+	public function testBug15886Local(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-local.php'], [
+			[
+				'Property Bug15886Local\ThrowawayLocal::$cache is never read, only written.',
+				9,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Property Bug15886Local\ByValueParameter::$cache is never read, only written.',
+				28,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Static property Bug15886Local\StaticPropertyThrowawayLocal::$cache is never read, only written.',
+				173,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
+	public function testBug15886ArrayOffset(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-array-offset.php'], [
+			[
+				'Property Bug15886ArrayOffset\ArrayOffsetThrowawayLocal::$counters is never read, only written.',
+				56,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15886Review(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-15886-review.php'], [
+			[
+				'Property Bug15886Review\TwoBindingsOfThrowawayLocal::$first is never read, only written.',
+				77,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Property Bug15886Review\TwoBindingsOfThrowawayLocal::$second is never read, only written.',
+				80,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+			[
+				'Property Bug15886Review\PromotedByValueNeverRead::$spy is never read, only written.',
+				101,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug10068(): void
+	{
+		$this->alwaysWrittenTags = [];
+		$this->alwaysReadTags = [];
+
+		$this->analyse([__DIR__ . '/data/bug-10068.php'], [
+			[
+				'Property Bug10068\Bar::$spy is never read, only written.',
+				23,
+				'See: https://phpstan.org/developing-extensions/always-read-written-properties',
+			],
+		]);
+	}
+
 }

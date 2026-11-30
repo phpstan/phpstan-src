@@ -37,6 +37,7 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 	 * @param array<string, true> $referencedVariableNames
 	 * @param array<string, true> $untrackedVariableNames
 	 * @param array<int, Foreach_|For_> $variableOverwritingLoops
+	 * @param array<string, int> $observingAccessCounts
 	 */
 	public function __construct(
 		private Node\FunctionLike $functionLike,
@@ -52,6 +53,7 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 		private array $variableOverwritingLoops,
 		private bool $opaque,
 		private bool $allVariableNamesReferenced,
+		private array $observingAccessCounts = [],
 	)
 	{
 		parent::__construct($functionLike->getAttributes());
@@ -132,6 +134,16 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 	public function isVariableEverRead(string $variableName): bool
 	{
 		return isset($this->readVariableNames[$variableName]);
+	}
+
+	/**
+	 * How many sites in the body read the variable or let it escape (pass it
+	 * by reference, bind a reference to it, capture it by reference, declare
+	 * it global or static).
+	 */
+	public function getObservingAccessCount(string $variableName): int
+	{
+		return $this->observingAccessCounts[$variableName] ?? 0;
 	}
 
 	/**

@@ -161,7 +161,17 @@ final class VariableLivenessResolver
 			$self->resolveCoverage();
 		}
 
-		return new VariableWritesNode($function, array_values($self->writes), $self->observedIds + $self->readIds, $self->readIds, $self->coveredIds, $self->overwrittenIds, $self->readNames, $self->redundantTypes, $self->mentionedNames, $self->escapedNames, $self->variableOverwritingLoops, $self->opaque, $self->allNamesMentioned);
+		$observingAccessCounts = [];
+		foreach ($self->accesses as $name => $accesses) {
+			foreach ($accesses as $access) {
+				if (!in_array($access->kind, [VariableFlow::READ, VariableFlow::ESCAPE], true)) {
+					continue;
+				}
+				$observingAccessCounts[$name] = ($observingAccessCounts[$name] ?? 0) + 1;
+			}
+		}
+
+		return new VariableWritesNode($function, array_values($self->writes), $self->observedIds + $self->readIds, $self->readIds, $self->coveredIds, $self->overwrittenIds, $self->readNames, $self->redundantTypes, $self->mentionedNames, $self->escapedNames, $self->variableOverwritingLoops, $self->opaque, $self->allNamesMentioned, $observingAccessCounts);
 	}
 
 	private function collect(?VariableFlow $flow): void

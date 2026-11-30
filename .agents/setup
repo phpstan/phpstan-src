@@ -65,7 +65,7 @@ fi
 # --- Composer ---------------------------------------------------------------
 if ! command -v composer >/dev/null 2>&1; then
 	log "Installing Composer"
-	as_root curl -fsSS https://getcomposer.org/installer | as_root php -- \
+	as_root curl -fsSS --compressed https://getcomposer.org/installer | as_root php -- \
 		--install-dir=/usr/local/bin --filename=composer --quiet
 fi
 log "Using $(composer --version 2>/dev/null | head -1)"

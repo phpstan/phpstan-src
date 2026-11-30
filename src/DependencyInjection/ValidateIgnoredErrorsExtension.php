@@ -23,6 +23,7 @@ use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\ConstExprParser;
 use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\PhpDocParser\ParserConfig;
+use PHPStan\Reflection\ConsistentTemplatesHelper;
 use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\MissingStaticAccessorInstanceException;
 use PHPStan\Reflection\PhpVersionStaticAccessor;
@@ -134,6 +135,8 @@ final class ValidateIgnoredErrorsExtension extends CompilerExtension
 						new InitializerExprTypeResolver($constantResolver, $reflectionProviderProvider, new PhpVersion(PHP_VERSION_ID), new OperatorTypeSpecifyingExtensionRegistry(new DirectExtensionsCollection([])), new UnaryOperatorTypeSpecifyingExtensionRegistry(new DirectExtensionsCollection([])), new OversizedArrayBuilder(), true, $valueDependencyCollector),
 						reportUnsafeArrayStringKeyCasting: null,
 						valueDependencyCollector: $valueDependencyCollector,
+						consistentTemplatesHelper: new ConsistentTemplatesHelper(),
+						checkConsistentTemplates: false,
 					),
 				),
 			);

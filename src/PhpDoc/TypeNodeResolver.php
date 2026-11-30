@@ -46,6 +46,7 @@ use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\PhpDocParser\Ast\Type\UnionTypeNode;
 use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\Callables\SimpleImpurePoint;
+use PHPStan\Reflection\ConsistentTemplatesHelper;
 use PHPStan\Reflection\InitializerExprContext;
 use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\Native\NativeParameterReflection;
@@ -87,6 +88,7 @@ use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateSelfReferenceTarget;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeScope;
@@ -177,6 +179,9 @@ final class TypeNodeResolver
 		#[AutowiredParameter]
 		private ?string $reportUnsafeArrayStringKeyCasting,
 		private ValueDependencyCollector $valueDependencyCollector,
+		private ConsistentTemplatesHelper $consistentTemplatesHelper,
+		#[AutowiredParameter(ref: '%featureToggles.checkConsistentTemplates%')]
+		private bool $checkConsistentTemplates,
 	)
 	{
 	}
@@ -1029,6 +1034,12 @@ final class TypeNodeResolver
 		$mainType = $typeNode->type instanceof NameNode
 			? $this->resolveNameNode($typeNode->type, $nameScope)
 			: $this->resolveIdentifierTypeNode($typeNode->type, $nameScope);
+		if ($mainType instanceof TemplateType) {
+			$application = $this->resolveTemplateTypeApplication($mainType, $genericTypes, $variances);
+			if ($application !== null) {
+				return $application;
+			}
+		}
 		$mainTypeObjectClassNames = $mainType->getObjectClassNames();
 		if (count($mainTypeObjectClassNames) > 1) {
 			if ($mainType instanceof TemplateType) {
@@ -1446,6 +1457,30 @@ final class TypeNodeResolver
 		}
 
 		return $tags;
+	}
+
+	/**
+	 * `TColl<string>` for `@template TColl of Coll`: the class TColl is with other type
+	 * arguments, which only a class with @phpstan-consistent-templates guarantees exists.
+	 * Without it, the type is the bound with the arguments, as it always was.
+	 *
+	 * @param array<int, Type> $genericTypes
+	 * @param array<int, TemplateTypeVariance> $variances
+	 */
+	private function resolveTemplateTypeApplication(TemplateType $templateType, array $genericTypes, array $variances): ?Type
+	{
+		$classReflections = $templateType->getBound()->getObjectClassReflections();
+		if (count($classReflections) !== 1 || !$classReflections[0]->isGeneric()) {
+			return null;
+		}
+
+		$consistent = $this->consistentTemplatesHelper->findConsistentTemplatesClass($classReflections[0]) !== null;
+		if (!$consistent && !$this->checkConsistentTemplates) {
+			return null;
+		}
+
+		// the bound with the type arguments for a class without the tag, which the PHPDoc checks report
+		return new TemplateTypeApplication($templateType, new GenericStaticType($classReflections[0], $genericTypes, null, $variances), $consistent);
 	}
 
 	private function resolveCallableTypeNode(CallableTypeNode $typeNode, NameScope $nameScope): Type

@@ -693,4 +693,20 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/template-f-bound.php'], []);
 	}
 
+	public function testTemplateTypeApplication(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/template-type-application.php'], [
+			[
+				'Function TemplateTypeApplicationRules\\same() should return TColl<string> but returns TemplateTypeApplicationRules\\Coll<string>.',
+				33,
+			],
+			[
+				'Function TemplateTypeApplicationRules\\same() should return TColl<string> but returns TColl<int>.',
+				36,
+			],
+		]);
+	}
+
 }

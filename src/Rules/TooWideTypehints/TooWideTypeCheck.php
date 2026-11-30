@@ -11,6 +11,7 @@ use PHPStan\Node\FunctionReturnStatementsNode;
 use PHPStan\Node\MethodReturnStatementsNode;
 use PHPStan\Node\Property\PropertyAssign;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -25,6 +26,7 @@ use PHPStan\Type\TypeUtils;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use PHPStan\Type\VoidType;
+use function array_keys;
 use function count;
 use function in_array;
 use function lcfirst;
@@ -170,66 +172,15 @@ final class TooWideTypeCheck
 		Scope $scope,
 	): array
 	{
-		$statementResult = $node->getStatementResult();
-		if ($statementResult->hasYield()) {
-			return [];
-		}
-
-		$returnStatements = $node->getReturnStatements();
-		if (count($returnStatements) === 0) {
-			return [];
-		}
-
-		$returnTypes = [];
-		foreach ($returnStatements as $returnStatement) {
-			$returnNode = $returnStatement->getReturnNode();
-			if ($returnNode->expr === null) {
-				$returnTypes[] = new VoidType();
-				continue;
-			}
-
-			$returnTypes[] = $returnStatement->getScope()->getType($returnNode->expr);
-		}
-
-		if (!$statementResult->isAlwaysTerminating()) {
-			$returnTypes[] = new VoidType();
-		}
-
-		if (!$node->hasNativeReturnTypehint()) {
-			foreach ($node->getExecutionEnds() as $executionEnd) {
-				if ($executionEnd->getStatementResult()->isAlwaysTerminating()) {
-					continue;
-				}
-
-				$returnTypes[] = new NullType();
-				break;
-			}
-		}
-
-		$returnType = TypeCombinator::union(...$returnTypes);
-
+		$returnType = $this->getReturnedType($node);
 		if (
-			count($returnStatements) === 1
-			&& $returnStatements[0]->getReturnNode()->expr instanceof ConstFetch
-			&& in_array(strtolower($returnStatements[0]->getReturnNode()->expr->name->toString()), ['true', 'false'], true)
-			&& (
-				$nativeFunctionReturnType->isBoolean()->yes()
-				|| $phpDocFunctionReturnType->isBoolean()->yes()
-			)
+			$returnType === null
+			|| $this->keepsWholeReturnType($node, $nativeFunctionReturnType, $phpDocFunctionReturnType, $returnType, $checkDescendantClass)
 		) {
 			return [];
 		}
 
-		$unionMessagePattern = sprintf('%s never returns %%s so it can be removed from the return type.', $functionDescription);
-		$boolMessagePattern = sprintf('%s never returns %%s so the return type can be changed to %%s.', $functionDescription);
-
-		// Do not require to have @return null/true/false in descendant classes
-		if (
-			$checkDescendantClass
-			&& ($returnType->isNull()->yes() || $returnType->isTrue()->yes() || $returnType->isFalse()->yes())
-		) {
-			return [];
-		}
+		[$unionMessagePattern, $boolMessagePattern] = $this->getReturnTypeMessagePatterns($functionDescription);
 
 		if (!$phpDocFunctionReturnType instanceof MixedType || $phpDocFunctionReturnType->isExplicitMixed()) {
 			$phpDocFunctionReturnType = TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($nativeFunctionReturnType, $phpDocFunctionReturnType));
@@ -292,6 +243,166 @@ final class TooWideTypeCheck
 	}
 
 	/**
+	 * The members of the return type of a method that can be overridden, which TooWideTypeInOverridableMemberRule
+	 * reports when neither the method nor the methods overriding it return them: the members the method returns
+	 * itself and the error for each member. Null when the method has nothing to report.
+	 *
+	 * @return array{list<int>, list<array{string, string, string|null}>}|null
+	 */
+	public function createOverridableReturnTypeErrors(
+		MethodReturnStatementsNode $node,
+		ExtendedParametersAcceptor $methodVariant,
+		string $functionDescription,
+		bool $checkDescendantClass,
+		Scope $scope,
+	): ?array
+	{
+		$returnType = $this->getReturnedType($node);
+		if (
+			$returnType === null
+			|| $this->keepsWholeReturnType($node, $methodVariant->getNativeReturnType(), $methodVariant->getPhpDocReturnType(), $returnType, $checkDescendantClass)
+		) {
+			return null;
+		}
+
+		[$declaredType, $native] = $this->getCheckedReturnType($methodVariant);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return null;
+		}
+
+		[$unionMessagePattern, $boolMessagePattern] = $this->getReturnTypeMessagePatterns($functionDescription);
+
+		return [
+			$this->getUsedMembers($declaredType, $members, $returnType, $checkDescendantClass),
+			$this->createMemberErrors($declaredType, $members, $unionMessagePattern, $boolMessagePattern, 'return', null),
+		];
+	}
+
+	/**
+	 * The members of the return type of an overridden method, as createOverridableReturnTypeErrors() lists them,
+	 * that the overriding method returns. All of them when it is not known what it returns,
+	 * null when no member of the return type can be reported.
+	 *
+	 * @return list<int>|null
+	 */
+	public function getUsedOverriddenReturnTypeMembers(
+		MethodReturnStatementsNode $node,
+		ExtendedParametersAcceptor $overriddenMethodVariant,
+		Scope $scope,
+	): ?array
+	{
+		[$declaredType, $native] = $this->getCheckedReturnType($overriddenMethodVariant);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return null;
+		}
+
+		$returnType = $this->getReturnedType($node);
+		if ($returnType === null) {
+			return array_keys($members);
+		}
+
+		return $this->getUsedMembers($declaredType, $members, $returnType, false);
+	}
+
+	/**
+	 * Null when the function is a generator or it does not return anything.
+	 */
+	private function getReturnedType(MethodReturnStatementsNode|FunctionReturnStatementsNode $node): ?Type
+	{
+		$statementResult = $node->getStatementResult();
+		if ($statementResult->hasYield()) {
+			return null;
+		}
+
+		$returnStatements = $node->getReturnStatements();
+		if (count($returnStatements) === 0) {
+			return null;
+		}
+
+		$returnTypes = [];
+		foreach ($returnStatements as $returnStatement) {
+			$returnNode = $returnStatement->getReturnNode();
+			if ($returnNode->expr === null) {
+				$returnTypes[] = new VoidType();
+				continue;
+			}
+
+			$returnTypes[] = $returnStatement->getScope()->getType($returnNode->expr);
+		}
+
+		if (!$statementResult->isAlwaysTerminating()) {
+			$returnTypes[] = new VoidType();
+		}
+
+		if (!$node->hasNativeReturnTypehint()) {
+			foreach ($node->getExecutionEnds() as $executionEnd) {
+				if ($executionEnd->getStatementResult()->isAlwaysTerminating()) {
+					continue;
+				}
+
+				$returnTypes[] = new NullType();
+				break;
+			}
+		}
+
+		return TypeCombinator::union(...$returnTypes);
+	}
+
+	private function keepsWholeReturnType(
+		MethodReturnStatementsNode|FunctionReturnStatementsNode $node,
+		Type $nativeFunctionReturnType,
+		Type $phpDocFunctionReturnType,
+		Type $returnType,
+		bool $checkDescendantClass,
+	): bool
+	{
+		$returnStatements = $node->getReturnStatements();
+		if (
+			count($returnStatements) === 1
+			&& $returnStatements[0]->getReturnNode()->expr instanceof ConstFetch
+			&& in_array(strtolower($returnStatements[0]->getReturnNode()->expr->name->toString()), ['true', 'false'], true)
+			&& (
+				$nativeFunctionReturnType->isBoolean()->yes()
+				|| $phpDocFunctionReturnType->isBoolean()->yes()
+			)
+		) {
+			return true;
+		}
+
+		// Do not require to have @return null/true/false in descendant classes
+		return $checkDescendantClass
+			&& ($returnType->isNull()->yes() || $returnType->isTrue()->yes() || $returnType->isFalse()->yes());
+	}
+
+	/**
+	 * The declared return type checkFunctionReturnType() narrows, and whether it is the native one.
+	 *
+	 * @return array{Type, bool}
+	 */
+	private function getCheckedReturnType(ExtendedParametersAcceptor $variant): array
+	{
+		$phpDocReturnType = $variant->getPhpDocReturnType();
+		if (!$phpDocReturnType instanceof MixedType || $phpDocReturnType->isExplicitMixed()) {
+			return [TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($variant->getNativeReturnType(), $phpDocReturnType)), false];
+		}
+
+		return [$variant->getNativeReturnType(), true];
+	}
+
+	/**
+	 * @return array{string, string}
+	 */
+	private function getReturnTypeMessagePatterns(string $functionDescription): array
+	{
+		return [
+			sprintf('%s never returns %%s so it can be removed from the return type.', $functionDescription),
+			sprintf('%s never returns %%s so the return type can be changed to %%s.', $functionDescription),
+		];
+	}
+
+	/**
 	 * @param 'paramOut'|'parameterByRef' $identifierPart
 	 * @return list<IdentifierRuleError>
 	 */
@@ -346,6 +457,55 @@ final class TooWideTypeCheck
 			$identifierPart,
 			$tip,
 		);
+	}
+
+	/**
+	 * Like createOverridableReturnTypeErrors(), for the type of a parameter passed by reference after the call.
+	 *
+	 * @param 'paramOut'|'parameterByRef' $identifierPart
+	 * @return array{list<int>, list<array{string, string, string|null}>}|null
+	 */
+	public function createOverridableParameterOutTypeErrors(
+		Type $parameterOutType,
+		Type $actualVariableType,
+		string $unionMessagePattern,
+		string $boolMessagePattern,
+		Scope $scope,
+		string $identifierPart,
+		?string $tip,
+	): ?array
+	{
+		$parameterOutType = TypeUtils::resolveLateResolvableTypes($parameterOutType);
+		$members = $this->getRemovableMembers($parameterOutType, $scope, false);
+		if ($members === null) {
+			return null;
+		}
+
+		return [
+			$this->getUsedMembers($parameterOutType, $members, $actualVariableType, false),
+			$this->createMemberErrors($parameterOutType, $members, $unionMessagePattern, $boolMessagePattern, $identifierPart, $tip),
+		];
+	}
+
+	/**
+	 * Like getUsedOverriddenReturnTypeMembers(), for the type of a parameter passed by reference after the call.
+	 * All members when the type the overriding method assigns is not known.
+	 *
+	 * @return list<int>|null
+	 */
+	public function getUsedOverriddenParameterOutTypeMembers(Type $parameterOutType, ?Type $actualVariableType, Scope $scope): ?array
+	{
+		$parameterOutType = TypeUtils::resolveLateResolvableTypes($parameterOutType);
+		$members = $this->getRemovableMembers($parameterOutType, $scope, false);
+		if ($members === null) {
+			return null;
+		}
+
+		if ($actualVariableType === null) {
+			return array_keys($members);
+		}
+
+		return $this->getUsedMembers($parameterOutType, $members, $actualVariableType, false);
 	}
 
 	/**
@@ -435,76 +595,134 @@ final class TooWideTypeCheck
 		bool $native,
 	): Type
 	{
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return $declaredType;
+		}
+
+		$usedMembers = $this->getUsedMembers($declaredType, $members, $actualReturnType, $checkDescendantClass);
+		if (count($usedMembers) === count($members)) {
+			return $declaredType;
+		}
+
+		$usedTypes = [];
+		foreach ($usedMembers as $i) {
+			$usedTypes[] = $members[$i];
+		}
+
+		return TypeCombinator::union(...$usedTypes);
+	}
+
+	/**
+	 * The members of the declared type that can be removed from it when they are not used,
+	 * null when the type cannot be narrowed this way.
+	 *
+	 * @return list<Type>|null
+	 */
+	private function getRemovableMembers(Type $declaredType, Scope $scope, bool $native): ?array
+	{
 		if ($declaredType instanceof UnionType) {
-			if (
-				$declaredType->isConstantScalarValue()->yes()
-				&& $actualReturnType->isConstantScalarValue()->yes()
-			) {
-				return $declaredType;
-			}
-			$usedTypes = [];
-			foreach ($declaredType->getTypes() as $innerType) {
-				if ($innerType->isSuperTypeOf($actualReturnType)->no()) {
-					if (!$checkDescendantClass) {
-						continue;
-					}
-					if ($innerType->isNull()->yes()) {
-						$usedTypes[] = $innerType;
-						continue;
-					}
-					if (
-						!$actualReturnType->isTrue()->yes()
-						&& !$actualReturnType->isFalse()->yes()
-						&& !$actualReturnType->isNull()->yes()
-					) {
-						continue;
-					}
-				}
-
-				$usedTypes[] = $innerType;
-			}
-
-			return TypeCombinator::union(...$usedTypes);
+			return $declaredType->getTypes();
 		}
 
 		if (!$this->reportTooWideBool) {
-			return $declaredType;
+			return null;
 		}
 
 		if ($native && !$scope->getPhpVersion()->supportsTrueAndFalseStandaloneType()->yes()) {
-			return $declaredType;
+			return null;
 		}
 
 		if (!$declaredType->isBoolean()->yes()) {
-			return $declaredType;
+			return null;
 		}
 
 		if (
 			$declaredType->isTrue()->yes()
 			|| $declaredType->isFalse()->yes()
 		) {
-			return $declaredType;
+			return null;
 		}
 
-		$usedTypes = [];
-		foreach ($declaredType->getFiniteTypes() as $innerType) {
-			if ($innerType->isSuperTypeOf($actualReturnType)->no()) {
+		return $declaredType->getFiniteTypes();
+	}
+
+	/**
+	 * @param list<Type> $members
+	 * @return list<int>
+	 */
+	private function getUsedMembers(Type $declaredType, array $members, Type $actualType, bool $checkDescendantClass): array
+	{
+		if (
+			$declaredType instanceof UnionType
+			&& $declaredType->isConstantScalarValue()->yes()
+			&& $actualType->isConstantScalarValue()->yes()
+		) {
+			return array_keys($members);
+		}
+
+		$usedMembers = [];
+		foreach ($members as $i => $member) {
+			if ($member->isSuperTypeOf($actualType)->no()) {
 				if (!$checkDescendantClass) {
 					continue;
 				}
 				if (
-					!$actualReturnType->isTrue()->yes()
-					&& !$actualReturnType->isFalse()->yes()
-					&& !$actualReturnType->isNull()->yes()
+					!$member->isNull()->yes()
+					&& !$actualType->isTrue()->yes()
+					&& !$actualType->isFalse()->yes()
+					&& !$actualType->isNull()->yes()
 				) {
 					continue;
 				}
 			}
 
-			$usedTypes[] = $innerType;
+			$usedMembers[] = $i;
 		}
 
-		return TypeCombinator::union(...$usedTypes);
+		return $usedMembers;
+	}
+
+	/**
+	 * The error createErrors() reports for each member when only that member is not used.
+	 *
+	 * @param list<Type> $members
+	 * @param 'return'|'paramOut'|'parameterByRef' $identifierPart
+	 * @return list<array{string, string, string|null}> message, identifier, tip
+	 */
+	private function createMemberErrors(
+		Type $declaredType,
+		array $members,
+		string $unionMessagePattern,
+		string $boolMessagePattern,
+		string $identifierPart,
+		?string $tip,
+	): array
+	{
+		$errors = [];
+		foreach ($members as $i => $member) {
+			if ($declaredType->isBoolean()->yes()) {
+				$usedMember = $members[1 - $i];
+				$errors[] = [
+					sprintf(
+						$boolMessagePattern,
+						$member->describe(VerbosityLevel::getRecommendedLevelByType($member)),
+						$usedMember->describe(VerbosityLevel::getRecommendedLevelByType($usedMember)),
+					),
+					sprintf('%s.tooWideBool', $identifierPart),
+					$tip,
+				];
+				continue;
+			}
+
+			$errors[] = [
+				sprintf($unionMessagePattern, $member->describe(VerbosityLevel::getRecommendedLevelByType($member))),
+				sprintf('%s.unusedType', $identifierPart),
+				$tip,
+			];
+		}
+
+		return $errors;
 	}
 
 }

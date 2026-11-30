@@ -4,25 +4,34 @@ namespace PHPStan\Rules\TooWideTypehints;
 
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\Rule as TRule;
+use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
- * @extends RuleTestCase<TooWideMethodParameterOutTypeRule>
+ * @extends RuleTestCase<CompositeRule>
  */
 class TooWideMethodParameterOutTypeRuleTest extends RuleTestCase
 {
+
+	/** @var 'open'|'closed' */
+	private string $projectType = 'open';
 
 	private bool $checkProtectedAndPublicMethods = true;
 
 	protected function getRule(): TRule
 	{
-		return new TooWideMethodParameterOutTypeRule(
-			new TooWideParameterOutTypeCheck(
-				new TooWideTypeCheck(new PropertyReflectionFinder(), true, true),
+		// @phpstan-ignore argument.type
+		return new CompositeRule([
+			new TooWideMethodParameterOutTypeRule(
+				new TooWideParameterOutTypeCheck(
+					new TooWideTypeCheck(new PropertyReflectionFinder(), true, true),
+				),
+				$this->checkProtectedAndPublicMethods,
+				new OverridableMemberHelper($this->projectType),
 			),
-			$this->checkProtectedAndPublicMethods,
-		);
+			new TooWideTypeInOverridableMemberRule(),
+		]);
 	}
 
 	public function testRule(): void
@@ -153,6 +162,31 @@ class TooWideMethodParameterOutTypeRuleTest extends RuleTestCase
 				'Method Bug15066\\Foo::variadicNeverNull() never assigns null to &$refs so it can be removed from the by-ref type.',
 				45,
 				'You can narrow the parameter out type with @param-out PHPDoc tag.',
+			],
+		]);
+	}
+
+	public function testClosedProject(): void
+	{
+		$this->projectType = 'closed';
+		// has no effect in a closed project
+		$this->checkProtectedAndPublicMethods = false;
+		$this->analyse([__DIR__ . '/data/too-wide-method-parameter-out-closed-project.php'], [
+			[
+				'Method TooWideMethodParameterOutClosedProject\\ParentClass::doFoo() never assigns null to &$p so it can be removed from the @param-out type.',
+				11,
+			],
+			[
+				'Method TooWideMethodParameterOutClosedProject\\ParentClass::notOverridden() never assigns string to &$p so it can be removed from the @param-out type.',
+				19,
+			],
+			[
+				'Method TooWideMethodParameterOutClosedProject\\ChildClass::doFoo() never assigns int to &$q so it can be removed from the @param-out type.',
+				32,
+			],
+			[
+				'Method TooWideMethodParameterOutClosedProject\\ChildClass::doFoo() never assigns null to &$q so it can be removed from the @param-out type.',
+				32,
 			],
 		]);
 	}

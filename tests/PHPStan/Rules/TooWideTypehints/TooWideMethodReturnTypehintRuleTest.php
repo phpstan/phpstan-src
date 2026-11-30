@@ -4,15 +4,19 @@ namespace PHPStan\Rules\TooWideTypehints;
 
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\Rule;
+use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
- * @extends RuleTestCase<TooWideMethodReturnTypehintRule>
+ * @extends RuleTestCase<CompositeRule>
  */
 class TooWideMethodReturnTypehintRuleTest extends RuleTestCase
 {
+
+	/** @var 'open'|'closed' */
+	private string $projectType = 'open';
 
 	private bool $checkProtectedAndPublicMethods = true;
 
@@ -22,7 +26,11 @@ class TooWideMethodReturnTypehintRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new TooWideMethodReturnTypehintRule($this->checkProtectedAndPublicMethods, new TooWideTypeCheck(new PropertyReflectionFinder(), $this->reportTooWideBool, $this->reportNestedTooWideType));
+		// @phpstan-ignore argument.type
+		return new CompositeRule([
+			new TooWideMethodReturnTypehintRule($this->checkProtectedAndPublicMethods, new TooWideTypeCheck(new PropertyReflectionFinder(), $this->reportTooWideBool, $this->reportNestedTooWideType), new OverridableMemberHelper($this->projectType)),
+			new TooWideTypeInOverridableMemberRule(),
+		]);
 	}
 
 	public function testPrivate(): void
@@ -313,6 +321,32 @@ class TooWideMethodReturnTypehintRuleTest extends RuleTestCase
 	public function testBug11430(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-11430.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testClosedProject(): void
+	{
+		$this->projectType = 'closed';
+		// has no effect in a closed project
+		$this->checkProtectedAndPublicMethods = false;
+		$this->analyse([__DIR__ . '/data/too-wide-method-return-type-closed-project.php'], [
+			[
+				'Method TooWideMethodReturnTypeClosedProject\\ParentClass::notOverridden() never returns string so it can be removed from the return type.',
+				13,
+			],
+			[
+				'Method TooWideMethodReturnTypeClosedProject\\ParentClass::overriddenWithoutUsingIt() never returns string so it can be removed from the return type.',
+				18,
+			],
+			[
+				'Method TooWideMethodReturnTypeClosedProject\\ChildClass::returnsIntOrString() never returns int so it can be removed from the return type.',
+				28,
+			],
+			[
+				'Method TooWideMethodReturnTypeClosedProject\\FinalClass::doFoo() never returns string so it can be removed from the return type.',
+				43,
+			],
+		]);
 	}
 
 }

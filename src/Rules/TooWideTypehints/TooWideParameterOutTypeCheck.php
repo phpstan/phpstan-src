@@ -9,6 +9,7 @@ use PHPStan\Node\ExecutionEndNode;
 use PHPStan\Node\ReturnStatement;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Type\Type;
 use function lcfirst;
 use function sprintf;
 
@@ -36,6 +37,148 @@ final class TooWideParameterOutTypeCheck
 		string $functionDescription,
 	): array
 	{
+		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
+		if ($finalScope === null) {
+			return [];
+		}
+
+		$errors = [];
+		foreach ($parameters as $parameter) {
+			if (!$parameter->passedByReference()->createsNewVariable()) {
+				continue;
+			}
+
+			$assignedType = $this->getAssignedType($finalScope, $parameter);
+			if ($assignedType === null) {
+				continue;
+			}
+
+			[$outType, $isParamOutType] = $this->getOutType($parameter);
+			[$unionMessagePattern, $boolMessagePattern] = $this->getMessagePatterns($functionDescription, $parameter, $isParamOutType);
+			foreach ($this->tooWideTypeCheck->checkParameterOutType(
+				$outType,
+				$assignedType,
+				$unionMessagePattern,
+				$boolMessagePattern,
+				sprintf(
+					'%s %%s of %s can be narrowed to %%s.',
+					$isParamOutType ? 'PHPDoc tag @param-out type' : 'By-ref type',
+					lcfirst($functionDescription),
+				),
+				$finalScope,
+				$startLine,
+				$isParamOutType ? 'paramOut' : 'parameterByRef',
+				$this->getTip($isParamOutType),
+			) as $error) {
+				$errors[] = $error;
+			}
+		}
+
+		return $errors;
+	}
+
+	/**
+	 * Like TooWideTypeCheck::createOverridableReturnTypeErrors(), for each parameter passed by reference,
+	 * by its position.
+	 *
+	 * @param list<ExecutionEndNode> $executionEnds
+	 * @param list<ReturnStatement> $returnStatements
+	 * @param list<ExtendedParameterReflection> $parameters
+	 * @return array<int, array{list<int>, list<array{string, string, string|null}>}>
+	 */
+	public function createOverridableErrors(
+		array $executionEnds,
+		array $returnStatements,
+		array $parameters,
+		string $functionDescription,
+	): array
+	{
+		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
+		if ($finalScope === null) {
+			return [];
+		}
+
+		$result = [];
+		foreach ($parameters as $i => $parameter) {
+			if (!$parameter->passedByReference()->createsNewVariable()) {
+				continue;
+			}
+
+			$assignedType = $this->getAssignedType($finalScope, $parameter);
+			if ($assignedType === null) {
+				continue;
+			}
+
+			[$outType, $isParamOutType] = $this->getOutType($parameter);
+			[$unionMessagePattern, $boolMessagePattern] = $this->getMessagePatterns($functionDescription, $parameter, $isParamOutType);
+			$parameterResult = $this->tooWideTypeCheck->createOverridableParameterOutTypeErrors(
+				$outType,
+				$assignedType,
+				$unionMessagePattern,
+				$boolMessagePattern,
+				$finalScope,
+				$isParamOutType ? 'paramOut' : 'parameterByRef',
+				$this->getTip($isParamOutType),
+			);
+			if ($parameterResult === null) {
+				continue;
+			}
+
+			$result[$i] = $parameterResult;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Like TooWideTypeCheck::getUsedOverriddenReturnTypeMembers(), for each parameter
+	 * of the overridden method passed by reference, by its position.
+	 *
+	 * @param list<ExecutionEndNode> $executionEnds
+	 * @param list<ReturnStatement> $returnStatements
+	 * @param list<ExtendedParameterReflection> $parameters
+	 * @param list<ExtendedParameterReflection> $overriddenParameters
+	 * @return array<int, list<int>>
+	 */
+	public function getUsedOverriddenMembers(
+		array $executionEnds,
+		array $returnStatements,
+		array $parameters,
+		array $overriddenParameters,
+		Scope $scope,
+	): array
+	{
+		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
+
+		$result = [];
+		foreach ($overriddenParameters as $i => $overriddenParameter) {
+			if (!$overriddenParameter->passedByReference()->createsNewVariable()) {
+				continue;
+			}
+
+			$assignedType = null;
+			if ($finalScope !== null && isset($parameters[$i])) {
+				$assignedType = $this->getAssignedType($finalScope, $parameters[$i]);
+			}
+
+			[$outType] = $this->getOutType($overriddenParameter);
+			$usedMembers = $this->tooWideTypeCheck->getUsedOverriddenParameterOutTypeMembers($outType, $assignedType, $scope);
+			if ($usedMembers === null) {
+				continue;
+			}
+
+			$result[$i] = $usedMembers;
+		}
+
+		return $result;
+	}
+
+	/**
+	 * @param list<ExecutionEndNode> $executionEnds
+	 * @param list<ReturnStatement> $returnStatements
+	 */
+	private function getFinalScope(array $executionEnds, array $returnStatements): ?Scope
+	{
 		$finalScope = null;
 		foreach ($executionEnds as $executionEnd) {
 			$endScope = $executionEnd->getStatementResult()->getScope()->toWalkScope();
@@ -56,55 +199,47 @@ final class TooWideParameterOutTypeCheck
 			$finalScope = $finalScope->mergeWith($statement->getScope()->toWalkScope());
 		}
 
-		if ($finalScope === null) {
-			return [];
-		}
-
-		$errors = [];
-		foreach ($parameters as $parameter) {
-			if (!$parameter->passedByReference()->createsNewVariable()) {
-				continue;
-			}
-
-			foreach ($this->processSingleParameter($startLine, $finalScope, $functionDescription, $parameter) as $error) {
-				$errors[] = $error;
-			}
-		}
-
-		return $errors;
+		return $finalScope;
 	}
 
 	/**
-	 * @return list<IdentifierRuleError>
+	 * Null when it is not known.
 	 */
-	private function processSingleParameter(
-		int $startLine,
-		Scope $scope,
-		string $functionDescription,
-		ExtendedParameterReflection $parameter,
-	): array
+	private function getAssignedType(Scope $finalScope, ExtendedParameterReflection $parameter): ?Type
 	{
-		$isParamOutType = true;
-		$outType = $parameter->getOutType();
-		if ($outType === null) {
-			$isParamOutType = false;
-			$outType = $parameter->getType();
-		}
-
-		$variableExpr = new Variable($parameter->getName());
-		$variableType = $scope->getType($variableExpr);
+		$variableType = $finalScope->getType(new Variable($parameter->getName()));
 
 		// a variadic out type describes one argument - see ParameterOutTypeCheck
 		if ($parameter->isVariadic()) {
 			if (!$variableType->isArray()->yes()) {
-				return [];
+				return null;
 			}
-			$variableType = $variableType->getIterableValueType();
+
+			return $variableType->getIterableValueType();
 		}
 
-		return $this->tooWideTypeCheck->checkParameterOutType(
-			$outType,
-			$variableType,
+		return $variableType;
+	}
+
+	/**
+	 * @return array{Type, bool} the type and whether it is a @param-out type
+	 */
+	private function getOutType(ExtendedParameterReflection $parameter): array
+	{
+		$outType = $parameter->getOutType();
+		if ($outType === null) {
+			return [$parameter->getType(), false];
+		}
+
+		return [$outType, true];
+	}
+
+	/**
+	 * @return array{string, string}
+	 */
+	private function getMessagePatterns(string $functionDescription, ExtendedParameterReflection $parameter, bool $isParamOutType): array
+	{
+		return [
 			sprintf(
 				'%s never assigns %%s to &$%s so it can be removed from the %s.',
 				$functionDescription,
@@ -117,16 +252,12 @@ final class TooWideParameterOutTypeCheck
 				$parameter->getName(),
 				$isParamOutType ? '@param-out type' : 'by-ref type',
 			),
-			sprintf(
-				'%s %%s of %s can be narrowed to %%s.',
-				$isParamOutType ? 'PHPDoc tag @param-out type' : 'By-ref type',
-				lcfirst($functionDescription),
-			),
-			$scope,
-			$startLine,
-			$isParamOutType ? 'paramOut' : 'parameterByRef',
-			$isParamOutType ? null : 'You can narrow the parameter out type with @param-out PHPDoc tag.',
-		);
+		];
+	}
+
+	private function getTip(bool $isParamOutType): ?string
+	{
+		return $isParamOutType ? null : 'You can narrow the parameter out type with @param-out PHPDoc tag.';
 	}
 
 }

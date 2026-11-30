@@ -732,6 +732,12 @@ class NullCoalesceRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 7.4.0')]
+	public function testBug13563(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-13563.php'], []);
+	}
+
 	public function testBug15194(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-15194.php'], []);

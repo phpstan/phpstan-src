@@ -391,6 +391,7 @@ final class Pair implements JsonSerializable
  * @template TValue
  * @extends Collection<int, TValue>
  * @extends ArrayAccess<int, TValue>
+ * @phpstan-consistent-templates
  */
 interface Sequence extends Collection, ArrayAccess
 {
@@ -407,7 +408,7 @@ interface Sequence extends Collection, ArrayAccess
 
 	/**
 	 * @param (callable(TValue): bool)|null $callback
-	 * @return Sequence<TValue>
+	 * @return static
 	 */
 	public function filter(?callable $callback = null);
 
@@ -451,14 +452,14 @@ interface Sequence extends Collection, ArrayAccess
 	/**
 	 * @template TNewValue
 	 * @param callable(TValue): TNewValue $callback
-	 * @return Sequence<TNewValue>
+	 * @return static<TNewValue>
 	 */
 	public function map(callable $callback);
 
 	/**
 	 * @template TValue2
 	 * @param iterable<TValue2> $values
-	 * @return Sequence<TValue|TValue2>
+	 * @return static<TValue|TValue2>
 	 */
 	public function merge(iterable $values);
 
@@ -490,7 +491,7 @@ interface Sequence extends Collection, ArrayAccess
 	public function remove(int $index);
 
 	/**
-	 * @return Sequence<TValue>
+	 * @return static
 	 */
 	public function reversed();
 
@@ -509,7 +510,7 @@ interface Sequence extends Collection, ArrayAccess
 	public function shift();
 
 	/**
-	 * @return Sequence<TValue>
+	 * @return static
 	 */
 	public function slice(int $index, ?int $length = null);
 
@@ -521,7 +522,7 @@ interface Sequence extends Collection, ArrayAccess
 
 	/**
 	 * @param (callable(TValue, TValue): int)|null $comparator
-	 * @return Sequence<TValue>
+	 * @return static
 	 */
 	public function sorted(?callable $comparator = null);
 

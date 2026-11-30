@@ -194,17 +194,13 @@ final class GenericParametersAcceptorResolver
 		$passedArgs = [];
 
 		$parameters = $parametersAcceptor->getParameters();
-		foreach ($parameters as $parameter) {
-			if ($parameter->getName() === '') {
-				$parameters = self::nameParameters($parameters);
-				break;
-			}
-		}
-
 		$namedArgTypes = [];
 		foreach ($argTypes as $i => $argType) {
 			if (is_int($i)) {
 				if (isset($parameters[$i])) {
+					if ($parameters[$i]->getName() === '') {
+						$parameters = self::nameParameters($parameters);
+					}
 					$namedArgTypes[$parameters[$i]->getName()] = $argType;
 					continue;
 				}
@@ -225,10 +221,6 @@ final class GenericParametersAcceptorResolver
 			$namedArgTypes[$i] = $argType;
 		}
 
-		// null when no generic callable like identity(...) is passed for a callable parameter, which is almost always
-		$genericCallables = self::instantiateGenericCallables($parameters, $namedArgTypes, $parametersAcceptor);
-		$genericCallableTypeMaps = $genericCallables === null ? [] : $genericCallables[0];
-
 		// type predicates of passed callables determine their template types exactly,
 		// so they are inferred first and substituted into the parameter types —
 		// the remaining template types are then inferred from what is left over,
@@ -236,19 +228,31 @@ final class GenericParametersAcceptorResolver
 		// called with iterable<int|string> and is_int(...), T0 becomes int and T1 string
 		// null when no passed callable has a type predicate, which is almost always
 		$predicateTypeMap = null;
+		$callableParameters = [];
 		foreach ($parameters as $param) {
 			$paramName = $param->getName();
 			if (!isset($namedArgTypes[$paramName])) {
 				continue;
 			}
 
-			$paramPredicateTypeMap = self::inferPredicateTemplateTypes($param->getType(), $namedArgTypes[$paramName]);
+			$paramType = $param->getType();
+			$argType = $namedArgTypes[$paramName];
+			// a bare template like the T of T $x, the common case, is no callable with parameters
+			if (!$paramType instanceof TemplateType && $argType->isCallable()->yes()) {
+				$callableParameters[] = $param;
+			}
+
+			$paramPredicateTypeMap = self::inferPredicateTemplateTypes($paramType, $argType);
 			if ($paramPredicateTypeMap === null || $paramPredicateTypeMap->isEmpty()) {
 				continue;
 			}
 
 			$predicateTypeMap = $predicateTypeMap === null ? $paramPredicateTypeMap : $predicateTypeMap->union($paramPredicateTypeMap);
 		}
+
+		// null when no generic callable like identity(...) is passed for a callable parameter, which is almost always
+		$genericCallables = $callableParameters === [] ? null : self::instantiateGenericCallables($callableParameters, $namedArgTypes, $parametersAcceptor);
+		$genericCallableTypeMaps = $genericCallables === null ? [] : $genericCallables[0];
 
 		// null when no parameter has a conditional type, which is almost always
 		$conditionalInference = self::createConditionalInference($parameters, $namedArgTypes, $parametersAcceptor->getTemplateTypeMap());
@@ -395,36 +399,26 @@ final class GenericParametersAcceptorResolver
 	 * templates by name, renamed apart from the called function's templates
 	 * and from the ones the arguments mention.
 	 *
-	 * @param list<ParameterReflection> $parameters
+	 * @param list<ParameterReflection> $callableParameters the parameters given a callable argument
 	 * @param array<string, Type> $namedArgTypes
 	 * @return array{array<string, TemplateTypeMap>, array<string, TemplateType>}|null null when no such argument is passed
 	 */
-	private static function instantiateGenericCallables(array $parameters, array $namedArgTypes, ParametersAcceptor $parametersAcceptor): ?array
+	private static function instantiateGenericCallables(array $callableParameters, array $namedArgTypes, ParametersAcceptor $parametersAcceptor): ?array
 	{
 		$calleeTemplateTypeMap = $parametersAcceptor->getTemplateTypeMap();
 		if ($calleeTemplateTypeMap->isEmpty()) {
 			return null;
 		}
 
-		$scope = new OutOfClassScope();
 		$genericCallables = [];
-		foreach ($parameters as $param) {
+		foreach ($callableParameters as $param) {
 			$paramName = $param->getName();
-			if (!isset($namedArgTypes[$paramName])) {
-				continue;
-			}
-
 			$paramType = $param->getType();
 			if (!$paramType->hasTemplateOrLateResolvableType() || !$paramType->isCallable()->yes()) {
 				continue;
 			}
 
-			$argType = $namedArgTypes[$paramName];
-			if (!$argType->isCallable()->yes()) {
-				continue;
-			}
-
-			$argAcceptors = $argType->getCallableParametersAcceptors($scope);
+			$argAcceptors = $namedArgTypes[$paramName]->getCallableParametersAcceptors(new OutOfClassScope());
 			if (
 				count($argAcceptors) !== 1
 				|| $argAcceptors[0]->getTemplateTypeMap()->isEmpty()
@@ -433,7 +427,7 @@ final class GenericParametersAcceptorResolver
 				continue;
 			}
 
-			$paramAcceptors = $paramType->getCallableParametersAcceptors($scope);
+			$paramAcceptors = $paramType->getCallableParametersAcceptors(new OutOfClassScope());
 			if (count($paramAcceptors) !== 1) {
 				continue;
 			}
@@ -445,6 +439,7 @@ final class GenericParametersAcceptorResolver
 			return null;
 		}
 
+		$scope = new OutOfClassScope();
 		$usedNames = [];
 		foreach (array_keys($calleeTemplateTypeMap->getTypes()) as $name) {
 			$usedNames[$name] = true;

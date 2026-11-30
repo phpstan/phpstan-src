@@ -35,6 +35,7 @@ namespace sigs = ptdecl::AssignHandler::sig;
 #include <cstring>
 #include <utility>
 #include <vector>
+#include <vector>
 
 zend_class_entry *pt_ce_assign_handler = nullptr;
 
@@ -42,6 +43,8 @@ zend_class_entry *pt_ce_assign_handler = nullptr;
 #define PT_AH_TERNARY_ARM_EXCLUDED_VALUES_LIMIT 3
 #define PT_AH_DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT 16
 #define PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT 5
+#define PT_AH_DESTRUCTURED_MEMBERS_LIMIT 8
+#define PT_AH_DESTRUCTURED_VARIABLES_LIMIT 8
 
 /* the twin's ASSIGN_OP_BINARY_OPS: each AssignOp class with the BinaryOp
  * computing the value it writes */
@@ -4339,6 +4342,7 @@ private:
 		zval *items = AH_PROP(var, items);
 		if (Z_TYPE_P(items) != IS_ARRAY) return true;
 		zv::Val itemsHolder = zv::Val::copyOf(zv::Ref(items));
+		std::vector<std::pair<zend_string *, zv::Val>> destructuredVariables;
 		for (auto entry : zv::TableRef(Z_ARRVAL_P(itemsHolder.raw()))) {
 			zval *arrayItem = entry.value().deref().raw();
 			if (Z_TYPE_P(arrayItem) == IS_NULL) continue;
@@ -4383,6 +4387,12 @@ private:
 				AH_SETB(dimType, newConstantIntegerType((zend_long) entry.indexKey()));
 				nativeDimType = zv::Val::copyOf(dimType.ref());
 			}
+			{
+				zend_string *destructuredName = ahStringVariableName(itemValue);
+				if (destructuredName != NULL && !zend_is_true(AH_PROP(arrayItem, byRef))) {
+					destructuredVariables.emplace_back(destructuredName, zv::Val::copyOf(dimType.ref()));
+				}
+			}
 			AH_VALB(offsetValueType, ahTypeOp(assignedExprType.raw(), PT_OP_GET_OFFSET_VALUE_TYPE, 1, dimType.raw()));
 			AH_VALB(nativeOffsetValueType, ahTypeOp(assignedExprNativeType.raw(), PT_OP_GET_OFFSET_VALUE_TYPE, 1, nativeDimType.raw()));
 			AH_VALB(getOffsetValueTypeExpr, newNativeTypeExpr(offsetValueType.raw(), nativeOffsetValueType.raw()));
@@ -4420,6 +4430,106 @@ private:
 			}
 			AH_VALB(itemDependencies, ahResultDependencies(itemResult.raw()));
 			writeDependencies.push(std::move(itemDependencies));
+		}
+		AH_OKB(addDestructuredMemberConditionalHolders(scope, assignedExprType.raw(), destructuredVariables));
+
+		return true;
+	}
+
+	/* (twin addDestructuredMemberConditionalHolders()) the destructured
+	 * variables tied together by the member of a constant-array union, each
+	 * guarding the others when its member types are equal or share no
+	 * value; false = pending exception */
+	[[nodiscard]] static bool addDestructuredMemberConditionalHolders(zv::Val &scope, zval *assignedType, std::vector<std::pair<zend_string *, zv::Val>> &destructuredVariables)
+	{
+		if (destructuredVariables.size() < 2 || destructuredVariables.size() > PT_AH_DESTRUCTURED_VARIABLES_LIMIT) return true;
+		{
+			zend_long isConstantArray = ahTypeOpTri(assignedType, PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
+			AH_OKB(isConstantArray >= 0);
+			if (isConstantArray != PT_TRI_YES) return true;
+		}
+		AH_VALB(members, ahTypeOp(assignedType, PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+		uint32_t memberCount = zend_hash_num_elements(Z_ARRVAL_P(members.raw()));
+		if (memberCount < 2 || memberCount > PT_AH_DESTRUCTURED_MEMBERS_LIMIT) return true;
+
+		std::vector<std::pair<zend_string *, std::vector<zv::Val>>> memberTypes;
+		for (auto &[variableName, offsetType] : destructuredVariables) {
+			for (auto &existing : memberTypes) {
+				if (zend_string_equals(existing.first, variableName)) return true;
+			}
+			std::vector<zv::Val> types;
+			for (auto entry : zv::TableRef(Z_ARRVAL_P(members.raw()))) {
+				zval *member = entry.value().deref().raw();
+				zend_long has = ahTypeOpTri(member, PT_OP_HAS_OFFSET_VALUE_TYPE, 1, offsetType.raw());
+				AH_OKB(has >= 0);
+				if (has != PT_TRI_YES) return true;
+				AH_VALB(memberType, ahTypeOp(member, PT_OP_GET_OFFSET_VALUE_TYPE, 1, offsetType.raw()));
+				types.push_back(std::move(memberType));
+			}
+			memberTypes.emplace_back(variableName, std::move(types));
+		}
+
+		zv::Val holders = ahEmptyArray();
+		for (auto &[guardName, guardTypes] : memberTypes) {
+			struct Group { zval *type; std::vector<size_t> memberIndices; };
+			std::vector<Group> groups;
+			bool tellsMembersApart = true;
+			for (size_t i = 0; i < guardTypes.size() && tellsMembersApart; i++) {
+				zval *guardType = guardTypes[i].raw();
+				bool grouped = false;
+				for (Group &group : groups) {
+					bool equal;
+					AH_OKB(ahEquals(group.type, guardType, equal));
+					if (equal) {
+						group.memberIndices.push_back(i);
+						grouped = true;
+						break;
+					}
+					zend_long overlaps = ahTypeOpTri(group.type, PT_OP_IS_SUPER_TYPE_OF, 1, guardType);
+					AH_OKB(overlaps >= 0);
+					if (overlaps != PT_TRI_NO) {
+						tellsMembersApart = false;
+						break;
+					}
+				}
+				if (!grouped && tellsMembersApart) {
+					groups.push_back(Group{guardType, {i}});
+				}
+			}
+			if (!tellsMembersApart || groups.size() < 2) continue;
+
+			zv::Str guardExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(guardName), ZSTR_LEN(guardName)));
+			for (Group &group : groups) {
+				AH_VALB(guardVariable, newVariable(guardName));
+				AH_VALB(guardHolder, newExpressionTypeHolder(guardVariable.raw(), group.type, PT_TRI_YES));
+				zv::Val conditions = ahEmptyArray();
+				ahSetKey(conditions, guardExprString.get(), guardHolder.raw());
+				for (auto &[targetName, targetTypes] : memberTypes) {
+					if (zend_string_equals(targetName, guardName)) continue;
+					// borrowed argv: the union only reads its arguments
+					std::vector<zval> groupTargetTypes;
+					for (size_t i : group.memberIndices) {
+						groupTargetTypes.push_back(*targetTypes[i].raw());
+					}
+					AH_VALB(unionType, pt_type_combinator_union((uint32_t) groupTargetTypes.size(), groupTargetTypes.data()));
+					AH_VALB(targetVariable, newVariable(targetName));
+					AH_VALB(typeHolder, newExpressionTypeHolder(targetVariable.raw(), unionType.raw(), PT_TRI_YES));
+					AH_VALB(holder, newConditionalExpressionHolder(conditions.raw(), typeHolder.raw()));
+					zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(holder.raw()));
+					AH_OKB(!holderKey.isNull());
+					zv::Str targetExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(targetName), ZSTR_LEN(targetName)));
+					nestedSet(holders, targetExprString.get(), holderKey.get(), holder.raw());
+				}
+			}
+		}
+
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(holders.raw()))) {
+			zend_string *target = entry.stringKeyOrNull();
+			if (UNEXPECTED(target == NULL)) {
+				pt_throw_should_not_happen();
+				return false;
+			}
+			AH_SETB(scope, pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), target, Z_ARRVAL_P(entry.value().raw())));
 		}
 
 		return true;
@@ -5103,6 +5213,8 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	cls.privateClassConstantLong("DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT", PT_AH_DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT);
 	cls.privateClassConstantValue("ASSIGN_OP_BINARY_OPS", pt_ah_assign_op_binary_ops_constant);
 	cls.privateClassConstantLong("ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT", PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT);
+	cls.privateClassConstantLong("DESTRUCTURED_MEMBERS_LIMIT", PT_AH_DESTRUCTURED_MEMBERS_LIMIT);
+	cls.privateClassConstantLong("DESTRUCTURED_VARIABLES_LIMIT", PT_AH_DESTRUCTURED_VARIABLES_LIMIT);
 
 	/* the real parameter class names: the DI container autowires the
 	 * service by reflecting the constructor */

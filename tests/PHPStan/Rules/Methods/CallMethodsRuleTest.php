@@ -4749,4 +4749,18 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.2')]
+	public function testBug14571(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-14571.php'], [
+			[
+				'Parameter #1 $vals of method Bug14571\\Binder<array<string, int>>::bindInts() expects array<\'hp\'|\'id\', int>, array{bogus: 123, hp: 1} given.',
+				29,
+			],
+		]);
+	}
+
 }

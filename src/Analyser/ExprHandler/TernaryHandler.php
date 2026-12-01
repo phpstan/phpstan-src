@@ -194,7 +194,7 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 						return $elseType;
 					}
 
-					return TypeCombinator::union(
+					return TypeCombinator::joinValues(
 						TypeCombinator::removeFalsey($condTruthyType),
 						$elseType,
 					);
@@ -209,7 +209,7 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 					return $elseType;
 				}
 
-				return TypeCombinator::union(
+				return TypeCombinator::joinValues(
 					$ifType,
 					$elseType,
 				);

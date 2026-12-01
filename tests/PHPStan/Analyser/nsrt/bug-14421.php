@@ -17,7 +17,7 @@ else {
 }
 if ($b !== null) {
 	assertType('array<mixed>', $_SESSION);
-	assertType('mixed~null', $b);
+	assertType('mixed~null+int', $b);
 	if (!isset($_SESSION['a'])) {
 		echo 'this is absolutely possible';
 	}

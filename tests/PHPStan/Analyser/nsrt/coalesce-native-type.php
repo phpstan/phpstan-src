@@ -16,7 +16,7 @@ function coalesce(): void
 	/** @var non-empty-string|null $x */
 	$x = fetchMixed();
 	assertType('non-empty-string', $x ?? 'fallback');
-	assertNativeType('mixed~null', $x ?? 'fallback');
+	assertNativeType('mixed~null+\'fallback\'', $x ?? 'fallback');
 }
 
 function coalesceAssign(): void
@@ -25,5 +25,5 @@ function coalesceAssign(): void
 	$y = fetchMixed();
 	$y ??= 'fallback';
 	assertType('non-empty-string', $y);
-	assertNativeType('mixed~null', $y);
+	assertNativeType('mixed~null+\'fallback\'', $y);
 }

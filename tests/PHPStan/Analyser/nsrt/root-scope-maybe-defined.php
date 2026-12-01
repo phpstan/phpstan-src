@@ -16,7 +16,7 @@ if (!isset($baz)) {
 	\PHPStan\Testing\assertType('1', $baz);
 }
 
-\PHPStan\Testing\assertType('mixed~null', $baz);
+\PHPStan\Testing\assertType('mixed~null+1', $baz);
 
 function () {
 	\PHPStan\Testing\assertVariableCertainty(TrinaryLogic::createNo(), $foo);

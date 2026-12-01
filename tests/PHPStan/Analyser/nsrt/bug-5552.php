@@ -13,28 +13,28 @@ class HelloWorld
 		} else {
 			assertType('mixed', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 
 		if (A::class === get_parent_class($mixed)) {
 			assertType('Bug5552\A|class-string<Bug5552\A>', $mixed);
 		} else {
-			assertType('mixed', $mixed);
+			assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 
 		if (get_parent_class($mixed) === 'Bug5552\A') {
 			assertType('Bug5552\A|class-string<Bug5552\A>', $mixed);
 		} else {
-			assertType('mixed', $mixed);
+			assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 
 		if ('Bug5552\A' === get_parent_class($mixed)) {
 			assertType('Bug5552\A|class-string<Bug5552\A>', $mixed);
 		} else {
-			assertType('mixed', $mixed);
+			assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(Bug5552\\A|class-string<Bug5552\\A>)', $mixed);
 
 		if (get_parent_class($o) === A::class) {
 			assertType('Bug5552\A', $o);

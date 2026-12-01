@@ -835,6 +835,9 @@ bool pt_void_type_new(zval *out);
  * $subtractedType borrowed, NULL for null); false = pending exception */
 [[nodiscard]] bool pt_never_type_new(zval *out, bool isExplicit = false);
 bool pt_mixed_type_new(zval *out, bool isExplicitMixed = false, zval *subtractedType = NULL);
+/* MixedType::isBareMixed($type, $level), $level NULL for VerbosityLevel::value();
+ * false = pending exception */
+[[nodiscard]] bool pt_mixed_type_is_bare_mixed(zval *type, zval *level, bool &out);
 /* new ObjectWithoutClassType($subtractedType) / new StaticType($classReflection,
  * $subtractedType) / new ThisType($classReflection, $subtractedType) /
  * new GenericStaticType($classReflection, $types, $subtractedType, $variances)
@@ -1261,6 +1264,8 @@ zv::Val pt_type_combinator_call_spread(const char *lcname, size_t len, HashTable
  * doUnion() / doIntersect() / doRemove() bodies TypeCombinatorCache
  * computes a miss with; the arguments borrowed; UNDEF = pending exception */
 zv::Val pt_type_combinator_union(uint32_t argc, zval *argv);
+/* TypeCombinator::joinValues(...$types); UNDEF = pending exception */
+zv::Val pt_type_combinator_join_values(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_intersect(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_remove(zval *fromType, zval *typeToRemove);
 zv::Val pt_type_combinator_remove_null(zval *type);

@@ -14,7 +14,7 @@ function doFoo(Root $root): void
 {
 	// isset()/empty()/?? ensure every link of the chain non-null ahead of the
 	// walk - a ?-> link must be answered from the scope's state, not walked
-	assertType('mixed~null', $root->get()?->prop?->get()?->aaa ?? 'edge');
+	assertType('mixed~null+\'edge\'', $root->get()?->prop?->get()?->aaa ?? 'edge');
 	assertType('bool', isset($root->get()?->prop?->get()?->aaa));
 	assertType('bool', empty($root->get()?->prop?->get()?->aaa));
 }

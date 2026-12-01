@@ -10,7 +10,7 @@ namespace ptdecl::ErrorType {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t reason = 2;
+inline constexpr uint32_t reason = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)

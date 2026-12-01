@@ -29,6 +29,7 @@ namespace sigs = ptdecl::RuleLevelHelper::sig;
 namespace slots = ptdecl::RuleLevelHelper::slot;
 #include "zv.h"
 #include "TypeTraits.h"
+#include "generated/MixedType.h"
 
 zend_class_entry *pt_ce_rule_level_helper = NULL;
 
@@ -44,7 +45,7 @@ public:
 	void construct(zval *reflectionProvider, const bool *flags) const
 	{
 		pt_write_slot(self, slots::reflectionProvider, reflectionProvider);
-		for (uint32_t i = 0; i < 7; i++) {
+		for (uint32_t i = 0; i < 8; i++) {
 			zval flag;
 			ZVAL_BOOL(&flag, flags[i]);
 			pt_write_slot(self, slots::checkNullables + i, &flag);
@@ -66,9 +67,80 @@ public:
 		return true;
 	}
 
+	/* Mirrors acceptsWitnessType(): NULL result (IS_UNDEF without an
+	 * exception) when the witness does not decide, UNDEF with a pending
+	 * exception on failure */
+	zv::Val acceptsWitnessType(zval *acceptingType, zval *acceptedType, bool strictTypes, bool &decided) const
+	{
+		decided = false;
+		if (!flag(slots::checkMixedWitnessTypes) || !flag(slots::checkUnionTypes) || !instanceof_function(Z_OBJCE_P(acceptedType), pt_ce_mixed_type)) {
+			return zv::Val();
+		}
+
+		zval *witnessSlot = OBJ_PROP_NUM(Z_OBJ_P(acceptedType), ptdecl::MixedType::slot::witnessType);
+		if (Z_TYPE_P(witnessSlot) != IS_OBJECT) return zv::Val();
+		zv::Val witness = zv::Val::copyOf(zv::Ref(witnessSlot));
+
+		if (!flag(slots::checkNullables)) {
+			bool containsNull;
+			if (UNEXPECTED(!pt_type_combinator_contains_null(acceptingType, containsNull))) return zv::Val();
+			if (!containsNull) {
+				witness = pt_type_combinator_remove_null(witness.raw());
+				if (UNEXPECTED(witness.isUndef())) return zv::Val();
+				if (instanceof_function(Z_OBJCE_P(witness.raw()), pt_ce_never_type)) return zv::Val();
+			}
+		}
+
+		zv::Val accepts = this->accepts(acceptingType, witness.raw(), strictTypes);
+		if (UNEXPECTED(accepts.isUndef())) return zv::Val();
+		zval rv;
+		zval *result = zend_read_property(Z_OBJCE_P(accepts.raw()), Z_OBJ_P(accepts.raw()), "result", sizeof("result") - 1, 0, &rv);
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		if (zend_is_true(result)) return zv::Val();
+		zval rv2;
+		zval *reasons = zend_read_property(Z_OBJCE_P(accepts.raw()), Z_OBJ_P(accepts.raw()), "reasons", sizeof("reasons") - 1, 0, &rv2);
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		ZVAL_DEREF(reasons);
+
+		/* sprintf('Type %s is %s on some paths.', $acceptedType->describe(typeOnly), $witnessType->describe(value)) */
+		zv::Val typeOnly = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_TYPE_ONLY);
+		if (UNEXPECTED(typeOnly.isUndef())) return zv::Val();
+		zv::Val value = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_VALUE);
+		if (UNEXPECTED(value.isUndef())) return zv::Val();
+		zv::Val acceptedDescription = pt_type_call(Z_OBJ_P(acceptedType), PT_LC("describe"), 1, typeOnly.raw());
+		if (UNEXPECTED(acceptedDescription.isUndef())) return zv::Val();
+		zv::Val witnessDescription = pt_type_call(Z_OBJ_P(witness.raw()), PT_LC("describe"), 1, value.raw());
+		if (UNEXPECTED(witnessDescription.isUndef())) return zv::Val();
+		if (UNEXPECTED(Z_TYPE_P(acceptedDescription.raw()) != IS_STRING || Z_TYPE_P(witnessDescription.raw()) != IS_STRING || Z_TYPE_P(reasons) != IS_ARRAY)) {
+			pt_throw_should_not_happen();
+			return zv::Val();
+		}
+		zend_string *message = zend_strpprintf(0, "Type %s is %s on some paths.", Z_STRVAL_P(acceptedDescription.raw()), Z_STRVAL_P(witnessDescription.raw()));
+
+		zval resultArgs[2];
+		ZVAL_FALSE(&resultArgs[0]);
+		array_init_size(&resultArgs[1], zend_hash_num_elements(Z_ARRVAL_P(reasons)) + 1);
+		add_next_index_str(&resultArgs[1], message);
+		zval *reason;
+		ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(reasons), reason) {
+			Z_TRY_ADDREF_P(reason);
+			add_next_index_zval(&resultArgs[1], reason);
+		} ZEND_HASH_FOREACH_END();
+		zv::Val built = pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, resultArgs);
+		zval_ptr_dtor(&resultArgs[1]);
+		if (UNEXPECTED(built.isUndef())) return zv::Val();
+		decided = true;
+		return built;
+	}
+
 	/* Mirrors accepts(). */
 	zv::Val accepts(zval *acceptingType, zval *acceptedType, bool strictTypes) const
 	{
+		bool witnessDecided;
+		zv::Val witnessResult = acceptsWitnessType(acceptingType, acceptedType, strictTypes, witnessDecided);
+		if (witnessDecided) return witnessResult;
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+
 		/* [$acceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType); */
 		bool checkForUnion;
 		zv::Val transformedAccepted = transformAcceptedType(acceptingType, acceptedType, checkForUnion);
@@ -818,8 +890,8 @@ PT_MINIT_REGISTRATION(pt_register_rule_level_helper)
 	/* eight parameters: zp::parse stops at six */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *reflectionProvider;
-		bool flags[7];
-		ZEND_PARSE_PARAMETERS_START(8, 8)
+		bool flags[8] = {false, false, false, false, false, false, false, false};
+		ZEND_PARSE_PARAMETERS_START(8, 9)
 			Z_PARAM_OBJECT(reflectionProvider)
 			Z_PARAM_BOOL(flags[0])
 			Z_PARAM_BOOL(flags[1])
@@ -828,6 +900,8 @@ PT_MINIT_REGISTRATION(pt_register_rule_level_helper)
 			Z_PARAM_BOOL(flags[4])
 			Z_PARAM_BOOL(flags[5])
 			Z_PARAM_BOOL(flags[6])
+			Z_PARAM_OPTIONAL
+			Z_PARAM_BOOL(flags[7])
 		ZEND_PARSE_PARAMETERS_END();
 		RuleLevelHelper(Z_OBJ_P(ZEND_THIS)).construct(reflectionProvider, flags);
 	});

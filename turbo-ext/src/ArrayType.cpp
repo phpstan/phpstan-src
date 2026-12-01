@@ -568,7 +568,7 @@ public:
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		bool isMixedKeyType, isMixedItemType;
-		if (UNEXPECTED(!isImplicitMixed(k, isMixedKeyType) || !isImplicitMixed(i, isMixedItemType))) return zv::Val();
+		if (UNEXPECTED(!isImplicitMixed(k, level, isMixedKeyType) || !isImplicitMixed(i, level, isMixedItemType))) return zv::Val();
 		pt_verbosity_case which;
 		if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
 		bool keyOmitted = isMixedKeyType;
@@ -1821,7 +1821,7 @@ public:
 		zval *i = k != NULL ? itemType() : NULL; /* one Error at a time, as the twin's first read raises */
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		bool isMixedKeyType, isMixedItemType;
-		if (UNEXPECTED(!isImplicitMixed(k, isMixedKeyType) || !isImplicitMixed(i, isMixedItemType))) return zv::Val();
+		if (UNEXPECTED(!isImplicitMixed(k, NULL, isMixedKeyType) || !isImplicitMixed(i, NULL, isMixedItemType))) return zv::Val();
 		zv::Val name = zv::Val::string("array", sizeof("array") - 1);
 		if (isMixedKeyType && isMixedItemType) return pt_type_new(PT_CLASS_IDENTIFIER_TYPE_NODE, 1, name.raw());
 		zv::Val identifier = pt_type_new(PT_CLASS_IDENTIFIER_TYPE_NODE, 1, name.raw());
@@ -2017,21 +2017,13 @@ private:
 		return description;
 	}
 
-	/* $type instanceof MixedType && $type->describe(VerbosityLevel::precise()) === 'mixed' && !$type->isExplicitMixed();
-	 * false = pending exception */
-	[[nodiscard]] static bool isImplicitMixed(zval *type, bool &out)
+	/* MixedType::isBareMixed($type, $level) && !$type->isExplicitMixed(), $level
+	 * NULL for VerbosityLevel::value(); false = pending exception */
+	[[nodiscard]] static bool isImplicitMixed(zval *type, zval *level, bool &out)
 	{
-		bool isMixed;
-		if (UNEXPECTED(!isInstance(type, pt_ce_mixed_type, isMixed))) return false;
-		if (!isMixed) {
-			out = false;
-			return true;
-		}
-		zval description;
-		if (UNEXPECTED(!pt_type_describe_precise(type, &description))) return false;
-		bool plain = zv::Ref(&description).stringEquals("mixed");
-		zval_ptr_dtor(&description);
-		if (!plain) {
+		bool bare;
+		if (UNEXPECTED(!pt_mixed_type_is_bare_mixed(type, level, bare))) return false;
+		if (!bare) {
 			out = false;
 			return true;
 		}

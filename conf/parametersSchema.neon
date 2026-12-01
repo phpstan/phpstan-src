@@ -69,6 +69,7 @@ parametersSchema:
 		checkTemplateTypeBounds: bool()
 		reportTemplateInImportedTypeAlias: bool()
 		checkConditionalParameterTypes: bool()
+		checkMixedWitnessTypes: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

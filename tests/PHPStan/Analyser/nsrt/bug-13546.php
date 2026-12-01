@@ -41,11 +41,11 @@ function maybeArray(array $array, $mixed): void
 	$arrayOrMixed = rand(0, 1) ? $array : $mixed;
 
 	if (array_key_last($arrayOrMixed) !== null) {
-		assertType('mixed', $arrayOrMixed);
+		assertType('mixed+array', $arrayOrMixed);
 	} else {
-		assertType('mixed', $arrayOrMixed);
+		assertType('mixed+array', $arrayOrMixed);
 	}
-	assertType('mixed', $arrayOrMixed);
+	assertType('mixed+array', $arrayOrMixed);
 }
 
 function mixedLast($mixed): void

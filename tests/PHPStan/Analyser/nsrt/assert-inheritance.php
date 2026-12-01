@@ -86,7 +86,7 @@ function (IntWrapper $test, $val) {
 		assertType('int', $val);
 	}
 
-	assertType('mixed', $val);
+	assertType('mixed+int', $val);
 	$test->assert($val);
 	assertType('int', $val);
 };
@@ -104,7 +104,7 @@ function (DateTimeInterfaceWrapper $test, $val) {
 		assertType('DateTimeInterface', $val);
 	}
 
-	assertType('mixed', $val);
+	assertType('mixed+DateTimeInterface', $val);
 	$test->assert($val);
 	assertType('DateTimeInterface', $val);
 };

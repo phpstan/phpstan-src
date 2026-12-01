@@ -467,23 +467,23 @@ function subtract($m) {
 		assertType('0', (int) $m);
 	}
 	if ($m !== true) {
-		assertType("mixed~true", $m);
+		assertType("mixed~true+(0.0|''|'0'|array{}|int|false|null)", $m);
 		assertType('int', (int) $m);
 	}
 
 	if ($m != false) {
-		assertType("mixed~(0|0.0|''|'0'|array{}|false|null)", $m);
+		assertType("mixed~(0|0.0|''|'0'|array{}|false|null)+(int<min, -1>|int<1, max>|true)", $m);
 		assertType('int', (int) $m);
 	}
 	if ($m !== false) {
-		assertType("mixed~false", $m);
+		assertType("mixed~false+(0.0|''|'0'|array{}|int|true|null)", $m);
 		assertType('int', (int) $m); // mixed could still contain falsey values, which cast to 0
 	}
 	if (!is_string($m) && !is_float($m)) {
-		assertType("mixed~(float|string)", $m);
+		assertType("mixed~(float|string)+(array{}|bool|int|null)", $m);
 		assertType('int', (int) $m);
 		if ($m != false) {
-			assertType("mixed~(0|array{}|float|string|false|null)", $m);
+			assertType("mixed~(0|array{}|float|string|false|null)+(int<min, -1>|int<1, max>|true)", $m);
 			assertType('int<min, -1>|int<1, max>', (int) $m);
 		}
 	}

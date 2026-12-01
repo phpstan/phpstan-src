@@ -40,3 +40,4 @@ parameters:
 		checkTemplateTypeBounds: true
 		reportTemplateInImportedTypeAlias: true
 		checkConditionalParameterTypes: true
+		checkMixedWitnessTypes: true

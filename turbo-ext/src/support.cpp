@@ -1382,9 +1382,9 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 	}
 	if (UNEXPECTED(EG(exception))) return false;
 	{
-		/* TypeCombinator::widen(TypeCombinator::union($a->type, $b->type)) */
+		/* TypeCombinator::widen(TypeCombinator::joinValues($a->type, $b->type)) */
 		zval union_type;
-		if (UNEXPECTED(!pt_type_combinator_binary("union", sizeof("union") - 1, a_type, b_type, &union_type))) return false;
+		if (UNEXPECTED(!pt_type_combinator_binary("joinvalues", sizeof("joinvalues") - 1, a_type, b_type, &union_type))) return false;
 		zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, &union_type);
 		zval_ptr_dtor(&union_type);
 		if (UNEXPECTED(widened.isUndef())) return false;

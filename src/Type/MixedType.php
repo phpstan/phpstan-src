@@ -60,17 +60,28 @@ class MixedType implements CompoundType, SubtractableType
 
 	private ?Type $subtractedType;
 
-	/** @api */
+	private ?Type $witnessType;
+
+	/**
+	 * @api
+	 * @param Type|null $witnessType What some path is known to produce, which a union with mixed would otherwise lose, as `mixed+int` of `$c ? $mixed : 1`. Only RuleLevelHelper::accepts() reads it.
+	 */
 	public function __construct(
 		private bool $isExplicitMixed = false,
 		?Type $subtractedType = null,
+		?Type $witnessType = null,
 	)
 	{
 		if ($subtractedType instanceof NeverType) {
 			$subtractedType = null;
 		}
 
+		if ($witnessType instanceof NeverType || $witnessType instanceof self) {
+			$witnessType = null;
+		}
+
 		$this->subtractedType = $subtractedType;
+		$this->witnessType = $witnessType;
 	}
 
 	public function getReferencedClasses(): array
@@ -409,7 +420,7 @@ class MixedType implements CompoundType, SubtractableType
 
 		if ($this->subtractedType === null) {
 			if ($type->subtractedType === null) {
-				return true;
+				return $this->witnessEquals($type);
 			}
 
 			return false;
@@ -419,7 +430,20 @@ class MixedType implements CompoundType, SubtractableType
 			return false;
 		}
 
-		return $this->subtractedType->equals($type->subtractedType);
+		if (!$this->subtractedType->equals($type->subtractedType)) {
+			return false;
+		}
+
+		return $this->witnessEquals($type);
+	}
+
+	private function witnessEquals(self $type): bool
+	{
+		if ($this->witnessType === null || $type->witnessType === null) {
+			return $this->witnessType === $type->witnessType;
+		}
+
+		return $this->witnessType->equals($type->witnessType);
 	}
 
 	public function isSubTypeOf(Type $otherType): IsSuperTypeOfResult
@@ -596,9 +620,9 @@ class MixedType implements CompoundType, SubtractableType
 		return $level->handle(
 			static fn (): string => 'mixed',
 			static fn (): string => 'mixed',
-			fn (): string => 'mixed' . $this->describeSubtractedType($this->subtractedType, $level),
+			fn (): string => 'mixed' . $this->describeSubtractedType($this->subtractedType, $level) . $this->describeWitnessType($level),
 			function () use ($level): string {
-				$description = 'mixed' . $this->describeSubtractedType($this->subtractedType, $level);
+				$description = 'mixed' . $this->describeSubtractedType($this->subtractedType, $level) . $this->describeWitnessType($level);
 
 				if ($this->isExplicitMixed) {
 					$description .= '=explicit';
@@ -609,6 +633,19 @@ class MixedType implements CompoundType, SubtractableType
 				return $description;
 			},
 		);
+	}
+
+	private function describeWitnessType(VerbosityLevel $level): string
+	{
+		if ($this->witnessType === null) {
+			return '';
+		}
+
+		if ($this->witnessType instanceof UnionType) {
+			return sprintf('+(%s)', $this->witnessType->describe($level));
+		}
+
+		return sprintf('+%s', $this->witnessType->describe($level));
 	}
 
 	public function toBoolean(): BooleanType
@@ -860,11 +897,12 @@ class MixedType implements CompoundType, SubtractableType
 		if ($type instanceof self && !$type instanceof TemplateType) {
 			return new NeverType();
 		}
+		$witnessType = $this->witnessType !== null ? TypeCombinator::remove($this->witnessType, $type) : null;
 		if ($this->subtractedType !== null) {
 			$type = TypeCombinator::union($this->subtractedType, $type);
 		}
 
-		return new self($this->isExplicitMixed, $type);
+		return new self($this->isExplicitMixed, $type, $witnessType);
 	}
 
 	public function getTypeWithoutSubtractedType(): Type
@@ -874,7 +912,33 @@ class MixedType implements CompoundType, SubtractableType
 
 	public function changeSubtractedType(?Type $subtractedType): Type
 	{
-		return new self($this->isExplicitMixed, $subtractedType);
+		return new self($this->isExplicitMixed, $subtractedType, $this->witnessType);
+	}
+
+	/**
+	 * Whether a container leaves the type out of its description, as `array` for
+	 * `array<mixed>`: a mixed with nothing subtracted, and without a witness at
+	 * the levels that print witnesses.
+	 *
+	 * @phpstan-assert-if-true MixedType $type
+	 */
+	public static function isBareMixed(?Type $type, VerbosityLevel $level): bool
+	{
+		if (!$type instanceof self || $type instanceof ErrorType || $type instanceof TemplateType || $type->subtractedType !== null) {
+			return false;
+		}
+
+		return $type->witnessType === null || $level->isTypeOnly() || $level->isValue();
+	}
+
+	public function getWitnessType(): ?Type
+	{
+		return $this->witnessType;
+	}
+
+	public function changeWitnessType(?Type $witnessType): self
+	{
+		return new self($this->isExplicitMixed, $this->subtractedType, $witnessType);
 	}
 
 	public function getSubtractedType(): ?Type
@@ -884,7 +948,16 @@ class MixedType implements CompoundType, SubtractableType
 
 	public function traverse(callable $cb): Type
 	{
-		return $this;
+		if ($this->witnessType === null) {
+			return $this;
+		}
+
+		$witnessType = $cb($this->witnessType);
+		if ($witnessType === $this->witnessType) {
+			return $this;
+		}
+
+		return new self($this->isExplicitMixed, $this->subtractedType, $witnessType);
 	}
 
 	public function traverseSimultaneously(Type $right, callable $cb): Type

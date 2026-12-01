@@ -27,6 +27,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\UnionType;
+use PHPStan\Type\VerbosityLevel;
 use function count;
 use function sprintf;
 
@@ -51,6 +52,8 @@ final class RuleLevelHelper
 		private bool $checkBenevolentUnionTypes,
 		#[AutowiredParameter(ref: '%tips.discoveringSymbols%')]
 		private bool $discoveringSymbolsTip,
+		#[AutowiredParameter(ref: '%featureToggles.checkMixedWitnessTypes%')]
+		private bool $checkMixedWitnessTypes = false,
 	)
 	{
 	}
@@ -245,6 +248,11 @@ final class RuleLevelHelper
 	/** @api */
 	public function accepts(Type $acceptingType, Type $acceptedType, bool $strictTypes): RuleLevelHelperAcceptsResult
 	{
+		$witnessResult = $this->acceptsWitnessType($acceptingType, $acceptedType, $strictTypes);
+		if ($witnessResult !== null) {
+			return $witnessResult;
+		}
+
 		[$acceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType);
 		$acceptingType = $this->transformCommonType($acceptingType);
 
@@ -254,6 +262,39 @@ final class RuleLevelHelper
 			$checkForUnion ? $accepts->yes() : !$accepts->no(),
 			$accepts->reasons,
 		);
+	}
+
+	/**
+	 * A mixed that absorbed other types is accepted like mixed, but what some
+	 * path is known to produce is checked like any member of a union.
+	 */
+	private function acceptsWitnessType(Type $acceptingType, Type $acceptedType, bool $strictTypes): ?RuleLevelHelperAcceptsResult
+	{
+		if (!$this->checkMixedWitnessTypes || !$this->checkUnionTypes || !$acceptedType instanceof MixedType) {
+			return null;
+		}
+
+		$witnessType = $acceptedType->getWitnessType();
+		if ($witnessType === null) {
+			return null;
+		}
+
+		if (!$this->checkNullables && !TypeCombinator::containsNull($acceptingType)) {
+			$witnessType = TypeCombinator::removeNull($witnessType);
+			if ($witnessType instanceof NeverType) {
+				return null;
+			}
+		}
+
+		$accepts = $this->accepts($acceptingType, $witnessType, $strictTypes);
+		if ($accepts->result) {
+			return null;
+		}
+
+		return new RuleLevelHelperAcceptsResult(false, [
+			sprintf('Type %s is %s on some paths.', $acceptedType->describe(VerbosityLevel::typeOnly()), $witnessType->describe(VerbosityLevel::value())),
+			...$accepts->reasons,
+		]);
 	}
 
 	/**

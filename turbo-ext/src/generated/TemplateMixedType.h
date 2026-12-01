@@ -10,12 +10,12 @@ namespace ptdecl::TemplateMixedType {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t name = 2;
-inline constexpr uint32_t scope = 3;
-inline constexpr uint32_t strategy = 4;
-inline constexpr uint32_t variance = 5;
-inline constexpr uint32_t bound = 6;
-inline constexpr uint32_t default_ = 7;
+inline constexpr uint32_t name = 3;
+inline constexpr uint32_t scope = 4;
+inline constexpr uint32_t strategy = 5;
+inline constexpr uint32_t variance = 6;
+inline constexpr uint32_t bound = 7;
+inline constexpr uint32_t default_ = 8;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)

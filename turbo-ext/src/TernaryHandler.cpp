@@ -390,7 +390,7 @@ private:
 			zv::Val truthyPart = pt_type_combinator_call(PT_LC("removefalsey"), 1, condTruthyType.raw());
 			if (UNEXPECTED(truthyPart.isUndef())) return zv::Val();
 			zv::Args unionArgv{truthyPart.raw(), elseType.raw()};
-			return pt_type_combinator_union(2, unionArgv);
+			return pt_type_combinator_join_values(2, unionArgv);
 		}
 
 		zv::Val ifType = pt_expression_result_get_type_on_scope(ifResult, ifProcessingScope, nativeTypesPromoted);
@@ -404,7 +404,7 @@ private:
 		if (isFalse) return elseType;
 
 		zv::Args unionArgv{ifType.raw(), elseType.raw()};
-		return pt_type_combinator_union(2, unionArgv);
+		return pt_type_combinator_join_values(2, unionArgv);
 	}
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use

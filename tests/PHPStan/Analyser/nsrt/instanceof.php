@@ -123,7 +123,7 @@ class Foo extends BarParent
 			assertType('object', $subject);
 			assertType('bool', $subject instanceof $other);
 		} else {
-			assertType('mixed', $subject);
+			assertType('mixed+(InstanceOfNamespace\\BarInterface|InstanceOfNamespace\\BarParent)', $subject);
 			assertType('bool', $subject instanceof $other);
 		}
 
@@ -131,7 +131,7 @@ class Foo extends BarParent
 			assertType('ObjectT of InstanceOfNamespace\BarInterface (method InstanceOfNamespace\Foo::testExprInstanceof(), argument)', $subject);
 			assertType('bool', $subject instanceof $objectT);
 		} else {
-			assertType('mixed', $subject);
+			assertType('mixed+object', $subject);
 			assertType('bool', $subject instanceof $objectT); // can be false
 		}
 
@@ -139,7 +139,7 @@ class Foo extends BarParent
 			assertType('ObjectT of InstanceOfNamespace\BarInterface (method InstanceOfNamespace\Foo::testExprInstanceof(), argument)', $subject);
 			assertType('bool', $subject instanceof $objectTString);
 		} else {
-			assertType('mixed', $subject);
+			assertType('mixed+object', $subject);
 			assertType('bool', $subject instanceof $objectTString); // can be false
 		}
 
@@ -147,7 +147,7 @@ class Foo extends BarParent
 			assertType('MixedT (method InstanceOfNamespace\Foo::testExprInstanceof(), argument)&object', $subject);
 			assertType('bool', $subject instanceof $mixedTString);
 		} else {
-			assertType('mixed', $subject);
+			assertType('mixed+object', $subject);
 			assertType('bool', $subject instanceof $mixedTString); // can be false
 		}
 
@@ -155,7 +155,7 @@ class Foo extends BarParent
 			assertType('object', $subject);
 			assertType('bool', $subject instanceof $string);
 		} else {
-			assertType('mixed', $subject);
+			assertType('mixed+object', $subject);
 			assertType('bool', $subject instanceof $string);
 		}
 

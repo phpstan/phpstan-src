@@ -158,7 +158,7 @@ private:
 			zv::Val leftType = leftIsSetType(nodeScopeResolver, leftExpr, leftResult, evaluationScope, chainResults, rootExpr, nativeTypesPromoted);
 			if (UNEXPECTED(leftType.isUndef())) return zv::Val();
 			zv::Args unionArgv{leftType.raw(), rightType.raw()};
-			return pt_type_combinator_union(2, unionArgv);
+			return pt_type_combinator_join_values(2, unionArgv);
 		}
 
 		return rightType;

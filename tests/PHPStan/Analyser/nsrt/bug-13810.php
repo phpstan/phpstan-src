@@ -27,7 +27,7 @@ function doBar($isSupported): void
 		return $isSupported($arg);
 	};
 
-	assertType('mixed~null', $isSupported);
+	assertType('mixed~null+Closure(mixed): bool', $isSupported);
 	$isSupported('foo');
 }
 

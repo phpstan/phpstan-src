@@ -226,8 +226,8 @@ function contravariant(): void
 	$b = new Sink();
 	$z = joinSinks($a, $b);
 	$z->accept(1);
-	assertType('TemplateArgumentMultipleSites\Sink<mixed>', $a);
-	assertType('TemplateArgumentMultipleSites\Sink<mixed>', $z);
+	assertType('TemplateArgumentMultipleSites\\Sink<mixed>', $a);
+	assertType('TemplateArgumentMultipleSites\\Sink<mixed>', $z);
 }
 
 /** @param list<int> $items */

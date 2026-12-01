@@ -60,39 +60,104 @@ public:
 	/* __construct(private bool $isExplicitMixed = false, ?Type
 	 * $subtractedType = null): a NeverType subtracted type is dropped;
 	 * $subtractedType borrowed, NULL for null */
-	void construct(bool isExplicitMixed, zval *subtractedType)
+	void construct(bool isExplicitMixed, zval *subtractedType, zval *witnessType = NULL)
 	{
 		if (subtractedType != NULL && instanceof_function(Z_OBJCE_P(subtractedType), pt_ce_never_type)) {
 			subtractedType = NULL;
 		}
-		zval *subtractedSlot = OBJ_PROP_NUM(self, slots::subtractedType);
-		zval *explicitSlot = OBJ_PROP_NUM(self, slots::isExplicitMixed);
-		/* the slot is overwritten in place: a repeated parent::__construct()
-		 * call from a subclass would otherwise leak the first value */
-		zval previous;
-		ZVAL_COPY_VALUE(&previous, subtractedSlot);
-		if (subtractedType == NULL) {
-			ZVAL_NULL(subtractedSlot);
-		} else {
-			ZVAL_COPY(subtractedSlot, subtractedType);
+		if (witnessType != NULL && (instanceof_function(Z_OBJCE_P(witnessType), pt_ce_never_type) || instanceof_function(Z_OBJCE_P(witnessType), pt_ce_mixed_type))) {
+			witnessType = NULL;
 		}
+		zval *explicitSlot = OBJ_PROP_NUM(self, slots::isExplicitMixed);
+		writeTypeSlot(OBJ_PROP_NUM(self, slots::subtractedType), subtractedType);
+		writeTypeSlot(OBJ_PROP_NUM(self, slots::witnessType), witnessType);
 		ZVAL_BOOL(explicitSlot, isExplicitMixed);
-		Z_PROP_FLAG_P(subtractedSlot) = 0; /* no longer IS_PROP_UNINIT */
 		Z_PROP_FLAG_P(explicitSlot) = 0;
+	}
+
+	/* the slot is overwritten in place: a repeated parent::__construct()
+	 * call from a subclass would otherwise leak the first value */
+	static void writeTypeSlot(zval *slot, zval *type)
+	{
+		zval previous;
+		ZVAL_COPY_VALUE(&previous, slot);
+		if (type == NULL) {
+			ZVAL_NULL(slot);
+		} else {
+			ZVAL_COPY(slot, type);
+		}
+		Z_PROP_FLAG_P(slot) = 0; /* no longer IS_PROP_UNINIT */
 		if (Z_TYPE(previous) != IS_UNDEF) {
 			zval_ptr_dtor(&previous);
 		}
 	}
 
-	/* new self($isExplicitMixed, $subtractedType) — exactly the class, as
-	 * the twin's `new self` / `new MixedType` sites spell it; UNDEF =
-	 * pending exception */
-	static zv::Val create(bool isExplicitMixed = false, zval *subtractedType = NULL)
+	/* new self($isExplicitMixed, $subtractedType, $witnessType) — exactly
+	 * the class, as the twin's `new self` / `new MixedType` sites spell it;
+	 * UNDEF = pending exception */
+	static zv::Val create(bool isExplicitMixed = false, zval *subtractedType = NULL, zval *witnessType = NULL)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_mixed_type) != SUCCESS)) return zv::Val();
-		MixedType(Z_OBJ(object)).construct(isExplicitMixed, subtractedType);
+		MixedType(Z_OBJ(object)).construct(isExplicitMixed, subtractedType, witnessType);
 		return zv::Val::adopt(object);
+	}
+
+	/* $this->witnessType (borrowed, IS_NULL or IS_OBJECT); NULL with an
+	 * Error pending when the constructor never ran */
+	zval *witnessType() const { return witnessTypeOf(self); }
+
+	static zval *witnessTypeOf(zend_object *object)
+	{
+		zval *slot = OBJ_PROP_NUM(object, slots::witnessType);
+		if (UNEXPECTED(Z_TYPE_P(slot) == IS_UNDEF)) {
+			zend_throw_error(NULL, "Typed property %s::$witnessType must not be accessed before initialization", ZSTR_VAL(pt_ce_mixed_type->name));
+			return NULL;
+		}
+		return slot;
+	}
+
+	/* Mirrors witnessEquals(); false with an exception pending */
+	[[nodiscard]] bool witnessEquals(zval *type, bool &out) const
+	{
+		zval *witness = witnessType();
+		if (UNEXPECTED(witness == NULL)) return false;
+		zval *typeWitness = witnessTypeOf(Z_OBJ_P(type));
+		if (UNEXPECTED(typeWitness == NULL)) return false;
+		if (Z_TYPE_P(witness) == IS_NULL || Z_TYPE_P(typeWitness) == IS_NULL) {
+			out = Z_TYPE_P(witness) == IS_NULL && Z_TYPE_P(typeWitness) == IS_NULL;
+			return true;
+		}
+		return pt_type_op_bool(Z_OBJ_P(witness), PT_OP_EQUALS, 1, typeWitness, out);
+	}
+
+	/* new self($this->isExplicitMixed, $this->subtractedType, $witnessType);
+	 * UNDEF = pending exception */
+	zv::Val changeWitnessType(zval *witness) const
+	{
+		bool explicitMixed = false;
+		if (UNEXPECTED(!isExplicitMixed(explicitMixed))) return zv::Val();
+		zval *subtracted = subtractedType();
+		if (UNEXPECTED(subtracted == NULL)) return zv::Val();
+		return create(explicitMixed, Z_TYPE_P(subtracted) == IS_NULL ? NULL : subtracted, witness);
+	}
+
+	/* $this without a witness, $cb applied to it otherwise; UNDEF = pending
+	 * exception */
+	zv::Val traverse(zend_fcall_info *fci, zend_fcall_info_cache *fcc) const
+	{
+		zval *witness = witnessType();
+		if (UNEXPECTED(witness == NULL)) return zv::Val();
+		if (Z_TYPE_P(witness) == IS_NULL) return pt_op_this(self);
+		zval newWitness;
+		if (UNEXPECTED(!pt_call_fci(fci, fcc, 1, witness, &newWitness))) return zv::Val();
+		zv::Val mapped = zv::Val::adopt(newWitness);
+		if (Z_TYPE_P(mapped.raw()) == IS_OBJECT && Z_OBJ_P(mapped.raw()) == Z_OBJ_P(witness)) return pt_op_this(self);
+		if (UNEXPECTED(Z_TYPE_P(mapped.raw()) != IS_OBJECT)) {
+			zend_type_error("phpstan_turbo: MixedType::traverse() callback must return a Type");
+			return zv::Val();
+		}
+		return changeWitnessType(mapped.raw());
 	}
 
 	/* $this->subtractedType (borrowed, IS_NULL or IS_OBJECT); NULL with an
@@ -365,8 +430,11 @@ public:
 		if (Z_TYPE_P(subtracted) == IS_NULL) {
 			zval *typeSubtracted = subtractedTypeOf(Z_OBJ_P(type));
 			if (UNEXPECTED(typeSubtracted == NULL)) return false;
-			out = Z_TYPE_P(typeSubtracted) == IS_NULL;
-			return true;
+			if (Z_TYPE_P(typeSubtracted) != IS_NULL) {
+				out = false;
+				return true;
+			}
+			return witnessEquals(type, out);
 		}
 		zval *typeSubtracted = subtractedTypeOf(Z_OBJ_P(type));
 		if (UNEXPECTED(typeSubtracted == NULL)) return false;
@@ -374,7 +442,9 @@ public:
 			out = false;
 			return true;
 		}
-		return pt_type_op_bool(Z_OBJ_P(subtracted), PT_OP_EQUALS, 1, typeSubtracted, out);
+		if (UNEXPECTED(!pt_type_op_bool(Z_OBJ_P(subtracted), PT_OP_EQUALS, 1, typeSubtracted, out))) return false;
+		if (!out) return true;
+		return witnessEquals(type, out);
 	}
 
 	/* yes for a MixedType that is no TemplateMixedType, no when the
@@ -490,6 +560,24 @@ public:
 		smart_str description = {NULL, 0};
 		smart_str_appendl(&description, "mixed", 5);
 		smart_str_append(&description, zv::Ref(subtractedDescription.raw()).asString());
+		/* . $this->describeWitnessType($level) */
+		zval *witness = witnessType();
+		if (UNEXPECTED(witness == NULL)) {
+			smart_str_free(&description);
+			return zv::Val();
+		}
+		if (Z_TYPE_P(witness) != IS_NULL) {
+			zv::Val witnessDescription = pt_type_call(Z_OBJ_P(witness), PT_LC("describe"), 1, level);
+			if (UNEXPECTED(witnessDescription.isUndef() || !zv::Ref(witnessDescription.raw()).isString())) {
+				smart_str_free(&description);
+				if (!EG(exception)) zend_type_error("phpstan_turbo: describe() must return string");
+				return zv::Val();
+			}
+			bool parenthesized = instanceof_function(Z_OBJCE_P(witness), pt_ce_union_type);
+			smart_str_appendl(&description, parenthesized ? "+(" : "+", parenthesized ? 2 : 1);
+			smart_str_append(&description, zv::Ref(witnessDescription.raw()).asString());
+			if (parenthesized) smart_str_appendc(&description, ')');
+		}
 		if (which == PT_VERBOSITY_CACHE) {
 			bool explicitMixed = false;
 			if (UNEXPECTED(!isExplicitMixed(explicitMixed))) {
@@ -786,6 +874,14 @@ public:
 			if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
 			if (!isTemplate) return pt_type_new_never_type();
 		}
+		/* $witnessType = $this->witnessType !== null ? TypeCombinator::remove($this->witnessType, $type) : null */
+		zval *witness = witnessType();
+		if (UNEXPECTED(witness == NULL)) return zv::Val();
+		zv::Val remainingWitness;
+		if (Z_TYPE_P(witness) != IS_NULL) {
+			remainingWitness = pt_type_combinator_remove(witness, type);
+			if (UNEXPECTED(remainingWitness.isUndef())) return zv::Val();
+		}
 		zval *subtracted = subtractedType();
 		if (UNEXPECTED(subtracted == NULL)) return zv::Val();
 		zv::Val unioned;
@@ -798,7 +894,7 @@ public:
 
 		bool explicitMixed = false;
 		if (UNEXPECTED(!isExplicitMixed(explicitMixed))) return zv::Val();
-		return create(explicitMixed, type);
+		return create(explicitMixed, type, remainingWitness.isUndef() ? NULL : remainingWitness.raw());
 	}
 
 	/* new self($this->isExplicitMixed, $subtractedType); UNDEF = pending
@@ -807,7 +903,9 @@ public:
 	{
 		bool explicitMixed = false;
 		if (UNEXPECTED(!isExplicitMixed(explicitMixed))) return zv::Val();
-		return create(explicitMixed, subtractedType);
+		zval *witness = witnessType();
+		if (UNEXPECTED(witness == NULL)) return zv::Val();
+		return create(explicitMixed, subtractedType, Z_TYPE_P(witness) == IS_NULL ? NULL : witness);
 	}
 
 	/* no when the subtracted type covers every array, maybe otherwise; -1 =
@@ -1305,6 +1403,28 @@ zv::Val pt_type_identity_callback()
 	return zv::Val::adopt(closure);
 }
 
+bool pt_mixed_type_is_bare_mixed(zval *type, zval *level, bool &out)
+{
+	out = false;
+	if (Z_TYPE_P(type) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(type), pt_ce_mixed_type) || instanceof_function(Z_OBJCE_P(type), pt_ce_error_type)) return true;
+	bool isTemplate;
+	if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return false;
+	if (isTemplate) return true;
+	zval *subtracted = phpstanturbo::MixedType::subtractedTypeOf(Z_OBJ_P(type));
+	if (UNEXPECTED(subtracted == NULL)) return false;
+	if (Z_TYPE_P(subtracted) != IS_NULL) return true;
+	zval *witness = phpstanturbo::MixedType::witnessTypeOf(Z_OBJ_P(type));
+	if (UNEXPECTED(witness == NULL)) return false;
+	if (Z_TYPE_P(witness) == IS_NULL || level == NULL) {
+		out = true;
+		return true;
+	}
+	pt_verbosity_case which;
+	if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return false;
+	out = which == PT_VERBOSITY_TYPE_ONLY || which == PT_VERBOSITY_VALUE;
+	return true;
+}
+
 bool pt_mixed_type_new(zval *out, bool isExplicitMixed, zval *subtractedType)
 {
 	return pt_val_into(MixedType::create(isExplicitMixed, subtractedType), out);
@@ -1515,8 +1635,9 @@ PT_MINIT_REGISTRATION(pt_register_mixed_type)
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		bool isExplicitMixed = false;
 		zval *subtractedType = NULL;
-		if (!zp::parse<zp::Opt<zp::Bool>, zp::Opt<zp::TypeObjOrNull>>(execute_data, isExplicitMixed, subtractedType)) RETURN_THROWS();
-		PT_THIS.construct(isExplicitMixed, subtractedType);
+		zval *witnessType = NULL;
+		if (!zp::parse<zp::Opt<zp::Bool>, zp::Opt<zp::TypeObjOrNull>, zp::Opt<zp::TypeObjOrNull>>(execute_data, isExplicitMixed, subtractedType, witnessType)) RETURN_THROWS();
+		PT_THIS.construct(isExplicitMixed, subtractedType, witnessType);
 	});
 
 	cls.method(sigs::getReferencedClasses, mtEmptyArray0);
@@ -1787,8 +1908,31 @@ PT_MINIT_REGISTRATION(pt_register_mixed_type)
 	});
 	cls.op(PT_OP_GET_SUBTRACTED_TYPE, PT_OP_LAMBDA { zval *subtracted = MixedType(self).subtractedType(); return subtracted == NULL ? zv::Val() : zv::Val::copyOf(zv::Ref(subtracted)); });
 
-	cls.method("traverse", reg::Public, 1, { reg::callableArg("cb") }, pt_type_identity_traverse_handler(), &ptret::type);
-	cls.op(PT_OP_TRAVERSE, PT_OP_LAMBDA { return pt_op_traverse_identity(self); });
+	cls.method(sigs::isBareMixed, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type, *level;
+		if (!zp::parse<zp::ObjOrNull, zp::Obj>(execute_data, type, level)) RETURN_THROWS();
+		bool bare = false;
+		if (type == NULL) RETURN_FALSE;
+		if (UNEXPECTED(!pt_mixed_type_is_bare_mixed(type, level, bare))) RETURN_THROWS();
+		RETURN_BOOL(bare);
+	});
+	cls.method(sigs::getWitnessType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		zval *witness = PT_THIS.witnessType();
+		if (UNEXPECTED(witness == NULL)) RETURN_THROWS();
+		RETURN_COPY(witness);
+	});
+	cls.method<&MixedType::changeWitnessType, zp::ObjOrNull>(sigs::changeWitnessType);
+
+	cls.method(sigs::traverse, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_fcall_info fci;
+		zend_fcall_info_cache fcc;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_FUNC(fci, fcc)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(PT_THIS.traverse(&fci, &fcc));
+	});
+	cls.op(PT_OP_TRAVERSE, PT_OP_LAMBDA { return pt_op_traverse_with<MixedType>(self, argv); });
 	cls.method(sigs::traverseSimultaneously, [](INTERNAL_FUNCTION_PARAMETERS) {
 		PT_ARGS(2, 2);
 		RETURN_OBJ_COPY(Z_OBJ_P(ZEND_THIS));

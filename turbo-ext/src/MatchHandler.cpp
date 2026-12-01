@@ -1423,8 +1423,8 @@ private:
 		}
 		HashTable *typesTable = types.table();
 		zv::Val union_ = HT_IS_PACKED(typesTable) && typesTable->nNumUsed == zend_hash_num_elements(typesTable)
-			? pt_type_combinator_union(zend_hash_num_elements(typesTable), typesTable->arPacked)
-			: pt_type_combinator_union(0, NULL);
+			? pt_type_combinator_join_values(zend_hash_num_elements(typesTable), typesTable->arPacked)
+			: pt_type_combinator_join_values(0, NULL);
 		if (UNEXPECTED(union_.isUndef())) return;
 		union_.intoReturnValue(return_value);
 	}

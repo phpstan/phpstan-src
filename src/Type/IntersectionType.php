@@ -467,7 +467,7 @@ class IntersectionType implements CompoundType
 		}
 
 		if ($isList) {
-			$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
+			$isMixedValueType = MixedType::isBareMixed($valueType, $level) && !$valueType->isExplicitMixed();
 			$innerType = '';
 			if ($valueType !== null && !$isMixedValueType) {
 				$innerType = sprintf('<%s>', $valueType->describe($level));
@@ -571,7 +571,7 @@ class IntersectionType implements CompoundType
 					$keyType = $type->getKeyType();
 					$valueType = $type->getItemType();
 					if ($isList) {
-						$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
+						$isMixedValueType = MixedType::isBareMixed($valueType, $level) && !$valueType->isExplicitMixed();
 						$valueTypeDescription = '';
 						if (
 							$level->isCache()
@@ -585,8 +585,8 @@ class IntersectionType implements CompoundType
 
 						$describedTypes[$i] = ($isNonEmptyArray ? 'non-empty-list' : 'list') . $valueTypeDescription;
 					} else {
-						$isMixedKeyType = $keyType instanceof MixedType && $keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$keyType->isExplicitMixed();
-						$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
+						$isMixedKeyType = MixedType::isBareMixed($keyType, $level) && !$keyType->isExplicitMixed();
+						$isMixedValueType = MixedType::isBareMixed($valueType, $level) && !$valueType->isExplicitMixed();
 						$typeDescription = '';
 						if (!$isMixedKeyType) {
 							$typeDescription = sprintf('<%s, %s>', $keyType->describe($level), $valueType->describe($level));
@@ -2068,7 +2068,7 @@ class IntersectionType implements CompoundType
 					$keyType = $type->getKeyType();
 					$valueType = $type->getItemType();
 					if ($isList) {
-						$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
+						$isMixedValueType = MixedType::isBareMixed($valueType, VerbosityLevel::value()) && !$valueType->isExplicitMixed();
 						$identifierTypeNode = new IdentifierTypeNode($isNonEmptyArray ? 'non-empty-list' : 'list');
 						if (!$isMixedValueType) {
 							$describedTypes[$i] = new GenericTypeNode($identifierTypeNode, [
@@ -2078,8 +2078,8 @@ class IntersectionType implements CompoundType
 							$describedTypes[$i] = $identifierTypeNode;
 						}
 					} else {
-						$isMixedKeyType = $keyType instanceof MixedType && $keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$keyType->isExplicitMixed();
-						$isMixedValueType = $valueType instanceof MixedType && $valueType->describe(VerbosityLevel::precise()) === 'mixed' && !$valueType->isExplicitMixed();
+						$isMixedKeyType = MixedType::isBareMixed($keyType, VerbosityLevel::value()) && !$keyType->isExplicitMixed();
+						$isMixedValueType = MixedType::isBareMixed($valueType, VerbosityLevel::value()) && !$valueType->isExplicitMixed();
 						$identifierTypeNode = new IdentifierTypeNode($isNonEmptyArray ? 'non-empty-array' : 'array');
 						if (!$isMixedKeyType) {
 							$describedTypes[$i] = new GenericTypeNode($identifierTypeNode, [

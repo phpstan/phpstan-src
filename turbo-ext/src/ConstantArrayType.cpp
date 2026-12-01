@@ -239,19 +239,13 @@ static zv::Val describePrecise(zval *type)
 	return zv::Val::adopt(description);
 }
 
-/* $type instanceof MixedType && $type->describe(VerbosityLevel::precise()) === 'mixed' && !$type->isExplicitMixed();
- * false = pending exception */
-[[nodiscard]] static bool isImplicitMixed(zval *type, bool &out)
+/* MixedType::isBareMixed($type, $level) && !$type->isExplicitMixed(), $level
+ * NULL for VerbosityLevel::value(); false = pending exception */
+[[nodiscard]] static bool isImplicitMixed(zval *type, zval *level, bool &out)
 {
-	bool isMixed;
-	if (UNEXPECTED(!isInstance(type, pt_ce_mixed_type, isMixed))) return false;
-	if (!isMixed) {
-		out = false;
-		return true;
-	}
-	zv::Val description = describePrecise(type);
-	if (UNEXPECTED(description.isUndef())) return false;
-	if (!zv::Ref(description.raw()).stringEquals("mixed")) {
+	bool bare;
+	if (UNEXPECTED(!pt_mixed_type_is_bare_mixed(type, level, bare))) return false;
+	if (!bare) {
 		out = false;
 		return true;
 	}
@@ -6150,7 +6144,7 @@ public:
 			zv::Val unsealedKeyTypeDescription = describePrecise(unsealedKeyType);
 			if (UNEXPECTED(unsealedKeyTypeDescription.isUndef())) return zv::Val();
 			bool isMixedUnsealedKeyType, isMixedUnsealedItemType;
-			if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, unsealedKeyTypeDescription.raw(), isMixedUnsealedKeyType) || !isImplicitMixed(unsealedValueType, isMixedUnsealedItemType))) {
+			if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, NULL, isMixedUnsealedKeyType) || !isImplicitMixed(unsealedValueType, NULL, isMixedUnsealedItemType))) {
 				return zv::Val();
 			}
 			bool listKey = false;
@@ -7389,12 +7383,12 @@ private:
 		return copy;
 	}
 
-	/* isImplicitMixed() given the type's precise description already */
-	static bool isImplicitMixedDescribed(zval *type, zval *description, bool &out)
+	/* isImplicitMixed() of the unsealed key type */
+	static bool isImplicitMixedDescribed(zval *type, zval *level, bool &out)
 	{
-		bool isMixed;
-		if (UNEXPECTED(!isInstance(type, pt_ce_mixed_type, isMixed))) return false;
-		if (!isMixed || !zv::Ref(description).stringEquals("mixed")) {
+		bool bare;
+		if (UNEXPECTED(!pt_mixed_type_is_bare_mixed(type, level, bare))) return false;
+		if (!bare) {
 			out = false;
 			return true;
 		}
@@ -7578,7 +7572,7 @@ private:
 					return zv::Val();
 				}
 				bool isMixedKeyType, isMixedItemType;
-				if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, keyDescription.raw(), isMixedKeyType) || !isImplicitMixed(unsealedValueType, isMixedItemType))) {
+				if (UNEXPECTED(!isImplicitMixedDescribed(unsealedKeyType, level, isMixedKeyType) || !isImplicitMixed(unsealedValueType, level, isMixedItemType))) {
 					smart_str_free(&append);
 					return zv::Val();
 				}

@@ -24,18 +24,18 @@ function doFoo($mixed, int $i, float $f, $numericS) {
 
 	if (!is_int($mixed)) {
 		// mixed can still be a integer number, when sum a bool
-		assertType('mixed~int', $mixed);
+		assertType('mixed~int+float', $mixed);
 		assertType('(array|float|int)', $mixed + $mixed);
 	}
 
 	if (!is_bool($mixed)) {
 		// mixed can still be a integer number
-		assertType('mixed~bool', $mixed);
+		assertType('mixed~bool+(float|int)', $mixed);
 		assertType('(array|float|int)', $mixed + $mixed);
 	}
 
 	if (!is_array($mixed)) {
-		assertType('mixed~array<mixed, mixed>', $mixed);
+		assertType('mixed~array<mixed, mixed>+(bool|float|int)', $mixed);
 		assertType('(float|int)', $mixed + $mixed);
 	}
 }

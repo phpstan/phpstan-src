@@ -377,7 +377,9 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 	{
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-11649.php');
-		$this->assertNoErrors($errors);
+		$this->assertCount(1, $errors);
+		$this->assertSame('Anonymous function should return string but returns mixed.', $errors[0]->getMessage());
+		$this->assertSame(27, $errors[0]->getLine());
 	}
 
 	#[RequiresPhp('>= 8.0.0')]

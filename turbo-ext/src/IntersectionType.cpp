@@ -171,18 +171,15 @@ static zv::Val describeOf(zval *type, zval *level)
 	return callString(Z_OBJ_P(type), PT_LC("describe"), 1, level);
 }
 
-/* whether $type is a MixedType describing as plain 'mixed' at the precise
- * level and not explicit — the twin's $isMixedValueType test; false with
+/* MixedType::isBareMixed($type, $level) and not explicit, $level NULL for
+ * VerbosityLevel::value() — the twin's $isMixedValueType test; false with
  * an exception pending */
-static bool isPlainMixed(zval *type, bool &out)
+static bool isPlainMixed(zval *type, zval *level, bool &out)
 {
+	bool bare;
+	if (UNEXPECTED(!pt_mixed_type_is_bare_mixed(type, level, bare))) return false;
 	out = false;
-	if (!zv::Ref(type).instanceOf(pt_ce_mixed_type)) return true;
-	zv::Val precise = verbosityLevel(PT_VERBOSITY_LEVEL_PRECISE);
-	if (UNEXPECTED(precise.isUndef())) return false;
-	zv::Val description = describeOf(type, precise.raw());
-	if (UNEXPECTED(description.isUndef())) return false;
-	if (!zend_string_equals_literal(zv::Ref(description.raw()).asString(), "mixed")) return true;
+	if (!bare) return true;
 	int explicitMixed = pt_type_call_is_true(Z_OBJ_P(type), PT_LC("isexplicitmixed"), 0, NULL);
 	if (UNEXPECTED(explicitMixed < 0)) return false;
 	out = explicitMixed == 0;
@@ -836,7 +833,7 @@ public:
 			smart_str_appendl(&name, "list", 4);
 			if (!valueType.isUndef()) {
 				bool plainMixed;
-				if (UNEXPECTED(!isPlainMixed(valueType.raw(), plainMixed))) {
+				if (UNEXPECTED(!isPlainMixed(valueType.raw(), level, plainMixed))) {
 					smart_str_free(&name);
 					return zv::Val();
 				}
@@ -973,7 +970,7 @@ public:
 					smart_str described = {NULL, 0};
 					if (isList) {
 						bool plainMixedValue;
-						if (UNEXPECTED(!isPlainMixed(valueType.raw(), plainMixedValue))) return zv::Val();
+						if (UNEXPECTED(!isPlainMixed(valueType.raw(), level, plainMixedValue))) return zv::Val();
 						if (isNonEmptyArray) {
 							smart_str_appendl(&described, "non-empty-list", 14);
 						} else {
@@ -1026,7 +1023,7 @@ public:
 						}
 					} else {
 						bool plainMixedKey, plainMixedValue;
-						if (UNEXPECTED(!isPlainMixed(keyType.raw(), plainMixedKey) || !isPlainMixed(valueType.raw(), plainMixedValue))) return zv::Val();
+						if (UNEXPECTED(!isPlainMixed(keyType.raw(), level, plainMixedKey) || !isPlainMixed(valueType.raw(), level, plainMixedValue))) return zv::Val();
 						if (isNonEmptyArray) {
 							smart_str_appendl(&described, "non-empty-array", 15);
 						} else {
@@ -2437,7 +2434,7 @@ public:
 					if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 					if (isList) {
 						bool plainMixedValue;
-						if (UNEXPECTED(!isPlainMixed(valueType.raw(), plainMixedValue))) return zv::Val();
+						if (UNEXPECTED(!isPlainMixed(valueType.raw(), NULL, plainMixedValue))) return zv::Val();
 						zv::Val identifier = identifierNode(isNonEmptyArray ? "non-empty-list" : "list");
 						if (UNEXPECTED(identifier.isUndef())) return zv::Val();
 						if (!plainMixedValue) {
@@ -2451,7 +2448,7 @@ public:
 						}
 					} else {
 						bool plainMixedKey, plainMixedValue;
-						if (UNEXPECTED(!isPlainMixed(keyType.raw(), plainMixedKey) || !isPlainMixed(valueType.raw(), plainMixedValue))) return zv::Val();
+						if (UNEXPECTED(!isPlainMixed(keyType.raw(), NULL, plainMixedKey) || !isPlainMixed(valueType.raw(), NULL, plainMixedValue))) return zv::Val();
 						zv::Val identifier = identifierNode(isNonEmptyArray ? "non-empty-array" : "array");
 						if (UNEXPECTED(identifier.isUndef())) return zv::Val();
 						if (!plainMixedKey) {

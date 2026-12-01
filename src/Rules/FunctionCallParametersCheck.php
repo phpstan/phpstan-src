@@ -39,6 +39,7 @@ use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\TemplateTypeVarianceMap;
 use PHPStan\Type\IntegerRangeType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -283,7 +284,7 @@ final class FunctionCallParametersCheck
 					if (count($arguments) === 0 && $type->isIterableAtLeastOnce()->yes()) {
 						$arguments[] = [
 							$arg->value,
-							$type->getIterableValueType(),
+							self::withoutWitnessType($type->getIterableValueType()),
 							true,
 							null,
 							$arg->getStartLine(),
@@ -292,7 +293,7 @@ final class FunctionCallParametersCheck
 				} else {
 					$arguments[] = [
 						$arg->value,
-						$type->getIterableValueType(),
+						self::withoutWitnessType($type->getIterableValueType()),
 						true,
 						null,
 						$arg->getStartLine(),
@@ -1544,6 +1545,19 @@ final class FunctionCallParametersCheck
 		}
 
 		return [$minCount, $parametersAcceptor->isVariadic() ? null : count($parametersAcceptor->getParameters())];
+	}
+
+	/**
+	 * The elements of an unpacked array go to different parameters, so a type
+	 * one element is known to have is no evidence about any single parameter.
+	 */
+	private static function withoutWitnessType(Type $type): Type
+	{
+		if ($type instanceof MixedType && $type->getWitnessType() !== null) {
+			return $type->changeWitnessType(null);
+		}
+
+		return $type;
 	}
 
 }

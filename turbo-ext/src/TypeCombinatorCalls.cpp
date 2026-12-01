@@ -75,6 +75,22 @@ zv::Val pt_type_combinator_union(uint32_t argc, zval *argv)
 	return pt_type_combinator_cache_union(argc, argv);
 }
 
+zv::Val pt_type_combinator_join_values(uint32_t argc, zval *argv)
+{
+	zv::Val unioned = pt_type_combinator_union(argc, argv);
+	/* if (get_class($union) !== MixedType::class || count($types) < 2) return $union;
+	 * return self::witnessAbsorbedTypes($union, ...$types); */
+	if (unioned.isUndef() || argc < 2 || Z_TYPE_P(unioned.raw()) != IS_OBJECT || Z_OBJCE_P(unioned.raw()) != pt_ce_mixed_type) {
+		return unioned;
+	}
+	std::vector<zval> args(argc + 1);
+	ZVAL_COPY_VALUE(&args[0], unioned.raw());
+	for (uint32_t i = 0; i < argc; i++) {
+		ZVAL_COPY_VALUE(&args[i + 1], &argv[i]);
+	}
+	return pt_type_call_static(PT_CLASS_TYPE_COMBINATOR, PT_LC("witnessabsorbedtypes"), argc + 1, args.data());
+}
+
 zv::Val pt_type_combinator_intersect(uint32_t argc, zval *argv)
 {
 	if (UNEXPECTED(!requireObjects(argc, argv))) return zv::Val();
@@ -140,6 +156,7 @@ static bool lcnameIs(const char *lcname, size_t len, const char *literal, size_t
 zv::Val pt_type_combinator_call(const char *lcname, size_t len, uint32_t argc, zval *argv)
 {
 	if (lcnameIs(lcname, len, PT_LC("union"))) return pt_type_combinator_union(argc, argv);
+	if (lcnameIs(lcname, len, PT_LC("joinvalues"))) return pt_type_combinator_join_values(argc, argv);
 	if (lcnameIs(lcname, len, PT_LC("intersect"))) return pt_type_combinator_intersect(argc, argv);
 	if (argc == 2 && lcnameIs(lcname, len, PT_LC("remove"))) return pt_type_combinator_remove(&argv[0], &argv[1]);
 	return pt_type_call_static(PT_CLASS_TYPE_COMBINATOR, lcname, len, argc, argv);

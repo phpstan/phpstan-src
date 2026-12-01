@@ -16,13 +16,13 @@ class Foo
 		if (is_string($foo) && ctype_digit($foo)) {
 			assertType('numeric-string', $foo);
 		} else {
-			assertType('mixed', $foo);
+			assertType('mixed+string', $foo);
 		}
 
 		if (is_int($foo) && ctype_digit($foo)) {
 			assertType('int<48, 57>|int<256, max>', $foo);
 		} else {
-			assertType('mixed~(int<48, 57>|int<256, max>)', $foo);
+			assertType('mixed~(int<48, 57>|int<256, max>)+string', $foo);
 		}
 
 		if (ctype_digit($foo)) {
@@ -30,7 +30,7 @@ class Foo
 			return;
 		}
 
-		assertType('mixed~(int<48, 57>|int<256, max>)', $foo); // not all numeric strings are covered by ctype_digit
+		assertType('mixed~(int<48, 57>|int<256, max>)+string', $foo); // not all numeric strings are covered by ctype_digit
 	}
 
 	public function doString(string $string): void

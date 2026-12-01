@@ -2869,8 +2869,8 @@ class ConstantArrayType implements Type
 				$append .= '...';
 				$keyTemplate = $this->getUnsealedKeyTemplate();
 				$keyDescription = $this->unsealed[0]->describe(VerbosityLevel::precise());
-				$isMixedKeyType = $this->unsealed[0] instanceof MixedType && $keyDescription === 'mixed' && !$this->unsealed[0]->isExplicitMixed();
-				$isMixedItemType = $this->unsealed[1] instanceof MixedType && $this->unsealed[1]->describe(VerbosityLevel::precise()) === 'mixed' && !$this->unsealed[1]->isExplicitMixed();
+				$isMixedKeyType = MixedType::isBareMixed($this->unsealed[0], $level) && !$this->unsealed[0]->isExplicitMixed();
+				$isMixedItemType = MixedType::isBareMixed($this->unsealed[1], $level) && !$this->unsealed[1]->isExplicitMixed();
 				if ($keyTemplate !== null) {
 					$append .= sprintf('<%s of %s, %s>', $keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->describe($level->isTypeOnly() ? VerbosityLevel::value() : $level), $keyTemplate[2]->describe($level));
 				} elseif ($isMixedKeyType || ($this->isList()->yes() && $keyDescription === 'int<0, max>')) {
@@ -3921,8 +3921,8 @@ class ConstantArrayType implements Type
 
 		if ($this->isUnsealed()->yes() && $this->unsealed !== null) {
 			$unsealedKeyTypeDescription = $this->unsealed[0]->describe(VerbosityLevel::precise());
-			$isMixedUnsealedKeyType = $this->unsealed[0] instanceof MixedType && $unsealedKeyTypeDescription === 'mixed' && !$this->unsealed[0]->isExplicitMixed();
-			$isMixedUnsealedItemType = $this->unsealed[1] instanceof MixedType && $this->unsealed[1]->describe(VerbosityLevel::precise()) === 'mixed' && !$this->unsealed[1]->isExplicitMixed();
+			$isMixedUnsealedKeyType = MixedType::isBareMixed($this->unsealed[0], VerbosityLevel::value()) && !$this->unsealed[0]->isExplicitMixed();
+			$isMixedUnsealedItemType = MixedType::isBareMixed($this->unsealed[1], VerbosityLevel::value()) && !$this->unsealed[1]->isExplicitMixed();
 			if ($isMixedUnsealedKeyType || ($this->isList()->yes() && $unsealedKeyTypeDescription === 'int<0, max>')) {
 				if ($isMixedUnsealedItemType) {
 					return ArrayShapeNode::createUnsealed(

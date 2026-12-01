@@ -133,7 +133,7 @@ final class CoalesceCompositionHelper
 		$rightType = $nativeTypesPromoted ? $rightResult->getNativeType() : $rightResult->getType();
 
 		if ($result === null) {
-			return TypeCombinator::union($leftIsSetType(), $rightType);
+			return TypeCombinator::joinValues($leftIsSetType(), $rightType);
 		}
 
 		return $rightType;

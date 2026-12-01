@@ -522,7 +522,7 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $maybeDefinedButLaterCertainlyDefined);
 							assertType('2|3', $maybeDefinedButLaterCertainlyDefined);
 							assertVariableCertainty(TrinaryLogic::createYes(), $mixed);
-							assertType('mixed~bool', $mixed);
+							assertType('mixed~bool+1', $mixed);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $variableDefinedInSwitchWithoutEarlyTermination);
 							assertType('false', $variableDefinedInSwitchWithoutEarlyTermination);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $anotherVariableDefinedInSwitchWithoutEarlyTermination);

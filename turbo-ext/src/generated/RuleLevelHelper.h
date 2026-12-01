@@ -18,6 +18,7 @@ inline constexpr uint32_t checkExplicitMixed = 4;
 inline constexpr uint32_t checkImplicitMixed = 5;
 inline constexpr uint32_t checkBenevolentUnionTypes = 6;
 inline constexpr uint32_t discoveringSymbolsTip = 7;
+inline constexpr uint32_t checkMixedWitnessTypes = 8;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -36,6 +37,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("checkImplicitMixed", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("checkBenevolentUnionTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("discoveringSymbolsTip", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
+	cls.property("checkMixedWitnessTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -50,35 +52,37 @@ inline constexpr char strings[] =
 	"checkImplicitMixed\0" /* 121 */
 	"checkBenevolentUnionTypes\0" /* 140 */
 	"discoveringSymbolsTip\0" /* 166 */
-	"__construct\0" /* 188 */
-	"type\0" /* 200 */
-	"PHPStan\\Type\\Type\0" /* 205 */
-	"acceptingType\0" /* 223 */
-	"traverse\0" /* 237 */
-	"\0" /* 246 */
-	"traverseWithoutMapping\0" /* 247 */
-	"expression\0" /* 270 */
-	"PhpParser\\Node\\Expr\0" /* 281 */
-	"isThis\0" /* 301 */
-	"transformCommonType\0" /* 308 */
-	"transformMixedType\0" /* 328 */
-	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 347 */
-	"transformGenericObjectTypeArguments\0" /* 386 */
-	"acceptedType\0" /* 422 */
-	"transformAcceptedType\0" /* 435 */
-	"strictTypes\0" /* 457 */
-	"PHPStan\\Rules\\RuleLevelHelperAcceptsResult\0" /* 469 */
-	"accepts\0" /* 512 */
-	"scope\0" /* 520 */
-	"PHPStan\\Analyser\\Scope\0" /* 526 */
-	"var\0" /* 549 */
-	"unknownClassErrorPattern\0" /* 553 */
-	"unionTypeCriteriaCallback\0" /* 578 */
-	"PHPStan\\Rules\\FoundTypeResult\0" /* 604 */
-	"findTypeToCheck\0" /* 634 */
-	"isTopLevel\0" /* 650 */
-	"false\0" /* 661 */
-	"findTypeToCheckImplementation"; /* 667 */
+	"checkMixedWitnessTypes\0" /* 188 */
+	"false\0" /* 211 */
+	"__construct\0" /* 217 */
+	"type\0" /* 229 */
+	"PHPStan\\Type\\Type\0" /* 234 */
+	"acceptingType\0" /* 252 */
+	"traverse\0" /* 266 */
+	"\0" /* 275 */
+	"traverseWithoutMapping\0" /* 276 */
+	"expression\0" /* 299 */
+	"PhpParser\\Node\\Expr\0" /* 310 */
+	"isThis\0" /* 330 */
+	"transformCommonType\0" /* 337 */
+	"transformMixedType\0" /* 357 */
+	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 376 */
+	"transformGenericObjectTypeArguments\0" /* 415 */
+	"acceptedType\0" /* 451 */
+	"transformAcceptedType\0" /* 464 */
+	"strictTypes\0" /* 486 */
+	"PHPStan\\Rules\\RuleLevelHelperAcceptsResult\0" /* 498 */
+	"accepts\0" /* 541 */
+	"acceptsWitnessType\0" /* 549 */
+	"scope\0" /* 568 */
+	"PHPStan\\Analyser\\Scope\0" /* 574 */
+	"var\0" /* 597 */
+	"unknownClassErrorPattern\0" /* 601 */
+	"unionTypeCriteriaCallback\0" /* 626 */
+	"PHPStan\\Rules\\FoundTypeResult\0" /* 652 */
+	"findTypeToCheck\0" /* 682 */
+	"isTopLevel\0" /* 698 */
+	"findTypeToCheckImplementation"; /* 709 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 19), /* __construct $reflectionProvider */
 	reg::packed(57, MAY_BE_BOOL), /* __construct $checkNullables */
@@ -88,54 +92,60 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(121, MAY_BE_BOOL), /* __construct $checkImplicitMixed */
 	reg::packed(140, MAY_BE_BOOL), /* __construct $checkBenevolentUnionTypes */
 	reg::packed(166, MAY_BE_BOOL), /* __construct $discoveringSymbolsTip */
-	reg::packed(200, 0, 205), /* traverseWithoutMapping $type */
-	reg::packed(223, MAY_BE_NULL, 205), /* traverseWithoutMapping $acceptingType */
-	reg::packed(237, MAY_BE_CALLABLE), /* traverseWithoutMapping $traverse */
-	reg::packed(246, 0, 205), /* traverseWithoutMapping return */
-	reg::packed(270, 0, 281), /* isThis $expression */
-	reg::packed(246, MAY_BE_BOOL), /* isThis return */
-	reg::packed(200, 0, 205), /* transformCommonType $type */
-	reg::packed(246, 0, 205), /* transformCommonType return */
-	reg::packed(200, 0, 205), /* transformMixedType $type */
-	reg::packed(246, MAY_BE_NULL, 205), /* transformMixedType return */
-	reg::packed(200, 0, 347), /* transformGenericObjectTypeArguments $type */
-	reg::packed(237, MAY_BE_CALLABLE), /* transformGenericObjectTypeArguments $traverse */
-	reg::packed(246, 0, 205), /* transformGenericObjectTypeArguments return */
-	reg::packed(223, 0, 205), /* transformAcceptedType $acceptingType */
-	reg::packed(422, 0, 205), /* transformAcceptedType $acceptedType */
-	reg::packed(246, MAY_BE_ARRAY), /* transformAcceptedType return */
-	reg::packed(223, 0, 205), /* accepts $acceptingType */
-	reg::packed(422, 0, 205), /* accepts $acceptedType */
-	reg::packed(457, MAY_BE_BOOL), /* accepts $strictTypes */
-	reg::packed(246, 0, 469), /* accepts return */
-	reg::packed(520, 0, 526), /* findTypeToCheck $scope */
-	reg::packed(549, 0, 281), /* findTypeToCheck $var */
-	reg::packed(553, MAY_BE_STRING), /* findTypeToCheck $unknownClassErrorPattern */
-	reg::packed(578, MAY_BE_CALLABLE), /* findTypeToCheck $unionTypeCriteriaCallback */
-	reg::packed(246, 0, 604), /* findTypeToCheck return */
-	reg::packed(520, 0, 526), /* findTypeToCheckImplementation $scope */
-	reg::packed(549, 0, 281), /* findTypeToCheckImplementation $var */
-	reg::packed(200, 0, 205), /* findTypeToCheckImplementation $type */
-	reg::packed(553, MAY_BE_STRING), /* findTypeToCheckImplementation $unknownClassErrorPattern */
-	reg::packed(578, MAY_BE_CALLABLE), /* findTypeToCheckImplementation $unionTypeCriteriaCallback */
-	reg::packed(650, MAY_BE_BOOL, reg::NoString, false, false, 661), /* findTypeToCheckImplementation $isTopLevel */
-	reg::packed(246, 0, 604), /* findTypeToCheckImplementation return */
+	reg::packed(188, MAY_BE_BOOL, reg::NoString, false, false, 211), /* __construct $checkMixedWitnessTypes */
+	reg::packed(229, 0, 234), /* traverseWithoutMapping $type */
+	reg::packed(252, MAY_BE_NULL, 234), /* traverseWithoutMapping $acceptingType */
+	reg::packed(266, MAY_BE_CALLABLE), /* traverseWithoutMapping $traverse */
+	reg::packed(275, 0, 234), /* traverseWithoutMapping return */
+	reg::packed(299, 0, 310), /* isThis $expression */
+	reg::packed(275, MAY_BE_BOOL), /* isThis return */
+	reg::packed(229, 0, 234), /* transformCommonType $type */
+	reg::packed(275, 0, 234), /* transformCommonType return */
+	reg::packed(229, 0, 234), /* transformMixedType $type */
+	reg::packed(275, MAY_BE_NULL, 234), /* transformMixedType return */
+	reg::packed(229, 0, 376), /* transformGenericObjectTypeArguments $type */
+	reg::packed(266, MAY_BE_CALLABLE), /* transformGenericObjectTypeArguments $traverse */
+	reg::packed(275, 0, 234), /* transformGenericObjectTypeArguments return */
+	reg::packed(252, 0, 234), /* transformAcceptedType $acceptingType */
+	reg::packed(451, 0, 234), /* transformAcceptedType $acceptedType */
+	reg::packed(275, MAY_BE_ARRAY), /* transformAcceptedType return */
+	reg::packed(252, 0, 234), /* accepts $acceptingType */
+	reg::packed(451, 0, 234), /* accepts $acceptedType */
+	reg::packed(486, MAY_BE_BOOL), /* accepts $strictTypes */
+	reg::packed(275, 0, 498), /* accepts return */
+	reg::packed(252, 0, 234), /* acceptsWitnessType $acceptingType */
+	reg::packed(451, 0, 234), /* acceptsWitnessType $acceptedType */
+	reg::packed(486, MAY_BE_BOOL), /* acceptsWitnessType $strictTypes */
+	reg::packed(275, MAY_BE_NULL, 498), /* acceptsWitnessType return */
+	reg::packed(568, 0, 574), /* findTypeToCheck $scope */
+	reg::packed(597, 0, 310), /* findTypeToCheck $var */
+	reg::packed(601, MAY_BE_STRING), /* findTypeToCheck $unknownClassErrorPattern */
+	reg::packed(626, MAY_BE_CALLABLE), /* findTypeToCheck $unionTypeCriteriaCallback */
+	reg::packed(275, 0, 652), /* findTypeToCheck return */
+	reg::packed(568, 0, 574), /* findTypeToCheckImplementation $scope */
+	reg::packed(597, 0, 310), /* findTypeToCheckImplementation $var */
+	reg::packed(229, 0, 234), /* findTypeToCheckImplementation $type */
+	reg::packed(601, MAY_BE_STRING), /* findTypeToCheckImplementation $unknownClassErrorPattern */
+	reg::packed(626, MAY_BE_CALLABLE), /* findTypeToCheckImplementation $unionTypeCriteriaCallback */
+	reg::packed(698, MAY_BE_BOOL, reg::NoString, false, false, 211), /* findTypeToCheckImplementation $isTopLevel */
+	reg::packed(275, 0, 652), /* findTypeToCheckImplementation return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 188 /* __construct */, 8, 0, 8, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseWithoutMapping = { { 247 /* traverseWithoutMapping */, 3, 8, 3, 11, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isThis = { { 301 /* isThis */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig transformCommonType = { { 308 /* transformCommonType */, 1, 14, 1, 15, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformMixedType = { { 328 /* transformMixedType */, 1, 16, 1, 17, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformGenericObjectTypeArguments = { { 386 /* transformGenericObjectTypeArguments */, 2, 18, 2, 20, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformAcceptedType = { { 435 /* transformAcceptedType */, 2, 21, 2, 23, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig accepts = { { 512 /* accepts */, 3, 24, 3, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findTypeToCheck = { { 634 /* findTypeToCheck */, 4, 28, 4, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 667 /* findTypeToCheckImplementation */, 5, 33, 6, 39, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig __construct = { { 217 /* __construct */, 8, 0, 9, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverseWithoutMapping = { { 276 /* traverseWithoutMapping */, 3, 9, 3, 12, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isThis = { { 330 /* isThis */, 1, 13, 1, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig transformCommonType = { { 337 /* transformCommonType */, 1, 15, 1, 16, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformMixedType = { { 357 /* transformMixedType */, 1, 17, 1, 18, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformGenericObjectTypeArguments = { { 415 /* transformGenericObjectTypeArguments */, 2, 19, 2, 21, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformAcceptedType = { { 464 /* transformAcceptedType */, 2, 22, 2, 24, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig accepts = { { 541 /* accepts */, 3, 25, 3, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig acceptsWitnessType = { { 549 /* acceptsWitnessType */, 3, 29, 3, 32, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findTypeToCheck = { { 682 /* findTypeToCheck */, 4, 33, 4, 37, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 709 /* findTypeToCheckImplementation */, 5, 38, 6, 44, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::RuleLevelHelper

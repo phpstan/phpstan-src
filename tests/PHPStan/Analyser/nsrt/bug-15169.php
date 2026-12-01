@@ -55,5 +55,5 @@ function funcCall(): void
 function coalesce(C $c): void
 {
 	assertType("'default'", $c->info()['zzz'] ?? 'default');
-	assertNativeType('mixed~null', $c->info()['zzz'] ?? 'default');
+	assertNativeType('mixed~null+\'default\'', $c->info()['zzz'] ?? 'default');
 }

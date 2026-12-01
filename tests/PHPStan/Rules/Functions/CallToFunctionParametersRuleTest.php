@@ -31,6 +31,8 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	private bool $checkTemplateTypeBounds = false;
 
+	private bool $checkMixedWitnessTypes = false;
+
 	protected function getRule(): Rule
 	{
 		$broker = self::createReflectionProvider();
@@ -46,6 +48,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 					checkImplicitMixed: $this->checkImplicitMixed,
 					checkBenevolentUnionTypes: false,
 					discoveringSymbolsTip: true,
+					checkMixedWitnessTypes: $this->checkMixedWitnessTypes,
 				),
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
@@ -3942,6 +3945,18 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->checkExplicitMixed = true;
 		$this->checkImplicitMixed = true;
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15889.php'], []);
+	}
+
+	public function testBug11281(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-11281.php'], [
+			[
+				'Parameter #1 $value of function Bug11281\\world expects int, mixed given.',
+				8,
+				"Type mixed is 'a string' on some paths.",
+			],
+		]);
 	}
 
 }

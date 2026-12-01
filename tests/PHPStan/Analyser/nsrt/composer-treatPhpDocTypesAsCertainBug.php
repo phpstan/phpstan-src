@@ -35,7 +35,7 @@ class Foo
 			}
 
 			assertType('string', $files[$path]);
-			assertNativeType('mixed~null', $files[$path]);
+			assertNativeType('mixed~null+\'content\'', $files[$path]);
 		}
 	}
 

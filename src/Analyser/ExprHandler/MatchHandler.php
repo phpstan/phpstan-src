@@ -566,7 +566,7 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 					$types[] = $armResult->getKeepVoidType($nativeTypesPromoted);
 				}
 
-				return TypeCombinator::union(...$types);
+				return TypeCombinator::joinValues(...$types);
 			},
 			specifyTypesCallback: fn (TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes => $this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context),
 			dependencies: Dependencies::merge(...$dependencies),

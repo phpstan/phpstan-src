@@ -17,14 +17,14 @@ class HelloWorld
 		} else {
 			assertType('mixed~(int<0, max>|numeric-string|true)', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(int<0, max>|numeric-string|true)', $mixed);
 
 		if (ctype_digit((int) $mixed)) {
-			assertType('mixed', $mixed); // could be *NEVER*
+			assertType('mixed+(int<0, max>|numeric-string|true)', $mixed); // could be *NEVER*
 		} else {
-			assertType('mixed', $mixed);
+			assertType('mixed+(int<0, max>|numeric-string|true)', $mixed);
 		}
-		assertType('mixed', $mixed);
+		assertType('mixed+(int<0, max>|numeric-string|true)', $mixed);
 
 		if (ctype_digit((string) $int)) {
 			assertType('int', $int);

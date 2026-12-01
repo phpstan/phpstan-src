@@ -318,8 +318,8 @@ class ArrayType implements Type
 			return sprintf('%s<%s of %s, %s>', $mainType, $template->getName(), $template->getBound()->describe($level->isTypeOnly() ? VerbosityLevel::value() : $level), $this->itemType->describe($level));
 		}
 
-		$isMixedKeyType = $this->keyType instanceof MixedType && $this->keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->keyType->isExplicitMixed();
-		$isMixedItemType = $this->itemType instanceof MixedType && $this->itemType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->itemType->isExplicitMixed();
+		$isMixedKeyType = MixedType::isBareMixed($this->keyType, $level) && !$this->keyType->isExplicitMixed();
+		$isMixedItemType = MixedType::isBareMixed($this->itemType, $level) && !$this->itemType->isExplicitMixed();
 
 		$valueHandler = function () use ($level, $isMixedKeyType, $isMixedItemType): string {
 			if ($isMixedKeyType || $this->keyType instanceof NeverType) {
@@ -1282,8 +1282,8 @@ class ArrayType implements Type
 			);
 		}
 
-		$isMixedKeyType = $this->keyType instanceof MixedType && $this->keyType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->keyType->isExplicitMixed();
-		$isMixedItemType = $this->itemType instanceof MixedType && $this->itemType->describe(VerbosityLevel::precise()) === 'mixed' && !$this->itemType->isExplicitMixed();
+		$isMixedKeyType = MixedType::isBareMixed($this->keyType, VerbosityLevel::value()) && !$this->keyType->isExplicitMixed();
+		$isMixedItemType = MixedType::isBareMixed($this->itemType, VerbosityLevel::value()) && !$this->itemType->isExplicitMixed();
 
 		if ($isMixedKeyType) {
 			if ($isMixedItemType) {

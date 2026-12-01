@@ -311,6 +311,73 @@ final class TypeCombinator
 		return self::doUnion(...$types);
 	}
 
+	/**
+	 * The union of the values that different paths produce, as of the branches
+	 * of a ternary or the scopes merged after an if. Unlike union(), a mixed
+	 * result keeps the members it absorbed as its witness type: a path is known
+	 * to produce them. Narrowing must not call this, as its unions are not paths.
+	 */
+	public static function joinValues(Type ...$types): Type
+	{
+		$union = self::union(...$types);
+		if (get_class($union) !== MixedType::class || count($types) < 2) {
+			return $union;
+		}
+
+		return self::witnessAbsorbedTypes($union, ...$types);
+	}
+
+	/**
+	 * A mixed that absorbed other members keeps them as its witness type, so a
+	 * path known to produce a value of the wrong type is still reported where
+	 * mixed itself is accepted. A plain mixed member contributes its own witness.
+	 *
+	 * @internal The second half of joinValues(), also called by the native extension.
+	 */
+	public static function witnessAbsorbedTypes(MixedType $union, Type ...$types): MixedType
+	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $union;
+		}
+
+		$witnessTypes = [];
+		foreach ($types as $type) {
+			$members = $type instanceof UnionType && !$type instanceof TemplateType ? $type->getTypes() : [$type];
+			foreach ($members as $member) {
+				if (get_class($member) === MixedType::class) {
+					$witnessType = $member->getWitnessType();
+					if ($witnessType !== null) {
+						$witnessTypes[] = $witnessType;
+					}
+					continue;
+				}
+
+				if ($member instanceof MixedType || $member instanceof NeverType || $member instanceof UnresolvedTemplateArgumentType || $member instanceof AccessoryType) {
+					continue;
+				}
+
+				$witnessTypes[] = $member;
+			}
+		}
+
+		// a witness of a witness would grow with every loop iteration that wraps the value
+		$witnessType = $witnessTypes === [] ? null : TypeTraverser::map(
+			self::union(...$witnessTypes),
+			static function (Type $type, callable $traverse): Type {
+				if (get_class($type) === MixedType::class && $type->getWitnessType() !== null) {
+					return $type->changeWitnessType(null);
+				}
+
+				return $traverse($type);
+			},
+		);
+		if ($witnessType === $union->getWitnessType() || ($witnessType !== null && $union->getWitnessType() !== null && $witnessType->equals($union->getWitnessType()))) {
+			return $union;
+		}
+
+		return $union->changeWitnessType($witnessType);
+	}
+
 	/** @internal Delegated to from TypeCombinatorCache, which the native extension shadows to memoize it. */
 	public static function doUnion(Type ...$types): Type
 	{

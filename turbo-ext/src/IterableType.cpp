@@ -291,11 +291,11 @@ public:
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		bool isMixedKeyType;
-		if (UNEXPECTED(!isPlainMixed(k, isMixedKeyType))) return zv::Val();
+		if (UNEXPECTED(!isPlainMixed(k, level, isMixedKeyType))) return zv::Val();
 		zval *i = itemType();
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		bool isMixedItemType;
-		if (UNEXPECTED(!isPlainMixed(i, isMixedItemType))) return zv::Val();
+		if (UNEXPECTED(!isPlainMixed(i, level, isMixedItemType))) return zv::Val();
 		if (isMixedKeyType) {
 			if (isMixedItemType) return zv::Val::string("iterable", sizeof("iterable") - 1);
 			zv::Val item = callString(i, PT_LC("describe"), 1, level);
@@ -565,11 +565,11 @@ public:
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		bool isMixedKeyType;
-		if (UNEXPECTED(!isPlainMixed(k, isMixedKeyType))) return zv::Val();
+		if (UNEXPECTED(!isPlainMixed(k, NULL, isMixedKeyType))) return zv::Val();
 		zval *i = itemType();
 		if (UNEXPECTED(i == NULL)) return zv::Val();
 		bool isMixedItemType;
-		if (UNEXPECTED(!isPlainMixed(i, isMixedItemType))) return zv::Val();
+		if (UNEXPECTED(!isPlainMixed(i, NULL, isMixedItemType))) return zv::Val();
 		if (isMixedKeyType && isMixedItemType) return pt_type_new_identifier_type_node(PT_LC("iterable"));
 		zv::Val identifier = pt_type_new_identifier_type_node(PT_LC("iterable"));
 		if (UNEXPECTED(identifier.isUndef())) return zv::Val();
@@ -711,21 +711,11 @@ private:
 		return true;
 	}
 
-	/* $type instanceof MixedType && $type->describe(VerbosityLevel::precise()) === 'mixed';
+	/* MixedType::isBareMixed($type, $level), $level NULL for VerbosityLevel::value();
 	 * false = pending exception */
-	[[nodiscard]] static bool isPlainMixed(zval *type, bool &out)
+	[[nodiscard]] static bool isPlainMixed(zval *type, zval *level, bool &out)
 	{
-		bool mixed;
-		if (UNEXPECTED(!pt_type_instanceof_ce(type, pt_ce_mixed_type, mixed))) return false;
-		if (!mixed) {
-			out = false;
-			return true;
-		}
-		zval description;
-		if (UNEXPECTED(!pt_type_describe_precise(type, &description))) return false;
-		out = zv::Ref(&description).stringEquals("mixed");
-		zval_ptr_dtor(&description);
-		return true;
+		return pt_mixed_type_is_bare_mixed(type, level, out);
 	}
 
 	/* $typeToRemove->isSuperTypeOf($probe)->yes(); -1 = pending exception */

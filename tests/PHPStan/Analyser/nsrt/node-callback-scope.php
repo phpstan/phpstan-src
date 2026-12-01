@@ -605,7 +605,7 @@ function (mixed $m): void {
 		assertType("0|0.0|''|'0'|array{}|false|null", $m);
 	}
 
-	assertType("mixed", $m);
+	assertType("mixed+(0|0.0|''|'0'|array{}|false|null)", $m);
 };
 
 function (mixed $m): void {
@@ -615,7 +615,7 @@ function (mixed $m): void {
 		//assertType("non-empty-array", $m);
 	}
 
-	assertType("mixed", $m);
+	assertType("mixed+(0|0.0|''|'0'|object|false|null)", $m);
 };
 
 function (mixed $m): void {
@@ -625,7 +625,7 @@ function (mixed $m): void {
 		//assertType("non-empty-array", $m);
 	}
 
-	assertType("mixed", $m);
+	assertType("mixed+(0|array{}|float|object|string|false|null)", $m);
 };
 
 function (mixed $m): void {
@@ -635,7 +635,7 @@ function (mixed $m): void {
 		//assertType("non-empty-array", $m);
 	}
 
-	assertType("mixed", $m);
+	assertType("mixed+(0|0.0|array{}|object|string|false|null)", $m);
 };
 
 function (array $a): void {

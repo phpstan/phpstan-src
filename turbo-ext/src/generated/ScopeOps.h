@@ -96,7 +96,8 @@ inline constexpr char strings[] =
 	"shouldInvalidateExpression\0" /* 1395 */
 	"isPropertyFetchChainOn\0" /* 1422 */
 	"specifiedExpressions\0" /* 1445 */
-	"matchConditionalExpressions"; /* 1466 */
+	"matchConditionalExpressions\0" /* 1466 */
+	"addMatchedTypeHolder"; /* 1494 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* nodeKey $node */
 	reg::packed(25, 0, 37), /* nodeKey $exprPrinter */
@@ -205,6 +206,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(292, MAY_BE_ARRAY), /* matchConditionalExpressions $conditionalExpressions */
 	reg::packed(1445, MAY_BE_ARRAY), /* matchConditionalExpressions $specifiedExpressions */
 	reg::packed(70, MAY_BE_ARRAY), /* matchConditionalExpressions return */
+	reg::packed(1445, MAY_BE_ARRAY), /* addMatchedTypeHolder $specifiedExpressions */
+	reg::packed(155, MAY_BE_STRING), /* addMatchedTypeHolder $exprString */
+	reg::packed(895, 0, 826), /* addMatchedTypeHolder $typeHolder */
+	reg::packed(70, 0, 826), /* addMatchedTypeHolder return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -234,6 +239,7 @@ inline constexpr sigtab::Sig containsExpressionToInvalidate = { { 1347 /* contai
 inline constexpr sigtab::Sig shouldInvalidateExpression = { { 1395 /* shouldInvalidateExpression */, 6, 89, 10, 99, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isPropertyFetchChainOn = { { 1422 /* isPropertyFetchChainOn */, 3, 100, 3, 103, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig matchConditionalExpressions = { { 1466 /* matchConditionalExpressions */, 2, 104, 2, 106, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig addMatchedTypeHolder = { { 1494 /* addMatchedTypeHolder */, 3, 107, 3, 110, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ScopeOps

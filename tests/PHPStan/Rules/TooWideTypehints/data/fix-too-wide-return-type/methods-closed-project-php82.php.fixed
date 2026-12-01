@@ -1,0 +1,180 @@
+<?php
+
+namespace FixTooWideReturnTypeMethod;
+
+class Animal {}
+class Dog extends Animal {}
+class Cat extends Animal {}
+
+final class FinalClass
+{
+
+	public function nullable(): Dog
+	{
+		return new Dog();
+	}
+
+	/**
+	 * @return Dog
+	 */
+	public function phpDoc(): Animal
+	{
+		return new Dog();
+	}
+
+}
+
+class ParentClass
+{
+
+	private function privateMethod(): Dog
+	{
+		return new Dog();
+	}
+
+	/**
+	 * @return Dog|null
+	 */
+	public function narrowedByChild()
+	{
+		return new Dog();
+	}
+
+	/**
+	 * @return Dog|Cat
+	 */
+	public function childDeclaresCat()
+	{
+		return new Dog();
+	}
+
+	public function nativeNullable(): ?Dog
+	{
+		return new Dog();
+	}
+
+	public function notOverridden(): Dog
+	{
+		$this->privateMethod();
+		return new Dog();
+	}
+
+}
+
+class ChildClass extends ParentClass
+{
+
+	/**
+	 * @return Dog|null
+	 */
+	public function narrowedByChild()
+	{
+		return new Dog();
+	}
+
+	/**
+	 * @return Dog
+	 */
+	public function childDeclaresCat()
+	{
+		return new Dog();
+	}
+
+	public function nativeNullable(): ?Dog
+	{
+		return null;
+	}
+
+}
+
+class NativeParent
+{
+
+	public function get(): ?Animal
+	{
+		return null;
+	}
+
+}
+
+final class FinalChildOfNativeParent extends NativeParent
+{
+
+	/**
+	 * @return Dog
+	 */
+	public function get(): Animal
+	{
+		return new Dog();
+	}
+
+}
+
+class GrandParent
+{
+
+	/**
+	 * @return Dog|int|null
+	 */
+	public function chain()
+	{
+		return 1;
+	}
+
+}
+
+class MiddleClass extends GrandParent
+{
+
+	/**
+	 * @return Dog|int|null
+	 */
+	public function chain()
+	{
+		return new Dog();
+	}
+
+}
+
+final class LeafClass extends MiddleClass
+{
+
+	/**
+	 * @return int
+	 */
+	public function chain()
+	{
+		return 2;
+	}
+
+}
+
+class NativeUnionParent
+{
+
+	public function get(): Animal
+	{
+		return new Dog();
+	}
+
+	public function getWithoutTag(): Animal
+	{
+		return new Dog();
+	}
+
+}
+
+final class NativeUnionChild extends NativeUnionParent
+{
+
+	public function get(): Animal
+	{
+		return new Cat();
+	}
+
+	public function getWithoutTag(): Animal
+	{
+		return new Cat();
+	}
+
+}

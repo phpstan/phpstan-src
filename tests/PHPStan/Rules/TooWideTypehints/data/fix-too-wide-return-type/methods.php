@@ -109,3 +109,72 @@ final class FinalChildOfNativeParent extends NativeParent
 	}
 
 }
+
+class GrandParent
+{
+
+	/**
+	 * @return Dog|Cat|int|null
+	 */
+	public function chain()
+	{
+		return 1;
+	}
+
+}
+
+class MiddleClass extends GrandParent
+{
+
+	/**
+	 * @return Dog|int|null
+	 */
+	public function chain()
+	{
+		return new Dog();
+	}
+
+}
+
+final class LeafClass extends MiddleClass
+{
+
+	/**
+	 * @return Dog|int
+	 */
+	public function chain()
+	{
+		return 2;
+	}
+
+}
+
+class NativeUnionParent
+{
+
+	public function get(): ?Animal
+	{
+		return new Dog();
+	}
+
+	public function getWithoutTag(): ?Animal
+	{
+		return new Dog();
+	}
+
+}
+
+final class NativeUnionChild extends NativeUnionParent
+{
+
+	public function get(): ?Animal
+	{
+		return new Cat();
+	}
+
+	public function getWithoutTag(): Animal
+	{
+		return new Cat();
+	}
+
+}

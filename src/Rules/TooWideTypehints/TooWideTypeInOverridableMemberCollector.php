@@ -8,9 +8,11 @@ use PHPStan\Collectors\Collector;
 use PHPStan\ShouldNotHappenException;
 
 /**
+ * @phpstan-import-type Plan from TooWideReturnTypeFixer
+ *
  * Not registered as a collector, the data is emitted with OverridableMemberHelper::emitDeclaration().
  *
- * @implements Collector<never, array{kind: string, class: string, member: string, slot: int, file: string|null, fileDescription: string|null, line: int, used: list<int>, errors: list<array{string, string, string|null}>, usedMembersTip: string|null, memberDescriptions: list<string>}>
+ * @implements Collector<never, array{kind: string, class: string, member: string, slot: int, file: string|null, fileDescription: string|null, line: int, used: list<int>, errors: list<array{string, string, string|null}>, usedMembersTip: string|null, memberDescriptions: list<string>, ownOnly: bool, fix: array{plan: Plan, startPos: int, endPos: int}|null}>
  */
 final class TooWideTypeInOverridableMemberCollector implements Collector
 {

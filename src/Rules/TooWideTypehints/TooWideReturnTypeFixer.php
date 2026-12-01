@@ -175,16 +175,17 @@ final class TooWideReturnTypeFixer
 
 	/**
 	 * @param Plan $plan
-	 * @param list<int> $kept the members of the checked return type to keep
+	 * @param list<int> $phpDocKept the members of the checked return type the @return tags keep
+	 * @param list<int> $nativeKept the members of the checked return type the native type keeps, a superset of $phpDocKept
 	 * @return (callable(ClassMethod|Function_): (ClassMethod|Function_))|null null when nothing changes or the result would be invalid
 	 */
-	public function createFix(array $plan, array $kept): ?callable
+	public function createFix(array $plan, array $phpDocKept, array $nativeKept): ?callable
 	{
 		$changes = false;
 		$nativeDecisions = null;
 		$nativeOverlaps = null;
 		if ($plan['native'] !== null) {
-			$nativeDecisions = $this->decide($plan['native'], $kept, $this->phpVersion->supportsTrueFalseNullStandaloneType());
+			$nativeDecisions = $this->decide($plan['native'], $nativeKept, $this->phpVersion->supportsTrueFalseNullStandaloneType());
 			if ($nativeDecisions === null) {
 				return null;
 			}
@@ -194,7 +195,7 @@ final class TooWideReturnTypeFixer
 
 		$tagDecisions = [];
 		foreach ($plan['tags'] as $tagMembers) {
-			$decisions = $this->decide($tagMembers, $kept, true);
+			$decisions = $this->decide($tagMembers, $phpDocKept, true);
 			if ($decisions === null) {
 				return null;
 			}

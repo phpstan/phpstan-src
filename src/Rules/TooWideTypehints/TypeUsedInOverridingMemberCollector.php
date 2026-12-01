@@ -10,7 +10,7 @@ use PHPStan\ShouldNotHappenException;
 /**
  * Not registered as a collector, the data is emitted with OverridableMemberHelper::emitUsage().
  *
- * @implements Collector<never, array{kind: string, class: string, member: string, slot: int, used: list<int>}>
+ * @implements Collector<never, array{kind: string, class: string, member: string, slot: int, used: list<int>, declared: array{list<int>, list<int>, int}|null}>
  */
 final class TypeUsedInOverridingMemberCollector implements Collector
 {

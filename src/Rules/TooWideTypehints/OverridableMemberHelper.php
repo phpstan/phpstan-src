@@ -20,6 +20,8 @@ use function strtolower;
  * the member uses itself with emitDeclaration(), and the members of the types of the overridden members
  * an overriding member uses with emitUsage(). TooWideTypeInOverridableMemberRule reports the members
  * of the type nobody uses.
+ *
+ * @phpstan-import-type Plan from TooWideReturnTypeFixer
  */
 #[AutowiredService]
 final class OverridableMemberHelper
@@ -124,6 +126,8 @@ final class OverridableMemberHelper
 	 * @param list<array{string, string, string|null}> $memberErrors message, identifier and tip for each member of the type
 	 * @param string|null $usedMembersTip tip for the errors with %s for the used members, or void
 	 * @param list<string> $memberDescriptions the members of the type in $usedMembersTip
+	 * @param bool $ownOnly whether only the members the member uses itself are not reported, in an open project
+	 * @param array{plan: Plan, startPos: int, endPos: int}|null $fix the plan of the fix of the return type, see TooWideReturnTypeFixer
 	 */
 	public function emitDeclaration(
 		Scope&CollectedDataEmitter $scope,
@@ -136,6 +140,8 @@ final class OverridableMemberHelper
 		array $memberErrors,
 		?string $usedMembersTip = null,
 		array $memberDescriptions = [],
+		bool $ownOnly = false,
+		?array $fix = null,
 	): void
 	{
 		$file = null;
@@ -159,12 +165,36 @@ final class OverridableMemberHelper
 			'errors' => $memberErrors,
 			'usedMembersTip' => $usedMembersTip,
 			'memberDescriptions' => $memberDescriptions,
+			'ownOnly' => $ownOnly,
+			'fix' => $fix,
 		]);
+	}
+
+	/**
+	 * emitDeclaration() of the return type of a method, with the plan of its fix.
+	 *
+	 * @param list<int> $usedMembers
+	 * @param list<array{string, string, string|null}> $memberErrors
+	 * @param array{plan: Plan, startPos: int, endPos: int}|null $fix
+	 */
+	public function emitReturnTypeDeclaration(
+		Scope&CollectedDataEmitter $scope,
+		string $className,
+		string $memberKey,
+		int $line,
+		array $usedMembers,
+		array $memberErrors,
+		bool $ownOnly,
+		?array $fix,
+	): void
+	{
+		$this->emitDeclaration($scope, self::KIND_RETURN, $className, $memberKey, 0, $line, $usedMembers, $memberErrors, null, [], $ownOnly, $fix);
 	}
 
 	/**
 	 * @param self::KIND_* $kind
 	 * @param list<int> $usedMembers the members of the type of the overridden member the overriding member uses
+	 * @param array{list<int>, list<int>, int}|null $declaredMembers the members its PHPDoc and native types overlap and the number of members, for the fix of the overridden member
 	 */
 	public function emitUsage(
 		CollectedDataEmitter $scope,
@@ -173,6 +203,7 @@ final class OverridableMemberHelper
 		string $overriddenMemberKey,
 		int $slot,
 		array $usedMembers,
+		?array $declaredMembers = null,
 	): void
 	{
 		$scope->emitCollectedData(TypeUsedInOverridingMemberCollector::class, [
@@ -181,6 +212,7 @@ final class OverridableMemberHelper
 			'member' => $overriddenMemberKey,
 			'slot' => $slot,
 			'used' => $usedMembers,
+			'declared' => $declaredMembers,
 		]);
 	}
 

@@ -30,7 +30,7 @@ abstract class TooWideReturnTypeFixTestCase extends RuleTestCase
 		return new CompositeRule([
 			new TooWideFunctionReturnTypehintRule($check),
 			new TooWideMethodReturnTypehintRule($this->checkProtectedAndPublicMethods, $check, $overridableMemberHelper),
-			new TooWideTypeInOverridableMemberRule(),
+			new TooWideTypeInOverridableMemberRule(self::getContainer()->getByType(TooWideReturnTypeFixer::class)),
 		]);
 	}
 
@@ -53,6 +53,12 @@ abstract class TooWideReturnTypeFixTestCase extends RuleTestCase
 	{
 		$this->checkProtectedAndPublicMethods = true;
 		$this->fix(__DIR__ . '/data/fix-too-wide-return-type/methods.php', $this->getFixedFile('methods-open-project-checked'));
+	}
+
+	public function testMethodsInClosedProject(): void
+	{
+		$this->projectType = 'closed';
+		$this->fix(__DIR__ . '/data/fix-too-wide-return-type/methods.php', $this->getFixedFile('methods-closed-project'));
 	}
 
 	private function getFixedFile(string $name): string

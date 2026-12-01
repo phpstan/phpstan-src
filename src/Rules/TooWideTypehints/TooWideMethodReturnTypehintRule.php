@@ -8,7 +8,9 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\MethodReturnStatementsNode;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
+use function in_array;
 use function sprintf;
 
 /**
@@ -37,12 +39,18 @@ final class TooWideMethodReturnTypehintRule implements Rule
 		$method = $node->getMethodReflection();
 		$classReflection = $node->getClassReflection();
 		$isClosedProject = $this->overridableMemberHelper->isClosedProject();
-		if ($isClosedProject) {
+		$isFixEnabled = $this->check->isReturnTypeFixEnabled();
+		// the fix of an overridden method keeps what the overriding methods return and declare
+		if ($isClosedProject || ($isFixEnabled && $this->checkProtectedAndPublicMethods)) {
 			foreach ($this->overridableMemberHelper->findOverriddenMethods($classReflection, $method->getName()) as $overriddenMethod) {
 				$usedMembers = $this->check->getUsedOverriddenReturnTypeMembers($node, $overriddenMethod->getOnlyVariant(), $scope);
 				if ($usedMembers === null) {
 					continue;
 				}
+
+				$declaredMembers = $isFixEnabled
+					? $this->check->getDeclaredOverriddenReturnTypeMembers($overriddenMethod->getOnlyVariant(), $method, TooWideReturnTypeFixer::hasOwnReturnTag($node->getClassMethod()), $scope)
+					: null;
 
 				$this->overridableMemberHelper->emitUsage(
 					$scope,
@@ -51,6 +59,7 @@ final class TooWideMethodReturnTypehintRule implements Rule
 					OverridableMemberHelper::getMethodKey($overriddenMethod->getName()),
 					0,
 					$usedMembers,
+					$declaredMembers,
 				);
 			}
 		}
@@ -76,16 +85,7 @@ final class TooWideMethodReturnTypehintRule implements Rule
 						$scope,
 					);
 					if ($result !== null) {
-						$this->overridableMemberHelper->emitDeclaration(
-							$scope,
-							OverridableMemberHelper::KIND_RETURN,
-							$classReflection->getName(),
-							OverridableMemberHelper::getMethodKey($method->getName()),
-							0,
-							$node->getStartLine(),
-							$result[0],
-							$result[1],
-						);
+						$this->emitDeclaration($node, $scope, $result, false);
 					}
 
 					return [];
@@ -98,6 +98,28 @@ final class TooWideMethodReturnTypehintRule implements Rule
 				if ($isFirstDeclaration) {
 					return [];
 				}
+
+				$errors = $this->check->checkFunctionReturnType(
+					$node,
+					$method->getNativeReturnType(),
+					$method->getPhpDocReturnType(),
+					$functionDescription,
+					$checkDescendantClass,
+					$scope,
+				);
+				if (!$isFixEnabled || !self::hasRemovableMemberErrors($errors)) {
+					return $errors;
+				}
+
+				// the same errors, reported with a fix that keeps what the analysed overriding methods need
+				$result = $this->check->createOverridableReturnTypeErrors($node, $method, $functionDescription, $checkDescendantClass, $scope, false);
+				if ($result === null) {
+					return $errors;
+				}
+
+				$this->emitDeclaration($node, $scope, $result, true);
+
+				return [];
 			}
 		}
 
@@ -109,6 +131,40 @@ final class TooWideMethodReturnTypehintRule implements Rule
 			$checkDescendantClass,
 			$scope,
 		);
+	}
+
+	/**
+	 * @param array{list<int>, list<array{string, string, string|null}>} $result
+	 */
+	private function emitDeclaration(MethodReturnStatementsNode $node, Scope&CollectedDataEmitter $scope, array $result, bool $ownOnly): void
+	{
+		$method = $node->getMethodReflection();
+		$classMethod = $node->getClassMethod();
+		$plan = $this->check->createReturnTypeFixPlan($node, $method->getNativeReturnType(), $method->getPhpDocReturnType(), true, $scope);
+		$this->overridableMemberHelper->emitReturnTypeDeclaration(
+			$scope,
+			$node->getClassReflection()->getName(),
+			OverridableMemberHelper::getMethodKey($method->getName()),
+			$node->getStartLine(),
+			$result[0],
+			$result[1],
+			$ownOnly,
+			$plan !== null ? ['plan' => $plan, 'startPos' => $classMethod->getStartFilePos(), 'endPos' => $classMethod->getEndFilePos()] : null,
+		);
+	}
+
+	/**
+	 * @param list<IdentifierRuleError> $errors
+	 */
+	private static function hasRemovableMemberErrors(array $errors): bool
+	{
+		foreach ($errors as $error) {
+			if (in_array($error->getIdentifier(), ['return.unusedType', 'return.tooWideBool'], true)) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 }

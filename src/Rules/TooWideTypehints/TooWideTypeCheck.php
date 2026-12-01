@@ -342,7 +342,8 @@ final class TooWideTypeCheck
 			return null;
 		}
 
-		$fix = $this->returnTypeFixer->createFix($plan, $this->getUsedMembers($declaredType, $members, $returnType, false));
+		$usedMembers = $this->getUsedMembers($declaredType, $members, $returnType, false);
+		$fix = $this->returnTypeFixer->createFix($plan, $usedMembers, $usedMembers);
 		if ($fix === null) {
 			return null;
 		}
@@ -363,6 +364,7 @@ final class TooWideTypeCheck
 		string $functionDescription,
 		bool $checkDescendantClass,
 		Scope $scope,
+		?bool $usedMembersCheckDescendantClass = null,
 	): ?array
 	{
 		$returnType = $this->getReturnedType($node);
@@ -382,7 +384,7 @@ final class TooWideTypeCheck
 		[$unionMessagePattern, $boolMessagePattern] = $this->getReturnTypeMessagePatterns($functionDescription);
 
 		return [
-			$this->getUsedMembers($declaredType, $members, $returnType, $checkDescendantClass),
+			$this->getUsedMembers($declaredType, $members, $returnType, $usedMembersCheckDescendantClass ?? $checkDescendantClass),
 			$this->createMemberErrors($declaredType, $members, $unionMessagePattern, $boolMessagePattern, 'return', null),
 		];
 	}
@@ -416,14 +418,17 @@ final class TooWideTypeCheck
 
 	/**
 	 * The members of the return type of an overridden method, as createOverridableReturnTypeErrors() lists them,
-	 * that the declared return type of the overriding method overlaps. The fix of the overridden method keeps them,
-	 * so that the overriding method stays covariant. Null when no member of the return type can be reported.
+	 * that the declared return types of the overriding method overlap: the PHPDoc one and the native one.
+	 * The fix of the overridden method keeps them, so that the overriding method stays covariant.
+	 * Null when no member of the return type can be reported. The last item is the number of members,
+	 * the indexes are valid only for a declaration with the same number of them.
 	 *
-	 * @return list<int>|null
+	 * @return array{list<int>, list<int>, int}|null
 	 */
 	public function getDeclaredOverriddenReturnTypeMembers(
 		ExtendedParametersAcceptor $overriddenMethodVariant,
-		Type $declaredReturnType,
+		ExtendedParametersAcceptor $overridingMethodVariant,
+		bool $hasOwnReturnTag,
 		Scope $scope,
 	): ?array
 	{
@@ -433,14 +438,31 @@ final class TooWideTypeCheck
 			return null;
 		}
 
-		if ($declaredReturnType instanceof MixedType && !$declaredReturnType->isExplicitMixed()) {
+		// without a @return tag of its own, the overriding method inherits the narrowed PHPDoc type
+		[$overridingType] = $this->getCheckedReturnType($overridingMethodVariant);
+
+		return [
+			$hasOwnReturnTag ? self::getOverlappingMembers($members, $overridingType) : [],
+			self::getOverlappingMembers($members, $overridingMethodVariant->getNativeReturnType()),
+			count($members),
+		];
+	}
+
+	/**
+	 * @param list<Type> $members
+	 * @return list<int>
+	 */
+	private static function getOverlappingMembers(array $members, Type $type): array
+	{
+		// a method without a return type does not declare anything, what it returns is in its usage
+		if ($type instanceof MixedType && !$type->isExplicitMixed()) {
 			return [];
 		}
 
-		$declaredReturnType = TypeUtils::resolveLateResolvableTypes($declaredReturnType);
+		$type = TypeUtils::resolveLateResolvableTypes($type);
 		$overlapping = [];
 		foreach ($members as $i => $member) {
-			if ($member->isSuperTypeOf($declaredReturnType)->no()) {
+			if ($member->isSuperTypeOf($type)->no()) {
 				continue;
 			}
 

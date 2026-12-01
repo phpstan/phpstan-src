@@ -88,6 +88,16 @@ class TemplateTypeVarianceTest extends PHPStanTestCase
 		// like subtypes of each other in both directions
 		yield [true, 'array{required: string, optional?: string}', 'array{required: string}', 'No'];
 		yield [false, 'array{required: string, optional?: string}', 'array{required: string}', 'No'];
+
+		// shapes that differ only in key order - https://github.com/phpstan/phpstan/issues/15908
+		foreach ([true, false] as $bleedingEdge) {
+			yield [$bleedingEdge, 'array{a: int, t: string}', 'array{t: string, a: int}', 'Yes'];
+			yield [$bleedingEdge, 'array{a: int, t: string}|null', 'array{t: string, a: int}|null', 'Yes'];
+			yield [$bleedingEdge, 'array{x: array{a: int, 2: string}}', 'array{x: array{2: string, a: int}}', 'Yes'];
+			yield [$bleedingEdge, 'array{a: int, t: string}', 'array{t: int, a: string}', 'No'];
+			yield [$bleedingEdge, 'array{a: int, t?: string}', 'array{t: string, a: int}', 'No'];
+			yield [$bleedingEdge, 'array{a: int, t: string}', 'array{t: string, b: int}', 'No'];
+		}
 	}
 
 	#[DataProvider('dataInvariantMutualSubtypes')]

@@ -369,6 +369,37 @@ static zv::Val nameOf(zval *type)
 	return name;
 }
 
+/* the sortArrayShapeKeys() closure: `static function (Type $type, callable
+ * $traverse): Type` - a ConstantArrayType replaced by its sortKeys() */
+static void sortArrayShapeKeysCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) state0;
+	(void) state1;
+	if (UNEXPECTED(argc != 2 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+		zend_throw_error(NULL, "phpstan_turbo: the TemplateTypeVariance traversal callback expects (Type, callable)");
+		return;
+	}
+	zval *type = &argv[0];
+	if (zv::Ref(type).instanceOf(pt_ce_constant_array_type)) {
+		zv::Val sorted = pt_type_call(Z_OBJ_P(type), PT_LC("sortkeys"), 0, NULL);
+		if (UNEXPECTED(sorted.isUndef())) return;
+		(void) pt_type_traverser_traverse(return_value, &argv[1], sorted.raw());
+		return;
+	}
+	(void) pt_type_traverser_traverse(return_value, &argv[1], type);
+}
+
+/* sortArrayShapeKeys(Type $type): Type - TypeTraverser::map() over the
+ * callback above; UNDEF = pending exception */
+static zv::Val sortArrayShapeKeys(zval *type)
+{
+	zv::Val callback = pt_type_native_callback(sortArrayShapeKeysCallback, NULL, NULL);
+	if (UNEXPECTED(callback.isUndef())) return zv::Val();
+	zval mapped;
+	if (UNEXPECTED(!pt_type_traverser_map(&mapped, type, callback.raw()))) return zv::Val();
+	return zv::Val::adopt(mapped);
+}
+
 zv::Val TemplateTypeVariance::isValidVariance(zval *templateType, zval *a, zval *b, bool strict) const
 {
 	zend_long thisValue = value();
@@ -463,7 +494,17 @@ zv::Val TemplateTypeVariance::isValidVariance(zval *templateType, zval *a, zval 
 				isSubType = isSuperTypeOfValue(b, a);
 				if (UNEXPECTED(isSubType < 0)) return zv::Val();
 			}
-			if (isSubType == PT_TRI_YES) {
+			bool sameShapes = false;
+			if (isSubType != PT_TRI_YES && isSuperType == PT_TRI_YES) {
+				/* array shapes that differ only in the order of their keys are the same type */
+				zv::Val sortedA = sortArrayShapeKeys(a);
+				if (UNEXPECTED(sortedA.isUndef())) return zv::Val();
+				zv::Val sortedB = sortArrayShapeKeys(b);
+				if (UNEXPECTED(sortedB.isUndef())) return zv::Val();
+				sameShapes = pt_call_type_equals(sortedA.raw(), sortedB.raw());
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+			}
+			if (isSubType == PT_TRI_YES || sameShapes) {
 				result = true;
 			} else {
 				zv::Val scope = scopeOf(templateType);
@@ -671,6 +712,12 @@ PT_MINIT_REGISTRATION(pt_register_template_type_variance)
 		bool strict = false;
 		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj, zp::Opt<zp::Bool>>(execute_data, templateType, a, b, strict)) RETURN_THROWS();
 		PT_RETURN_VAL(PT_TTV_THIS.isValidVariance(templateType, a, b, strict));
+	});
+
+	cls.method(sigs::sortArrayShapeKeys, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type;
+		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
+		PT_RETURN_VAL(phpstanturbo::sortArrayShapeKeys(type));
 	});
 
 	cls.method(sigs::equals, [](INTERNAL_FUNCTION_PARAMETERS) {

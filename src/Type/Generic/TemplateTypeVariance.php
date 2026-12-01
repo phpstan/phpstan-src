@@ -8,10 +8,12 @@ use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeTraverser;
 use function sprintf;
 
 /**
@@ -233,6 +235,12 @@ final class TemplateTypeVariance
 				) {
 					$result = true;
 				} elseif (
+					$isSuperType
+					&& self::sortArrayShapeKeys($a)->equals(self::sortArrayShapeKeys($b))
+				) {
+					// array shapes that differ only in the order of their keys are the same type
+					$result = true;
+				} elseif (
 					$templateType->getScope()->getClassName() !== null
 					&& $isSuperType
 				) {
@@ -261,6 +269,17 @@ final class TemplateTypeVariance
 		}
 
 		throw new ShouldNotHappenException();
+	}
+
+	private static function sortArrayShapeKeys(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type instanceof ConstantArrayType) {
+				$type = $type->sortKeys();
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	public function equals(self $other): bool

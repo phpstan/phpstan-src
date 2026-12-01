@@ -54,10 +54,12 @@ inline constexpr char strings[] =
 	"false\0" /* 290 */
 	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 296 */
 	"isValidVariance\0" /* 329 */
-	"equals\0" /* 345 */
-	"validPosition\0" /* 352 */
-	"describe\0" /* 366 */
-	"toPhpDocNodeVariance"; /* 375 */
+	"type\0" /* 345 */
+	"sortArrayShapeKeys\0" /* 350 */
+	"equals\0" /* 369 */
+	"validPosition\0" /* 376 */
+	"describe\0" /* 390 */
+	"toPhpDocNodeVariance"; /* 399 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_LONG), /* __construct $value */
 	reg::packed(0, MAY_BE_LONG), /* create $value */
@@ -79,6 +81,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(281, 0, 263), /* isValidVariance $b */
 	reg::packed(283, MAY_BE_BOOL, reg::NoString, false, false, 290), /* isValidVariance $strict */
 	reg::packed(18, 0, 296), /* isValidVariance return */
+	reg::packed(345, 0, 263), /* sortArrayShapeKeys $type */
+	reg::packed(18, 0, 263), /* sortArrayShapeKeys return */
 	reg::packed(200, 0, 19), /* equals $other */
 	reg::packed(18, MAY_BE_BOOL), /* equals return */
 	reg::packed(200, 0, 19), /* validPosition $other */
@@ -105,10 +109,11 @@ inline constexpr sigtab::Sig static_ = { { 183 /* static */, 0, 11, 0, 11, ZEND_
 inline constexpr sigtab::Sig bivariant = { { 190 /* bivariant */, 0, 12, 0, 12, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig compose = { { 206 /* compose */, 1, 13, 1, 14, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isValidVariance = { { 329 /* isValidVariance */, 3, 15, 4, 19, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 345 /* equals */, 1, 20, 1, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig validPosition = { { 352 /* validPosition */, 1, 22, 1, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig describe = { { 366 /* describe */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNodeVariance = { { 375 /* toPhpDocNodeVariance */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig sortArrayShapeKeys = { { 350 /* sortArrayShapeKeys */, 1, 20, 1, 21, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equals = { { 369 /* equals */, 1, 22, 1, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig validPosition = { { 376 /* validPosition */, 1, 24, 1, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describe = { { 390 /* describe */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNodeVariance = { { 399 /* toPhpDocNodeVariance */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateTypeVariance

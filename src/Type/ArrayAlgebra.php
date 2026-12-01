@@ -574,11 +574,14 @@ final class ArrayAlgebra
 		if ($hasDifferentValues) {
 			return null;
 		}
-		if (!$biggerRequiresOtherKey && self::holdsShape($bigger, $smaller)) {
-			return $bigger;
+		if (!$biggerRequiresOtherKey) {
+			$merged = self::holdShape($bigger, $smaller);
+			if ($merged !== null) {
+				return $merged;
+			}
 		}
-		if ($matchedKeys === count($bigger->getKeyTypes()) && self::holdsShape($smaller, $bigger)) {
-			return $smaller;
+		if ($matchedKeys === count($bigger->getKeyTypes())) {
+			return self::holdShape($smaller, $bigger);
 		}
 
 		return null;
@@ -590,16 +593,47 @@ final class ArrayAlgebra
 	 * keys, so at a key holding shapes, `array{}|array{string}` would hold
 	 * `array{0: string, 1?: string}` and the union would lose the lists of two.
 	 * Merging $held into $holder unions their values at each key exactly.
+	 *
+	 * Returns the union when $holder holds $held: $holder, or the merged shape
+	 * when it differs from $holder only in the witness types of mixed values,
+	 * which take no part in what the shapes hold but are kept.
 	 */
-	private static function holdsShape(ConstantArrayType $holder, ConstantArrayType $held): bool
+	private static function holdShape(ConstantArrayType $holder, ConstantArrayType $held): ?ConstantArrayType
 	{
-		return $holder->isSuperTypeOf($held)->yes() && $holder->mergeWith($held)->equals($holder);
+		if ($holder->isSuperTypeOf($held)->yes()) {
+			$merged = $holder->mergeWith($held);
+			if ($merged->equals($holder)) {
+				return $holder;
+			}
+			if (self::withoutWitnessTypes($merged)->equals(self::withoutWitnessTypes($holder))) {
+				return $merged;
+			}
+		}
+
+		return null;
 	}
 
-	/** Whether the union of the values is $holder, see holdsShape(). */
+	/** Whether the union of the values is $holder, see holdShape(). */
 	private static function holdsValue(Type $holder, Type $held): bool
 	{
-		return $holder->isSuperTypeOf($held)->yes() && TypeCombinator::union($holder, $held)->equals($holder);
+		if ($holder->isSuperTypeOf($held)->yes()) {
+			$union = TypeCombinator::union($holder, $held);
+
+			return $union->equals($holder) || self::withoutWitnessTypes($union)->equals(self::withoutWitnessTypes($holder));
+		}
+
+		return false;
+	}
+
+	private static function withoutWitnessTypes(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type instanceof MixedType && $type->getWitnessType() !== null) {
+				return $type->changeWitnessType(null);
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	/**

@@ -3565,6 +3565,27 @@ private:
 		return hasValue == PT_TRI_YES ? PT_TRI_NO : (hasValue == PT_TRI_NO ? PT_TRI_YES : PT_TRI_MAYBE);
 	}
 
+	/* (twin narrowToOffsetAccessible()) narrows $container in place; false =
+	 * pending exception */
+	[[nodiscard]] bool narrowToOffsetAccessible(zv::Val &container, zval *offsetType)
+	{
+		if (ahIsCe(container.raw(), pt_ce_mixed_type)) return true;
+		zend_long isArray = ahTypeOpTri(container.raw(), PT_OP_IS_ARRAY, 0, NULL);
+		AH_OKB(isArray >= 0);
+		if (isArray == PT_TRI_YES) return true;
+
+		bool integerOffset = false;
+		if (Z_TYPE_P(offsetType) != IS_NULL) {
+			zend_long isInteger = ahTypeOpTri(offsetType, PT_OP_IS_INTEGER, 0, NULL);
+			AH_OKB(isInteger >= 0);
+			integerOffset = isInteger == PT_TRI_YES;
+		}
+		AH_VALB(accessible, integerOffset ? pt_static_type_factory_int_offset_accessible() : pt_static_type_factory_general_offset_accessible());
+		zv::Args intersectArgs{container.raw(), accessible.raw()};
+		AH_SETB(container, pt_type_combinator_intersect(2, intersectArgs));
+		return true;
+	}
+
 	/* (twin 2590) the [$valueToWrite, $additionalExpressions] pair into the
 	 * two out values; $writeBaseScope is the scope to read the remembered
 	 * containers from (see OffsetWriteBaseExpr); false = pending exception */
@@ -3638,21 +3659,7 @@ private:
 			zval *writtenDimFetch = zend_hash_index_find(pair, 1);
 			/** @var Type $offsetValueType — array_pop($offsetValueTypeStack) */
 			offsetValueType = zv::Val::copyOf(zv::Ref(zend_hash_index_find(stack, offsetCount - 1 - reversedIndex)));
-			if (!ahIsCe(offsetValueType.raw(), pt_ce_mixed_type)) {
-				zend_long isArray = ahTypeOpTri(offsetValueType.raw(), PT_OP_IS_ARRAY, 0, NULL);
-				AH_OKB(isArray >= 0);
-				if (isArray != PT_TRI_YES) {
-					bool integerOffset = false;
-					if (Z_TYPE_P(offsetType) != IS_NULL) {
-						zend_long isInteger = ahTypeOpTri(offsetType, PT_OP_IS_INTEGER, 0, NULL);
-						AH_OKB(isInteger >= 0);
-						integerOffset = isInteger == PT_TRI_YES;
-					}
-					AH_VALB(accessible, integerOffset ? pt_static_type_factory_int_offset_accessible() : pt_static_type_factory_general_offset_accessible());
-					zv::Args intersectArgs{offsetValueType.raw(), accessible.raw()};
-					AH_SETB(offsetValueType, pt_type_combinator_intersect(2, intersectArgs));
-				}
-			}
+			AH_OKB(narrowToOffsetAccessible(offsetValueType, offsetType));
 
 			// the container as it was before this offset was first written - writing
 			// into it instead of into the current container drops the value the
@@ -3664,6 +3671,7 @@ private:
 				AH_OKB(hasWriteBase >= 0);
 				if (hasWriteBase == PT_TRI_YES) {
 					AH_SETB(writeBase, pt_mutating_scope_get_state_type(Z_OBJ_P(writeBaseScope), Z_OBJ_P(writeBaseExpr.raw())));
+					AH_OKB(narrowToOffsetAccessible(writeBase, offsetType));
 				}
 				ahPush(writeBases, ahPair(writeBaseExpr.raw(), writeBase.isNull() ? offsetValueType.raw() : writeBase.raw()));
 			}

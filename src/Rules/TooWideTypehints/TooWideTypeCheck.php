@@ -301,7 +301,7 @@ final class TooWideTypeCheck
 			$functionNode = $node->getClassMethod();
 			$classReflection = $node->getClassReflection();
 			$functionName = $functionNode->name->toString();
-			if (!$this->returnTypeFixer->isCompatibleWithParentMethods($classReflection, $functionName, $functionReturnType)) {
+			if ($returnType !== null && !$this->returnTypeFixer->isCompatibleWithParentMethods($classReflection, $functionName, $returnType)) {
 				return null;
 			}
 		} else {

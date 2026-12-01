@@ -255,3 +255,47 @@ class ImplementsCurrent implements HasCurrent
 	}
 
 }
+
+/**
+ * @implements \Iterator<int, \stdClass>
+ */
+class GenericParentWithoutNull implements \Iterator
+{
+
+	/** @var list<\stdClass> */
+	private $items = [];
+
+	/** @var int */
+	private $i = 0;
+
+	/**
+	 * @return \stdClass|null
+	 */
+	#[\ReturnTypeWillChange]
+	public function current()
+	{
+		return $this->items[$this->i];
+	}
+
+	#[\ReturnTypeWillChange]
+	public function key()
+	{
+		return $this->i;
+	}
+
+	public function next(): void
+	{
+		$this->i++;
+	}
+
+	public function rewind(): void
+	{
+		$this->i = 0;
+	}
+
+	public function valid(): bool
+	{
+		return isset($this->items[$this->i]);
+	}
+
+}

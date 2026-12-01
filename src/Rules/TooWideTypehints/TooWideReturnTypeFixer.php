@@ -117,14 +117,15 @@ final class TooWideReturnTypeFixer
 	}
 
 	/**
-	 * Whether the return types of the methods the method overrides accept its return type.
-	 * When they do not, the hierarchy is already inconsistent and narrowing the method could make it incompatible.
+	 * Whether the return types of the methods the method overrides overlap with the type it returns.
+	 * A narrowed return type keeps what the method returns, so when they do not overlap,
+	 * narrowing the method would make it incompatible with its parents.
 	 */
-	public function isCompatibleWithParentMethods(ClassReflection $classReflection, string $functionName, Type $returnType): bool
+	public function isCompatibleWithParentMethods(ClassReflection $classReflection, string $functionName, Type $returnedType): bool
 	{
 		foreach ($this->parentMethodHelper->collectParentMethods($functionName, $classReflection) as [$parentMethod]) {
 			foreach ($parentMethod->getVariants() as $variant) {
-				if (!TypeUtils::resolveLateResolvableTypes($variant->getReturnType())->isSuperTypeOf($returnType)->yes()) {
+				if (TypeUtils::resolveLateResolvableTypes($variant->getReturnType())->isSuperTypeOf($returnedType)->no()) {
 					return false;
 				}
 			}

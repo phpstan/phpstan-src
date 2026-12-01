@@ -149,7 +149,7 @@ trait Nothing
 	}
 
 	/**
-	 * @return array{1, 2}
+	 * @return array{int, int}
 	 */
 	public function list(): array
 	{

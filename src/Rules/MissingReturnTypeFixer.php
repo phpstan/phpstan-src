@@ -23,8 +23,12 @@ use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
 use PHPStan\PhpDocParser\Printer\Printer;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\Accessory\AccessoryArrayListType;
+use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntegerType;
@@ -44,6 +48,7 @@ use PHPStan\Type\VoidType;
 use function array_splice;
 use function array_values;
 use function count;
+use function preg_match;
 use function sprintf;
 use function str_starts_with;
 use function strtolower;
@@ -62,6 +67,9 @@ use function strtolower;
 #[AutowiredService]
 final class MissingReturnTypeFixer
 {
+
+	/** An array shape with more keys is written as a general array, see generalize(). */
+	private const ARRAY_SHAPE_KEYS_LIMIT = 10;
 
 	public function __construct(
 		#[AutowiredParameter(ref: '%featureToggles.fixMissingReturnTypes%')]
@@ -260,6 +268,7 @@ final class MissingReturnTypeFixer
 		?ClassReflection $classReflection,
 	): ?callable
 	{
+		$phpDocType = $this->generalize($phpDocType);
 		if (!$this->canWrite($phpDocType)) {
 			return null;
 		}
@@ -318,6 +327,65 @@ final class MissingReturnTypeFixer
 
 			return $node;
 		};
+	}
+
+	/**
+	 * Generalizes the returned type to one worth declaring: constant strings, integers and floats
+	 * are generalized, so are all the constant values in an array, and an array shape stays a shape
+	 * only with at most ARRAY_SHAPE_KEYS_LIMIT keys that are integers or ASCII identifiers,
+	 * otherwise it is a general array.
+	 */
+	private function generalize(Type $type, bool $inArray = false): Type
+	{
+		$constantArrays = $type->getConstantArrays();
+		if (count($constantArrays) === 1 && $type->isConstantArray()->yes()) {
+			$type = $constantArrays[0];
+			if (self::canStayArrayShape($type)) {
+				return $type->traverse(fn (Type $innerType): Type => $this->generalize($innerType, true));
+			}
+
+			$arrayType = new ArrayType(
+				$type->getIterableKeyType()->generalize(GeneralizePrecision::lessSpecific()),
+				$this->generalize($type->getIterableValueType(), true),
+			);
+			if ($type->isList()->yes()) {
+				$arrayType = TypeCombinator::intersect($arrayType, new AccessoryArrayListType());
+			}
+			if ($type->isIterableAtLeastOnce()->yes()) {
+				$arrayType = TypeCombinator::intersect($arrayType, new NonEmptyArrayType());
+			}
+
+			return $arrayType;
+		}
+
+		// true is worth declaring as the return type, an array of true and false values is not
+		if (
+			$type->isConstantScalarValue()->yes()
+			&& !$type->isNull()->yes()
+			&& ($inArray || !$type->isBoolean()->yes())
+		) {
+			return $type->generalize(GeneralizePrecision::lessSpecific());
+		}
+
+		$isArray = $inArray || $type->isArray()->yes();
+
+		return $type->traverse(fn (Type $innerType): Type => $this->generalize($innerType, $isArray));
+	}
+
+	private static function canStayArrayShape(ConstantArrayType $type): bool
+	{
+		$keyTypes = $type->getKeyTypes();
+		if (count($keyTypes) > self::ARRAY_SHAPE_KEYS_LIMIT) {
+			return false;
+		}
+
+		foreach ($keyTypes as $keyType) {
+			if ($keyType->isString()->yes() && preg_match('/^[A-Za-z_][A-Za-z0-9_]*$/', (string) $keyType->getValue()) !== 1) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

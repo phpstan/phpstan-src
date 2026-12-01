@@ -53,7 +53,7 @@ class ParentClass
 	}
 
 	/**
-	 * @return array{1, 2}
+	 * @return array{int, int}
 	 */
 	public function notOverridden(): array
 	{
@@ -61,7 +61,7 @@ class ParentClass
 	}
 
 	/**
-	 * @return \Generator<int, 1, mixed, void>
+	 * @return \Generator<int, int, mixed, void>
 	 */
 	public function generator(): \Generator
 	{

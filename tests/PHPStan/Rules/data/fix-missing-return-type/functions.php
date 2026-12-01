@@ -196,3 +196,66 @@ function returnsAnonymousInArray()
 	return [new class extends AbstractAnimal {
 	}];
 }
+
+function returnsSmallShape()
+{
+	return ['id' => 1, 'name' => 'foo', 'tags' => ['a', 'b'], 'active' => true, 'parent' => null];
+}
+
+function returnsLargeShape()
+{
+	return ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'g' => 7, 'h' => 8, 'i' => 9, 'j' => 10, 'k' => 'eleven'];
+}
+
+function returnsShapeWithNonAsciiKey()
+{
+	return ['příliš' => 'žluťoučký', 'kůň' => 'úpěl'];
+}
+
+function returnsShapeWithEndOfCommentKey()
+{
+	return ['a*/' => 1];
+}
+
+function dataProvider()
+{
+	return [
+		['today', '+9 days', true, null],
+		['-5 days', '+30 days', false, '/Requested ship date.*/'],
+	];
+}
+
+/**
+ * @param list<int> $ints
+ */
+function returnsListOfConstantString(array $ints)
+{
+	$strings = [];
+	foreach ($ints as $int) {
+		$strings[] = 'x';
+	}
+
+	return $strings;
+}
+
+function yieldsConstantStrings()
+{
+	yield 'a';
+	yield 'b';
+}
+
+/**
+ * @param array{a: 'x', ...<string, 'y'>} $a
+ */
+function returnsUnsealedShape(array $a)
+{
+	return $a;
+}
+
+/**
+ * @param array{...<string, array{b: 'z', ...<int, 1>}>} $a
+ */
+function returnsNestedUnsealedShape(array $a)
+{
+	return $a;
+}

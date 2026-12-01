@@ -16,7 +16,7 @@ function returnsNothing(): void
 }
 
 /**
- * @return array{a: 1}
+ * @return array{a: int}
  */
 function returnsArray(): array
 {
@@ -24,7 +24,7 @@ function returnsArray(): array
 }
 
 /**
- * @return \Generator<'a', 1, mixed, true>
+ * @return \Generator<string, int, mixed, true>
  */
 function generator(): \Generator
 {
@@ -214,4 +214,88 @@ function returnsAnonymousInArray(): array
 {
 	return [new class extends AbstractAnimal {
 	}];
+}
+
+/**
+ * @return array{id: int, name: string, tags: array{string, string}, active: bool, parent: null}
+ */
+function returnsSmallShape(): array
+{
+	return ['id' => 1, 'name' => 'foo', 'tags' => ['a', 'b'], 'active' => true, 'parent' => null];
+}
+
+/**
+ * @return non-empty-array<string, int|string>
+ */
+function returnsLargeShape(): array
+{
+	return ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'g' => 7, 'h' => 8, 'i' => 9, 'j' => 10, 'k' => 'eleven'];
+}
+
+/**
+ * @return non-empty-array<string, string>
+ */
+function returnsShapeWithNonAsciiKey(): array
+{
+	return ['příliš' => 'žluťoučký', 'kůň' => 'úpěl'];
+}
+
+/**
+ * @return non-empty-array<string, int>
+ */
+function returnsShapeWithEndOfCommentKey(): array
+{
+	return ['a*/' => 1];
+}
+
+/**
+ * @return array{array{string, string, bool, null}, array{string, string, bool, string}}
+ */
+function dataProvider(): array
+{
+	return [
+		['today', '+9 days', true, null],
+		['-5 days', '+30 days', false, '/Requested ship date.*/'],
+	];
+}
+
+/**
+ * @param list<int> $ints
+ * @return list<string>
+ */
+function returnsListOfConstantString(array $ints): array
+{
+	$strings = [];
+	foreach ($ints as $int) {
+		$strings[] = 'x';
+	}
+
+	return $strings;
+}
+
+/**
+ * @return \Generator<int, string, mixed, void>
+ */
+function yieldsConstantStrings(): \Generator
+{
+	yield 'a';
+	yield 'b';
+}
+
+/**
+ * @param array{a: 'x', ...<string, 'y'>} $a
+ * @return array{a: string, ...<string, string>}
+ */
+function returnsUnsealedShape(array $a): array
+{
+	return $a;
+}
+
+/**
+ * @param array{...<string, array{b: 'z', ...<int, 1>}>} $a
+ * @return array<string, array{b: string, ...<int, int>}>
+ */
+function returnsNestedUnsealedShape(array $a): array
+{
+	return $a;
 }

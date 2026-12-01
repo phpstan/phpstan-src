@@ -214,7 +214,11 @@ final class WorkerRunner
 			$processedFiles = [];
 			foreach ($files as $file) {
 				try {
-					if ($file === $insteadOfFile) {
+					// as switchTmpFile(): the file is replaced by the temporary one, or left out without one
+					if ($insteadOfFile !== null && $file === $insteadOfFile) {
+						if ($tmpFile === null) {
+							continue;
+						}
 						$file = $tmpFile;
 					}
 					$fileAnalyserResult = $fileAnalyser->analyseFile($file, $analysedFiles, $ruleRegistry, $collectorRegistry, null);

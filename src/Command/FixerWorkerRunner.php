@@ -17,6 +17,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Parallel\ParallelAnalyser;
 use PHPStan\Parallel\Scheduler;
 use PHPStan\Process\CpuCoreCounter;
+use PHPStan\ShouldNotHappenException;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Promise\PromiseInterface;
@@ -441,6 +442,9 @@ final class FixerWorkerRunner
 		$mainScript = null;
 		if (isset($_SERVER['argv'][0]) && is_file($_SERVER['argv'][0])) {
 			$mainScript = $_SERVER['argv'][0];
+		}
+		if ($mainScript === null) {
+			throw new ShouldNotHappenException('The fixer worker runs from a PHPStan script, which the parallel analysis starts its workers with.');
 		}
 
 		return $this->parallelAnalyser->analyse(

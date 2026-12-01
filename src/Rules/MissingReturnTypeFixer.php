@@ -469,20 +469,29 @@ final class MissingReturnTypeFixer
 	 */
 	private function canWrite(Type $type): bool
 	{
-		$canWrite = true;
-		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$canWrite): Type {
+		return $this->isWithoutMixed($type)
+			&& $this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($type) === []
+			&& $this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($type) === []
+			&& $this->missingTypehintCheck->getCallablesWithMissingSignature($type) === [];
+	}
+
+	private function isWithoutMixed(Type $type): bool
+	{
+		$isWithoutMixed = true;
+		TypeTraverser::map($type, function (Type $type, callable $traverse) use (&$isWithoutMixed): Type {
 			if ($type instanceof TemplateType) {
 				return $type;
 			}
 
 			if ($type instanceof ErrorType || $type instanceof MixedType) {
-				$canWrite = false;
+				$isWithoutMixed = false;
 				return $type;
 			}
 
-			// array<string> has a mixed key type, PHPDoc cannot say more about the keys than array-key
+			// array<string> has a mixed key type, PHPDoc cannot say more about the keys than array-key,
+			// the item type itself is checked, $traverse would check only the types in it
 			if (($type instanceof ArrayType || $type instanceof IterableType) && $type->getKeyType() instanceof MixedType) {
-				$traverse($type->getItemType());
+				$isWithoutMixed = $isWithoutMixed && $this->isWithoutMixed($type->getItemType());
 				return $type;
 			}
 
@@ -499,10 +508,7 @@ final class MissingReturnTypeFixer
 			return $traverse($type);
 		});
 
-		return $canWrite
-			&& $this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($type) === []
-			&& $this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($type) === []
-			&& $this->missingTypehintCheck->getCallablesWithMissingSignature($type) === [];
+		return $isWithoutMixed;
 	}
 
 	/**

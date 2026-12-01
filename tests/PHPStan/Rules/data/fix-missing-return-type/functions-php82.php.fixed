@@ -324,3 +324,27 @@ function returnsNewResponsesInArray(bool $b): array
 {
 	return [$b ? new RedirectResponse() : new Response()];
 }
+
+/**
+ * @param array<mixed> $a
+ */
+function returnsArrayOfMixedValues(array $a)
+{
+	return $a;
+}
+
+/**
+ * @param iterable<mixed> $i
+ */
+function returnsIterableOfMixedValues(iterable $i)
+{
+	return $i;
+}
+
+/**
+ * @param array<array<mixed>> $a
+ */
+function returnsNestedArrayOfMixedValues(array $a)
+{
+	return $a;
+}

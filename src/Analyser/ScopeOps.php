@@ -1281,10 +1281,12 @@ final class ScopeOps
 	}
 
 	/**
-	 * Every holder matched for one expression holds, so later rounds match against
-	 * all their consequents together, the way MutatingScope applies them. Mutually
-	 * exclusive consequents, which a guard narrowed to never matches at once, then
-	 * intersect to never instead of leaving whichever one matched last.
+	 * A later holder matched for the same expression replaces the earlier one as its
+	 * specification for the following rounds, unless the two consequents contradict
+	 * each other. That happens only where the guards cannot all hold, such as a guard
+	 * narrowed to never in an unreachable branch, which matches the guards of mutually
+	 * exclusive holders at once. The expression is never there, so the expressions
+	 * guarded by it do not follow whichever consequent matched last.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $specifiedExpressions
 	 */
@@ -1295,12 +1297,12 @@ final class ScopeOps
 		}
 
 		$previous = $specifiedExpressions[$exprString];
+		$intersected = TypeCombinator::intersect($previous->getType(), $typeHolder->getType());
+		if (!$intersected instanceof NeverType) {
+			return $typeHolder;
+		}
 
-		return new ExpressionTypeHolder(
-			$previous->getExpr(),
-			TypeCombinator::intersect($previous->getType(), $typeHolder->getType()),
-			$previous->getCertainty()->equals($typeHolder->getCertainty()) ? $previous->getCertainty() : TrinaryLogic::createMaybe(),
-		);
+		return new ExpressionTypeHolder($previous->getExpr(), $intersected, $previous->getCertainty());
 	}
 
 }

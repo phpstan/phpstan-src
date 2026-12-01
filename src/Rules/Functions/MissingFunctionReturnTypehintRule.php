@@ -102,7 +102,7 @@ final class MissingFunctionReturnTypehintRule implements Rule
 		if ($this->fixer->isEnabled()) {
 			$type = $this->fixer->combine([$this->fixer->getReturnInfo($node)]);
 			if ($type !== null) {
-				$fix = $this->fixer->createFix($function, $type, $type, null);
+				$fix = $this->fixer->createFix($function->returnType !== null ? $node->getFunctionReflection()->getNativeReturnType() : null, $type, $type, null);
 			}
 		}
 

@@ -44,7 +44,6 @@ abstract class MissingReturnTypeFixTestCase extends RuleTestCase
 				$overridableMemberHelper,
 				self::getContainer()->getByType(TypeStringResolver::class),
 				self::createReflectionProvider(),
-				self::getContainer()->getService('defaultAnalysisParser'),
 			),
 		];
 		if ($this->reportMissingParameterTypes) {

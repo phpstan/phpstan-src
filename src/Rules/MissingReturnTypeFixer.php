@@ -300,12 +300,11 @@ final class MissingReturnTypeFixer
 	 * The return type of a method has to be within the return types of the methods it overrides,
 	 * see findParentReturnTypes(), when it is not, the method breaks their contract and is not fixed.
 	 *
-	 * @template TNode of ClassMethod|Function_
-	 * @param TNode $node
-	 * @return (callable(TNode): TNode)|null
+	 * @param Type|null $declaredNativeType the native return type the function declares
+	 * @return (callable(ClassMethod|Function_): (ClassMethod|Function_))|null
 	 */
 	public function createFix(
-		ClassMethod|Function_ $node,
+		?Type $declaredNativeType,
 		Type $phpDocType,
 		Type $nativeSourceType,
 		?ClassReflection $classReflection,
@@ -325,14 +324,13 @@ final class MissingReturnTypeFixer
 		}
 
 		$nativeTypeNode = null;
-		if ($node->returnType === null) {
+		$nativeType = $declaredNativeType;
+		if ($nativeType === null) {
 			$nativeTypeNode = $this->createNativeTypeNode($nativeSourceType);
 			if ($nativeTypeNode === null) {
 				return null;
 			}
 			$nativeType = ParserNodeTypeToPHPStanType::resolve($nativeTypeNode, $classReflection);
-		} else {
-			$nativeType = ParserNodeTypeToPHPStanType::resolve($node->returnType, $classReflection);
 		}
 
 		if ($nativeType->isSuperTypeOf($phpDocType)->no()) {

@@ -5,14 +5,10 @@ namespace PHPStan\Rules;
 use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
-use PhpParser\NodeFinder;
 use PHPStan\Analyser\NameScope;
 use PHPStan\Analyser\Scope;
-use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\CollectedDataNode;
-use PHPStan\Parser\Parser;
-use PHPStan\Parser\ParserErrorsException;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
@@ -32,7 +28,7 @@ use function count;
  * so that \$this is static. Its return type covers what it returns in all of them, they share one fix.
  *
  * @phpstan-import-type ReturnInfo from MissingReturnTypeFixer
- * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}
+ * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|false|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int, endPos: int}
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 6)]
@@ -61,8 +57,6 @@ final class MissingReturnTypeFixRule implements Rule
 		private OverridableMemberHelper $overridableMemberHelper,
 		private TypeStringResolver $typeStringResolver,
 		private ReflectionProvider $reflectionProvider,
-		#[AutowiredParameter(ref: '@defaultAnalysisParser')]
-		private Parser $parser,
 	)
 	{
 	}
@@ -116,10 +110,7 @@ final class MissingReturnTypeFixRule implements Rule
 					$builder->tip($tip);
 				}
 				if ($fix !== null) {
-					$functionNode = $this->findFunctionNode($record);
-					if ($functionNode !== null) {
-						$builder->fixNode($functionNode, $fix, $record['file']);
-					}
+					$builder->fixNode(self::createFunctionNode($record), $fix, $record['file']);
 				}
 
 				$errors[] = $builder->build();
@@ -153,6 +144,10 @@ final class MissingReturnTypeFixRule implements Rule
 	private function createFix(string $key): ?callable
 	{
 		$record = $this->records[$key];
+		if ($record['nativeReturnType'] === false) {
+			return null;
+		}
+
 		$traitMethod = $record['traitMethod'];
 		// the classes using a trait might not be analysed
 		if ($traitMethod !== null && $this->isOnlyFilesAnalysis) {
@@ -170,7 +165,7 @@ final class MissingReturnTypeFixRule implements Rule
 			}
 
 			// the fixed return type has to be within the return types of the methods it overrides in every class
-			if ($contextRecord['parentReturnType'] === false || $contextRecord['parentNativeReturnType'] === false) {
+			if ($contextRecord['parentReturnType'] === false || $contextRecord['parentNativeReturnType'] === false || $contextRecord['nativeReturnType'] === false) {
 				return null;
 			}
 			$parentReturnType = $this->resolve($contextRecord['parentReturnType'], $contextRecord['class']);
@@ -210,6 +205,10 @@ final class MissingReturnTypeFixRule implements Rule
 					return null;
 				}
 
+				if ($overridingRecord['nativeReturnType'] === false) {
+					return null;
+				}
+
 				$overridingReturnInfo = $this->getReturnInfo($overridingKey);
 				$overridingNativeType = $this->resolve($overridingRecord['nativeReturnType'], $overridingRecord['class']);
 				$overridingNativeReturnInfo = $overridingNativeType !== null ? $this->createNativeReturnInfo($overridingNativeType) : null;
@@ -243,17 +242,12 @@ final class MissingReturnTypeFixRule implements Rule
 			return null;
 		}
 
-		$functionNode = $this->findFunctionNode($record);
-		if ($functionNode === null) {
-			return null;
-		}
-
 		$classReflection = $record['class'] !== null && $this->reflectionProvider->hasClass($record['class'])
 			? $this->reflectionProvider->getClass($record['class'])
 			: null;
 
 		return $this->fixer->createFix(
-			$functionNode,
+			$this->resolve($record['nativeReturnType'], $record['class']),
 			$phpDocType,
 			$nativeSourceType,
 			$classReflection,
@@ -320,23 +314,14 @@ final class MissingReturnTypeFixRule implements Rule
 	}
 
 	/**
+	 * The node the fix is made on, found in the parsed file by its position, see ReplacingNodeVisitor.
+	 * The records are made from the analysed nodes, so the file is not parsed again here.
+	 *
 	 * @param Record $record
 	 */
-	private function findFunctionNode(array $record): ClassMethod|Function_|null
+	private static function createFunctionNode(array $record): ClassMethod
 	{
-		try {
-			$stmts = $this->parser->parseFile($record['file']);
-		} catch (ParserErrorsException) {
-			return null;
-		}
-
-		$startPos = $record['startPos'];
-		$functionNode = (new NodeFinder())->findFirst($stmts, static fn (Node $node): bool => ($node instanceof ClassMethod || $node instanceof Function_) && $node->getStartFilePos() === $startPos);
-		if (!$functionNode instanceof ClassMethod && !$functionNode instanceof Function_) {
-			return null;
-		}
-
-		return $functionNode;
+		return new ClassMethod('fixed', attributes: ['startFilePos' => $record['startPos'], 'endFilePos' => $record['endPos']]);
 	}
 
 }

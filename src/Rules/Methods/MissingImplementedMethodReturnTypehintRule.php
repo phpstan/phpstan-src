@@ -129,7 +129,7 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 			if (!$isInTrait && !$isOverridable) {
 				$type = $this->fixer->combine([$returnInfo]);
 				if ($type !== null) {
-					$fix = $this->fixer->createFix($classMethod, $type, $type, $classReflection, $parentReturnType, $parentNativeReturnType);
+					$fix = $this->fixer->createFix($classMethod->returnType !== null ? $methodReflection->getNativeReturnType() : null, $type, $type, $classReflection, $parentReturnType, $parentNativeReturnType);
 				}
 			}
 
@@ -164,13 +164,14 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 				'returnInfo' => $this->fixer->serializeReturnInfo($returnInfo),
 				'parentReturnType' => $parentReturnType !== null ? $this->fixer->serialize($parentReturnType) ?? false : null,
 				'parentNativeReturnType' => $parentNativeReturnType !== null ? $this->fixer->serialize($parentNativeReturnType) ?? false : null,
-				'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) : null,
+				'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) ?? false : null,
 				'fixedNatively' => $fixedNatively,
 				'errors' => $isDeferred ? $errors : [],
 				'file' => $file,
 				'fileDescription' => $scope->getFileDescription(),
 				'line' => $node->getStartLine(),
 				'startPos' => $classMethod->getStartFilePos(),
+				'endPos' => $classMethod->getEndFilePos(),
 			]);
 		}
 

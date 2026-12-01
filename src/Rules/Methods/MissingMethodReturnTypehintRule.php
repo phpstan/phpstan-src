@@ -140,13 +140,14 @@ final class MissingMethodReturnTypehintRule implements Rule
 			'returnInfo' => null,
 			'parentReturnType' => null,
 			'parentNativeReturnType' => null,
-			'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) : null,
+			'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) ?? false : null,
 			'fixedNatively' => false,
 			'errors' => [],
 			'file' => $scope->getFile(),
 			'fileDescription' => $scope->getFileDescription(),
 			'line' => $node->getStartLine(),
 			'startPos' => $classMethod->getStartFilePos(),
+			'endPos' => $classMethod->getEndFilePos(),
 		]);
 	}
 

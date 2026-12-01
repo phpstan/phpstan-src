@@ -20,15 +20,15 @@ use PHPStan\ShouldNotHappenException;
  * - returnInfo: what the function returns, see MissingReturnTypeFixer, null when it is not known or the method has no body
  * - parentReturnType, parentNativeReturnType: the return types of the methods it overrides, see MissingReturnTypeFixer::findParentReturnTypes(),
  *   false when they cannot be passed in collected data
- * - nativeReturnType: the declared native return type
+ * - nativeReturnType: the declared native return type, false when it cannot be passed in collected data
  * - fixedNatively: whether the error of the method declares its native return type with a fix of its own
  * - errors: the errors of a missing return type MissingReturnTypeFixRule reports with the fix
- * - file, startPos: where the function node is, to find it in the parsed file
+ * - file, startPos, endPos: where the function node is, the fix finds it there
  * - fileDescription: the file the errors are reported in, with the class using the trait the method comes from
  *
  * Not registered as a collector, the data is emitted by the rules for missing return types.
  *
- * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}>
+ * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|false|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int, endPos: int}>
  */
 final class MissingReturnTypeCollector implements Collector
 {

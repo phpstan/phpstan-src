@@ -4763,4 +4763,17 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug8964(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-8964.php'], [
+			[
+				'Parameter #1 $fx of method Bug8964\\Cl::method() expects Closure<T of Bug8964\\Model>(T): void, Closure(Bug8964\\ModelCountry): void given.',
+				32,
+			],
+		]);
+	}
+
 }

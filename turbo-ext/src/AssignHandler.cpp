@@ -3915,9 +3915,9 @@ private:
 			AH_VALB(keyTypes, ahCall(shape, PT_LC("getkeytypes"), 0, NULL));
 			for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(keyTypes.raw()))) {
 				zval *keyType = keyEntry.value().deref().raw();
-				zend_long isWritten = ahTypeOpTri(writtenOffsetType, PT_OP_IS_SUPER_TYPE_OF, 1, keyType);
-				AH_OKB(isWritten >= 0);
-				if (isWritten != PT_TRI_NO) continue;
+				bool isWritten;
+				AH_OKB(ahEquals(keyType, writtenOffsetType, isWritten));
+				if (isWritten) continue;
 				zend_long containerHas = ahTypeOpTri(container, PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType);
 				AH_OKB(containerHas >= 0);
 				if (containerHas != PT_TRI_YES) continue;

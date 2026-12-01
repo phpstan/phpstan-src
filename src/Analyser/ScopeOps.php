@@ -1219,7 +1219,9 @@ final class ScopeOps
 					if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
 						continue;
 					}
-					$specifiedExpressions[$conditionalExprString] = self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression->getTypeHolder());
+					$specifiedExpressions[$conditionalExprString] = array_key_exists($conditionalExprString, $specifiedExpressions)
+						? self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression)
+						: $conditionalExpression->getTypeHolder();
 				}
 
 				// Pass 2: Supertype match. Only runs when Pass 1 found no exact match for this expression.
@@ -1242,7 +1244,9 @@ final class ScopeOps
 						if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
 							continue;
 						}
-						$specifiedExpressions[$conditionalExprString] = self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression->getTypeHolder());
+						$specifiedExpressions[$conditionalExprString] = array_key_exists($conditionalExprString, $specifiedExpressions)
+							? self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression)
+							: $conditionalExpression->getTypeHolder();
 					}
 				}
 
@@ -1283,16 +1287,25 @@ final class ScopeOps
 	/**
 	 * A later holder matched for the same expression replaces the earlier one as its
 	 * specification for the following rounds, unless the two consequents contradict
-	 * each other. That happens only where the guards cannot all hold, such as a guard
-	 * narrowed to never in an unreachable branch, which matches the guards of mutually
+	 * each other. That happens only where the guards cannot all hold: a guard
+	 * narrowed to never, in an unreachable branch, matches the guards of mutually
 	 * exclusive holders at once. The expression is never there, so the expressions
-	 * guarded by it do not follow whichever consequent matched last.
+	 * guarded by it do not follow whichever consequent matched last. Holders with no
+	 * never guard are not checked, since their consequents cannot contradict.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $specifiedExpressions
 	 */
-	private static function addMatchedTypeHolder(array $specifiedExpressions, string $exprString, ExpressionTypeHolder $typeHolder): ExpressionTypeHolder
+	private static function addMatchedTypeHolder(array $specifiedExpressions, string $exprString, ConditionalExpressionHolder $conditionalExpression): ExpressionTypeHolder
 	{
-		if (!array_key_exists($exprString, $specifiedExpressions)) {
+		$typeHolder = $conditionalExpression->getTypeHolder();
+		$hasNeverGuard = false;
+		foreach (array_keys($conditionalExpression->getConditionExpressionTypeHolders()) as $guardExprString) {
+			if ($specifiedExpressions[$guardExprString]->getType() instanceof NeverType) {
+				$hasNeverGuard = true;
+				break;
+			}
+		}
+		if (!$hasNeverGuard) {
 			return $typeHolder;
 		}
 

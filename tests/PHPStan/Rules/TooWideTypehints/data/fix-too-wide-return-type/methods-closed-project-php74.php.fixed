@@ -65,7 +65,7 @@ class ChildClass extends ParentClass
 {
 
 	/**
-	 * @return Dog|null
+	 * @return Dog
 	 */
 	public function narrowedByChild()
 	{
@@ -127,7 +127,7 @@ class MiddleClass extends GrandParent
 {
 
 	/**
-	 * @return Dog|int|null
+	 * @return Dog|int
 	 */
 	public function chain()
 	{
@@ -229,6 +229,29 @@ class IncompatibleChild extends IncompatibleParent
 	public function get()
 	{
 		return [];
+	}
+
+}
+
+interface HasCurrent
+{
+
+	/**
+	 * @return mixed
+	 */
+	public function current();
+
+}
+
+class ImplementsCurrent implements HasCurrent
+{
+
+	/**
+	 * @return \stdClass
+	 */
+	public function current()
+	{
+		return new \stdClass();
 	}
 
 }

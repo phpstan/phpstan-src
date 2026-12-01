@@ -83,6 +83,7 @@ final class TooWideMethodReturnTypehintRule implements Rule
 						$functionDescription,
 						$checkDescendantClass,
 						$scope,
+						false,
 					);
 					if ($result !== null) {
 						$this->emitDeclaration($node, $scope, $result, false);

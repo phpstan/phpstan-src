@@ -232,3 +232,26 @@ class IncompatibleChild extends IncompatibleParent
 	}
 
 }
+
+interface HasCurrent
+{
+
+	/**
+	 * @return mixed
+	 */
+	public function current();
+
+}
+
+class ImplementsCurrent implements HasCurrent
+{
+
+	/**
+	 * @return \stdClass|null
+	 */
+	public function current()
+	{
+		return new \stdClass();
+	}
+
+}

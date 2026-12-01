@@ -6120,45 +6120,21 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				$constantArraysA = TypeCombinator::union(...$constantArrays['a']);
 				$constantArraysB = TypeCombinator::union(...$constantArrays['b']);
 				$shapePairs = self::pairShapes($constantArraysA, $constantArraysB);
+				$sameKeys = $constantArraysA->getIterableKeyType()->equals($constantArraysB->getIterableKeyType())
+					&& $constantArraysA->getArraySize()->getGreaterOrEqualType($this->services->phpVersion)->isSuperTypeOf($constantArraysB->getArraySize())->yes();
 				if ($shapePairs !== null) {
 					// shapes with different required keys describe different kinds of
 					// values, such as groups with and without a key; merged key by key,
 					// every key would become optional in all of them
 					foreach ($shapePairs as [$aShape, $bShape]) {
-						$resultTypes[] = $this->generalizeType($aShape, $bShape, $depth);
+						// the paired shapes may differ in their optional keys, while
+						// the unions they come from do not grow
+						$resultTypes[] = $sameKeys
+							? $this->generalizeShapesKeyByKey($aShape, $bShape, $depth, $constantArraysA, $constantArraysB)
+							: $this->generalizeType($aShape, $bShape, $depth);
 					}
-				} elseif (
-					$constantArraysA->getIterableKeyType()->equals($constantArraysB->getIterableKeyType())
-					&& $constantArraysA->getArraySize()->getGreaterOrEqualType($this->services->phpVersion)->isSuperTypeOf($constantArraysB->getArraySize())->yes()
-				) {
-					$resultArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
-					foreach (TypeUtils::flattenTypes($constantArraysA->getIterableKeyType()) as $keyType) {
-						$aOffsetValueType = $constantArraysA->getOffsetValueType($keyType);
-						$bOffsetValueType = $constantArraysB->getOffsetValueType($keyType);
-						$aDepth = self::getArrayDepth($aOffsetValueType) + $depth;
-						$bDepth = self::getArrayDepth($bOffsetValueType) + $depth;
-						// a value nested deeper in every pass, like `$x = [$x]`, would
-						// otherwise keep growing until the loop runs out of passes
-						if (($aDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT || $bDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT) && $aDepth !== $bDepth) {
-							$resultArrayBuilder->setOffsetValueType(
-								$keyType,
-								new MixedType(),
-								!$constantArraysA->hasOffsetValueType($keyType)->and($constantArraysB->hasOffsetValueType($keyType))->negate()->no(),
-							);
-							continue;
-						}
-						$resultArrayBuilder->setOffsetValueType(
-							$keyType,
-							$this->generalizeType(
-								$aOffsetValueType,
-								$bOffsetValueType,
-								$depth + 1,
-							),
-							!$constantArraysA->hasOffsetValueType($keyType)->and($constantArraysB->hasOffsetValueType($keyType))->negate()->no(),
-						);
-					}
-
-					$resultTypes[] = $resultArrayBuilder->getArray();
+				} elseif ($sameKeys) {
+					$resultTypes[] = $this->generalizeShapesKeyByKey($constantArraysA, $constantArraysB, $depth, $constantArraysA, $constantArraysB);
 				} else {
 					// Neither input has unsealed extra keys, so their key sets
 					// are finite — the constant keys of the shapes. That holds
@@ -6557,6 +6533,50 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Widens two shapes, or unions of shapes, offset by offset into one shape. An offset
+	 * missing on one side keeps the value of the other side and becomes optional.
+	 *
+	 * Whether a value nests deeper in every pass is judged by the offset in $allA and
+	 * $allB, the unions the shapes come from: a single shape can hold an empty array
+	 * where its partner holds a nested one, like a group without items yet.
+	 */
+	private function generalizeShapesKeyByKey(Type $a, Type $b, int $depth, Type $allA, Type $allB): Type
+	{
+		$resultArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+		foreach (TypeUtils::flattenTypes(TypeCombinator::union($a->getIterableKeyType(), $b->getIterableKeyType())) as $keyType) {
+			$aHasOffset = $a->hasOffsetValueType($keyType);
+			$bHasOffset = $b->hasOffsetValueType($keyType);
+			$optional = !$aHasOffset->and($bHasOffset)->negate()->no();
+			if ($aHasOffset->no()) {
+				$resultArrayBuilder->setOffsetValueType($keyType, $b->getOffsetValueType($keyType), true);
+				continue;
+			}
+			if ($bHasOffset->no()) {
+				$resultArrayBuilder->setOffsetValueType($keyType, $a->getOffsetValueType($keyType), true);
+				continue;
+			}
+
+			$aOffsetValueType = $a->getOffsetValueType($keyType);
+			$bOffsetValueType = $b->getOffsetValueType($keyType);
+			$aDepth = self::getArrayDepth($allA->getOffsetValueType($keyType)) + $depth;
+			$bDepth = self::getArrayDepth($allB->getOffsetValueType($keyType)) + $depth;
+			// a value nested deeper in every pass, like `$x = [$x]`, would
+			// otherwise keep growing until the loop runs out of passes
+			if (($aDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT || $bDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT) && $aDepth !== $bDepth) {
+				$resultArrayBuilder->setOffsetValueType($keyType, new MixedType(), $optional);
+				continue;
+			}
+			$resultArrayBuilder->setOffsetValueType(
+				$keyType,
+				$this->generalizeType($aOffsetValueType, $bOffsetValueType, $depth + 1),
+				$optional,
+			);
+		}
+
+		return $resultArrayBuilder->getArray();
 	}
 
 	/**

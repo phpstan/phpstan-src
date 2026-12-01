@@ -11002,6 +11002,72 @@ public:
 		return true;
 	}
 
+	/* (twin generalizeShapesKeyByKey()) two shapes, or unions of shapes,
+	 * widened offset by offset into one shape; whether a value nests deeper
+	 * in every pass is judged by the offset in $allA and $allB; UNDEF =
+	 * pending exception */
+	zv::Val generalizeShapesKeyByKey(zval *a, zval *b, zend_long depth, zval *allA, zval *allB)
+	{
+		zv::Val builder = pt_constant_array_type_builder_create_empty();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
+		zv::Val keyTypeA = pt_type_op(Z_OBJ_P(a), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+		if (UNEXPECTED(keyTypeA.isUndef())) return zv::Val();
+		zv::Val keyTypeB = pt_type_op(Z_OBJ_P(b), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+		if (UNEXPECTED(keyTypeB.isUndef())) return zv::Val();
+		zv::Val keyTypes = unionTypes(keyTypeA.raw(), keyTypeB.raw());
+		if (UNEXPECTED(keyTypes.isUndef())) return zv::Val();
+		zv::Val flattenedKeys = pt_type_utils_flatten_types(keyTypes.raw());
+		if (UNEXPECTED(flattenedKeys.isUndef() || Z_TYPE_P(flattenedKeys.raw()) != IS_ARRAY)) return zv::Val();
+		for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(flattenedKeys.raw()))) {
+			zv::Ref keyType = keyEntry.value().deref();
+			zend_long hasA = typeOpTrinary(Z_OBJ_P(a), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(hasA < 0)) return zv::Val();
+			zend_long hasB = typeOpTrinary(Z_OBJ_P(b), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(hasB < 0)) return zv::Val();
+			/* !$hasA->and($hasB)->negate()->no() — negate()->no() holds
+			 * exactly when the and() is Yes */
+			bool optional = (hasA & hasB) != PT_TRI_YES;
+			if (hasA == PT_TRI_NO || hasB == PT_TRI_NO) {
+				zval *present = hasA == PT_TRI_NO ? b : a;
+				zv::Val value = pt_type_op(Z_OBJ_P(present), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+				if (UNEXPECTED(value.isUndef())) return zv::Val();
+				if (UNEXPECTED(!pt_constant_array_type_builder_set_offset_value_type(builder.raw(), keyType.raw(), value.raw(), true))) {
+					return zv::Val();
+				}
+				continue;
+			}
+
+			zv::Val valueA = pt_type_op(Z_OBJ_P(a), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(valueA.isUndef())) return zv::Val();
+			zv::Val valueB = pt_type_op(Z_OBJ_P(b), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(valueB.isUndef())) return zv::Val();
+			zv::Val allValueA = pt_type_op(Z_OBJ_P(allA), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(allValueA.isUndef())) return zv::Val();
+			zv::Val allValueB = pt_type_op(Z_OBJ_P(allB), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
+			if (UNEXPECTED(allValueB.isUndef())) return zv::Val();
+			zend_long aDepth, bDepth;
+			if (UNEXPECTED(!getArrayDepth(allValueA.raw(), aDepth) || !getArrayDepth(allValueB.raw(), bDepth))) return zv::Val();
+			aDepth += depth;
+			bDepth += depth;
+			zv::Val generalizedValue;
+			/* a value nested deeper in every pass, like `$x = [$x]`, would
+			 * otherwise keep growing until the loop runs out of passes */
+			if ((aDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT || bDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT) && aDepth != bDepth) {
+				zval mixedZv;
+				if (UNEXPECTED(!pt_mixed_type_new(&mixedZv))) return zv::Val();
+				generalizedValue = zv::Val::adopt(mixedZv);
+			} else {
+				generalizedValue = generalizeType(valueA.raw(), valueB.raw(), depth + 1);
+				if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
+			}
+			if (UNEXPECTED(!pt_constant_array_type_builder_set_offset_value_type(builder.raw(), keyType.raw(), generalizedValue.raw(), optional))) {
+				return zv::Val();
+			}
+		}
+
+		return pt_constant_array_type_builder_get_array(builder.raw());
+	}
+
 	zv::Val generalizeType(zval *a, zval *b, zend_long depth, zval *entryType = NULL)
 	{
 		bool equal;
@@ -11193,63 +11259,34 @@ public:
 				if (UNEXPECTED(constantArraysB.isUndef())) return zv::Val();
 				zv::Val shapePairs;
 				if (UNEXPECTED(!pairShapes(constantArraysA.raw(), constantArraysB.raw(), shapePairs))) return zv::Val();
+				zv::Val keyTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+				if (UNEXPECTED(keyTypeA.isUndef())) return zv::Val();
+				zv::Val keyTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+				if (UNEXPECTED(keyTypeB.isUndef())) return zv::Val();
+				bool sameKeys;
+				if (UNEXPECTED(!typeEquals(keyTypeA.raw(), keyTypeB.raw(), sameKeys))) return zv::Val();
+				if (sameKeys) {
+					bool sizeGreaterOrEqual = false;
+					if (UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), sizeGreaterOrEqual))) return zv::Val();
+					sameKeys = sizeGreaterOrEqual;
+				}
 				if (!shapePairs.isNull()) {
 					/* shapes with different required keys describe different kinds
 					 * of values; merged key by key, every key would become optional
 					 * in all of them */
 					for (auto pairEntry : zv::TableRef(Z_ARRVAL_P(shapePairs.raw()))) {
 						HashTable *pair = Z_ARRVAL_P(pairEntry.value().deref().raw());
-						zv::Val generalizedPair = generalizeType(zend_hash_index_find(pair, 0), zend_hash_index_find(pair, 1), depth);
+						/* the paired shapes may differ in their optional keys, while
+						 * the unions they come from do not grow */
+						zv::Val generalizedPair = sameKeys
+							? generalizeShapesKeyByKey(zend_hash_index_find(pair, 0), zend_hash_index_find(pair, 1), depth, constantArraysA.raw(), constantArraysB.raw())
+							: generalizeType(zend_hash_index_find(pair, 0), zend_hash_index_find(pair, 1), depth);
 						if (UNEXPECTED(generalizedPair.isUndef())) return zv::Val();
 						resultTypes.push(std::move(generalizedPair));
 					}
 				} else {
-					zv::Val keyTypeA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-					if (UNEXPECTED(keyTypeA.isUndef())) return zv::Val();
-					zv::Val keyTypeB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-					if (UNEXPECTED(keyTypeB.isUndef())) return zv::Val();
-					bool sameKeys;
-					if (UNEXPECTED(!typeEquals(keyTypeA.raw(), keyTypeB.raw(), sameKeys))) return zv::Val();
-					bool sizeGreaterOrEqual = false;
-					if (sameKeys && UNEXPECTED(!arraySizeGreaterOrEqual(constantArraysA.raw(), constantArraysB.raw(), sizeGreaterOrEqual))) return zv::Val();
-					if (sameKeys && sizeGreaterOrEqual) {
-						zv::Val builder = pt_constant_array_type_builder_create_empty();
-						if (UNEXPECTED(builder.isUndef())) return zv::Val();
-						zv::Val flattenedKeys = pt_type_utils_flatten_types(keyTypeA.raw());
-						if (UNEXPECTED(flattenedKeys.isUndef() || Z_TYPE_P(flattenedKeys.raw()) != IS_ARRAY)) return zv::Val();
-						for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(flattenedKeys.raw()))) {
-							zv::Ref keyType = keyEntry.value().deref();
-							zv::Val valueA = pt_type_op(Z_OBJ_P(constantArraysA.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
-							if (UNEXPECTED(valueA.isUndef())) return zv::Val();
-							zv::Val valueB = pt_type_op(Z_OBJ_P(constantArraysB.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, keyType.raw());
-							if (UNEXPECTED(valueB.isUndef())) return zv::Val();
-							zend_long aDepth, bDepth;
-							if (UNEXPECTED(!getArrayDepth(valueA.raw(), aDepth) || !getArrayDepth(valueB.raw(), bDepth))) return zv::Val();
-							aDepth += depth;
-							bDepth += depth;
-							zv::Val generalizedValue;
-							/* a value nested deeper in every pass, like `$x = [$x]`, would
-							 * otherwise keep growing until the loop runs out of passes */
-							if ((aDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT || bDepth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT) && aDepth != bDepth) {
-								zval mixedZv;
-								if (UNEXPECTED(!pt_mixed_type_new(&mixedZv))) return zv::Val();
-								generalizedValue = zv::Val::adopt(mixedZv);
-							} else {
-								generalizedValue = generalizeType(valueA.raw(), valueB.raw(), depth + 1);
-								if (UNEXPECTED(generalizedValue.isUndef())) return zv::Val();
-							}
-							zend_long hasA = typeOpTrinary(Z_OBJ_P(constantArraysA.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
-							if (UNEXPECTED(hasA < 0)) return zv::Val();
-							zend_long hasB = typeOpTrinary(Z_OBJ_P(constantArraysB.raw()), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());
-							if (UNEXPECTED(hasB < 0)) return zv::Val();
-							/* !$hasA->and($hasB)->negate()->no() — negate()->no()
-							 * holds exactly when the and() is Yes */
-							bool optional = (hasA & hasB) != PT_TRI_YES;
-							if (UNEXPECTED(!pt_constant_array_type_builder_set_offset_value_type(builder.raw(), keyType.raw(), generalizedValue.raw(), optional))) {
-								return zv::Val();
-							}
-						}
-						zv::Val resultArray = pt_constant_array_type_builder_get_array(builder.raw());
+					if (sameKeys) {
+						zv::Val resultArray = generalizeShapesKeyByKey(constantArraysA.raw(), constantArraysB.raw(), depth, constantArraysA.raw(), constantArraysB.raw());
 						if (UNEXPECTED(resultArray.isUndef())) return zv::Val();
 						resultTypes.push(std::move(resultArray));
 					} else {

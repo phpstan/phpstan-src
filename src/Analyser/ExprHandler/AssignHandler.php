@@ -3012,16 +3012,7 @@ final class AssignHandler implements ExprHandler
 		foreach (array_reverse($offsetTypes) as $i => [$offsetType, $writtenDimFetch]) {
 			/** @var Type $offsetValueType */
 			$offsetValueType = array_pop($offsetValueTypeStack);
-			if (
-				!$offsetValueType instanceof MixedType
-				&& !$offsetValueType->isArray()->yes()
-			) {
-				if ($offsetType !== null && $offsetType->isInteger()->yes()) {
-					$offsetValueType = TypeCombinator::intersect($offsetValueType, StaticTypeFactory::intOffsetAccessibleType());
-				} else {
-					$offsetValueType = TypeCombinator::intersect($offsetValueType, StaticTypeFactory::generalOffsetAccessibleType());
-				}
-			}
+			$offsetValueType = $this->narrowToOffsetAccessible($offsetValueType, $offsetType);
 
 			// the container as it was before this offset was first written - writing
 			// into it instead of into the current container drops the value the
@@ -3030,7 +3021,7 @@ final class AssignHandler implements ExprHandler
 			if ($offsetType !== null && $this->denotesSameOffsetEveryTime($writtenDimFetch)) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
-					$writeBase = $writeBaseScope->getStateType($writeBaseExpr);
+					$writeBase = $this->narrowToOffsetAccessible($writeBaseScope->getStateType($writeBaseExpr), $offsetType);
 				}
 				$writeBases[] = [$writeBaseExpr, $writeBase ?? $offsetValueType];
 			}
@@ -3114,6 +3105,20 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return [$valueToWrite, array_merge($additionalExpressions, $writeBases)];
+	}
+
+	/** The part of a container that takes offsets, without the `false` a rule reports. */
+	private function narrowToOffsetAccessible(Type $container, ?Type $offsetType): Type
+	{
+		if ($container instanceof MixedType || $container->isArray()->yes()) {
+			return $container;
+		}
+
+		if ($offsetType !== null && $offsetType->isInteger()->yes()) {
+			return TypeCombinator::intersect($container, StaticTypeFactory::intOffsetAccessibleType());
+		}
+
+		return TypeCombinator::intersect($container, StaticTypeFactory::generalOffsetAccessibleType());
 	}
 
 	private function shouldKeepList(NodeScopeResolver $nodeScopeResolver, ArrayDimFetch $arrayDimFetch, MutatingScope $scope, ExpressionResultStorage $storage, Type $offsetValueType, ?Type $offsetType): bool

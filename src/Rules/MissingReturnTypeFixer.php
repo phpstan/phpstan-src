@@ -131,6 +131,11 @@ final class MissingReturnTypeFixer
 		return $this->enabled;
 	}
 
+	public function supportsReturnCovariance(): bool
+	{
+		return $this->phpVersion->supportsReturnCovariance();
+	}
+
 	/**
 	 * @return ReturnInfo
 	 */
@@ -300,7 +305,11 @@ final class MissingReturnTypeFixer
 	 * The return type of a method has to be within the return types of the methods it overrides,
 	 * see findParentReturnTypes(), when it is not, the method breaks their contract and is not fixed.
 	 *
+	 * Before PHP 7.4 return types are invariant: an overriding method declares the native type of the method
+	 * it overrides, and a method is fixed only when the native types of the methods overriding it are the same.
+	 *
 	 * @param Type|null $declaredNativeType the native return type the function declares
+	 * @param list<Type> $overridingNativeReturnTypes the native return types of the methods overriding the method
 	 * @return (callable(ClassMethod|Function_): (ClassMethod|Function_))|null
 	 */
 	public function createFix(
@@ -310,6 +319,7 @@ final class MissingReturnTypeFixer
 		?ClassReflection $classReflection,
 		?Type $parentReturnType = null,
 		?Type $parentNativeReturnType = null,
+		array $overridingNativeReturnTypes = [],
 	): ?callable
 	{
 		$generalizedPhpDocType = $this->generalize($phpDocType);
@@ -323,10 +333,12 @@ final class MissingReturnTypeFixer
 			return null;
 		}
 
+		$supportsReturnCovariance = $this->phpVersion->supportsReturnCovariance();
 		$nativeTypeNode = null;
 		$nativeType = $declaredNativeType;
 		if ($nativeType === null) {
-			$nativeTypeNode = $this->createNativeTypeNode($nativeSourceType);
+			// without return type covariance, the overriding method declares the same native type, the narrower type is in PHPDoc
+			$nativeTypeNode = $this->createNativeTypeNode(!$supportsReturnCovariance && $parentNativeReturnType !== null ? $parentNativeReturnType : $nativeSourceType);
 			if ($nativeTypeNode === null) {
 				return null;
 			}
@@ -339,6 +351,15 @@ final class MissingReturnTypeFixer
 
 		if ($parentNativeReturnType !== null && !$parentNativeReturnType->isSuperTypeOf($nativeType)->yes()) {
 			return null;
+		}
+
+		// without return type covariance, the overriding methods have to declare the same native type
+		if (!$supportsReturnCovariance) {
+			foreach ($overridingNativeReturnTypes as $overridingNativeReturnType) {
+				if (!$overridingNativeReturnType->equals($nativeType)) {
+					return null;
+				}
+			}
 		}
 
 		$returnedPhpDocType = $this->getPhpDocType($phpDocType, $classReflection);

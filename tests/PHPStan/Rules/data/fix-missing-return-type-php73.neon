@@ -1,0 +1,6 @@
+parameters:
+	phpVersion: 70300
+	featureToggles:
+		fixMissingReturnTypes: true
+	fixer:
+		preferSelf: true

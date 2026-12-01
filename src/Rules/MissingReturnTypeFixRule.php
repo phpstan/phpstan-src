@@ -158,6 +158,7 @@ final class MissingReturnTypeFixRule implements Rule
 		$nativeReturnInfos = [];
 		$parentReturnTypes = [];
 		$parentNativeReturnTypes = [];
+		$overridingNativeReturnTypes = [];
 		foreach ($traitMethod !== null ? $this->traitMethodRecords[$traitMethod] : [$key] as $contextKey) {
 			$contextRecord = $this->records[$contextKey];
 			if ($contextRecord['errors'] === []) {
@@ -218,13 +219,15 @@ final class MissingReturnTypeFixRule implements Rule
 				}
 
 				$returnInfos[] = $overridingReturnInfo;
-				if ($overridingNativeReturnInfo !== null) {
-					$nativeReturnInfos[] = $overridingNativeReturnInfo;
+				if ($overridingNativeType !== null) {
+					$nativeReturnInfos[] = $this->createNativeReturnInfo($overridingNativeType);
+					$overridingNativeReturnTypes[] = $overridingNativeType;
 					continue;
 				}
 
-				// PHP requires a native return type of the overriding method when the overridden method declares one
-				if ($contextRecord['nativeReturnType'] === null && !$this->willDeclareNativeReturnType($overridingKey)) {
+				// PHP requires a native return type of the overriding method when the overridden method declares one,
+				// before PHP 7.4 the same one, which the fix of the overriding method does not know about
+				if ($contextRecord['nativeReturnType'] === null && (!$this->fixer->supportsReturnCovariance() || !$this->willDeclareNativeReturnType($overridingKey))) {
 					return null;
 				}
 
@@ -253,6 +256,7 @@ final class MissingReturnTypeFixRule implements Rule
 			$classReflection,
 			count($parentReturnTypes) === 0 ? null : TypeCombinator::intersect(...$parentReturnTypes),
 			count($parentNativeReturnTypes) === 0 ? null : TypeCombinator::intersect(...$parentNativeReturnTypes),
+			$overridingNativeReturnTypes,
 		);
 	}
 

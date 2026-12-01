@@ -213,6 +213,103 @@ final class ChildWithDescribedReturn extends DeclaringParent
 
 }
 
+class NativeParent
+{
+
+	public function make(): Animal
+	{
+		return new Animal();
+	}
+
+}
+
+final class ChildOfNativeParent extends NativeParent
+{
+
+	public function make(): Dog
+	{
+		return new Dog();
+	}
+
+}
+
+interface MakesAnimal
+{
+
+	public function make(): Animal;
+
+}
+
+final class MakesDog implements MakesAnimal
+{
+
+	public function make(): Dog
+	{
+		return new Dog();
+	}
+
+}
+
+class UntypedParentOfNarrowerNativeChild
+{
+
+	public function get(): Animal
+	{
+		return new Animal();
+	}
+
+}
+
+final class NarrowerNativeChild extends UntypedParentOfNarrowerNativeChild
+{
+
+	public function get(): Dog
+	{
+		return new Dog();
+	}
+
+}
+
+class UntypedParentOfSameNativeChild
+{
+
+	public function get(): Animal
+	{
+		return new Animal();
+	}
+
+}
+
+final class SameNativeChild extends UntypedParentOfSameNativeChild
+{
+
+	public function get(): Animal
+	{
+		return new Dog();
+	}
+
+}
+
+class UntypedParentOfUntypedChild
+{
+
+	public function get(): Animal
+	{
+		return new Animal();
+	}
+
+}
+
+final class UntypedChild extends UntypedParentOfUntypedChild
+{
+
+	public function get(): Dog
+	{
+		return new Dog();
+	}
+
+}
+
 class IterableParent
 {
 

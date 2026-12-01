@@ -3134,7 +3134,7 @@ final class AssignHandler implements ExprHandler
 	{
 		foreach ($container->getConstantArrays() as $shape) {
 			foreach ($shape->getKeyTypes() as $keyType) {
-				if (!$writtenOffsetType->isSuperTypeOf($keyType)->no()) {
+				if ($keyType->equals($writtenOffsetType)) {
 					continue;
 				}
 				if ($container->hasOffsetValueType($keyType)->yes() && !$writeBase->hasOffsetValueType($keyType)->yes()) {

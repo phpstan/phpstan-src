@@ -312,6 +312,10 @@ final class FilterFunctionReturnTypeHelper
 	 */
 	private function getConstant(string $constantName): ?int
 	{
+		if (!$this->reflectionProvider->hasConstant(new Node\Name($constantName), null)) {
+			return null;
+		}
+
 		$constant = $this->reflectionProvider->getConstant(new Node\Name($constantName), null);
 		$valueType = $constant->getValueType();
 		if (!$valueType instanceof ConstantIntegerType) {

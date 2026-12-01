@@ -10,12 +10,18 @@ use function array_merge;
 use function count;
 use function explode;
 use function implode;
+use function in_array;
 use function sprintf;
 use function str_contains;
 
 #[RequiresPhp('>= 8.0.0')]
 class ConstantToFunctionParameterMapTest extends PHPStanTestCase
 {
+
+	/** The map keeps these so that code analysed for PHP 7 can still pass them. */
+	private const CONSTANTS_REMOVED_IN_PHP_8 = [
+		'INTL_IDNA_VARIANT_2003',
+	];
 
 	public function testMapIsValid(): void
 	{
@@ -106,6 +112,10 @@ class ConstantToFunctionParameterMapTest extends PHPStanTestCase
 						);
 					} else {
 						$this->assertNotSame('', $constantName);
+						if (in_array($constantName, self::CONSTANTS_REMOVED_IN_PHP_8, true)) {
+							continue;
+						}
+
 						// Global constant
 						$constantNameNode = new Name($constantName);
 						$this->assertTrue(

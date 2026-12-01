@@ -61,10 +61,9 @@ final class PathinfoFunctionDynamicReturnTypeExtension implements DynamicFunctio
 
 		$scalarValues = $flagsType->getConstantScalarValues();
 		if ($scalarValues !== []) {
-			$pathInfoAll = $this->getConstant('PATHINFO_ALL');
-			if ($pathInfoAll === null) {
-				return null;
-			}
+			// PATHINFO_ALL is defined since PHP 8.0, but pathinfo() returns the array for this value on older versions too
+			$pathInfoAll = $this->getConstant('PATHINFO_ALL')
+				?? $this->getConstant('PATHINFO_DIRNAME') | $this->getConstant('PATHINFO_BASENAME') | $this->getConstant('PATHINFO_EXTENSION') | $this->getConstant('PATHINFO_FILENAME');
 
 			$result = [];
 			foreach ($scalarValues as $scalarValue) {

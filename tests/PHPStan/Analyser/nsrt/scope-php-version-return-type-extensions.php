@@ -94,15 +94,6 @@ function bcMath(): void
 	}
 }
 
-function filterVarThrowOnFailure(string $s): void
-{
-	if (PHP_VERSION_ID >= 80500) {
-		assertType('int', filter_var($s, FILTER_VALIDATE_INT, FILTER_THROW_ON_FAILURE));
-	} else {
-		assertType('int|false', filter_var($s, FILTER_VALIDATE_INT, FILTER_THROW_ON_FAILURE));
-	}
-}
-
 function getClassWithoutArguments(): void
 {
 	if (PHP_VERSION_ID >= 80000) {

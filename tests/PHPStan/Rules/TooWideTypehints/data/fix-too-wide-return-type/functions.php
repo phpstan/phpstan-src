@@ -97,3 +97,24 @@ function inlineVarTag(): ?\stdClass
 
 	return $object;
 }
+
+function coercedToFloat(bool $b): ?float
+{
+	if ($b) {
+		return 1;
+	}
+
+	return null;
+}
+
+/**
+ * @return \DateTimeImmutable|\Exception|null
+ */
+function returnsUndeclaredType(bool $b)
+{
+	if ($b) {
+		return new \stdClass();
+	}
+
+	return null;
+}

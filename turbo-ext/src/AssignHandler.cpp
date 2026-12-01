@@ -4508,6 +4508,7 @@ private:
 					if (zend_string_equals(targetName, guardName)) continue;
 					// borrowed argv: the union only reads its arguments
 					std::vector<zval> groupTargetTypes;
+					groupTargetTypes.reserve(group.memberIndices.size());
 					for (size_t i : group.memberIndices) {
 						groupTargetTypes.push_back(*targetTypes[i].raw());
 					}

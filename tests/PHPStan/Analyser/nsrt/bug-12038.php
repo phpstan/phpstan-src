@@ -80,3 +80,29 @@ function (): void {
 	assertType('callable<V of mixed>(V): list<array{boxed: V}>', compose(box(...), toList(...)));
 	assertType('array{boxed: list<5>}', compose(toList(...), box(...))(5));
 };
+
+/**
+ * @template X
+ * @template Y
+ * @template Z
+ *
+ * @param (callable(X, Y): Z)|null $fn
+ * @return callable(Y, X): Z
+ */
+function flipNullable(?callable $fn): callable
+{
+	if ($fn === null) {
+		throw new \InvalidArgumentException();
+	}
+
+	return fn ($y, $x) => $fn($x, $y);
+}
+
+/**
+ * @param (\Closure<A, B>(list<A>, list<B>): list<array{A, B}>)|null $zipOrNull
+ */
+function maybeCallable(?\Closure $zipOrNull): void
+{
+	assertType('callable<A of mixed, B of mixed>(list<B>, list<A>): list<array{A, B}>', flipNullable(zip(...)));
+	assertType('callable<A of mixed, B of mixed>(list<B>, list<A>): list<array{A, B}>', flipNullable($zipOrNull));
+}

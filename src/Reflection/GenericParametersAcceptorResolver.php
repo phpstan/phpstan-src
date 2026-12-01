@@ -238,7 +238,7 @@ final class GenericParametersAcceptorResolver
 			$paramType = $param->getType();
 			$argType = $namedArgTypes[$paramName];
 			// a bare template like the T of T $x, the common case, is no callable with parameters
-			if (!$paramType instanceof TemplateType && $argType->isCallable()->yes()) {
+			if (!$paramType instanceof TemplateType && !$argType->isCallable()->no()) {
 				$callableParameters[] = $param;
 			}
 
@@ -414,7 +414,7 @@ final class GenericParametersAcceptorResolver
 		foreach ($callableParameters as $param) {
 			$paramName = $param->getName();
 			$paramType = $param->getType();
-			if (!$paramType->hasTemplateOrLateResolvableType() || !$paramType->isCallable()->yes()) {
+			if (!$paramType->hasTemplateOrLateResolvableType() || $paramType->isCallable()->no()) {
 				continue;
 			}
 

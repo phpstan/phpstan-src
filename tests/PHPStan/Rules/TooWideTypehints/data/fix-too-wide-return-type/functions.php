@@ -58,3 +58,42 @@ function nullablePhpDocAndNative(): ?string
 {
 	return 'foo';
 }
+
+final class PhpDocProperty
+{
+
+	/** @var string */
+	private $name = 'foo';
+
+	public function setName(?string $name): void
+	{
+		$this->name = $name;
+	}
+
+	public function getName(): ?string
+	{
+		return $this->name;
+	}
+
+	/**
+	 * @return string|null
+	 */
+	public function getNameWithTag(): ?string
+	{
+		return $this->name;
+	}
+
+	public function getNameNatively(): ?string
+	{
+		return (string) $this->name;
+	}
+
+}
+
+function inlineVarTag(): ?\stdClass
+{
+	/** @var \stdClass $object */
+	$object = rand(0, 1) ? new \stdClass() : null;
+
+	return $object;
+}

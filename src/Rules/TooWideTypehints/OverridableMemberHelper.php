@@ -127,7 +127,7 @@ final class OverridableMemberHelper
 	 * @param string|null $usedMembersTip tip for the errors with %s for the used members, or void
 	 * @param list<string> $memberDescriptions the members of the type in $usedMembersTip
 	 * @param bool $ownOnly whether only the members the member uses itself are not reported, in an open project
-	 * @param array{plan: Plan, startPos: int, endPos: int}|null $fix the plan of the fix of the return type, see TooWideReturnTypeFixer
+	 * @param array{plan: Plan, nativeUsed: list<int>, startPos: int, endPos: int}|null $fix the plan of the fix of the return type, see TooWideReturnTypeFixer
 	 */
 	public function emitDeclaration(
 		Scope&CollectedDataEmitter $scope,
@@ -175,7 +175,7 @@ final class OverridableMemberHelper
 	 *
 	 * @param list<int> $usedMembers
 	 * @param list<array{string, string, string|null}> $memberErrors
-	 * @param array{plan: Plan, startPos: int, endPos: int}|null $fix
+	 * @param array{plan: Plan, nativeUsed: list<int>, startPos: int, endPos: int}|null $fix
 	 */
 	public function emitReturnTypeDeclaration(
 		Scope&CollectedDataEmitter $scope,

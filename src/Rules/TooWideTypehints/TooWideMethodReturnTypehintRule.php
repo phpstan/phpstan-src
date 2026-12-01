@@ -149,7 +149,12 @@ final class TooWideMethodReturnTypehintRule implements Rule
 			$result[0],
 			$result[1],
 			$ownOnly,
-			$plan !== null ? ['plan' => $plan, 'startPos' => $classMethod->getStartFilePos(), 'endPos' => $classMethod->getEndFilePos()] : null,
+			$plan !== null ? [
+				'plan' => $plan,
+				'nativeUsed' => $this->check->getNativelyUsedReturnTypeMembers($node, $method, $result[0], $scope),
+				'startPos' => $classMethod->getStartFilePos(),
+				'endPos' => $classMethod->getEndFilePos(),
+			] : null,
 		);
 	}
 

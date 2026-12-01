@@ -29,6 +29,8 @@ use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use PHPStan\Type\VoidType;
 use function array_keys;
+use function array_unique;
+use function array_values;
 use function count;
 use function in_array;
 use function lcfirst;
@@ -343,7 +345,7 @@ final class TooWideTypeCheck
 		}
 
 		$usedMembers = $this->getUsedMembers($declaredType, $members, $returnType, false);
-		$fix = $this->returnTypeFixer->createFix($plan, $usedMembers, $usedMembers);
+		$fix = $this->returnTypeFixer->createFix($plan, $usedMembers, $this->getNativelyUsedMembers($node, $declaredType, $members, $usedMembers));
 		if ($fix === null) {
 			return null;
 		}
@@ -473,9 +475,50 @@ final class TooWideTypeCheck
 	}
 
 	/**
+	 * getNativelyUsedMembers() of a method whose errors createOverridableReturnTypeErrors() returned.
+	 *
+	 * @param list<int> $usedMembers
+	 * @return list<int>
+	 */
+	public function getNativelyUsedReturnTypeMembers(MethodReturnStatementsNode $node, ExtendedParametersAcceptor $methodVariant, array $usedMembers, Scope $scope): array
+	{
+		[$declaredType, $native] = $this->getCheckedReturnType($methodVariant);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return $usedMembers;
+		}
+
+		return $this->getNativelyUsedMembers($node, $declaredType, $members, $usedMembers);
+	}
+
+	/**
+	 * The members of the return type the native type of the function has to keep: those the native types
+	 * of the returned values overlap, like null of a property documented as string, and $usedMembers.
+	 * A PHPDoc type is not checked at runtime, a native return type narrowed by it could throw a TypeError.
+	 *
+	 * @param list<Type> $members
+	 * @param list<int> $usedMembers
+	 * @return list<int>
+	 */
+	private function getNativelyUsedMembers(
+		MethodReturnStatementsNode|FunctionReturnStatementsNode $node,
+		Type $declaredType,
+		array $members,
+		array $usedMembers,
+	): array
+	{
+		$nativeReturnType = $this->getReturnedType($node, true);
+		if ($nativeReturnType === null) {
+			return $usedMembers;
+		}
+
+		return array_values(array_unique([...$usedMembers, ...$this->getUsedMembers($declaredType, $members, $nativeReturnType, false)]));
+	}
+
+	/**
 	 * Null when the function is a generator or it does not return anything.
 	 */
-	private function getReturnedType(MethodReturnStatementsNode|FunctionReturnStatementsNode $node): ?Type
+	private function getReturnedType(MethodReturnStatementsNode|FunctionReturnStatementsNode $node, bool $native = false): ?Type
 	{
 		$statementResult = $node->getStatementResult();
 		if ($statementResult->hasYield()) {
@@ -495,7 +538,7 @@ final class TooWideTypeCheck
 				continue;
 			}
 
-			$returnTypes[] = $returnStatement->getScope()->getType($returnNode->expr);
+			$returnTypes[] = $native ? $returnStatement->getScope()->getNativeType($returnNode->expr) : $returnStatement->getScope()->getType($returnNode->expr);
 		}
 
 		if (!$statementResult->isAlwaysTerminating()) {

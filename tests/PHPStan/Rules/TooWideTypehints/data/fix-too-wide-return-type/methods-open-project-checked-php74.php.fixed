@@ -178,3 +178,31 @@ final class NativeUnionChild extends NativeUnionParent
 	}
 
 }
+
+class PhpDocPropertyParent
+{
+
+	/** @var string */
+	protected $name = 'foo';
+
+	public function setName(?string $name): void
+	{
+		$this->name = $name;
+	}
+
+	public function getName(): ?string
+	{
+		return $this->name;
+	}
+
+}
+
+final class PhpDocPropertyChild extends PhpDocPropertyParent
+{
+
+	public function getName(): string
+	{
+		return 'child';
+	}
+
+}

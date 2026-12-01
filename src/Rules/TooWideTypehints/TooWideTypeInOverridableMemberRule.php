@@ -97,6 +97,9 @@ final class TooWideTypeInOverridableMemberRule implements Rule
 					$declaredByOverriding = $declaredByOverridingMembers[$key[0]][$key[1]][$key[2]][$key[3]] ?? [];
 					$phpDocKept = $usedMembers + $usedByOverriding + ($declaredByOverriding[0] ?? []);
 					$nativeKept = $phpDocKept + ($declaredByOverriding[1] ?? []);
+					foreach ($declaration['fix']['nativeUsed'] as $i) {
+						$nativeKept[$i] = true;
+					}
 					$fix = $this->fixer->createFix($declaration['fix']['plan'], array_keys($phpDocKept), array_keys($nativeKept));
 				}
 

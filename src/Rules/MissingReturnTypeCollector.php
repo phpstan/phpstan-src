@@ -18,6 +18,8 @@ use PHPStan\ShouldNotHappenException;
  * - overrides: keys of the methods with a body the method overrides
  * - overridable: whether methods in other classes can override the method
  * - returnInfo: what the function returns, see MissingReturnTypeFixer, null when it is not known or the method has no body
+ * - parentReturnType, parentNativeReturnType: the return types of the methods it overrides, see MissingReturnTypeFixer::findParentReturnTypes(),
+ *   false when they cannot be passed in collected data
  * - nativeReturnType: the declared native return type
  * - fixedNatively: whether the error of the method declares its native return type with a fix of its own
  * - errors: the errors of a missing return type MissingReturnTypeFixRule reports with the fix
@@ -26,7 +28,7 @@ use PHPStan\ShouldNotHappenException;
  *
  * Not registered as a collector, the data is emitted by the rules for missing return types.
  *
- * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}>
+ * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}>
  */
 final class MissingReturnTypeCollector implements Collector
 {

@@ -121,6 +121,98 @@ class ChildClass extends ParentClass
 
 }
 
+class Error
+{
+}
+
+class DeclaringParent
+{
+
+	/**
+	 * @return Dog|Error
+	 */
+	public function getItem()
+	{
+		return new Dog();
+	}
+
+}
+
+final class ChildViolatingParent extends DeclaringParent
+{
+
+	/**
+	 * @return array|Error
+	 */
+	public function getItem()
+	{
+		return ['a' => 1];
+	}
+
+}
+
+final class ChildWithinParent extends DeclaringParent
+{
+
+	/**
+	 * @return array|Dog
+	 */
+	public function getItem(): Dog
+	{
+		return new Dog();
+	}
+
+}
+
+class OverridableChildViolatingParent extends DeclaringParent
+{
+
+	/**
+	 * @return array|Error
+	 */
+	public function getItem()
+	{
+		return ['a' => 1];
+	}
+
+}
+
+interface ReturnsAnimals
+{
+
+	/**
+	 * @return list<Animal>
+	 */
+	public function animals(): array;
+
+}
+
+final class ReturnsStrings implements ReturnsAnimals
+{
+
+	/**
+	 * @return array
+	 */
+	public function animals(): array
+	{
+		return ['dog'];
+	}
+
+}
+
+final class ReturnsDogs implements ReturnsAnimals
+{
+
+	/**
+	 * @return array{Dog}
+	 */
+	public function animals(): array
+	{
+		return [new Dog()];
+	}
+
+}
+
 class IterableParent
 {
 

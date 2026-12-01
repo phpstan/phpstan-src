@@ -138,6 +138,8 @@ final class MissingMethodReturnTypehintRule implements Rule
 			'overrides' => $overrides,
 			'overridable' => true,
 			'returnInfo' => null,
+			'parentReturnType' => null,
+			'parentNativeReturnType' => null,
 			'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) : null,
 			'fixedNatively' => false,
 			'errors' => [],

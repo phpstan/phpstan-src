@@ -117,6 +117,7 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 		}
 
 		$returnInfo = $this->fixer->getReturnInfo($node);
+		[$parentReturnType, $parentNativeReturnType] = $this->fixer->findParentReturnTypes($classReflection, $methodReflection->getName());
 		// the methods overriding a method in an open project are not known, it is not fixed,
 		// and a method of a trait is fixed with what it returns in all the classes using the trait
 		$isDeferred = $errors !== [] && ($isInTrait || ($isOverridable && $isClosedProject));
@@ -128,7 +129,7 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 			if (!$isInTrait && !$isOverridable) {
 				$type = $this->fixer->combine([$returnInfo]);
 				if ($type !== null) {
-					$fix = $this->fixer->createFix($classMethod, $type, $type, $classReflection);
+					$fix = $this->fixer->createFix($classMethod, $type, $type, $classReflection, $parentReturnType, $parentNativeReturnType);
 				}
 			}
 
@@ -161,6 +162,8 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 				'overrides' => $overrides,
 				'overridable' => $isOverridable,
 				'returnInfo' => $this->fixer->serializeReturnInfo($returnInfo),
+				'parentReturnType' => $parentReturnType !== null ? $this->fixer->serialize($parentReturnType) ?? false : null,
+				'parentNativeReturnType' => $parentNativeReturnType !== null ? $this->fixer->serialize($parentNativeReturnType) ?? false : null,
 				'nativeReturnType' => $classMethod->returnType !== null ? $this->fixer->serialize($methodReflection->getNativeReturnType()) : null,
 				'fixedNatively' => $fixedNatively,
 				'errors' => $isDeferred ? $errors : [],

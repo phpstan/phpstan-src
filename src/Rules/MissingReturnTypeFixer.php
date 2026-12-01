@@ -23,6 +23,7 @@ use PHPStan\PhpDocParser\Ast\PhpDoc\ReturnTagValueNode;
 use PHPStan\PhpDocParser\Printer\Printer;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Rules\Methods\ParentMethodHelper;
 use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayType;
@@ -43,6 +44,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\ParserNodeTypeToPHPStanType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypehintHelper;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VoidType;
@@ -80,6 +82,7 @@ final class MissingReturnTypeFixer
 		private PhpVersion $phpVersion,
 		private MissingTypehintCheck $missingTypehintCheck,
 		private Printer $printer,
+		private ParentMethodHelper $parentMethodHelper,
 	)
 	{
 	}
@@ -249,6 +252,42 @@ final class MissingReturnTypeFixer
 	}
 
 	/**
+	 * The return types the methods the method overrides or implements declare, resolved in the class,
+	 * the declared one and the native one. The fixed return type has to be within both, it cannot widen them.
+	 * Null when there is no such method, or it declares no return type, or void, which allows anything.
+	 *
+	 * @return array{Type|null, Type|null}
+	 */
+	public function findParentReturnTypes(ClassReflection $classReflection, string $methodName): array
+	{
+		$returnTypes = [];
+		$nativeReturnTypes = [];
+		foreach ($this->parentMethodHelper->collectParentMethods($methodName, $classReflection) as [$parentMethod]) {
+			$variants = $parentMethod->getVariants();
+			if (count($variants) !== 1) {
+				continue;
+			}
+
+			$nativeReturnType = $variants[0]->getNativeReturnType();
+			if (!$nativeReturnType instanceof MixedType || $nativeReturnType->isExplicitMixed()) {
+				$nativeReturnTypes[] = $nativeReturnType;
+			}
+
+			$returnType = TypehintHelper::decideType($nativeReturnType, TemplateTypeHelper::resolveToBounds($variants[0]->getPhpDocReturnType()));
+			if (($returnType instanceof MixedType && !$returnType->isExplicitMixed()) || $returnType->isVoid()->yes()) {
+				continue;
+			}
+
+			$returnTypes[] = $returnType;
+		}
+
+		return [
+			count($returnTypes) === 0 ? null : TypeCombinator::intersect(...$returnTypes),
+			count($nativeReturnTypes) === 0 ? null : TypeCombinator::intersect(...$nativeReturnTypes),
+		];
+	}
+
+	/**
 	 * The fix that declares the return type of the function. The native type is declared when the function
 	 * does not have one, it is $nativeSourceType widened to what PHP allows, or to the closest common
 	 * parent class of the returned objects. Null when $phpDocType cannot be written, or a native type cannot be declared.
@@ -257,6 +296,9 @@ final class MissingReturnTypeFixer
 	 * when the native type has an iterable, a generic class or a callable, whose value types, type arguments
 	 * or signature only PHPDoc describes, and with the native type of the newest PHP version when the PHP version
 	 * does not allow it, like static or a union type.
+	 *
+	 * The return type of a method has to be within the return types of the methods it overrides,
+	 * see findParentReturnTypes(), when it is not, the method breaks their contract and is not fixed.
 	 *
 	 * @template TNode of ClassMethod|Function_
 	 * @param TNode $node
@@ -267,9 +309,17 @@ final class MissingReturnTypeFixer
 		Type $phpDocType,
 		Type $nativeSourceType,
 		?ClassReflection $classReflection,
+		?Type $parentReturnType = null,
+		?Type $parentNativeReturnType = null,
 	): ?callable
 	{
-		$phpDocType = $this->generalize($phpDocType);
+		$generalizedPhpDocType = $this->generalize($phpDocType);
+		if ($parentReturnType === null || $parentReturnType->isSuperTypeOf($generalizedPhpDocType)->yes()) {
+			$phpDocType = $generalizedPhpDocType;
+		} elseif (!$parentReturnType->isSuperTypeOf($phpDocType)->yes()) {
+			return null;
+		}
+
 		if (!$this->canWrite($phpDocType)) {
 			return null;
 		}
@@ -286,6 +336,10 @@ final class MissingReturnTypeFixer
 		}
 
 		if ($nativeType->isSuperTypeOf($phpDocType)->no()) {
+			return null;
+		}
+
+		if ($parentNativeReturnType !== null && !$parentNativeReturnType->isSuperTypeOf($nativeType)->yes()) {
 			return null;
 		}
 

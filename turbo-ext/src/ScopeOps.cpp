@@ -2221,6 +2221,22 @@ private:
 		zend_hash_merge(candidates.table(), Z_ARRVAL_P(targets), NULL, 0);
 	}
 
+	/* whether a guard of the matched holder is specified as never; every
+	 * guard of a matched holder is in the specification */
+	static bool hasNeverGuard(zv::Arr &specified, zv::Ref conditionalExpression)
+	{
+		zv::Ref conditionHolders = zv::ObjRef(conditionalExpression.asObject()).propAt(PT_CEH_PROP_CONDS);
+		if (UNEXPECTED(!conditionHolders.isArray())) return false;
+		for (auto conditionEntry : zv::TableRef(conditionHolders.asArrayTable())) {
+			zval *specifiedSlot = pt_ht_find(specified.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey());
+			if (specifiedSlot == NULL) continue;
+			zv::Ref specifiedHolder = zv::Ref(specifiedSlot).deref();
+			if (!specifiedHolder.instanceOf(pt_ce_expr_type_holder)) continue;
+			if (zv::Ref(holderType(specifiedHolder)).instanceOf(pt_ce_never_type)) return true;
+		}
+		return false;
+	}
+
 	static bool recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
 	{
 		zval *group = pt_ht_find(conditions.table(), condKey, condIdx);
@@ -2236,9 +2252,10 @@ private:
 		 * the later holders keep matching against the specification */
 		if (pt_ht_exists(originallySpecified.table(), condKey, condIdx)) return true;
 		/* the twin's addMatchedTypeHolder(): this holder replaces one matched
-		 * earlier for the expression unless their consequents contradict */
+		 * earlier for the expression unless their consequents contradict,
+		 * which only a holder with a guard specified as never can do */
 		zval *previousSlot = pt_ht_find(specified.table(), condKey, condIdx);
-		if (previousSlot != NULL) {
+		if (previousSlot != NULL && hasNeverGuard(specified, conditionalExpression)) {
 			zv::Ref previous = zv::Ref(previousSlot).deref();
 			if (UNEXPECTED(!pt_check_holder(previous.raw()) || !pt_check_holder(typeHolder.raw()))) return false;
 			zv::Args args{holderType(previous), holderType(typeHolder)};

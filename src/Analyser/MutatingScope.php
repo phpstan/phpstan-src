@@ -5714,14 +5714,38 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * and is forgotten again, so the head stops changing once every variable
 	 * that does not converge is mixed.
 	 *
+	 * A changed variable the loop never writes, such as a receiver an extension
+	 * re-specifies on every call, keeps its type from $previousScope instead:
+	 * forgetting it cannot make the head converge, and once only such
+	 * variables changed, the head equals $previousScope and converges at the
+	 * next pass's entry check.
+	 *
 	 * Returns null when what changed is not a variable - forgetting cannot
 	 * make such a head converge.
+	 *
+	 * @param array<string, true>|null $writtenVariableNames null when the loop can write variables whose names are not known
 	 */
-	public function forgetChangedLoopVariables(self $previousScope): ?self
+	public function forgetChangedLoopVariables(self $previousScope, ?array $writtenVariableNames): ?self
 	{
 		$changedVariableNames = $this->getChangedVariableNames($previousScope);
 		if ($changedVariableNames !== []) {
-			return $this->forgetLoopWrittenVariables($changedVariableNames);
+			$scope = $this;
+			foreach (array_keys($changedVariableNames) as $variableName) {
+				if ($writtenVariableNames === null || isset($writtenVariableNames[$variableName])) {
+					continue;
+				}
+				$exprString = '$' . $variableName;
+				$holder = $previousScope->expressionTypes[$exprString] ?? null;
+				$nativeHolder = $previousScope->nativeExpressionTypes[$exprString] ?? null;
+				if ($holder === null || $nativeHolder === null) {
+					// nothing to keep, so it is forgotten like a written one
+					continue;
+				}
+				unset($changedVariableNames[$variableName]);
+				$scope = $scope->assignVariable($variableName, $holder->getType(), $nativeHolder->getType(), $holder->getCertainty());
+			}
+
+			return $changedVariableNames !== [] ? $scope->forgetLoopWrittenVariables($changedVariableNames) : $scope;
 		}
 
 		// a head no variable changed in converges at the next pass's entry check

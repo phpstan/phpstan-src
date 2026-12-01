@@ -226,7 +226,7 @@ inline zv::Val forgetChangedAtLimit(zval *prevScope, zv::Val bodyScope, zend_lon
 {
 	giveUp = false;
 	if (count < PT_LH_LOOP_SCOPE_ITERATIONS_LIMIT + PT_LH_LOOP_SCOPE_FORGETTING_ITERATIONS_LIMIT) {
-		zv::Val forgottenScope = pt_mutating_scope_forget_changed_loop_variables(Z_OBJ_P(bodyScope.raw()), Z_OBJ_P(prevScope));
+		zv::Val forgottenScope = pt_mutating_scope_forget_changed_loop_variables(Z_OBJ_P(bodyScope.raw()), Z_OBJ_P(prevScope), writtenVariableNames.isUndef() ? NULL : writtenVariableNames.raw());
 		if (UNEXPECTED(forgottenScope.isUndef())) return zv::Val();
 		if (!forgottenScope.isNull()) return forgottenScope;
 	}

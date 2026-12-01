@@ -10493,12 +10493,55 @@ public:
 	}
 
 	/* (twin forgetChangedLoopVariables()) — the variables changed since
-	 * previousScope become mixed; null = what changed is not a variable */
-	zv::Val forgetChangedLoopVariables(zend_object *previousScope)
+	 * previousScope become mixed, a changed one the loop never writes keeps
+	 * its holder from previousScope; null = what changed is not a variable */
+	zv::Val forgetChangedLoopVariables(zend_object *previousScope, HashTable *writtenVariableNames)
 	{
 		zv::Val changed = getChangedVariableNames(previousScope);
 		if (UNEXPECTED(changed.isUndef())) return zv::Val();
-		if (zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) != 0) return forgetLoopWrittenVariables(Z_ARRVAL_P(changed.raw()));
+		if (zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) != 0) {
+			zv::Val scope = zv::Val::copyOf(zv::Ref(thisZval()));
+			if (writtenVariableNames != NULL) {
+				HashTable *previousExpressionTypes = otherTable(previousScope, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+				if (UNEXPECTED(previousExpressionTypes == NULL)) return zv::Val();
+				HashTable *previousNativeTypes = otherTable(previousScope, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+				if (UNEXPECTED(previousNativeTypes == NULL)) return zv::Val();
+				/* snapshots: assignVariable() may call back into PHP */
+				zv::Arr previous = zv::Arr::copyOfTable(previousExpressionTypes);
+				zv::Arr previousNative = zv::Arr::copyOfTable(previousNativeTypes);
+				zv::Arr names = zv::Arr::copyOfTable(Z_ARRVAL_P(changed.raw()));
+				for (auto entry : zv::TableRef(names.table())) {
+					zend_string *name = entry.stringKeyOrNull();
+					zv::Str ownedName;
+					if (name == NULL) {
+						ownedName = zv::Str::adopt(zend_long_to_str((zend_long) entry.indexKey()));
+						name = ownedName.get();
+					}
+					if (zend_symtable_find(writtenVariableNames, name) != NULL) continue;
+					zv::Str exprString = zv::Str::adopt(zend_strpprintf(0, "$%s", ZSTR_VAL(name)));
+					zval *holder = zend_symtable_find(previous.table(), exprString.get());
+					zval *nativeHolder = zend_symtable_find(previousNative.table(), exprString.get());
+					// nothing to keep, so it is forgotten like a written one
+					if (holder == NULL || nativeHolder == NULL) continue;
+					zend_symtable_del(Z_ARRVAL_P(changed.raw()), name);
+					zv::Val type = holderType(zv::Ref(holder));
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
+					zv::Val nativeType = holderType(zv::Ref(nativeHolder));
+					if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+					zend_long certainty = holderCertainty(zv::Ref(holder));
+					if (UNEXPECTED(certainty < 0)) return zv::Val();
+					zend_object *scopeObject = requireObject(scope, "assignVariable");
+					if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+					zv::Val next = pt_mutating_scope_assign_variable(scopeObject, name, type.raw(), nativeType.raw(), pt_trinary_singleton(certainty));
+					if (UNEXPECTED(next.isUndef())) return zv::Val();
+					scope = std::move(next);
+				}
+			}
+			if (zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) == 0) return scope;
+			zend_object *scopeObject = requireObject(scope, "forgetLoopWrittenVariables");
+			if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+			return pt_mutating_scope_forget_loop_written_variables(scopeObject, changed.raw());
+		}
 		// a head no variable changed in converges at the next pass's entry check
 		bool equal;
 		if (UNEXPECTED(!equals(previousScope, equal))) return zv::Val();
@@ -15274,10 +15317,12 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 
 	cls.method(sigs::forgetChangedLoopVariables, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *previousScope;
-		ZEND_PARSE_PARAMETERS_START(1, 1)
+		HashTable *writtenVariableNames = NULL;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
 			Z_PARAM_OBJECT_OF_CLASS(previousScope, pt_ce_mutating_scope)
+			Z_PARAM_ARRAY_HT_OR_NULL(writtenVariableNames)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(PT_THIS.forgetChangedLoopVariables(Z_OBJ_P(previousScope)));
+		PT_RETURN_VAL(PT_THIS.forgetChangedLoopVariables(Z_OBJ_P(previousScope), writtenVariableNames));
 	});
 
 	cls.method(sigs::equals, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -15611,14 +15656,20 @@ zv::Val pt_mutating_scope_generalize_with_names(zend_object *scope, zend_object 
 	return pt_type_call(scope, PT_LC("generalizewith"), 3, argv);
 }
 
-zv::Val pt_mutating_scope_forget_changed_loop_variables(zend_object *scope, zend_object *previousScope)
+zv::Val pt_mutating_scope_forget_changed_loop_variables(zend_object *scope, zend_object *previousScope, zval *writtenVariableNames)
 {
+	if (writtenVariableNames != NULL && Z_TYPE_P(writtenVariableNames) == IS_NULL) writtenVariableNames = NULL;
 	if (PT_MS_INHERITS(scope, "forgetchangedloopvariables") && EXPECTED(instanceof_function(previousScope->ce, pt_ce_mutating_scope))) {
-		return MutatingScope(scope).forgetChangedLoopVariables(previousScope);
+		return MutatingScope(scope).forgetChangedLoopVariables(previousScope, writtenVariableNames != NULL ? Z_ARRVAL_P(writtenVariableNames) : NULL);
 	}
-	zval argv[1];
+	zval argv[2];
 	ZVAL_OBJ(&argv[0], previousScope);
-	return pt_type_call(scope, PT_LC("forgetchangedloopvariables"), 1, argv);
+	if (writtenVariableNames != NULL) {
+		ZVAL_COPY_VALUE(&argv[1], writtenVariableNames);
+	} else {
+		ZVAL_NULL(&argv[1]);
+	}
+	return pt_type_call(scope, PT_LC("forgetchangedloopvariables"), 2, argv);
 }
 
 zv::Val pt_mutating_scope_forget_loop_written_variables(zend_object *scope, zval *writtenVariableNames)

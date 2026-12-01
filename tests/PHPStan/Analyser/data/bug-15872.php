@@ -12,6 +12,16 @@ class Builder
 		return $this;
 	}
 
+	public function setParameter(string $key, string $value): self
+	{
+		return $this;
+	}
+
+	public function andWhere(string $condition): self
+	{
+		return $this;
+	}
+
 }
 
 final class Moment
@@ -71,4 +81,16 @@ function inForeach(Builder $factory, array $items): void
 		$sum = $item;
 	}
 	assertType('int', $sum);
+}
+
+/** @param list<string> $prefixes */
+function methodCallOnly(Builder $qb, array $prefixes): void
+{
+	$count = 0;
+	foreach ($prefixes as $idx => $prefix) {
+		$qb->setParameter("keyword_{$idx}", $prefix);
+		$count++;
+	}
+	assertType('Bug15872\\Builder', $qb);
+	assertType('int<0, max>', $count);
 }

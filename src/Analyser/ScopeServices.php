@@ -44,6 +44,7 @@ final class ScopeServices
 		public readonly AttributeReflectionFactory $attributeReflectionFactory,
 		public readonly ConfiguredPhpVersionRangeHelper $configuredPhpVersionRangeHelper,
 		public readonly bool $checkWholePhpVersionRange,
+		public readonly bool $recursiveLoopTypes,
 		public readonly mixed $nodeCallback,
 	)
 	{

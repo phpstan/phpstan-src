@@ -20,5 +20,5 @@ function run(): void
 		}
 	}
 
-	assertType('0|array{0|array{0|array{mixed}}}', $x);
+	assertType('0|array{0|array{0|__recursive<array{0|__recursion}>}}', $x);
 }

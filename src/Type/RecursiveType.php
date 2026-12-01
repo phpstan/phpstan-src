@@ -14,6 +14,8 @@ use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Traits\DelegatingTypeTrait;
 use function array_key_exists;
 use function array_pop;
+use function count;
+use function in_array;
 use function spl_object_id;
 use function sprintf;
 use const PHP_INT_MAX;
@@ -172,6 +174,179 @@ final class RecursiveType implements CompoundType
 		});
 
 		return $found;
+	}
+
+	/**
+	 * The type of a value a loop nests in itself on every pass, like `$node = ['next' => $node]`:
+	 * where $next holds $previous, it holds itself instead, if that is below an array or another
+	 * type that is not a union, and the type that contains itself holds both of them.
+	 */
+	public static function fromRepetition(Type $previous, Type $next): ?self
+	{
+		// an empty array or a scalar below the next value, like the `[]` of `$runs[] = [0, 0, []]`
+		// after `$runs = []`, is a value of its own, not the previous one nested in it
+		if (!$previous->isIterableAtLeastOnce()->yes()) {
+			return null;
+		}
+
+		$id = self::freeId($next);
+		$reference = new RecursiveTypeReference($id, null);
+		$found = false;
+		$body = self::mapNested($next, static function (Type $type) use ($previous, $reference, &$found): ?Type {
+			if (!$type->equals($previous)) {
+				return null;
+			}
+
+			$found = true;
+			return $reference;
+		});
+
+		return $found ? self::holdingBoth($body, $id, $previous, $next) : null;
+	}
+
+	/**
+	 * The type of a value nested loops nest in itself, each loop in its own shape, like
+	 * `$x = [$x]` in three loops: a shape below another one, with the keys of a shape
+	 * the value is at the top, is the whole value there. Unlike fromRepetition(), this
+	 * holds the value of every pass of every loop, so the loops meet at a fixpoint.
+	 */
+	public static function fromNestedShapes(Type $previous, Type $next): ?self
+	{
+		// the loops nest the value of the pass before, not only shapes with the same keys
+		// like the pairs a list collects
+		$previousMembers = $previous instanceof UnionType ? $previous->getTypes() : [$previous];
+		$nestsPrevious = false;
+		self::mapNested($next, static function (Type $type) use ($previousMembers, &$nestsPrevious): ?Type {
+			if (!$type instanceof self && !$type->isConstantArray()->yes()) {
+				return null;
+			}
+			foreach ($previousMembers as $previousMember) {
+				// an empty array is where every nesting ends, not a sign of one
+				if (!$previousMember->isIterableAtLeastOnce()->yes() || !$type->isSuperTypeOf($previousMember)->yes()) {
+					continue;
+				}
+
+				$nestsPrevious = true;
+			}
+
+			return null;
+		});
+		if (!$nestsPrevious) {
+			return null;
+		}
+
+		$id = self::freeId($next);
+		$union = TypeCombinator::union($previous, $next);
+		$members = [];
+		foreach ($union instanceof UnionType ? $union->getTypes() : [$union] as $member) {
+			// what an earlier pass folded is its shapes at the top, which hold it again below
+			if ($member instanceof self) {
+				$unfolded = $member->unfold();
+				foreach ($unfolded instanceof UnionType ? $unfolded->getTypes() : [$unfolded] as $unfoldedMember) {
+					$members[] = $unfoldedMember;
+				}
+				continue;
+			}
+			$members[] = $member;
+		}
+		$keySets = [];
+		foreach ($members as $member) {
+			$keySet = NestedShapeFolder::getKeySet($member);
+			if ($keySet === null) {
+				// a general array is what the shapes were widened to, which they would not hold
+				if ($member->isArray()->yes()) {
+					return null;
+				}
+				continue;
+			}
+			$keySets[$keySet] = true;
+		}
+		if ($keySets === []) {
+			return null;
+		}
+
+		$folder = new NestedShapeFolder($keySets);
+		foreach ($members as $member) {
+			$folder->collectNestingKeys($member);
+		}
+
+		// the shapes below are in the body too, because the reference stands for them
+		foreach ($members as $member) {
+			foreach ($folder->getNestedShapes($member) as $shape) {
+				if (in_array($shape, $members, true)) {
+					continue;
+				}
+				$members[] = $shape;
+			}
+		}
+
+		$reference = new RecursiveTypeReference($id, null);
+		$found = false;
+		$body = self::mapNested(count($members) === 1 ? $members[0] : new UnionType($members), static function (Type $type) use ($folder, $reference, &$found): ?Type {
+			if (!$folder->folds($type)) {
+				return null;
+			}
+
+			$found = true;
+			// the values where the shapes end, like 0 in `array{array{0}}`, are still there
+			return TypeCombinator::union($reference, ...$folder->getEnds($type));
+		});
+
+		return $found ? self::holdingBoth($body, $id, $previous, $next) : null;
+	}
+
+	/** An id no recursive type in the type has, which would bind the new references. */
+	private static function freeId(Type $type): string
+	{
+		$ids = [];
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$ids): Type {
+			if ($type instanceof self) {
+				$ids[$type->id] = true;
+			}
+
+			return $traverse($type);
+		});
+		$i = 1;
+		while (array_key_exists('~' . $i, $ids)) {
+			$i++;
+		}
+
+		return '~' . $i;
+	}
+
+	/**
+	 * The type with the parts below an array or another type that is not a union replaced
+	 * where $replace returns a type; the members of a union at the top stay.
+	 *
+	 * @param callable(Type): ?Type $replace
+	 */
+	private static function mapNested(Type $type, callable $replace, bool $nested = false): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($replace, $nested): Type {
+			if ($type instanceof UnionType || $type instanceof IntersectionType) {
+				return $traverse($type);
+			}
+
+			if (!$nested) {
+				return $type->traverse(static fn (Type $inner): Type => self::mapNested($inner, $replace, true));
+			}
+
+			return $replace($type) ?? $traverse($type);
+		});
+	}
+
+	private static function holdingBoth(Type $body, string $id, Type $previous, Type $next): ?self
+	{
+		if (!self::isGuarded($body, $id)) {
+			return null;
+		}
+
+		$recursiveType = new self($body, $id, null);
+		if (!$recursiveType->isSuperTypeOf($previous)->yes() || !$recursiveType->isSuperTypeOf($next)->yes()) {
+			return null;
+		}
+
+		return $recursiveType;
 	}
 
 	private static function bindReferences(Type $body, string $id, self $binder): Type

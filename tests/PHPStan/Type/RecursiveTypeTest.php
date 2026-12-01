@@ -128,6 +128,114 @@ class RecursiveTypeTest extends PHPStanTestCase
 	}
 
 	/**
+	 * @return iterable<string, array{string, string, string|null}>
+	 */
+	public static function dataFromRepetition(): iterable
+	{
+		yield 'nested in itself' => [
+			'array{value: int, next: null}',
+			'array{value: int, next: array{value: int, next: null}|null}',
+			'__recursive<array{value: int, next: __recursion|null}>',
+		];
+		yield 'nested twice' => [
+			'array{array{1}}',
+			'array{array{1|array{array{1}}}}',
+			'__recursive<array{array{1|__recursion}}>',
+		];
+		yield 'a scalar' => [
+			'1',
+			'1|array{1}',
+			null,
+		];
+		yield 'an empty array that is a value of its own' => [
+			'array{}',
+			'array{}|array{array{0, 1, array{}}}',
+			null,
+		];
+		yield 'holds the previous value only partly' => [
+			'int',
+			'array{x: int}',
+			null,
+		];
+		yield 'holds the previous value only next to something else' => [
+			'array{a: int}',
+			'array{a: array{a: int}|string}',
+			null,
+		];
+		yield 'does not hold the previous value' => [
+			'array{value: int, previous: null}',
+			'array{value: int, previous: int}',
+			null,
+		];
+	}
+
+	#[DataProvider('dataFromRepetition')]
+	public function testFromRepetition(string $previous, string $next, ?string $expected): void
+	{
+		$resolver = self::getContainer()->getByType(TypeStringResolver::class);
+		$recursiveType = RecursiveType::fromRepetition($resolver->resolve($previous), $resolver->resolve($next));
+		$this->assertSame($expected, $recursiveType?->describe(VerbosityLevel::cache()));
+	}
+
+	public function testFromRepetitionNextToAnotherOne(): void
+	{
+		$resolver = self::getContainer()->getByType(TypeStringResolver::class);
+		$inner = RecursiveType::fromRepetition(
+			$resolver->resolve('array{cell: int, next: null}'),
+			$resolver->resolve('array{cell: int, next: array{cell: int, next: null}|null}'),
+		);
+		$this->assertNotNull($inner);
+
+		// the references of the new type do not get bound by the one it holds
+		$previous = new ConstantArrayType([new ConstantStringType('cells'), new ConstantStringType('next')], [$inner, new NullType()]);
+		$next = new ConstantArrayType([new ConstantStringType('cells'), new ConstantStringType('next')], [$inner, TypeCombinator::union($previous, new NullType())]);
+		$this->assertSame(
+			'__recursive<array{cells: __recursive<array{cell: int, next: __recursion|null}>, next: __recursion|null}>',
+			RecursiveType::fromRepetition($previous, $next)?->describe(VerbosityLevel::cache()),
+		);
+	}
+
+	/**
+	 * @return iterable<string, array{string, string, string|null}>
+	 */
+	public static function dataFromNestedShapes(): iterable
+	{
+		yield 'one shape in another' => ['array{0}', 'array{array{0}}', '__recursive<array{0|__recursion}>'];
+		yield 'shapes of every pass' => ['array{array{0}}|array{0}', 'array{array{array{0}}}', '__recursive<array{0|__recursion}>'];
+		yield 'what an earlier pass folded' => ['__recursive<array{0|__recursion}>', 'array{__recursive<array{0|__recursion}>}', '__recursive<array{0|__recursion}>'];
+		yield 'next to another shape' => ['__recursive<array{0|__recursion}>|array{1}', 'array{__recursive<array{0|__recursion}>}', '__recursive<array{0|__recursion}|array{1}>'];
+		yield 'the same keys in another order' => ['array{a: 0, b: 1}', 'array{b: array{a: 0, b: 1}, a: 0}', '__recursive<array{a: 0, b: 1|__recursion}>'];
+		yield 'in a shape with other keys' => ['array{a: 0}', 'array{b: array{a: 0}}', '__recursive<array{a: 0}|array{b: __recursion}>'];
+		yield 'where the nesting ends' => ['array{x: 1, n: null}', 'array{x: 1, n: array{x: 1, n: null}|null}', '__recursive<array{x: 1, n: __recursion|null}>'];
+		yield 'next to a value of the nested shape' => ['array{0}', 'array{array{0}|null}', '__recursive<array{0|__recursion|null}>'];
+		yield 'with a key more' => ['array{array{0}}', "array{array{array{0}}, 'x'}", "__recursive<array{0: 0|__recursion, 1?: 'x'}>"];
+		yield 'next to a scalar' => ['array{0}', 'array{array{0}}|int', '__recursive<array{__recursion}|int>'];
+		yield 'empty arrays all the way down' => ['array{}|array{array{}}', 'array{array{array{}}}', '__recursive<array{}|array{__recursion}>'];
+
+		yield 'an empty array is where nesting ends, not a sign of it' => ['array{}', 'array{array{}}', null];
+		yield 'a list collecting pairs' => ['array{array{string, int}}', 'array{0: array{string, int}, 1?: array{string, int}}', null];
+		yield 'not nested' => ['array{0}', 'array{1}', null];
+		yield 'widened before' => ['array{0}|list<int>', 'array{array{0}}', null];
+		yield 'widened now' => ['array{0}', 'array{array{0}}|list<int>', null];
+	}
+
+	#[DataProvider('dataFromNestedShapes')]
+	public function testFromNestedShapes(string $previous, string $next, ?string $expected): void
+	{
+		$resolver = self::getContainer()->getByType(TypeStringResolver::class);
+		$previousType = $resolver->resolve($previous);
+		$nextType = $resolver->resolve($next);
+		$recursiveType = RecursiveType::fromNestedShapes($previousType, $nextType);
+		$this->assertSame($expected, $recursiveType?->describe(VerbosityLevel::precise()));
+		if ($recursiveType === null) {
+			return;
+		}
+
+		$this->assertTrue($recursiveType->isSuperTypeOf($previousType)->yes());
+		$this->assertTrue($recursiveType->isSuperTypeOf($nextType)->yes());
+	}
+
+	/**
 	 * @return iterable<string, array{string, string, string, string}>
 	 */
 	public static function dataDescribe(): iterable

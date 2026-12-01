@@ -499,7 +499,7 @@ final class BetterReflectionProvider implements ReflectionProvider
 			if ($isDeprecated && $resolvedPhpDoc->getDeprecatedTag() !== null) {
 				$deprecatedMessage = $resolvedPhpDoc->getDeprecatedTag()->getMessage();
 
-				$matches = Strings::match($deprecatedMessage ?? '', '#^(\d+)\.(\d+)(?:\.(\d+))?$#');
+				$matches = Strings::match($deprecatedMessage ?? '', '#^(\d+)\.(\d+)(?:\.(\d+))?(?:\s+(.+))?$#');
 				if ($matches !== null) {
 					$major = (int) $matches[1];
 					$minor = (int) $matches[2];
@@ -511,9 +511,8 @@ final class BetterReflectionProvider implements ReflectionProvider
 					} else {
 						$isDeprecated = $this->phpVersion->getVersionId() >= $versionId;
 					}
+					$deprecatedDescription = $matches[4] ?? null;
 				} else {
-					// filter raw version number messages like in
-					// https://github.com/JetBrains/phpstorm-stubs/blob/9608c953230b08f07b703ecfe459cc58d5421437/filter/filter.php#L478
 					$deprecatedDescription = $deprecatedMessage;
 				}
 			} elseif (!$isDeprecated) {

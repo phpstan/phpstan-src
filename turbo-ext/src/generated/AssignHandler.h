@@ -488,6 +488,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(3744, MAY_BE_NULL, 2030), /* shouldKeepList $offsetType */
 	reg::packed(1388, MAY_BE_BOOL), /* shouldKeepList return */
 	reg::packed(1363, 0, 1368), /* denotesSameOffsetEveryTime $expr */
+	reg::packed(1513, 0, 1521), /* denotesSameOffsetEveryTime $storage */
 	reg::packed(1388, MAY_BE_BOOL), /* denotesSameOffsetEveryTime return */
 	reg::packed(3651, 0, 2030), /* trackedLinkImpliesOffset $offsetValueType */
 	reg::packed(3744, 0, 2030), /* trackedLinkImpliesOffset $offsetType */
@@ -556,14 +557,14 @@ inline constexpr sigtab::Sig advanceImplicitIndex = { { 3618 /* advanceImplicitI
 inline constexpr sigtab::Sig produceArrayDimFetchAssignValueToWrite = { { 3695 /* produceArrayDimFetchAssignValueToWrite */, 8, 226, 8, 234, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig narrowToOffsetAccessible = { { 3755 /* narrowToOffsetAccessible */, 2, 235, 2, 237, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig shouldKeepList = { { 3828 /* shouldKeepList */, 6, 238, 6, 244, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig denotesSameOffsetEveryTime = { { 3843 /* denotesSameOffsetEveryTime */, 1, 245, 1, 246, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 3886 /* trackedLinkImpliesOffset */, 4, 247, 4, 251, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameVariable = { { 3915 /* isSameVariable */, 2, 252, 2, 254, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameOffset = { { 3930 /* isSameOffset */, 2, 255, 2, 257, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 3943 /* getLiteralArrayKeyType */, 1, 258, 1, 259, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getOriginalPropertyType = { { 4054 /* getOriginalPropertyType */, 3, 260, 3, 263, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasArrayReference = { { 4084 /* hasArrayReference */, 1, 264, 1, 265, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig redundant = { { 4106 /* redundant */, 3, 266, 3, 269, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig denotesSameOffsetEveryTime = { { 3843 /* denotesSameOffsetEveryTime */, 2, 245, 2, 247, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 3886 /* trackedLinkImpliesOffset */, 4, 248, 4, 252, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameVariable = { { 3915 /* isSameVariable */, 2, 253, 2, 255, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameOffset = { { 3930 /* isSameOffset */, 2, 256, 2, 258, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 3943 /* getLiteralArrayKeyType */, 1, 259, 1, 260, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getOriginalPropertyType = { { 4054 /* getOriginalPropertyType */, 3, 261, 3, 264, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasArrayReference = { { 4084 /* hasArrayReference */, 1, 265, 1, 266, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig redundant = { { 4106 /* redundant */, 3, 267, 3, 270, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::AssignHandler

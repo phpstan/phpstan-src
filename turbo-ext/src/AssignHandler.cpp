@@ -3665,13 +3665,27 @@ private:
 			// into it instead of into the current container drops the value the
 			// offset held after the previous write to it
 			zv::Val writeBase = ahNull();
-			if (Z_TYPE_P(offsetType) != IS_NULL && denotesSameOffsetEveryTime(writtenDimFetch)) {
+			bool sameOffset = false;
+			if (Z_TYPE_P(offsetType) != IS_NULL) {
+				AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+			}
+			if (sameOffset) {
 				AH_VALB(writeBaseExpr, pt_type_new(PT_CLASS_OFFSET_WRITE_BASE_EXPR, 1, writtenDimFetch));
 				zend_long hasWriteBase = pt_mutating_scope_has_expression_type(Z_OBJ_P(writeBaseScope), writeBaseExpr.raw());
 				AH_OKB(hasWriteBase >= 0);
 				if (hasWriteBase == PT_TRI_YES) {
 					AH_SETB(writeBase, pt_mutating_scope_get_state_type(Z_OBJ_P(writeBaseScope), Z_OBJ_P(writeBaseExpr.raw())));
 					AH_OKB(narrowToOffsetAccessible(writeBase, offsetType));
+					// the container was narrowed since, like by isset() of another
+					// offset - the remembered one does not know about it
+					AH_VALB(currentOffsetValue, ahTypeOp(offsetValueType.raw(), PT_OP_GET_OFFSET_VALUE_TYPE, 1, offsetType));
+					zv::Args setArgs{offsetType, currentOffsetValue.raw()};
+					AH_VALB(rewritten, ahCall(writeBase.raw(), PT_LC("setoffsetvaluetype"), 2, setArgs));
+					zend_long stillCurrent = ahTypeOpTri(offsetValueType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, rewritten.raw());
+					AH_OKB(stillCurrent >= 0);
+					if (stillCurrent != PT_TRI_YES) {
+						writeBase = ahNull();
+					}
 				}
 				ahPush(writeBases, ahPair(writeBaseExpr.raw(), writeBase.isNull() ? offsetValueType.raw() : writeBase.raw()));
 			}
@@ -3790,45 +3804,58 @@ private:
 
 	/* (twin) whether evaluating the expression again yields the same value as
 	 * long as nothing it consists of is reassigned; `$a[rand()]` or `$a[]`
-	 * denote a new offset every time */
-	static bool denotesSameOffsetEveryTime(zval *expr)
+	 * denote a new offset every time; false = pending exception */
+	[[nodiscard]] bool denotesSameOffsetEveryTime(zval *expr, zval *storage, bool &out) const
 	{
+		out = false;
 		if (ahIs(expr, PT_CLASS_VARIABLE)) {
-			return Z_TYPE_P(AH_PROP(expr, name)) == IS_STRING;
+			out = Z_TYPE_P(AH_PROP(expr, name)) == IS_STRING;
+			return true;
 		}
 		if (ahIs(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
 			zval *dim = AH_PROP(expr, dim);
-			return Z_TYPE_P(dim) != IS_NULL && denotesSameOffsetEveryTime(AH_PROP(expr, var)) && denotesSameOffsetEveryTime(dim);
+			if (Z_TYPE_P(dim) == IS_NULL) return true;
+			AH_OKB(denotesSameOffsetEveryTime(AH_PROP(expr, var), storage, out));
+			if (!out) return true;
+			return denotesSameOffsetEveryTime(dim, storage, out);
 		}
 		if (ahIs(expr, PT_CLASS_PROPERTY_FETCH) || ahIs(expr, PT_CLASS_NULLSAFE_PROPERTY_FETCH)) {
-			return ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER) && denotesSameOffsetEveryTime(AH_PROP(expr, var));
+			if (!ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER)) return true;
+			return denotesSameOffsetEveryTime(AH_PROP(expr, var), storage, out);
 		}
 		if (ahIs(expr, PT_CLASS_STATIC_PROPERTY_FETCH)) {
-			return ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_VAR_LIKE_IDENTIFIER);
+			out = ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_VAR_LIKE_IDENTIFIER);
+			return true;
 		}
 		if (ahIs(expr, PT_CLASS_CLASS_CONST_FETCH)) {
-			return ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER);
+			out = ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER);
+			return true;
 		}
 		if (ahIs(expr, PT_CLASS_CONST_FETCH)) {
+			out = true;
 			return true;
 		}
 		if (ahIs(expr, PT_CLASS_INTERPOLATED_STRING)) {
 			zval *parts = AH_PROP(expr, parts);
-			if (Z_TYPE_P(parts) != IS_ARRAY) return false;
+			if (Z_TYPE_P(parts) != IS_ARRAY) return true;
 			for (auto entry : zv::TableRef(Z_ARRVAL_P(parts))) {
 				zval *part = entry.value().deref().raw();
-				if (!ahIs(part, PT_CLASS_INTERPOLATED_STRING_PART) && !denotesSameOffsetEveryTime(part)) {
-					return false;
-				}
+				if (ahIs(part, PT_CLASS_INTERPOLATED_STRING_PART)) continue;
+				AH_OKB(denotesSameOffsetEveryTime(part, storage, out));
+				if (!out) return true;
 			}
 
+			out = true;
 			return true;
 		}
 		if (ahIs(expr, PT_CLASS_SCALAR)) {
+			out = true;
 			return true;
 		}
 		if (ahIs(expr, PT_CLASS_BINARY_OP_EXPR)) {
-			return denotesSameOffsetEveryTime(AH_PROP(expr, left)) && denotesSameOffsetEveryTime(AH_PROP(expr, right));
+			AH_OKB(denotesSameOffsetEveryTime(AH_PROP(expr, left), storage, out));
+			if (!out) return true;
+			return denotesSameOffsetEveryTime(AH_PROP(expr, right), storage, out);
 		}
 		if (
 			ahIs(expr, PT_CLASS_UNARY_MINUS)
@@ -3837,10 +3864,47 @@ private:
 			|| ahIs(expr, PT_CLASS_BOOLEAN_NOT_EXPR)
 			|| ahIs(expr, PT_CLASS_CAST_EXPR)
 		) {
-			return denotesSameOffsetEveryTime(AH_PROP(expr, expr));
+			return denotesSameOffsetEveryTime(AH_PROP(expr, expr), storage, out);
+		}
+		bool call = false;
+		if (ahIs(expr, PT_CLASS_METHOD_CALL) && ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER)) {
+			AH_OKB(denotesSameOffsetEveryTime(AH_PROP(expr, var), storage, call));
+		} else if (ahIs(expr, PT_CLASS_STATIC_CALL)) {
+			call = ahIs(AH_PROP(expr, class), PT_CLASS_NAME) && ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER);
+		} else if (ahIs(expr, PT_CLASS_FUNC_CALL)) {
+			call = ahIs(AH_PROP(expr, name), PT_CLASS_NAME);
+		}
+		if (!call) {
+			out = false;
+			return true;
 		}
 
-		return false;
+		// a call the scope remembers the value of, like a getter
+		HashTable *args = ahArgs(expr);
+		if (args != NULL) {
+			for (auto entry : zv::TableRef(args)) {
+				zval *arg = entry.value().deref().raw();
+				// getArgs() asserts there is no VariadicPlaceholder
+				if (!ahIs(arg, PT_CLASS_ARG)) {
+					out = false;
+					return true;
+				}
+				if (zend_is_true(AH_PROP(arg, unpack))) {
+					out = false;
+					return true;
+				}
+				AH_OKB(denotesSameOffsetEveryTime(AH_PROP(arg, value), storage, out));
+				if (!out) return true;
+			}
+		}
+		zv::Val result = pt_expression_result_storage_find(storage, expr);
+		AH_OKB(!result.isUndef());
+		if (result.isNull()) {
+			out = false;
+			return true;
+		}
+
+		return pt_default_narrowing_helper_is_subject_value_remembered(prop(slots::defaultNarrowingHelper), result.raw(), expr, out);
 	}
 
 	/* (twin 2731) false = pending exception */

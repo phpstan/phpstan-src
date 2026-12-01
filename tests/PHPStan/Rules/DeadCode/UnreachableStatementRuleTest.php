@@ -453,4 +453,23 @@ class UnreachableStatementRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15892(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/bug-15892.php'], [
+			[
+				'Unreachable statement - code above always terminates.',
+				73,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				87,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				99,
+			],
+		]);
+	}
+
 }

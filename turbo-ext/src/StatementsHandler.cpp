@@ -72,6 +72,8 @@ pt_method_site pt_sh_function_get_name_site;
 pt_method_site pt_sh_stats_increment_site;
 pt_property_site pt_sh_name_site;
 pt_property_site pt_sh_expr_site;
+pt_property_site pt_sh_switch_cases_site;
+pt_property_site pt_sh_case_cond_site;
 pt_property_site pt_sh_var_site;
 pt_property_site pt_sh_variable_name_site;
 pt_property_site pt_sh_static_site;
@@ -626,7 +628,7 @@ public:
 			zv::Val rest = arraySlice(nodesHeld.raw(), nodeOffset);
 			zv::Val nextStmts = getNextUnreachableStatements(rest.raw(), true);
 			if (UNEXPECTED(nextStmts.isUndef())) return zv::Val();
-			if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, nextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
+			if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, node, nextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
 		}
 
 		return pt_dependencies_merge_list(dependencies.table());
@@ -1422,9 +1424,21 @@ private:
 	}
 
 	/* the private processUnreachableStatement() */
-	[[nodiscard]] static bool processUnreachableStatement(zval *nodeScopeResolver, zval *nextStmts, zval *scope, zval *storage, zval *nodeCallback)
+	[[nodiscard]] static bool processUnreachableStatement(zval *nodeScopeResolver, zval *terminatingStmt, zval *nextStmts, zval *scope, zval *storage, zval *nodeCallback)
 	{
 		if (zend_hash_num_elements(Z_ARRVAL_P(nextStmts)) == 0) return true;
+
+		zv::Val slicedNextStmts;
+		{
+			zval *first = zend_hash_index_find(Z_ARRVAL_P(nextStmts), 0);
+			bool implicitDefault = false;
+			if (first != NULL && UNEXPECTED(!isImplicitDefaultCase(terminatingStmt, first, implicitDefault))) return false;
+			if (implicitDefault) {
+				slicedNextStmts = arraySlice(nextStmts, 1);
+				if (zend_hash_num_elements(Z_ARRVAL_P(slicedNextStmts.raw())) == 0) return true;
+				nextStmts = slicedNextStmts.raw();
+			}
+		}
 
 		zval *unreachableStatement = NULL;
 		zv::Arr nextStatements = zv::Arr::empty();
@@ -1444,6 +1458,45 @@ private:
 		zv::Val node = pt_type_new(PT_CLASS_UNREACHABLE_STATEMENT_NODE, 2, argv);
 		if (UNEXPECTED(node.isUndef())) return false;
 		return pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, node.raw(), scope, storage);
+	}
+
+	/* the private isImplicitDefaultCase(): a switch without a default case
+	 * terminates only when its cases cover every value, so a throw or a
+	 * return right below it serves as its default case. false = pending
+	 * exception */
+	[[nodiscard]] static bool isImplicitDefaultCase(zval *terminatingStmt, zval *stmt, bool &out)
+	{
+		out = false;
+		bool is;
+		if (UNEXPECTED(!isInstance(terminatingStmt, PT_CLASS_SWITCH_STMT, is))) return false;
+		if (!is) return true;
+
+		bool isReturn;
+		if (UNEXPECTED(!isInstance(stmt, PT_CLASS_RETURN_STMT, isReturn))) return false;
+		if (!isReturn) {
+			if (UNEXPECTED(!isInstance(stmt, PT_CLASS_EXPRESSION_STMT, is))) return false;
+			if (!is) return true;
+			zval *expr = nodeProperty(pt_sh_expr_site, stmt, PT_LC("expr"));
+			if (UNEXPECTED(expr == NULL)) return false;
+			if (UNEXPECTED(!isInstance(expr, PT_CLASS_THROW_EXPR, is))) return false;
+			if (!is) return true;
+		}
+
+		zval *cases = nodeProperty(pt_sh_switch_cases_site, terminatingStmt, PT_LC("cases"));
+		if (UNEXPECTED(cases == NULL)) return false;
+		if (UNEXPECTED(Z_TYPE_P(cases) != IS_ARRAY)) {
+			zend_error(E_WARNING, "foreach() argument must be of type array|object, %s given", zend_zval_value_name(cases));
+			return !EG(exception);
+		}
+		zv::Val casesHold = zv::Val::copyOf(zv::Ref(cases));
+		for (auto entry : zv::ArrRef(casesHold.raw())) {
+			zval *cond = nodeProperty(pt_sh_case_cond_site, entry.value().raw(), PT_LC("cond"));
+			if (UNEXPECTED(cond == NULL)) return false;
+			if (Z_TYPE_P(cond) == IS_NULL) return true;
+		}
+
+		out = true;
+		return true;
 	}
 
 	/* the private getNextUnreachableStatements() */
@@ -1600,7 +1653,7 @@ private:
 		if (UNEXPECTED(!isInstance(parentNode, PT_CLASS_NAMESPACE_STMT, earlyBinding))) return false;
 		zv::Val nextStmts = getNextUnreachableStatements(rest.raw(), earlyBinding);
 		if (UNEXPECTED(nextStmts.isUndef())) return false;
-		return processUnreachableStatement(nodeScopeResolver, nextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
+		return processUnreachableStatement(nodeScopeResolver, stmt, nextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
 	}
 
 	/* the `$shouldCheckLastStatement && $isLast` block of

@@ -186,7 +186,7 @@ final class StatementsHandler
 
 			$alreadyTerminated = true;
 			$nextStmts = $this->getNextUnreachableStatements(array_slice($nodes, $stmtToNodeIndex[$si] + 1), true);
-			$this->processUnreachableStatement($nodeScopeResolver, $nextStmts, $scope, $expressionResultStorage, $nodeCallback);
+			$this->processUnreachableStatement($nodeScopeResolver, $node, $nextStmts, $scope, $expressionResultStorage, $nodeCallback);
 		}
 
 		return Dependencies::merge(...$dependencies);
@@ -298,10 +298,17 @@ final class StatementsHandler
 	 * @param Node\Stmt[] $nextStmts
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
-	private function processUnreachableStatement(NodeScopeResolver $nodeScopeResolver, array $nextStmts, MutatingScope $scope, ExpressionResultStorage $storage, callable $nodeCallback): void
+	private function processUnreachableStatement(NodeScopeResolver $nodeScopeResolver, Node\Stmt $terminatingStmt, array $nextStmts, MutatingScope $scope, ExpressionResultStorage $storage, callable $nodeCallback): void
 	{
 		if ($nextStmts === []) {
 			return;
+		}
+
+		if ($this->isImplicitDefaultCase($terminatingStmt, $nextStmts[0])) {
+			$nextStmts = array_slice($nextStmts, 1);
+			if ($nextStmts === []) {
+				return;
+			}
 		}
 
 		$unreachableStatement = null;
@@ -321,6 +328,30 @@ final class StatementsHandler
 		}
 
 		$nodeScopeResolver->callNodeCallback($nodeCallback, new UnreachableStatementNode($unreachableStatement, $nextStatements), $scope, $storage);
+	}
+
+	/**
+	 * A switch without a default case terminates only when its cases cover
+	 * every value. A throw or a return right below it then serves as its
+	 * default case, so it is not reported as unreachable.
+	 */
+	private function isImplicitDefaultCase(Node\Stmt $terminatingStmt, Node\Stmt $stmt): bool
+	{
+		if (!$terminatingStmt instanceof Node\Stmt\Switch_) {
+			return false;
+		}
+
+		if (!$stmt instanceof Node\Stmt\Return_ && !($stmt instanceof Node\Stmt\Expression && $stmt->expr instanceof Expr\Throw_)) {
+			return false;
+		}
+
+		foreach ($terminatingStmt->cases as $case) {
+			if ($case->cond === null) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -752,7 +783,7 @@ final class StatementsHandler
 
 		$state->alreadyTerminated = true;
 		$nextStmts = $this->getNextUnreachableStatements(array_slice($stmts, $i + 1), $parentNode instanceof Node\Stmt\Namespace_);
-		$this->processUnreachableStatement($nodeScopeResolver, $nextStmts, $state->scope, $storage, $nodeCallback);
+		$this->processUnreachableStatement($nodeScopeResolver, $stmt, $nextStmts, $state->scope, $storage, $nodeCallback);
 	}
 
 	/**

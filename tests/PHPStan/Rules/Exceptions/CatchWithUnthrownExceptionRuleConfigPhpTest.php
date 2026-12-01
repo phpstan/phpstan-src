@@ -31,14 +31,17 @@ class CatchWithUnthrownExceptionRuleConfigPhpTest extends RuleTestCase
 				'Dead catch - ValueError is never thrown in the try block.',
 				19,
 			],
-		];
-
-		if (PHP_VERSION_ID >= 80500) {
-			// Before PHP 8.5, FILTER_FLAG_GLOBAL_RANGE has the same runtime value as FILTER_THROW_ON_FAILURE on PHP 8.5,
-			// so it might throw Filter\FilterFailedException in a PHP version range that only maybe includes PHP 8.5.
-			$errors[] = [
+			[
 				'Dead catch - Filter\\FilterFailedException is never thrown in the try block.',
 				58,
+			],
+		];
+
+		if (PHP_VERSION_ID < 80500) {
+			// FILTER_THROW_ON_FAILURE is only known when the runtime or the minimum configured PHP version is 8.5+.
+			$errors[] = [
+				'Dead catch - Filter\\FilterFailedException is never thrown in the try block.',
+				67,
 			];
 		}
 

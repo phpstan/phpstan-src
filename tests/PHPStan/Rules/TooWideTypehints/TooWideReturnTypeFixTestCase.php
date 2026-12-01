@@ -5,6 +5,7 @@ namespace PHPStan\Rules\TooWideTypehints;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
  * Fixes of too-wide return types for the PHP version set by the configuration file of each subclass.
@@ -39,6 +40,7 @@ abstract class TooWideReturnTypeFixTestCase extends RuleTestCase
 		$this->fix(__DIR__ . '/data/fix-too-wide-return-type/functions.php', $this->getFixedFile('functions'));
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
 	public function testFunctionsWithNativeUnionTypes(): void
 	{
 		$this->fix(__DIR__ . '/data/fix-too-wide-return-type/functions-native-union.php', $this->getFixedFile('functions-native-union'));

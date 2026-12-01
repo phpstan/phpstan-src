@@ -2918,11 +2918,48 @@ public:
 		return builderGetArray(builder.raw());
 	}
 
-	/* the builder over this shape with the offset set */
-	zv::Val setExistingOffsetValueType(zval *offsetType, zval *valueType) const
+	/* an offset that is not one constant is one of the keys it can be, so the
+	 * shape keeps its keys and each key the offset can be unions the value in
+	 * (unless the shape is unsealed or no key matches); otherwise the
+	 * builder's write */
+	zv::Val setExistingOffsetValueType(zval *offsetTypeArg, zval *valueType) const
 	{
+		zv::Val offsetType = callType(Z_OBJ_P(offsetTypeArg), PT_LC("toarraykey"), 0, NULL);
+		if (UNEXPECTED(offsetType.isUndef())) return zv::Val();
+		zend_class_entry *offsetCe = Z_OBJCE_P(offsetType.raw());
+		if (!instanceof_function(offsetCe, pt_ce_constant_integer_type) && !instanceof_function(offsetCe, pt_ce_constant_string_type)) {
+			zend_long unsealedness = thisIsUnsealed();
+			if (UNEXPECTED(unsealedness < 0)) return zv::Val();
+			if (unsealedness != PT_TRI_YES) {
+				zval *k = keyTypes();
+				zval *v = k != NULL ? valueTypes() : NULL;
+				zval *n = v != NULL ? nextAutoIndexes() : NULL;
+				zval *o = n != NULL ? optionalKeys() : NULL;
+				zval *l = o != NULL ? isListSlot() : NULL;
+				zval *u = l != NULL ? unsealedSlot() : NULL;
+				if (UNEXPECTED(u == NULL)) return zv::Val();
+
+				zv::Arr valueTypesCopy = zv::Arr::adoptVal(zv::Val::copyOf(zv::Ref(v)));
+				bool matched = false;
+				for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+					zend_long i = (zend_long) entry.indexKey();
+					zend_long covers = isSuperTypeOfValue(offsetType.raw(), entry.value().deref().raw());
+					if (UNEXPECTED(covers < 0)) return zv::Val();
+					if (covers == PT_TRI_NO) continue;
+					zval *currentValueType = arrayIndexObject(v, i, "valueTypes");
+					if (UNEXPECTED(currentValueType == NULL)) return zv::Val();
+					zv::Val newValueType = combinator2(PT_LC("union"), currentValueType, valueType);
+					if (UNEXPECTED(newValueType.isUndef())) return zv::Val();
+					valueTypesCopy.separate();
+					zv::ArrRef(valueTypesCopy.raw()).setIndex((zend_ulong) i, zv::Ref(newValueType.raw()));
+					matched = true;
+				}
+				if (matched) return thisRecreate(k, valueTypesCopy.raw(), n, o, l, u);
+			}
+		}
+
 		zv::Val builder = builderCreateFromConstantArray(thisZv());
-		if (UNEXPECTED(builder.isUndef() || !builderSet(builder.raw(), offsetType, valueType))) return zv::Val();
+		if (UNEXPECTED(builder.isUndef() || !builderSet(builder.raw(), offsetType.raw(), valueType))) return zv::Val();
 		return builderGetArray(builder.raw());
 	}
 

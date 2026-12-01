@@ -1552,6 +1552,29 @@ class ConstantArrayType implements Type
 
 	public function setExistingOffsetValueType(Type $offsetType, Type $valueType): Type
 	{
+		// an offset that is not one constant is one of the keys it can be,
+		// so the shape keeps its keys: array{0, 0} written at an existing int
+		// offset is array{int, int}, not an array that has more keys
+		$offsetType = $offsetType->toArrayKey();
+		if (
+			!$offsetType instanceof ConstantIntegerType
+			&& !$offsetType instanceof ConstantStringType
+			&& !$this->isUnsealed()->yes()
+		) {
+			$valueTypes = $this->valueTypes;
+			$matched = false;
+			foreach ($this->keyTypes as $i => $keyType) {
+				if ($offsetType->isSuperTypeOf($keyType)->no()) {
+					continue;
+				}
+				$valueTypes[$i] = TypeCombinator::union($valueTypes[$i], $valueType);
+				$matched = true;
+			}
+			if ($matched) {
+				return $this->recreate($this->keyTypes, $valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->unsealed);
+			}
+		}
+
 		$builder = ConstantArrayTypeBuilder::createFromConstantArray($this);
 		$builder->setOffsetValueType($offsetType, $valueType);
 

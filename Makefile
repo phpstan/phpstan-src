@@ -21,6 +21,7 @@ lint:
 		--exclude tests/PHPStan/Rules/Methods/data \
 		--exclude tests/PHPStan/Rules/Functions/data \
 		--exclude tests/PHPStan/Rules/data/fix-missing-return-type \
+		--exclude tests/PHPStan/Rules/TooWideTypehints/data/fix-too-wide-return-type \
 		--exclude tests/PHPStan/Rules/Names/data \
 		--exclude tests/PHPStan/Rules/Operators/data/invalid-inc-dec.php \
 		--exclude tests/PHPStan/Rules/Arrays/data/offset-access-without-dim-for-reading.php \

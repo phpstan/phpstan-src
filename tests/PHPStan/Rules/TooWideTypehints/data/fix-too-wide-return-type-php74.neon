@@ -1,0 +1,7 @@
+parameters:
+	phpVersion: 70400
+	featureToggles:
+		fixMissingReturnTypes: true
+		reportTooWideBool: true
+	fixer:
+		preferSelf: true

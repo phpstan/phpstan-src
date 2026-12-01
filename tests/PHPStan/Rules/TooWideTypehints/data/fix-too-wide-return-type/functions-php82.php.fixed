@@ -1,0 +1,60 @@
+<?php
+
+namespace FixTooWideReturnTypeFunction;
+
+function nullableNative(): string
+{
+	return 'foo';
+}
+
+/**
+ * @return string The value.
+ */
+function phpDocOnly()
+{
+	return 'foo';
+}
+
+/**
+ * @return string
+ */
+function nativeAndPhpDoc(): string
+{
+	return 'foo';
+}
+
+/**
+ * @return true
+ */
+function alwaysTrue(): true
+{
+	if (rand(0, 1)) {
+		return true;
+	}
+
+	return true;
+}
+
+/**
+ * @return non-empty-string
+ */
+function narrowerPhpDocThanNative(): string
+{
+	return 'foo';
+}
+
+/**
+ * @return string
+ */
+function nullablePhpDocOnly()
+{
+	return 'foo';
+}
+
+/**
+ * @return non-empty-string The value.
+ */
+function nullablePhpDocAndNative(): string
+{
+	return 'foo';
+}

@@ -3,6 +3,8 @@
 namespace PHPStan\Rules\TooWideTypehints;
 
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Stmt\ClassMethod;
+use PhpParser\Node\Stmt\Function_;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -33,6 +35,9 @@ use function lcfirst;
 use function sprintf;
 use function strtolower;
 
+/**
+ * @phpstan-import-type Plan from TooWideReturnTypeFixer
+ */
 #[AutowiredService]
 final class TooWideTypeCheck
 {
@@ -43,6 +48,7 @@ final class TooWideTypeCheck
 		private bool $reportTooWideBool,
 		#[AutowiredParameter(ref: '%featureToggles.reportNestedTooWideType%')]
 		private bool $reportNestedTooWideType,
+		private ?TooWideReturnTypeFixer $returnTypeFixer = null,
 	)
 	{
 	}
@@ -195,6 +201,7 @@ final class TooWideTypeCheck
 					$node->getStartLine(),
 					'return',
 					null,
+					$this->createReturnTypeFix($node, $nativeFunctionReturnType, $phpDocFunctionReturnType, $returnType, $scope),
 				);
 			}
 
@@ -236,10 +243,111 @@ final class TooWideTypeCheck
 				$node->getStartLine(),
 				'return',
 				null,
+				$this->createReturnTypeFix($node, $nativeFunctionReturnType, $phpDocFunctionReturnType, $returnType, $scope),
 			);
 		}
 
 		return [];
+	}
+
+	public function isReturnTypeFixEnabled(): bool
+	{
+		return $this->returnTypeFixer !== null && $this->returnTypeFixer->isEnabled();
+	}
+
+	/**
+	 * The plan of the fix of the too-wide return type of the function, see TooWideReturnTypeFixer.
+	 * The native type of a method that can be overridden is not narrowed before PHP 7.4, the overriding methods
+	 * have to declare the same one. Null when the fix is not enabled or the function cannot be fixed.
+	 *
+	 * @return Plan|null
+	 */
+	public function createReturnTypeFixPlan(
+		MethodReturnStatementsNode|FunctionReturnStatementsNode $node,
+		Type $nativeFunctionReturnType,
+		Type $phpDocFunctionReturnType,
+		bool $overridable,
+		Scope $scope,
+	): ?array
+	{
+		if ($this->returnTypeFixer === null || !$this->returnTypeFixer->isEnabled()) {
+			return null;
+		}
+
+		[$declaredType, $native] = $this->getCheckedType($nativeFunctionReturnType, $phpDocFunctionReturnType);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return null;
+		}
+
+		if ($node instanceof MethodReturnStatementsNode) {
+			$functionNode = $node->getClassMethod();
+			$classReflection = $node->getClassReflection();
+			$functionName = $functionNode->name->toString();
+		} else {
+			$functionNode = $node->getFunction();
+			$classReflection = null;
+			$functionName = $node->getFunctionReflection()->getName();
+		}
+
+		$narrowsNative = $this->returnTypeFixer->canNarrowNativeReturnType($classReflection, $functionName)
+			&& (!$overridable || $this->returnTypeFixer->supportsReturnCovariance());
+
+		return $this->returnTypeFixer->createPlan(
+			$functionNode,
+			$members,
+			!$native,
+			$narrowsNative,
+			$classReflection,
+			$scope->getFile(),
+			$functionName,
+		);
+	}
+
+	/**
+	 * Fixes the return type of a function or a method that cannot be overridden, by keeping the returned members.
+	 *
+	 * @return array{ClassMethod|Function_, callable(ClassMethod|Function_): (ClassMethod|Function_)}|null
+	 */
+	private function createReturnTypeFix(
+		MethodReturnStatementsNode|FunctionReturnStatementsNode $node,
+		Type $nativeFunctionReturnType,
+		Type $phpDocFunctionReturnType,
+		Type $returnType,
+		Scope $scope,
+	): ?array
+	{
+		if ($this->returnTypeFixer === null) {
+			return null;
+		}
+
+		// the fix of a method that can be overridden is coordinated with the methods overriding it, see TooWideTypeInOverridableMemberRule
+		if (
+			$node instanceof MethodReturnStatementsNode
+			&& !$node->getMethodReflection()->isPrivate()
+			&& !$node->getClassReflection()->isFinal()
+			&& !$node->getMethodReflection()->isFinal()->yes()
+		) {
+			return null;
+		}
+
+		$plan = $this->createReturnTypeFixPlan($node, $nativeFunctionReturnType, $phpDocFunctionReturnType, false, $scope);
+		if ($plan === null) {
+			return null;
+		}
+
+		[$declaredType, $native] = $this->getCheckedType($nativeFunctionReturnType, $phpDocFunctionReturnType);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return null;
+		}
+
+		$fix = $this->returnTypeFixer->createFix($plan, $this->getUsedMembers($declaredType, $members, $returnType, false));
+		if ($fix === null) {
+			return null;
+		}
+
+		return [$node instanceof MethodReturnStatementsNode ? $node->getClassMethod() : $node->getFunction(), $fix];
 	}
 
 	/**
@@ -304,6 +412,42 @@ final class TooWideTypeCheck
 		}
 
 		return $this->getUsedMembers($declaredType, $members, $returnType, false);
+	}
+
+	/**
+	 * The members of the return type of an overridden method, as createOverridableReturnTypeErrors() lists them,
+	 * that the declared return type of the overriding method overlaps. The fix of the overridden method keeps them,
+	 * so that the overriding method stays covariant. Null when no member of the return type can be reported.
+	 *
+	 * @return list<int>|null
+	 */
+	public function getDeclaredOverriddenReturnTypeMembers(
+		ExtendedParametersAcceptor $overriddenMethodVariant,
+		Type $declaredReturnType,
+		Scope $scope,
+	): ?array
+	{
+		[$declaredType, $native] = $this->getCheckedReturnType($overriddenMethodVariant);
+		$members = $this->getRemovableMembers($declaredType, $scope, $native);
+		if ($members === null) {
+			return null;
+		}
+
+		if ($declaredReturnType instanceof MixedType && !$declaredReturnType->isExplicitMixed()) {
+			return [];
+		}
+
+		$declaredReturnType = TypeUtils::resolveLateResolvableTypes($declaredReturnType);
+		$overlapping = [];
+		foreach ($members as $i => $member) {
+			if ($member->isSuperTypeOf($declaredReturnType)->no()) {
+				continue;
+			}
+
+			$overlapping[] = $i;
+		}
+
+		return $overlapping;
 	}
 
 	/**
@@ -383,12 +527,19 @@ final class TooWideTypeCheck
 	 */
 	private function getCheckedReturnType(ExtendedParametersAcceptor $variant): array
 	{
-		$phpDocReturnType = $variant->getPhpDocReturnType();
-		if (!$phpDocReturnType instanceof MixedType || $phpDocReturnType->isExplicitMixed()) {
-			return [TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($variant->getNativeReturnType(), $phpDocReturnType)), false];
+		return $this->getCheckedType($variant->getNativeReturnType(), $variant->getPhpDocReturnType());
+	}
+
+	/**
+	 * @return array{Type, bool}
+	 */
+	private function getCheckedType(Type $nativeType, Type $phpDocType): array
+	{
+		if (!$phpDocType instanceof MixedType || $phpDocType->isExplicitMixed()) {
+			return [TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($nativeType, $phpDocType)), false];
 		}
 
-		return [$variant->getNativeReturnType(), true];
+		return [$nativeType, true];
 	}
 
 	/**
@@ -510,6 +661,7 @@ final class TooWideTypeCheck
 
 	/**
 	 * @param 'return'|'property'|'paramOut'|'parameterByRef' $identifierPart
+	 * @param array{ClassMethod|Function_, callable(ClassMethod|Function_): (ClassMethod|Function_)}|null $fix
 	 * @return list<IdentifierRuleError>
 	 */
 	private function createErrors(
@@ -520,6 +672,7 @@ final class TooWideTypeCheck
 		int $startLine,
 		string $identifierPart,
 		?string $tip,
+		?array $fix = null,
 	): array
 	{
 		if ($originalType->isBoolean()->yes()) {
@@ -532,6 +685,9 @@ final class TooWideTypeCheck
 			))->identifier(sprintf('%s.tooWideBool', $identifierPart))->line($startLine);
 			if ($tip !== null) {
 				$errorBuilder->tip($tip);
+			}
+			if ($fix !== null) {
+				$errorBuilder->fixNode($fix[0], $fix[1]);
 			}
 
 			return [$errorBuilder->build()];
@@ -553,6 +709,9 @@ final class TooWideTypeCheck
 			))->identifier(sprintf('%s.unusedType', $identifierPart))->line($startLine);
 			if ($tip !== null) {
 				$errorBuilder->tip($tip);
+			}
+			if ($fix !== null) {
+				$errorBuilder->fixNode($fix[0], $fix[1]);
 			}
 
 			$messages[] = $errorBuilder->build();

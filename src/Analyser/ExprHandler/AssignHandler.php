@@ -3022,9 +3022,7 @@ final class AssignHandler implements ExprHandler
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
 					$writeBase = $this->narrowToOffsetAccessible($writeBaseScope->getStateType($writeBaseExpr), $offsetType);
-					// the container was narrowed since, like by isset() of another
-					// offset - the remembered one does not know about it
-					if (!$offsetValueType->isSuperTypeOf($writeBase->setOffsetValueType($offsetType, $offsetValueType->getOffsetValueType($offsetType)))->yes()) {
+					if ($this->hasOffsetsMissingFrom($offsetValueType, $writeBase, $offsetType)) {
 						$writeBase = null;
 					}
 				}
@@ -3124,6 +3122,28 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return TypeCombinator::intersect($container, StaticTypeFactory::generalOffsetAccessibleType());
+	}
+
+	/**
+	 * Whether the container knows of an offset other than the written one that the
+	 * remembered one does not - the container was narrowed since, like by isset() of
+	 * another offset, and writing into the remembered one would make that offset
+	 * optional again.
+	 */
+	private function hasOffsetsMissingFrom(Type $container, Type $writeBase, Type $writtenOffsetType): bool
+	{
+		foreach ($container->getConstantArrays() as $shape) {
+			foreach ($shape->getKeyTypes() as $keyType) {
+				if (!$writtenOffsetType->isSuperTypeOf($keyType)->no()) {
+					continue;
+				}
+				if ($container->hasOffsetValueType($keyType)->yes() && !$writeBase->hasOffsetValueType($keyType)->yes()) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private function shouldKeepList(NodeScopeResolver $nodeScopeResolver, ArrayDimFetch $arrayDimFetch, MutatingScope $scope, ExpressionResultStorage $storage, Type $offsetValueType, ?Type $offsetType): bool

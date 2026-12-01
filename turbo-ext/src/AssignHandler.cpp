@@ -3676,14 +3676,9 @@ private:
 				if (hasWriteBase == PT_TRI_YES) {
 					AH_SETB(writeBase, pt_mutating_scope_get_state_type(Z_OBJ_P(writeBaseScope), Z_OBJ_P(writeBaseExpr.raw())));
 					AH_OKB(narrowToOffsetAccessible(writeBase, offsetType));
-					// the container was narrowed since, like by isset() of another
-					// offset - the remembered one does not know about it
-					AH_VALB(currentOffsetValue, ahTypeOp(offsetValueType.raw(), PT_OP_GET_OFFSET_VALUE_TYPE, 1, offsetType));
-					zv::Args setArgs{offsetType, currentOffsetValue.raw()};
-					AH_VALB(rewritten, ahCall(writeBase.raw(), PT_LC("setoffsetvaluetype"), 2, setArgs));
-					zend_long stillCurrent = ahTypeOpTri(offsetValueType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, rewritten.raw());
-					AH_OKB(stillCurrent >= 0);
-					if (stillCurrent != PT_TRI_YES) {
+					bool missing;
+					AH_OKB(hasOffsetsMissingFrom(offsetValueType.raw(), writeBase.raw(), offsetType, missing));
+					if (missing) {
 						writeBase = ahNull();
 					}
 				}
@@ -3905,6 +3900,37 @@ private:
 		}
 
 		return pt_default_narrowing_helper_is_subject_value_remembered(prop(slots::defaultNarrowingHelper), result.raw(), expr, out);
+	}
+
+	/* (twin) whether the container knows of an offset other than the written
+	 * one that the remembered one does not - the container was narrowed since,
+	 * like by isset() of another offset, and writing into the remembered one
+	 * would make that offset optional again; false = pending exception */
+	[[nodiscard]] static bool hasOffsetsMissingFrom(zval *container, zval *writeBase, zval *writtenOffsetType, bool &out)
+	{
+		out = false;
+		AH_VALB(shapes, ahTypeOp(container, PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+		for (auto shapeEntry : zv::TableRef(Z_ARRVAL_P(shapes.raw()))) {
+			zval *shape = shapeEntry.value().deref().raw();
+			AH_VALB(keyTypes, ahCall(shape, PT_LC("getkeytypes"), 0, NULL));
+			for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(keyTypes.raw()))) {
+				zval *keyType = keyEntry.value().deref().raw();
+				zend_long isWritten = ahTypeOpTri(writtenOffsetType, PT_OP_IS_SUPER_TYPE_OF, 1, keyType);
+				AH_OKB(isWritten >= 0);
+				if (isWritten != PT_TRI_NO) continue;
+				zend_long containerHas = ahTypeOpTri(container, PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType);
+				AH_OKB(containerHas >= 0);
+				if (containerHas != PT_TRI_YES) continue;
+				zend_long writeBaseHas = ahTypeOpTri(writeBase, PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType);
+				AH_OKB(writeBaseHas >= 0);
+				if (writeBaseHas != PT_TRI_YES) {
+					out = true;
+					return true;
+				}
+			}
+		}
+
+		return true;
 	}
 
 	/* (twin 2731) false = pending exception */

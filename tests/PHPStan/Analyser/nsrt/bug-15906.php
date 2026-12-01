@@ -2,6 +2,7 @@
 
 namespace Bug15906;
 
+use ReflectionClass;
 use function PHPStan\Testing\assertType;
 
 /**
@@ -75,4 +76,66 @@ function h(array $rows): void
 	foreach ($types as $t) {
 		echo $t['option_id'], $t['title'];
 	}
+}
+
+final class Hydrator
+{
+
+	/** @var array<string, class-string> */
+	public array $newObject = [];
+
+	/** @return array<string, mixed>|null */
+	private function hydrateColumnInfo(string $key): ?array { return null; }
+
+	/**
+	 * @param array<string, mixed> $data
+	 */
+	public function gatherRowData(array $data): void
+	{
+		$rowData = ['data' => [], 'newObjects' => []];
+
+		foreach ($this->newObject as $objIndex => $newObject) {
+			$rowData['newObjects'][$objIndex]['class'] = new ReflectionClass($newObject);
+			$rowData['newObjects'][$objIndex]['args']  = [];
+		}
+
+		foreach ($data as $key => $value) {
+			$cacheKeyInfo = $this->hydrateColumnInfo($key);
+			if ($cacheKeyInfo === null) {
+				continue;
+			}
+
+			$fieldName = $cacheKeyInfo['fieldName'];
+
+			switch (true) {
+				case isset($cacheKeyInfo['isNewObjectParameter']):
+					$rowData['newObjects'][$cacheKeyInfo['objIndex']]['args'][$cacheKeyInfo['argIndex']] = $value;
+					break;
+
+				case isset($cacheKeyInfo['isScalar']):
+					$rowData['scalars'][$fieldName] = $value;
+					break;
+
+				default:
+					$dqlAlias = $cacheKeyInfo['dqlAlias'];
+
+					if (
+						isset($cacheKeyInfo['discriminatorColumn'], $data[$cacheKeyInfo['discriminatorColumn']])
+						&& ! in_array((string) $data[$cacheKeyInfo['discriminatorColumn']], $cacheKeyInfo['discriminatorValues'], true)
+					) {
+						break;
+					}
+
+					if (isset($rowData['data'][$dqlAlias][$fieldName])) {
+						break;
+					}
+
+					$rowData['data'][$dqlAlias][$fieldName] = $value;
+					break;
+			}
+		}
+
+		assertType('array{data: array<non-empty-array<mixed>>, newObjects: array<array{class: ReflectionClass<object>, args: array{}}|array{class?: ReflectionClass<object>, args: non-empty-array<mixed>}>, scalars?: non-empty-array<mixed>}', $rowData);
+	}
+
 }

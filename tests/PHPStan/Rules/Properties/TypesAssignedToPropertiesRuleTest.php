@@ -1345,4 +1345,14 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-11404.php'], []);
 	}
 
+	public function testBug8964(): void
+	{
+		$this->analyse([__DIR__ . '/../Methods/data/bug-8964.php'], [
+			[
+				'Property Bug8964\\Cl::$prop (Closure<T of Bug8964\\Model>(T): void) does not accept Closure(Bug8964\\ModelCountry): void.',
+				31,
+			],
+		]);
+	}
+
 }

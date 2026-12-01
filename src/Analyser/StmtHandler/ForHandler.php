@@ -287,7 +287,7 @@ final class ForHandler implements StmtHandler
 				// the limit is only a safety net - the variables still changing
 				// are forgotten while the loop iterates on
 				$forgottenScope = $count < NodeScopeResolver::LOOP_SCOPE_ITERATIONS + NodeScopeResolver::LOOP_SCOPE_FORGETTING_ITERATIONS_LIMIT
-					? $bodyScope->forgetChangedLoopVariables($prevScope)
+					? $bodyScope->forgetChangedLoopVariables($prevScope, $writtenVariableNames)
 					: null;
 				if ($forgottenScope === null) {
 					// what still changes is not a variable, so nothing the loop writes keeps a type

@@ -206,3 +206,29 @@ final class PhpDocPropertyChild extends PhpDocPropertyParent
 	}
 
 }
+
+class IncompatibleParent
+{
+
+	/**
+	 * @return \Exception|\DateTimeImmutable
+	 */
+	public function get()
+	{
+		return rand(0, 1) ? new \Exception() : new \DateTimeImmutable();
+	}
+
+}
+
+class IncompatibleChild extends IncompatibleParent
+{
+
+	/**
+	 * @return array<int>|\Exception
+	 */
+	public function get()
+	{
+		return [];
+	}
+
+}

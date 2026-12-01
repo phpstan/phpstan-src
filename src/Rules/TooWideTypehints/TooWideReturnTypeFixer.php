@@ -31,6 +31,7 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ParserNodeTypeToPHPStanType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeUtils;
 use function array_diff;
 use function array_intersect;
 use function array_key_exists;
@@ -107,6 +108,23 @@ final class TooWideReturnTypeFixer
 			foreach ($parentMethod->getVariants() as $variant) {
 				$nativeReturnType = $variant->getNativeReturnType();
 				if (!$nativeReturnType instanceof MixedType || $nativeReturnType->isExplicitMixed()) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the return types of the methods the method overrides accept its return type.
+	 * When they do not, the hierarchy is already inconsistent and narrowing the method could make it incompatible.
+	 */
+	public function isCompatibleWithParentMethods(ClassReflection $classReflection, string $functionName, Type $returnType): bool
+	{
+		foreach ($this->parentMethodHelper->collectParentMethods($functionName, $classReflection) as [$parentMethod]) {
+			foreach ($parentMethod->getVariants() as $variant) {
+				if (!TypeUtils::resolveLateResolvableTypes($variant->getReturnType())->isSuperTypeOf($returnType)->yes()) {
 					return false;
 				}
 			}

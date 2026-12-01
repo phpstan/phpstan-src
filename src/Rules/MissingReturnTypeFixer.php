@@ -432,7 +432,8 @@ final class MissingReturnTypeFixer
 	}
 
 	/**
-	 * The closest class or interface all the objects of the type are instances of, without union types before PHP 8.0.
+	 * The closest class or interface all the objects of the type are instances of, without union types before PHP 8.0
+	 * and intersection types before PHP 8.1.
 	 */
 	private function findCommonParentType(Type $type): ?Type
 	{
@@ -441,13 +442,22 @@ final class MissingReturnTypeFixer
 		}
 
 		$classNames = $type->getObjectClassNames();
-		if (count($classNames) < 2) {
+		if (count($classNames) === 0) {
 			return null;
 		}
 
+		// a single named class has no better candidate, an anonymous class is written as one of its ancestors
 		$firstClass = $this->reflectionProvider->getClass($classNames[0]);
+		if (count($classNames) === 1 && !$firstClass->isAnonymous()) {
+			return null;
+		}
+
 		$candidates = [$firstClass, ...$firstClass->getParents(), ...array_values($firstClass->getInterfaces())];
 		foreach ($candidates as $candidate) {
+			if ($candidate->isAnonymous()) {
+				continue;
+			}
+
 			$candidateType = new ObjectType($candidate->getName());
 			if (!$candidateType->isSuperTypeOf($type)->yes()) {
 				continue;

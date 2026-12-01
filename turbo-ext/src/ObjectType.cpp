@@ -2588,12 +2588,11 @@ public:
 	}
 
 	/* $this->classReflection ?? $this->lazyClassReflection (borrowed;
-	 * IS_NULL when neither is known; NULL with an Error pending when
-	 * uninitialized) */
+	 * IS_NULL when neither is known); like ??, an uninitialized
+	 * $classReflection reads as null, the class name read next reports it */
 	[[nodiscard]] zval *resolvedClassReflection() const
 	{
-		zval *reflection = classReflection();
-		if (UNEXPECTED(reflection == NULL)) return NULL;
+		zval *reflection = OBJ_PROP_NUM(self, slots::classReflection);
 		if (Z_TYPE_P(reflection) == IS_OBJECT) return reflection;
 		return lazyClassReflection();
 	}
@@ -2885,18 +2884,54 @@ public:
 		return pt_type_new_error_type();
 	}
 
-	/* new FullyQualifiedNameNode($this->getClassName()); UNDEF = pending exception */
+	/* getAnonymousClassWrittenType(): an anonymous class's parent class, the
+	 * intersection of its interfaces, or new ObjectWithoutClassType(); null
+	 * for a named class; UNDEF = pending exception */
+	zv::Val getAnonymousClassWrittenType() const
+	{
+		zv::Val classReflection = thisGetClassReflection();
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		if (classReflection.isNull()) return zv::Val::null();
+		zv::Val isAnonymous = pt_type_call(Z_OBJ_P(classReflection.raw()), PT_LC("isanonymous"), 0, NULL);
+		if (UNEXPECTED(isAnonymous.isUndef())) return zv::Val();
+		if (Z_TYPE_P(isAnonymous.raw()) != IS_TRUE) return zv::Val::null();
+
+		zv::Val parent = getParent();
+		if (UNEXPECTED(parent.isUndef())) return zv::Val();
+		if (!parent.isNull()) return parent;
+
+		zv::Val interfaces = getInterfaces();
+		if (UNEXPECTED(interfaces.isUndef())) return zv::Val();
+		if (zend_hash_num_elements(Z_ARRVAL_P(interfaces.raw())) == 0) {
+			zval objectType;
+			if (UNEXPECTED(!pt_object_without_class_type_new(&objectType))) return zv::Val();
+			return zv::Val::adopt(objectType);
+		}
+		return pt_type_combinator_call_spread(PT_LC("intersect"), Z_ARRVAL_P(interfaces.raw()));
+	}
+
+	/* the anonymous class's written type's toPhpDocNode(), else
+	 * new FullyQualifiedNameNode($this->getClassName()); UNDEF = pending exception */
 	zv::Val toPhpDocNode() const
 	{
+		zv::Val writtenType = getAnonymousClassWrittenType();
+		if (UNEXPECTED(writtenType.isUndef())) return zv::Val();
+		if (!writtenType.isNull()) return pt_type_call(Z_OBJ_P(writtenType.raw()), PT_LC("tophpdocnode"), 0, NULL);
+
 		zv::Val name = thisGetClassName();
 		if (UNEXPECTED(name.isUndef())) return zv::Val();
 		return pt_type_new(PT_CLASS_FULLY_QUALIFIED_NAME_NODE, 1, name.raw());
 	}
 
-	/* null for an empty class name, else $position->isClassNameAllowed()
+	/* the anonymous class's written type's toNativePhpTypeNode($position), else
+	 * null for an empty class name, else $position->isClassNameAllowed()
 	 * ? new FullyQualified($className) : null; UNDEF = pending exception */
 	zv::Val toNativePhpTypeNode(zval *position) const
 	{
+		zv::Val writtenType = getAnonymousClassWrittenType();
+		if (UNEXPECTED(writtenType.isUndef())) return zv::Val();
+		if (!writtenType.isNull()) return pt_type_call(Z_OBJ_P(writtenType.raw()), PT_LC("tonativephptypenode"), 1, position);
+
 		zv::Val name = thisGetClassName();
 		if (UNEXPECTED(name.isUndef())) return zv::Val();
 		if (Z_STRLEN_P(name.raw()) == 0) return zv::Val::null();

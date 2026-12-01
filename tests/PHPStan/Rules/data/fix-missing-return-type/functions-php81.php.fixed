@@ -167,3 +167,54 @@ function returnsVoid()
 {
 	return declaredVoid();
 }
+
+abstract class AbstractAnimal
+{
+}
+
+interface Named
+{
+}
+
+interface Aged
+{
+}
+
+function returnsAnonymousSubclass(): AbstractAnimal
+{
+	return new class extends AbstractAnimal {
+	};
+}
+
+function returnsAnonymousImplementation(): Named
+{
+	return new class implements Named {
+	};
+}
+
+function returnsAnonymousWithInterfaces(): Named&Aged
+{
+	return new class implements Named, Aged {
+	};
+}
+
+function returnsAnonymousClass(): object
+{
+	return new class {
+	};
+}
+
+function returnsAnonymousClassOrNull(bool $b): ?AbstractAnimal
+{
+	return $b ? new class extends AbstractAnimal {
+	} : null;
+}
+
+/**
+ * @return array{AbstractAnimal}
+ */
+function returnsAnonymousInArray(): array
+{
+	return [new class extends AbstractAnimal {
+	}];
+}

@@ -2178,17 +2178,51 @@ class ObjectType implements TypeWithClassName, SubtractableType
 
 	public function toPhpDocNode(): TypeNode
 	{
+		$writtenType = $this->getAnonymousClassWrittenType();
+		if ($writtenType !== null) {
+			return $writtenType->toPhpDocNode();
+		}
+
 		return new FullyQualifiedNameNode($this->getClassName());
 	}
 
 	public function toNativePhpTypeNode(NativeTypePosition $position)
 	{
+		$writtenType = $this->getAnonymousClassWrittenType();
+		if ($writtenType !== null) {
+			return $writtenType->toNativePhpTypeNode($position);
+		}
+
 		$className = $this->getClassName();
 		if ($className === '' || !$position->isClassNameAllowed()) {
 			return null;
 		}
 
 		return new FullyQualified($className);
+	}
+
+	/**
+	 * An anonymous class cannot be named in a type, it is written as its parent class,
+	 * the intersection of the interfaces it implements, or object. Null for a named class.
+	 */
+	private function getAnonymousClassWrittenType(): ?Type
+	{
+		$classReflection = $this->getClassReflection();
+		if ($classReflection === null || !$classReflection->isAnonymous()) {
+			return null;
+		}
+
+		$parent = $this->getParent();
+		if ($parent !== null) {
+			return $parent;
+		}
+
+		$interfaces = $this->getInterfaces();
+		if (count($interfaces) === 0) {
+			return new ObjectWithoutClassType();
+		}
+
+		return TypeCombinator::intersect(...array_values($interfaces));
 	}
 
 	public function hasTemplateOrLateResolvableType(): bool

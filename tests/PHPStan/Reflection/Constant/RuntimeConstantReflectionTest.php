@@ -19,6 +19,36 @@ class RuntimeConstantReflectionTest extends PHPStanTestCase
 			null,
 		];
 
+		yield 'version followed by a description' => [
+			new Name('\SORT_LOCALE_STRING'),
+			PHP_VERSION_ID >= 80600 ? TrinaryLogic::createYes() : TrinaryLogic::createNo(),
+			'use one of the Collator::*sort*() methods instead',
+		];
+
+		yield 'patch version followed by a description' => [
+			new Name('\DeprecatedConst\VERSION_WITH_PATCH_AND_DESCRIPTION'),
+			PHP_VERSION_ID >= 80601 ? TrinaryLogic::createYes() : TrinaryLogic::createNo(),
+			'use MY_CONST instead',
+		];
+
+		yield 'past version followed by a description' => [
+			new Name('\DeprecatedConst\PAST_VERSION_WITH_DESCRIPTION'),
+			PHP_VERSION_ID >= 70401 ? TrinaryLogic::createYes() : TrinaryLogic::createNo(),
+			'use MY_CONST instead',
+		];
+
+		yield 'patch version without a description' => [
+			new Name('\DeprecatedConst\VERSION_WITH_PATCH'),
+			PHP_VERSION_ID >= 80601 ? TrinaryLogic::createYes() : TrinaryLogic::createNo(),
+			null,
+		];
+
+		yield 'version must be separated from the description' => [
+			new Name('\DeprecatedConst\DESCRIPTION_STARTING_WITH_VERSION'),
+			TrinaryLogic::createYes(),
+			'8.6release is no longer supported',
+		];
+
 		yield [
 			new Name('\CURLOPT_FTP_SSL'),
 			TrinaryLogic::createYes(),

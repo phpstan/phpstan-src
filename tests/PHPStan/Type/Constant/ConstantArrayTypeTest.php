@@ -1802,6 +1802,61 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		});
 	}
 
+	/**
+	 * @return iterable<string, array{bool, Closure(): Type, list<array{int, Type}>, string}>
+	 */
+	public static function dataSetExistingOffsetValueTypeKeepsKeys(): iterable
+	{
+		$zero = new ConstantIntegerType(0);
+
+		// without bleeding edge the shape may be unsealed, but its reads treat it as sealed
+		yield 'legacy shape' => [
+			false,
+			static fn (): Type => new IntegerType(),
+			[[0, $zero], [1, $zero]],
+			'array{int, int}',
+		];
+
+		// T can be 0 or 1, not 5, though 5 is a maybe-supertype of T
+		yield 'template offset' => [
+			true,
+			static fn (): Type => TemplateTypeFactory::create(
+				TemplateTypeScope::createWithFunction('a'),
+				'T',
+				IntegerRangeType::fromInterval(0, 1),
+				TemplateTypeVariance::createInvariant(),
+			),
+			[[0, $zero], [1, $zero], [5, $zero]],
+			'array{0: int, 1: int, 5: 0}',
+		];
+
+		// T of int may be each key but none certainly, and has no finite values to write one by one
+		yield 'template offset of int' => [
+			true,
+			static fn (): Type => TemplateTypeFactory::create(
+				TemplateTypeScope::createWithFunction('a'),
+				'T',
+				new IntegerType(),
+				TemplateTypeVariance::createInvariant(),
+			),
+			[[0, $zero], [1, $zero]],
+			'array{int, int}',
+		];
+	}
+
+	/**
+	 * @param Closure(): Type $offsetType
+	 * @param list<array{int, Type}> $items
+	 */
+	#[DataProvider('dataSetExistingOffsetValueTypeKeepsKeys')]
+	public function testSetExistingOffsetValueTypeKeepsKeys(bool $bleedingEdge, Closure $offsetType, array $items, string $expected): void
+	{
+		BleedingEdgeToggle::withBleedingEdge($bleedingEdge, function () use ($offsetType, $items, $expected): void {
+			$array = $this->buildShape(array_map(static fn (array $item): array => [$item[0], $item[1], false], $items));
+			$this->assertSame($expected, $array->setExistingOffsetValueType($offsetType(), new IntegerType())->describe(VerbosityLevel::precise()));
+		});
+	}
+
 	public function testUnsetOffsetTreatsNumericStringKeyAsIntWhenRecomputingListness(): void
 	{
 		// list{'0': string, 1?: int} built directly with an un-normalized "0" string

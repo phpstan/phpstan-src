@@ -343,39 +343,54 @@ final class MissingReturnTypeFixer
 			return null;
 		}
 
-		$phpDocTypeNode = null;
 		$returnedPhpDocType = $this->getPhpDocType($phpDocType, $classReflection);
-		if (!$nativeType->equals($returnedPhpDocType)) {
-			$phpDocTypeNode = $returnedPhpDocType->toPhpDocNode();
-		}
+		$phpDocTypeNode = $returnedPhpDocType->toPhpDocNode();
+		// the native type says everything, a new @return tag would only repeat it
+		$addsTag = !$nativeType->equals($returnedPhpDocType);
 
 		$phpDocEditor = $this->phpDocEditor;
 
-		return static function (ClassMethod|Function_ $node) use ($nativeTypeNode, $phpDocTypeNode, $phpDocEditor): ClassMethod|Function_ {
+		return static function (ClassMethod|Function_ $node) use ($nativeTypeNode, $phpDocTypeNode, $addsTag, $phpDocEditor): ClassMethod|Function_ {
 			if ($nativeTypeNode !== null) {
 				$node->returnType = $nativeTypeNode;
 			}
 
-			if ($phpDocTypeNode === null) {
+			if (!$addsTag && $node->getDocComment() === null) {
 				return $node;
 			}
 
-			$phpDocEditor->edit($node, static function (PhpDocAstNode $phpDocNode) use ($phpDocTypeNode): PhpDocAstNode {
-				if ($phpDocNode instanceof ReturnTagValueNode) {
-					$phpDocNode->type = $phpDocTypeNode;
+			$phpDocEditor->edit($node, static function (PhpDocAstNode $phpDocNode) use ($phpDocTypeNode, $addsTag): PhpDocAstNode {
+				if (!$phpDocNode instanceof PhpDocNode) {
 					return $phpDocNode;
 				}
 
-				if (!$phpDocNode instanceof PhpDocNode || count($phpDocNode->getReturnTagValues()) > 0) {
-					return $phpDocNode;
+				// a return tag left behind would contradict the new return type, like @return array|Dog of a method returning Dog,
+				// it gets the new type, or it is removed when it only repeats the native type
+				$hasReturnTag = false;
+				$children = [];
+				foreach ($phpDocNode->children as $child) {
+					if ($child instanceof PhpDocTagNode && $child->value instanceof ReturnTagValueNode) {
+						$hasReturnTag = true;
+						if (!$addsTag && $child->value->description === '') {
+							continue;
+						}
+
+						$child->value->type = $phpDocTypeNode;
+					}
+
+					$children[] = $child;
 				}
 
-				// the ignore tags at the end of the PHPDoc stay last
-				$position = count($phpDocNode->children);
-				while ($position > 0 && $phpDocNode->children[$position - 1] instanceof PhpDocTagNode && str_starts_with($phpDocNode->children[$position - 1]->name, '@phpstan-ignore')) {
-					$position--;
+				if (!$hasReturnTag && $addsTag) {
+					// the ignore tags at the end of the PHPDoc stay last
+					$position = count($children);
+					while ($position > 0 && $children[$position - 1] instanceof PhpDocTagNode && str_starts_with($children[$position - 1]->name, '@phpstan-ignore')) {
+						$position--;
+					}
+					array_splice($children, $position, 0, [new PhpDocTagNode('@return', new ReturnTagValueNode($phpDocTypeNode, ''))]);
 				}
-				array_splice($phpDocNode->children, $position, 0, [new PhpDocTagNode('@return', new ReturnTagValueNode($phpDocTypeNode, ''))]);
+
+				$phpDocNode->children = $children;
 
 				return $phpDocNode;
 			});

@@ -145,9 +145,6 @@ final class ChildViolatingParent extends DeclaringParent
 final class ChildWithinParent extends DeclaringParent
 {
 
-	/**
-	 * @return array|Dog
-	 */
 	public function getItem(): Dog
 	{
 		return new Dog();
@@ -200,6 +197,21 @@ final class ReturnsDogs implements ReturnsAnimals
 	public function animals(): array
 	{
 		return [new Dog()];
+	}
+
+}
+
+final class ChildWithDescribedReturn extends DeclaringParent
+{
+
+	/**
+	 * Returns the item.
+	 *
+	 * @return Dog The dog.
+	 */
+	public function getItem(): Dog
+	{
+		return new Dog();
 	}
 
 }

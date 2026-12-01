@@ -194,6 +194,21 @@ final class ReturnsDogs implements ReturnsAnimals
 
 }
 
+final class ChildWithDescribedReturn extends DeclaringParent
+{
+
+	/**
+	 * Returns the item.
+	 *
+	 * @return array|Dog The dog.
+	 */
+	public function getItem()
+	{
+		return new Dog();
+	}
+
+}
+
 class IterableParent
 {
 

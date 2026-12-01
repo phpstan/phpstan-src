@@ -4805,6 +4805,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				unset($scope->expressionTypes[$conditionalExprString]);
 			} else {
 				if (array_key_exists($conditionalExprString, $scope->expressionTypes)) {
+					// the expression is already never (an unreachable branch) and no
+					// consequent narrows it further - skip intersecting them
+					if ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
+						$scope->expressionTypes[$conditionalExprString] = new ExpressionTypeHolder(
+							$scope->expressionTypes[$conditionalExprString]->getExpr(),
+							$scope->expressionTypes[$conditionalExprString]->getType(),
+							TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
+						);
+						continue;
+					}
+
 					$type = $expressions[0]->getTypeHolder()->getType();
 					for ($i = 1, $count = count($expressions); $i < $count; $i++) {
 						$type = TypeCombinator::intersect($type, $expressions[$i]->getTypeHolder()->getType());

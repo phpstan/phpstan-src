@@ -9214,6 +9214,28 @@ public:
 				continue;
 			}
 
+			/* already never (an unreachable branch): no consequent narrows it
+			 * further, so skip intersecting them - see the twin */
+			{
+				zv::Val existingType = holderType(zv::Ref(existing));
+				if (UNEXPECTED(existingType.isUndef())) return zv::Val();
+				if (existingType.ref().instanceOf(pt_ce_never_type)) {
+					zv::Val existingExpr = holderExpr(zv::Ref(existing));
+					if (UNEXPECTED(existingExpr.isUndef())) return zv::Val();
+					zend_long existingCertainty = holderCertainty(zv::Ref(existing));
+					if (UNEXPECTED(existingCertainty < 0)) return zv::Val();
+					/* TrinaryLogic::maxMin() */
+					zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
+					zval holder;
+					pt_holder_create(&holder, existingExpr.raw(), existingType.raw(), maxMin);
+					zv::Val holderValue = zv::Val::adopt(holder);
+					if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
+						return zv::Val();
+					}
+					continue;
+				}
+			}
+
 			zv::Val type;
 			for (auto holderEntry : zv::TableRef(holders)) {
 				zv::Val typeHolder = conditionalTypeHolder(holderEntry.value());

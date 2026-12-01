@@ -276,6 +276,7 @@ namespace sigs = ptdecl::MutatingScope::sig;
 #include "TypeOps.h"
 #include "AcceptorValues.h"
 #include "AnalyserValues.h"
+#include "Engine.h"
 
 #include <algorithm>
 #include <string>
@@ -347,6 +348,7 @@ enum : uint32_t
 	PT_MSS_ATTRIBUTE_REFLECTION_FACTORY,
 	PT_MSS_CONFIGURED_PHP_VERSION_RANGE_HELPER,
 	PT_MSS_CHECK_WHOLE_PHP_VERSION_RANGE,
+	PT_MSS_RECURSIVE_LOOP_TYPES,
 	PT_MSS_NODE_CALLBACK,
 	PT_MSS_COUNT,
 };
@@ -366,6 +368,7 @@ static const char *const pt_mss_names[PT_MSS_COUNT] = {
 	"attributeReflectionFactory",
 	"configuredPhpVersionRangeHelper",
 	"checkWholePhpVersionRange",
+	"recursiveLoopTypes",
 	"nodeCallback",
 };
 
@@ -11152,12 +11155,49 @@ public:
 		if (UNEXPECTED(!typeEquals(a, b, equal))) return zv::Val();
 		if (equal) return zv::Val::copyOf(zv::Ref(a));
 
+		if (Z_TYPE_P(service(PT_MSS_RECURSIVE_LOOP_TYPES).raw()) == IS_TRUE) {
+			/* a type that contains itself already holds what the next pass nests in it */
+			zend_class_entry *recursiveType = pt_class_loaded(PT_CLASS_RECURSIVE_TYPE);
+			if (UNEXPECTED(recursiveType == NULL && EG(exception) != NULL)) return zv::Val();
+			if (recursiveType != NULL && zv::Ref(a).instanceOf(recursiveType)) {
+				bool holds;
+				if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(a), b, holds))) return zv::Val();
+				if (holds) return zv::Val::copyOf(zv::Ref(a));
+			}
+
+			/* $recursiveType = RecursiveType::fromRepetition($a, $b): a value the loop
+			 * nests in itself on every pass contains itself */
+			static pt_method_site fromRepetitionSite;
+			zv::Args argv{a, b};
+			zv::Val recursive = pt_call_static_cached(fromRepetitionSite, PT_CLASS_RECURSIVE_TYPE, PT_LC("fromrepetition"), 2, argv);
+			if (UNEXPECTED(recursive.isUndef())) return zv::Val();
+			if (Z_TYPE_P(recursive.raw()) != IS_NULL) return recursive;
+
+			/* nested loops each nest it in their own shape, which would end in mixed
+			 * below the depth limit: RecursiveType::fromNestedShapes($a, $b) */
+			zend_long aDepth, bDepth;
+			if (UNEXPECTED(!getArrayDepth(a, aDepth) || !getArrayDepth(b, bDepth))) return zv::Val();
+			if (aDepth + depth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT || bDepth + depth > PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT) {
+				static pt_method_site fromNestedShapesSite;
+				zv::Val nested = pt_call_static_cached(fromNestedShapesSite, PT_CLASS_RECURSIVE_TYPE, PT_LC("fromnestedshapes"), 2, argv);
+				if (UNEXPECTED(nested.isUndef())) return zv::Val();
+				if (Z_TYPE_P(nested.raw()) != IS_NULL) return nested;
+			}
+		}
+
 		/* Track whether either input carries a BenevolentUnion so the result
 		 * can be re-wrapped at the end (see the twin's comment) */
 		bool wrapBenevolent = zv::Ref(a).instanceOf(pt_ce_benevolent_union_type) || zv::Ref(b).instanceOf(pt_ce_benevolent_union_type);
 
 		GeneralizeBucket constantIntegers, constantFloats, constantBooleans, constantStrings, constantArrays, generalArrays, integerRanges, floatRanges;
 		zv::Arr otherTypes = zv::Arr::create(0);
+
+		/* not loaded yet: no member is one */
+		zend_class_entry *recursiveTypeClass = NULL;
+		if (Z_TYPE_P(service(PT_MSS_RECURSIVE_LOOP_TYPES).raw()) == IS_TRUE) {
+			recursiveTypeClass = pt_class_loaded(PT_CLASS_RECURSIVE_TYPE);
+			if (UNEXPECTED(recursiveTypeClass == NULL && EG(exception) != NULL)) return zv::Val();
+		}
 
 		for (int side = 0; side < 2; side++) {
 			zv::Arr flattenedTypes = zv::Arr::create(4);
@@ -11170,6 +11210,11 @@ public:
 					return zv::Val();
 				}
 				zend_class_entry *ce = type.asObject()->ce;
+				/* widened part by part, a type that contains itself would be unfolded without end */
+				if (recursiveTypeClass != NULL && instanceof_function(ce, recursiveTypeClass)) {
+					otherTypes.push(type);
+					continue;
+				}
 				if (instanceof_function(ce, pt_ce_constant_integer_type)) {
 					constantIntegers.list[side].push(type);
 					continue;

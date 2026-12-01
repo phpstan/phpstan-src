@@ -2355,6 +2355,15 @@ public:
 			if (UNEXPECTED(unsealedness < 0)) return -1;
 			if (unsealedness != PT_TRI_YES) return PT_TRI_NO;
 		}
+		/* a key other than 0 and 1, like a shape of a linked list that contains itself,
+		 * whose description sorts a union that asks whether the shape is callable again */
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			zval *keyType = entry.value().deref().raw();
+			if (Z_TYPE_P(keyType) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_integer_type)) return PT_TRI_NO;
+			zend_long value;
+			if (UNEXPECTED(!pt_constant_integer_type_value(Z_OBJ_P(keyType), value))) return -1;
+			if (value != 0 && value != 1) return PT_TRI_NO;
+		}
 
 		zv::Val callback = pt_type_native_callback(isCallableCallback, thisZv(), NULL);
 		if (UNEXPECTED(callback.isUndef())) return -1;

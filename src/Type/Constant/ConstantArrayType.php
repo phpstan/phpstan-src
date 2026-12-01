@@ -1157,6 +1157,13 @@ class ConstantArrayType implements Type
 		if ($keyTypesCount > 2 || ($keyTypesCount !== 2 && !$this->isUnsealed()->yes())) {
 			return TrinaryLogic::createNo();
 		}
+		foreach ($this->keyTypes as $keyType) {
+			// a key other than 0 and 1, like a shape of a linked list that contains itself,
+			// whose description sorts a union that asks whether the shape is callable again
+			if ($keyType->getValue() !== 0 && $keyType->getValue() !== 1) {
+				return TrinaryLogic::createNo();
+			}
+		}
 
 		$result = RecursionGuard::run($this, function (): TrinaryLogic {
 			$hasNonExistentMethod = false;

@@ -93,6 +93,7 @@ final class LazyInternalScopeFactory implements InternalScopeFactory
 			$this->container->getByType(AttributeReflectionFactory::class),
 			$this->container->getByType(ConfiguredPhpVersionRangeHelper::class),
 			$this->container->getParameter('featureToggles')['checkWholePhpVersionRange'],
+			$this->container->getParameter('featureToggles')['recursiveLoopTypes'],
 			$this->nodeCallback,
 		);
 

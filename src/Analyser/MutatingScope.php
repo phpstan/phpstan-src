@@ -98,6 +98,7 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\RecursiveType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\StaticTypeFactory;
 use PHPStan\Type\StringType;
@@ -6004,6 +6005,30 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return $a;
 		}
 
+		if ($this->services->recursiveLoopTypes) {
+			// a type that contains itself already holds what the next pass nests in it
+			if ($a instanceof RecursiveType && $a->isSuperTypeOf($b)->yes()) {
+				return $a;
+			}
+
+			// a value the loop nests in itself on every pass, like `$node = ['next' => $node]`,
+			// contains itself, instead of ending in mixed below the depth limit
+			$recursiveType = RecursiveType::fromRepetition($a, $b);
+			if ($recursiveType !== null) {
+				return $recursiveType;
+			}
+
+			// nested loops each nest it in their own shape, which would end in mixed below the depth limit
+			$aDepth = self::getArrayDepth($a) + $depth;
+			$bDepth = self::getArrayDepth($b) + $depth;
+			if ($aDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT || $bDepth > self::GENERALIZED_ARRAY_DEPTH_LIMIT) {
+				$recursiveType = RecursiveType::fromNestedShapes($a, $b);
+				if ($recursiveType !== null) {
+					return $recursiveType;
+				}
+			}
+		}
+
 		// Track whether either input carries a BenevolentUnion so the result
 		// can be re-wrapped at the end. `flattenTypes` below drops the
 		// BenevolentUnion wrapper, which would silently downgrade e.g.
@@ -6030,6 +6055,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			'b' => $this->flattenUnionForGeneralization($b),
 		] as $key => $types) {
 			foreach ($types as $type) {
+				// widened part by part, a type that contains itself would be unfolded without end
+				if ($this->services->recursiveLoopTypes && $type instanceof RecursiveType) {
+					$otherTypes[] = $type;
+					continue;
+				}
 				if ($type instanceof ConstantIntegerType) {
 					$constantIntegers[$key][] = $type;
 					continue;

@@ -70,6 +70,7 @@ parametersSchema:
 		reportTemplateInImportedTypeAlias: bool()
 		checkConditionalParameterTypes: bool()
 		checkMixedWitnessTypes: bool()
+		recursiveLoopTypes: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

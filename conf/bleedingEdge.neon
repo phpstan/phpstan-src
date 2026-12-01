@@ -41,3 +41,4 @@ parameters:
 		reportTemplateInImportedTypeAlias: true
 		checkConditionalParameterTypes: true
 		checkMixedWitnessTypes: true
+		recursiveLoopTypes: true

@@ -93,6 +93,16 @@ function falseContainer($xml, bool $b): void
 	assertType('array<string, mixed>|false', $xml);
 }
 
+/** @param int|string $k */
+function maybeIntegerOffsetIntoNullableString(?string $s, $k, bool $b): void
+{
+	if ($b) {
+		$s[$k] = 'x';
+	}
+	$s[$k] = 'y';
+	assertType("non-empty-array<int|string, 'y'>", $s);
+}
+
 /** @param list<array{id: int, name: string, new: bool}> $rows */
 function nestedAppend(array $rows): void
 {

@@ -1219,7 +1219,7 @@ final class ScopeOps
 					if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
 						continue;
 					}
-					$specifiedExpressions[$conditionalExprString] = $conditionalExpression->getTypeHolder();
+					$specifiedExpressions[$conditionalExprString] = self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression->getTypeHolder());
 				}
 
 				// Pass 2: Supertype match. Only runs when Pass 1 found no exact match for this expression.
@@ -1242,7 +1242,7 @@ final class ScopeOps
 						if (array_key_exists($conditionalExprString, $originallySpecifiedExprStrings)) {
 							continue;
 						}
-						$specifiedExpressions[$conditionalExprString] = $conditionalExpression->getTypeHolder();
+						$specifiedExpressions[$conditionalExprString] = self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression->getTypeHolder());
 					}
 				}
 
@@ -1278,6 +1278,29 @@ final class ScopeOps
 		}
 
 		return [$conditions, $specifiedExpressions];
+	}
+
+	/**
+	 * Every holder matched for one expression holds, so later rounds match against
+	 * all their consequents together, the way MutatingScope applies them. Mutually
+	 * exclusive consequents, which a guard narrowed to never matches at once, then
+	 * intersect to never instead of leaving whichever one matched last.
+	 *
+	 * @param array<string, ExpressionTypeHolder> $specifiedExpressions
+	 */
+	private static function addMatchedTypeHolder(array $specifiedExpressions, string $exprString, ExpressionTypeHolder $typeHolder): ExpressionTypeHolder
+	{
+		if (!array_key_exists($exprString, $specifiedExpressions)) {
+			return $typeHolder;
+		}
+
+		$previous = $specifiedExpressions[$exprString];
+
+		return new ExpressionTypeHolder(
+			$previous->getExpr(),
+			TypeCombinator::intersect($previous->getType(), $typeHolder->getType()),
+			$previous->getCertainty()->equals($typeHolder->getCertainty()) ? $previous->getCertainty() : TrinaryLogic::createMaybe(),
+		);
 	}
 
 }

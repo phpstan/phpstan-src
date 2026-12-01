@@ -24,6 +24,19 @@ final class FinalClass
 		throw new \Exception();
 	}
 
+	public static function create()
+	{
+		return new self();
+	}
+
+	/**
+	 * @param list<int> $ints
+	 */
+	public static function createMany(array $ints)
+	{
+		return array_map(static fn (int $int) => new self(), $ints);
+	}
+
 }
 
 class ParentClass

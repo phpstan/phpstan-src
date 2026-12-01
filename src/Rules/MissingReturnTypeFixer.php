@@ -31,6 +31,7 @@ use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IterableType;
@@ -145,7 +146,7 @@ final class MissingReturnTypeFixer
 		}
 
 		$returnInfo = [
-			'values' => count($values) === 0 ? new NeverType(true) : TypeCombinator::union(...$values),
+			'values' => count($values) === 0 ? new NeverType(true) : TemplateTypeHelper::removeFinalByKeywordOverrides(TypeCombinator::union(...$values)),
 			'void' => $void || !$node->getStatementResult()->isAlwaysTerminating(),
 			'returnsValue' => count($values) > 0,
 		];
@@ -184,8 +185,8 @@ final class MissingReturnTypeFixer
 		}
 
 		return $this->createGeneratorReturnInfo(
-			TypeCombinator::union(...$keyTypes),
-			TypeCombinator::union(...$valueTypes),
+			TemplateTypeHelper::removeFinalByKeywordOverrides(TypeCombinator::union(...$keyTypes)),
+			TemplateTypeHelper::removeFinalByKeywordOverrides(TypeCombinator::union(...$valueTypes)),
 			count($sendTypes) === 0 ? new MixedType(true) : TypeCombinator::intersect(...$sendTypes),
 			$returnInfo,
 		);

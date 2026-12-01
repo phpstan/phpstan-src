@@ -302,3 +302,28 @@ function returnsNestedUnsealedShape(array $a): array
 {
 	return $a;
 }
+
+class Response
+{
+}
+
+class RedirectResponse extends Response
+{
+}
+
+function returnsNewResponses(bool $b): Response
+{
+	if ($b) {
+		return new RedirectResponse();
+	}
+
+	return new Response();
+}
+
+/**
+ * @return array{Response}
+ */
+function returnsNewResponsesInArray(bool $b): array
+{
+	return [$b ? new RedirectResponse() : new Response()];
+}

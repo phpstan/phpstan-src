@@ -2235,24 +2235,24 @@ private:
 		/* a holder narrows what the specification already established, so
 		 * the later holders keep matching against the specification */
 		if (pt_ht_exists(originallySpecified.table(), condKey, condIdx)) return true;
-		/* the twin's addMatchedTypeHolder(): a holder matched earlier for this
-		 * expression intersects with this one */
+		/* the twin's addMatchedTypeHolder(): this holder replaces one matched
+		 * earlier for the expression unless their consequents contradict */
 		zval *previousSlot = pt_ht_find(specified.table(), condKey, condIdx);
-		if (previousSlot == NULL) {
-			Z_TRY_ADDREF_P(typeHolder.raw());
-			pt_ht_update(specified.table(), condKey, condIdx, typeHolder.raw());
-			return true;
+		if (previousSlot != NULL) {
+			zv::Ref previous = zv::Ref(previousSlot).deref();
+			if (UNEXPECTED(!pt_check_holder(previous.raw()) || !pt_check_holder(typeHolder.raw()))) return false;
+			zv::Args args{holderType(previous), holderType(typeHolder)};
+			zv::Val intersected = pt_type_combinator_intersect(2, args);
+			if (UNEXPECTED(intersected.isUndef())) return false;
+			if (intersected.ref().instanceOf(pt_ce_never_type)) {
+				zval combined;
+				pt_holder_create(&combined, zv::ObjRef(previous.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), intersected.raw(), pt_holder_certainty_value(previous.asObject()));
+				pt_ht_update(specified.table(), condKey, condIdx, &combined);
+				return true;
+			}
 		}
-		zv::Ref previous = zv::Ref(previousSlot).deref();
-		if (UNEXPECTED(!pt_check_holder(previous.raw()) || !pt_check_holder(typeHolder.raw()))) return false;
-		zv::Args args{holderType(previous), holderType(typeHolder)};
-		zv::Val intersected = pt_type_combinator_intersect(2, args);
-		if (UNEXPECTED(intersected.isUndef())) return false;
-		zend_long previousCertainty = pt_holder_certainty_value(previous.asObject());
-		zend_long certainty = previousCertainty == pt_holder_certainty_value(typeHolder.asObject()) ? previousCertainty : PT_TRI_MAYBE;
-		zval combined;
-		pt_holder_create(&combined, zv::ObjRef(previous.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), intersected.raw(), certainty);
-		pt_ht_update(specified.table(), condKey, condIdx, &combined);
+		Z_TRY_ADDREF_P(typeHolder.raw());
+		pt_ht_update(specified.table(), condKey, condIdx, typeHolder.raw());
 		return true;
 	}
 };

@@ -8357,7 +8357,7 @@ public:
 		std::vector<zval> argv;
 		std::vector<zv::Val> owned;
 		argv.reserve(count);
-		owned.reserve(count);
+		owned.reserve(2 * count);
 		for (auto entry : zv::ArrRef(terms)) {
 			zv::Ref term = entry.value().deref();
 			if (UNEXPECTED(!term.isArray())) {
@@ -8372,10 +8372,23 @@ public:
 			}
 			ZVAL_DEREF(sure);
 			ZVAL_DEREF(subtract);
+			bool hasCurrent = current != NULL && Z_TYPE_P(current) != IS_NULL;
 			zval *base = Z_TYPE_P(sure) != IS_NULL ? sure : current;
 			if (base == NULL || Z_TYPE_P(base) == IS_NULL) {
 				isNull = true;
 				return true;
+			}
+			if (Z_TYPE_P(sure) != IS_NULL && hasCurrent) {
+				// a sure type can be an accessory type alone, as
+				// non-empty-array, which means something only intersected
+				// with a type it refines
+				zval intersectArgs[2];
+				ZVAL_COPY_VALUE(&intersectArgs[0], sure);
+				ZVAL_COPY_VALUE(&intersectArgs[1], current);
+				zv::Val intersected = pt_type_combinator_intersect(2, intersectArgs);
+				if (UNEXPECTED(intersected.isUndef())) return false;
+				owned.push_back(std::move(intersected));
+				base = owned.back().raw();
 			}
 			if (Z_TYPE_P(subtract) != IS_NULL) {
 				zv::Val removed = pt_type_combinator_remove(base, subtract);

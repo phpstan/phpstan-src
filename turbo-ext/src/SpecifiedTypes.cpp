@@ -430,6 +430,14 @@ public:
 					pureSure = false;
 				} else {
 					sures.push(zv::Ref(sure));
+					bool isAccessory;
+					if (UNEXPECTED(!pt_type_instanceof(sure, PT_CLASS_ACCESSORY_TYPE, isAccessory))) return zv::Val();
+					if (isAccessory) {
+						// an accessory type alone, as non-empty-array, means
+						// something only intersected with the current type -
+						// united with another sure type first, it does not
+						pureSure = false;
+					}
 				}
 				if (subtract == NULL) {
 					pureSureNot = false;

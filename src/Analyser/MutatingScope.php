@@ -4635,13 +4635,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 			if (isset($typeSpecification['terms'])) {
 				// an alternative-form entry: the union over its terms of
-				// `(sure ?? current) minus subtract`, evaluated here at the
+				// `(sure and current) minus subtract`, evaluated here at the
 				// application point - the deferred descendant of the old
-				// SpecifiedTypes::normalize()
+				// SpecifiedTypes::normalize(). The sure type is intersected with
+				// the current one before the subtraction and the union: a sure
+				// type can be an accessory type alone, as non-empty-array, which
+				// means something only intersected with a type it refines
 				$evaluate = static function (?Type $current) use ($typeSpecification): ?Type {
 					$parts = [];
 					foreach ($typeSpecification['terms'] as [$sure, $subtract]) {
-						$base = $sure ?? $current;
+						if ($sure === null) {
+							$base = $current;
+						} elseif ($current === null) {
+							$base = $sure;
+						} else {
+							$base = TypeCombinator::intersect($sure, $current);
+						}
 						if ($base === null) {
 							return null;
 						}

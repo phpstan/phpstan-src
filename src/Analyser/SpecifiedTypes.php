@@ -5,6 +5,7 @@ namespace PHPStan\Analyser;
 use Closure;
 use PhpParser\Node\Expr;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -306,6 +307,12 @@ final class SpecifiedTypes
 					$pureSure = false;
 				} else {
 					$sures[] = $sure;
+					if ($sure instanceof AccessoryType) {
+						// an accessory type alone, as non-empty-array, means
+						// something only intersected with the current type -
+						// united with another sure type first, it does not
+						$pureSure = false;
+					}
 				}
 				if ($subtract === null) {
 					$pureSureNot = false;

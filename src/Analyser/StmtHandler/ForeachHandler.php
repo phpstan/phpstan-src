@@ -226,7 +226,7 @@ final class ForeachHandler implements StmtHandler
 				$foreachIterateeType = $iterateeResult->getType();
 				$foreachNativeIterateeType = $iterateeResult->getNativeType();
 			}
-			$unrolledResult = !$context->isTopLevel() ? null : $this->tryProcessUnrolledConstantArrayForeach($nodeScopeResolver, $stmt, $originalScope, $originalStorage, $context, $foreachIterateeType, $foreachNativeIterateeType);
+			$unrolledResult = $this->tryProcessUnrolledConstantArrayForeach($nodeScopeResolver, $stmt, $originalScope, $originalStorage, $context, $foreachIterateeType, $foreachNativeIterateeType);
 			if ($unrolledResult !== null) {
 				$bodyScope = $unrolledResult['bodyScope'];
 				$unrolledEndScope = $unrolledResult['endScope'];
@@ -327,7 +327,8 @@ final class ForeachHandler implements StmtHandler
 			$bodyScope = $bodyScope->mergeWith($loopEntryScope, !$iterationLimitReached, true);
 		}
 		$finalEntryScope = $bodyScope;
-		if (!$context->isTopLevel()) {
+		// an unrolled loop walks each key from its own entry, without a head
+		if (!$context->isTopLevel() && $unrolledTotalKeys === null) {
 			$loopHeads?->record($stmt, $finalEntryScope);
 		}
 		$storage = $originalStorage;

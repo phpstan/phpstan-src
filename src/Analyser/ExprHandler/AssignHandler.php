@@ -3018,10 +3018,15 @@ final class AssignHandler implements ExprHandler
 			// into it instead of into the current container drops the value the
 			// offset held after the previous write to it
 			$writeBase = null;
-			if ($offsetType !== null && $this->denotesSameOffsetEveryTime($writtenDimFetch)) {
+			if ($offsetType !== null && $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
 					$writeBase = $this->narrowToOffsetAccessible($writeBaseScope->getStateType($writeBaseExpr), $offsetType);
+					// the container was narrowed since, like by isset() of another
+					// offset - the remembered one does not know about it
+					if (!$offsetValueType->isSuperTypeOf($writeBase->setOffsetValueType($offsetType, $offsetValueType->getOffsetValueType($offsetType)))->yes()) {
+						$writeBase = null;
+					}
 				}
 				$writeBases[] = [$writeBaseExpr, $writeBase ?? $offsetValueType];
 			}
@@ -3182,16 +3187,16 @@ final class AssignHandler implements ExprHandler
 	 * it consists of is reassigned - which invalidates what the scope remembers about it.
 	 * `$a[rand()]` or `$a[]` denote a new offset every time.
 	 */
-	private function denotesSameOffsetEveryTime(Expr $expr): bool
+	private function denotesSameOffsetEveryTime(Expr $expr, ExpressionResultStorage $storage): bool
 	{
 		if ($expr instanceof Variable) {
 			return is_string($expr->name);
 		}
 		if ($expr instanceof ArrayDimFetch) {
-			return $expr->dim !== null && $this->denotesSameOffsetEveryTime($expr->var) && $this->denotesSameOffsetEveryTime($expr->dim);
+			return $expr->dim !== null && $this->denotesSameOffsetEveryTime($expr->var, $storage) && $this->denotesSameOffsetEveryTime($expr->dim, $storage);
 		}
 		if ($expr instanceof PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch) {
-			return $expr->name instanceof Node\Identifier && $this->denotesSameOffsetEveryTime($expr->var);
+			return $expr->name instanceof Node\Identifier && $this->denotesSameOffsetEveryTime($expr->var, $storage);
 		}
 		if ($expr instanceof StaticPropertyFetch) {
 			return $expr->class instanceof Name && $expr->name instanceof Node\VarLikeIdentifier;
@@ -3204,7 +3209,7 @@ final class AssignHandler implements ExprHandler
 		}
 		if ($expr instanceof Node\Scalar\InterpolatedString) {
 			foreach ($expr->parts as $part) {
-				if (!$part instanceof Node\InterpolatedStringPart && !$this->denotesSameOffsetEveryTime($part)) {
+				if (!$part instanceof Node\InterpolatedStringPart && !$this->denotesSameOffsetEveryTime($part, $storage)) {
 					return false;
 				}
 			}
@@ -3215,7 +3220,7 @@ final class AssignHandler implements ExprHandler
 			return true;
 		}
 		if ($expr instanceof Expr\BinaryOp) {
-			return $this->denotesSameOffsetEveryTime($expr->left) && $this->denotesSameOffsetEveryTime($expr->right);
+			return $this->denotesSameOffsetEveryTime($expr->left, $storage) && $this->denotesSameOffsetEveryTime($expr->right, $storage);
 		}
 		if (
 			$expr instanceof Expr\UnaryMinus
@@ -3224,7 +3229,25 @@ final class AssignHandler implements ExprHandler
 			|| $expr instanceof Expr\BooleanNot
 			|| $expr instanceof Expr\Cast
 		) {
-			return $this->denotesSameOffsetEveryTime($expr->expr);
+			return $this->denotesSameOffsetEveryTime($expr->expr, $storage);
+		}
+		if (
+			($expr instanceof Expr\MethodCall && $expr->name instanceof Node\Identifier && $this->denotesSameOffsetEveryTime($expr->var, $storage))
+			|| ($expr instanceof Expr\StaticCall && $expr->class instanceof Name && $expr->name instanceof Node\Identifier)
+			|| ($expr instanceof FuncCall && $expr->name instanceof Name)
+		) {
+			// a call the scope remembers the value of, like a getter
+			if ($expr->isFirstClassCallable()) {
+				return false;
+			}
+			foreach ($expr->getArgs() as $arg) {
+				if ($arg->unpack || !$this->denotesSameOffsetEveryTime($arg->value, $storage)) {
+					return false;
+				}
+			}
+			$result = $storage->findExpressionResult($expr);
+
+			return $result !== null && $this->defaultNarrowingHelper->isSubjectValueRemembered($result, $expr);
 		}
 
 		return false;

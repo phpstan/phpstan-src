@@ -495,7 +495,7 @@ public:
 				if (UNEXPECTED(foreachNativeIterateeType.isUndef())) return zv::Val();
 			}
 			UnrolledResult unrolledResult;
-			if (isTopLevel && UNEXPECTED(!tryProcessUnrolledConstantArrayForeach(nodeScopeResolver, stmt, parts, originalScope.raw(), originalStorage, context, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), unrolledResult))) return zv::Val();
+			if (UNEXPECTED(!tryProcessUnrolledConstantArrayForeach(nodeScopeResolver, stmt, parts, originalScope.raw(), originalStorage, context, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), unrolledResult))) return zv::Val();
 			if (unrolledResult.found) {
 				bodyScope = std::move(unrolledResult.bodyScope);
 				unrolledEndScope = std::move(unrolledResult.endScope);
@@ -607,7 +607,8 @@ public:
 		if (!entryConverged) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), !iterationLimitReached, true);
 		if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 		zv::Val finalEntryScope = zv::Val::copyOf(bodyScope.ref());
-		if (!isTopLevel && !loopHeads.isNull() && UNEXPECTED(!pt_converged_loop_heads_record(loopHeads.raw(), stmt, finalEntryScope.raw()))) return zv::Val();
+		/* an unrolled loop walks each key from its own entry, without a head */
+		if (!isTopLevel && !unrolled && !loopHeads.isNull() && UNEXPECTED(!pt_converged_loop_heads_record(loopHeads.raw(), stmt, finalEntryScope.raw()))) return zv::Val();
 		zv::Val finalContext = pt_statement_context_with_loop_heads(context, loopHeads.isNull() ? nullptr : loopHeads.raw());
 		if (UNEXPECTED(finalContext.isUndef())) return zv::Val();
 		zval *lastPass = lastRecordedPass(previousPass);

@@ -1372,7 +1372,7 @@ public:
 						continue;
 					}
 
-					recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder);
+					if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
 				}
 
 				/* Pass 2: supertype match, only when Pass 1 found nothing */
@@ -1409,7 +1409,7 @@ public:
 						zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER);
 						if (pt_holder_certainty_value(typeHolder.asObject()) == PT_TRI_NO) continue;
 
-						recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder);
+						if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
 					}
 				}
 
@@ -2211,7 +2211,7 @@ private:
 	/*
 	 * matchConditionalExpressions()' shared tail of both passes:
 	 * $conditions[$exprString][] = $conditionalExpression and
-	 * $specifiedExpressions[$exprString] = its type holder.
+	 * $specifiedExpressions[$exprString] = addMatchedTypeHolder(...).
 	 */
 	/* $candidates += $guardedBy[$exprString] ?? [] */
 	static void addGuardedCandidates(zv::Arr &candidates, zv::Arr &guardedBy, zend_string *key, zend_ulong idx)
@@ -2221,7 +2221,7 @@ private:
 		zend_hash_merge(candidates.table(), Z_ARRVAL_P(targets), NULL, 0);
 	}
 
-	static void recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
+	static bool recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
 	{
 		zval *group = pt_ht_find(conditions.table(), condKey, condIdx);
 		if (group == NULL) {
@@ -2234,9 +2234,26 @@ private:
 		add_next_index_zval(group, conditionalExpression.raw());
 		/* a holder narrows what the specification already established, so
 		 * the later holders keep matching against the specification */
-		if (pt_ht_exists(originallySpecified.table(), condKey, condIdx)) return;
-		Z_TRY_ADDREF_P(typeHolder.raw());
-		pt_ht_update(specified.table(), condKey, condIdx, typeHolder.raw());
+		if (pt_ht_exists(originallySpecified.table(), condKey, condIdx)) return true;
+		/* the twin's addMatchedTypeHolder(): a holder matched earlier for this
+		 * expression intersects with this one */
+		zval *previousSlot = pt_ht_find(specified.table(), condKey, condIdx);
+		if (previousSlot == NULL) {
+			Z_TRY_ADDREF_P(typeHolder.raw());
+			pt_ht_update(specified.table(), condKey, condIdx, typeHolder.raw());
+			return true;
+		}
+		zv::Ref previous = zv::Ref(previousSlot).deref();
+		if (UNEXPECTED(!pt_check_holder(previous.raw()) || !pt_check_holder(typeHolder.raw()))) return false;
+		zv::Args args{holderType(previous), holderType(typeHolder)};
+		zv::Val intersected = pt_type_combinator_intersect(2, args);
+		if (UNEXPECTED(intersected.isUndef())) return false;
+		zend_long previousCertainty = pt_holder_certainty_value(previous.asObject());
+		zend_long certainty = previousCertainty == pt_holder_certainty_value(typeHolder.asObject()) ? previousCertainty : PT_TRI_MAYBE;
+		zval combined;
+		pt_holder_create(&combined, zv::ObjRef(previous.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), intersected.raw(), certainty);
+		pt_ht_update(specified.table(), condKey, condIdx, &combined);
+		return true;
 	}
 };
 

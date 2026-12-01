@@ -123,3 +123,28 @@ function returnsArrayOfStrings(array $a, iterable $i, bool $b)
 {
 	return $b ? $a : $i;
 }
+
+/**
+ * @return never
+ */
+function declaredNever()
+{
+	throw new \Exception();
+}
+
+function returnsNever()
+{
+	return declaredNever();
+}
+
+/**
+ * @return void
+ */
+function declaredVoid()
+{
+}
+
+function returnsVoid()
+{
+	return declaredVoid();
+}

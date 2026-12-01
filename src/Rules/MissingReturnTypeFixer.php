@@ -53,10 +53,11 @@ use function strtolower;
  * with a native type and a @return PHPDoc tag. Experimental, enabled by the fixMissingReturnTypes feature toggle.
  *
  * What a function returns is described by its return info: the union of the returned values (never when
- * there are none), and whether it returns without a value, falling off its end or with a bare return statement.
+ * there are none), whether it returns without a value, falling off its end or with a bare return statement,
+ * and whether it has a return statement with a value, even one that never returns, like a call to a function returning never.
  * A generator returns the Generator described by its yields.
  *
- * @phpstan-type ReturnInfo array{values: Type, void: bool}
+ * @phpstan-type ReturnInfo array{values: Type, void: bool, returnsValue: bool}
  */
 #[AutowiredService]
 final class MissingReturnTypeFixer
@@ -101,7 +102,7 @@ final class MissingReturnTypeFixer
 
 	/**
 	 * @param ReturnInfo $returnInfo
-	 * @return array{values: string, void: bool}|null
+	 * @return array{values: string, void: bool, returnsValue: bool}|null
 	 */
 	public function serializeReturnInfo(array $returnInfo): ?array
 	{
@@ -110,7 +111,7 @@ final class MissingReturnTypeFixer
 			return null;
 		}
 
-		return ['values' => $values, 'void' => $returnInfo['void']];
+		return ['values' => $values, 'void' => $returnInfo['void'], 'returnsValue' => $returnInfo['returnsValue']];
 	}
 
 	public function isEnabled(): bool
@@ -138,6 +139,7 @@ final class MissingReturnTypeFixer
 		$returnInfo = [
 			'values' => count($values) === 0 ? new NeverType(true) : TypeCombinator::union(...$values),
 			'void' => $void || !$node->getStatementResult()->isAlwaysTerminating(),
+			'returnsValue' => count($values) > 0,
 		];
 		if (!$node->isGenerator()) {
 			return $returnInfo;
@@ -198,6 +200,7 @@ final class MissingReturnTypeFixer
 				$generatorReturnType,
 			]),
 			'void' => false,
+			'returnsValue' => false,
 		];
 	}
 
@@ -205,6 +208,8 @@ final class MissingReturnTypeFixer
 	 * The type the functions with these return infos return together, null when no return type
 	 * can be declared for them: some return nothing, others a value. With a declared return type,
 	 * PHPStan reports falling off the end of the function, and PHP a bare return statement.
+	 * Also null when they return only never or void with a return statement with a value,
+	 * PHP forbids it in a function declaring never or void.
 	 *
 	 * @param non-empty-list<ReturnInfo> $returnInfos
 	 */
@@ -212,12 +217,17 @@ final class MissingReturnTypeFixer
 	{
 		$values = [];
 		$void = false;
+		$returnsValue = false;
 		foreach ($returnInfos as $returnInfo) {
 			$values[] = $returnInfo['values'];
 			$void = $void || $returnInfo['void'];
+			$returnsValue = $returnsValue || $returnInfo['returnsValue'];
 		}
 
 		$type = TypeCombinator::union(...$values);
+		if ($returnsValue && ($type instanceof NeverType || $type->isVoid()->yes())) {
+			return null;
+		}
 		if (!$void) {
 			return $type;
 		}

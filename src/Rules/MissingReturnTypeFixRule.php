@@ -30,7 +30,7 @@ use function array_key_exists;
  * so that \$this is static. Its return type covers what it returns in all of them, they share one fix.
  *
  * @phpstan-import-type ReturnInfo from MissingReturnTypeFixer
- * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool}|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}
+ * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 6)]
@@ -265,6 +265,7 @@ final class MissingReturnTypeFixRule implements Rule
 				$returnInfo = [
 					'values' => $values,
 					'void' => $record['returnInfo']['void'],
+					'returnsValue' => $record['returnInfo']['returnsValue'],
 				];
 			}
 		}
@@ -279,10 +280,10 @@ final class MissingReturnTypeFixRule implements Rule
 	{
 		// an overriding method declaring void forbids returning a value
 		if ($nativeType->isVoid()->yes()) {
-			return ['values' => new NeverType(true), 'void' => true];
+			return ['values' => new NeverType(true), 'void' => true, 'returnsValue' => false];
 		}
 
-		return ['values' => $nativeType, 'void' => false];
+		return ['values' => $nativeType, 'void' => false, 'returnsValue' => false];
 	}
 
 	private function resolve(?string $type, ?string $className): ?Type

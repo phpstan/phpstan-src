@@ -26,7 +26,7 @@ use PHPStan\ShouldNotHappenException;
  *
  * Not registered as a collector, the data is emitted by the rules for missing return types.
  *
- * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool}|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}>
+ * @implements Collector<never, array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, nativeReturnType: string|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int}>
  */
 final class MissingReturnTypeCollector implements Collector
 {

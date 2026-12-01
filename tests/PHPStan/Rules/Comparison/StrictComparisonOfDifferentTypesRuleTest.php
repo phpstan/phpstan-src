@@ -81,6 +81,10 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 					31,
 				],
 				[
+					'Strict comparison using === between true and true will always evaluate to true.',
+					42,
+				],
+				[
 					'Strict comparison using === between 1.0 and 1 will always evaluate to false.',
 					46,
 				],

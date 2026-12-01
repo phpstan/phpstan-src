@@ -392,4 +392,19 @@ class MissingReturnRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/dynamic-name-yield.php'], []);
 	}
 
+	public function testBug15892(): void
+	{
+		$this->checkExplicitMixedMissingReturn = true;
+		$this->analyse([__DIR__ . '/data/bug-15892.php'], [
+			[
+				'Function Bug15892\\notExhaustive() should return string but return statement is missing.',
+				37,
+			],
+			[
+				'Function Bug15892\\alwaysMatchingCaseBreaks() should return string but return statement is missing.',
+				47,
+			],
+		]);
+	}
+
 }

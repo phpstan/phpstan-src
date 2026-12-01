@@ -11,12 +11,14 @@
  * IdenticalNarrowingHelper's (the helper looked up from the container per
  * case, like the twin); ExpressionResult, MutatingScope, SpecifiedTypes,
  * VariableFlow, VariableFlowBuilder and the statement results through
- * theirs. The synthetic Equal / BooleanOr nodes, SwitchConditionArm and
+ * theirs; the `==` verdict through InitializerExprTypeResolver's. The
+ * synthetic Equal node, SwitchConditionArm and
  * SwitchConditionNode are PHP classes created through the class map.
  */
 
 #include "support.h"
 #include "generated/SwitchHandler.h"
+#include "generated/TypeResult.h"
 
 namespace slots = ptdecl::SwitchHandler::slot;
 namespace sigs = ptdecl::SwitchHandler::sig;
@@ -78,6 +80,26 @@ zval *caseProperty(pt_property_site &site, zval *caseNode, const char *name, siz
 	return &EG(uninitialized_zval);
 }
 
+/* $result->type of a TypeResult (the slot of the native class, the property
+ * otherwise); UNDEF = pending exception */
+zv::Val typeResultType(zval *result)
+{
+	if (EXPECTED(Z_TYPE_P(result) == IS_OBJECT && Z_OBJCE_P(result) == pt_ce_type_result)) return zv::Val::copyOf(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(result), ptdecl::TypeResult::slot::type)));
+	if (UNEXPECTED(Z_TYPE_P(result) != IS_OBJECT)) {
+		zend_throw_error(NULL, "Attempt to read property \"type\" on %s", zend_zval_value_name(result));
+		return zv::Val();
+	}
+	zval rv;
+	ZVAL_UNDEF(&rv);
+	zval *type = zend_read_property(Z_OBJCE_P(result), Z_OBJ_P(result), PT_LC("type"), 0, &rv);
+	if (UNEXPECTED(EG(exception))) {
+		zval_ptr_dtor(&rv);
+		return zv::Val();
+	}
+	if (type == &rv) return zv::Val::adopt(rv);
+	return zv::Val::copyOf(zv::Ref(type));
+}
+
 } // namespace
 
 namespace phpstanturbo {
@@ -89,10 +111,11 @@ class SwitchHandler
 public:
 	explicit SwitchHandler(zend_object *self) : self(self) {}
 
-	/* the constructor body: the promoted property */
-	void construct(zval *container)
+	/* the constructor body: the promoted properties */
+	void construct(zval *container, zval *initializerExprTypeResolver)
 	{
 		zv::ObjRef(self).propAtWrite(slots::container, zv::Val::copyOf(zv::Ref(container)));
+		zv::ObjRef(self).propAtWrite(slots::initializerExprTypeResolver, zv::Val::copyOf(zv::Ref(initializerExprTypeResolver)));
 	}
 
 	/* Mirrors supports(); false = pending exception */
@@ -146,8 +169,8 @@ public:
 			zv::Val hold;
 			if (UNEXPECTED(!ptlh::arrayOf(pt_expression_result_impure_points(condResult.raw(), hold), impurePoints))) return zv::Val();
 		}
-		zv::Val fullCondExpr = zv::Val::null();
 		zv::Arr switchConditionArms = zv::Arr::empty();
+		bool alwaysMatchingCaseFound = false;
 
 		zval *cases = ptsh::readNodeProperty(pt_swh_cases_site, stmt, PT_LC("cases"));
 		if (UNEXPECTED(cases == NULL)) return zv::Val();
@@ -189,14 +212,8 @@ public:
 				zv::Args equalArgv{subject, caseCond.raw()};
 				zv::Val condExpr = pt_type_new(PT_CLASS_EQUAL_EXPR, 2, equalArgv);
 				if (UNEXPECTED(condExpr.isUndef())) return zv::Val();
-				if (fullCondExpr.isNull()) {
-					fullCondExpr = zv::Val::copyOf(condExpr.ref());
-				} else {
-					zv::Args orArgv{fullCondExpr.raw(), condExpr.raw()};
-					zv::Val orExpr = pt_type_new(PT_CLASS_BOOLEAN_OR_EXPR, 2, orArgv);
-					if (UNEXPECTED(orExpr.isUndef())) return zv::Val();
-					fullCondExpr = std::move(orExpr);
-				}
+				// PHP compares a case only when none of the cases above it
+				// matched, also when the case above falls through into it
 				zv::Val expressionContext = pt_expression_context_create_deep(resolveTemplateArguments);
 				if (UNEXPECTED(expressionContext.isUndef())) return zv::Val();
 				zv::Val caseResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, caseCond.raw(), scopeForBranches.raw(), storage, nodeCallback, expressionContext.raw());
@@ -207,7 +224,6 @@ public:
 				caseScope = pt_expression_result_scope(caseResult.raw(), caseScopeHold);
 				if (UNEXPECTED(caseScope == NULL)) return zv::Val();
 				zv::Val caseScopeValue = zv::Val::copyOf(zv::Ref(caseScope));
-				scopeForBranches = zv::Val::copyOf(caseScopeValue.ref());
 				if (!hasYield) {
 					if (UNEXPECTED(!pt_expression_result_has_yield(caseResult.raw(), hasYield))) return zv::Val();
 				}
@@ -227,10 +243,39 @@ public:
 					bool isLast = hasLastNonDefaultCase && (lastNonDefaultKey != NULL
 						? entry.stringKeyOrNull() != NULL && zend_string_equals(entry.stringKeyOrNull(), lastNonDefaultKey)
 						: entry.stringKeyOrNull() == NULL && entry.indexKey() == lastNonDefaultIndex);
-					zv::Args armArgv{caseCond.raw(), scopeForBranches.raw(), line.raw(), isLast};
+					zv::Args armArgv{caseCond.raw(), caseScopeValue.raw(), line.raw(), isLast};
 					zv::Val arm = pt_type_new(PT_CLASS_SWITCH_CONDITION_ARM, 4, armArgv);
 					if (UNEXPECTED(arm.isUndef())) return zv::Val();
 					switchConditionArms.push(std::move(arm));
+				}
+				if (!alwaysMatchingCaseFound) {
+					// a case that always matches leaves no value for the
+					// cases below it and for the default case, like an
+					// always-true elseif; the == verdict composed from the
+					// subject's narrowed state and the case's result
+					zv::Val subjectType = pt_expression_result_get_type_on_scope(condResult.raw(), caseScopeValue.raw(), false);
+					if (UNEXPECTED(subjectType.isUndef())) return zv::Val();
+					zv::Val caseType = pt_expression_result_get_type_on_scope(caseResult.raw(), caseScopeValue.raw(), false);
+					if (UNEXPECTED(caseType.isUndef())) return zv::Val();
+					zv::Val phpVersions = pt_type_call(Z_OBJ_P(caseScopeValue.raw()), PT_LC("getphpversion"), 0, NULL);
+					if (UNEXPECTED(phpVersions.isUndef())) return zv::Val();
+					zv::Val equalResult = pt_initializer_expr_type_resolver_resolve_equal_type(OBJ_PROP_NUM(self, slots::initializerExprTypeResolver), subjectType.raw(), caseType.raw(), phpVersions.raw());
+					if (UNEXPECTED(equalResult.isUndef())) return zv::Val();
+					zv::Val equalType = typeResultType(equalResult.raw());
+					if (UNEXPECTED(equalType.isUndef())) return zv::Val();
+					if (UNEXPECTED(Z_TYPE_P(equalType.raw()) != IS_OBJECT)) {
+						zend_throw_error(NULL, "Call to a member function toBoolean() on %s", zend_zval_value_name(equalType.raw()));
+						return zv::Val();
+					}
+					zv::Val equalBoolean = pt_type_call(Z_OBJ_P(equalType.raw()), PT_LC("toboolean"), 0, NULL);
+					if (UNEXPECTED(equalBoolean.isUndef())) return zv::Val();
+					if (UNEXPECTED(Z_TYPE_P(equalBoolean.raw()) != IS_OBJECT)) {
+						zend_throw_error(NULL, "Call to a member function isTrue() on %s", zend_zval_value_name(equalBoolean.raw()));
+						return zv::Val();
+					}
+					zend_long isTrue = pt_type_call_trinary(Z_OBJ_P(equalBoolean.raw()), PT_LC("istrue"), 0, NULL);
+					if (UNEXPECTED(isTrue < 0)) return zv::Val();
+					alwaysMatchingCaseFound = isTrue == PT_TRI_YES;
 				}
 				// the == narrowing composed from the subject's and the case's
 				// results (what the walked synthetic delegates to); the walk is
@@ -256,9 +301,14 @@ public:
 					branchScope = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, caseScopeValue.raw(), condExpr.raw(), &truthyContext);
 				}
 				if (UNEXPECTED(branchScope.isUndef())) return zv::Val();
+				zend_object *falsey = pt_type_specifier_context_create_falsey();
+				if (UNEXPECTED(falsey == NULL)) return zv::Val();
+				zval falseyContext;
+				ZVAL_OBJ(&falseyContext, falsey);
+				scopeForBranches = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, caseScopeValue.raw(), condExpr.raw(), &falseyContext);
+				if (UNEXPECTED(scopeForBranches.isUndef())) return zv::Val();
 			} else {
 				hasDefaultCase = true;
-				fullCondExpr = zv::Val::null();
 				branchScope = zv::Val::copyOf(scopeForBranches.ref());
 			}
 
@@ -354,15 +404,6 @@ public:
 				if (UNEXPECTED(!pt_internal_statement_result_is_always_terminating(branchFinalScopeResult.raw(), finalAlwaysTerminating))) return zv::Val();
 				alwaysTerminating = alwaysTerminating && finalAlwaysTerminating;
 				prevScope = zv::Val::null();
-				if (!fullCondExpr.isNull()) {
-					zend_object *falsey = pt_type_specifier_context_create_falsey();
-					if (UNEXPECTED(falsey == NULL)) return zv::Val();
-					zval falseyContext;
-					ZVAL_OBJ(&falseyContext, falsey);
-					scopeForBranches = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, scopeForBranches.raw(), fullCondExpr.raw(), &falseyContext);
-					if (UNEXPECTED(scopeForBranches.isUndef())) return zv::Val();
-					fullCondExpr = zv::Val::null();
-				}
 				if (!finalAlwaysTerminating) {
 					zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(branchScope.raw()), finalScope.raw());
 					if (UNEXPECTED(merged.isUndef())) return zv::Val();
@@ -408,7 +449,7 @@ public:
 			}
 			if (UNEXPECTED(remainingCaseType.isUndef())) return zv::Val();
 		}
-		bool exhaustive = Z_TYPE_P(remainingCaseType.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(remainingCaseType.raw()), pt_ce_never_type);
+		bool exhaustive = alwaysMatchingCaseFound || (Z_TYPE_P(remainingCaseType.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(remainingCaseType.raw()), pt_ce_never_type));
 
 		if (!hasDefaultCase && !exhaustive) {
 			alwaysTerminating = false;
@@ -469,9 +510,9 @@ PT_MINIT_REGISTRATION(pt_register_switch_handler)
 	/* the real parameter class name: the DI container autowires the
 	 * service by reflecting the constructor */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *container;
-		if (!zp::parse<zp::Obj>(execute_data, container)) RETURN_THROWS();
-		SwitchHandler(Z_OBJ_P(ZEND_THIS)).construct(container);
+		zval *container, *initializerExprTypeResolver;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, container, initializerExprTypeResolver)) RETURN_THROWS();
+		SwitchHandler(Z_OBJ_P(ZEND_THIS)).construct(container, initializerExprTypeResolver);
 	});
 
 	cls.method(sigs::processStmt, [](INTERNAL_FUNCTION_PARAMETERS) {

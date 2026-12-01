@@ -162,8 +162,9 @@ class SwitchConditionRuleTest extends RuleTestCase
 				50,
 			],
 			[
-				'Switch condition comparison between *NEVER* and string is always false.',
-				66,
+				'Switch condition comparison between \'b\' and \'b\' is always true.',
+				64,
+				$tipText,
 			],
 		]);
 	}

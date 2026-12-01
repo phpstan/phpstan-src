@@ -11,6 +11,7 @@ namespace ptdecl::SwitchHandler {
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
 inline constexpr uint32_t container = 0;
+inline constexpr uint32_t initializerExprTypeResolver = 1;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -23,6 +24,7 @@ inline void declareClass(reg::Class &cls)
 inline void declareProperties(reg::Class &cls)
 {
 	cls.property("container", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\DependencyInjection\\Container");
+	cls.property("initializerExprTypeResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Reflection\\InitializerExprTypeResolver");
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -34,29 +36,32 @@ inline constexpr char strings[] =
 	"supports\0" /* 26 */
 	"container\0" /* 35 */
 	"PHPStan\\DependencyInjection\\Container\0" /* 45 */
-	"__construct\0" /* 83 */
-	"nodeScopeResolver\0" /* 95 */
-	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 113 */
-	"scope\0" /* 148 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 154 */
-	"storage\0" /* 185 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 193 */
-	"nodeCallback\0" /* 234 */
-	"context\0" /* 247 */
-	"PHPStan\\Analyser\\StatementContext\0" /* 255 */
-	"PHPStan\\Analyser\\InternalStatementResult\0" /* 289 */
-	"processStmt"; /* 330 */
+	"initializerExprTypeResolver\0" /* 83 */
+	"PHPStan\\Reflection\\InitializerExprTypeResolver\0" /* 111 */
+	"__construct\0" /* 158 */
+	"nodeScopeResolver\0" /* 170 */
+	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 188 */
+	"scope\0" /* 223 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 229 */
+	"storage\0" /* 260 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 268 */
+	"nodeCallback\0" /* 309 */
+	"context\0" /* 322 */
+	"PHPStan\\Analyser\\StatementContext\0" /* 330 */
+	"PHPStan\\Analyser\\InternalStatementResult\0" /* 364 */
+	"processStmt"; /* 405 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* supports $stmt */
 	reg::packed(25, MAY_BE_BOOL), /* supports return */
 	reg::packed(35, 0, 45), /* __construct $container */
-	reg::packed(95, 0, 113), /* processStmt $nodeScopeResolver */
+	reg::packed(83, 0, 111), /* __construct $initializerExprTypeResolver */
+	reg::packed(170, 0, 188), /* processStmt $nodeScopeResolver */
 	reg::packed(0, 0, 5), /* processStmt $stmt */
-	reg::packed(148, 0, 154), /* processStmt $scope */
-	reg::packed(185, 0, 193), /* processStmt $storage */
-	reg::packed(234, MAY_BE_CALLABLE), /* processStmt $nodeCallback */
-	reg::packed(247, 0, 255), /* processStmt $context */
-	reg::packed(25, 0, 289), /* processStmt return */
+	reg::packed(223, 0, 229), /* processStmt $scope */
+	reg::packed(260, 0, 268), /* processStmt $storage */
+	reg::packed(309, MAY_BE_CALLABLE), /* processStmt $nodeCallback */
+	reg::packed(322, 0, 330), /* processStmt $context */
+	reg::packed(25, 0, 364), /* processStmt return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -64,8 +69,8 @@ using Sig = reg::Sig<strings, args>;
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
 inline constexpr sigtab::Sig supports = { { 26 /* supports */, 1, 0, 1, 1, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig __construct = { { 83 /* __construct */, 1, 2, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processStmt = { { 330 /* processStmt */, 6, 3, 6, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 158 /* __construct */, 2, 2, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processStmt = { { 405 /* processStmt */, 6, 4, 6, 10, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::SwitchHandler

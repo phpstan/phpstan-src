@@ -3,7 +3,6 @@
 namespace PHPStan\Analyser\StmtHandler;
 
 use PhpParser\Node\Expr\BinaryOp;
-use PhpParser\Node\Expr\BinaryOp\BooleanOr;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Continue_;
@@ -24,6 +23,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Node\SwitchConditionArm;
 use PHPStan\Node\SwitchConditionNode;
+use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\NeverType;
 use function array_merge;
@@ -41,7 +41,10 @@ final class SwitchHandler implements StmtHandler
 		return $stmt instanceof Switch_;
 	}
 
-	public function __construct(private Container $container)
+	public function __construct(
+		private Container $container,
+		private InitializerExprTypeResolver $initializerExprTypeResolver,
+	)
 	{
 	}
 
@@ -69,8 +72,8 @@ final class SwitchHandler implements StmtHandler
 		$exitPointsForOuterLoop = [];
 		$throwPoints = $condResult->getThrowPoints();
 		$impurePoints = $condResult->getImpurePoints();
-		$fullCondExpr = null;
 		$switchConditionArms = [];
+		$alwaysMatchingCaseFound = false;
 		$lastNonDefaultCaseKey = null;
 		foreach ($stmt->cases as $caseKey => $caseNode) {
 			if ($caseNode->cond === null) {
@@ -82,19 +85,31 @@ final class SwitchHandler implements StmtHandler
 		foreach ($stmt->cases as $caseKey => $caseNode) {
 			if ($caseNode->cond !== null) {
 				$condExpr = new BinaryOp\Equal($stmt->cond, $caseNode->cond);
-				$fullCondExpr = $fullCondExpr === null ? $condExpr : new BooleanOr($fullCondExpr, $condExpr);
+				// PHP compares a case only when none of the cases above it
+				// matched, also when the case above falls through into it
 				$caseResult = $nodeScopeResolver->processExprNode($stmt, $caseNode->cond, $scopeForBranches, $storage, $nodeCallback, ExpressionContext::createDeep($context->shouldResolveTemplateArguments()));
 				$dependencies[] = $caseResult->getDependencies();
-				$scopeForBranches = $caseResult->getScope();
+				$caseScope = $caseResult->getScope();
 				$hasYield = $hasYield || $caseResult->hasYield();
 				$throwPoints = array_merge($throwPoints, $caseResult->getThrowPoints());
 				$impurePoints = array_merge($impurePoints, $caseResult->getImpurePoints());
 				$switchConditionArms[] = new SwitchConditionArm(
 					$caseNode->cond,
-					$scopeForBranches,
+					$caseScope,
 					$caseNode->cond->getStartLine(),
 					$caseKey === $lastNonDefaultCaseKey,
 				);
+				if (!$alwaysMatchingCaseFound) {
+					// a case that always matches leaves no value for the
+					// cases below it, like an always-true elseif; the ==
+					// verdict composed from the subject's narrowed state and
+					// the case's result
+					$alwaysMatchingCaseFound = $this->initializerExprTypeResolver->resolveEqualType(
+						$condResult->getTypeOnScope($caseScope, false),
+						$caseResult->getTypeOnScope($caseScope, false),
+						$caseScope->getPhpVersion(),
+					)->type->toBoolean()->isTrue()->yes();
+				}
 				// the == narrowing composed from the subject's and the case's
 				// results (what the walked synthetic delegates to); the walk is
 				// the composition's miss seam
@@ -105,16 +120,16 @@ final class SwitchHandler implements StmtHandler
 					$condResult,
 					$caseResult,
 					TypeSpecifierContext::createTruthy(),
-					$caseResult->getScope(),
+					$caseScope,
 					null,
 					null,
 				);
 				$branchScope = $caseEqualTypes !== null
-					? $caseResult->getScope()->applySpecifiedTypes($caseEqualTypes->setRootExpr($condExpr))
-					: $nodeScopeResolver->narrowScopeWithCondition($caseResult->getScope(), $condExpr, TypeSpecifierContext::createTruthy());
+					? $caseScope->applySpecifiedTypes($caseEqualTypes->setRootExpr($condExpr))
+					: $nodeScopeResolver->narrowScopeWithCondition($caseScope, $condExpr, TypeSpecifierContext::createTruthy());
+				$scopeForBranches = $nodeScopeResolver->narrowScopeWithCondition($caseScope, $condExpr, TypeSpecifierContext::createFalsey());
 			} else {
 				$hasDefaultCase = true;
-				$fullCondExpr = null;
 				$branchScope = $scopeForBranches;
 			}
 
@@ -138,10 +153,6 @@ final class SwitchHandler implements StmtHandler
 			if ($branchScopeResult->isAlwaysTerminating()) {
 				$alwaysTerminating = $alwaysTerminating && $branchFinalScopeResult->isAlwaysTerminating();
 				$prevScope = null;
-				if (isset($fullCondExpr)) {
-					$scopeForBranches = $nodeScopeResolver->narrowScopeWithCondition($scopeForBranches, $fullCondExpr, TypeSpecifierContext::createFalsey());
-					$fullCondExpr = null;
-				}
 				if (!$branchFinalScopeResult->isAlwaysTerminating()) {
 					$finalScope = $branchScope->mergeWith($finalScope);
 				}
@@ -165,7 +176,7 @@ final class SwitchHandler implements StmtHandler
 		$remainingCaseType = $condResult->answersOnScope($scopeForBranches, false)
 			? $condResult->getTypeOnScope($scopeForBranches, false)
 			: $nodeScopeResolver->processExprOnDemand($stmt->cond, $scopeForBranches, new ExpressionResultStorage())->getType();
-		$exhaustive = $remainingCaseType instanceof NeverType;
+		$exhaustive = $alwaysMatchingCaseFound || $remainingCaseType instanceof NeverType;
 
 		if (!$hasDefaultCase && !$exhaustive) {
 			$alwaysTerminating = false;

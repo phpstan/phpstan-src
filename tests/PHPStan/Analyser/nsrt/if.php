@@ -471,7 +471,7 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchWithDefault);
 							assertType('bool', $trueOrFalseInSwitchWithDefault);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCases);
-							assertType('bool', $trueOrFalseInSwitchInAllCases);
+							assertType('true', $trueOrFalseInSwitchInAllCases);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCasesWithDefault);
 							assertType('bool', $trueOrFalseInSwitchInAllCasesWithDefault);
 							assertVariableCertainty(TrinaryLogic::createYes(), $trueOrFalseInSwitchInAllCasesWithDefaultCase);

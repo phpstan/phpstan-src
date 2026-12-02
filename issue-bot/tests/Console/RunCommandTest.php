@@ -98,6 +98,29 @@ class RunCommandTest extends TestCase
 		self::assertStringNotContainsString('/abc.php', $errors[0]->getMessage());
 	}
 
+	public function testHashPathInDirectoryOfItsOwnIsReplaced(): void
+	{
+		$json = [
+			'files' => [
+				'/some/dir/abc/abc.php' => [
+					'errors' => 1,
+					'messages' => [
+						['message' => 'Class Foo declared in /some/dir/abc/abc.php is unused.', 'line' => 3],
+					],
+				],
+			],
+			'errors' => [
+				'Child process error while analysing /some/dir/abc/abc.php in worker',
+			],
+		];
+
+		$errors = RunCommand::extractErrors($json, 'abc');
+
+		self::assertCount(2, $errors);
+		self::assertSame('Class Foo declared in /some/dir/tmp.php is unused.', $errors[0]->getMessage());
+		self::assertSame('Child process error while analysing /some/dir/tmp.php in worker', $errors[1]->getMessage());
+	}
+
 	public function testResultsFileShapeIsUnchanged(): void
 	{
 		// The results file written by RunCommand is serialize(['phpVersion' => int,

@@ -197,6 +197,10 @@ class RunCommand extends Command
 			'checkTooWideThrowTypesInProtectedAndPublicMethods' => $options['checkTooWideTypesInProtectedAndPublicMethods'] ?? false,
 			'reportUnsafeArrayStringKeyCasting' => $options['reportUnsafeArrayStringKeyCasting'] ?? null,
 		];
+		// like the playground runner: only when it differs from PHPStan's default
+		if (($options['projectType'] ?? 'open') === 'closed') {
+			$parameters['projectType'] = 'closed';
+		}
 		$parameters['exceptions'] = [
 			'implicitThrows' => $options['implicitThrows'] ?? true,
 			'reportUncheckedExceptionDeadCatch' => $options['reportUncheckedExceptionDeadCatch'] ?? true,
@@ -215,7 +219,11 @@ class RunCommand extends Command
 
 		$hash = $result->getHash();
 		$neonPath = sprintf($this->tmpDir . '/%s.neon', $hash);
-		$codePath = sprintf($this->tmpDir . '/%s.php', $hash);
+		// the sample is analysed in a directory of its own, like a whole project, as the playground runner does:
+		// rules on CollectedDataNode skip some errors when only files are analysed
+		$codeDir = sprintf($this->tmpDir . '/%s', $hash);
+		@mkdir($codeDir, 0777, true);
+		$codePath = sprintf('%s/%s.php', $codeDir, $hash);
 		file_put_contents($neonPath, $neon);
 		file_put_contents($codePath, $result->getCode());
 
@@ -227,7 +235,7 @@ class RunCommand extends Command
 			'--no-progress',
 			'-c',
 			escapeshellarg($neonPath),
-			escapeshellarg($codePath),
+			escapeshellarg($codeDir),
 		];
 
 		$output->writeln(sprintf('Starting analysis of %s', $hash));
@@ -256,10 +264,11 @@ class RunCommand extends Command
 	 */
 	public static function extractErrors(array $json, string $hash): array
 	{
+		$replacedPaths = [sprintf('/%s/%s.php', $hash, $hash), sprintf('/%s.php', $hash)];
 		$errors = [];
 		foreach ($json['files'] ?? [] as $file) {
 			foreach ($file['messages'] as $message) {
-				$messageText = str_replace(sprintf('/%s.php', $hash), '/tmp.php', $message['message']);
+				$messageText = str_replace($replacedPaths, '/tmp.php', $message['message']);
 				if (strpos($messageText, 'Internal error') !== false) {
 					throw new Exception(sprintf('While analysing %s: %s', $hash, $messageText));
 				}
@@ -273,7 +282,7 @@ class RunCommand extends Command
 		// like it produced zero errors and any expected output silently disappears
 		// from the diff. Record them so they are visible.
 		foreach ($json['errors'] ?? [] as $genericError) {
-			$messageText = str_replace(sprintf('/%s.php', $hash), '/tmp.php', (string) $genericError);
+			$messageText = str_replace($replacedPaths, '/tmp.php', (string) $genericError);
 			$errors[] = new PlaygroundError(-1, $messageText, null);
 		}
 

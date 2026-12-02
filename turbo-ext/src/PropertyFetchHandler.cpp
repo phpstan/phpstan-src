@@ -343,9 +343,32 @@ private:
 	}
 
 	/* $resolveProperty($propertyName) of the typeCallback */
-	zv::Val resolveProperty(bool nativeTypesPromoted, zval *reflectionScope, zval *receiverType, zval *expr, zend_string *propertyName) const
+	zv::Val resolveProperty(bool nativeTypesPromoted, zval *reflectionScope, zval *receiverType, bool containsNullsafe, zval *expr, zend_string *propertyName) const
 	{
-		zv::Val propertyReflection = pt_mutating_scope_get_instance_property_reflection(Z_OBJ_P(reflectionScope), receiverType, propertyName);
+		zval *propertyHolderType = receiverType;
+		zv::Val withoutNull;
+		if (nativeTypesPromoted) {
+			// every member of the native receiver must have the property: on
+			// null or on a class without it the fetch fails at runtime. A
+			// nullsafe chain is the exception: it short-circuits on null, and
+			// $shortCircuit adds the null back, so the null is left out.
+			if (containsNullsafe) {
+				withoutNull = pt_type_combinator_remove_null(receiverType);
+				if (UNEXPECTED(withoutNull.isUndef())) return zv::Val();
+				propertyHolderType = withoutNull.raw();
+			}
+			if (UNEXPECTED(Z_TYPE_P(propertyHolderType) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function hasInstanceProperty() on %s", zend_zval_value_name(propertyHolderType));
+				return zv::Val();
+			}
+			zval name;
+			ZVAL_STR(&name, propertyName);
+			zend_long hasProperty = pt_type_op_trinary(Z_OBJ_P(propertyHolderType), PT_OP_HAS_INSTANCE_PROPERTY, 1, &name);
+			if (UNEXPECTED(hasProperty < 0)) return zv::Val();
+			if (hasProperty != PT_TRI_YES) return pt_type_new_error_type();
+		}
+
+		zv::Val propertyReflection = pt_mutating_scope_get_instance_property_reflection(Z_OBJ_P(reflectionScope), propertyHolderType, propertyName);
 		if (UNEXPECTED(propertyReflection.isUndef())) return zv::Val();
 		if (propertyReflection.isNull()) return pt_type_new_error_type();
 		if (nativeTypesPromoted) {
@@ -369,6 +392,8 @@ private:
 	{
 		zv::Val receiverType = nativeTypesPromoted ? pt_expression_result_get_native_type(varResult) : pt_expression_result_get_type(varResult);
 		if (UNEXPECTED(receiverType.isUndef())) return zv::Val();
+		bool containsNullsafe;
+		if (UNEXPECTED(!pt_expression_result_contains_nullsafe(varResult, containsNullsafe))) return zv::Val();
 
 		zv::Val promotedScope;
 		zval *reflectionScope = beforeScope;
@@ -389,11 +414,9 @@ private:
 				zend_type_error("PhpParser\\Node\\Identifier::toString(): Return value must be of type string, %s returned", zend_zval_value_name(propertyName));
 				return zv::Val();
 			}
-			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, receiverType.raw(), expr, Z_STR_P(propertyName));
+			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, receiverType.raw(), containsNullsafe, expr, Z_STR_P(propertyName));
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			// $shortCircuit($type)
-			bool containsNullsafe;
-			if (UNEXPECTED(!pt_expression_result_contains_nullsafe(varResult, containsNullsafe))) return zv::Val();
 			if (containsNullsafe) {
 				bool containsNull;
 				if (UNEXPECTED(!pt_type_combinator_contains_null(receiverType.raw(), containsNull))) return zv::Val();
@@ -444,7 +467,7 @@ private:
 				zend_type_error("%s(): Argument #1 ($propertyName) must be of type string, %s given", pt_pfh_closure_name, zend_zval_value_name(value.raw()));
 				return zv::Val();
 			}
-			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, receiverType.raw(), expr, Z_STR_P(value.raw()));
+			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, receiverType.raw(), containsNullsafe, expr, Z_STR_P(value.raw()));
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			types.push(std::move(type));
 		}

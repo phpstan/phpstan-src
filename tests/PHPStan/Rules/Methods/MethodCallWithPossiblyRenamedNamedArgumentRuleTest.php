@@ -8,6 +8,7 @@ use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\NullsafeCheck;
 use PHPStan\Rules\ParameterClosureTypeHelper;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\Rule;
@@ -39,7 +40,7 @@ class MethodCallWithPossiblyRenamedNamedArgumentRuleTest extends RuleTestCase
 			),
 			new OverridingMethodRule(
 				$phpVersion,
-				new MethodSignatureRule(new ParentMethodHelper($phpClassReflectionExtension), true, true, true),
+				new MethodSignatureRule(new ParentMethodHelper($phpClassReflectionExtension), true, true, true, new OverridingAssertsCheck(), false),
 				false,
 				new MethodParameterComparisonHelper($phpVersion),
 				new MethodVisibilityComparisonHelper(),

@@ -40,6 +40,7 @@ parameters:
 		checkMoreParameterCastableToStringFunctions: true
 		checkTemplateTypeBounds: true
 		reportTemplateInImportedTypeAlias: true
+		checkAssertTagsCompatibility: true
 		checkConditionalParameterTypes: true
 		checkMixedWitnessTypes: true
 		recursiveLoopTypes: true

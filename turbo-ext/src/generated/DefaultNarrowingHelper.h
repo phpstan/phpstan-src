@@ -93,20 +93,21 @@ inline constexpr char strings[] =
 	"varResult\0" /* 1067 */
 	"createIssetSingleSubjectNonTrueTypes\0" /* 1077 */
 	"call\0" /* 1114 */
-	"PhpParser\\Node\\Expr\\CallLike\0" /* 1119 */
-	"assertions\0" /* 1148 */
-	"PHPStan\\Reflection\\Assertions\0" /* 1159 */
-	"parametersAcceptor\0" /* 1189 */
-	"PHPStan\\Reflection\\ParametersAcceptor\0" /* 1208 */
-	"specifyTypesFromAsserts\0" /* 1246 */
-	"specifyTypesFromConditionalReturnType\0" /* 1270 */
-	"conditionalType\0" /* 1308 */
-	"PHPStan\\Type\\ConditionalTypeForParameter\0" /* 1324 */
-	"leftType\0" /* 1365 */
-	"rightType\0" /* 1374 */
-	"argumentExpr\0" /* 1384 */
-	"getConditionalSpecifiedTypes\0" /* 1397 */
-	"mayRememberCallSubject"; /* 1426 */
+	"PhpParser\\Node\\Expr\\CallLike|PhpParser\\Node\\Expr\\PropertyFetch\0" /* 1119 */
+	"assertions\0" /* 1182 */
+	"PHPStan\\Reflection\\Assertions\0" /* 1193 */
+	"parametersAcceptor\0" /* 1223 */
+	"PHPStan\\Reflection\\ParametersAcceptor\0" /* 1242 */
+	"specifyTypesFromAsserts\0" /* 1280 */
+	"PhpParser\\Node\\Expr\\CallLike\0" /* 1304 */
+	"specifyTypesFromConditionalReturnType\0" /* 1333 */
+	"conditionalType\0" /* 1371 */
+	"PHPStan\\Type\\ConditionalTypeForParameter\0" /* 1387 */
+	"leftType\0" /* 1428 */
+	"rightType\0" /* 1437 */
+	"argumentExpr\0" /* 1447 */
+	"getConditionalSpecifiedTypes\0" /* 1460 */
+	"mayRememberCallSubject"; /* 1489 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 12), /* __construct $exprPrinter */
 	reg::packed(45, MAY_BE_BOOL), /* __construct $rememberPossiblyImpureFunctionValues */
@@ -195,20 +196,20 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(277, 0, 278), /* createIssetSingleSubjectNonTrueTypes return */
 	reg::packed(231, 0, 239), /* specifyTypesFromAsserts $context */
 	reg::packed(1114, 0, 1119), /* specifyTypesFromAsserts $call */
-	reg::packed(1148, 0, 1159), /* specifyTypesFromAsserts $assertions */
-	reg::packed(1189, 0, 1208), /* specifyTypesFromAsserts $parametersAcceptor */
+	reg::packed(1182, 0, 1193), /* specifyTypesFromAsserts $assertions */
+	reg::packed(1223, 0, 1242), /* specifyTypesFromAsserts $parametersAcceptor */
 	reg::packed(177, 0, 402), /* specifyTypesFromAsserts $scope */
 	reg::packed(277, MAY_BE_NULL, 278), /* specifyTypesFromAsserts return */
 	reg::packed(231, 0, 239), /* specifyTypesFromConditionalReturnType $context */
-	reg::packed(1114, 0, 1119), /* specifyTypesFromConditionalReturnType $call */
-	reg::packed(1189, 0, 1208), /* specifyTypesFromConditionalReturnType $parametersAcceptor */
+	reg::packed(1114, 0, 1304), /* specifyTypesFromConditionalReturnType $call */
+	reg::packed(1223, 0, 1242), /* specifyTypesFromConditionalReturnType $parametersAcceptor */
 	reg::packed(177, 0, 402), /* specifyTypesFromConditionalReturnType $scope */
 	reg::packed(277, MAY_BE_NULL, 278), /* specifyTypesFromConditionalReturnType return */
-	reg::packed(1308, 0, 1324), /* getConditionalSpecifiedTypes $conditionalType */
-	reg::packed(1365, 0, 585), /* getConditionalSpecifiedTypes $leftType */
-	reg::packed(1374, 0, 585), /* getConditionalSpecifiedTypes $rightType */
+	reg::packed(1371, 0, 1387), /* getConditionalSpecifiedTypes $conditionalType */
+	reg::packed(1428, 0, 585), /* getConditionalSpecifiedTypes $leftType */
+	reg::packed(1437, 0, 585), /* getConditionalSpecifiedTypes $rightType */
 	reg::packed(177, 0, 402), /* getConditionalSpecifiedTypes $scope */
-	reg::packed(1384, 0, 211), /* getConditionalSpecifiedTypes $argumentExpr */
+	reg::packed(1447, 0, 211), /* getConditionalSpecifiedTypes $argumentExpr */
 	reg::packed(277, MAY_BE_NULL, 278), /* getConditionalSpecifiedTypes return */
 	reg::packed(177, 0, 402), /* mayRememberCallSubject $scope */
 	reg::packed(330, 0, 211), /* mayRememberCallSubject $expr */
@@ -238,10 +239,10 @@ inline constexpr sigtab::Sig captureChainResults = { { 970 /* captureChainResult
 inline constexpr sigtab::Sig buildChainTypeReader = { { 990 /* buildChainTypeReader */, 2, 69, 2, 71, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig createIssetTruthyChainTypes = { { 1039 /* createIssetTruthyChainTypes */, 5, 72, 5, 77, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig createIssetSingleSubjectNonTrueTypes = { { 1077 /* createIssetSingleSubjectNonTrueTypes */, 6, 78, 6, 84, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyTypesFromAsserts = { { 1246 /* specifyTypesFromAsserts */, 5, 85, 5, 90, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyTypesFromConditionalReturnType = { { 1270 /* specifyTypesFromConditionalReturnType */, 4, 91, 4, 95, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConditionalSpecifiedTypes = { { 1397 /* getConditionalSpecifiedTypes */, 5, 96, 5, 101, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mayRememberCallSubject = { { 1426 /* mayRememberCallSubject */, 2, 102, 2, 104, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyTypesFromAsserts = { { 1280 /* specifyTypesFromAsserts */, 5, 85, 5, 90, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig specifyTypesFromConditionalReturnType = { { 1333 /* specifyTypesFromConditionalReturnType */, 4, 91, 4, 95, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConditionalSpecifiedTypes = { { 1460 /* getConditionalSpecifiedTypes */, 5, 96, 5, 101, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mayRememberCallSubject = { { 1489 /* mayRememberCallSubject */, 2, 102, 2, 104, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::DefaultNarrowingHelper

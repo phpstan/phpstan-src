@@ -5,6 +5,7 @@ namespace PHPStan\Rules\Properties;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\Methods\MethodParameterComparisonHelper;
 use PHPStan\Rules\Methods\OverridingMethodCheck;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 
@@ -24,6 +25,7 @@ class OverridingPropertyRuleConfigPhpTest extends RuleTestCase
 			$phpVersion,
 			new OverridingMethodCheck(),
 			new MethodParameterComparisonHelper($phpVersion),
+			new OverridingAssertsCheck(),
 			true,
 			true,
 			$this->checkMissingOverridePropertyAttribute,

@@ -71,6 +71,7 @@ parameters:
 		checkMoreParameterCastableToStringFunctions: false
 		checkTemplateTypeBounds: false
 		reportTemplateInImportedTypeAlias: false
+		checkAssertTagsCompatibility: false
 		checkConditionalParameterTypes: false
 		checkMixedWitnessTypes: false
 		recursiveLoopTypes: false

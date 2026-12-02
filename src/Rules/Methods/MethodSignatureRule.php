@@ -12,6 +12,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleError;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -30,6 +31,7 @@ use PHPStan\Type\TypehintHelper;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
+use function array_merge;
 use function count;
 use function min;
 use function sprintf;
@@ -51,6 +53,9 @@ final class MethodSignatureRule implements Rule
 		private bool $reportStatic,
 		#[AutowiredParameter(ref: '%featureToggles.reportMethodPurityOverride%')]
 		private bool $reportMethodPurityOverride,
+		private OverridingAssertsCheck $overridingAssertsCheck,
+		#[AutowiredParameter(ref: '%featureToggles.checkAssertTagsCompatibility%')]
+		private bool $checkAssertTagsCompatibility,
 	)
 	{
 	}
@@ -115,6 +120,30 @@ final class MethodSignatureRule implements Rule
 				continue;
 			}
 			$parentVariant = $parentVariants[0];
+			if ($this->checkAssertTagsCompatibility) {
+				$parameterNameMapping = ['this' => 'this'];
+				$parameterTypes = [];
+				foreach ($parentVariant->getParameters() as $i => $parentParameter) {
+					$parameterTypes[$parentParameter->getName()] = $parentParameter->getType();
+					if (!isset($method->getParameters()[$i])) {
+						continue;
+					}
+					$parameterNameMapping[$parentParameter->getName()] = $method->getParameters()[$i]->getName();
+				}
+				$errors = array_merge($errors, $this->overridingAssertsCheck->check(
+					$method->getAsserts(),
+					$method->getReturnType(),
+					sprintf('method %s::%s()', $declaringClass->getDisplayName(), $method->getName()),
+					$declaringClass,
+					$parentMethod->getAsserts(),
+					sprintf('method %s::%s()', $parentMethodDeclaringClass->getDisplayName(), $parentMethod->getName()),
+					$parentMethodDeclaringClass,
+					$parameterNameMapping,
+					$parameterTypes,
+					'it returns',
+					'method.childAssertType',
+				));
+			}
 			[$returnTypeCompatibility, $returnType, $parentReturnType] = $this->checkReturnTypeCompatibility($declaringClass, $method, $parentVariant);
 			if ($returnTypeCompatibility->no() || (!$returnTypeCompatibility->yes() && $this->reportMaybes)) {
 				$builder = RuleErrorBuilder::message(sprintf(

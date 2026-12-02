@@ -1079,6 +1079,12 @@ public:
 				}
 			}
 
+			if (kind == 0 && Z_TYPE_P(resolvedPhpDoc.raw()) != IS_NULL) {
+				zv::Val changed = call(hook.raw(), PT_LC("changepropertygethookasserts"), 1, resolvedPhpDoc.raw());
+				if (UNEXPECTED(changed.isUndef())) return zv::Val();
+				hook = std::move(changed);
+			}
+
 			if (kind == 0) {
 				getHook = std::move(hook);
 			} else {

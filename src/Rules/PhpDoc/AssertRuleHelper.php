@@ -2,13 +2,13 @@
 
 namespace PHPStan\Rules\PhpDoc;
 
-use PhpParser\Node\Stmt\ClassMethod;
-use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\PhpDoc\Tag\AssertTag;
+use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptor;
@@ -21,10 +21,13 @@ use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
 use function array_merge;
+use function array_unique;
 use function sprintf;
 use function substr;
 
@@ -51,7 +54,7 @@ final class AssertRuleHelper
 	 */
 	public function check(
 		Scope $scope,
-		Function_|ClassMethod $node,
+		Node $node,
 		ExtendedMethodReflection|FunctionReflection $reflection,
 		ParametersAcceptor $acceptor,
 	): array
@@ -215,6 +218,48 @@ final class AssertRuleHelper
 				))->identifier('missingType.callable')->build();
 			}
 		}
+		return $errors;
+	}
+
+	/**
+	 * Conditional asserts (-if-true, -if-false) describe what the returned
+	 * bool says about the subjects, so they need a bool return type.
+	 *
+	 * @param string $declaration such as "method Foo::isBar()"
+	 * @param string $typeDescription such as "return type"
+	 * @return list<IdentifierRuleError>
+	 */
+	public function checkConditionalAssertsReturnType(Assertions $asserts, Type $returnType, string $declaration, string $typeDescription): array
+	{
+		if ($returnType->isBoolean()->yes()) {
+			return [];
+		}
+
+		// no declared type at all
+		if ($returnType instanceof MixedType && !$returnType->isExplicitMixed()) {
+			return [];
+		}
+
+		$tagNames = [];
+		foreach ($asserts->getAll() as $assert) {
+			if ($assert->getIf() === AssertTag::IF_TRUE) {
+				$tagNames[] = '@phpstan-assert-if-true';
+			} elseif ($assert->getIf() === AssertTag::IF_FALSE) {
+				$tagNames[] = '@phpstan-assert-if-false';
+			}
+		}
+
+		$errors = [];
+		foreach (array_unique($tagNames) as $tagName) {
+			$errors[] = RuleErrorBuilder::message(sprintf(
+				'PHPDoc tag %s above %s requires %s bool, %s given.',
+				$tagName,
+				$declaration,
+				$typeDescription,
+				$returnType->describe(VerbosityLevel::typeOnly()),
+			))->identifier('assert.nonBool')->build();
+		}
+
 		return $errors;
 	}
 

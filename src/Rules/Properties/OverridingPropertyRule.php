@@ -11,12 +11,14 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\ClassPropertyNode;
 use PHPStan\Php\PhpVersion;
+use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\Php\PhpPropertyReflection;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Methods\MethodParameterComparisonHelper;
 use PHPStan\Rules\Methods\OverridingMethodCheck;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\VerbosityLevel;
@@ -39,6 +41,7 @@ final class OverridingPropertyRule implements Rule
 		private PhpVersion $phpVersion,
 		private OverridingMethodCheck $overridingMethodCheck,
 		private MethodParameterComparisonHelper $methodParameterComparisonHelper,
+		private OverridingAssertsCheck $overridingAssertsCheck,
 		#[AutowiredParameter]
 		private bool $checkPhpDocMethodSignatures,
 		#[AutowiredParameter(ref: '%reportMaybesInPropertyPhpDocTypes%')]
@@ -358,6 +361,22 @@ final class OverridingPropertyRule implements Rule
 				$node->getName(),
 			))->identifier('property.parentPropertyFinalByPhpDoc')
 				->build();
+		}
+
+		if ($this->checkPhpDocMethodSignatures && $prototype->hasHook('get')) {
+			$errors = array_merge($errors, $this->overridingAssertsCheck->check(
+				$propertyReflection->hasHook('get') ? $propertyReflection->getHook('get')->getAsserts() : Assertions::createEmpty(),
+				$propertyReflection->getReadableType(),
+				sprintf('property %s::$%s', $classReflection->getDisplayName(), $node->getName()),
+				$classReflection,
+				$prototype->getHook('get')->getAsserts(),
+				sprintf('property %s::$%s', $prototype->getDeclaringClass()->getDisplayName(), $node->getName()),
+				$prototype->getDeclaringClass(),
+				['this' => 'this'],
+				[],
+				'it is',
+				'property.childAssertType',
+			));
 		}
 
 		$typeErrors = [];

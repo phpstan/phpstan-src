@@ -31,12 +31,12 @@ namespace {
 pt_method_site pt_as_get_if_site;
 pt_method_site pt_as_get_type_site;
 pt_method_site pt_as_with_type_site;
-pt_method_site pt_as_negate_site;
 pt_method_site pt_as_is_equality_site;
 pt_method_site pt_as_is_negated_site;
 pt_method_site pt_as_get_parameter_site;
 pt_method_site pt_as_parameter_describe_site;
 pt_method_site pt_as_get_assert_tags_site;
+pt_method_site pt_as_negate_conjunction_site;
 
 zv::Val tagCall(pt_method_site &site, zval *tag, const char *lcname, size_t len, uint32_t argc = 0, zval *argv = NULL)
 {
@@ -139,10 +139,10 @@ public:
 	{
 		zval *asserts = slot();
 		if (UNEXPECTED(asserts == NULL)) return zv::Val();
-		return filterByIf(asserts, "", 0, false, PT_AS_CLOSURE("getAsserts", "58"));
+		return filterByIf(asserts, "", 0, false, PT_AS_CLOSURE("getAsserts", "60"));
 	}
 
-	/* foreach: collect IF_TRUE tags and negated IF_FALSE non-equality tags */
+	/* foreach: collect IF_TRUE tags and the negation of the IF_FALSE non-equality tags */
 	zv::Val getAssertsIfTrue() const
 	{
 		zval *asserts = slot();
@@ -150,7 +150,7 @@ public:
 		return assertsIf(asserts, PT_LC("true"), PT_LC("false"));
 	}
 
-	/* foreach: collect IF_FALSE tags and negated IF_TRUE non-equality tags */
+	/* foreach: collect IF_FALSE tags and the negation of the IF_TRUE non-equality tags */
 	zv::Val getAssertsIfFalse() const
 	{
 		zval *asserts = slot();
@@ -168,7 +168,7 @@ public:
 		zv::Arr mapped = zv::Arr::create(zend_hash_num_elements(table));
 		for (zv::ArrayEntry entry : zv::TableRef(table)) {
 			zval *tag = entry.value().deref().raw();
-			if (UNEXPECTED(!requireAssertTag(tag, PT_AS_CLOSURE("mapTypes", "104"), "tag"))) return zv::Val();
+			if (UNEXPECTED(!requireAssertTag(tag, PT_AS_CLOSURE("mapTypes", "106"), "tag"))) return zv::Val();
 			zv::Val type = tagCall(pt_as_get_type_site, tag, PT_LC("gettype"));
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			zv::Val mappedType = pt_type_call_callable(callable, 1, type.raw());
@@ -356,7 +356,7 @@ private:
 	{
 		HashTable *table = Z_ARRVAL_P(asserts);
 		zv::Arr ownTags = zv::Arr::create(0);
-		zv::Arr negatedTags = zv::Arr::create(0);
+		zv::Arr oppositeTags = zv::Arr::create(0);
 		for (zv::ArrayEntry entry : zv::TableRef(table)) {
 			zval *tag = entry.value().deref().raw();
 			if (UNEXPECTED(Z_TYPE_P(tag) != IS_OBJECT)) {
@@ -373,12 +373,13 @@ private:
 				bool equality;
 				if (UNEXPECTED(!tagBool(pt_as_is_equality_site, tag, PT_LC("isequality"), equality))) return zv::Val();
 				if (equality) continue;
-				zv::Val negatedTag = tagCall(pt_as_negate_site, tag, PT_LC("negate"));
-				if (UNEXPECTED(negatedTag.isUndef())) return zv::Val();
-				negatedTags.push(std::move(negatedTag));
+				oppositeTags.push(zv::Ref(tag));
 			}
 		}
-		zv::Val negatedValue(std::move(negatedTags));
+		/* AssertTag::negateConjunction($oppositeAsserts) */
+		zv::Val oppositeValue(std::move(oppositeTags));
+		zv::Val negatedValue = pt_call_static_cached(pt_as_negate_conjunction_site, PT_CLASS_ASSERT_TAG, PT_LC("negateconjunction"), 1, oppositeValue.raw());
+		if (UNEXPECTED(negatedValue.isUndef())) return zv::Val();
 		return ptcall::arrayMerge(ownTags.raw(), negatedValue.raw());
 	}
 };

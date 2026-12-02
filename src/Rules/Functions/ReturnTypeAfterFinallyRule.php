@@ -90,12 +90,13 @@ final class ReturnTypeAfterFinallyRule implements Rule
 				continue;
 			}
 
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType, $typeAfterFinally);
+			$givenType = $accepts->witnessType ?? $typeAfterFinally;
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType, $givenType);
 			$errors[] = RuleErrorBuilder::message(sprintf(
 				'%s should return %s but returns %s because the finally block modifies the value returned by reference.',
 				$description,
 				$returnType->describe($verbosityLevel),
-				$typeAfterFinally->describe($verbosityLevel),
+				$givenType->describe($verbosityLevel),
 			))
 				->line($returnNode->getStartLine())
 				->identifier('return.byRefFinally')

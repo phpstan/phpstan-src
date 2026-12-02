@@ -1,0 +1,27 @@
+[
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnExplicit() should return string but returns mixed.",
+        "line": 12,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnExplicitOrNull() should return string but returns mixed.",
+        "line": 22,
+        "ignorable": true
+    },
+    {
+        "message": "Parameter #1 $s of method Levels\\MixedWitness\\Foo::doString() expects string, mixed given.",
+        "line": 32,
+        "ignorable": true
+    },
+    {
+        "message": "Property Levels\\MixedWitness\\Foo::$string (string) does not accept mixed.",
+        "line": 42,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::accepted() should return string but returns mixed.",
+        "line": 52,
+        "ignorable": true
+    }
+]

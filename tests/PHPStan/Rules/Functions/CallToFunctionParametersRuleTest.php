@@ -3952,9 +3952,8 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->checkMixedWitnessTypes = true;
 		$this->analyse([__DIR__ . '/data/bug-11281.php'], [
 			[
-				'Parameter #1 $value of function Bug11281\\world expects int, mixed given.',
+				'Parameter #1 $value of function Bug11281\\world expects int, string given.',
 				8,
-				"Type mixed is 'a string' on some paths.",
 			],
 		]);
 	}

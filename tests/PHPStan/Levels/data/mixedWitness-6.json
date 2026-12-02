@@ -1,0 +1,22 @@
+[
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnImplicit() has parameter $implicit with no type specified.",
+        "line": 15,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnImplicitOrUnion() has parameter $implicit with no type specified.",
+        "line": 25,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::argumentImplicit() has parameter $implicit with no type specified.",
+        "line": 35,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::propertyImplicit() has parameter $implicit with no type specified.",
+        "line": 45,
+        "ignorable": true
+    }
+]

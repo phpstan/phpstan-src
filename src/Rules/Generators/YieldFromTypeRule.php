@@ -84,11 +84,12 @@ final class YieldFromTypeRule implements Rule
 		$messages = [];
 		$acceptsKey = $this->ruleLevelHelper->accepts($returnType->getIterableKeyType(), $exprType->getIterableKeyType(), $scope->isDeclareStrictTypes());
 		if (!$acceptsKey->result) {
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableKeyType(), $exprType->getIterableKeyType());
+			$givenKeyType = $acceptsKey->witnessType ?? $exprType->getIterableKeyType();
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableKeyType(), $givenKeyType);
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Generator expects key type %s, %s given.',
 				$returnType->getIterableKeyType()->describe($verbosityLevel),
-				$exprType->getIterableKeyType()->describe($verbosityLevel),
+				$givenKeyType->describe($verbosityLevel),
 			))
 				->line($node->expr->getStartLine())
 				->identifier('generator.keyType')
@@ -98,11 +99,12 @@ final class YieldFromTypeRule implements Rule
 
 		$acceptsValue = $this->ruleLevelHelper->accepts($returnType->getIterableValueType(), $exprType->getIterableValueType(), $scope->isDeclareStrictTypes());
 		if (!$acceptsValue->result) {
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableValueType(), $exprType->getIterableValueType());
+			$givenValueType = $acceptsValue->witnessType ?? $exprType->getIterableValueType();
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableValueType(), $givenValueType);
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Generator expects value type %s, %s given.',
 				$returnType->getIterableValueType()->describe($verbosityLevel),
-				$exprType->getIterableValueType()->describe($verbosityLevel),
+				$givenValueType->describe($verbosityLevel),
 			))
 				->line($node->expr->getStartLine())
 				->identifier('generator.valueType')

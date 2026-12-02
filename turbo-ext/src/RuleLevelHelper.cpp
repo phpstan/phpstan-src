@@ -79,19 +79,19 @@ public:
 
 		zval *witnessSlot = OBJ_PROP_NUM(Z_OBJ_P(acceptedType), ptdecl::MixedType::slot::witnessType);
 		if (Z_TYPE_P(witnessSlot) != IS_OBJECT) return zv::Val();
-		zv::Val witness = zv::Val::copyOf(zv::Ref(witnessSlot));
+		zv::Val checkedWitness = zv::Val::copyOf(zv::Ref(witnessSlot));
 
 		if (!flag(slots::checkNullables)) {
 			bool containsNull;
 			if (UNEXPECTED(!pt_type_combinator_contains_null(acceptingType, containsNull))) return zv::Val();
 			if (!containsNull) {
-				witness = pt_type_combinator_remove_null(witness.raw());
-				if (UNEXPECTED(witness.isUndef())) return zv::Val();
-				if (instanceof_function(Z_OBJCE_P(witness.raw()), pt_ce_never_type)) return zv::Val();
+				checkedWitness = pt_type_combinator_remove_null(checkedWitness.raw());
+				if (UNEXPECTED(checkedWitness.isUndef())) return zv::Val();
+				if (instanceof_function(Z_OBJCE_P(checkedWitness.raw()), pt_ce_never_type)) return zv::Val();
 			}
 		}
 
-		zv::Val accepts = this->accepts(acceptingType, witness.raw(), strictTypes);
+		zv::Val accepts = this->accepts(acceptingType, checkedWitness.raw(), strictTypes);
 		if (UNEXPECTED(accepts.isUndef())) return zv::Val();
 		zval rv;
 		zval *result = zend_read_property(Z_OBJCE_P(accepts.raw()), Z_OBJ_P(accepts.raw()), "result", sizeof("result") - 1, 0, &rv);
@@ -102,32 +102,12 @@ public:
 		if (UNEXPECTED(EG(exception))) return zv::Val();
 		ZVAL_DEREF(reasons);
 
-		/* sprintf('Type %s is %s on some paths.', $acceptedType->describe(typeOnly), $witnessType->describe(value)) */
-		zv::Val typeOnly = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_TYPE_ONLY);
-		if (UNEXPECTED(typeOnly.isUndef())) return zv::Val();
-		zv::Val value = pt_type_verbosity_level(PT_VERBOSITY_LEVEL_VALUE);
-		if (UNEXPECTED(value.isUndef())) return zv::Val();
-		zv::Val acceptedDescription = pt_type_call(Z_OBJ_P(acceptedType), PT_LC("describe"), 1, typeOnly.raw());
-		if (UNEXPECTED(acceptedDescription.isUndef())) return zv::Val();
-		zv::Val witnessDescription = pt_type_call(Z_OBJ_P(witness.raw()), PT_LC("describe"), 1, value.raw());
-		if (UNEXPECTED(witnessDescription.isUndef())) return zv::Val();
-		if (UNEXPECTED(Z_TYPE_P(acceptedDescription.raw()) != IS_STRING || Z_TYPE_P(witnessDescription.raw()) != IS_STRING || Z_TYPE_P(reasons) != IS_ARRAY)) {
-			pt_throw_should_not_happen();
-			return zv::Val();
-		}
-		zend_string *message = zend_strpprintf(0, "Type %s is %s on some paths.", Z_STRVAL_P(acceptedDescription.raw()), Z_STRVAL_P(witnessDescription.raw()));
-
-		zval resultArgs[2];
+		/* new RuleLevelHelperAcceptsResult(false, $accepts->reasons, $witnessType) */
+		zval resultArgs[3];
 		ZVAL_FALSE(&resultArgs[0]);
-		array_init_size(&resultArgs[1], zend_hash_num_elements(Z_ARRVAL_P(reasons)) + 1);
-		add_next_index_str(&resultArgs[1], message);
-		zval *reason;
-		ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(reasons), reason) {
-			Z_TRY_ADDREF_P(reason);
-			add_next_index_zval(&resultArgs[1], reason);
-		} ZEND_HASH_FOREACH_END();
-		zv::Val built = pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, resultArgs);
-		zval_ptr_dtor(&resultArgs[1]);
+		ZVAL_COPY_VALUE(&resultArgs[1], reasons);
+		ZVAL_COPY_VALUE(&resultArgs[2], witnessSlot);
+		zv::Val built = pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 3, resultArgs);
 		if (UNEXPECTED(built.isUndef())) return zv::Val();
 		decided = true;
 		return built;
@@ -136,12 +116,7 @@ public:
 	/* Mirrors accepts(). */
 	zv::Val accepts(zval *acceptingType, zval *acceptedType, bool strictTypes) const
 	{
-		bool witnessDecided;
-		zv::Val witnessResult = acceptsWitnessType(acceptingType, acceptedType, strictTypes, witnessDecided);
-		if (witnessDecided) return witnessResult;
-		if (UNEXPECTED(EG(exception))) return zv::Val();
-
-		/* [$acceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType); */
+		/* [$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType); */
 		bool checkForUnion;
 		zv::Val transformedAccepted = transformAcceptedType(acceptingType, acceptedType, checkForUnion);
 		if (UNEXPECTED(transformedAccepted.isUndef())) return zv::Val();
@@ -158,7 +133,7 @@ public:
 			return zv::Val();
 		}
 
-		/* new RuleLevelHelperAcceptsResult($checkForUnion ? $accepts->yes() : !$accepts->no(), $accepts->reasons) */
+		/* $result = $checkForUnion ? $accepts->yes() : !$accepts->no(); */
 		zval resultArgs[2];
 		zv::Val reasonsHold;
 		if (EXPECTED(Z_OBJCE_P(accepts.raw()) == pt_ce_accepts_result)) {
@@ -176,6 +151,15 @@ public:
 			if (UNEXPECTED(EG(exception))) return zv::Val();
 			reasonsHold = zv::Val::copyOf(zv::Ref(reasons).deref());
 			ZVAL_COPY_VALUE(&resultArgs[1], reasonsHold.raw());
+		}
+
+		/* if (!$result) return new RuleLevelHelperAcceptsResult(false, $accepts->reasons); */
+		if (Z_TYPE(resultArgs[0]) == IS_TRUE) {
+			/* return $this->acceptsWitnessType(...) ?? new RuleLevelHelperAcceptsResult(true, $accepts->reasons); */
+			bool witnessDecided;
+			zv::Val witnessResult = acceptsWitnessType(acceptingType, acceptedType, strictTypes, witnessDecided);
+			if (witnessDecided) return witnessResult;
+			if (UNEXPECTED(EG(exception))) return zv::Val();
 		}
 		return pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, resultArgs);
 	}

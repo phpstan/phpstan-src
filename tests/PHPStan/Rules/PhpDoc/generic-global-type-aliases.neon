@@ -1,0 +1,5 @@
+parameters:
+	typeAliases:
+		'GlobalSingle<T>': 'list<T>'
+		'GlobalNumbers<N of int|float>': 'list<N>'
+		'GlobalGrowing<T>': 'array<GlobalGrowing<list<T>>>'

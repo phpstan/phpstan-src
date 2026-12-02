@@ -30,7 +30,7 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 		$container = self::getContainer();
 		return new LocalTypeAliasesRule(
 			new LocalTypeAliasesCheck(
-				['GlobalTypeAlias' => 'int|string'],
+				['GlobalTypeAlias' => 'int|string', 'GlobalGenericTypeAlias<T>' => 'list<T>'],
 				self::createReflectionProvider(),
 				$container->getByType(TypeNodeResolver::class),
 				new MissingTypehintCheck(true, [], true),
@@ -203,6 +203,60 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 			[
 				'Circular definition detected in type alias ThroughUnion2.',
 				16,
+			],
+		]);
+	}
+
+	public function testGenericTypeAliasRecursion(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-type-alias-recursion.php'], [
+			[
+				'Invalid type definition detected in type alias Growing.',
+				18,
+			],
+			[
+				'Circular definition detected in type alias Circular.',
+				18,
+			],
+			[
+				'Invalid type definition detected in type alias GrowingThroughFixed.',
+				18,
+			],
+			[
+				'Invalid type definition detected in type alias Link.',
+				18,
+			],
+			[
+				'Invalid type definition detected in type alias Node.',
+				18,
+			],
+		]);
+	}
+
+	public function testGenericTypeAliasShadowTemplate(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-type-alias-shadow-template.php'], [
+			[
+				'PHPDoc tag @phpstan-type Shadows<T> template T shadows @template T for class GenericTypeAliasShadowTemplate\\Foo.',
+				13,
+			],
+			[
+				'PHPDoc tag @phpstan-type ShadowsBounded<V, U> template U shadows @template U of int for class GenericTypeAliasShadowTemplate\\Foo.',
+				13,
+			],
+		]);
+	}
+
+	public function testGenericGlobalTypeAliasDuplicate(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-global-type-alias-duplicate.php'], [
+			[
+				'Type alias GlobalGenericTypeAlias already exists as a global type alias.',
+				16,
+			],
+			[
+				'Type alias GlobalGenericTypeAlias already exists as a global type alias.',
+				24,
 			],
 		]);
 	}

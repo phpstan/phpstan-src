@@ -13,6 +13,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPStan\Type\FileTypeMapper;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use function array_merge;
 use function array_unique;
 use function array_values;
 use function in_array;
@@ -691,6 +692,95 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 				'PHPDoc tag @param for parameter $twoTypes contains unresolvable type.',
 				12,
 			],
+		]);
+	}
+
+	public function testGenericGlobalTypeAliasArguments(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-global-type-alias-arguments.php'], [
+			[
+				'PHPDoc tag @param for parameter $tooMany contains unresolvable type.',
+				17,
+				'Type alias GlobalSingle<T> takes 1 type argument, 2 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $bare contains unresolvable type.',
+				17,
+				'Type alias GlobalSingle<T> takes 1 type argument, 0 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $outsideBound contains unresolvable type.',
+				17,
+				'Type string in type alias GlobalNumbers<N> is not subtype of the bound float|int of its parameter N.',
+			],
+			[
+				'PHPDoc tag @param for parameter $growing contains unresolvable type.',
+				17,
+				'Type alias GlobalGrowing<T> refers to GlobalGrowing<T> with a type argument that contains a parameter of GlobalGrowing<T>, so its expansion would never end.',
+			],
+			[
+				'PHPDoc tag @param for parameter $templateOutsideBound contains unresolvable type.',
+				25,
+				'Type T of string in type alias GlobalNumbers<N> is not subtype of the bound float|int of its parameter N.',
+			],
+		]);
+	}
+
+	public function testGenericTypeAliasArguments(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-type-alias-arguments.php'], [
+			[
+				'PHPDoc tag @param for parameter $tooMany contains unresolvable type.',
+				31,
+				'Type alias Single<T> takes 1 type argument, 2 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $tooFew contains unresolvable type.',
+				31,
+				'Type alias KeyVal<TKey, TValue> takes 2 type arguments, 1 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $outsideBound contains unresolvable type.',
+				31,
+				'Type string in type alias Numbers<N> is not subtype of the bound float|int of its parameter N.',
+			],
+			[
+				'PHPDoc tag @param for parameter $outsideDependentBound contains unresolvable type.',
+				31,
+				'Type string in type alias Bounded<A, B> is not subtype of the bound int of its parameter B.',
+			],
+			[
+				'PHPDoc tag @param for parameter $bare contains unresolvable type.',
+				31,
+				'Type alias Single<T> takes 1 type argument, 0 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $bareWithRequired contains unresolvable type.',
+				31,
+				'Type alias PairWithDefault<A, B> takes 1 to 2 type arguments, 0 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $templateOutsideBound contains unresolvable type.',
+				41,
+				'Type T in type alias Numbers<N> is not subtype of the bound float|int of its parameter N.',
+			],
+			[
+				'PHPDoc tag @return contains unresolvable type.',
+				48,
+				'Type alias Single<T> takes 1 type argument, 2 given.',
+			],
+			[
+				'PHPDoc tag @param for parameter $notAT contains unresolvable type.',
+				66,
+				'Type 1 in type alias WithClassBound<U> is not subtype of the bound T of int|string of its parameter U.',
+			],
+		]);
+	}
+
+	public static function getAdditionalConfigFiles(): array
+	{
+		return array_merge(parent::getAdditionalConfigFiles(), [
+			__DIR__ . '/generic-global-type-aliases.neon',
 		]);
 	}
 

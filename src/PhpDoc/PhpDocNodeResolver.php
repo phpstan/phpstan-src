@@ -46,6 +46,7 @@ use function array_key_exists;
 use function array_map;
 use function array_merge;
 use function array_reverse;
+use function array_values;
 use function count;
 use function in_array;
 use function method_exists;
@@ -541,7 +542,7 @@ final class PhpDocNodeResolver
 			foreach ($phpDocNode->getTypeAliasTagValues($tagName) as $typeAliasTagValue) {
 				$alias = $typeAliasTagValue->alias;
 				$typeNode = $typeAliasTagValue->type;
-				$resolved[$alias] = new TypeAliasTag($alias, $typeNode, $nameScope);
+				$resolved[$alias] = new TypeAliasTag($alias, $typeNode, $nameScope, array_values($typeAliasTagValue->templateTypes));
 			}
 		}
 

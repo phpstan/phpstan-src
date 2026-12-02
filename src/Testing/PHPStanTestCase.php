@@ -17,7 +17,8 @@ use PHPStan\Php\ComposerPhpVersionFactory;
 use PHPStan\Php\ConfiguredPhpVersionRangeHelper;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDoc\TypeNodeResolver;
-use PHPStan\PhpDoc\TypeStringResolver;
+use PHPStan\PhpDocParser\Lexer\Lexer;
+use PHPStan\PhpDocParser\Parser\TypeParser;
 use PHPStan\Reflection\AttributeReflectionFactory;
 use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\ReflectionProvider;
@@ -145,7 +146,8 @@ abstract class PHPStanTestCase extends TestCase
 
 		return new UsefulTypeAliasResolver(
 			$globalTypeAliases,
-			$container->getByType(TypeStringResolver::class),
+			$container->getByType(Lexer::class),
+			$container->getByType(TypeParser::class),
 			$container->getByType(TypeNodeResolver::class),
 			$reflectionProvider,
 			0,

@@ -11,4 +11,12 @@ interface TypeAliasResolver
 
 	public function resolveTypeAlias(string $aliasName, NameScope $nameScope): ?Type;
 
+	/**
+	 * A generic alias with its arguments, like `Foo<int>`; null when $aliasName
+	 * is not an alias that takes them.
+	 *
+	 * @param list<Type> $arguments
+	 */
+	public function resolveTypeAliasWithArguments(string $aliasName, array $arguments, NameScope $nameScope): ?Type;
+
 }

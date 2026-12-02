@@ -1903,6 +1903,12 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertSame(23, $errors[1]->getLine());
 	}
 
+	public function testBug10660(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-10660.php');
+		$this->assertNoErrors($errors);
+	}
+
 	public function testReflectionMethodOfClassStringOfNonExistentClass(): void
 	{
 		$errors = $this->runAnalyse(__DIR__ . '/data/reflection-method-of-class-string-of-non-existent-class.php');

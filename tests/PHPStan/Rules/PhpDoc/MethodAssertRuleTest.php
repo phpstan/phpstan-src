@@ -11,12 +11,15 @@ use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
  * @extends RuleTestCase<MethodAssertRule>
  */
 class MethodAssertRuleTest extends RuleTestCase
 {
+
+	private bool $checkAssertTagsCompatibility = false;
 
 	protected function getRule(): Rule
 	{
@@ -35,7 +38,7 @@ class MethodAssertRuleTest extends RuleTestCase
 			new GenericObjectTypeCheck(),
 			true,
 			true,
-		));
+		), $this->checkAssertTagsCompatibility);
 	}
 
 	public function testRule(): void
@@ -159,6 +162,30 @@ class MethodAssertRuleTest extends RuleTestCase
 			[
 				'Asserted type non-empty-list<static(IncompatibleAssertTypeWithMethodReturnType\Foo)> for $this->getValues() with type list<int> can never happen.',
 				19,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBoolReturnType(): void
+	{
+		$this->checkAssertTagsCompatibility = true;
+		$this->analyse([__DIR__ . '/data/method-assert-bool-return.php'], [
+			[
+				'PHPDoc tag @phpstan-assert-if-true above method MethodAssertBoolReturn\\Foo::returnsString() requires return type bool, string given.',
+				39,
+			],
+			[
+				'PHPDoc tag @phpstan-assert-if-false above method MethodAssertBoolReturn\\Foo::returnsVoid() requires return type bool, void given.',
+				45,
+			],
+			[
+				'PHPDoc tag @phpstan-assert-if-true above method MethodAssertBoolReturn\\Foo::returnsNullableBool() requires return type bool, bool|null given.',
+				50,
+			],
+			[
+				'PHPDoc tag @phpstan-assert-if-true above method MethodAssertBoolReturn\\Foo::returnsMixed() requires return type bool, mixed given.',
+				56,
 			],
 		]);
 	}

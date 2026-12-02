@@ -68,6 +68,7 @@ parametersSchema:
 		checkMoreParameterCastableToStringFunctions: bool()
 		checkTemplateTypeBounds: bool()
 		reportTemplateInImportedTypeAlias: bool()
+		checkAssertTagsCompatibility: bool()
 		checkConditionalParameterTypes: bool()
 		checkMixedWitnessTypes: bool()
 		recursiveLoopTypes: bool()

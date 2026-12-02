@@ -857,7 +857,7 @@ final class DefaultNarrowingHelper
 	 * result-carried structure (impure gate, nullsafe twin) instead of
 	 * create()'s scope re-probing.
 	 */
-	public function specifyTypesFromAsserts(TypeSpecifierContext $context, CallLike $call, Assertions $assertions, ParametersAcceptor $parametersAcceptor, MutatingScope $scope): ?SpecifiedTypes
+	public function specifyTypesFromAsserts(TypeSpecifierContext $context, CallLike|PropertyFetch $call, Assertions $assertions, ParametersAcceptor $parametersAcceptor, MutatingScope $scope): ?SpecifiedTypes
 	{
 		if ($context->null()) {
 			$asserts = $assertions->getAsserts();
@@ -875,7 +875,8 @@ final class DefaultNarrowingHelper
 
 		$argsMap = [];
 		$parameters = $parametersAcceptor->getParameters();
-		foreach ($call->getArgs() as $i => $arg) {
+		// a property fetch (its get hook's asserts) has no arguments
+		foreach ($call instanceof PropertyFetch ? [] : $call->getArgs() as $i => $arg) {
 			if ($arg->unpack) {
 				continue;
 			}
@@ -902,7 +903,7 @@ final class DefaultNarrowingHelper
 			$argsMap[$name][] = new TypeExpr($defaultValue);
 		}
 
-		if ($call instanceof MethodCall) {
+		if ($call instanceof MethodCall || $call instanceof PropertyFetch) {
 			$argsMap['this'] = [$call->var];
 		}
 

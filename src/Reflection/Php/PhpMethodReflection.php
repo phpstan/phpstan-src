@@ -547,6 +547,50 @@ final class PhpMethodReflection implements ExtendedMethodReflection
 		);
 	}
 
+	/** The property's @phpstan-assert tags apply to its get hook unless the hook declares its own. */
+	public function changePropertyGetHookAsserts(ResolvedPhpDocBlock $propertyPhpDoc): self
+	{
+		if ($this->asserts->getAll() !== []) {
+			return $this;
+		}
+
+		$asserts = Assertions::createFromResolvedPhpDocBlock($propertyPhpDoc);
+		if ($asserts->getAll() === []) {
+			return $this;
+		}
+
+		return new self(
+			$this->initializerExprTypeResolver,
+			$this->declaringClass,
+			$this->declaringTrait,
+			$this->reflection,
+			$this->reflectionProvider,
+			$this->attributeReflectionFactory,
+			$this->allowedConstantsMapProvider,
+			$this->templateTypeMap,
+			$this->phpDocParameterTypes,
+			$this->phpDocReturnType,
+			$this->phpDocThrowType,
+			$this->resolvedPhpDocBlock,
+			$this->deprecatedDescription,
+			$this->isDeprecated,
+			$this->isInternal,
+			$this->isFinal,
+			$this->isPure,
+			$asserts,
+			$this->acceptsNamedArguments,
+			$this->selfOutType,
+			$this->phpDocComment,
+			$this->phpDocParameterOutTypes,
+			$this->immediatelyInvokedCallableParameters,
+			$this->phpDocClosureThisTypeParameters,
+			$this->attributes,
+			$this->pureUnlessCallableIsImpureParameters,
+			$this->pureUnlessParameterPassedParameters,
+			$this->effects,
+		);
+	}
+
 	public function getAttributes(): array
 	{
 		return $this->attributes;

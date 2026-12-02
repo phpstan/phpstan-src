@@ -69,14 +69,20 @@ inline constexpr char strings[] =
 	"scopeBeforeVar\0" /* 697 */
 	"beforeScope\0" /* 712 */
 	"composeResult\0" /* 724 */
-	"result\0" /* 738 */
-	"PHPStan\\Dependency\\Dependencies\0" /* 745 */
-	"getDependencies\0" /* 777 */
-	"fetchedOnType\0" /* 793 */
-	"PHPStan\\Type\\Type\0" /* 807 */
-	"propertyName\0" /* 825 */
-	"propertyFetch\0" /* 838 */
-	"propertyFetchType"; /* 852 */
+	"getHook\0" /* 738 */
+	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 746 */
+	"PHPStan\\Analyser\\TypeSpecifierContext\0" /* 790 */
+	"nativeTypesPromoted\0" /* 828 */
+	"PHPStan\\Analyser\\SpecifiedTypes\0" /* 848 */
+	"specifyTypes\0" /* 880 */
+	"result\0" /* 893 */
+	"PHPStan\\Dependency\\Dependencies\0" /* 900 */
+	"getDependencies\0" /* 932 */
+	"fetchedOnType\0" /* 948 */
+	"PHPStan\\Type\\Type\0" /* 962 */
+	"propertyName\0" /* 980 */
+	"propertyFetch\0" /* 993 */
+	"propertyFetchType"; /* 1007 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $propertyReflectionFinder */
 	reg::packed(75, 0, 99), /* __construct $expressionResultFactory */
@@ -100,16 +106,23 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(697, 0, 460), /* composeResult $scopeBeforeVar */
 	reg::packed(712, 0, 460), /* composeResult $beforeScope */
 	reg::packed(366, 0, 596), /* composeResult return */
+	reg::packed(341, 0, 642), /* specifyTypes $expr */
+	reg::packed(676, 0, 596), /* specifyTypes $varResult */
+	reg::packed(738, MAY_BE_NULL, 746), /* specifyTypes $getHook */
+	reg::packed(553, 0, 790), /* specifyTypes $context */
+	reg::packed(712, 0, 460), /* specifyTypes $beforeScope */
+	reg::packed(828, MAY_BE_BOOL), /* specifyTypes $nativeTypesPromoted */
+	reg::packed(366, 0, 848), /* specifyTypes return */
 	reg::packed(454, 0, 460), /* getDependencies $scope */
 	reg::packed(341, 0, 642), /* getDependencies $expr */
 	reg::packed(676, 0, 596), /* getDependencies $varResult */
-	reg::packed(738, 0, 596), /* getDependencies $result */
-	reg::packed(366, MAY_BE_NULL, 745), /* getDependencies return */
+	reg::packed(893, 0, 596), /* getDependencies $result */
+	reg::packed(366, MAY_BE_NULL, 900), /* getDependencies return */
 	reg::packed(454, 0, 460), /* propertyFetchType $scope */
-	reg::packed(793, 0, 807), /* propertyFetchType $fetchedOnType */
-	reg::packed(825, MAY_BE_STRING), /* propertyFetchType $propertyName */
-	reg::packed(838, 0, 642), /* propertyFetchType $propertyFetch */
-	reg::packed(366, MAY_BE_NULL, 807), /* propertyFetchType return */
+	reg::packed(948, 0, 962), /* propertyFetchType $fetchedOnType */
+	reg::packed(980, MAY_BE_STRING), /* propertyFetchType $propertyName */
+	reg::packed(993, 0, 642), /* propertyFetchType $propertyFetch */
+	reg::packed(366, MAY_BE_NULL, 962), /* propertyFetchType return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -120,8 +133,9 @@ inline constexpr sigtab::Sig __construct = { { 329 /* __construct */, 5, 0, 5, r
 inline constexpr sigtab::Sig supports = { { 367 /* supports */, 1, 5, 1, 6, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 630 /* processExpr */, 7, 7, 7, 14, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig composeResult = { { 724 /* composeResult */, 6, 15, 6, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDependencies = { { 777 /* getDependencies */, 4, 22, 4, 26, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig propertyFetchType = { { 852 /* propertyFetchType */, 4, 27, 4, 31, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyTypes = { { 880 /* specifyTypes */, 6, 22, 6, 28, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getDependencies = { { 932 /* getDependencies */, 4, 29, 4, 33, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig propertyFetchType = { { 1007 /* propertyFetchType */, 4, 34, 4, 38, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::PropertyFetchHandler

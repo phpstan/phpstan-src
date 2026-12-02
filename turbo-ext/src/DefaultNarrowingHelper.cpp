@@ -1178,7 +1178,9 @@ public:
 		zv::Arr argsMap = zv::Arr::empty();
 		zv::Val parameters = pt_parameters_acceptor_call(parametersAcceptor, PT_PA_GET_PARAMETERS);
 		if (UNEXPECTED(parameters.isUndef())) return zv::Val();
-		if (UNEXPECTED(!mapArgumentsToParameters(call, parametersAcceptor, parameters.raw(), true, argsMap))) return zv::Val();
+		/* a property fetch (its get hook's asserts) has no arguments */
+		bool isPropertyFetch = isA(call, PT_CLASS_PROPERTY_FETCH);
+		if (!isPropertyFetch && UNEXPECTED(!mapArgumentsToParameters(call, parametersAcceptor, parameters.raw(), true, argsMap))) return zv::Val();
 		if (Z_TYPE_P(parameters.raw()) == IS_ARRAY) {
 			for (zv::ArrayEntry entry : zv::ArrRef(parameters.raw())) {
 				zval *parameter = entry.value().deref().raw();
@@ -1199,7 +1201,7 @@ public:
 			}
 		}
 
-		if (isA(call, PT_CLASS_METHOD_CALL)) {
+		if (isPropertyFetch || isA(call, PT_CLASS_METHOD_CALL)) {
 			zv::Arr thisList = zv::Arr::create(1);
 			thisList.push(zv::Ref(varOf(call)));
 			argsMap.set("this", zv::Val(std::move(thisList)));

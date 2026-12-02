@@ -4,6 +4,7 @@ namespace PHPStan\Rules\Methods;
 
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\Php\PhpClassReflectionExtension;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
@@ -21,6 +22,8 @@ class MethodSignatureRuleTest extends RuleTestCase
 
 	private bool $reportMethodPurityOverride = false;
 
+	private bool $checkAssertTagsCompatibility = false;
+
 	protected function getRule(): Rule
 	{
 		$phpVersion = new PhpVersion(PHP_VERSION_ID);
@@ -29,7 +32,7 @@ class MethodSignatureRuleTest extends RuleTestCase
 
 		return new OverridingMethodRule(
 			$phpVersion,
-			new MethodSignatureRule(new ParentMethodHelper($phpClassReflectionExtension), $this->reportMaybes, $this->reportStatic, $this->reportMethodPurityOverride),
+			new MethodSignatureRule(new ParentMethodHelper($phpClassReflectionExtension), $this->reportMaybes, $this->reportStatic, $this->reportMethodPurityOverride, new OverridingAssertsCheck(), $this->checkAssertTagsCompatibility),
 			true,
 			new MethodParameterComparisonHelper($phpVersion),
 			new MethodVisibilityComparisonHelper(),
@@ -694,6 +697,45 @@ class MethodSignatureRuleTest extends RuleTestCase
 			[
 				'Impure method MethodSignaturePureUnlessParameterPassed\AllMethodsImpureChild::replace() overrides method MethodSignaturePureUnlessParameterPassed\PureUnlessParent::replace() marked @pure-unless-parameter-passed.',
 				76,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testAssertTags(): void
+	{
+		$this->reportMaybes = true;
+		$this->reportStatic = true;
+		$this->checkAssertTagsCompatibility = true;
+		$this->analyse([__DIR__ . '/data/method-assert-override.php'], [
+			[
+				'Method MethodAssertOverride\\Narrower::isInt() narrows $x to mixed~int<1, max> when it returns false, but overridden method MethodAssertOverride\\Foo::isInt() narrows it to mixed~int.',
+				98,
+			],
+			[
+				'Method MethodAssertOverride\\Narrower::assertInt() narrows $x to string, but overridden method MethodAssertOverride\\Foo::assertInt() narrows it to int.',
+				104,
+			],
+			[
+				'Method MethodAssertOverride\\Narrower::both() does not narrow $y when it returns true, but overridden method MethodAssertOverride\\Foo::both() narrows it to string.',
+				109,
+				'PHPDoc tags @phpstan-assert* are inherited only when the overriding declaration has none of its own.',
+			],
+			[
+				'Method MethodAssertOverride\\Narrower::isIntOneSided() narrows $x to int|string when it returns true, but overridden method MethodAssertOverride\\Foo::isIntOneSided() narrows it to int.',
+				115,
+			],
+			[
+				'Method MethodAssertOverride\\StringChecker::check() narrows $x to mixed~string when it returns false, but overridden method MethodAssertOverride\\GenericChecker<int>::check() narrows it to mixed~int.',
+				162,
+			],
+			[
+				'Method MethodAssertOverride\\StringChecker::check() narrows $x to string when it returns true, but overridden method MethodAssertOverride\\GenericChecker<int>::check() narrows it to int.',
+				162,
+			],
+			[
+				'Method MethodAssertOverride\\Renamed::assertInt() narrows $value to string, but overridden method MethodAssertOverride\\Foo::assertInt() narrows it to int.',
+				182,
 			],
 		]);
 	}

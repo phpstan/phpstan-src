@@ -10,7 +10,7 @@
  * what the PHP closures capture: the issetability descriptor's reflection
  * resolver ($this, $expr), the typeCallback ($this, $expr, $varResult,
  * $nameResult, $beforeScope) and the specifyTypesCallback ($this, $expr,
- * $beforeScope); the $shortCircuit / $resolveProperty closures the
+ * $beforeScope, $varResult, $getHook); the $shortCircuit / $resolveProperty closures the
  * typeCallback creates and calls itself are inlined, as is the private
  * propertyFetchType().
  *
@@ -158,10 +158,11 @@ public:
 		int nameIsIdentifier = isIdentifier(name);
 		if (UNEXPECTED(nameIsIdentifier < 0)) return zv::Val();
 		bool mayShortCircuit = false;
+		zv::Val getHook = zv::Val::null();
 		if (nameIsIdentifier) {
 			zend_long supportsPropertyHooks = pt_mutating_scope_php_versions_trinary(Z_OBJ_P(scopeBeforeVar), PT_LC("supportspropertyhooks"));
 			if (UNEXPECTED(supportsPropertyHooks < 0)) return zv::Val();
-			if (mayHavePropertyHooks(supportsPropertyHooks) && UNEXPECTED(!addGetHookPoints(nodeScopeResolver, expr, name, varResult, scopeBeforeVar, throwPoints, impurePoints))) return zv::Val();
+			if (mayHavePropertyHooks(supportsPropertyHooks) && UNEXPECTED(!addGetHookPoints(nodeScopeResolver, expr, name, varResult, scopeBeforeVar, throwPoints, impurePoints, getHook))) return zv::Val();
 		} else if (nameResult != NULL) {
 			// a fetch that is a link in a nullsafe chain may never run - see
 			// MethodCallHandler::processExpr(). Only the dynamic name is skipped
@@ -224,7 +225,7 @@ public:
 		zval null = {};
 		ZVAL_NULL(&null);
 		zv::Val typeCallback = pt_native_closure(&typeCallbackBody, self, expr, varResult, nameResult != NULL ? nameResult : &null, beforeScope);
-		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, beforeScope);
+		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, beforeScope, varResult, getHook.raw());
 
 		pt_expression_result_args args(scope.raw(), beforeScope, expr, hasYield, isAlwaysTerminating, throwPoints.raw(), impurePoints.raw(), typeCallback.raw(), specifyTypesCallback.raw());
 		args.withVariableFlow(variableFlow.raw()).withContainsNullsafe(containsNullsafe).withIssetabilityDescriptor(issetabilityDescriptor.raw());
@@ -295,8 +296,9 @@ private:
 
 	/* the Identifier branch of composeResult() while property hooks are
 	 * supported: the get hook's throw points merged into $throwPoints and
-	 * its impure points into $impurePoints; false = pending exception */
-	[[nodiscard]] bool addGetHookPoints(zval *nodeScopeResolver, zval *expr, zval *name, zval *varResult, zval *scopeBeforeVar, zv::Val &throwPoints, zv::Val &impurePoints) const
+	 * its impure points into $impurePoints, the get hook itself into
+	 * $getHook; false = pending exception */
+	[[nodiscard]] bool addGetHookPoints(zval *nodeScopeResolver, zval *expr, zval *name, zval *varResult, zval *scopeBeforeVar, zv::Val &throwPoints, zv::Val &impurePoints, zv::Val &getHook) const
 	{
 		zval *propertyName = identifierName(name);
 		if (UNEXPECTED(propertyName == NULL)) return false;
@@ -309,6 +311,15 @@ private:
 		zv::Val propertyReflection = pt_mutating_scope_get_instance_property_reflection(Z_OBJ_P(scopeBeforeVar), propertyHolderType.raw(), Z_STR_P(propertyName));
 		if (UNEXPECTED(propertyReflection.isUndef())) return false;
 		if (propertyReflection.isNull()) return true;
+
+		zval hookKind;
+		ZVAL_STR(&hookKind, pt_pfh_get);
+		zv::Val hasHook = pt_type_call(Z_OBJ_P(propertyReflection.raw()), PT_LC("hashook"), 1, &hookKind);
+		if (UNEXPECTED(hasHook.isUndef())) return false;
+		if (zend_is_true(hasHook.raw())) {
+			getHook = pt_type_call(Z_OBJ_P(propertyReflection.raw()), PT_LC("gethook"), 1, &hookKind);
+			if (UNEXPECTED(getHook.isUndef())) return false;
+		}
 
 		zv::Val propertyDeclaringClass = pt_property_reflection_get_declaring_class(propertyReflection.raw());
 		if (UNEXPECTED(propertyDeclaringClass.isUndef())) return false;
@@ -476,14 +487,53 @@ private:
 		type.intoReturnValue(return_value);
 	}
 
+	/* Mirrors specifyTypes(): the default narrowing of the fetch, plus the
+	 * @phpstan-assert tags of the property's get hook */
+	zv::Val specifyTypes(zval *expr, zval *varResult, zval *getHook, zval *context, zval *beforeScope, bool nativeTypesPromoted) const
+	{
+		zval *helper = OBJ_PROP_NUM(self, slots::defaultNarrowingHelper);
+		zv::Val defaultTypes = pt_default_narrowing_helper_specify_default_types_with_nullsafe_fan(helper, expr, context, beforeScope, nativeTypesPromoted);
+		if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
+		if (Z_TYPE_P(getHook) == IS_NULL) return defaultTypes;
+		zv::Val assertions = pt_extended_method_reflection_call(getHook, PT_MR_GET_ASSERTS);
+		if (UNEXPECTED(assertions.isUndef())) return zv::Val();
+		zv::Val all = assertionsGetAll(assertions.raw());
+		if (UNEXPECTED(all.isUndef())) return zv::Val();
+		if (Z_TYPE_P(all.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(all.raw())) == 0) return defaultTypes;
+
+		zval *scope = beforeScope;
+		zv::Val promotedScope;
+		if (nativeTypesPromoted) {
+			promotedScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(beforeScope));
+			if (UNEXPECTED(promotedScope.isUndef())) return zv::Val();
+			scope = promotedScope.raw();
+		}
+		zv::Val receiverType = pt_expression_result_get_type_on_scope(varResult, scope, nativeTypesPromoted);
+		if (UNEXPECTED(receiverType.isUndef())) return zv::Val();
+		bool mayHaveBeenSkipped;
+		if (UNEXPECTED(!pt_default_narrowing_helper_call_may_have_been_skipped(helper, varResult, receiverType.raw(), context, mayHaveBeenSkipped))) return zv::Val();
+		if (mayHaveBeenSkipped) return defaultTypes;
+
+		zv::Val variant = pt_extended_method_reflection_call(getHook, PT_MR_GET_ONLY_VARIANT);
+		if (UNEXPECTED(variant.isUndef())) return zv::Val();
+		zv::Val assertTypes = pt_default_narrowing_helper_specify_types_from_asserts(helper, context, expr, assertions.raw(), variant.raw(), scope);
+		if (UNEXPECTED(assertTypes.isUndef())) return zv::Val();
+		if (assertTypes.isNull()) return defaultTypes;
+		zv::Val united = pt_specified_types_union_with(Z_OBJ_P(assertTypes.raw()), defaultTypes.raw());
+		if (UNEXPECTED(united.isUndef())) return zv::Val();
+		zv::Val rootExpr = pt_specified_types_get_root_expr(Z_OBJ_P(assertTypes.raw()));
+		if (UNEXPECTED(rootExpr.isUndef())) return zv::Val();
+		return pt_specified_types_set_root_expr(Z_OBJ_P(united.raw()), rootExpr.raw());
+	}
+
 	/* fn (TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes =>
-	 * $this->defaultNarrowingHelper->specifyDefaultTypesWithNullsafeFan($expr,
-	 * $context, $beforeScope, $nativeTypesPromoted) — captures: $this, $expr,
-	 * $beforeScope */
+	 * $this->specifyTypes($expr, $varResult, $getHook, $context, $beforeScope,
+	 * $nativeTypesPromoted) — captures: $this, $expr, $beforeScope, $varResult,
+	 * $getHook */
 	static void specifyTypesCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(!requireArguments(argc, 2, pt_pfh_closure_name))) return;
-		zv::Val specifiedTypes = pt_default_narrowing_helper_specify_default_types_with_nullsafe_fan(OBJ_PROP_NUM(Z_OBJ(captures[0]), slots::defaultNarrowingHelper), &captures[1], &argv[0], &captures[2], zend_is_true(&argv[1]));
+		zv::Val specifiedTypes = PropertyFetchHandler(Z_OBJ(captures[0])).specifyTypes(&captures[1], &captures[3], &captures[4], &argv[0], &captures[2], zend_is_true(&argv[1]));
 		if (UNEXPECTED(specifiedTypes.isUndef())) return;
 		specifiedTypes.intoReturnValue(return_value);
 	}

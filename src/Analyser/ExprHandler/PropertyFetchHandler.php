@@ -24,6 +24,7 @@ use PHPStan\Analyser\VariableFlowBuilder;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Rules\Properties\FoundPropertyReflection;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\ShouldNotHappenException;
@@ -87,6 +88,7 @@ final class PropertyFetchHandler implements ExprHandler
 		$isAlwaysTerminating = $varResult->isAlwaysTerminating();
 		$scope = $varResult->getScope();
 		$mayShortCircuit = false;
+		$getHook = null;
 		if ($expr->name instanceof Identifier) {
 			$supportsPropertyHooks = $scopeBeforeVar->getPhpVersion()->supportsPropertyHooks();
 			if ($this->checkWholePhpVersionRange ? !$supportsPropertyHooks->no() : $supportsPropertyHooks->yes()) {
@@ -94,6 +96,9 @@ final class PropertyFetchHandler implements ExprHandler
 				$propertyHolderType = $varResult->getType();
 				$propertyReflection = $scopeBeforeVar->getInstancePropertyReflection($propertyHolderType, $propertyName);
 				if ($propertyReflection !== null) {
+					if ($propertyReflection->hasHook('get')) {
+						$getHook = $propertyReflection->getHook('get');
+					}
 					$propertyDeclaringClass = $propertyReflection->getDeclaringClass();
 					if ($propertyDeclaringClass->hasNativeProperty($propertyName)) {
 						$nativeProperty = $propertyDeclaringClass->getNativeProperty($propertyName);
@@ -196,13 +201,38 @@ final class PropertyFetchHandler implements ExprHandler
 
 				return new MixedType();
 			},
-			specifyTypesCallback: fn (TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes => $this->defaultNarrowingHelper->specifyDefaultTypesWithNullsafeFan($expr, $context, $beforeScope, $nativeTypesPromoted),
+			specifyTypesCallback: fn (TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes => $this->specifyTypes($expr, $varResult, $getHook, $context, $beforeScope, $nativeTypesPromoted),
 		);
 		return $result->withDependencies(Dependencies::merge(
 			$varResult->getDependencies(),
 			$nameResult?->getDependencies(),
 			$this->getDependencies($scopeBeforeVar, $expr, $varResult, $result),
 		));
+	}
+
+	/**
+	 * The default narrowing of the fetch, plus the @phpstan-assert tags of the
+	 * property's get hook (written above the property), with $this standing
+	 * for the fetch's receiver - like the asserts of a method call.
+	 */
+	private function specifyTypes(PropertyFetch $expr, ExpressionResult $varResult, ?ExtendedMethodReflection $getHook, TypeSpecifierContext $context, MutatingScope $beforeScope, bool $nativeTypesPromoted): SpecifiedTypes
+	{
+		$defaultTypes = $this->defaultNarrowingHelper->specifyDefaultTypesWithNullsafeFan($expr, $context, $beforeScope, $nativeTypesPromoted);
+		if ($getHook === null || $getHook->getAsserts()->getAll() === []) {
+			return $defaultTypes;
+		}
+
+		$scope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
+		if ($this->defaultNarrowingHelper->callMayHaveBeenSkipped($varResult, $varResult->getTypeOnScope($scope, $nativeTypesPromoted), $context)) {
+			return $defaultTypes;
+		}
+
+		$assertTypes = $this->defaultNarrowingHelper->specifyTypesFromAsserts($context, $expr, $getHook->getAsserts(), $getHook->getOnlyVariant(), $scope);
+		if ($assertTypes === null) {
+			return $defaultTypes;
+		}
+
+		return $assertTypes->unionWith($defaultTypes)->setRootExpr($assertTypes->getRootExpr());
 	}
 
 	/**

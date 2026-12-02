@@ -11,12 +11,15 @@ use PHPStan\Rules\MissingTypehintCheck;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
  * @extends RuleTestCase<FunctionAssertRule>
  */
 class FunctionAssertRuleTest extends RuleTestCase
 {
+
+	private bool $checkAssertTagsCompatibility = false;
 
 	protected function getRule(): Rule
 	{
@@ -35,7 +38,7 @@ class FunctionAssertRuleTest extends RuleTestCase
 			new GenericObjectTypeCheck(),
 			true,
 			true,
-		));
+		), $this->checkAssertTagsCompatibility);
 	}
 
 	public function testRule(): void
@@ -78,6 +81,18 @@ class FunctionAssertRuleTest extends RuleTestCase
 				'PHPDoc tag @phpstan-assert for $array has no value type specified in iterable type list.',
 				88,
 				'See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBoolReturnType(): void
+	{
+		$this->checkAssertTagsCompatibility = true;
+		$this->analyse([__DIR__ . '/data/function-assert-bool-return.php'], [
+			[
+				'PHPDoc tag @phpstan-assert-if-true above function FunctionAssertBoolReturn\\returnsInt() requires return type bool, int given.',
+				12,
 			],
 		]);
 	}

@@ -5,6 +5,7 @@ namespace PHPStan\Rules\Properties;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\Methods\MethodParameterComparisonHelper;
 use PHPStan\Rules\Methods\OverridingMethodCheck;
+use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -33,6 +34,7 @@ class OverridingPropertyRuleTest extends RuleTestCase
 			$phpVersion,
 			new OverridingMethodCheck(),
 			new MethodParameterComparisonHelper($phpVersion),
+			new OverridingAssertsCheck(),
 			true,
 			$this->reportMaybes,
 			$this->checkMissingOverridePropertyAttribute,
@@ -522,6 +524,33 @@ class OverridingPropertyRuleTest extends RuleTestCase
 		$this->checkMissingOverridePropertyAttribute = false;
 		$this->checkMissingOverrideMethodAttribute = true;
 		$this->fix(__DIR__ . '/data/property-hook-override-attr.php', __DIR__ . '/data/property-hook-override-attr.php.fixed');
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
+	public function testAssertTags(): void
+	{
+		$this->reportMaybes = true;
+		$this->analyse([__DIR__ . '/data/property-assert-override.php'], [
+			[
+				'Property PropertyAssertOverride\\MoreTags::$sponsored does not narrow $this->sponsorName when it is false, but overridden property PropertyAssertOverride\\Sponsor::$sponsored narrows it to null.',
+				37,
+				'PHPDoc tags @phpstan-assert* are inherited only when the overriding declaration has none of its own.',
+			],
+			[
+				'Property PropertyAssertOverride\\OtherTags::$sponsored does not narrow $this->sponsorName when it is false, but overridden property PropertyAssertOverride\\Sponsor::$sponsored narrows it to null.',
+				47,
+				'PHPDoc tags @phpstan-assert* are inherited only when the overriding declaration has none of its own.',
+			],
+			[
+				'Property PropertyAssertOverride\\OtherTags::$sponsored does not narrow $this->sponsorName when it is true, but overridden property PropertyAssertOverride\\Sponsor::$sponsored narrows it to mixed~null.',
+				47,
+				'PHPDoc tags @phpstan-assert* are inherited only when the overriding declaration has none of its own.',
+			],
+			[
+				'Property PropertyAssertOverride\\NarrowerValue::$hasValue narrows $this->value to mixed~int<1, max> when it is false, but overridden property PropertyAssertOverride\\HasValue::$hasValue narrows it to mixed~int.',
+				78,
+			],
+		]);
 	}
 
 }

@@ -902,7 +902,7 @@ class MixedType implements CompoundType, SubtractableType
 			$type = TypeCombinator::union($this->subtractedType, $type);
 		}
 
-		return new self($this->isExplicitMixed, $type, $witnessType);
+		return $this->recreate($this->isExplicitMixed, $type, $witnessType);
 	}
 
 	public function getTypeWithoutSubtractedType(): Type
@@ -912,7 +912,7 @@ class MixedType implements CompoundType, SubtractableType
 
 	public function changeSubtractedType(?Type $subtractedType): Type
 	{
-		return new self($this->isExplicitMixed, $subtractedType, $this->witnessType);
+		return $this->recreate($this->isExplicitMixed, $subtractedType, $this->witnessType);
 	}
 
 	/**
@@ -938,7 +938,13 @@ class MixedType implements CompoundType, SubtractableType
 
 	public function changeWitnessType(?Type $witnessType): self
 	{
-		return new self($this->isExplicitMixed, $this->subtractedType, $witnessType);
+		return $this->recreate($this->isExplicitMixed, $this->subtractedType, $witnessType);
+	}
+
+	/** A copy of this type with these parts, which a subclass that is a mixed of its own kind keeps its kind in. */
+	protected function recreate(bool $isExplicitMixed, ?Type $subtractedType, ?Type $witnessType): self
+	{
+		return new self($isExplicitMixed, $subtractedType, $witnessType);
 	}
 
 	public function getSubtractedType(): ?Type
@@ -957,7 +963,7 @@ class MixedType implements CompoundType, SubtractableType
 			return $this;
 		}
 
-		return new self($this->isExplicitMixed, $this->subtractedType, $witnessType);
+		return $this->recreate($this->isExplicitMixed, $this->subtractedType, $witnessType);
 	}
 
 	public function traverseSimultaneously(Type $right, callable $cb): Type

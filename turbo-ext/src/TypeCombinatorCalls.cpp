@@ -78,9 +78,9 @@ zv::Val pt_type_combinator_union(uint32_t argc, zval *argv)
 zv::Val pt_type_combinator_join_values(uint32_t argc, zval *argv)
 {
 	zv::Val unioned = pt_type_combinator_union(argc, argv);
-	/* if (get_class($union) !== MixedType::class || count($types) < 2) return $union;
+	/* if (!self::holdsWitnessType($union) || count($types) < 2) return $union;
 	 * return self::witnessAbsorbedTypes($union, ...$types); */
-	if (unioned.isUndef() || argc < 2 || Z_TYPE_P(unioned.raw()) != IS_OBJECT || Z_OBJCE_P(unioned.raw()) != pt_ce_mixed_type) {
+	if (unioned.isUndef() || argc < 2 || Z_TYPE_P(unioned.raw()) != IS_OBJECT || (Z_OBJCE_P(unioned.raw()) != pt_ce_mixed_type && Z_OBJCE_P(unioned.raw()) != pt_ce_error_type)) {
 		return unioned;
 	}
 	std::vector<zval> args(argc + 1);

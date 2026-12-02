@@ -320,11 +320,17 @@ final class TypeCombinator
 	public static function joinValues(Type ...$types): Type
 	{
 		$union = self::union(...$types);
-		if (get_class($union) !== MixedType::class || count($types) < 2) {
+		if (!$union instanceof MixedType || !self::holdsWitnessType($union) || count($types) < 2) {
 			return $union;
 		}
 
 		return self::witnessAbsorbedTypes($union, ...$types);
+	}
+
+	/** A plain mixed or error keeps a witness type; a template or another mixed of its own kind does not. */
+	private static function holdsWitnessType(Type $type): bool
+	{
+		return get_class($type) === MixedType::class || get_class($type) === ErrorType::class;
 	}
 
 	/**
@@ -344,7 +350,7 @@ final class TypeCombinator
 		foreach ($types as $type) {
 			$members = $type instanceof UnionType && !$type instanceof TemplateType ? $type->getTypes() : [$type];
 			foreach ($members as $member) {
-				if (get_class($member) === MixedType::class) {
+				if ($member instanceof MixedType && self::holdsWitnessType($member)) {
 					$witnessType = $member->getWitnessType();
 					if ($witnessType !== null) {
 						$witnessTypes[] = $witnessType;
@@ -364,7 +370,7 @@ final class TypeCombinator
 		$witnessType = $witnessTypes === [] ? null : TypeTraverser::map(
 			self::union(...$witnessTypes),
 			static function (Type $type, callable $traverse): Type {
-				if (get_class($type) === MixedType::class && $type->getWitnessType() !== null) {
+				if ($type instanceof MixedType && self::holdsWitnessType($type) && $type->getWitnessType() !== null) {
 					return $type->changeWitnessType(null);
 				}
 

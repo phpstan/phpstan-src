@@ -29,47 +29,62 @@ namespace sigtab {
 inline constexpr char strings[] =
 	"reason\0" /* 0 */
 	"null\0" /* 7 */
-	"__construct\0" /* 12 */
-	"\0" /* 24 */
-	"getReason\0" /* 25 */
-	"level\0" /* 35 */
-	"PHPStan\\Type\\VerbosityLevel\0" /* 41 */
-	"describe\0" /* 69 */
-	"PHPStan\\Type\\Type\0" /* 78 */
-	"getIterableKeyType\0" /* 96 */
-	"getIterableValueType\0" /* 115 */
-	"type\0" /* 136 */
-	"subtract\0" /* 141 */
-	"equals\0" /* 150 */
-	"position\0" /* 157 */
-	"PHPStan\\Type\\NativeTypePosition\0" /* 166 */
-	"toNativePhpTypeNode"; /* 198 */
+	"witnessType\0" /* 12 */
+	"PHPStan\\Type\\Type\0" /* 24 */
+	"__construct\0" /* 42 */
+	"\0" /* 54 */
+	"getReason\0" /* 55 */
+	"level\0" /* 65 */
+	"PHPStan\\Type\\VerbosityLevel\0" /* 71 */
+	"describe\0" /* 99 */
+	"describeWitnessType\0" /* 108 */
+	"getIterableKeyType\0" /* 128 */
+	"getIterableValueType\0" /* 147 */
+	"type\0" /* 168 */
+	"subtract\0" /* 173 */
+	"equals\0" /* 182 */
+	"isExplicitMixed\0" /* 189 */
+	"subtractedType\0" /* 205 */
+	"PHPStan\\Type\\MixedType\0" /* 220 */
+	"recreate\0" /* 243 */
+	"position\0" /* 252 */
+	"PHPStan\\Type\\NativeTypePosition\0" /* 261 */
+	"toNativePhpTypeNode"; /* 293 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 7), /* __construct $reason */
-	reg::packed(24, MAY_BE_NULL | MAY_BE_STRING), /* getReason return */
-	reg::packed(35, 0, 41), /* describe $level */
-	reg::packed(24, MAY_BE_STRING), /* describe return */
-	reg::packed(24, 0, 78), /* getIterableKeyType return */
-	reg::packed(24, 0, 78), /* getIterableValueType return */
-	reg::packed(136, 0, 78), /* subtract $type */
-	reg::packed(24, 0, 78), /* subtract return */
-	reg::packed(136, 0, 78), /* equals $type */
-	reg::packed(24, MAY_BE_BOOL), /* equals return */
-	reg::packed(157, 0, 166), /* toNativePhpTypeNode $position */
+	reg::packed(12, MAY_BE_NULL, 24, false, false, 7), /* __construct $witnessType */
+	reg::packed(54, MAY_BE_NULL | MAY_BE_STRING), /* getReason return */
+	reg::packed(65, 0, 71), /* describe $level */
+	reg::packed(54, MAY_BE_STRING), /* describe return */
+	reg::packed(65, 0, 71), /* describeWitnessType $level */
+	reg::packed(54, MAY_BE_STRING), /* describeWitnessType return */
+	reg::packed(54, 0, 24), /* getIterableKeyType return */
+	reg::packed(54, 0, 24), /* getIterableValueType return */
+	reg::packed(168, 0, 24), /* subtract $type */
+	reg::packed(54, 0, 24), /* subtract return */
+	reg::packed(168, 0, 24), /* equals $type */
+	reg::packed(54, MAY_BE_BOOL), /* equals return */
+	reg::packed(189, MAY_BE_BOOL), /* recreate $isExplicitMixed */
+	reg::packed(205, MAY_BE_NULL, 24), /* recreate $subtractedType */
+	reg::packed(12, MAY_BE_NULL, 24), /* recreate $witnessType */
+	reg::packed(54, 0, 220), /* recreate return */
+	reg::packed(252, 0, 261), /* toNativePhpTypeNode $position */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 12 /* __construct */, 0, 0, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReason = { { 25 /* getReason */, 0, 1, 0, 1, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig describe = { { 69 /* describe */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getIterableKeyType = { { 96 /* getIterableKeyType */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getIterableValueType = { { 115 /* getIterableValueType */, 0, 5, 0, 5, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig subtract = { { 141 /* subtract */, 1, 6, 1, 7, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 150 /* equals */, 1, 8, 1, 9, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toNativePhpTypeNode = { { 198 /* toNativePhpTypeNode */, 1, 10, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 42 /* __construct */, 0, 0, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReason = { { 55 /* getReason */, 0, 2, 0, 2, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describe = { { 99 /* describe */, 1, 3, 1, 4, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describeWitnessType = { { 108 /* describeWitnessType */, 1, 5, 1, 6, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getIterableKeyType = { { 128 /* getIterableKeyType */, 0, 7, 0, 7, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getIterableValueType = { { 147 /* getIterableValueType */, 0, 8, 0, 8, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig subtract = { { 173 /* subtract */, 1, 9, 1, 10, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 182 /* equals */, 1, 11, 1, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig recreate = { { 243 /* recreate */, 3, 13, 3, 16, ZEND_ACC_PROTECTED } };
+inline constexpr sigtab::Sig toNativePhpTypeNode = { { 293 /* toNativePhpTypeNode */, 1, 17, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ErrorType

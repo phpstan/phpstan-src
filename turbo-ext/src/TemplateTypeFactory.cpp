@@ -94,7 +94,11 @@ public:
 			return of(pt_template_constant_string_type_new, scope, strategy, variance, nameStr, bound, defaultType);
 		}
 
-		if (instanceof_function(boundClass, pt_ce_integer_type) && (boundClass == pt_ce_integer_type || instanceof_function(boundClass, pt_ce_integer_range_type) || isTemplate)) {
+		if (instanceof_function(boundClass, pt_ce_integer_range_type) && (boundClass == pt_ce_integer_range_type || isTemplate)) {
+			return of(pt_template_integer_range_type_new, scope, strategy, variance, nameStr, bound, defaultType);
+		}
+
+		if (instanceof_function(boundClass, pt_ce_integer_type) && (boundClass == pt_ce_integer_type || isTemplate)) {
 			return of(pt_template_integer_type_new, scope, strategy, variance, nameStr, bound, defaultType);
 		}
 
@@ -102,8 +106,15 @@ public:
 			return of(pt_template_constant_integer_type_new, scope, strategy, variance, nameStr, bound, defaultType);
 		}
 
-		/* Catches plain FloatType and the float subtypes that narrowing a bound produces, a FloatRangeType or a ConstantFloatType, neither of which has a dedicated Template* class to fall into — like the twin */
-		if (instanceof_function(boundClass, pt_ce_float_type)) {
+		if (instanceof_function(boundClass, pt_ce_float_range_type) && (boundClass == pt_ce_float_range_type || isTemplate)) {
+			return of(pt_template_float_range_type_new, scope, strategy, variance, nameStr, bound, defaultType);
+		}
+
+		if (instanceof_function(boundClass, pt_ce_constant_float_type) && (boundClass == pt_ce_constant_float_type || isTemplate)) {
+			return of(pt_template_constant_float_type_new, scope, strategy, variance, nameStr, bound, defaultType);
+		}
+
+		if (instanceof_function(boundClass, pt_ce_float_type) && (boundClass == pt_ce_float_type || isTemplate)) {
 			return of(pt_template_float_type_new, scope, strategy, variance, nameStr, bound, defaultType);
 		}
 

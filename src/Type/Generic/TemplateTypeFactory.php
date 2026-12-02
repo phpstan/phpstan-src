@@ -8,8 +8,10 @@ use PHPStan\Type\ArrayType;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
+use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\FloatRangeType;
 use PHPStan\Type\FloatType;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
@@ -77,7 +79,11 @@ final class TemplateTypeFactory
 			return new TemplateConstantStringType($scope, $strategy, $variance, $name, $bound, $default);
 		}
 
-		if ($bound instanceof IntegerType && ($boundClass === IntegerType::class || $bound instanceof IntegerRangeType || $bound instanceof TemplateType)) {
+		if ($bound instanceof IntegerRangeType && ($boundClass === IntegerRangeType::class || $bound instanceof TemplateType)) {
+			return new TemplateIntegerRangeType($scope, $strategy, $variance, $name, $bound, $default);
+		}
+
+		if ($bound instanceof IntegerType && ($boundClass === IntegerType::class || $bound instanceof TemplateType)) {
 			return new TemplateIntegerType($scope, $strategy, $variance, $name, $bound, $default);
 		}
 
@@ -85,10 +91,15 @@ final class TemplateTypeFactory
 			return new TemplateConstantIntegerType($scope, $strategy, $variance, $name, $bound, $default);
 		}
 
-		// Catches plain FloatType and the float subtypes that narrowing a bound
-		// produces, a FloatRangeType or a ConstantFloatType, neither of which has a
-		// dedicated Template* class to fall into.
-		if ($bound instanceof FloatType) {
+		if ($bound instanceof FloatRangeType && ($boundClass === FloatRangeType::class || $bound instanceof TemplateType)) {
+			return new TemplateFloatRangeType($scope, $strategy, $variance, $name, $bound, $default);
+		}
+
+		if ($bound instanceof ConstantFloatType && ($boundClass === ConstantFloatType::class || $bound instanceof TemplateType)) {
+			return new TemplateConstantFloatType($scope, $strategy, $variance, $name, $bound, $default);
+		}
+
+		if ($bound instanceof FloatType && ($boundClass === FloatType::class || $bound instanceof TemplateType)) {
 			return new TemplateFloatType($scope, $strategy, $variance, $name, $bound, $default);
 		}
 

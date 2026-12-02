@@ -816,7 +816,8 @@ public:
 			}
 		}
 		if (!delegate) {
-			delegate = instanceof_function(Z_OBJCE_P(otherType), pt_ce_never_type) || instanceof_function(Z_OBJCE_P(otherType), pt_ce_integer_range_type)
+			delegate = instanceof_function(Z_OBJCE_P(otherType), pt_ce_never_type)
+				|| (instanceof_function(Z_OBJCE_P(otherType), pt_ce_integer_range_type) && !instanceof_function(Z_OBJCE_P(otherType), pt_ce_template_integer_range_type))
 				// stands for its delegate, which can itself be a union
 				|| instanceof_function(Z_OBJCE_P(otherType), pt_ce_unresolved_template_argument_type);
 		}

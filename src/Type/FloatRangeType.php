@@ -16,6 +16,7 @@ use PHPStan\Type\Accessory\AccessoryUppercaseStringType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\Generic\TemplateFloatRangeType;
 use function array_map;
 use function get_class;
 use function is_finite;
@@ -49,7 +50,7 @@ use const PHP_INT_MIN;
 class FloatRangeType extends FloatType implements CompoundType
 {
 
-	private function __construct(private float $min, private float $max)
+	protected function __construct(private float $min, private float $max)
 	{
 		parent::__construct();
 	}
@@ -484,6 +485,11 @@ class FloatRangeType extends FloatType implements CompoundType
 	 */
 	public function tryIntersect(Type $otherType): ?Type
 	{
+		// a template stands for an unknown part of its range, not for all of it
+		if ($otherType instanceof TemplateFloatRangeType) {
+			return null;
+		}
+
 		$bounds = self::getOrdinalBounds($otherType);
 		if ($bounds !== null) {
 			[$otherMin, $otherMax] = $bounds;
@@ -513,6 +519,10 @@ class FloatRangeType extends FloatType implements CompoundType
 	{
 		if (get_class($typeToRemove) === parent::class) {
 			return new NeverType();
+		}
+
+		if ($typeToRemove instanceof TemplateFloatRangeType) {
+			return null;
 		}
 
 		$bounds = self::getOrdinalBounds($typeToRemove);

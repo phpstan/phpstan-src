@@ -202,7 +202,7 @@ using Sig = reg::Sig<strings, args>;
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 8 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig __construct = { { 8 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PROTECTED } };
 inline constexpr sigtab::Sig fromInterval = { { 47 /* fromInterval */, 2, 2, 3, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isDisjoint = { { 104 /* isDisjoint */, 4, 6, 5, 11, ZEND_ACC_PROTECTED | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createAllSmallerThan = { { 121 /* createAllSmallerThan */, 1, 12, 1, 13, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };

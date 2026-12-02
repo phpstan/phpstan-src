@@ -29,6 +29,7 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\Generic\AbsorbedTemplateArgumentType;
 use PHPStan\Type\Generic\GenericClassStringType;
+use PHPStan\Type\Generic\TemplateIntegerRangeType;
 use PHPStan\Type\Generic\TemplateIterableType;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateType;
@@ -389,7 +390,7 @@ class UnionType implements CompoundType
 			($otherType instanceof self && !$otherType instanceof TemplateUnionType)
 			|| ($otherType instanceof IterableType && !$otherType instanceof TemplateIterableType)
 			|| $otherType instanceof NeverType
-			|| $otherType instanceof IntegerRangeType
+			|| ($otherType instanceof IntegerRangeType && !$otherType instanceof TemplateIntegerRangeType)
 			// stands for its delegate, which can itself be a union
 			|| $otherType instanceof UnresolvedTemplateArgumentType
 			// unfolds to its members, each of which another member here can hold

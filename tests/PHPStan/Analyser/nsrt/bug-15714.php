@@ -82,7 +82,7 @@ function absoluteInt(int $t): int
 	assertType('int<0, max>', abs($t));
 
 	if ($t < 0) {
-		assertType('int<0, max>', abs($t));
+		assertType('int<1, max>', abs($t));
 	}
 
 	return $t;
@@ -139,7 +139,7 @@ function unionBound($t)
 function rangeBound(float $t): float
 {
 	assertType('T of float<0.0, 1.0> (function Bug15714\rangeBound(), argument)', $t);
-	assertType('float<0.0, 1.0>', abs($t));
+	assertType('T of float<0.0, 1.0> (function Bug15714\rangeBound(), argument)', abs($t));
 
 	return $t;
 }

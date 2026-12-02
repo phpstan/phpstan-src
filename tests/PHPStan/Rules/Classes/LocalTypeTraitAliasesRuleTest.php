@@ -123,4 +123,14 @@ class LocalTypeTraitAliasesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-11591.php'], []);
 	}
 
+	public function testGenericTypeAliasShadowTemplate(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-type-alias-shadow-template.php'], [
+			[
+				'PHPDoc tag @phpstan-type Shadows<T> template T shadows @template T for trait GenericTypeAliasShadowTemplate\\FooTrait.',
+				22,
+			],
+		]);
+	}
+
 }

@@ -124,6 +124,11 @@ final class ValidateIgnoredErrorsExtension extends CompilerExtension
 								return null;
 							}
 
+							public function resolveTypeAliasWithArguments(string $aliasName, array $arguments, NameScope $nameScope): ?Type
+							{
+								return null;
+							}
+
 						}),
 						$constantResolver,
 						new InitializerExprTypeResolver($constantResolver, $reflectionProviderProvider, new PhpVersion(PHP_VERSION_ID), new OperatorTypeSpecifyingExtensionRegistry(new DirectExtensionsCollection([])), new UnaryOperatorTypeSpecifyingExtensionRegistry(new DirectExtensionsCollection([])), new OversizedArrayBuilder(), true, $valueDependencyCollector),

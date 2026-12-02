@@ -835,6 +835,20 @@ final class TypeNodeResolver
 		}
 
 		$genericTypes = $this->resolveMultiple($typeNode->genericTypes, $nameScope);
+
+		if (
+			!$typeNode->type instanceof NameNode
+			&& !$nameScope->shouldBypassTypeAliases()
+			&& (
+				$nameScope->hasTypeAlias($typeNode->type->name)
+				|| $this->getTypeAliasResolver()->hasTypeAlias($typeNode->type->name, null)
+			)
+		) {
+			$aliasType = $this->getTypeAliasResolver()->resolveTypeAliasWithArguments($typeNode->type->name, $genericTypes, $nameScope);
+			if ($aliasType !== null) {
+				return $aliasType;
+			}
+		}
 		$variances = array_map(
 			static function (string $variance): TemplateTypeVariance {
 				switch ($variance) {

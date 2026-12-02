@@ -27,9 +27,13 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
 use function array_key_exists;
+use function array_keys;
 use function array_merge;
+use function explode;
 use function in_array;
 use function sprintf;
+use function strtolower;
+use function trim;
 
 #[AutowiredService]
 final class LocalTypeAliasesCheck
@@ -138,7 +142,7 @@ final class LocalTypeAliasesCheck
 				continue;
 			}
 
-			if (array_key_exists($aliasName, $this->globalTypeAliases)) {
+			if ($this->isGlobalTypeAlias($aliasName)) {
 				$errors[] = RuleErrorBuilder::message(sprintf('Type alias %s already exists as a global type alias.', $aliasName))->identifier('typeAlias.duplicate')->build();
 				continue;
 			}
@@ -203,7 +207,7 @@ final class LocalTypeAliasesCheck
 				continue;
 			}
 
-			if (array_key_exists($aliasName, $this->globalTypeAliases)) {
+			if ($this->isGlobalTypeAlias($aliasName)) {
 				$errors[] = RuleErrorBuilder::message(sprintf('Type alias %s already exists as a global type alias.', $aliasName))->identifier('typeAlias.duplicate')->build();
 				continue;
 			}
@@ -215,7 +219,25 @@ final class LocalTypeAliasesCheck
 				continue;
 			}
 
-			$resolvedType = $typeAliasTag->getTypeAlias()->resolve($this->typeNodeResolver);
+			// the alias's own parameter wins in its body, like a method's template over the class's
+			$typeAlias = $typeAliasTag->getTypeAlias();
+			$classTemplateTypes = $reflection->getTemplateTypeMap()->getTypes();
+			foreach ($typeAlias->getTemplateNames() as $templateName) {
+				if (!array_key_exists($templateName, $classTemplateTypes)) {
+					continue;
+				}
+
+				$errors[] = RuleErrorBuilder::message(sprintf(
+					'PHPDoc tag @phpstan-type %s template %s shadows @template %s for %s %s.',
+					$typeAlias->describe(),
+					$templateName,
+					$classTemplateTypes[$templateName]->describe(VerbosityLevel::typeOnly()),
+					strtolower($reflection->getClassTypeDescription()),
+					$reflection->getDisplayName(false),
+				))->identifier('typeAlias.shadowTemplate')->build();
+			}
+
+			$resolvedType = $typeAlias->resolve($this->typeNodeResolver);
 			if ($this->hasErrorType($resolvedType, $aliasName, $errors)) {
 				continue;
 			}
@@ -404,6 +426,18 @@ final class LocalTypeAliasesCheck
 		});
 
 		return $foundError;
+	}
+
+	private function isGlobalTypeAlias(string $aliasName): bool
+	{
+		foreach (array_keys($this->globalTypeAliases) as $key) {
+			// the key of a generic alias declares its parameters too, like `Foo<T>`
+			if (trim(explode('<', $key, 2)[0]) === $aliasName) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 }

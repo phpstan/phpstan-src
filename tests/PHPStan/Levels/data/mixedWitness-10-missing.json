@@ -11,11 +11,6 @@
     },
     {
         "message": "Method Levels\\MixedWitness\\Foo::returnImplicitOrUnion() should return string but returns int|null.",
-        "line": 27,
-        "ignorable": true
-    },
-    {
-        "message": "Parameter #1 $s of method Levels\\MixedWitness\\Foo::doString() expects string, int given.",
         "line": 32,
         "ignorable": true
     },
@@ -25,7 +20,7 @@
         "ignorable": true
     },
     {
-        "message": "Property Levels\\MixedWitness\\Foo::$string (string) does not accept int.",
+        "message": "Parameter #1 $s of method Levels\\MixedWitness\\Foo::doString() expects string, int given.",
         "line": 42,
         "ignorable": true
     },
@@ -35,8 +30,18 @@
         "ignorable": true
     },
     {
+        "message": "Property Levels\\MixedWitness\\Foo::$string (string) does not accept int.",
+        "line": 52,
+        "ignorable": true
+    },
+    {
         "message": "Method Levels\\MixedWitness\\Foo::returnExplicitOrNull() should return string but returns null.",
         "line": 22,
+        "ignorable": true
+    },
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnExplicitOrNullableString() should return string but returns string|null.",
+        "line": 27,
         "ignorable": true
     }
 ]

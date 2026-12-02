@@ -6,17 +6,17 @@
     },
     {
         "message": "Method Levels\\MixedWitness\\Foo::returnImplicitOrUnion() should return string but returns mixed.",
-        "line": 27,
+        "line": 32,
         "ignorable": true
     },
     {
         "message": "Parameter #1 $s of method Levels\\MixedWitness\\Foo::doString() expects string, mixed given.",
-        "line": 37,
+        "line": 42,
         "ignorable": true
     },
     {
         "message": "Property Levels\\MixedWitness\\Foo::$string (string) does not accept mixed.",
-        "line": 47,
+        "line": 52,
         "ignorable": true
     }
 ]

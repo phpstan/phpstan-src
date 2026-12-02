@@ -10,18 +10,23 @@
         "ignorable": true
     },
     {
+        "message": "Method Levels\\MixedWitness\\Foo::returnExplicitOrNullableString() should return string but returns mixed.",
+        "line": 27,
+        "ignorable": true
+    },
+    {
         "message": "Parameter #1 $s of method Levels\\MixedWitness\\Foo::doString() expects string, mixed given.",
-        "line": 32,
+        "line": 37,
         "ignorable": true
     },
     {
         "message": "Property Levels\\MixedWitness\\Foo::$string (string) does not accept mixed.",
-        "line": 42,
+        "line": 47,
         "ignorable": true
     },
     {
         "message": "Method Levels\\MixedWitness\\Foo::accepted() should return string but returns mixed.",
-        "line": 52,
+        "line": 57,
         "ignorable": true
     }
 ]

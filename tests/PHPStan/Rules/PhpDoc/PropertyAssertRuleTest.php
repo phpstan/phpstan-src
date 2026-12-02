@@ -45,36 +45,22 @@ class PropertyAssertRuleTest extends RuleTestCase
 	{
 		$this->analyse([__DIR__ . '/data/property-assert.php'], [
 			[
-				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$nonBool requires type bool, string given.',
-				23,
-			],
-			[
-				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$nullableBool requires type bool, bool|null given.',
-				31,
-			],
-			[
-				'PHPDoc tag @phpstan-assert-if-false above property PropertyAssert\\Foo::$nullableBool requires type bool, bool|null given.',
-				31,
-			],
-			[
-				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$plain is supported only on properties with a get hook.',
+				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$plain is not supported.',
 				36,
 			],
 			[
-				'Assert references unknown $this->unknown.',
-				39,
+				'PHPDoc tag @phpstan-assert above property PropertyAssert\\Foo::$aboveProperty is not supported.',
+				43,
+				'Put it above the get hook instead.',
 			],
 			[
-				'Assert references unknown parameter $name.',
-				44,
+				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$aboveProperty is not supported.',
+				43,
+				'Put it above the get hook instead.',
 			],
 			[
-				'Asserted type string|null for $this->name with type string|null does not narrow down the type.',
-				49,
-			],
-			[
-				'Asserted type int for $this->name with type string|null can never happen.',
-				53,
+				'PHPDoc tag @phpstan-assert-if-true above property PropertyAssert\\Foo::$promoted is not supported.',
+				80,
 			],
 		]);
 	}

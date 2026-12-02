@@ -13,16 +13,21 @@ final class Sponsor
 
 	public ?string $sponsorUrl = null;
 
-	/**
-	 * @phpstan-assert-if-true !null $this->sponsorName
-	 * @phpstan-assert-if-true !null $this->sponsorUrl
-	 */
 	public bool $sponsored {
+		/**
+		 * @phpstan-assert-if-true !null $this->sponsorName
+		 * @phpstan-assert-if-true !null $this->sponsorUrl
+		 */
 		get => $this->sponsorName !== null && $this->sponsorUrl !== null;
 	}
 
-	/** @phpstan-assert-if-false null $this->sponsorName */
 	public bool $named {
+		/** @phpstan-assert-if-false null $this->sponsorName */
+		get => $this->sponsorName !== null;
+	}
+
+	/** @phpstan-assert-if-true !null $this->sponsorName */
+	public bool $assertAboveProperty {
 		get => $this->sponsorName !== null;
 	}
 
@@ -36,8 +41,10 @@ final class Sponsor
 interface HasValue
 {
 
-	/** @phpstan-assert-if-true int $this->value */
-	public bool $hasValue { get; }
+	public bool $hasValue {
+		/** @phpstan-assert-if-true int $this->value */
+		get;
+	}
 
 	public ?int $value { get; }
 
@@ -61,8 +68,8 @@ class Box
 	/** @var T|null */
 	public ?object $value = null;
 
-	/** @phpstan-assert-if-true T $this->value */
 	public bool $full {
+		/** @phpstan-assert-if-true T $this->value */
 		get => $this->value !== null;
 	}
 
@@ -71,6 +78,16 @@ class Box
 /** @extends Box<\stdClass> */
 final class StdClassBox extends Box
 {
+
+}
+
+/** @extends Box<\DateTime> */
+final class DateTimeBox extends Box
+{
+
+	public bool $full {
+		get => $this->value !== null;
+	}
 
 }
 
@@ -104,12 +121,16 @@ function doBar(Sponsor $sponsor): void
 	} else {
 		assertType('string', $sponsor->sponsorName);
 	}
+
+	if ($sponsor->assertAboveProperty) {
+		assertType('string|null', $sponsor->sponsorName);
+	}
 }
 
 /**
  * @param Box<\DateTimeImmutable> $box
  */
-function doBaz(HasValue $hasValue, ValueImpl $valueImpl, Box $box, StdClassBox $stdClassBox): void
+function doBaz(HasValue $hasValue, ValueImpl $valueImpl, Box $box, StdClassBox $stdClassBox, DateTimeBox $dateTimeBox): void
 {
 	if ($hasValue->hasValue) {
 		assertType('int', $hasValue->value);
@@ -127,6 +148,10 @@ function doBaz(HasValue $hasValue, ValueImpl $valueImpl, Box $box, StdClassBox $
 
 	if ($stdClassBox->full) {
 		assertType('stdClass', $stdClassBox->value);
+	}
+
+	if ($dateTimeBox->full) {
+		assertType('DateTime', $dateTimeBox->value);
 	}
 }
 

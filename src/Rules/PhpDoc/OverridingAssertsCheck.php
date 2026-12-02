@@ -73,11 +73,10 @@ final class OverridingAssertsCheck
 		$branches = [
 			'' => [$parentAsserts->getAsserts(), $asserts->getAsserts()],
 		];
-		$returnBoolean = $returnType->toBoolean();
-		if (!$returnBoolean->isFalse()->yes()) {
+		if (!$returnType->toBoolean()->isFalse()->yes()) {
 			$branches[sprintf(' when %s true', $conditionSubject)] = [$parentAsserts->getAssertsIfTrue(), array_merge($asserts->getAsserts(), $asserts->getAssertsIfTrue())];
 		}
-		if (!$returnBoolean->isTrue()->yes()) {
+		if (!$returnType->toBoolean()->isTrue()->yes()) {
 			$branches[sprintf(' when %s false', $conditionSubject)] = [$parentAsserts->getAssertsIfFalse(), array_merge($asserts->getAsserts(), $asserts->getAssertsIfFalse())];
 		}
 

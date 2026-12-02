@@ -22,6 +22,11 @@ class Foo
 		return $c ? $explicit : null;
 	}
 
+	public function returnExplicitOrNullableString(bool $c, mixed $explicit, ?string $nullableString): string
+	{
+		return $c ? $explicit : $nullableString;
+	}
+
 	public function returnImplicitOrUnion(bool $c, bool $d, $implicit): string
 	{
 		return $c ? $implicit : ($d ? 1 : null);

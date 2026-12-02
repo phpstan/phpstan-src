@@ -8863,7 +8863,176 @@ public:
 			scopeObject = openedObject;
 			scopeIsWorkingCopy = true;
 		}
-		return otherSpecifyInPlace(scopeObject, expr, newType, newNativeType, pt_trinary_singleton(PT_TRI_YES), trackedType, trackedNativeType);
+		/* specifyNarrowedExpressionTypeInPlace() (twin, private): only a
+		 * receiver that could be null before gave its fetches a null */
+		zval exprZv;
+		ZVAL_OBJ(&exprZv, expr);
+		zv::Val exprString = thisGetNodeKey(&exprZv);
+		if (UNEXPECTED(exprString.isUndef())) return false;
+		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
+		bool couldBeNull = true;
+		{
+			HashTable *nativeTable = otherTable(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+			if (UNEXPECTED(nativeTable == NULL)) return false;
+			zval *previousHolder = zend_symtable_find(nativeTable, key.get());
+			if (previousHolder != NULL) {
+				zv::Val previousType = holderType(zv::Ref(previousHolder));
+				if (UNEXPECTED(previousType.isUndef())) return false;
+				if (UNEXPECTED(!pt_type_combinator_contains_null(previousType.raw(), couldBeNull))) return false;
+			}
+		}
+		if (UNEXPECTED(!otherSpecifyInPlace(scopeObject, expr, newType, newNativeType, pt_trinary_singleton(PT_TRI_YES), trackedType, trackedNativeType))) return false;
+		if (!couldBeNull) return true;
+		bool nativeContainsNull;
+		if (UNEXPECTED(!pt_type_combinator_contains_null(newNativeType, nativeContainsNull))) return false;
+		if (nativeContainsNull) return true;
+
+		zval keyZv;
+		ZVAL_STR(&keyZv, key.get());
+		zval args[2];
+		ZVAL_COPY_VALUE(&args[0], &keyZv);
+		ZVAL_COPY_VALUE(&args[1], newNativeType);
+		zv::Val narrowed = otherPrivate(scopeObject, PT_LC("narrowpropertyfetchesonnonnullreceiver"), 2, args, [&](MutatingScope &other) {
+			return other.narrowPropertyFetchesOnNonNullReceiver(key.get(), newNativeType) ? zv::Val::null() : zv::Val();
+		});
+		return !narrowed.isUndef();
+	}
+
+	/* narrowPropertyFetchesOnNonNullReceiver() (twin, private): the tracked
+	 * fetches on a receiver a narrowing made non-null lose the null a read
+	 * on null gave them, unless their property can hold null itself. The
+	 * twin's foreach runs on a copy of the table, so the changes are
+	 * collected first and written after the walk. false = pending exception */
+	[[nodiscard]] bool narrowPropertyFetchesOnNonNullReceiver(zend_string *receiverKey, zval *receiverNativeType)
+	{
+		struct Change
+		{
+			zv::Str key;
+			zv::Val fetch;
+			zv::Val type;
+			zend_long certainty;
+		};
+		std::vector<Change> changes;
+		HashTable *nativeTable = otherTable(self, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+		if (UNEXPECTED(nativeTable == NULL)) return false;
+		zval tableZv;
+		ZVAL_ARR(&tableZv, nativeTable);
+		size_t receiverLength = ZSTR_LEN(receiverKey);
+		for (auto entry : zv::ArrRef(&tableZv)) {
+			zend_string *entryKey = entry.stringKeyOrNull();
+			/* str_starts_with($exprString, $receiverKey . '->') */
+			if (entryKey == NULL
+				|| ZSTR_LEN(entryKey) < receiverLength + 2
+				|| memcmp(ZSTR_VAL(entryKey), ZSTR_VAL(receiverKey), receiverLength) != 0
+				|| ZSTR_VAL(entryKey)[receiverLength] != '-'
+				|| ZSTR_VAL(entryKey)[receiverLength + 1] != '>') {
+				continue;
+			}
+			zv::Val fetch = holderExpr(entry.value());
+			if (UNEXPECTED(fetch.isUndef())) return false;
+			bool isPropertyFetch;
+			if (UNEXPECTED(!isInstance(fetch.ref(), PT_CLASS_PROPERTY_FETCH, isPropertyFetch))) return false;
+			if (!isPropertyFetch) continue;
+			zv::Val type = holderType(entry.value());
+			if (UNEXPECTED(type.isUndef())) return false;
+			bool typeContainsNull;
+			if (UNEXPECTED(!pt_type_combinator_contains_null(type.raw(), typeContainsNull))) return false;
+			if (!typeContainsNull) continue;
+			zv::Val propertyNativeType = nativePropertyTypeFromReceiver(Z_OBJ_P(fetch.raw()), receiverKey, receiverNativeType);
+			if (UNEXPECTED(propertyNativeType.isUndef())) return false;
+			if (propertyNativeType.isNull()) continue;
+			/* !$propertyNativeType->isNull()->no(): a mixed property can hold null too */
+			zv::Val propertyIsNull = pt_type_call(Z_OBJ_P(propertyNativeType.raw()), PT_LC("isnull"), 0, NULL);
+			if (UNEXPECTED(propertyIsNull.isUndef())) return false;
+			zend_long propertyIsNullValue = pt_type_trinary_value(propertyIsNull.raw());
+			if (UNEXPECTED(propertyIsNullValue < 0)) return false;
+			if (propertyIsNullValue != PT_TRI_NO) continue;
+			zend_long certainty = holderCertainty(entry.value());
+			if (UNEXPECTED(certainty < 0)) return false;
+			zv::Val withoutNull = pt_type_combinator_remove_null(type.raw());
+			if (UNEXPECTED(withoutNull.isUndef())) return false;
+			changes.push_back(Change{zv::Str::copyOf(entryKey), std::move(fetch), std::move(withoutNull), certainty});
+		}
+
+		bool promoted = slotBool(PT_MS_PROP_NATIVE_TYPES_PROMOTED);
+		for (Change &change : changes) {
+			zval holder;
+			pt_holder_create(&holder, change.fetch.raw(), change.type.raw(), change.certainty);
+			zv::Val ownedHolder = zv::Val::adopt(holder);
+			if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), change.key.get(), ownedHolder.raw()))) return false;
+			if (!promoted) continue;
+			HashTable *table = otherTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+			if (UNEXPECTED(table == NULL)) return false;
+			zval *promotedHolder = zend_symtable_find(table, change.key.get());
+			if (promotedHolder == NULL) continue;
+			zv::Val promotedType = holderType(zv::Ref(promotedHolder));
+			if (UNEXPECTED(promotedType.isUndef())) return false;
+			zend_long promotedCertainty = holderCertainty(zv::Ref(promotedHolder));
+			if (UNEXPECTED(promotedCertainty < 0)) return false;
+			zv::Val promotedWithoutNull = pt_type_combinator_remove_null(promotedType.raw());
+			if (UNEXPECTED(promotedWithoutNull.isUndef())) return false;
+			zval newPromotedHolder;
+			pt_holder_create(&newPromotedHolder, change.fetch.raw(), promotedWithoutNull.raw(), promotedCertainty);
+			zv::Val ownedPromotedHolder = zv::Val::adopt(newPromotedHolder);
+			if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), change.key.get(), ownedPromotedHolder.raw()))) return false;
+		}
+
+		return true;
+	}
+
+	/* getNativePropertyTypeFromReceiver() (twin, private): the declared
+	 * native type of $fetch on the receiver, PHP null when $fetch is not a
+	 * chain of fetches from it whose every link has a native type without
+	 * null. UNDEF = pending exception */
+	zv::Val nativePropertyTypeFromReceiver(zend_object *fetch, zend_string *receiverKey, zval *receiverNativeType)
+	{
+		bool nameIsIdentifier;
+		if (UNEXPECTED(!nodeNameIs(fetch, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
+		if (!nameIsIdentifier) return zv::Val::null();
+
+		zv::Ref var = nodeProp(fetch, PT_LC("var"));
+		if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+		var = var.deref();
+		zv::Val varKey = thisGetNodeKey(var.raw());
+		if (UNEXPECTED(varKey.isUndef())) return zv::Val();
+		zv::Val holderTypeOnReceiver;
+		if (varKey.ref().isString() && zend_string_equals(varKey.ref().asString(), receiverKey)) {
+			holderTypeOnReceiver = zv::Val::copyOf(zv::Ref(receiverNativeType));
+		} else {
+			bool varIsPropertyFetch;
+			if (UNEXPECTED(!isInstance(var, PT_CLASS_PROPERTY_FETCH, varIsPropertyFetch))) return zv::Val();
+			if (!varIsPropertyFetch) return zv::Val::null();
+			holderTypeOnReceiver = nativePropertyTypeFromReceiver(var.asObject(), receiverKey, receiverNativeType);
+			if (UNEXPECTED(holderTypeOnReceiver.isUndef())) return zv::Val();
+			if (holderTypeOnReceiver.isNull()) return zv::Val::null();
+			bool holderContainsNull;
+			if (UNEXPECTED(!pt_type_combinator_contains_null(holderTypeOnReceiver.raw(), holderContainsNull))) return zv::Val();
+			if (holderContainsNull) return zv::Val::null();
+		}
+
+		zv::Val nameString = memberNameString(fetch);
+		if (UNEXPECTED(nameString.isUndef())) return zv::Val();
+		if (UNEXPECTED(!holderTypeOnReceiver.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function hasInstanceProperty() on %s", zend_zval_value_name(holderTypeOnReceiver.raw()));
+			return zv::Val();
+		}
+		zend_long hasProperty = pt_type_op_trinary(Z_OBJ_P(holderTypeOnReceiver.raw()), PT_OP_HAS_INSTANCE_PROPERTY, 1, nameString.raw());
+		if (UNEXPECTED(hasProperty < 0)) return zv::Val();
+		if (hasProperty != PT_TRI_YES) return zv::Val::null();
+		zv::Val propertyReflection;
+		if (EXPECTED(nameString.ref().isString())) {
+			propertyReflection = pt_mutating_scope_get_instance_property_reflection(self, holderTypeOnReceiver.raw(), Z_STR_P(nameString.raw()));
+		} else {
+			zv::Args args{holderTypeOnReceiver.raw(), nameString.raw()};
+			propertyReflection = thisCallByName(PT_LC("getinstancepropertyreflection"), 2, args);
+		}
+		if (UNEXPECTED(propertyReflection.isUndef())) return zv::Val();
+		if (propertyReflection.isNull()) return zv::Val::null();
+		bool hasNativeType;
+		if (UNEXPECTED(!pt_extended_property_reflection_bool(propertyReflection.raw(), PT_PROP_HAS_NATIVE_TYPE, hasNativeType))) return zv::Val();
+		if (!hasNativeType) return zv::Val::null();
+
+		return pt_extended_property_reflection_call(propertyReflection.raw(), PT_PROP_GET_NATIVE_TYPE);
 	}
 
 	/* $specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType) */
@@ -13295,9 +13464,17 @@ public:
 			bool nameIsIdentifier;
 			if (UNEXPECTED(!nodeNameIs(expr, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
 			if (nameIsIdentifier) {
-				zv::Val propertyReflection = memberReflectionOfFetch(expr, native, false);
-				if (UNEXPECTED(propertyReflection.isUndef())) return zv::Val();
-				return propertyStateType(propertyReflection, native);
+				/* $native && NullsafeOperatorHelper::getNullsafeShortcircuitedExpr($expr->var) !== $expr->var */
+				bool receiverShortCircuits = false;
+				if (native) {
+					zv::Ref var = nodeProp(expr, PT_LC("var"));
+					if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+					var = var.deref();
+					zv::Val shortcircuited = pt_nullsafe_operator_helper_get_nullsafe_shortcircuited_expr(var.raw());
+					if (UNEXPECTED(shortcircuited.isUndef())) return zv::Val();
+					receiverShortCircuits = !(shortcircuited.ref().isObject() && var.isObject() && Z_OBJ_P(shortcircuited.raw()) == Z_OBJ_P(var.raw()));
+				}
+				return propertyFetchStateType(expr, native, receiverShortCircuits);
 			}
 		}
 
@@ -13347,13 +13524,7 @@ public:
 			bool nameIsIdentifier;
 			if (UNEXPECTED(!nodeNameIs(expr, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
 			if (nameIsIdentifier) {
-				zv::Ref var = nodeProp(expr, PT_LC("var"));
-				zv::Ref name = nodeProp(expr, PT_LC("name"));
-				if (UNEXPECTED(var.raw() == NULL || name.raw() == NULL)) return zv::Val();
-				zv::Args args{var.deref().raw(), name.deref().raw()};
-				zv::Val plainFetch = pt_type_new(PT_CLASS_PROPERTY_FETCH, 2, args);
-				if (UNEXPECTED(plainFetch.isUndef())) return zv::Val();
-				zv::Val plainType = resolveScopeStateType(Z_OBJ_P(plainFetch.raw()), native);
+				zv::Val plainType = propertyFetchStateType(expr, native, true);
 				if (UNEXPECTED(plainType.isUndef())) return zv::Val();
 				return pt_type_combinator_add_null(plainType.raw());
 			}
@@ -13481,6 +13652,42 @@ public:
 		/* genuinely non-narrowed expressions (calls, ...) have no
 		 * variable-callback hazard, so read them normally */
 		return native ? thisGetNativeType(&exprZv) : thisGetType(&exprZv);
+	}
+
+	/* resolvePropertyFetchStateType($expr->var, $expr->name, $native,
+	 * $receiverShortCircuits) (private): the state of `$var->name`, read
+	 * off $expr's var and name. Natively, a read on null gives null, so a
+	 * receiver that can be null adds null to the property's type, unless it
+	 * short-circuits a nullsafe chain. */
+	zv::Val propertyFetchStateType(zend_object *expr, bool native, bool receiverShortCircuits)
+	{
+		zv::Ref var = nodeProp(expr, PT_LC("var"));
+		if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+		var = var.deref();
+		if (UNEXPECTED(!var.isObject())) {
+			zend_type_error("PHPStan\\Analyser\\MutatingScope::resolveScopeStateType(): Argument #1 ($expr) must be of type PhpParser\\Node\\Expr, %s given", zend_zval_value_name(var.raw()));
+			return zv::Val();
+		}
+		zv::Val receiverType = resolveScopeStateType(var.asObject(), native);
+		if (UNEXPECTED(receiverType.isUndef())) return zv::Val();
+		zv::Val nameString = memberNameString(expr);
+		if (UNEXPECTED(nameString.isUndef())) return zv::Val();
+		bool readsOnNull = false;
+		if (native && !receiverShortCircuits) {
+			if (UNEXPECTED(!pt_type_combinator_contains_null(receiverType.raw(), readsOnNull))) return zv::Val();
+		}
+		zv::Val propertyReflection;
+		if (EXPECTED(receiverType.ref().isObject() && nameString.ref().isString())) {
+			propertyReflection = pt_mutating_scope_get_instance_property_reflection(self, receiverType.raw(), Z_STR_P(nameString.raw()));
+		} else {
+			zv::Args args{receiverType.raw(), nameString.raw()};
+			propertyReflection = thisCallByName(PT_LC("getinstancepropertyreflection"), 2, args);
+		}
+		if (UNEXPECTED(propertyReflection.isUndef())) return zv::Val();
+		if (propertyReflection.isNull() || !readsOnNull) return propertyStateType(propertyReflection, native);
+		zv::Val stateType = propertyStateType(propertyReflection, native);
+		if (UNEXPECTED(stateType.isUndef())) return zv::Val();
+		return pt_type_combinator_add_null(stateType.raw());
 	}
 
 	/* $this-><method>($this->resolveScopeStateType($expr->var, $native), $expr->name->toString()) */

@@ -713,6 +713,22 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 				'Strict comparison using === between float and null will always evaluate to false.',
 				23,
 			],
+			[
+				'Strict comparison using === between 0.0 and null will always evaluate to false.',
+				63,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				76,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				81,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				95,
+			],
 		]);
 	}
 

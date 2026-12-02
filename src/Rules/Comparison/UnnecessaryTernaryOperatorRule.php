@@ -173,8 +173,9 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			$otherType = $scope->getType($other);
 		}
 
-		// enum cases are not constant values, but each of them is a single value
-		if (!$otherType->isConstantValue()->yes() && count($otherType->getFiniteTypes()) !== 1) {
+		// a single value: a union of constants such as 1|-1 is a constant value
+		// too, and an enum case is not a constant value
+		if (count($otherType->getFiniteTypes()) !== 1) {
 			return false;
 		}
 		if (!$resultType->equals($otherType)) {

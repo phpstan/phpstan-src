@@ -242,3 +242,19 @@ class ConstantCondition
 	}
 
 }
+
+class UnionOfConstants
+{
+
+	public function sign(mixed $a, mixed $b, string $ordering): int
+	{
+		// both branches are 1|-1, but they never have the same value
+		if ($a === null || $b === null) {
+			$nullsFirst = $ordering === 'ASC_NULLS_FIRST' ? 1 : -1;
+			return $b === null ? $nullsFirst : -$nullsFirst;
+		}
+
+		return 0;
+	}
+
+}

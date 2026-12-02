@@ -121,3 +121,21 @@ function requiredAfterOptional()
 {
 
 }
+
+/** @template T of int<0, 5> */
+function integerRangeSupported()
+{
+
+}
+
+/** @template T of float<0, 1> */
+function floatRangeSupported()
+{
+
+}
+
+/** @template T of 1.5 */
+function constantFloatSupported()
+{
+
+}

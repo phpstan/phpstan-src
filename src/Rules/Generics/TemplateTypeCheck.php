@@ -17,12 +17,15 @@ use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
+use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\FloatRangeType;
 use PHPStan\Type\FloatType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeScope;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IterableType;
@@ -143,7 +146,10 @@ final class TemplateTypeCheck
 				&& $boundTypeClass !== StringType::class
 				&& $boundTypeClass !== ConstantIntegerType::class
 				&& $boundTypeClass !== IntegerType::class
+				&& $boundTypeClass !== IntegerRangeType::class
+				&& $boundTypeClass !== ConstantFloatType::class
 				&& $boundTypeClass !== FloatType::class
+				&& $boundTypeClass !== FloatRangeType::class
 				&& $boundTypeClass !== BooleanType::class
 				&& $boundTypeClass !== ObjectWithoutClassType::class
 				&& $boundTypeClass !== ObjectType::class

@@ -39,7 +39,7 @@ class FloatRangeType
 public:
 	explicit FloatRangeType(zend_object *self) : self(self) {}
 
-	/* private __construct(private float $min, private float $max):
+	/* protected __construct(private float $min, private float $max):
 	 * initializes the typed slots; parent::__construct() is FloatType's
 	 * empty constructor */
 	void construct(double min, double max)
@@ -622,6 +622,9 @@ public:
 	 * plain FloatType, null otherwise; UNDEF = pending exception */
 	zv::Val tryIntersect(zval *otherType) const
 	{
+		/* a template stands for an unknown part of its range, not for all of it */
+		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_template_float_range_type)) return zv::Val::null();
+
 		bool found;
 		zend_long otherMin = 0, otherMax = 0;
 		if (UNEXPECTED(!getOrdinalBounds(otherType, found, otherMin, otherMax))) return zv::Val();
@@ -648,6 +651,8 @@ public:
 	{
 		/* get_class($typeToRemove) === parent::class */
 		if (Z_OBJCE_P(typeToRemove) == pt_ce_float_type) return pt_type_new_never_type();
+
+		if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_template_float_range_type)) return zv::Val::null();
 
 		bool found;
 		zend_long removeMin = 0, removeMax = 0;

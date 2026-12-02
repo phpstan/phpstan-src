@@ -158,6 +158,9 @@ public:
 	 * exception */
 	static zv::Val tryRemove(zval *typeToRemove)
 	{
+		/* a template stands for an unknown part of its range, not for all of it */
+		if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_template_integer_range_type)) return zv::Val::null();
+
 		NullableLong removeValueMin, removeValueMax;
 		if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_integer_range_type)) {
 			if (UNEXPECTED(!pt_integer_range_bounds(Z_OBJ_P(typeToRemove), removeValueMin, removeValueMax))) return zv::Val();

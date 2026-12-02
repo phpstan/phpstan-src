@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
@@ -24,6 +25,11 @@ final class FiniteTypesRemoveRule implements RemoveRule
 		}
 		$finiteTypesToRemove = $typeToRemove->getFiniteTypes();
 		if ($finiteTypesToRemove === []) {
+			return null;
+		}
+
+		// a template of several values stands for an unknown part of them, not for all of them
+		if ($typeToRemove instanceof TemplateType && count($finiteTypesToRemove) > 1) {
 			return null;
 		}
 

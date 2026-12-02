@@ -16,6 +16,7 @@ use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\Generic\TemplateIntegerRangeType;
 use PHPStan\Type\Traits\OperatorTypeTrait;
 use function array_filter;
 use function array_map;
@@ -42,7 +43,7 @@ class IntegerRangeType extends IntegerType implements CompoundType
 
 	use OperatorTypeTrait;
 
-	private function __construct(private ?int $min, private ?int $max)
+	protected function __construct(private ?int $min, private ?int $max)
 	{
 		parent::__construct();
 		assert($min === null || $max === null || $min <= $max);
@@ -640,6 +641,11 @@ class IntegerRangeType extends IntegerType implements CompoundType
 	 */
 	public function tryUnion(Type $otherType): ?Type
 	{
+		// a template stands for an unknown part of its range, not for all of it
+		if ($otherType instanceof TemplateIntegerRangeType) {
+			return null;
+		}
+
 		if ($otherType instanceof self || $otherType instanceof ConstantIntegerType) {
 			if ($otherType instanceof self) {
 				$otherMin = $otherType->min;
@@ -673,6 +679,10 @@ class IntegerRangeType extends IntegerType implements CompoundType
 	 */
 	public function tryIntersect(Type $otherType): ?Type
 	{
+		if ($otherType instanceof TemplateIntegerRangeType) {
+			return null;
+		}
+
 		if ($otherType instanceof self || $otherType instanceof ConstantIntegerType) {
 			if ($otherType instanceof self) {
 				$otherMin = $otherType->min;
@@ -720,6 +730,10 @@ class IntegerRangeType extends IntegerType implements CompoundType
 	{
 		if (get_class($typeToRemove) === parent::class) {
 			return new NeverType();
+		}
+
+		if ($typeToRemove instanceof TemplateIntegerRangeType) {
+			return null;
 		}
 
 		if ($typeToRemove instanceof self || $typeToRemove instanceof ConstantIntegerType) {

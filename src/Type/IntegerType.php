@@ -12,6 +12,7 @@ use PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\Generic\TemplateIntegerRangeType;
 use PHPStan\Type\Traits\NonArrayTypeTrait;
 use PHPStan\Type\Traits\NonCallableTypeTrait;
 use PHPStan\Type\Traits\NonGeneralizableTypeTrait;
@@ -188,6 +189,11 @@ class IntegerType implements Type
 
 	public function tryRemove(Type $typeToRemove): ?Type
 	{
+		// a template stands for an unknown part of its range, not for all of it
+		if ($typeToRemove instanceof TemplateIntegerRangeType) {
+			return null;
+		}
+
 		if ($typeToRemove instanceof IntegerRangeType || $typeToRemove instanceof ConstantIntegerType) {
 			if ($typeToRemove instanceof IntegerRangeType) {
 				$removeValueMin = $typeToRemove->getMin();

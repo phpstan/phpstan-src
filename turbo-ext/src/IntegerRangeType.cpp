@@ -92,11 +92,12 @@ class IntegerRangeType
 public:
 	explicit IntegerRangeType(zend_object *self) : self(self) {}
 
-	/* private __construct(private ?int $min, private ?int $max): initializes
+	/* protected __construct(private ?int $min, private ?int $max): initializes
 	 * the typed slots; parent::__construct() is IntegerType's empty
 	 * constructor. The twin's two assert()s (min <= max, not both null)
-	 * hold for every caller — fromInterval() is the only one and validates
-	 * first — so nothing is asserted here. */
+	 * hold for every caller — fromInterval() validates first, and
+	 * TemplateIntegerRangeType copies an existing range's bounds — so
+	 * nothing is asserted here. */
 	void construct(NullableLong min, NullableLong max)
 	{
 		zval *minSlot = OBJ_PROP_NUM(self, slots::min);
@@ -820,6 +821,9 @@ public:
 	 * when the union needs a UnionType; UNDEF = pending exception */
 	zv::Val tryUnion(zval *otherType) const
 	{
+		/* a template stands for an unknown part of its range, not for all of it */
+		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_template_integer_range_type)) return zv::Val::null();
+
 		NullableLong otherMin = NullableLong::null(), otherMax = NullableLong::null();
 		bool integerLike;
 		if (UNEXPECTED(!boundsOf(otherType, integerLike, otherMin, otherMax))) return zv::Val();
@@ -848,6 +852,8 @@ public:
 	 * exception */
 	zv::Val tryIntersect(zval *otherType) const
 	{
+		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_template_integer_range_type)) return zv::Val::null();
+
 		NullableLong otherMin = NullableLong::null(), otherMax = NullableLong::null();
 		bool integerLike;
 		if (UNEXPECTED(!boundsOf(otherType, integerLike, otherMin, otherMax))) return zv::Val();
@@ -892,6 +898,8 @@ public:
 	{
 		/* get_class($typeToRemove) === parent::class */
 		if (Z_OBJCE_P(typeToRemove) == pt_ce_integer_type) return never();
+
+		if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_template_integer_range_type)) return zv::Val::null();
 
 		NullableLong removeMin = NullableLong::null(), removeMax = NullableLong::null();
 		bool integerLike;

@@ -1045,11 +1045,17 @@ inline zv::Val pt_type_finite_type_set_key(zval *type)
 /* parent::__construct($isExplicitMixed, $subtractedType) — MixedType's
  * constructor body on the object ($subtractedType NULL for null)
  * (MixedType.cpp) */
-void pt_mixed_type_construct(zend_object *self, bool isExplicitMixed, zval *subtractedType);
+void pt_mixed_type_construct(zend_object *self, bool isExplicitMixed, zval *subtractedType, zval *witnessType = NULL);
 /* the body of MixedType::describe() run on the object (its own class
  * answering the $this-calls inside it, as parent:: keeps it); UNDEF =
  * pending exception (MixedType.cpp) */
 zv::Val pt_mixed_type_describe(zend_object *self, zval *level);
+/* $this->witnessType (borrowed, IS_NULL or IS_OBJECT); NULL with an Error
+ * pending when the constructor never ran (MixedType.cpp) */
+zval *pt_mixed_type_witness(zend_object *self);
+/* both witnesses null, or equal ones; $type a MixedType; false with an
+ * exception pending (MixedType.cpp) */
+[[nodiscard]] bool pt_mixed_type_witness_equals(zend_object *self, zval *type, bool &out);
 /* parent::__construct($isExplicit, $reason) — NeverType's constructor body
  * on the object ($reason NULL for null) (NeverType.cpp) */
 void pt_never_type_construct(zend_object *self, bool isExplicit, zend_string *reason);

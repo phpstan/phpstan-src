@@ -3958,6 +3958,21 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testErrorTypeWitness(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/error-type-witness.php'], [
+			[
+				'Parameter #1 $string of function strlen expects string, int given.',
+				15,
+			],
+			[
+				'Parameter #1 $string of function strlen expects string, array<int, int> given.',
+				26,
+			],
+		]);
+	}
+
 	public function testRecursiveTypes(): void
 	{
 		$this->analyse([__DIR__ . '/data/recursive-types.php'], [

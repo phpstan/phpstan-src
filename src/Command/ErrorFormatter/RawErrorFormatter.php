@@ -2,6 +2,7 @@
 
 namespace PHPStan\Command\ErrorFormatter;
 
+use Exception;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -47,6 +48,22 @@ final class RawErrorFormatter implements ErrorFormatter
 		}
 
 		return $analysisResult->hasErrors() ? 1 : 0;
+	}
+
+	public function demoErrorAnnotations(): void
+	{
+		$this->demoObjectShape(new Exception());
+		$rocket = '🚀 launch 😃';
+		if ($rocket === '🐢 slow') {
+			return;
+		}
+	}
+
+	/**
+	 * @param object{foo: int, bar: string} $o
+	 */
+	private function demoObjectShape(object $o): void
+	{
 	}
 
 }

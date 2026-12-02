@@ -1,0 +1,8 @@
+parameters:
+	level: 0
+	paths:
+		- src
+	tmpDir: tmp
+
+rules:
+	- FixManyFilesE2E\StepRule

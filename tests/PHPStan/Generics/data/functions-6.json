@@ -2,7 +2,8 @@
     {
         "message": "Function PHPStan\\Generics\\Functions\\testF() has no return type specified.",
         "line": 27,
-        "ignorable": true
+        "ignorable": true,
+        "fixable": true
     },
     {
         "message": "Unable to resolve the template type B in call to function PHPStan\\Generics\\Functions\\f",

@@ -3,21 +3,31 @@
 namespace PHPStan\Rules\Exceptions;
 
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
+use PHPStan\Rules\TooWideTypehints\TooWideTypeInOverridableMemberRule;
+use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
- * @extends RuleTestCase<TooWidePropertyHookThrowTypeRule>
+ * @extends RuleTestCase<CompositeRule>
  */
 class TooWidePropertyHookThrowTypeRuleTest extends RuleTestCase
 {
+
+	/** @var 'open'|'closed' */
+	private string $projectType = 'open';
 
 	private bool $checkProtectedAndPublicMethods = true;
 
 	protected function getRule(): Rule
 	{
-		return new TooWidePropertyHookThrowTypeRule(new TooWideThrowTypeCheck(true), $this->checkProtectedAndPublicMethods);
+		// @phpstan-ignore argument.type
+		return new CompositeRule([
+			new TooWidePropertyHookThrowTypeRule(new TooWideThrowTypeCheck(true), $this->checkProtectedAndPublicMethods, new OverridableMemberHelper($this->projectType)),
+			new TooWideTypeInOverridableMemberRule(),
+		]);
 	}
 
 	#[RequiresPhp('>= 8.4.0')]
@@ -115,6 +125,20 @@ class TooWidePropertyHookThrowTypeRuleTest extends RuleTestCase
 	{
 		$this->checkProtectedAndPublicMethods = $checkProtectedAndPublicMethods;
 		$this->analyse([__DIR__ . '/data/too-wide-throw-type-always-check-final-property-hooks.php'], $expectedErrors);
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
+	public function testClosedProject(): void
+	{
+		$this->projectType = 'closed';
+		// has no effect in a closed project
+		$this->checkProtectedAndPublicMethods = false;
+		$this->analyse([__DIR__ . '/data/too-wide-throws-property-hook-closed-project.php'], [
+			[
+				'Get hook for property TooWideThrowsPropertyHookClosedProject\\ParentClass::$a has RuntimeException in PHPDoc @throws tag but it\'s not thrown.',
+				10,
+			],
+		]);
 	}
 
 }

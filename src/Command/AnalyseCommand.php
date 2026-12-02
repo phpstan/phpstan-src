@@ -75,6 +75,8 @@ use function stream_get_contents;
 use function strlen;
 use function substr;
 use function trim;
+use function uniqid;
+use function unlink;
 use const PATHINFO_BASENAME;
 use const PATHINFO_EXTENSION;
 
@@ -102,7 +104,7 @@ final class AnalyseCommand extends Command
 
 	private const OPTION_FIX_ROUND = 'fix-round';
 
-	private const OPTION_FIXED_IGNORED_IN = 'fixed-ignored-in';
+	private const OPTION_FIXED_FILES = 'fixed-files';
 
 	/**
 	 * @param string[] $composerAutoloaderProjectPaths
@@ -137,7 +139,7 @@ final class AnalyseCommand extends Command
 				new InputOption('fix', mode: InputOption::VALUE_NONE, description: 'Fix auto-fixable errors (experimental)'),
 				new InputOption('fix-ignored', mode: InputOption::VALUE_NONE, description: 'Fix auto-fixable ignored errors, can be combined with --fix (experimental)'),
 				new InputOption(self::OPTION_FIX_ROUND, mode: InputOption::VALUE_NONE, description: '(Internal) Run one round of --fix and print its counts as JSON'),
-				new InputOption(self::OPTION_FIXED_IGNORED_IN, mode: InputOption::VALUE_REQUIRED | InputOption::VALUE_IS_ARRAY, description: '(Internal) Files changed by the previous rounds of --fix-ignored'),
+				new InputOption(self::OPTION_FIXED_FILES, mode: InputOption::VALUE_REQUIRED, description: '(Internal) JSON file with the list of the files changed by the previous rounds of --fix'),
 				new InputOption('watch', mode: InputOption::VALUE_NONE, description: 'Launch PHPStan Pro'),
 				new InputOption('pro', mode: InputOption::VALUE_NONE, description: 'Launch PHPStan Pro'),
 				new InputOption('fail-without-result-cache', mode: InputOption::VALUE_NONE, description: 'Return non-zero exit code when result cache is not used'),
@@ -588,7 +590,10 @@ final class AnalyseCommand extends Command
 				if (!$fixReported) {
 					// a fixed ignored error leaves behind the ignore that matched it, like an unmatched baseline entry
 					// or a count that is too high, those are reported in the files the previous rounds changed
-					$fixedIgnoredIn = array_fill_keys($input->getOption(self::OPTION_FIXED_IGNORED_IN), true);
+					$fixedFilesFile = $input->getOption(self::OPTION_FIXED_FILES);
+					/** @var list<string> $fixedFiles */
+					$fixedFiles = is_string($fixedFilesFile) ? Json::decode(FileReader::read($fixedFilesFile), Json::FORCE_ARRAY) : [];
+					$fixedIgnoredIn = array_fill_keys($fixedFiles, true);
 					foreach ($analysisResult->getFileSpecificErrors() as $fileSpecificError) {
 						if (
 							!$fileSpecificError->isFixable()
@@ -688,6 +693,7 @@ final class AnalyseCommand extends Command
 	{
 		$errorOutput = $inceptionResult->getErrorOutput();
 		$stdOutput = $inceptionResult->getStdOutput();
+		$tmpDir = $inceptionResult->getContainer()->getParameter('tmpDir');
 		$appliedCount = count($fixResult->getFixedErrors());
 		$roundChangedFiles = $fixResult->getChangedFiles();
 		$fixedCount = 0;
@@ -716,6 +722,9 @@ final class AnalyseCommand extends Command
 			$round++;
 			$errorOutput->writeLineFormatted('');
 			$errorOutput->writeLineFormatted(sprintf('Analysing fixed code (round %d)...', $round));
+			// thousands of changed files do not fit on the command line
+			$fixedFilesFile = sprintf('%s/%s.json', $tmpDir, uniqid('fixed-files-', true));
+			FileWriter::write($fixedFilesFile, Json::encode(array_keys($changedFiles)));
 			$command = ProcessHelper::getWorkerCommand(
 				$_SERVER['argv'][0],
 				self::NAME,
@@ -725,19 +734,23 @@ final class AnalyseCommand extends Command
 					(bool) $input->getOption(ErrorsConsoleStyle::OPTION_NO_PROGRESS) ? ['--' . ErrorsConsoleStyle::OPTION_NO_PROGRESS] : [],
 					(bool) $input->getOption('fix') ? ['--fix'] : [],
 					(bool) $input->getOption('fix-ignored') ? ['--fix-ignored'] : [],
-					array_map(static fn (string $file): string => '--' . self::OPTION_FIXED_IGNORED_IN . '=' . escapeshellarg($file), array_keys($changedFiles)),
+					['--' . self::OPTION_FIXED_FILES . '=' . escapeshellarg($fixedFilesFile)],
 				),
 				$input,
 			);
 			$process = Process::fromShellCommandline($command, timeout: null);
-			// the progress bar of the analysis is on stderr, the result of the round on stdout
-			$process->run(static function (string $type, string $buffer) use ($errorOutput): void {
-				if ($type !== Process::ERR) {
-					return;
-				}
+			try {
+				// the progress bar of the analysis is on stderr, the result of the round on stdout
+				$process->run(static function (string $type, string $buffer) use ($errorOutput): void {
+					if ($type !== Process::ERR) {
+						return;
+					}
 
-				$errorOutput->writeRaw($buffer);
-			});
+					$errorOutput->writeRaw($buffer);
+				});
+			} finally {
+				@unlink($fixedFilesFile);
+			}
 			try {
 				/** @var array{fixable: int, applied: int, changedFiles: list<string>} $roundResult */
 				$roundResult = Json::decode($process->getOutput(), Json::FORCE_ARRAY);

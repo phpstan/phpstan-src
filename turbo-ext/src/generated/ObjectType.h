@@ -238,10 +238,11 @@ inline constexpr char strings[] =
 	"position\0" /* 3089 */
 	"PHPStan\\Type\\NativeTypePosition\0" /* 3098 */
 	"toNativePhpTypeNode\0" /* 3130 */
-	"hasTemplateOrLateResolvableType\0" /* 3150 */
-	"hasUnresolvedTemplateArgumentType\0" /* 3182 */
-	"PHPStan\\Type\\ValueSet\0" /* 3216 */
-	"toValueSet"; /* 3238 */
+	"getAnonymousClassWrittenType\0" /* 3150 */
+	"hasTemplateOrLateResolvableType\0" /* 3179 */
+	"hasUnresolvedTemplateArgumentType\0" /* 3211 */
+	"PHPStan\\Type\\ValueSet\0" /* 3245 */
+	"toValueSet"; /* 3267 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $className */
 	reg::packed(10, MAY_BE_NULL, 25, false, false, 43), /* __construct $subtractedType */
@@ -422,9 +423,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(111, 0, 25), /* arithmeticPower return */
 	reg::packed(111, 0, 3037), /* toPhpDocNode return */
 	reg::packed(3089, 0, 3098), /* toNativePhpTypeNode $position */
+	reg::packed(111, MAY_BE_NULL, 25), /* getAnonymousClassWrittenType return */
 	reg::packed(111, MAY_BE_BOOL), /* hasTemplateOrLateResolvableType return */
 	reg::packed(111, MAY_BE_BOOL), /* hasUnresolvedTemplateArgumentType return */
-	reg::packed(111, 0, 3216), /* toValueSet return */
+	reg::packed(111, 0, 3245), /* toValueSet return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -550,9 +552,10 @@ inline constexpr sigtab::Sig getFiniteTypes = { { 2997 /* getFiniteTypes */, 0, 
 inline constexpr sigtab::Sig arithmeticPower = { { 3021 /* arithmeticPower */, 2, 174, 2, 176, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig toPhpDocNode = { { 3076 /* toPhpDocNode */, 0, 177, 0, 177, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig toNativePhpTypeNode = { { 3130 /* toNativePhpTypeNode */, 1, 178, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 3150 /* hasTemplateOrLateResolvableType */, 0, 179, 0, 179, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 3182 /* hasUnresolvedTemplateArgumentType */, 0, 180, 0, 180, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toValueSet = { { 3238 /* toValueSet */, 0, 181, 0, 181, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAnonymousClassWrittenType = { { 3150 /* getAnonymousClassWrittenType */, 0, 179, 0, 179, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 3179 /* hasTemplateOrLateResolvableType */, 0, 180, 0, 180, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 3211 /* hasUnresolvedTemplateArgumentType */, 0, 181, 0, 181, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toValueSet = { { 3267 /* toValueSet */, 0, 182, 0, 182, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ObjectType

@@ -2,6 +2,7 @@
     {
         "message": "Function PHPStan\\Generics\\VaryingAcceptor\\testApply() has no return type specified.",
         "line": 30,
-        "ignorable": true
+        "ignorable": true,
+        "fixable": true
     }
 ]

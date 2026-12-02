@@ -4,6 +4,7 @@ namespace PHPStan\Rules\Exceptions;
 
 use PhpParser\Comment\Doc;
 use PhpParser\Node;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\Conditional;
@@ -12,10 +13,12 @@ use PHPStan\Node\MethodReturnStatementsNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
 use PHPStan\Type\FileTypeMapper;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use function array_diff;
+use function array_keys;
 use function array_map;
 use function count;
 use function implode;
@@ -38,6 +41,7 @@ final class TooWideMethodThrowTypeRule implements Rule
 		private bool $checkProtectedAndPublicMethods,
 		#[AutowiredParameter(ref: '%exceptions.check.tooWideImplicitThrowType%')]
 		private bool $tooWideImplicitThrows,
+		private OverridableMemberHelper $overridableMemberHelper,
 	)
 	{
 	}
@@ -47,30 +51,43 @@ final class TooWideMethodThrowTypeRule implements Rule
 		return MethodReturnStatementsNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope): array
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		$statementResult = $node->getStatementResult();
 		$method = $node->getMethodReflection();
-		$isFirstDeclaration = $method->getPrototype()->getDeclaringClass() === $method->getDeclaringClass();
-		if (!$method->isPrivate()) {
-			if (!$method->getDeclaringClass()->isFinal() && !$method->isFinal()->yes()) {
-				if (!$this->checkProtectedAndPublicMethods) {
-					return [];
+		$isClosedProject = $this->overridableMemberHelper->isClosedProject();
+		if ($isClosedProject) {
+			foreach ($this->overridableMemberHelper->findOverriddenMethods($node->getClassReflection(), $method->getName()) as $overriddenMethod) {
+				$overriddenThrowType = $overriddenMethod->getThrowType();
+				if ($overriddenThrowType === null || $overriddenThrowType->isVoid()->yes()) {
+					continue;
 				}
 
-				if ($isFirstDeclaration) {
-					return [];
-				}
+				$this->overridableMemberHelper->emitUsage(
+					$scope,
+					OverridableMemberHelper::KIND_THROWS,
+					$overriddenMethod->getDeclaringClass()->getName(),
+					OverridableMemberHelper::getMethodKey($overriddenMethod->getName()),
+					0,
+					array_keys($this->check->getUsedMembers($overriddenThrowType, $statementResult->getThrowPoints())),
+				);
+			}
+		}
+
+		$isFirstDeclaration = $method->getPrototype()->getDeclaringClass() === $method->getDeclaringClass();
+		$isOverridable = !$method->isPrivate() && !$method->getDeclaringClass()->isFinal() && !$method->isFinal()->yes();
+		if ($isOverridable && !$isClosedProject) {
+			if (!$this->checkProtectedAndPublicMethods) {
+				return [];
+			}
+
+			if ($isFirstDeclaration) {
+				return [];
 			}
 		}
 
 		$throwType = $method->getThrowType();
-		if ($throwType === null) {
-			return [];
-		}
-
-		$unusedThrowClasses = $this->check->check($throwType, $statementResult->getThrowPoints());
-		if (count($unusedThrowClasses) === 0) {
+		if ($throwType === null || $throwType->isVoid()->yes()) {
 			return [];
 		}
 
@@ -85,21 +102,54 @@ final class TooWideMethodThrowTypeRule implements Rule
 			return [];
 		}
 
+		$messagePattern = sprintf(
+			'Method %s::%s() has %%s in PHPDoc @throws tag but it\'s not thrown.',
+			$method->getDeclaringClass()->getDisplayName(),
+			$method->getName(),
+		);
+		$tipPattern = $isThrowTypeExplicit ? null : 'You can narrow the thrown type with PHPDoc tag @throws %s.';
+
+		if ($isOverridable) {
+			$members = $this->check->getMembers($throwType);
+			$memberDescriptions = [];
+			$memberErrors = [];
+			foreach ($members as $member) {
+				$memberDescription = $member->describe(VerbosityLevel::typeOnly());
+				$memberDescriptions[] = $memberDescription;
+				$memberErrors[] = [sprintf($messagePattern, $memberDescription), 'throws.unusedType', null];
+			}
+
+			$this->overridableMemberHelper->emitDeclaration(
+				$scope,
+				OverridableMemberHelper::KIND_THROWS,
+				$node->getClassReflection()->getName(),
+				OverridableMemberHelper::getMethodKey($method->getName()),
+				0,
+				$node->getStartLine(),
+				array_keys($this->check->getUsedMembers($throwType, $statementResult->getThrowPoints())),
+				$memberErrors,
+				$tipPattern,
+				$memberDescriptions,
+			);
+
+			return [];
+		}
+
+		$unusedThrowClasses = $this->check->check($throwType, $statementResult->getThrowPoints());
+		if (count($unusedThrowClasses) === 0) {
+			return [];
+		}
+
 		$throwClasses = array_map(static fn ($type) => $type->describe(VerbosityLevel::typeOnly()), TypeUtils::flattenTypes($throwType));
 		$usedClasses = array_diff($throwClasses, $unusedThrowClasses);
 
 		$errors = [];
 		foreach ($unusedThrowClasses as $throwClass) {
-			$builder = RuleErrorBuilder::message(sprintf(
-				'Method %s::%s() has %s in PHPDoc @throws tag but it\'s not thrown.',
-				$method->getDeclaringClass()->getDisplayName(),
-				$method->getName(),
-				$throwClass,
-			))->identifier('throws.unusedType');
+			$builder = RuleErrorBuilder::message(sprintf($messagePattern, $throwClass))->identifier('throws.unusedType');
 
-			if (!$isThrowTypeExplicit) {
+			if ($tipPattern !== null) {
 				$builder->tip(sprintf(
-					'You can narrow the thrown type with PHPDoc tag @throws %s.',
+					$tipPattern,
 					count($usedClasses) === 0 ? 'void' : implode('|', $usedClasses),
 				));
 			}

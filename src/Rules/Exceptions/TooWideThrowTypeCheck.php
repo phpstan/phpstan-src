@@ -11,6 +11,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use function array_map;
+use function array_values;
 
 #[AutowiredService]
 final class TooWideThrowTypeCheck
@@ -33,6 +34,39 @@ final class TooWideThrowTypeCheck
 			return [];
 		}
 
+		$members = $this->getMembers($throwType);
+		$usedMembers = $this->getUsedMembers($throwType, $throwPoints);
+
+		$throwClasses = [];
+		foreach ($members as $i => $type) {
+			if (isset($usedMembers[$i])) {
+				continue;
+			}
+
+			$throwClasses[] = $type->describe(VerbosityLevel::typeOnly());
+		}
+
+		return $throwClasses;
+	}
+
+	/**
+	 * The thrown types of the @throws type, check() reports the ones that are not thrown.
+	 *
+	 * @return list<Type>
+	 */
+	public function getMembers(Type $throwType): array
+	{
+		return array_values(TypeUtils::flattenTypes($throwType));
+	}
+
+	/**
+	 * The members of the @throws type, as getMembers() lists them, that are thrown.
+	 *
+	 * @param ThrowPoint[] $throwPoints
+	 * @return array<int, true>
+	 */
+	public function getUsedMembers(Type $throwType, array $throwPoints): array
+	{
 		$throwPointType = TypeCombinator::union(...array_map(function (ThrowPoint $throwPoint): Type {
 			if (!$this->implicitThrows && !$throwPoint->isExplicit()) {
 				return new NeverType();
@@ -41,16 +75,20 @@ final class TooWideThrowTypeCheck
 			return $throwPoint->getType();
 		}, $throwPoints));
 
-		$throwClasses = [];
-		foreach (TypeUtils::flattenTypes($throwType) as $type) {
-			if (!$throwPointType instanceof NeverType && !$type->isSuperTypeOf($throwPointType)->no()) {
+		$usedMembers = [];
+		if ($throwPointType instanceof NeverType) {
+			return $usedMembers;
+		}
+
+		foreach ($this->getMembers($throwType) as $i => $type) {
+			if ($type->isSuperTypeOf($throwPointType)->no()) {
 				continue;
 			}
 
-			$throwClasses[] = $type->describe(VerbosityLevel::typeOnly());
+			$usedMembers[$i] = true;
 		}
 
-		return $throwClasses;
+		return $usedMembers;
 	}
 
 }

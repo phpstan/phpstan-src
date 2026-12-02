@@ -3,16 +3,22 @@
 namespace PHPStan\Rules\Exceptions;
 
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\TooWideTypehints\OverridableMemberHelper;
+use PHPStan\Rules\TooWideTypehints\TooWideTypeInOverridableMemberRule;
+use PHPStan\Testing\CompositeRule;
 use PHPStan\Testing\RuleTestCase;
 use PHPStan\Type\FileTypeMapper;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
- * @extends RuleTestCase<TooWideMethodThrowTypeRule>
+ * @extends RuleTestCase<CompositeRule>
  */
 class TooWideMethodThrowTypeRuleTest extends RuleTestCase
 {
+
+	/** @var 'open'|'closed' */
+	private string $projectType = 'open';
 
 	private bool $implicitThrows = true;
 
@@ -22,12 +28,17 @@ class TooWideMethodThrowTypeRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new TooWideMethodThrowTypeRule(
-			self::getContainer()->getByType(FileTypeMapper::class),
-			new TooWideThrowTypeCheck($this->implicitThrows),
-			$this->checkProtectedAndPublicMethods,
-			$this->tooWideImplicitThrows,
-		);
+		// @phpstan-ignore argument.type
+		return new CompositeRule([
+			new TooWideMethodThrowTypeRule(
+				self::getContainer()->getByType(FileTypeMapper::class),
+				new TooWideThrowTypeCheck($this->implicitThrows),
+				$this->checkProtectedAndPublicMethods,
+				$this->tooWideImplicitThrows,
+				new OverridableMemberHelper($this->projectType),
+			),
+			new TooWideTypeInOverridableMemberRule(),
+		]);
 	}
 
 	public function testRule(): void
@@ -187,6 +198,23 @@ class TooWideMethodThrowTypeRuleTest extends RuleTestCase
 	{
 		$this->tooWideImplicitThrows = $tooWideImplicitThrows;
 		$this->analyse([__DIR__ . '/data/too-wide-implicit-throws.php'], $expectedErrors);
+	}
+
+	public function testClosedProject(): void
+	{
+		$this->projectType = 'closed';
+		// has no effect in a closed project
+		$this->checkProtectedAndPublicMethods = false;
+		$this->analyse([__DIR__ . '/data/too-wide-throws-method-closed-project.php'], [
+			[
+				'Method TooWideThrowsMethodClosedProject\\ParentClass::doFoo() has TooWideThrowsMethodClosedProject\\BazException in PHPDoc @throws tag but it\'s not thrown.',
+				26,
+			],
+			[
+				'Method TooWideThrowsMethodClosedProject\\ParentClass::notOverridden() has TooWideThrowsMethodClosedProject\\BarException in PHPDoc @throws tag but it\'s not thrown.',
+				34,
+			],
+		]);
 	}
 
 }

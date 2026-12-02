@@ -1,0 +1,350 @@
+<?php
+
+namespace FixMissingReturnTypeFunction;
+
+function returnsInt(): int
+{
+	return 1;
+}
+
+/**
+ * Does nothing.
+ */
+function returnsNothing(): void
+{
+	echo 'x';
+}
+
+/**
+ * @return array{a: int}
+ */
+function returnsArray(): array
+{
+	return ['a' => 1];
+}
+
+/**
+ * @return \Generator<string, int, mixed, true>
+ */
+function generator(): \Generator
+{
+	yield 'a' => 1;
+	return true;
+}
+
+function alwaysThrows(): never
+{
+	throw new \Exception();
+}
+
+function maybeReturnsInt(bool $b)
+{
+	if ($b) {
+		return 1;
+	}
+}
+
+function bareReturn(bool $b)
+{
+	if ($b) {
+		return;
+	}
+
+	return 1;
+}
+
+/**
+ * @return \ArrayIterator<never, never>|\ArrayObject<never, never>
+ */
+function returnsObjects(bool $b): \ArrayObject|\ArrayIterator
+{
+	if ($b) {
+		return new \ArrayObject([]);
+	}
+
+	return new \ArrayIterator([]);
+}
+
+function returnsFalse(): false
+{
+	return false;
+}
+
+/**
+ * @return \Generator<int, string, float, bool>
+ */
+function receivesFloats(): \Generator
+{
+	$x = yield 'a';
+	return true;
+}
+
+/**
+ * @return \Generator<int, string, int|float, void>
+ */
+function receivesNumbers(): \Generator
+{
+	$x = yield 'b';
+}
+
+/**
+ * @return \Generator<int, string, float, void>
+ */
+function delegates(bool $b): \Generator
+{
+	yield from [1 => 'c'];
+	yield from receivesFloats();
+	yield from receivesNumbers();
+	yield from $b ? receivesFloats() : ['d'];
+}
+
+/**
+ * @return \Generator<string, string, mixed, void>
+ */
+function delegatesToIterator(): \Generator
+{
+	yield from new \ArrayIterator(['e' => 'f']);
+}
+
+/**
+ * @param mixed $m
+ */
+function returnsMixed($m)
+{
+	return $m;
+}
+
+/**
+ * @param array<string, mixed> $a
+ */
+function returnsArrayOfMixed(array $a)
+{
+	return ['a' => $a];
+}
+
+/**
+ * @param mixed $m
+ */
+function yieldsMixed($m)
+{
+	yield $m;
+}
+
+/**
+ * @param array<string> $a
+ * @param iterable<int> $i
+ * @return array<string>|iterable<int>
+ */
+function returnsArrayOfStrings(array $a, iterable $i, bool $b): iterable
+{
+	return $b ? $a : $i;
+}
+
+/**
+ * @return never
+ */
+function declaredNever()
+{
+	throw new \Exception();
+}
+
+function returnsNever()
+{
+	return declaredNever();
+}
+
+/**
+ * @return void
+ */
+function declaredVoid()
+{
+}
+
+function returnsVoid(): null
+{
+	return declaredVoid();
+}
+
+abstract class AbstractAnimal
+{
+}
+
+interface Named
+{
+}
+
+interface Aged
+{
+}
+
+function returnsAnonymousSubclass(): AbstractAnimal
+{
+	return new class extends AbstractAnimal {
+	};
+}
+
+function returnsAnonymousImplementation(): Named
+{
+	return new class implements Named {
+	};
+}
+
+function returnsAnonymousWithInterfaces(): Named&Aged
+{
+	return new class implements Named, Aged {
+	};
+}
+
+function returnsAnonymousClass(): object
+{
+	return new class {
+	};
+}
+
+function returnsAnonymousClassOrNull(bool $b): ?AbstractAnimal
+{
+	return $b ? new class extends AbstractAnimal {
+	} : null;
+}
+
+/**
+ * @return array{AbstractAnimal}
+ */
+function returnsAnonymousInArray(): array
+{
+	return [new class extends AbstractAnimal {
+	}];
+}
+
+/**
+ * @return array{id: int, name: string, tags: array{string, string}, active: bool, parent: null}
+ */
+function returnsSmallShape(): array
+{
+	return ['id' => 1, 'name' => 'foo', 'tags' => ['a', 'b'], 'active' => true, 'parent' => null];
+}
+
+/**
+ * @return non-empty-array<string, int|string>
+ */
+function returnsLargeShape(): array
+{
+	return ['a' => 1, 'b' => 2, 'c' => 3, 'd' => 4, 'e' => 5, 'f' => 6, 'g' => 7, 'h' => 8, 'i' => 9, 'j' => 10, 'k' => 'eleven'];
+}
+
+/**
+ * @return non-empty-array<string, string>
+ */
+function returnsShapeWithNonAsciiKey(): array
+{
+	return ['příliš' => 'žluťoučký', 'kůň' => 'úpěl'];
+}
+
+/**
+ * @return non-empty-array<string, int>
+ */
+function returnsShapeWithEndOfCommentKey(): array
+{
+	return ['a*/' => 1];
+}
+
+/**
+ * @return array{array{string, string, bool, null}, array{string, string, bool, string}}
+ */
+function dataProvider(): array
+{
+	return [
+		['today', '+9 days', true, null],
+		['-5 days', '+30 days', false, '/Requested ship date.*/'],
+	];
+}
+
+/**
+ * @param list<int> $ints
+ * @return list<string>
+ */
+function returnsListOfConstantString(array $ints): array
+{
+	$strings = [];
+	foreach ($ints as $int) {
+		$strings[] = 'x';
+	}
+
+	return $strings;
+}
+
+/**
+ * @return \Generator<int, string, mixed, void>
+ */
+function yieldsConstantStrings(): \Generator
+{
+	yield 'a';
+	yield 'b';
+}
+
+/**
+ * @param array{a: 'x', ...<string, 'y'>} $a
+ * @return array{a: string, ...<string, string>}
+ */
+function returnsUnsealedShape(array $a): array
+{
+	return $a;
+}
+
+/**
+ * @param array{...<string, array{b: 'z', ...<int, 1>}>} $a
+ * @return array<string, array{b: string, ...<int, int>}>
+ */
+function returnsNestedUnsealedShape(array $a): array
+{
+	return $a;
+}
+
+class Response
+{
+}
+
+class RedirectResponse extends Response
+{
+}
+
+function returnsNewResponses(bool $b): Response
+{
+	if ($b) {
+		return new RedirectResponse();
+	}
+
+	return new Response();
+}
+
+/**
+ * @return array{Response}
+ */
+function returnsNewResponsesInArray(bool $b): array
+{
+	return [$b ? new RedirectResponse() : new Response()];
+}
+
+/**
+ * @param array<mixed> $a
+ */
+function returnsArrayOfMixedValues(array $a)
+{
+	return $a;
+}
+
+/**
+ * @param iterable<mixed> $i
+ */
+function returnsIterableOfMixedValues(iterable $i)
+{
+	return $i;
+}
+
+/**
+ * @param array<array<mixed>> $a
+ */
+function returnsNestedArrayOfMixedValues(array $a)
+{
+	return $a;
+}

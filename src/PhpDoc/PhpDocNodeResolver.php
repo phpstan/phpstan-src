@@ -742,6 +742,17 @@ final class PhpDocNodeResolver
 		return false;
 	}
 
+	public function resolveHasConsistentTemplates(PhpDocNode $phpDocNode): bool
+	{
+		foreach (['@phpstan-consistent-templates', '@psalm-consistent-templates'] as $tagName) {
+			if (count($phpDocNode->getTagsByName($tagName)) > 0) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	public function resolveAcceptsNamedArguments(PhpDocNode $phpDocNode): bool
 	{
 		return count($phpDocNode->getTagsByName('@no-named-arguments')) === 0;

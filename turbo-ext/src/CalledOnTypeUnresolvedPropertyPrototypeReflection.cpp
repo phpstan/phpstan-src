@@ -173,7 +173,7 @@ private:
 				return;
 			}
 			if (zend_hash_num_elements(Z_ARRVAL_P(reflections.raw())) == 1) {
-				/* return $traverse($type->changeBaseClass($fetchedOnTypeReflections[0])->getStaticObjectType()); */
+				/* $changed = $type->changeBaseClass($fetchedOnTypeReflections[0]); */
 				zval *first = zend_hash_index_find(Z_ARRVAL_P(reflections.raw()), 0);
 				if (UNEXPECTED(first == NULL)) {
 					zend_throw_error(NULL, "phpstan_turbo: getObjectClassReflections() must return a list");
@@ -184,6 +184,13 @@ private:
 				if (UNEXPECTED(changed.isUndef())) return;
 				if (UNEXPECTED(!zv::Ref(changed.raw()).isObject())) {
 					zend_type_error("phpstan_turbo: changeBaseClass() must return an object");
+					return;
+				}
+				/* $application = TemplateTypeApplication::ofCalledOnType($this->fetchedOnType, $changed); */
+				zv::Val application = pt_template_type_application_of_called_on_type(fetchedOnType, changed.raw());
+				if (UNEXPECTED(application.isUndef())) return;
+				if (Z_TYPE_P(application.raw()) != IS_NULL) {
+					application.intoReturnValue(return_value);
 					return;
 				}
 				zv::Val staticObjectType = pt_type_call(Z_OBJ_P(changed.raw()), PT_LC("getstaticobjecttype"), 0, NULL);

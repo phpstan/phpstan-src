@@ -8,6 +8,7 @@ use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Reflection\ResolvedPropertyReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Generic\GenericStaticType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
@@ -90,7 +91,13 @@ final class CalledOnTypeUnresolvedPropertyPrototypeReflection implements Unresol
 			if ($type instanceof GenericStaticType) {
 				$fetchedOnTypeReflections = $this->fetchedOnType->getObjectClassReflections();
 				if (count($fetchedOnTypeReflections) === 1) {
-					return $traverse($type->changeBaseClass($fetchedOnTypeReflections[0])->getStaticObjectType());
+					$changed = $type->changeBaseClass($fetchedOnTypeReflections[0]);
+					$application = TemplateTypeApplication::ofCalledOnType($this->fetchedOnType, $changed);
+					if ($application !== null) {
+						return $application;
+					}
+
+					return $traverse($changed->getStaticObjectType());
 				}
 
 				return $this->fetchedOnType;

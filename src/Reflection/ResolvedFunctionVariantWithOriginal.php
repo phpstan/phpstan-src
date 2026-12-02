@@ -11,6 +11,7 @@ use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
@@ -337,7 +338,8 @@ final class ResolvedFunctionVariantWithOriginal implements ResolvedFunctionVaria
 		};
 
 		return TypeTraverser::map($type, function (Type $type, callable $traverse) use ($references, $objectCb): Type {
-			if ($type instanceof GenericObjectType || $type instanceof GenericStaticType) {
+			// TColl<…> holds its arguments like the object it will be
+			if ($type instanceof GenericObjectType || $type instanceof GenericStaticType || $type instanceof TemplateTypeApplication) {
 				return TypeTraverser::map($type, $objectCb);
 			}
 

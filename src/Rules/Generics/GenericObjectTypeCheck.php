@@ -9,6 +9,7 @@ use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
@@ -43,8 +44,32 @@ final class GenericObjectTypeCheck
 		string $typeProjectionIsRedundantMessage,
 	): array
 	{
-		$genericTypes = $this->getGenericTypes($phpDocType);
 		$messages = [];
+		$genericTypes = [];
+		foreach ($this->getGenericTypes($phpDocType) as $genericType) {
+			if (!$genericType instanceof TemplateTypeApplication) {
+				$genericTypes[] = $genericType;
+				continue;
+			}
+
+			$application = $genericType;
+			$constructor = $application->getConstructor();
+			if (!$constructor instanceof TemplateType) {
+				continue;
+			}
+
+			$classReflection = $application->getApplication()->getClassReflection();
+			$classDescription = sprintf('%s %s', strtolower($classReflection->getClassTypeDescription()), $classReflection->getDisplayName(false));
+			$messages[] = RuleErrorBuilder::message(sprintf(
+				'PHPDoc type %s applies type arguments to template type %s, but its bound %s does not have @phpstan-consistent-templates.',
+				(string) $application->toPhpDocNode(),
+				$constructor->getName(),
+				$classDescription,
+			))
+				->identifier('generics.inconsistentTemplates')
+				->tip(sprintf('Add @phpstan-consistent-templates to the PHPDoc of %s.', $classDescription))
+				->build();
+		}
 		foreach ($genericTypes as $genericType) {
 			$classReflection = $genericType->getClassReflection();
 			if ($classReflection === null) {
@@ -187,7 +212,9 @@ final class GenericObjectTypeCheck
 	}
 
 	/**
-	 * @return list<GenericObjectType|GenericStaticType>
+	 * The generic types, and the applications of template types to type arguments without consistent templates.
+	 *
+	 * @return list<GenericObjectType|GenericStaticType|TemplateTypeApplication>
 	 */
 	private function getGenericTypes(Type $phpDocType): array
 	{
@@ -198,6 +225,9 @@ final class GenericObjectTypeCheck
 
 		$genericObjectTypes = [];
 		TypeTraverser::map($phpDocType, static function (Type $type, callable $traverse) use (&$genericObjectTypes): Type {
+			if ($type instanceof TemplateTypeApplication && !$type->isConsistent()) {
+				$genericObjectTypes[] = $type;
+			}
 			if ($type instanceof GenericObjectType || $type instanceof GenericStaticType) {
 				$resolvedType = TemplateTypeHelper::resolveToBounds($type);
 				if (!$resolvedType instanceof GenericObjectType && !$resolvedType instanceof GenericStaticType) {

@@ -6,6 +6,7 @@ use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\LateResolvableType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverserCallable;
@@ -28,7 +29,14 @@ final class LateResolvableTraverser implements TypeTraverserCallable
 	 */
 	public function traverse(Type $type, callable $traverse): Type
 	{
-		while ($type instanceof LateResolvableType && (($this->resolveUnresolvableTypes && $this->ignoreResolveUnresolvableTypesLevel === 0) || $type->isResolvable())) {
+		// TColl<…> of a TColl not known yet is not some Coll<…>, it is the class TColl will be
+		while (
+			$type instanceof LateResolvableType
+			&& (
+				($this->resolveUnresolvableTypes && $this->ignoreResolveUnresolvableTypesLevel === 0 && !$type instanceof TemplateTypeApplication)
+				|| $type->isResolvable()
+			)
+		) {
 			$type = $type->resolve();
 		}
 

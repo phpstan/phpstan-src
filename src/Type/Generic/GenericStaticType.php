@@ -19,6 +19,7 @@ use PHPStan\Type\TypeWithClassName;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
+use function array_search;
 use function count;
 
 /** @api */
@@ -122,7 +123,7 @@ class GenericStaticType extends StaticType
 		}
 
 		if (!$classReflection->isGeneric()) {
-			return new StaticType($classReflection);
+			return $this->keepingTypeArguments(new StaticType($classReflection));
 		}
 
 		$templateTags = $this->getClassReflection()->getTemplateTags();
@@ -177,7 +178,51 @@ class GenericStaticType extends StaticType
 			$newClassVariances[$templateType->getName()] = $indexedVariances[$typeName];
 		}
 
-		return new self($classReflection, $classReflection->typeMapToList(new TemplateTypeMap($newClassTypes)), $this->subtractedType, $classReflection->varianceMapToList(new TemplateTypeVarianceMap($newClassVariances)));
+		return $this->keepingTypeArguments(new self($classReflection, $classReflection->typeMapToList(new TemplateTypeMap($newClassTypes)), $this->subtractedType, $classReflection->varianceMapToList(new TemplateTypeVarianceMap($newClassVariances))));
+	}
+
+	/**
+	 * A subclass that does not pass the type arguments on to the class, like
+	 * `IntList implements Collection<int>` for `static<string>`, cannot hold them,
+	 * so the type stays on the class: `Collection<string>` is all that is known.
+	 */
+	private function keepingTypeArguments(StaticType $changed): StaticType
+	{
+		$ancestor = $changed->getStaticObjectType()->getAncestorWithClassName($this->getClassName());
+		if ($ancestor === null) {
+			return $changed;
+		}
+
+		$ancestorReflection = $ancestor->getClassReflection();
+		if ($ancestorReflection === null || !$ancestorReflection->isGeneric()) {
+			return $changed;
+		}
+
+		// the class's own templates stand for what the subclass passes to them,
+		// and so do the arguments left out
+		$ancestorTypes = $ancestorReflection->typeMapToList($ancestorReflection->getActiveTemplateTypeMap());
+		$templateNames = array_keys($this->getClassReflection()->getTemplateTags());
+		$types = $ancestorTypes;
+		foreach ($this->types as $i => $type) {
+			if (
+				$type instanceof TemplateType
+				&& $type->getScope()->getClassName() === $this->getClassName()
+				&& $type->getScope()->getFunctionName() === null
+			) {
+				$index = array_search($type->getName(), $templateNames, true);
+				if ($index !== false && array_key_exists($index, $ancestorTypes)) {
+					$type = $ancestorTypes[$index];
+				}
+			}
+			$types[$i] = $type;
+		}
+
+		$requested = new GenericObjectType($this->getClassName(), $types, variances: $this->variances);
+		if ($requested->isSuperTypeOf($ancestor)->yes()) {
+			return $changed;
+		}
+
+		return $this;
 	}
 
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult

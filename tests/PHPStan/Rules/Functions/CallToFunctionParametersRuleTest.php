@@ -4024,4 +4024,23 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/recursive-builtin-parameters.php'], $errors);
 	}
 
+	public function testTemplateTypeApplication(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-type-application.php'], [
+			[
+				'Parameter #1 $c of function TemplateTypeApplicationRules\\ints expects TemplateTypeApplicationRules\\Vec<int>, TemplateTypeApplicationRules\\Vec<string> given.',
+				59,
+			],
+			[
+				'Parameter #1 $c of function TemplateTypeApplicationRules\\ints expects TemplateTypeApplicationRules\\Coll<int>, stdClass given.',
+				60,
+			],
+			[
+				'Unable to resolve the template type TColl in call to function TemplateTypeApplicationRules\\ints',
+				60,
+				'See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type',
+			],
+		]);
+	}
+
 }

@@ -46,6 +46,22 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/array-object-object-input.php'], []);
 	}
 
+	public function testGenericStaticSubclassArguments(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = false;
+		$this->analyse([__DIR__ . '/data/generic-static-subclass-arguments.php'], [
+			[
+				'Function GenericStaticSubclassArgumentsRules\\mapToString() should return GenericStaticSubclassArgumentsRules\\IntVec but returns GenericStaticSubclassArgumentsRules\\Coll<string>.',
+				51,
+			],
+			[
+				'Function GenericStaticSubclassArgumentsRules\\positives() should return GenericStaticSubclassArgumentsRules\\IntVec but returns GenericStaticSubclassArgumentsRules\\Coll<int<1, max>>.',
+				57,
+			],
+		]);
+	}
+
 	public function testTemplateBoundedByTemplate(): void
 	{
 		$this->checkNullables = true;
@@ -656,6 +672,21 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-13394.php'], []);
 	}
 
+	public function testBug4971(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-4971.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug12646(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-12646.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug15873(): void
 	{
@@ -675,6 +706,26 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkExplicitMixed = true;
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/template-f-bound.php'], []);
+	}
+
+	public function testTemplateTypeApplication(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/template-type-application.php'], [
+			[
+				'Function TemplateTypeApplicationRules\\same() should return TColl<string> but returns TemplateTypeApplicationRules\\Coll<string>.',
+				33,
+			],
+			[
+				'Function TemplateTypeApplicationRules\\same() should return TColl<string> but returns TColl<int>.',
+				36,
+			],
+			[
+				'Function TemplateTypeApplicationRules\\mappedWrongly() should return TMappable<int> but returns TMappable<string>.',
+				96,
+			],
+		]);
 	}
 
 }

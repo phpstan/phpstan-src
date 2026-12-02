@@ -4732,6 +4732,15 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-13400.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug12646(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-12646.php'], []);
+	}
+
 	public function testBug14872(): void
 	{
 		$this->checkThisOnly = false;

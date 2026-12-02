@@ -3350,6 +3350,7 @@ void pt_object_type_construct(zend_object *self, zend_string *className, zval *s
 
 zv::Val pt_object_type_describe(zend_object *self, zval *level) { return ObjectType(self).describe(level); }
 zv::Val pt_object_type_get_class_reflection(zend_object *self) { return ObjectType(self).getClassReflection(); }
+zv::Val pt_object_type_get_naked_class_reflection(zend_object *self) { return ObjectType(self).getNakedClassReflection(); }
 bool pt_object_type_equals(zend_object *self, zval *type, bool &out) { return ObjectType(self).equals(type, out); }
 zv::Val pt_object_type_get_referenced_classes(zend_object *self) { return ObjectType(self).getReferencedClasses(); }
 zv::Val pt_object_type_is_super_type_of(zend_object *self, zval *type) { return ObjectType(self).isSuperTypeOf(type); }

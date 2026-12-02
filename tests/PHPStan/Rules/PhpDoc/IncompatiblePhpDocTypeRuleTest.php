@@ -562,7 +562,13 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 
 	public function testBug9708(): void
 	{
-		$this->analyse([__DIR__ . '/data/bug-9708.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-9708.php'], [
+			[
+				'PHPDoc type TEventType<TEventTopic> applies type arguments to template type TEventType, but its bound interface Bug9708\\EventType does not have @phpstan-consistent-templates.',
+				74,
+				'Add @phpstan-consistent-templates to the PHPDoc of interface Bug9708\\EventType.',
+			],
+		]);
 	}
 
 	public function testBug11463(): void

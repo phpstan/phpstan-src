@@ -170,6 +170,16 @@ zv::Val pt_type_call_static(int classIdx, const char *lcname, size_t len, uint32
  * declares one; UNDEF = pending exception */
 zv::Val pt_type_new(int classIdx, uint32_t argc, zval *argv);
 
+/* TemplateTypeApplication::ofCalledOnType($calledOnType, $static): the
+ * application, or NULL (IS_NULL) for none; UNDEF = pending exception */
+zv::Val pt_template_type_application_of_called_on_type(zval *calledOnType, zval *staticType);
+/* TemplateTypeApplication::ofInstantiation($objectType): the application,
+ * or IS_NULL for none; UNDEF = pending exception */
+zv::Val pt_template_type_application_of_instantiation(zval *objectType);
+/* new TemplateTypeApplication($constructor, $application, $consistent);
+ * UNDEF = pending exception */
+zv::Val pt_template_type_application_new(zval *constructor, zval *application, bool consistent);
+
 /* {{{ Type::toValueSet() (ValueSet.cpp) */
 
 /* ValueSet::<factory>(...$args); UNDEF = pending exception */
@@ -745,6 +755,7 @@ void pt_object_type_construct(zend_object *self, zend_string *className, zval *s
  * UNDEF = pending exception (equals(): false = pending exception) */
 zv::Val pt_object_type_describe(zend_object *self, zval *level);
 zv::Val pt_object_type_get_class_reflection(zend_object *self);
+zv::Val pt_object_type_get_naked_class_reflection(zend_object *self);
 bool pt_object_type_equals(zend_object *self, zval *type, bool &out);
 zv::Val pt_object_type_get_referenced_classes(zend_object *self);
 zv::Val pt_object_type_is_super_type_of(zend_object *self, zval *type);
@@ -1141,6 +1152,11 @@ zv::Val pt_type_late_resolvable_resolve(zend_object *self, zend_class_entry *sco
 /* the trait's private isSuperTypeOfDefault($type) body, for the classes
  * whose own isSuperTypeOf() falls back to it; UNDEF = pending exception */
 zv::Val pt_type_late_resolvable_is_super_type_of_default(zend_object *self, zend_class_entry *scope, zval *type);
+/* the trait's isSubTypeOf($otherType) / isAcceptedBy($acceptingType,
+ * $strictTypes) bodies, for the classes that override them with a case
+ * of their own first; UNDEF = pending exception */
+zv::Val pt_type_late_resolvable_is_sub_type_of(zend_object *self, zend_class_entry *scope, zval *otherType);
+zv::Val pt_type_late_resolvable_is_accepted_by(zend_object *self, zend_class_entry *scope, zval *acceptingType, bool strictTypes);
 /* TypeUtils::containsTemplateType($type) — the shadowing class's body
  * (TypeUtils.cpp); false = pending exception */
 [[nodiscard]] bool pt_type_utils_contains_template_type(zval *type, bool &out);

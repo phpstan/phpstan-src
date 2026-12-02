@@ -239,7 +239,7 @@ public:
 		if (!generic) {
 			zval result;
 			if (UNEXPECTED(!pt_static_type_new(&result, classReflection))) return zv::Val();
-			return zv::Val::adopt(result);
+			return keepingTypeArguments(zv::Val::adopt(result), ownClassName);
 		}
 
 		/* $templateTags = $this->getClassReflection()->getTemplateTags() */
@@ -348,7 +348,131 @@ public:
 			zend_type_error("phpstan_turbo: typeMapToList()/varianceMapToList() must return array");
 			return zv::Val();
 		}
-		return create(classReflection, listTypes.raw(), subtracted, listVariances.raw());
+		return keepingTypeArguments(create(classReflection, listTypes.raw(), subtracted, listVariances.raw()), ownClassName);
+	}
+
+	/* $changed when its static object type's ancestor with the own class name
+	 * is none, not generic, or certainly within the own type arguments, with
+	 * the own class templates and the arguments left out taken from that
+	 * ancestor; $this otherwise; UNDEF = pending exception */
+	zv::Val keepingTypeArguments(zv::Val changed, zv::Val &ownClassName) const
+	{
+		if (UNEXPECTED(changed.isUndef())) return zv::Val();
+		zv::Val changedObject = pt_type_call(Z_OBJ_P(changed.raw()), PT_LC("getstaticobjecttype"), 0, NULL);
+		if (UNEXPECTED(changedObject.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(changedObject.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getStaticObjectType() must return an object");
+			return zv::Val();
+		}
+		zv::Val ancestor = pt_type_call(Z_OBJ_P(changedObject.raw()), PT_LC("getancestorwithclassname"), 1, ownClassName.raw());
+		if (UNEXPECTED(ancestor.isUndef())) return zv::Val();
+		if (ancestor.isNull()) return changed;
+		if (UNEXPECTED(!zv::Ref(ancestor.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getAncestorWithClassName() must return an object or null");
+			return zv::Val();
+		}
+		zv::Val ancestorReflection = pt_type_call(Z_OBJ_P(ancestor.raw()), PT_LC("getclassreflection"), 0, NULL);
+		if (UNEXPECTED(ancestorReflection.isUndef())) return zv::Val();
+		if (ancestorReflection.isNull()) return changed;
+		if (UNEXPECTED(!zv::Ref(ancestorReflection.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getClassReflection() must return an object or null");
+			return zv::Val();
+		}
+		bool ancestorGeneric;
+		if (UNEXPECTED(!pt_class_reflection_is_generic(Z_OBJ_P(ancestorReflection.raw()), ancestorGeneric))) return zv::Val();
+		if (!ancestorGeneric) return changed;
+
+		/* the class's own templates stand for what the subclass passes to them,
+		 * and so do the arguments left out:
+		 * $ancestorReflection->typeMapToList($ancestorReflection->getActiveTemplateTypeMap()) */
+		zv::Val ancestorTypeMap = pt_class_reflection_get_active_template_type_map(Z_OBJ_P(ancestorReflection.raw()));
+		if (UNEXPECTED(ancestorTypeMap.isUndef())) return zv::Val();
+		zv::Val ancestorTypes = pt_class_reflection_type_map_to_list(Z_OBJ_P(ancestorReflection.raw()), ancestorTypeMap.raw());
+		if (UNEXPECTED(ancestorTypes.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(ancestorTypes.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: typeMapToList() must return array");
+			return zv::Val();
+		}
+		zv::Val ownReflection = pt_static_type_this_class_reflection(self);
+		if (UNEXPECTED(ownReflection.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(ownReflection.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getClassReflection() must return an object");
+			return zv::Val();
+		}
+		zv::Val templateTags = pt_type_call(Z_OBJ_P(ownReflection.raw()), PT_LC("gettemplatetags"), 0, NULL);
+		if (UNEXPECTED(templateTags.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(templateTags.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: getTemplateTags() must return array");
+			return zv::Val();
+		}
+		zval *ownTypes = types();
+		zval *ownVariances = ownTypes != NULL ? variances() : NULL;
+		if (UNEXPECTED(ownVariances == NULL)) return zv::Val();
+		zval requestedTypes;
+		ZVAL_ARR(&requestedTypes, zend_array_dup(Z_ARRVAL_P(ancestorTypes.raw())));
+		zv::Val requestedTypesVal = zv::Val::adopt(requestedTypes);
+		zend_ulong i;
+		zval *type;
+		ZEND_HASH_FOREACH_NUM_KEY_VAL(Z_ARRVAL_P(ownTypes), i, type) {
+			zval *requested = type;
+			bool isTemplate;
+			if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
+			if (isTemplate) {
+				zv::Val scope = pt_type_call(Z_OBJ_P(type), PT_LC("getscope"), 0, NULL);
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+				if (UNEXPECTED(!zv::Ref(scope.raw()).isObject())) {
+					zend_type_error("phpstan_turbo: getScope() must return an object");
+					return zv::Val();
+				}
+				zv::Val scopeClassName = pt_type_call(Z_OBJ_P(scope.raw()), PT_LC("getclassname"), 0, NULL);
+				if (UNEXPECTED(scopeClassName.isUndef())) return zv::Val();
+				bool ownTemplate = zend_is_identical(scopeClassName.raw(), ownClassName.raw());
+				if (ownTemplate) {
+					zv::Val scopeFunctionName = pt_type_call(Z_OBJ_P(scope.raw()), PT_LC("getfunctionname"), 0, NULL);
+					if (UNEXPECTED(scopeFunctionName.isUndef())) return zv::Val();
+					ownTemplate = scopeFunctionName.isNull();
+				}
+				if (ownTemplate) {
+					zv::Val name = pt_type_call(Z_OBJ_P(type), PT_LC("getname"), 0, NULL);
+					if (UNEXPECTED(name.isUndef())) return zv::Val();
+					/* array_search($type->getName(), $templateNames, true) */
+					zend_long index = -1;
+					zend_long position = 0;
+					zend_string *tagName;
+					zend_ulong tagIndex;
+					ZEND_HASH_FOREACH_KEY(Z_ARRVAL_P(templateTags.raw()), tagIndex, tagName) {
+						zval key;
+						if (tagName != NULL) {
+							ZVAL_STR(&key, tagName);
+						} else {
+							ZVAL_LONG(&key, (zend_long) tagIndex);
+						}
+						if (zend_is_identical(&key, name.raw())) {
+							index = position;
+							break;
+						}
+						position++;
+					} ZEND_HASH_FOREACH_END();
+					if (index >= 0) {
+						zval *ancestorType = zend_hash_index_find(Z_ARRVAL_P(ancestorTypes.raw()), (zend_ulong) index);
+						if (ancestorType != NULL) requested = ancestorType;
+					}
+				}
+			}
+			Z_TRY_ADDREF_P(requested);
+			zend_hash_index_update(Z_ARRVAL_P(requestedTypesVal.raw()), i, requested);
+		} ZEND_HASH_FOREACH_END();
+
+		/* new GenericObjectType($this->getClassName(), $types, null, null, $this->variances) */
+		zval requestedRaw;
+		if (UNEXPECTED(!pt_generic_object_type_new(&requestedRaw, Z_STR_P(ownClassName.raw()), requestedTypesVal.raw(), NULL, NULL, ownVariances))) return zv::Val();
+		zv::Val requestedType = zv::Val::adopt(requestedRaw);
+		zv::Val result = pt_type_op(Z_OBJ_P(requestedType.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, ancestor.raw());
+		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		zend_long value = pt_type_result_trinary(result.raw());
+		if (UNEXPECTED(value < 0)) return zv::Val();
+		if (value == PT_TRI_YES) return changed;
+		return thisValue();
 	}
 
 	/* the CompoundType callback; the static object types' answer for

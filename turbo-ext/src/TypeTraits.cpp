@@ -3843,6 +3843,16 @@ zv::Val pt_type_late_resolvable_is_super_type_of_default(zend_object *self, zend
 	return LateResolvable(self, scope).isSuperTypeOfDefault(type);
 }
 
+zv::Val pt_type_late_resolvable_is_sub_type_of(zend_object *self, zend_class_entry *scope, zval *otherType)
+{
+	return LateResolvable(self, scope).isSubTypeOf(otherType);
+}
+
+zv::Val pt_type_late_resolvable_is_accepted_by(zend_object *self, zend_class_entry *scope, zval *acceptingType, bool strictTypes)
+{
+	return LateResolvable(self, scope).isAcceptedBy(acceptingType, strictTypes);
+}
+
 zv::Val pt_type_describe_generic_of(const char *identifier, size_t identifierLen, zval *type, zval *level)
 {
 	if (UNEXPECTED(Z_TYPE_P(type) != IS_OBJECT)) {

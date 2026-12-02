@@ -62,6 +62,7 @@ use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeApplication;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
@@ -531,7 +532,24 @@ final class NewHandler implements ExprHandler
 		if ($classExprType === null) {
 			throw new ShouldNotHappenException();
 		}
-		return $classExprType->getObjectTypeOrClassStringObjectType();
+		$objectType = $classExprType->getObjectTypeOrClassStringObjectType();
+		if ($preResolvedAcceptor === null) {
+			return $objectType;
+		}
+
+		// new $class(…) on a class-string<TColl>: TColl<…> with the arguments the constructor infers
+		$application = TemplateTypeApplication::ofInstantiation($objectType);
+		if ($application === null) {
+			return $objectType;
+		}
+
+		$frame = $allowUnresolved ? $scope->getCurrentTemplateArgumentFrame() : null;
+		$arguments = TypeTraverser::map($application->getApplication(), new GenericTypeTemplateTraverser($preResolvedAcceptor->getResolvedTemplateTypeMap(), $expr, $frame, $allowUnresolved));
+		if (!$arguments instanceof GenericStaticType) {
+			return $objectType;
+		}
+
+		return new TemplateTypeApplication($application->getConstructor(), $arguments, true);
 	}
 
 	/**

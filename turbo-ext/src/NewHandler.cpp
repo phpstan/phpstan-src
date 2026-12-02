@@ -1042,7 +1042,41 @@ public:
 			pt_throw_should_not_happen();
 			return zv::Val();
 		}
-		return getObjectTypeOrClassStringObjectType(classExprType);
+		zv::Val objectType = getObjectTypeOrClassStringObjectType(classExprType);
+		if (UNEXPECTED(objectType.isUndef())) return zv::Val();
+		if (preResolvedAcceptor == NULL || Z_TYPE_P(preResolvedAcceptor) == IS_NULL) return objectType;
+		if (UNEXPECTED(!zv::Ref(objectType.raw()).isObject())) {
+			zend_type_error("phpstan_turbo: getObjectTypeOrClassStringObjectType() must return %s", ptcls::type);
+			return zv::Val();
+		}
+
+		// new $class(…) on a class-string<TColl>: TColl<…> with the arguments the constructor infers
+		zv::Val application = pt_template_type_application_of_instantiation(objectType.raw());
+		if (UNEXPECTED(application.isUndef())) return zv::Val();
+		if (Z_TYPE_P(application.raw()) == IS_NULL) return objectType;
+
+		zv::Val frame = zv::Val::null();
+		if (allowUnresolved) {
+			frame = pt_mutating_scope_get_current_template_argument_frame(Z_OBJ_P(scope));
+			if (UNEXPECTED(frame.isUndef())) return zv::Val();
+		}
+		zv::Val resolvedTemplateTypeMap = acceptorResolvedTemplateTypeMap(preResolvedAcceptor);
+		if (UNEXPECTED(resolvedTemplateTypeMap.isUndef())) return zv::Val();
+		zval allowUnresolvedZv = {};
+		ZVAL_BOOL(&allowUnresolvedZv, allowUnresolved);
+		zv::Args traverserArgv{resolvedTemplateTypeMap.raw(), expr, frame.raw(), &allowUnresolvedZv};
+		zv::Val traverser = pt_type_new(PT_CLASS_GENERIC_TYPE_TEMPLATE_TRAVERSER, 4, traverserArgv);
+		if (UNEXPECTED(traverser.isUndef())) return zv::Val();
+		zv::Val applied = pt_type_call(Z_OBJ_P(application.raw()), PT_LC("getapplication"), 0, NULL);
+		if (UNEXPECTED(applied.isUndef())) return zv::Val();
+		zval arguments;
+		if (UNEXPECTED(!pt_type_traverser_map(&arguments, applied.raw(), traverser.raw()))) return zv::Val();
+		zv::Val argumentsVal = zv::Val::adopt(arguments);
+		if (!zv::Ref(argumentsVal.raw()).isObject() || !instanceof_function(Z_OBJCE_P(argumentsVal.raw()), pt_ce_generic_static_type)) return objectType;
+
+		zv::Val constructor = pt_type_call(Z_OBJ_P(application.raw()), PT_LC("getconstructor"), 0, NULL);
+		if (UNEXPECTED(constructor.isUndef())) return zv::Val();
+		return pt_template_type_application_new(constructor.raw(), argumentsVal.raw(), true);
 	}
 
 	/* Mirrors exactInstantiation(); $preResolvedAcceptor / $argsResult NULL

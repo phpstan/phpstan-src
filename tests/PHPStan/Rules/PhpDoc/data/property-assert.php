@@ -15,8 +15,8 @@ class Foo
 	}
 
 	/** @phpstan-assert-if-false null $this->name */
-	public true|false $hasNameToo {
-		get => $this->name !== null;
+	public true $alwaysTrue {
+		get => true;
 	}
 
 	/** @phpstan-assert-if-true !null $this->name */

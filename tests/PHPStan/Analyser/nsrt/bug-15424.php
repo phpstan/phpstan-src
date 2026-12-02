@@ -59,6 +59,7 @@ function unionReceiver(Dekking|Other $a, Dekking|Both $b, Dekking|Both|null $c):
 	assertNativeType('*ERROR*', $a->amount);
 	assertNativeType('float|string', $b->amount);
 	assertNativeType('*ERROR*', $c->amount);
+	assertNativeType('*ERROR*', $a::$total);
 }
 
 function nullsafeChain(?Dekking $d): void

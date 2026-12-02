@@ -2,15 +2,20 @@
 
 namespace PHPStan\Command\ErrorFormatter;
 
+use PHPStan\Analyser\Error;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\RelativePathHelper;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use function array_walk;
+use function explode;
 use function implode;
+use function ltrim;
 use function preg_replace;
 use function sprintf;
+use function str_contains;
 use function str_replace;
 
 /**
@@ -30,6 +35,13 @@ final class GithubErrorFormatter implements ErrorFormatter
 
 	public function formatErrors(AnalysisResult $analysisResult, Output $output): int
 	{
+		$projectConfigFile = 'phpstan.neon';
+		if ($analysisResult->getProjectConfigFile() !== null) {
+			$projectConfigFile = $this->relativePathHelper->getRelativePath($analysisResult->getProjectConfigFile());
+		}
+
+		$tipFormatter = new OutputFormatter(false);
+
 		foreach ($analysisResult->getFileSpecificErrors() as $fileSpecificError) {
 			$metas = [
 				'file' => $this->relativePathHelper->getRelativePath($fileSpecificError->getFile()),
@@ -40,7 +52,7 @@ final class GithubErrorFormatter implements ErrorFormatter
 				$value = sprintf('%s=%s', $key, (string) $value);
 			});
 
-			$message = $fileSpecificError->getMessage();
+			$message = $this->buildFileSpecificMessage($fileSpecificError, $tipFormatter, $projectConfigFile);
 			$message = $this->formatMessage($message);
 
 			$line = sprintf('::error %s::%s', implode(',', $metas), $message);
@@ -69,6 +81,41 @@ final class GithubErrorFormatter implements ErrorFormatter
 		}
 
 		return $analysisResult->hasErrors() ? 1 : 0;
+	}
+
+	/**
+	 * Mimics the TableErrorFormatter's layout: the message is followed by
+	 * the fixable marker, the identifier and the tip on separate lines.
+	 */
+	private function buildFileSpecificMessage(Error $error, OutputFormatter $tipFormatter, string $projectConfigFile): string
+	{
+		$message = $error->getMessage();
+		if ($error->getFixedErrorDiffs() !== []) {
+			$message .= ' 🔧';
+		}
+
+		$identifier = $error->getIdentifier();
+		if ($identifier !== null) {
+			$message .= "\n🪪  " . $identifier;
+			if (!$error->canBeIgnored()) {
+				$message .= ' (non-ignorable)';
+			}
+		}
+
+		$tip = $error->getTip();
+		if ($tip !== null) {
+			$tip = str_replace('%configurationFile%', $projectConfigFile, $tip);
+			$tip = $tipFormatter->format(ConsoleTagEscaper::escape($tip)) ?? $tip;
+			if (str_contains($tip, "\n")) {
+				foreach (explode("\n", $tip) as $tipLine) {
+					$message .= "\n💡  " . ltrim($tipLine, ' •');
+				}
+			} else {
+				$message .= "\n💡  " . $tip;
+			}
+		}
+
+		return $message;
 	}
 
 	private function formatMessage(string $message): string

@@ -2,6 +2,9 @@
 
 namespace PHPStan\Command\ErrorFormatter;
 
+use PHPStan\Analyser\Error;
+use PHPStan\Analyser\FixedErrorDiff;
+use PHPStan\Command\AnalysisResult;
 use PHPStan\File\FuzzyRelativePathHelper;
 use PHPStan\File\NullRelativePathHelper;
 use PHPStan\Testing\ErrorFormatterTestCase;
@@ -47,7 +50,7 @@ class GithubErrorFormatterTest extends ErrorFormatterTestCase
 			'::error file=folder with unicode 😃/file name with "spaces" and unicode 😃.php,line=2,col=0::Bar%0ABar2
 ::error file=folder with unicode 😃/file name with "spaces" and unicode 😃.php,line=4,col=0::Foo
 ::error file=foo.php,line=1,col=0::Foo<Bar>
-::error file=foo.php,line=5,col=0::Bar%0ABar2
+::error file=foo.php,line=5,col=0::Bar%0ABar2%0A💡  a tip
 ',
 		];
 
@@ -69,7 +72,7 @@ class GithubErrorFormatterTest extends ErrorFormatterTestCase
 			'::error file=folder with unicode 😃/file name with "spaces" and unicode 😃.php,line=2,col=0::Bar%0ABar2
 ::error file=folder with unicode 😃/file name with "spaces" and unicode 😃.php,line=4,col=0::Foo
 ::error file=foo.php,line=1,col=0::Foo<Bar>
-::error file=foo.php,line=5,col=0::Bar%0ABar2
+::error file=foo.php,line=5,col=0::Bar%0ABar2%0A💡  a tip
 ::error ::first generic error
 ::error ::second generic<error>
 ',
@@ -108,6 +111,33 @@ class GithubErrorFormatterTest extends ErrorFormatterTestCase
 		), sprintf('%s: response code do not match', $message));
 
 		$this->assertSame($expected, $this->getOutputContent(), sprintf('%s: output do not match', $message));
+	}
+
+	public function testFormatErrorsLikeTable(): void
+	{
+		$relativePathHelper = new FuzzyRelativePathHelper(new NullRelativePathHelper(), self::DIRECTORY_PATH, [], '/');
+		$formatter = new GithubErrorFormatter($relativePathHelper);
+
+		$errors = [
+			new Error('Fixable error', self::DIRECTORY_PATH . '/foo.php', 1, identifier: 'foo.bar', fixedErrorDiffs: [new FixedErrorDiff('foo.php', 'hash', 'diff')]),
+			new Error('Non-ignorable error', self::DIRECTORY_PATH . '/foo.php', 2, canBeIgnored: false, identifier: 'foo.baz'),
+			new Error('Multi-line tip', self::DIRECTORY_PATH . '/foo.php', 3, tip: "• First line\n• Second <fg=cyan>line</> in %configurationFile%"),
+			new Error('Tip with type', self::DIRECTORY_PATH . '/foo.php', 4, tip: 'Use array<int, string> instead.'),
+		];
+
+		$this->assertSame(1, $formatter->formatErrors(
+			new AnalysisResult($errors, [], [], [], [], false, self::DIRECTORY_PATH . '/phpstan.neon', true, 0, false, []),
+			$this->getOutput(),
+		));
+
+		$this->assertSame(
+			'::error file=foo.php,line=1,col=0::Fixable error 🔧%0A🪪  foo.bar
+::error file=foo.php,line=2,col=0::Non-ignorable error%0A🪪  foo.baz (non-ignorable)
+::error file=foo.php,line=3,col=0::Multi-line tip%0A💡  First line%0A💡  Second line in phpstan.neon
+::error file=foo.php,line=4,col=0::Tip with type%0A💡  Use array<int, string> instead.
+',
+			$this->getOutputContent(),
+		);
 	}
 
 }

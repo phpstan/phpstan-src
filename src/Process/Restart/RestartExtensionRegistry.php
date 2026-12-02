@@ -2,7 +2,6 @@
 
 namespace PHPStan\Process\Restart;
 
-use PHPStan\Php\PhpVersion;
 use PHPStan\Turbo\TurboExtensionSelector;
 use function array_key_exists;
 use function explode;
@@ -12,6 +11,7 @@ use function get_loaded_extensions;
 use function getenv;
 use function in_array;
 use function ini_get;
+use function intdiv;
 use function phpversion;
 use function sprintf;
 use function str_replace;
@@ -217,7 +217,7 @@ final class RestartExtensionRegistry
 		) {
 			$reasons[] = new RestartReason(
 				'tideways',
-				sprintf('crashes the turbo extension on PHP %s, %s', (new PhpVersion($phpVersionId))->getVersionString(), self::TIDEWAYS_FIX_DESCRIPTION),
+				sprintf('crashes the turbo extension on PHP %s, %s', self::describePhpVersion($phpVersionId), self::TIDEWAYS_FIX_DESCRIPTION),
 				strippedExtensions: ['tideways'],
 			);
 		}
@@ -279,7 +279,7 @@ final class RestartExtensionRegistry
 					? 'tideways %s (unloaded wherever the turbo extension runs: crashes it on PHP %s, ' . self::TIDEWAYS_FIX_DESCRIPTION . ')'
 					: 'tideways %s (kept next to the turbo extension: PHP %s is not affected by the crash)',
 				self::describeVersion('tideways'),
-				(new PhpVersion(PHP_VERSION_ID))->getVersionString(),
+				self::describePhpVersion(PHP_VERSION_ID),
 			);
 		}
 
@@ -354,6 +354,15 @@ final class RestartExtensionRegistry
 		return ($phpVersionId >= 80200 && $phpVersionId < 80228)
 			|| ($phpVersionId >= 80300 && $phpVersionId < 80316)
 			|| ($phpVersionId >= 80400 && $phpVersionId < 80403);
+	}
+
+	/**
+	 * Formatted here rather than by PhpVersion: this class runs in bin/phpstan
+	 * before the autoloader is registered.
+	 */
+	private static function describePhpVersion(int $phpVersionId): string
+	{
+		return sprintf('%d.%d.%d', intdiv($phpVersionId, 10000), intdiv($phpVersionId, 100) % 100, $phpVersionId % 100);
 	}
 
 	private static function isForkCapable(): bool

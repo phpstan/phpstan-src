@@ -50,7 +50,8 @@ final class DefaultValueTypesAssignedToPropertiesRule implements Rule
 			return [];
 		}
 
-		$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($propertyType, $defaultValueType);
+		$givenType = $accepts->witnessType ?? $defaultValueType;
+		$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($propertyType, $givenType);
 
 		return [
 			RuleErrorBuilder::message(sprintf(
@@ -59,7 +60,7 @@ final class DefaultValueTypesAssignedToPropertiesRule implements Rule
 				$classReflection->getDisplayName(),
 				$node->getName(),
 				$propertyType->describe($verbosityLevel),
-				$defaultValueType->describe($verbosityLevel),
+				$givenType->describe($verbosityLevel),
 			))
 				->identifier('property.defaultValue')
 				->acceptsReasonsTip($accepts->reasons)

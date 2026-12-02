@@ -92,13 +92,14 @@ final class FunctionReturnTypeCheck
 
 		$accepts = $this->ruleLevelHelper->accepts($returnType, $returnValueType, $scope->isDeclareStrictTypes());
 		if (!$accepts->result) {
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType, $returnValueType);
+			$givenType = $accepts->witnessType ?? $returnValueType;
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType, $givenType);
 
 			return [
 				RuleErrorBuilder::message(sprintf(
 					$typeMismatchMessage,
 					$returnType->describe($verbosityLevel),
-					$returnValueType->describe($verbosityLevel),
+					$givenType->describe($verbosityLevel),
 				))
 					->line($returnNode->getStartLine())
 					->identifier('return.type')

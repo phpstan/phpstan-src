@@ -45,6 +45,7 @@ class LevelsIntegrationTest extends LevelsTestCase
 			['missingTypes'],
 			['arrayOffsetAccess'],
 			['arraySum'],
+			['mixedWitness'],
 		];
 		if (PHP_VERSION_ID >= 80300) {
 			$topics[] = ['constantAccesses83'];

@@ -90,14 +90,15 @@ final class TypesAssignedToPropertiesRule implements Rule
 		$accepts = $this->ruleLevelHelper->accepts($propertyType, $assignedValueType, $scope->isDeclareStrictTypes());
 		if (!$accepts->result) {
 			$propertyDescription = $this->describePropertyByName($propertyReflection, $propertyReflection->getName());
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($propertyType, $assignedValueType);
+			$givenType = $accepts->witnessType ?? $assignedValueType;
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($propertyType, $givenType);
 
 			return [
 				RuleErrorBuilder::message(sprintf(
 					'%s (%s) does not accept %s.',
 					$propertyDescription,
 					$propertyType->describe($verbosityLevel),
-					$assignedValueType->describe($verbosityLevel),
+					$givenType->describe($verbosityLevel),
 				))
 					->line($assignedExpr->getStartLine())
 					->identifier('assign.propertyType')

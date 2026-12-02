@@ -27,7 +27,6 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\UnionType;
-use PHPStan\Type\VerbosityLevel;
 use function count;
 use function sprintf;
 
@@ -248,20 +247,17 @@ final class RuleLevelHelper
 	/** @api */
 	public function accepts(Type $acceptingType, Type $acceptedType, bool $strictTypes): RuleLevelHelperAcceptsResult
 	{
-		$witnessResult = $this->acceptsWitnessType($acceptingType, $acceptedType, $strictTypes);
-		if ($witnessResult !== null) {
-			return $witnessResult;
+		[$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType);
+		$transformedAcceptingType = $this->transformCommonType($acceptingType);
+
+		$accepts = $transformedAcceptingType->accepts($transformedAcceptedType, $strictTypes);
+		$result = $checkForUnion ? $accepts->yes() : !$accepts->no();
+		if (!$result) {
+			return new RuleLevelHelperAcceptsResult(false, $accepts->reasons);
 		}
 
-		[$acceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType);
-		$acceptingType = $this->transformCommonType($acceptingType);
-
-		$accepts = $acceptingType->accepts($acceptedType, $strictTypes);
-
-		return new RuleLevelHelperAcceptsResult(
-			$checkForUnion ? $accepts->yes() : !$accepts->no(),
-			$accepts->reasons,
-		);
+		return $this->acceptsWitnessType($acceptingType, $acceptedType, $strictTypes)
+			?? new RuleLevelHelperAcceptsResult(true, $accepts->reasons);
 	}
 
 	/**
@@ -279,22 +275,20 @@ final class RuleLevelHelper
 			return null;
 		}
 
+		$checkedWitnessType = $witnessType;
 		if (!$this->checkNullables && !TypeCombinator::containsNull($acceptingType)) {
-			$witnessType = TypeCombinator::removeNull($witnessType);
-			if ($witnessType instanceof NeverType) {
+			$checkedWitnessType = TypeCombinator::removeNull($witnessType);
+			if ($checkedWitnessType instanceof NeverType) {
 				return null;
 			}
 		}
 
-		$accepts = $this->accepts($acceptingType, $witnessType, $strictTypes);
+		$accepts = $this->accepts($acceptingType, $checkedWitnessType, $strictTypes);
 		if ($accepts->result) {
 			return null;
 		}
 
-		return new RuleLevelHelperAcceptsResult(false, [
-			sprintf('Type %s is %s on some paths.', $acceptedType->describe(VerbosityLevel::typeOnly()), $witnessType->describe(VerbosityLevel::value())),
-			...$accepts->reasons,
-		]);
+		return new RuleLevelHelperAcceptsResult(false, $accepts->reasons, $witnessType);
 	}
 
 	/**

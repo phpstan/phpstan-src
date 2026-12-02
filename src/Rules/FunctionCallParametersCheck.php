@@ -505,12 +505,13 @@ final class FunctionCallParametersCheck
 					}
 
 					if (!$accepts->result) {
-						$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($parameterType, $argumentValueType);
+						$givenType = $accepts->witnessType ?? $argumentValueType;
+						$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($parameterType, $givenType);
 						$errors[] = RuleErrorBuilder::message(sprintf(
 							$wrongArgumentTypeMessage,
 							$this->describeParameter($parameter, $argumentName ?? $i + 1),
 							$parameterType->describe($verbosityLevel),
-							$argumentValueType->describe($verbosityLevel),
+							$givenType->describe($verbosityLevel),
 						))
 							->identifier('argument.type')
 							->line($argumentLine)

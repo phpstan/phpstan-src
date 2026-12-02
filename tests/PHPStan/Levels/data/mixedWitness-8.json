@@ -1,0 +1,7 @@
+[
+    {
+        "message": "Method Levels\\MixedWitness\\Foo::returnExplicitOrNull() should return string but returns null.",
+        "line": 22,
+        "ignorable": true
+    }
+]

@@ -57,11 +57,12 @@ final class YieldTypeRule implements Rule
 		$messages = [];
 		$acceptsKey = $this->ruleLevelHelper->accepts($returnType->getIterableKeyType(), $keyType, $scope->isDeclareStrictTypes());
 		if (!$acceptsKey->result) {
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableKeyType(), $keyType);
+			$givenKeyType = $acceptsKey->witnessType ?? $keyType;
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableKeyType(), $givenKeyType);
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Generator expects key type %s, %s given.',
 				$returnType->getIterableKeyType()->describe($verbosityLevel),
-				$keyType->describe($verbosityLevel),
+				$givenKeyType->describe($verbosityLevel),
 			))
 				->acceptsReasonsTip($acceptsKey->reasons)
 				->identifier('generator.keyType')
@@ -76,11 +77,12 @@ final class YieldTypeRule implements Rule
 
 		$acceptsValue = $this->ruleLevelHelper->accepts($returnType->getIterableValueType(), $valueType, $scope->isDeclareStrictTypes());
 		if (!$acceptsValue->result) {
-			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableValueType(), $valueType);
+			$givenValueType = $acceptsValue->witnessType ?? $valueType;
+			$verbosityLevel = VerbosityLevel::getRecommendedLevelByType($returnType->getIterableValueType(), $givenValueType);
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Generator expects value type %s, %s given.',
 				$returnType->getIterableValueType()->describe($verbosityLevel),
-				$valueType->describe($verbosityLevel),
+				$givenValueType->describe($verbosityLevel),
 			))
 				->acceptsReasonsTip($acceptsValue->reasons)
 				->identifier('generator.valueType')

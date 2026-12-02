@@ -234,7 +234,8 @@ final class ForeachHandler implements StmtHandler
 			} else {
 				$scope->pushExpressionResultStorage($storage);
 				try {
-					$bodyScope = $this->enterForeach($nodeScopeResolver, $originalScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, $nodeCallback);
+					// the passes walk without reporting - only the final walk below enters with the real callback
+					$bodyScope = $this->enterForeach($nodeScopeResolver, $originalScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
 				} finally {
 					$scope->popExpressionResultStorage();
 				}
@@ -271,7 +272,7 @@ final class ForeachHandler implements StmtHandler
 					$bodyRecording = new RecordingNodeCallback();
 					$scope->pushExpressionResultStorage($storage);
 					try {
-						$bodyScope = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, $nodeCallback);
+						$bodyScope = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
 						$passRecord = null;
 						$bodyScopeResult = $nodeScopeResolver->processLoopPassStmtNodes($stmt, $stmt->stmts, $bodyScope, $storage, $bodyRecording, $context->enterLoopPass($loopHeads), $previousPass, $passRecord)->filterOutLoopExitPoints();
 						$previousPass = $passRecord;

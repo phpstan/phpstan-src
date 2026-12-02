@@ -502,8 +502,11 @@ public:
 				unrolled = true;
 				unrolledTotalKeys = unrolledResult.totalKeys;
 			} else {
+				// the passes walk without reporting - only the final walk below enters with the real callback
+				zv::Val entryNoop = ptlh::newNoopNodeCallback();
+				if (UNEXPECTED(entryNoop.isUndef())) return zv::Val();
 				if (UNEXPECTED(!pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(scope.raw()), storage.raw()))) return zv::Val();
-				bodyScope = enterForeach(nodeScopeResolver, originalScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback);
+				bodyScope = enterForeach(nodeScopeResolver, originalScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), entryNoop.raw());
 				pt_finally([&]() { (void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(scope.raw())); });
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				// heads come from pass walks - a top-level walk converges from its own entry
@@ -546,7 +549,9 @@ public:
 					zv::Val bodyScopeResult;
 					bool brokeOut = false;
 					[&]() {
-						zv::Val entered = enterForeach(nodeScopeResolver, bodyScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback);
+						zv::Val passNoop = ptlh::newNoopNodeCallback();
+						if (UNEXPECTED(passNoop.isUndef())) return;
+						zv::Val entered = enterForeach(nodeScopeResolver, bodyScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), passNoop.raw());
 						if (UNEXPECTED(entered.isUndef())) return;
 						bodyScope = std::move(entered);
 						zv::Val passContext = pt_statement_context_enter_loop_pass(context, loopHeads.raw());

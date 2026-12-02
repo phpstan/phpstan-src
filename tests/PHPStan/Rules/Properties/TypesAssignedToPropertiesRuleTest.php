@@ -1355,4 +1355,22 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15924(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15924.php'], [
+			[
+				'Property Bug15924\\T::$webUser (Bug15924\\User|false) does not accept Bug15924\\UserInterface.',
+				20,
+			],
+			[
+				'Property Bug15924\\T::$key (string) does not accept int<0, max>.',
+				27,
+			],
+			[
+				'Property Bug15924\\T::$webUser (Bug15924\\User|false) does not accept Bug15924\\UserInterface.',
+				34,
+			],
+		]);
+	}
+
 }

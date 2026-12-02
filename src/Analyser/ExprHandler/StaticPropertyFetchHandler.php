@@ -163,8 +163,19 @@ final class StaticPropertyFetchHandler implements ExprHandler
 					$staticPropertyFetchedOnType = TypeCombinator::removeNull($classType)->getObjectTypeOrClassStringObjectType();
 				}
 
-				$resolveProperty = function (string $propertyName) use ($nativeTypesPromoted, $reflectionScope, $staticPropertyFetchedOnType, $expr): Type {
+				// `null::$x` fails at runtime; a nullsafe chain short-circuits on
+				// null and $shortCircuit adds the null back, so it is left out there
+				$classMayBeNull = $classResult !== null
+					&& !$classResult->containsNullsafe()
+					&& TypeCombinator::containsNull($classType);
+
+				$resolveProperty = function (string $propertyName) use ($nativeTypesPromoted, $reflectionScope, $staticPropertyFetchedOnType, $expr, $classMayBeNull): Type {
 					if ($nativeTypesPromoted) {
+						// every member of the native class type must have the property
+						if ($classMayBeNull || !$staticPropertyFetchedOnType->hasStaticProperty($propertyName)->yes()) {
+							return new ErrorType();
+						}
+
 						$propertyReflection = $reflectionScope->getStaticPropertyReflection($staticPropertyFetchedOnType, $propertyName);
 						if ($propertyReflection === null) {
 							return new ErrorType();

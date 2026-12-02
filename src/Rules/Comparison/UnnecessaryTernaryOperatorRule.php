@@ -23,6 +23,7 @@ use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function count;
+use function in_array;
 use function is_float;
 use function is_string;
 use function sprintf;
@@ -140,13 +141,14 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return null;
 		}
 
-		// The result then also runs in the scope of the other branch, where a
+		// The result then also runs in the scope of the other branch. There a
 		// function call can get an argument it does not accept, for example
-		// `$s === false ? 0 : strlen($s)`.
-		if (!$this->containsCall($node->if) && $this->isAlwaysResult($scope->filterByFalseyValue($node->cond), $node->if, $scope, $node->else, $native)) {
+		// `$s === false ? 0 : strlen($s)`, and a constant can be missing, for
+		// example `PHP_VERSION_ID >= 80400 ? \Pdo\Pgsql::ATTR_DISABLE_PREPARES : ...`.
+		if (!$this->canFailInOtherBranch($node->if) && $this->isAlwaysResult($scope->filterByFalseyValue($node->cond), $node->if, $scope, $node->else, $native)) {
 			return $node->if;
 		}
-		if (!$this->containsCall($node->else) && $this->isAlwaysResult($scope->filterByTruthyValue($node->cond), $node->else, $scope, $node->if, $native)) {
+		if (!$this->canFailInOtherBranch($node->else) && $this->isAlwaysResult($scope->filterByTruthyValue($node->cond), $node->else, $scope, $node->if, $native)) {
 			return $node->else;
 		}
 
@@ -220,11 +222,13 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 		return TypeCombinator::intersect($type, new ObjectWithoutClassType())->toBoolean()->isTrue()->yes();
 	}
 
-	private function containsCall(Expr $expr): bool
+	private function canFailInOtherBranch(Expr $expr): bool
 	{
 		return (new NodeFinder())->findFirst([$expr], static fn (Node $node): bool => $node instanceof Expr\FuncCall
 			|| $node instanceof Expr\MethodCall
-			|| $node instanceof Expr\StaticCall) !== null;
+			|| $node instanceof Expr\StaticCall
+			|| ($node instanceof Expr\ClassConstFetch && (!$node->class instanceof Node\Name || !$node->class->isSpecialClassName()))
+			|| ($node instanceof Expr\ConstFetch && !in_array($node->name->toLowerString(), ['true', 'false', 'null'], true))) !== null;
 	}
 
 	/**

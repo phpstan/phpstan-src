@@ -122,3 +122,32 @@ function castOfFalse(string|false $value): int
 {
 	return $value === false ? 0 : (int) $value;
 }
+
+class OldName
+{
+
+	public const ATTR = 1;
+
+}
+
+class NewName
+{
+
+	public const ATTR = 1;
+
+}
+
+const OLD_ATTR = 1;
+
+const NEW_ATTR = 1;
+
+function classConstantInMovedBranch(bool $new): int
+{
+	// NewName may not exist where OldName is used, for example before a PHP version
+	return $new ? NewName::ATTR : OldName::ATTR;
+}
+
+function constantInMovedBranch(bool $new): int
+{
+	return $new ? NEW_ATTR : OLD_ATTR;
+}

@@ -7,6 +7,7 @@ use PHPStan\BetterReflection\Reflection\Adapter\ReflectionParameter;
 use PHPStan\DependencyInjection\GenerateFactory;
 use PHPStan\Internal\DeprecatedAttributeHelper;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
+use PHPStan\PhpDoc\Tag\AssertTag;
 use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\AttributeReflection;
 use PHPStan\Reflection\AttributeReflectionFactory;
@@ -27,7 +28,9 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
+use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
+use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectWithoutClassType;
@@ -38,6 +41,7 @@ use PHPStan\Type\TypehintHelper;
 use PHPStan\Type\VoidType;
 use ReflectionException;
 use function array_map;
+use function array_unshift;
 use function explode;
 use function in_array;
 use function strtolower;
@@ -547,48 +551,72 @@ final class PhpMethodReflection implements ExtendedMethodReflection
 		);
 	}
 
-	/** The property's @phpstan-assert tags apply to its get hook unless the hook declares its own. */
-	public function changePropertyGetHookAsserts(ResolvedPhpDocBlock $propertyPhpDoc): self
+	/** A get hook without @phpstan-assert tags inherits them from the get hook of the property it overrides, like a method does. */
+	public function inheritPropertyGetHookAsserts(ClassReflection $declaringClass, string $propertyName): self
 	{
 		if ($this->asserts->getAll() !== []) {
 			return $this;
 		}
 
-		$asserts = Assertions::createFromResolvedPhpDocBlock($propertyPhpDoc);
-		if ($asserts->getAll() === []) {
-			return $this;
+		$ancestors = $declaringClass->getImmediateInterfaces();
+		$parent = $declaringClass->getParentClass();
+		if ($parent !== null) {
+			array_unshift($ancestors, $parent);
 		}
 
-		return new self(
-			$this->initializerExprTypeResolver,
-			$this->declaringClass,
-			$this->declaringTrait,
-			$this->reflection,
-			$this->reflectionProvider,
-			$this->attributeReflectionFactory,
-			$this->allowedConstantsMapProvider,
-			$this->templateTypeMap,
-			$this->phpDocParameterTypes,
-			$this->phpDocReturnType,
-			$this->phpDocThrowType,
-			$this->resolvedPhpDocBlock,
-			$this->deprecatedDescription,
-			$this->isDeprecated,
-			$this->isInternal,
-			$this->isFinal,
-			$this->isPure,
-			$asserts,
-			$this->acceptsNamedArguments,
-			$this->selfOutType,
-			$this->phpDocComment,
-			$this->phpDocParameterOutTypes,
-			$this->immediatelyInvokedCallableParameters,
-			$this->phpDocClosureThisTypeParameters,
-			$this->attributes,
-			$this->pureUnlessCallableIsImpureParameters,
-			$this->pureUnlessParameterPassedParameters,
-			$this->effects,
-		);
+		foreach ($ancestors as $ancestor) {
+			if (!$ancestor->hasNativeProperty($propertyName)) {
+				continue;
+			}
+			$property = $ancestor->getNativeProperty($propertyName);
+			if ($property->isPrivate() || !$property->hasHook('get')) {
+				continue;
+			}
+			$assertTags = $property->getHook('get')->getAsserts()->getAll();
+			if ($assertTags === []) {
+				continue;
+			}
+
+			$asserts = Assertions::createFromAssertTags(array_map(static fn (AssertTag $tag): AssertTag => $tag->withType(TemplateTypeHelper::resolveTemplateTypes(
+				$tag->getType(),
+				$ancestor->getActiveTemplateTypeMap(),
+				$ancestor->getCallSiteVarianceMap(),
+				TemplateTypeVariance::createCovariant(),
+			))->toImplicit(), $assertTags));
+
+			return new self(
+				$this->initializerExprTypeResolver,
+				$this->declaringClass,
+				$this->declaringTrait,
+				$this->reflection,
+				$this->reflectionProvider,
+				$this->attributeReflectionFactory,
+				$this->allowedConstantsMapProvider,
+				$this->templateTypeMap,
+				$this->phpDocParameterTypes,
+				$this->phpDocReturnType,
+				$this->phpDocThrowType,
+				$this->resolvedPhpDocBlock,
+				$this->deprecatedDescription,
+				$this->isDeprecated,
+				$this->isInternal,
+				$this->isFinal,
+				$this->isPure,
+				$asserts,
+				$this->acceptsNamedArguments,
+				$this->selfOutType,
+				$this->phpDocComment,
+				$this->phpDocParameterOutTypes,
+				$this->immediatelyInvokedCallableParameters,
+				$this->phpDocClosureThisTypeParameters,
+				$this->attributes,
+				$this->pureUnlessCallableIsImpureParameters,
+				$this->pureUnlessParameterPassedParameters,
+				$this->effects,
+			);
+		}
+
+		return $this;
 	}
 
 	public function getAttributes(): array

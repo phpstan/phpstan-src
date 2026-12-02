@@ -242,11 +242,10 @@ final class AssertRuleHelper
 
 		$tagNames = [];
 		foreach ($asserts->getAll() as $assert) {
-			if ($assert->getIf() === AssertTag::IF_TRUE) {
-				$tagNames[] = '@phpstan-assert-if-true';
-			} elseif ($assert->getIf() === AssertTag::IF_FALSE) {
-				$tagNames[] = '@phpstan-assert-if-false';
+			if ($assert->getIf() === AssertTag::NULL) {
+				continue;
 			}
+			$tagNames[] = $this->getTagName($assert);
 		}
 
 		$errors = [];
@@ -261,6 +260,15 @@ final class AssertRuleHelper
 		}
 
 		return $errors;
+	}
+
+	public function getTagName(AssertTag $assert): string
+	{
+		return [
+			AssertTag::NULL => '@phpstan-assert',
+			AssertTag::IF_TRUE => '@phpstan-assert-if-true',
+			AssertTag::IF_FALSE => '@phpstan-assert-if-false',
+		][$assert->getIf()];
 	}
 
 }

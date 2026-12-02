@@ -11,8 +11,8 @@ class Sponsor
 
 	public ?string $sponsorUrl = null;
 
-	/** @phpstan-assert-if-true !null $this->sponsorName */
 	public bool $sponsored {
+		/** @phpstan-assert-if-true !null $this->sponsorName */
 		get => $this->sponsorName !== null;
 	}
 
@@ -30,11 +30,11 @@ class Inherits extends Sponsor
 class MoreTags extends Sponsor
 {
 
-	/**
-	 * @phpstan-assert-if-true !null $this->sponsorName
-	 * @phpstan-assert-if-true !null $this->sponsorUrl
-	 */
 	public bool $sponsored {
+		/**
+		 * @phpstan-assert-if-true !null $this->sponsorName
+		 * @phpstan-assert-if-true !null $this->sponsorUrl
+		 */
 		get => $this->sponsorName !== null && $this->sponsorUrl !== null;
 	}
 
@@ -43,8 +43,8 @@ class MoreTags extends Sponsor
 class OtherTags extends Sponsor
 {
 
-	/** @phpstan-assert-if-true !null $this->sponsorUrl */
 	public bool $sponsored {
+		/** @phpstan-assert-if-true !null $this->sponsorUrl */
 		get => $this->sponsorUrl !== null;
 	}
 
@@ -62,8 +62,10 @@ class NeverTrue extends Sponsor
 interface HasValue
 {
 
-	/** @phpstan-assert-if-true int $this->value */
-	public bool $hasValue { get; }
+	public bool $hasValue {
+		/** @phpstan-assert-if-true int $this->value */
+		get;
+	}
 
 	public int|string|null $value { get; }
 
@@ -74,8 +76,8 @@ final class NarrowerValue implements HasValue
 
 	public int|string|null $value = null;
 
-	/** @phpstan-assert-if-true positive-int $this->value */
 	public bool $hasValue {
+		/** @phpstan-assert-if-true positive-int $this->value */
 		get => is_int($this->value) && $this->value > 0;
 	}
 

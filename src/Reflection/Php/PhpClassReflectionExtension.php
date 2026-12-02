@@ -416,9 +416,7 @@ final class PhpClassReflectionExtension
 				}
 			}
 
-			if ($resolvedPhpDoc !== null) {
-				$getHook = $getHook->changePropertyGetHookAsserts($resolvedPhpDoc);
-			}
+			$getHook = $getHook->inheritPropertyGetHookAsserts($declaringClassReflection, $propertyReflection->getName());
 		}
 
 		if ($betterReflection->hasHook('set')) {

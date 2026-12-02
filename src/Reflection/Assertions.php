@@ -23,7 +23,9 @@ use function sprintf;
  *
  * This class collects all such assertions and provides methods to retrieve them
  * by condition type. It also handles negation: an `@phpstan-assert-if-true` assertion
- * is automatically negated and included in the `getAssertsIfFalse()` result.
+ * is automatically negated and included in the `getAssertsIfFalse()` result
+ * (several of them only when they are all about the same expression, see
+ * AssertTag::negateConjunction()).
  *
  * Returned by ExtendedMethodReflection::getAsserts() and FunctionReflection::getAsserts().
  *
@@ -59,43 +61,43 @@ final class Assertions
 	}
 
 	/**
-	 * Includes @phpstan-assert-if-true tags and negated @phpstan-assert-if-false tags.
+	 * Includes @phpstan-assert-if-true tags and the negation of the @phpstan-assert-if-false tags.
 	 *
 	 * @return AssertTag[]
 	 */
 	public function getAssertsIfTrue(): array
 	{
 		$asserts = [];
-		$negatedAsserts = [];
+		$oppositeAsserts = [];
 		foreach ($this->asserts as $assert) {
 			if ($assert->getIf() === AssertTag::IF_TRUE) {
 				$asserts[] = $assert;
 			} elseif ($assert->getIf() === AssertTag::IF_FALSE && !$assert->isEquality()) {
-				$negatedAsserts[] = $assert->negate();
+				$oppositeAsserts[] = $assert;
 			}
 		}
 
-		return array_merge($asserts, $negatedAsserts);
+		return array_merge($asserts, AssertTag::negateConjunction($oppositeAsserts));
 	}
 
 	/**
-	 * Includes @phpstan-assert-if-false tags and negated @phpstan-assert-if-true tags.
+	 * Includes @phpstan-assert-if-false tags and the negation of the @phpstan-assert-if-true tags.
 	 *
 	 * @return AssertTag[]
 	 */
 	public function getAssertsIfFalse(): array
 	{
 		$asserts = [];
-		$negatedAsserts = [];
+		$oppositeAsserts = [];
 		foreach ($this->asserts as $assert) {
 			if ($assert->getIf() === AssertTag::IF_FALSE) {
 				$asserts[] = $assert;
 			} elseif ($assert->getIf() === AssertTag::IF_TRUE && !$assert->isEquality()) {
-				$negatedAsserts[] = $assert->negate();
+				$oppositeAsserts[] = $assert;
 			}
 		}
 
-		return array_merge($asserts, $negatedAsserts);
+		return array_merge($asserts, AssertTag::negateConjunction($oppositeAsserts));
 	}
 
 	/** @param callable(Type): Type $callable */

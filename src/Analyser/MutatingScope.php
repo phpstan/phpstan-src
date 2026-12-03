@@ -5484,6 +5484,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		bool $joinsIterations,
 	): array
 	{
+		// holders share guards: whether the other side rules out a guard type,
+		// by the IDs of the two types, which stay alive for the whole call
+		$guardRuledOut = [];
 		foreach ($sourceConditionalExpressions as $exprString => $holders) {
 			foreach ($holders as $key => $holder) {
 				if (isset($currentConditionalExpressions[$exprString][$key])) {
@@ -5506,7 +5509,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					$otherType = $otherExpressionTypes[$guardExprString]->getType();
 					$guardType = $guardTypeHolder->getType();
 
-					if ($otherType->isSuperTypeOf($guardType)->no()) {
+					if ($guardRuledOut[spl_object_id($otherType) . ':' . spl_object_id($guardType)] ??= $otherType->isSuperTypeOf($guardType)->no()) {
 						$currentConditionalExpressions[$exprString][$key] = $holder;
 						continue 2;
 					}

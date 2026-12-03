@@ -88,3 +88,15 @@ function withBreak(Status $status): void
 
 	assertType('Bug15390\Status::B', $status);
 }
+
+/** @param 1|2|3 $i */
+function throwing(int $i): void
+{
+	foreach ([1, 2, 3] as $v) {
+		if ($i === $v) {
+			throw new \Exception();
+		}
+	}
+
+	assertType('*NEVER*', $i);
+}

@@ -10449,6 +10449,10 @@ public:
 			if (existing != NULL) {
 				certainty = holderCertainty(zv::Ref(existing));
 				if (UNEXPECTED(certainty < 0)) return zv::Val();
+				if (certainty == PT_TRI_YES) {
+					// already initialized for certain, the called method cannot add to it
+					continue;
+				}
 			}
 			zval mixedZv, nativeMixedZv;
 			if (UNEXPECTED(!pt_mixed_type_new(&mixedZv) || !pt_mixed_type_new(&nativeMixedZv))) return zv::Val();

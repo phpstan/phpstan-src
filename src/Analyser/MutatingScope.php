@@ -5665,6 +5665,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 
 			$certainty = $scope->expressionTypes[$exprString]->getCertainty();
+			if ($certainty->yes()) {
+				// already initialized for certain, the called method cannot add to it
+				continue;
+			}
 			$scope = $scope->assignExpression($propertyExpr, new MixedType(), new MixedType());
 			$scope->expressionTypes[$exprString] = new ExpressionTypeHolder(
 				$typeHolder->getExpr(),

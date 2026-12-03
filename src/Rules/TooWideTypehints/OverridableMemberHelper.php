@@ -22,6 +22,7 @@ use function strtolower;
  * of the type nobody uses.
  *
  * @phpstan-import-type Plan from TooWideReturnTypeFixer
+ * @phpstan-import-type MemberError from TooWideTypeCheck
  */
 #[AutowiredService]
 final class OverridableMemberHelper
@@ -123,7 +124,7 @@ final class OverridableMemberHelper
 	/**
 	 * @param self::KIND_* $kind
 	 * @param list<int> $usedMembers the members of the type the member uses itself
-	 * @param list<array{string, string, string|null}> $memberErrors message, identifier and tip for each member of the type
+	 * @param list<MemberError> $memberErrors message, identifier and tip for each member of the type
 	 * @param string|null $usedMembersTip tip for the errors with %s for the used members, or void
 	 * @param list<string> $memberDescriptions the members of the type in $usedMembersTip
 	 * @param bool $ownOnly whether only the members the member uses itself are not reported, in an open project
@@ -174,7 +175,7 @@ final class OverridableMemberHelper
 	 * emitDeclaration() of the return type of a method, with the plan of its fix.
 	 *
 	 * @param list<int> $usedMembers
-	 * @param list<array{string, string, string|null}> $memberErrors
+	 * @param list<MemberError> $memberErrors
 	 * @param array{plan: Plan, nativeUsed: list<int>, startPos: int, endPos: int}|null $fix
 	 */
 	public function emitReturnTypeDeclaration(

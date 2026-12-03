@@ -28,7 +28,7 @@ use function count;
  * so that \$this is static. Its return type covers what it returns in all of them, they share one fix.
  *
  * @phpstan-import-type ReturnInfo from MissingReturnTypeFixer
- * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|false|null, fixedNatively: bool, errors: list<array{string, string, string|null}>, file: string, fileDescription: string, line: int, startPos: int, endPos: int}
+ * @phpstan-type Record array{key: string, traitMethod: string|null, class: string|null, overrides: list<string>, overridable: bool, returnInfo: array{values: string, void: bool, returnsValue: bool}|null, parentReturnType: string|false|null, parentNativeReturnType: string|false|null, nativeReturnType: string|false|null, fixedNatively: bool, errors: list<array{string, 'missingType.return'|'missingType.iterableValue', string|null}>, file: string, fileDescription: string, line: int, startPos: int, endPos: int}
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 6)]

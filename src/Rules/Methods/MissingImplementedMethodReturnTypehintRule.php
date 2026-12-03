@@ -94,7 +94,7 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 	}
 
 	/**
-	 * @param list<array{string, string, string|null}> $errors
+	 * @param list<array{string, 'missingType.return'|'missingType.iterableValue', string|null}> $errors
 	 * @return list<IdentifierRuleError>
 	 */
 	private function processFixableErrors(MethodReturnStatementsNode $node, Scope&CollectedDataEmitter $scope, array $errors): array
@@ -179,7 +179,7 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 	}
 
 	/**
-	 * @param array{string, string, string|null} $error
+	 * @param array{string, 'missingType.return'|'missingType.iterableValue', string|null} $error
 	 * @return RuleErrorBuilder<IdentifierRuleError>
 	 */
 	private static function buildError(array $error): RuleErrorBuilder

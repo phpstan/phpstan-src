@@ -14,6 +14,7 @@ use function in_array;
 use function sprintf;
 
 /**
+ * @phpstan-import-type MemberError from TooWideTypeCheck
  * @implements Rule<MethodReturnStatementsNode>
  */
 #[RegisteredRule(level: 4)]
@@ -135,7 +136,7 @@ final class TooWideMethodReturnTypehintRule implements Rule
 	}
 
 	/**
-	 * @param array{list<int>, list<array{string, string, string|null}>} $result
+	 * @param array{list<int>, list<MemberError>} $result
 	 */
 	private function emitDeclaration(MethodReturnStatementsNode $node, Scope&CollectedDataEmitter $scope, array $result, bool $ownOnly): void
 	{

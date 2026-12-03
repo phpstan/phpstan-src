@@ -45,12 +45,16 @@ final class ArrayFirstLastDynamicReturnTypeExtension implements DynamicFunctionR
 
 		switch ($functionReflection->getName()) {
 			case 'array_key_first':
+				$resultType = $argType->getFirstIterableKeyType();
+				break;
 			case 'array_key_last':
-				$resultType = $argType->getIterableKeyType();
+				$resultType = $argType->getLastIterableKeyType();
 				break;
 			case 'array_first':
+				$resultType = $argType->getFirstIterableValueType();
+				break;
 			case 'array_last':
-				$resultType = $argType->getIterableValueType();
+				$resultType = $argType->getLastIterableValueType();
 				break;
 			default:
 				throw new ShouldNotHappenException();

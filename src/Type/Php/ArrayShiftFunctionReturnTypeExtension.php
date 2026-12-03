@@ -33,7 +33,7 @@ final class ArrayShiftFunctionReturnTypeExtension implements DynamicFunctionRetu
 			return new NullType();
 		}
 
-		$itemType = $argType->getIterableValueType();
+		$itemType = $argType->getFirstIterableValueType();
 		if ($iterableAtLeastOnce->yes()) {
 			return $itemType;
 		}

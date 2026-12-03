@@ -188,18 +188,18 @@ interface Type
 	 */
 	public function getIterableKeyType(): Type;
 
-	/** @deprecated use getIterableKeyType */
+	/** The type of the first key; the union of the keys when their order is not known. */
 	public function getFirstIterableKeyType(): Type;
 
-	/** @deprecated use getIterableKeyType */
+	/** The type of the last key; the union of the keys when their order is not known. */
 	public function getLastIterableKeyType(): Type;
 
 	public function getIterableValueType(): Type;
 
-	/** @deprecated use getIterableValueType */
+	/** The type of the first value; the union of the values when the order of the keys is not known. */
 	public function getFirstIterableValueType(): Type;
 
-	/** @deprecated use getIterableValueType */
+	/** The type of the last value; the union of the values when the order of the keys is not known. */
 	public function getLastIterableValueType(): Type;
 
 	public function isArray(): TrinaryLogic;

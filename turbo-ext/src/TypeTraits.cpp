@@ -3931,20 +3931,6 @@ static void ZEND_FASTCALL lrDelegate(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_LR_THIS.delegateNamed(fn->common.function_name, argc, argc > 0 ? ZEND_CALL_ARG(execute_data, 1) : NULL));
 }
 
-/* getFirstIterableKeyType() / getLastIterableKeyType(): $this->getDelegate()->getIterableKeyType() */
-static void ZEND_FASTCALL lrIterableKeyType(INTERNAL_FUNCTION_PARAMETERS)
-{
-	ZEND_PARSE_PARAMETERS_NONE();
-	PT_RETURN_VAL(PT_LR_THIS.delegate(PT_LC("getiterablekeytype"), 0, NULL));
-}
-
-/* getFirstIterableValueType() / getLastIterableValueType(): $this->getDelegate()->getIterableValueType() */
-static void ZEND_FASTCALL lrIterableValueType(INTERNAL_FUNCTION_PARAMETERS)
-{
-	ZEND_PARSE_PARAMETERS_NONE();
-	PT_RETURN_VAL(PT_LR_THIS.delegate(PT_LC("getiterablevaluetype"), 0, NULL));
-}
-
 static void ZEND_FASTCALL lrIsSuperTypeOfDefault(INTERNAL_FUNCTION_PARAMETERS)
 {
 	zval *type;
@@ -4012,11 +3998,11 @@ void pt_type_trait_delegating(reg::Class &cls)
 	cls.traitMethod(sigs::isIterableAtLeastOnce, lrDelegate);
 	cls.traitMethod(sigs::getArraySize, lrDelegate);
 	cls.traitMethod(sigs::getIterableKeyType, lrDelegate);
-	cls.traitMethod(sigs::getFirstIterableKeyType, lrIterableKeyType);
-	cls.traitMethod(sigs::getLastIterableKeyType, lrIterableKeyType);
+	cls.traitMethod(sigs::getFirstIterableKeyType, lrDelegate);
+	cls.traitMethod(sigs::getLastIterableKeyType, lrDelegate);
 	cls.traitMethod(sigs::getIterableValueType, lrDelegate);
-	cls.traitMethod(sigs::getFirstIterableValueType, lrIterableValueType);
-	cls.traitMethod(sigs::getLastIterableValueType, lrIterableValueType);
+	cls.traitMethod(sigs::getFirstIterableValueType, lrDelegate);
+	cls.traitMethod(sigs::getLastIterableValueType, lrDelegate);
 	cls.traitMethod(sigs::isArray, lrDelegate);
 	cls.traitMethod(sigs::isConstantArray, lrDelegate);
 	cls.traitMethod(sigs::isOversizedArray, lrDelegate);

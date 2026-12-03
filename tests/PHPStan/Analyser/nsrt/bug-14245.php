@@ -86,7 +86,7 @@ function overwriteKeyFirst(): void {
 	if ($count > 0) {
 		assertType('non-empty-list<int>', $list);
 		$list[array_key_first($list)] = 37;
-		assertType('non-empty-list<int>', $list);
+		assertType('non-empty-list<int>&hasOffsetValue(0, 37)', $list);
 	}
 
 	assertType('list<int>', $list);
@@ -97,7 +97,7 @@ function overwriteKeyFirstMaybeEmptyArray(): void {
 	assertType('list<int>', $list);
 	// empty list might return NULL for array_key_first()
 	$list[array_key_first($list)] = 37;
-	assertType('non-empty-list<int>', $list);
+	assertType('non-empty-list<int>&hasOffsetValue(0, 37)', $list);
 }
 
 function keyDifferentArray(array $arr): void {

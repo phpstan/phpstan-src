@@ -10,8 +10,9 @@ use function PHPStan\Testing\assertType;
 function first(array $array): mixed
 {
 	if (($key = array_key_first($array))) {
-		assertType('int<1, max>', $key);
-		assertType('non-empty-list<string>', $array);
+		// the first key of a list is 0, which is falsy
+		assertType('*NEVER*', $key);
+		assertType('*NEVER*', $array);
 		assertType('string', $array[$key]);
 		return $array[$key];
 	}
@@ -39,15 +40,15 @@ function maybeNonEmpty(): void
 	}
 	assertType("array{}|array{'one', 'two'}", $array);
 	$key = array_key_last($array);
-	assertType('0|1|null', $key);
-	assertType("'one'|'two'", $array[$key]);
+	assertType('1|null', $key);
+	assertType("'two'", $array[$key]);
 }
 
 /** @param list<string> $array */
 function firstNotNull(array $array): mixed
 {
 	if (($key = array_key_first($array)) !== null) {
-		assertType('int<0, max>', $key);
+		assertType('0', $key);
 		assertType('non-empty-list<string>', $array);
 		assertType('string', $array[$key]);
 		return $array[$key];
@@ -71,7 +72,7 @@ function lastNotNull(array $array): mixed
 function noIf(array $array): void
 {
 	$key = array_key_first($array);
-	assertType('int<0, max>|null', $key);
+	assertType('0|null', $key);
 	assertType('list<string>', $array);
 	assertType('string', $array[$key]);
 
@@ -79,7 +80,7 @@ function noIf(array $array): void
 		return;
 	}
 	$key = array_key_first($array);
-	assertType('int<0, max>', $key);
-	assertType('non-empty-list<string>', $array);
+	assertType('0', $key);
+	assertType('non-empty-list<string>&hasOffsetValue(0, string)', $array);
 	assertType('string', $array[$key]);
 }

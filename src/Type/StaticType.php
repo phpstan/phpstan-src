@@ -437,12 +437,12 @@ class StaticType implements TypeWithClassName, SubtractableType
 
 	public function getFirstIterableKeyType(): Type
 	{
-		return $this->getStaticObjectType()->getIterableKeyType();
+		return $this->getStaticObjectType()->getFirstIterableKeyType();
 	}
 
 	public function getLastIterableKeyType(): Type
 	{
-		return $this->getStaticObjectType()->getIterableKeyType();
+		return $this->getStaticObjectType()->getLastIterableKeyType();
 	}
 
 	public function getIterableValueType(): Type
@@ -452,12 +452,12 @@ class StaticType implements TypeWithClassName, SubtractableType
 
 	public function getFirstIterableValueType(): Type
 	{
-		return $this->getStaticObjectType()->getIterableValueType();
+		return $this->getStaticObjectType()->getFirstIterableValueType();
 	}
 
 	public function getLastIterableValueType(): Type
 	{
-		return $this->getStaticObjectType()->getIterableValueType();
+		return $this->getStaticObjectType()->getLastIterableValueType();
 	}
 
 	public function isOffsetAccessible(): TrinaryLogic

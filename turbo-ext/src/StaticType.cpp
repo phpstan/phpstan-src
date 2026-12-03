@@ -1141,23 +1141,21 @@ PT_MINIT_REGISTRATION(pt_register_static_type)
 		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablekeytype"), 0, 0);
 	});
 	cls.op(PT_OP_GET_ITERABLE_KEY_TYPE, PT_OP_LAMBDA { return StaticType(self).delegateOp(PT_OP_GET_ITERABLE_KEY_TYPE, argc, argv); });
-	/* the first/last variants delegate to the plain key/value ones, as
-	 * the twin does */
 	cls.method(sigs::getFirstIterableKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablekeytype"), 0, 0);
+		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getfirstiterablekeytype"), 0, 0);
 	});
 	cls.method(sigs::getLastIterableKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablekeytype"), 0, 0);
+		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getlastiterablekeytype"), 0, 0);
 	});
 	cls.method(sigs::getIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablevaluetype"), 0, 0);
 	});
 	cls.op(PT_OP_GET_ITERABLE_VALUE_TYPE, PT_OP_LAMBDA { return StaticType(self).delegateOp(PT_OP_GET_ITERABLE_VALUE_TYPE, argc, argv); });
 	cls.method(sigs::getFirstIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablevaluetype"), 0, 0);
+		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getfirstiterablevaluetype"), 0, 0);
 	});
 	cls.method(sigs::getLastIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getiterablevaluetype"), 0, 0);
+		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getlastiterablevaluetype"), 0, 0);
 	});
 	cls.method(sigs::isOffsetAccessible, [](INTERNAL_FUNCTION_PARAMETERS) {
 		stDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("isoffsetaccessible"), 0, 0);

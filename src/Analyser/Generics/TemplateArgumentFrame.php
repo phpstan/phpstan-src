@@ -80,8 +80,21 @@ final class TemplateArgumentFrame
 		private readonly array $byRefSites = [],
 		private readonly array $staticVariableTypes = [],
 		private readonly array $staticVariableConditionalExpressions = [],
+		private readonly bool $resolvesTemplateArguments = true,
 	)
 	{
+	}
+
+	/**
+	 * Whether the body's template arguments are inferred from their usages
+	 * (bidirectional type narrowing, the unresolvedTemplateArguments toggle).
+	 * Every body is walked in two passes; without the toggle its frame is not
+	 * visible as a template argument frame - see
+	 * MutatingScope::getCurrentTemplateArgumentFrame().
+	 */
+	public function resolvesTemplateArguments(): bool
+	{
+		return $this->resolvesTemplateArguments;
 	}
 
 	/**
@@ -131,6 +144,7 @@ final class TemplateArgumentFrame
 			$this->byRefSites,
 			$staticVariableTypes,
 			$conditionalExpressions,
+			$this->resolvesTemplateArguments,
 		);
 	}
 
@@ -190,6 +204,7 @@ final class TemplateArgumentFrame
 			byRefSites: $byRefSites,
 			staticVariableTypes: $this->staticVariableTypes,
 			staticVariableConditionalExpressions: $this->staticVariableConditionalExpressions,
+			resolvesTemplateArguments: $this->resolvesTemplateArguments,
 		);
 	}
 

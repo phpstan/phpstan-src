@@ -1023,7 +1023,7 @@ final class FuncCallHandler implements ExprHandler
 				}
 			}
 
-			return $this->closureTypeResolver->getClosureType($creationResult->getBeforeScope(), $closure, false, $storage, new CallableType($callableParameters, new MixedType(), false));
+			return $this->closureProcessor->getClosureType($creationResult->getBeforeScope(), $closure, $storage, new CallableType($callableParameters, new MixedType(), false));
 		}
 
 		return null;

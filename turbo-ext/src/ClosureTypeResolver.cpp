@@ -6,26 +6,21 @@
  * constructor keeps the twin's arginfo so Nette autowires it, the per-file
  * cache lives in the twin's $cachedTypes slot with the twin's shape
  * (spl_object_id => ['expr' => ..., 'types' => [cacheKey => [...]]]) and is
- * updated in place. The private static $resolveClosureTypeDepth guard and
- * $cappedClosureTypeWalks are C++ counters (the declared statics stay for
- * reflection parity).
+ * updated in place.
  *
- * getClosureType(), buildClosureTypeForClosure(),
- * buildClosureTypeForArrowFunction() and getDeclaredClosureType() are exported
- * as pt_closure_type_resolver_*() (Engine.h conventions); MutatingScope,
- * ArgumentsHandler and ClosureParameterResolver call them directly. The body
- * walks of getClosureType() recurse through NodeScopeResolver's direct entries
- * (which keep the fresh-stack guard on the path); their node callbacks are
- * native closures capturing what the PHP closures capture (the entered scope
- * by value, the gathered lists by reference). The array_map() callbacks and
- * the ImpurePoints the twin builds only to map them to SimpleImpurePoints are
- * spelled out inline.
+ * getShallowClosureType(), findCachedClosureType(), getWalkPassedToTypes(),
+ * buildClosureTypeForClosure(), buildClosureTypeForArrowFunction() and
+ * getDeclaredClosureType() are exported as pt_closure_type_resolver_*()
+ * (Engine.h conventions); MutatingScope, ArgumentsHandler and ClosureProcessor
+ * call them directly. The body walks are ClosureProcessor's. The array_map()
+ * callbacks and the ImpurePoints the twin builds only to map them to
+ * SimpleImpurePoints are spelled out inline.
  *
- * ContextualClosureParameterResolver, MutatingScope, NodeScopeResolver, the
+ * ContextualClosureParameterResolver, MutatingScope, the
  * statement / expression results and throw / impure points, ClosureType,
  * NativeParameterReflection, InitializerExprTypeResolver and the Type kernel
- * are called through their direct entries; InitializerExprContext,
- * SimpleThrowPoint and TemplateArgumentStats stay PHP (cached sites below).
+ * are called through their direct entries; InitializerExprContext and
+ * SimpleThrowPoint stay PHP (cached sites below).
  */
 
 #include "support.h"
@@ -58,18 +53,11 @@ zend_string *pt_ctr_impure_points = nullptr;
 zend_string *pt_ctr_invalidate_expressions = nullptr;
 zend_string *pt_ctr_used_variables = nullptr;
 
-/* the private static $resolveClosureTypeDepth */
-int pt_ctr_resolve_closure_type_depth = 0;
-
-/* the private static $cappedClosureTypeWalks */
-int pt_ctr_capped_closure_type_walks = 0;
-
 /* {{{ the PHP collaborators (one site each; switch to their direct entries
  * once they are ported) */
 
 pt_method_site pt_ctr_simple_throw_point_explicit_site;
 pt_method_site pt_ctr_simple_throw_point_implicit_site;
-pt_method_site pt_ctr_stats_increment_site;
 pt_method_site pt_ctr_walk_template_types_rename_site;
 pt_method_site pt_ctr_walk_template_types_restore_site;
 
@@ -105,22 +93,6 @@ zv::Val walkTemplateTypesRestore(zv::Val type, zend_string *suffix)
 	if (UNEXPECTED(type.isUndef())) return type;
 	zv::Args argv{type.raw(), suffix};
 	return pt_call_static_cached(pt_ctr_walk_template_types_restore_site, PT_CLASS_CLOSURE_WALK_TEMPLATE_TYPES, PT_LC("restore"), 2, argv);
-}
-
-/* TemplateArgumentStats::$enabled && TemplateArgumentStats::increment('closureTypeBodyWalks'); false = pending exception */
-[[nodiscard]] bool countClosureTypeBodyWalk()
-{
-	zend_class_entry *ce = pt_class(PT_CLASS_TEMPLATE_ARGUMENT_STATS);
-	if (UNEXPECTED(ce == NULL)) return false;
-	zval *enabled = zend_read_static_property(ce, PT_LC("enabled"), 0);
-	if (UNEXPECTED(enabled == NULL)) return false;
-	ZVAL_DEREF(enabled);
-	if (EXPECTED(Z_TYPE_P(enabled) != IS_TRUE)) return true;
-	zval counter;
-	ZVAL_STRINGL(&counter, "closureTypeBodyWalks", sizeof("closureTypeBodyWalks") - 1);
-	zv::Val result = pt_call_static_cached(pt_ctr_stats_increment_site, PT_CLASS_TEMPLATE_ARGUMENT_STATS, PT_LC("increment"), 1, &counter);
-	zval_ptr_dtor(&counter);
-	return !result.isUndef();
 }
 
 /* }}} */
@@ -206,69 +178,6 @@ zv::Val throwPointsToPublic(zval *throwPoints)
 	return zv::Val(std::move(mapped));
 }
 
-/* array_merge($a, $b) of two lists the walk built */
-zv::Val mergeLists(zval *a, zval *b)
-{
-	zv::Arr merged = zv::Arr::empty();
-	if (UNEXPECTED(!pt_callable_array_merge_into(merged, a) || !pt_callable_array_merge_into(merged, b))) return zv::Val();
-	return zv::Val(std::move(merged));
-}
-
-/* static function (Node $node, Scope $scope) use ($arrowScope,
- * &$arrowFunctionImpurePoints, &$invalidateExpressions): void — captures in
- * that order */
-void arrowFunctionWalkCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
-{
-	(void) return_value;
-	ptclosure::arrowFunctionGatherer(captures, argc, argv, "PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureTypeResolver::{closure}");
-}
-
-/* static function (Node $node, Scope $scope) use ($closureScope,
- * &$closureReturnStatements, &$closureYieldStatements, &$closureExecutionEnds,
- * &$closureImpurePoints, &$invalidateExpressions): void — captures in that
- * order */
-void closureWalkCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
-{
-	(void) return_value;
-	if (UNEXPECTED(!ptcall::requireArguments(argc, 2, "PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureTypeResolver::{closure}"))) return;
-	zval *node = &argv[0];
-	zval *scope = &argv[1];
-	if (ptclosure::differentAnonymousFunction(scope, &captures[0]) != 0) return;
-
-	int is = ptclosure::instanceOf(node, PT_CLASS_INVALIDATE_EXPR_NODE);
-	if (UNEXPECTED(is < 0)) return;
-	if (is) {
-		ptsh::appendToReference(&captures[5], node);
-		return;
-	}
-	is = ptclosure::instanceOf(node, PT_CLASS_PROPERTY_ASSIGN_NODE);
-	if (UNEXPECTED(is < 0)) return;
-	if (is) {
-		(void) ptclosure::gatherPropertyAssign(node, scope, &captures[4], &captures[5]);
-		return;
-	}
-	is = ptclosure::instanceOf(node, PT_CLASS_EXECUTION_END_NODE);
-	if (UNEXPECTED(is < 0)) return;
-	if (is) {
-		ptsh::appendToReference(&captures[3], node);
-		return;
-	}
-	is = ptclosure::instanceOf(node, PT_CLASS_RETURN_STMT);
-	if (UNEXPECTED(is < 0)) return;
-	if (is) {
-		zv::Val pair = ptclosure::pairOf(node, scope);
-		ptsh::appendToReference(&captures[1], pair.raw());
-	}
-	is = ptclosure::instanceOf(node, PT_CLASS_YIELD);
-	if (UNEXPECTED(is < 0)) return;
-	if (!is) {
-		is = ptclosure::instanceOf(node, PT_CLASS_YIELD_FROM);
-		if (UNEXPECTED(is < 0) || !is) return;
-	}
-	zv::Val pair = ptclosure::pairOf(node, scope);
-	ptsh::appendToReference(&captures[2], pair.raw());
-}
-
 /* the collected state of freeVariableRoots()'s NodeFinder walks over an
  * arrow function body */
 struct FreeVariableFindCtx : pt_find_ctx
@@ -345,9 +254,8 @@ public:
 	explicit ClosureTypeResolver(zend_object *self) : self(self) {}
 
 	/* the constructor body: the promoted properties */
-	void construct(zval *nodeScopeResolver, zval *initializerExprTypeResolver, zval *contextualClosureParameterResolver, zval *closureSignatureInference)
+	void construct(zval *initializerExprTypeResolver, zval *contextualClosureParameterResolver, zval *closureSignatureInference)
 	{
-		writeSlot(slots::nodeScopeResolver, zv::Val::copyOf(zv::Ref(nodeScopeResolver)));
 		writeSlot(slots::initializerExprTypeResolver, zv::Val::copyOf(zv::Ref(initializerExprTypeResolver)));
 		writeSlot(slots::contextualClosureParameterResolver, zv::Val::copyOf(zv::Ref(contextualClosureParameterResolver)));
 		writeSlot(slots::closureSignatureInference, zv::Val::copyOf(zv::Ref(closureSignatureInference)));
@@ -359,41 +267,88 @@ public:
 		writeSlot(slots::cachedTypes, zv::Val(zv::Arr::empty()));
 	}
 
-	/* Mirrors getClosureType() ($storage, $passedToType NULL for null,
-	 * $byRefUseTypes NULL for the default []) */
-	zv::Val getClosureType(zval *scope, zval *expr, bool shallow, zval *storage, zval *passedToType = NULL, zval *byRefUseTypes = NULL)
+	/* Mirrors getShallowClosureType() ($storage, $passedToType NULL for null) */
+	zv::Val getShallowClosureType(zval *scope, zval *expr, zval *storage, zval *passedToType)
 	{
-		zv::Str templateSuffix = zv::Str::adopt(zend_strpprintf(0, "@%u", Z_OBJ_HANDLE_P(expr)));
 		Parameters p;
-		if (UNEXPECTED(!buildParametersAndAcceptors(scope, expr, storage, passedToType, NULL, p, shallow ? NULL : templateSuffix.get()))) return zv::Val();
+		if (UNEXPECTED(!buildParametersAndAcceptors(scope, expr, storage, passedToType, NULL, p))) return zv::Val();
+		return signatureClosureType(scope, expr, p.parameters.raw(), p.isVariadic);
+	}
 
-		// A shallow reflection is the closure/arrow function's signature without
-		// walking its body: parameters plus the DECLARED return type.
-		if (shallow) return signatureClosureType(scope, expr, p.parameters.raw(), p.isVariadic);
-
+	/* Mirrors findCachedClosureType() (the nullable ones NULL for null,
+	 * $byRefUseTypes NULL for []) */
+	zv::Val findCachedClosureType(zval *scope, zval *expr, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes, zend_string *templateSuffix)
+	{
+		Parameters p;
+		if (UNEXPECTED(!buildParametersAndAcceptors(scope, expr, storage, passedToType, nativePassedToType, p))) return zv::Val();
 		zv::Val cachedTypes = findCachedTypes(expr);
 		zv::Str cacheKey = closureContextCacheKey(scope, expr, p.callableParameters.isNull() ? NULL : p.callableParameters.raw(), p.parameters.raw());
 		if (UNEXPECTED(cacheKey.isNull())) return zv::Val();
-		if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
 		if (byRefUseTypes != NULL) {
 			cacheKey = byRefUseCacheKey(cacheKey.get(), byRefUseTypes);
 			if (UNEXPECTED(cacheKey.isNull())) return zv::Val();
 		}
 		zval *cached = zend_symtable_find(Z_ARRVAL_P(cachedTypes.raw()), cacheKey.get());
-		if (cached != NULL) {
-			ZVAL_DEREF(cached);
-			return walkTemplateTypesRestore(createClosureTypeFromCache(scope, expr, p.parameters.raw(), p.isVariadic, cached, p.contextFree), templateSuffix.get());
-		}
-		if (pt_ctr_resolve_closure_type_depth >= 2) {
-			pt_ctr_capped_closure_type_walks++;
-			return signatureClosureType(scope, expr, p.parameters.raw(), p.isVariadic);
-		}
+		if (cached == NULL) return zv::Val::null();
+		ZVAL_DEREF(cached);
+		return walkTemplateTypesRestore(createClosureTypeFromCache(scope, expr, p.parameters.raw(), p.isVariadic, cached, p.contextFree), templateSuffix);
+	}
 
-		if (UNEXPECTED(!countClosureTypeBodyWalk())) return zv::Val();
-		int isArrowFunction = ptclosure::instanceOf(expr, PT_CLASS_ARROW_FUNCTION);
-		if (UNEXPECTED(isArrowFunction < 0)) return zv::Val();
-		if (isArrowFunction) return walkTemplateTypesRestore(walkArrowFunction(scope, expr, p, cacheKey.get()), templateSuffix.get());
-		return walkTemplateTypesRestore(walkClosure(scope, expr, p, cacheKey.get(), byRefUseTypes), templateSuffix.get());
+	/* Mirrors getWalkPassedToTypes() ($passedToType NULL for null): the
+	 * [phpdoc, native] pair, each null or a type */
+	static zv::Val getWalkPassedToTypes(zval *scope, zval *passedToType, zend_string *templateSuffix)
+	{
+		zv::Val passedToTypeHold, nativePassedToTypeHold;
+		zval *nativePassedToType = NULL;
+		if (UNEXPECTED(!passedToTypesFromStack(scope, passedToType, nativePassedToType, passedToTypeHold, nativePassedToTypeHold))) return zv::Val();
+		zv::Arr pair = zv::Arr::create(2);
+		if (passedToType == NULL) {
+			pair.push(zv::Val::null());
+			pair.push(zv::Val::null());
+			return zv::Val(std::move(pair));
+		}
+		zv::Val renamed = walkTemplateTypesRename(passedToType, templateSuffix);
+		if (UNEXPECTED(renamed.isUndef())) return zv::Val();
+		zv::Val nativeRenamed = zv::Val::null();
+		if (nativePassedToType != NULL) {
+			nativeRenamed = walkTemplateTypesRename(nativePassedToType, templateSuffix);
+			if (UNEXPECTED(nativeRenamed.isUndef())) return zv::Val();
+		}
+		pair.push(std::move(renamed));
+		pair.push(std::move(nativeRenamed));
+		return zv::Val(std::move(pair));
+	}
+
+	/* the parameter of the call argument being walked when $passedToType is
+	 * null: its type and native type, held in the two holds; false = pending
+	 * exception */
+	[[nodiscard]] static bool passedToTypesFromStack(zval *scope, zval *&passedToType, zval *&nativePassedToType, zv::Val &passedToTypeHold, zv::Val &nativePassedToTypeHold)
+	{
+		if (passedToType != NULL) return true;
+		zval *stack = pt_mutating_scope_in_function_calls_stack(Z_OBJ_P(scope));
+		if (UNEXPECTED(stack == NULL)) return false;
+		uint32_t count = Z_TYPE_P(stack) == IS_ARRAY ? zend_hash_num_elements(Z_ARRVAL_P(stack)) : 0;
+		if (count == 0) return true;
+		zval *top = zend_hash_index_find(Z_ARRVAL_P(stack), count - 1);
+		zval *inParameter = NULL;
+		if (EXPECTED(top != NULL)) {
+			ZVAL_DEREF(top);
+			inParameter = Z_TYPE_P(top) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(top), 1) : NULL;
+		}
+		if (inParameter != NULL) {
+			ZVAL_DEREF(inParameter);
+		}
+		if (inParameter == NULL || Z_TYPE_P(inParameter) == IS_NULL) return true;
+		zv::Val inParameterHold = zv::Val::copyOf(zv::Ref(inParameter));
+		passedToTypeHold = ptclosure::parameterGetType(inParameterHold.raw());
+		if (UNEXPECTED(passedToTypeHold.isUndef())) return false;
+		int isExtended = ptclosure::instanceOf(inParameterHold.raw(), PT_CLASS_EXTENDED_PARAMETER_REFLECTION);
+		if (UNEXPECTED(isExtended < 0)) return false;
+		nativePassedToTypeHold = isExtended ? ptclosure::parameterGetNativeType(inParameterHold.raw()) : ptclosure::parameterGetType(inParameterHold.raw());
+		if (UNEXPECTED(nativePassedToTypeHold.isUndef())) return false;
+		passedToType = passedToTypeHold.raw();
+		nativePassedToType = nativePassedToTypeHold.raw();
+		return true;
 	}
 
 	/* $cacheKey . '/&$' . $name . '=' . $type->describe(VerbosityLevel::cache())
@@ -424,7 +379,7 @@ public:
 	}
 
 	/* Mirrors buildClosureTypeForClosure() (the nullable ones NULL for null) */
-	zv::Val buildClosureTypeForClosure(zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType)
+	zv::Val buildClosureTypeForClosure(zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes = NULL)
 	{
 		Parameters p;
 		if (UNEXPECTED(!buildParametersAndAcceptors(scope, expr, storage, passedToType, nativePassedToType, p))) return zv::Val();
@@ -433,19 +388,19 @@ public:
 		// the flavour-correct key both keeps the native build from clobbering
 		// the phpdoc cache slot and lets a later getClosureType() ask on the
 		// promoted scope answer from this build instead of re-walking
-		zv::Str cacheKey = flavourCacheKey(scope, expr, p, native);
+		zv::Str cacheKey = flavourCacheKey(scope, expr, p, native, byRefUseTypes);
 		if (UNEXPECTED(cacheKey.isNull())) return zv::Val();
 		return buildClosureTypeFromClosureWalk(scope, expr, p.parameters.raw(), p.isVariadic, returnStatements, yieldStatements, executionEnds, publicThrowPoints.raw(), impurePoints, invalidateExpressions, cacheKey.get(), native, storage, p.contextFree);
 	}
 
 	/* Mirrors buildClosureTypeForArrowFunction() (the nullable ones NULL for null) */
-	zv::Val buildClosureTypeForArrowFunction(zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType)
+	zv::Val buildClosureTypeForArrowFunction(zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes = NULL)
 	{
 		Parameters p;
 		if (UNEXPECTED(!buildParametersAndAcceptors(scope, expr, storage, passedToType, nativePassedToType, p))) return zv::Val();
 		zv::Val returnType = resolveArrowFunctionReturnType(scope, arrowScope, expr, native, storage);
 		if (UNEXPECTED(returnType.isUndef())) return zv::Val();
-		zv::Str cacheKey = flavourCacheKey(scope, expr, p, native);
+		zv::Str cacheKey = flavourCacheKey(scope, expr, p, native, byRefUseTypes);
 		if (UNEXPECTED(cacheKey.isNull())) return zv::Val();
 		zv::Arr usedVariables = zv::Arr::empty();
 		return assembleClosureType(scope, expr, p.parameters.raw(), p.isVariadic, returnType.raw(), throwPoints, impurePoints, false, invalidateExpressions, usedVariables.raw(), cacheKey.get(), p.contextFree);
@@ -516,7 +471,7 @@ private:
 	/* the cache key of a flavour build: closureContextCacheKey($native ?
 	 * $scope->doNotTreatPhpDocTypesAsCertain() : $scope, $expr, $native ?
 	 * $nativeCallableParameters : $callableParameters, $parameters) */
-	zv::Str flavourCacheKey(zval *scope, zval *expr, Parameters &p, bool native)
+	zv::Str flavourCacheKey(zval *scope, zval *expr, Parameters &p, bool native, zval *byRefUseTypes = NULL)
 	{
 		zv::Val nativeScope;
 		zval *keyScope = scope;
@@ -526,7 +481,9 @@ private:
 			keyScope = nativeScope.raw();
 		}
 		zv::Val &callable = native ? p.nativeCallableParameters : p.callableParameters;
-		return closureContextCacheKey(keyScope, expr, callable.isNull() ? NULL : callable.raw(), p.parameters.raw());
+		zv::Str cacheKey = closureContextCacheKey(keyScope, expr, callable.isNull() ? NULL : callable.raw(), p.parameters.raw());
+		if (byRefUseTypes == NULL || cacheKey.isNull()) return cacheKey;
+		return byRefUseCacheKey(cacheKey.get(), byRefUseTypes);
 	}
 
 	/* Mirrors closureContextCacheKey() ($callableParameters NULL for null) */
@@ -1125,48 +1082,11 @@ private:
 	}
 
 	/* Mirrors buildParametersAndAcceptors() (the nullable ones NULL for null) */
-	[[nodiscard]] bool buildParametersAndAcceptors(zval *scope, zval *expr, zval *storage, zval *passedToType, zval *nativePassedToType, Parameters &p, zend_string *templateSuffix = NULL)
+	[[nodiscard]] bool buildParametersAndAcceptors(zval *scope, zval *expr, zval *storage, zval *passedToType, zval *nativePassedToType, Parameters &p)
 	{
 		if (UNEXPECTED(!buildDeclaredParameters(scope, expr, p.parameters, p.isVariadic))) return false;
 		zv::Val passedToTypeHold, nativePassedToTypeHold;
-		if (passedToType == NULL) {
-			zval *stack = pt_mutating_scope_in_function_calls_stack(Z_OBJ_P(scope));
-			if (UNEXPECTED(stack == NULL)) return false;
-			uint32_t count = Z_TYPE_P(stack) == IS_ARRAY ? zend_hash_num_elements(Z_ARRVAL_P(stack)) : 0;
-			if (count > 0) {
-				zval *top = zend_hash_index_find(Z_ARRVAL_P(stack), count - 1);
-				zval *inParameter = NULL;
-				if (EXPECTED(top != NULL)) {
-					ZVAL_DEREF(top);
-					inParameter = Z_TYPE_P(top) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(top), 1) : NULL;
-				}
-				if (inParameter != NULL) {
-					ZVAL_DEREF(inParameter);
-				}
-				if (inParameter != NULL && Z_TYPE_P(inParameter) != IS_NULL) {
-					zv::Val inParameterHold = zv::Val::copyOf(zv::Ref(inParameter));
-					passedToTypeHold = ptclosure::parameterGetType(inParameterHold.raw());
-					if (UNEXPECTED(passedToTypeHold.isUndef())) return false;
-					int isExtended = ptclosure::instanceOf(inParameterHold.raw(), PT_CLASS_EXTENDED_PARAMETER_REFLECTION);
-					if (UNEXPECTED(isExtended < 0)) return false;
-					nativePassedToTypeHold = isExtended ? ptclosure::parameterGetNativeType(inParameterHold.raw()) : ptclosure::parameterGetType(inParameterHold.raw());
-					if (UNEXPECTED(nativePassedToTypeHold.isUndef())) return false;
-					passedToType = passedToTypeHold.raw();
-					nativePassedToType = nativePassedToTypeHold.raw();
-				}
-			}
-		}
-		zv::Val renamedPassedToType, renamedNativePassedToType;
-		if (templateSuffix != NULL && passedToType != NULL) {
-			renamedPassedToType = walkTemplateTypesRename(passedToType, templateSuffix);
-			if (UNEXPECTED(renamedPassedToType.isUndef())) return false;
-			passedToType = renamedPassedToType.raw();
-			if (nativePassedToType != NULL) {
-				renamedNativePassedToType = walkTemplateTypesRename(nativePassedToType, templateSuffix);
-				if (UNEXPECTED(renamedNativePassedToType.isUndef())) return false;
-				nativePassedToType = renamedNativePassedToType.raw();
-			}
-		}
+		if (UNEXPECTED(!passedToTypesFromStack(scope, passedToType, nativePassedToType, passedToTypeHold, nativePassedToTypeHold))) return false;
 		zval *contextualResolver = OBJ_PROP_NUM(self, slots::contextualClosureParameterResolver);
 		if (UNEXPECTED(!pt_contextual_closure_parameter_resolver_resolve(contextualResolver, scope, expr, storage, passedToType, nativePassedToType, p.callableParameters, p.nativeCallableParameters))) return false;
 		bool hasOwnContext = false;
@@ -1405,152 +1325,6 @@ private:
 		zval value = newEntry.take();
 		zend_hash_index_update(Z_ARRVAL_P(cachedTypes), id, &value);
 	}
-
-	/* Mirrors readableWalkStorage() (NULL for null) */
-	static zval *readableWalkStorage(zval *walkStorage, int cappedBefore)
-	{
-		return pt_ctr_capped_closure_type_walks == cappedBefore ? walkStorage : NULL;
-	}
-
-	/* the arrow-function body walk of getClosureType() */
-	zv::Val walkArrowFunction(zval *scope, zval *expr, Parameters &p, zend_string *cacheKey)
-	{
-		zval *body = ptclosure::prop(ptclosure::arrowExprSite, expr, PT_LC("expr"));
-		if (UNEXPECTED(body == NULL)) return zv::Val();
-		zv::Val bodyHold = zv::Val::copyOf(zv::Ref(body));
-		zval null;
-		ZVAL_NULL(&null);
-		zv::Val arrowScope = pt_mutating_scope_enter_arrow_function_without_reflection(Z_OBJ_P(scope), expr, p.callableParameters.isNull() ? &null : p.callableParameters.raw(), p.nativeCallableParameters.isNull() ? &null : p.nativeCallableParameters.raw());
-		if (UNEXPECTED(arrowScope.isUndef())) return zv::Val();
-		if (UNEXPECTED(!arrowScope.ref().isObject())) {
-			zend_throw_error(NULL, "Call to a member function pushExpressionResultStorage() on %s", zend_zval_value_name(arrowScope.raw()));
-			return zv::Val();
-		}
-
-		zv::Val arrowFunctionImpurePoints = ptsh::newArrayReference();
-		zv::Val invalidateExpressions = ptsh::newArrayReference();
-		pt_ctr_resolve_closure_type_depth++;
-		int cappedBefore = pt_ctr_capped_closure_type_walks;
-		zv::Val walkStorage = pt_expression_result_storage_new();
-		if (UNEXPECTED(walkStorage.isUndef())) return zv::Val();
-		if (UNEXPECTED(!pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(arrowScope.raw()), walkStorage.raw()))) return zv::Val();
-		zv::Val exprResult;
-		{
-			zv::Val stmt = pt_type_new(PT_CLASS_EXPRESSION_STMT, 1, bodyHold.raw());
-			if (EXPECTED(!stmt.isUndef())) {
-				zval captures[3];
-				ZVAL_COPY_VALUE(&captures[0], arrowScope.raw());
-				ZVAL_COPY_VALUE(&captures[1], arrowFunctionImpurePoints.raw());
-				ZVAL_COPY_VALUE(&captures[2], invalidateExpressions.raw());
-				zv::Val callback = pt_native_closure_new(&arrowFunctionWalkCallbackBody, 3, captures, 0b110);
-				zv::Val context = pt_expression_context_create_deep();
-				if (EXPECTED(!context.isUndef())) {
-					exprResult = pt_node_scope_resolver_process_expr_node(OBJ_PROP_NUM(self, slots::nodeScopeResolver), stmt.raw(), bodyHold.raw(), arrowScope.raw(), walkStorage.raw(), callback.raw(), context.raw());
-				}
-			}
-		}
-		pt_finally([&]() {
-			(void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(arrowScope.raw()));
-			pt_ctr_resolve_closure_type_depth--;
-		});
-		if (UNEXPECTED(exprResult.isUndef() || EG(exception) != NULL)) return zv::Val();
-
-		zv::Val throwPointsHold, impurePointsHold;
-		zval *resultThrowPoints = pt_expression_result_throw_points(exprResult.raw(), throwPointsHold);
-		if (UNEXPECTED(resultThrowPoints == NULL)) return zv::Val();
-		zv::Val throwPoints = throwPointsToPublic(resultThrowPoints);
-		if (UNEXPECTED(throwPoints.isUndef())) return zv::Val();
-		zval *resultImpurePoints = pt_expression_result_impure_points(exprResult.raw(), impurePointsHold);
-		if (UNEXPECTED(resultImpurePoints == NULL)) return zv::Val();
-		zv::Val impurePoints = mergeLists(Z_REFVAL_P(arrowFunctionImpurePoints.raw()), resultImpurePoints);
-		if (UNEXPECTED(impurePoints.isUndef())) return zv::Val();
-
-		// the body was processed just above; resolve the return type from its stored
-		// result rather than reading the still-unprocessed body expression
-		zv::Val returnType = resolveArrowFunctionReturnType(scope, arrowScope.raw(), expr, false, readableWalkStorage(walkStorage.raw(), cappedBefore));
-		if (UNEXPECTED(returnType.isUndef())) return zv::Val();
-
-		zv::Arr usedVariables = zv::Arr::empty();
-		return assembleClosureType(scope, expr, p.parameters.raw(), p.isVariadic, returnType.raw(), throwPoints.raw(), impurePoints.raw(), false, Z_REFVAL_P(invalidateExpressions.raw()), usedVariables.raw(), cacheKey, p.contextFree);
-	}
-
-	/* the closure body walk of getClosureType() */
-	zv::Val walkClosure(zval *scope, zval *expr, Parameters &p, zend_string *cacheKey, zval *byRefUseTypes)
-	{
-		pt_ctr_resolve_closure_type_depth++;
-		int cappedBefore = pt_ctr_capped_closure_type_walks;
-
-		zval null;
-		ZVAL_NULL(&null);
-		zv::Val closureScope = pt_mutating_scope_enter_anonymous_function_without_reflection(Z_OBJ_P(scope), expr, p.callableParameters.isNull() ? &null : p.callableParameters.raw(), p.nativeCallableParameters.isNull() ? &null : p.nativeCallableParameters.raw());
-		if (UNEXPECTED(closureScope.isUndef())) return zv::Val();
-		if (UNEXPECTED(!closureScope.ref().isObject())) {
-			zend_throw_error(NULL, "Call to a member function pushExpressionResultStorage() on %s", zend_zval_value_name(closureScope.raw()));
-			return zv::Val();
-		}
-		if (byRefUseTypes != NULL) {
-			for (zv::ArrayEntry entry : zv::ArrRef(byRefUseTypes)) {
-				zend_string *name = entry.stringKeyOrNull();
-				zv::Str nameHold = name != NULL ? zv::Str::copyOf(name) : zv::Str::adopt(zend_ulong_to_str(entry.indexKey()));
-				zval *byRefUseType = entry.value().deref().raw();
-				zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(closureScope.raw()), nameHold.get(), byRefUseType, byRefUseType, pt_trinary_singleton(PT_TRI_YES));
-				if (UNEXPECTED(assigned.isUndef())) return zv::Val();
-				closureScope = std::move(assigned);
-			}
-		}
-		zv::Val closureReturnStatements = ptsh::newArrayReference();
-		zv::Val closureYieldStatements = ptsh::newArrayReference();
-		zv::Val closureExecutionEnds = ptsh::newArrayReference();
-		zv::Val closureImpurePoints = ptsh::newArrayReference();
-		zv::Val invalidateExpressions = ptsh::newArrayReference();
-
-		zv::Val walkStorage;
-		zv::Val closureStatementResult;
-		{
-			walkStorage = pt_expression_result_storage_new();
-			if (EXPECTED(!walkStorage.isUndef()) && EXPECTED(pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(closureScope.raw()), walkStorage.raw()))) {
-				zval *stmts = ptclosure::prop(ptclosure::stmtsSite, expr, PT_LC("stmts"));
-				if (EXPECTED(stmts != NULL)) {
-					zv::Val stmtsHold = zv::Val::copyOf(zv::Ref(stmts));
-					zval captures[6];
-					ZVAL_COPY_VALUE(&captures[0], closureScope.raw());
-					ZVAL_COPY_VALUE(&captures[1], closureReturnStatements.raw());
-					ZVAL_COPY_VALUE(&captures[2], closureYieldStatements.raw());
-					ZVAL_COPY_VALUE(&captures[3], closureExecutionEnds.raw());
-					ZVAL_COPY_VALUE(&captures[4], closureImpurePoints.raw());
-					ZVAL_COPY_VALUE(&captures[5], invalidateExpressions.raw());
-					zv::Val callback = pt_native_closure_new(&closureWalkCallbackBody, 6, captures, 0b111110);
-					zv::Val context = pt_statement_context_create_top_level();
-					if (EXPECTED(!context.isUndef())) {
-						zv::Val internalResult = pt_node_scope_resolver_process_stmt_nodes_internal(OBJ_PROP_NUM(self, slots::nodeScopeResolver), expr, stmtsHold.raw(), closureScope.raw(), walkStorage.raw(), callback.raw(), context.raw());
-						if (EXPECTED(!internalResult.isUndef())) {
-							if (UNEXPECTED(!internalResult.ref().isObject())) {
-								zend_throw_error(NULL, "Call to a member function toPublic() on %s", zend_zval_value_name(internalResult.raw()));
-							} else {
-								closureStatementResult = pt_internal_statement_result_to_public(internalResult.raw());
-							}
-						}
-					}
-				}
-			}
-		}
-		pt_finally([&]() {
-			(void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(closureScope.raw()));
-			pt_ctr_resolve_closure_type_depth--;
-		});
-		if (UNEXPECTED(closureStatementResult.isUndef() || EG(exception) != NULL)) return zv::Val();
-
-		zv::Val throwPointsHold, impurePointsHold;
-		zval *throwPoints = pt_statement_result_throw_points(closureStatementResult.raw(), throwPointsHold);
-		if (UNEXPECTED(throwPoints == NULL)) return zv::Val();
-		zv::Val throwPointsOwned = zv::Val::copyOf(zv::Ref(throwPoints));
-		zval *resultImpurePoints = pt_statement_result_impure_points(closureStatementResult.raw(), impurePointsHold);
-		if (UNEXPECTED(resultImpurePoints == NULL)) return zv::Val();
-		zv::Val impurePoints = mergeLists(Z_REFVAL_P(closureImpurePoints.raw()), resultImpurePoints);
-		if (UNEXPECTED(impurePoints.isUndef())) return zv::Val();
-
-		return buildClosureTypeFromClosureWalk(scope, expr, p.parameters.raw(), p.isVariadic, Z_REFVAL_P(closureReturnStatements.raw()), Z_REFVAL_P(closureYieldStatements.raw()), Z_REFVAL_P(closureExecutionEnds.raw()), throwPointsOwned.raw(), impurePoints.raw(), Z_REFVAL_P(invalidateExpressions.raw()), cacheKey, false, readableWalkStorage(walkStorage.raw(), cappedBefore), p.contextFree);
-	}
 };
 
 } // namespace phpstanturbo
@@ -1559,51 +1333,77 @@ using phpstanturbo::ClosureTypeResolver;
 
 /* {{{ direct entries (support.h) */
 
-zv::Val pt_closure_type_resolver_get_closure_type(zval *resolver, zval *scope, zval *expr, bool shallow, zval *storage, zval *passedToType, zval *byRefUseTypes)
+zv::Val pt_closure_type_resolver_get_shallow_closure_type(zval *resolver, zval *scope, zval *expr, zval *storage, zval *passedToType)
 {
 	if (storage != NULL && Z_TYPE_P(storage) == IS_NULL) storage = NULL;
 	if (passedToType != NULL && Z_TYPE_P(passedToType) == IS_NULL) passedToType = NULL;
-	if (EXPECTED(Z_TYPE_P(resolver) == IS_OBJECT && Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver)) return ClosureTypeResolver(Z_OBJ_P(resolver)).getClosureType(scope, expr, shallow, storage, passedToType, byRefUseTypes);
+	if (EXPECTED(Z_TYPE_P(resolver) == IS_OBJECT && Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver)) return ClosureTypeResolver(Z_OBJ_P(resolver)).getShallowClosureType(scope, expr, storage, passedToType);
 	if (UNEXPECTED(Z_TYPE_P(resolver) != IS_OBJECT)) {
-		zend_throw_error(NULL, "Call to a member function getClosureType() on %s", zend_zval_value_name(resolver));
+		zend_throw_error(NULL, "Call to a member function getShallowClosureType() on %s", zend_zval_value_name(resolver));
 		return zv::Val();
 	}
 	zval null;
 	ZVAL_NULL(&null);
-	if (byRefUseTypes != NULL) {
-		zv::Args argv{scope, expr, shallow, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, byRefUseTypes};
-		return pt_type_call(Z_OBJ_P(resolver), PT_LC("getclosuretype"), 6, argv);
-	}
-	zv::Args argv{scope, expr, shallow, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null};
-	return pt_type_call(Z_OBJ_P(resolver), PT_LC("getclosuretype"), 5, argv);
+	zv::Args argv{scope, expr, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null};
+	return pt_type_call(Z_OBJ_P(resolver), PT_LC("getshallowclosuretype"), 4, argv);
 }
 
-zv::Val pt_closure_type_resolver_build_closure_type_for_closure(zval *resolver, zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType)
+zv::Val pt_closure_type_resolver_find_cached_closure_type(zval *resolver, zval *scope, zval *expr, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes, zend_string *templateSuffix)
 {
+	if (storage != NULL && Z_TYPE_P(storage) == IS_NULL) storage = NULL;
+	if (passedToType != NULL && Z_TYPE_P(passedToType) == IS_NULL) passedToType = NULL;
+	if (nativePassedToType != NULL && Z_TYPE_P(nativePassedToType) == IS_NULL) nativePassedToType = NULL;
+	if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
+	if (EXPECTED(Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver)) return ClosureTypeResolver(Z_OBJ_P(resolver)).findCachedClosureType(scope, expr, storage, passedToType, nativePassedToType, byRefUseTypes, templateSuffix);
+	zval null, empty, suffix;
+	ZVAL_NULL(&null);
+	ZVAL_EMPTY_ARRAY(&empty);
+	ZVAL_STR(&suffix, templateSuffix);
+	zv::Args argv{scope, expr, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, nativePassedToType != NULL ? nativePassedToType : &null, byRefUseTypes != NULL ? byRefUseTypes : &empty, &suffix};
+	return pt_type_call(Z_OBJ_P(resolver), PT_LC("findcachedclosuretype"), 7, argv);
+}
+
+zv::Val pt_closure_type_resolver_get_walk_passed_to_types(zval *resolver, zval *scope, zval *passedToType, zend_string *templateSuffix)
+{
+	if (passedToType != NULL && Z_TYPE_P(passedToType) == IS_NULL) passedToType = NULL;
+	if (EXPECTED(Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver)) return ClosureTypeResolver::getWalkPassedToTypes(scope, passedToType, templateSuffix);
+	zval null, suffix;
+	ZVAL_NULL(&null);
+	ZVAL_STR(&suffix, templateSuffix);
+	zv::Args argv{scope, passedToType != NULL ? passedToType : &null, &suffix};
+	return pt_type_call(Z_OBJ_P(resolver), PT_LC("getwalkpassedtotypes"), 3, argv);
+}
+
+zv::Val pt_closure_type_resolver_build_closure_type_for_closure(zval *resolver, zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes)
+{
+	if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
 	if (storage != NULL && Z_TYPE_P(storage) == IS_NULL) storage = NULL;
 	if (passedToType != NULL && Z_TYPE_P(passedToType) == IS_NULL) passedToType = NULL;
 	if (nativePassedToType != NULL && Z_TYPE_P(nativePassedToType) == IS_NULL) nativePassedToType = NULL;
 	if (EXPECTED(Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver && Z_TYPE_P(returnStatements) == IS_ARRAY && Z_TYPE_P(yieldStatements) == IS_ARRAY && Z_TYPE_P(executionEnds) == IS_ARRAY && Z_TYPE_P(throwPoints) == IS_ARRAY && Z_TYPE_P(impurePoints) == IS_ARRAY && Z_TYPE_P(invalidateExpressions) == IS_ARRAY)) {
-		return ClosureTypeResolver(Z_OBJ_P(resolver)).buildClosureTypeForClosure(scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType);
+		return ClosureTypeResolver(Z_OBJ_P(resolver)).buildClosureTypeForClosure(scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType, byRefUseTypes);
 	}
-	zval null;
+	zval null, empty;
 	ZVAL_NULL(&null);
-	zv::Args argv{scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, nativePassedToType != NULL ? nativePassedToType : &null};
-	return pt_type_call(Z_OBJ_P(resolver), PT_LC("buildclosuretypeforclosure"), 12, argv);
+	ZVAL_EMPTY_ARRAY(&empty);
+	zv::Args argv{scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, nativePassedToType != NULL ? nativePassedToType : &null, byRefUseTypes != NULL ? byRefUseTypes : &empty};
+	return pt_type_call(Z_OBJ_P(resolver), PT_LC("buildclosuretypeforclosure"), 13, argv);
 }
 
-zv::Val pt_closure_type_resolver_build_closure_type_for_arrow_function(zval *resolver, zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType)
+zv::Val pt_closure_type_resolver_build_closure_type_for_arrow_function(zval *resolver, zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes)
 {
+	if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
 	if (storage != NULL && Z_TYPE_P(storage) == IS_NULL) storage = NULL;
 	if (passedToType != NULL && Z_TYPE_P(passedToType) == IS_NULL) passedToType = NULL;
 	if (nativePassedToType != NULL && Z_TYPE_P(nativePassedToType) == IS_NULL) nativePassedToType = NULL;
 	if (EXPECTED(Z_OBJCE_P(resolver) == pt_ce_closure_type_resolver && Z_TYPE_P(throwPoints) == IS_ARRAY && Z_TYPE_P(impurePoints) == IS_ARRAY && Z_TYPE_P(invalidateExpressions) == IS_ARRAY)) {
-		return ClosureTypeResolver(Z_OBJ_P(resolver)).buildClosureTypeForArrowFunction(scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType);
+		return ClosureTypeResolver(Z_OBJ_P(resolver)).buildClosureTypeForArrowFunction(scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType, byRefUseTypes);
 	}
-	zval null;
+	zval null, empty;
 	ZVAL_NULL(&null);
-	zv::Args argv{scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, nativePassedToType != NULL ? nativePassedToType : &null};
-	return pt_type_call(Z_OBJ_P(resolver), PT_LC("buildclosuretypeforarrowfunction"), 10, argv);
+	ZVAL_EMPTY_ARRAY(&empty);
+	zv::Args argv{scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage != NULL ? storage : &null, passedToType != NULL ? passedToType : &null, nativePassedToType != NULL ? nativePassedToType : &null, byRefUseTypes != NULL ? byRefUseTypes : &empty};
+	return pt_type_call(Z_OBJ_P(resolver), PT_LC("buildclosuretypeforarrowfunction"), 11, argv);
 }
 
 zv::Val pt_closure_type_resolver_get_declared_closure_type(zval *resolver, zval *scope, zval *expr)
@@ -1662,9 +1462,9 @@ PT_MINIT_REGISTRATION(pt_register_closure_type_resolver)
 	/* the DI service's constructor: the generated arginfo names the twin's
 	 * parameter classes exactly */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *initializerExprTypeResolver, *contextualClosureParameterResolver, *closureSignatureInference;
-		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj, zp::Obj>(execute_data, nodeScopeResolver, initializerExprTypeResolver, contextualClosureParameterResolver, closureSignatureInference)) RETURN_THROWS();
-		ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).construct(nodeScopeResolver, initializerExprTypeResolver, contextualClosureParameterResolver, closureSignatureInference);
+		zval *initializerExprTypeResolver, *contextualClosureParameterResolver, *closureSignatureInference;
+		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj>(execute_data, initializerExprTypeResolver, contextualClosureParameterResolver, closureSignatureInference)) RETURN_THROWS();
+		ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).construct(initializerExprTypeResolver, contextualClosureParameterResolver, closureSignatureInference);
 	});
 
 	cls.method(sigs::resetFileAnalysisState, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -1672,26 +1472,51 @@ PT_MINIT_REGISTRATION(pt_register_closure_type_resolver)
 		ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).resetFileAnalysisState();
 	});
 
-	cls.method(sigs::getClosureType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *scope, *expr, *storage = NULL, *passedToType = NULL, *byRefUseTypes = NULL;
-		bool shallow = false;
-		ZEND_PARSE_PARAMETERS_START(2, 6)
+	cls.method(sigs::getShallowClosureType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *expr, *storage = NULL, *passedToType = NULL;
+		ZEND_PARSE_PARAMETERS_START(2, 4)
 			Z_PARAM_OBJECT_OF_CLASS(scope, pt_ce_mutating_scope)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_OPTIONAL
-			Z_PARAM_BOOL(shallow)
 			Z_PARAM_OBJECT_OR_NULL(storage)
 			Z_PARAM_OBJECT_OR_NULL(passedToType)
-			Z_PARAM_ARRAY(byRefUseTypes)
 		ZEND_PARSE_PARAMETERS_END();
 		if (UNEXPECTED(!isClosureLike(expr, false, false))) RETURN_THROWS();
-		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).getClosureType(scope, expr, shallow, storage, passedToType, byRefUseTypes));
+		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).getShallowClosureType(scope, expr, storage, passedToType));
+	});
+
+	cls.method(sigs::findCachedClosureType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *expr, *storage, *passedToType, *nativePassedToType, *byRefUseTypes;
+		zend_string *templateSuffix;
+		ZEND_PARSE_PARAMETERS_START(7, 7)
+			Z_PARAM_OBJECT_OF_CLASS(scope, pt_ce_mutating_scope)
+			Z_PARAM_OBJECT(expr)
+			Z_PARAM_OBJECT_OR_NULL(storage)
+			Z_PARAM_OBJECT_OR_NULL(passedToType)
+			Z_PARAM_OBJECT_OR_NULL(nativePassedToType)
+			Z_PARAM_ARRAY(byRefUseTypes)
+			Z_PARAM_STR(templateSuffix)
+		ZEND_PARSE_PARAMETERS_END();
+		if (UNEXPECTED(!isClosureLike(expr, false, false))) RETURN_THROWS();
+		if (zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
+		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).findCachedClosureType(scope, expr, storage, passedToType, nativePassedToType, byRefUseTypes, templateSuffix));
+	});
+
+	cls.method(sigs::getWalkPassedToTypes, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *passedToType;
+		zend_string *templateSuffix;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
+			Z_PARAM_OBJECT_OF_CLASS(scope, pt_ce_mutating_scope)
+			Z_PARAM_OBJECT_OR_NULL(passedToType)
+			Z_PARAM_STR(templateSuffix)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(ClosureTypeResolver::getWalkPassedToTypes(scope, passedToType, templateSuffix));
 	});
 
 	cls.method(sigs::buildClosureTypeForClosure, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *scope, *expr, *returnStatements, *yieldStatements, *executionEnds, *throwPoints, *impurePoints, *invalidateExpressions, *storage = NULL, *passedToType = NULL, *nativePassedToType = NULL;
+		zval *scope, *expr, *returnStatements, *yieldStatements, *executionEnds, *throwPoints, *impurePoints, *invalidateExpressions, *storage = NULL, *passedToType = NULL, *nativePassedToType = NULL, *byRefUseTypes = NULL;
 		bool native = false;
-		ZEND_PARSE_PARAMETERS_START(8, 12)
+		ZEND_PARSE_PARAMETERS_START(8, 13)
 			Z_PARAM_OBJECT_OF_CLASS(scope, pt_ce_mutating_scope)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_ARRAY(returnStatements)
@@ -1705,15 +1530,17 @@ PT_MINIT_REGISTRATION(pt_register_closure_type_resolver)
 			Z_PARAM_OBJECT_OR_NULL(storage)
 			Z_PARAM_OBJECT_OR_NULL(passedToType)
 			Z_PARAM_OBJECT_OR_NULL(nativePassedToType)
+			Z_PARAM_ARRAY(byRefUseTypes)
 		ZEND_PARSE_PARAMETERS_END();
 		if (UNEXPECTED(!isClosureLike(expr, false, true))) RETURN_THROWS();
-		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).buildClosureTypeForClosure(scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType));
+		if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
+		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).buildClosureTypeForClosure(scope, expr, returnStatements, yieldStatements, executionEnds, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType, byRefUseTypes));
 	});
 
 	cls.method(sigs::buildClosureTypeForArrowFunction, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *scope, *expr, *arrowScope, *throwPoints, *impurePoints, *invalidateExpressions, *storage = NULL, *passedToType = NULL, *nativePassedToType = NULL;
+		zval *scope, *expr, *arrowScope, *throwPoints, *impurePoints, *invalidateExpressions, *storage = NULL, *passedToType = NULL, *nativePassedToType = NULL, *byRefUseTypes = NULL;
 		bool native = false;
-		ZEND_PARSE_PARAMETERS_START(6, 10)
+		ZEND_PARSE_PARAMETERS_START(6, 11)
 			Z_PARAM_OBJECT_OF_CLASS(scope, pt_ce_mutating_scope)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_OBJECT_OF_CLASS(arrowScope, pt_ce_mutating_scope)
@@ -1725,9 +1552,11 @@ PT_MINIT_REGISTRATION(pt_register_closure_type_resolver)
 			Z_PARAM_OBJECT_OR_NULL(storage)
 			Z_PARAM_OBJECT_OR_NULL(passedToType)
 			Z_PARAM_OBJECT_OR_NULL(nativePassedToType)
+			Z_PARAM_ARRAY(byRefUseTypes)
 		ZEND_PARSE_PARAMETERS_END();
 		if (UNEXPECTED(!isClosureLike(expr, true, false))) RETURN_THROWS();
-		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).buildClosureTypeForArrowFunction(scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType));
+		if (byRefUseTypes != NULL && zend_hash_num_elements(Z_ARRVAL_P(byRefUseTypes)) == 0) byRefUseTypes = NULL;
+		PT_RETURN_VAL(ClosureTypeResolver(Z_OBJ_P(ZEND_THIS)).buildClosureTypeForArrowFunction(scope, expr, arrowScope, throwPoints, impurePoints, invalidateExpressions, native, storage, passedToType, nativePassedToType, byRefUseTypes));
 	});
 
 	cls.method(sigs::getDeclaredClosureType, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -9,22 +9,17 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Expr\Yield_;
 use PhpParser\Node\Expr\YieldFrom;
 use PhpParser\NodeFinder;
-use PHPStan\Analyser\ExpressionContext;
 use PHPStan\Analyser\ExpressionResultStorage;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
-use PHPStan\Analyser\Generics\TemplateArgumentStats;
 use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\MutatingScope;
-use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\PerFileAnalysisResettable;
 use PHPStan\Analyser\Scope;
-use PHPStan\Analyser\StatementContext;
 use PHPStan\Analyser\ThrowPoint;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\ExecutionEndNode;
 use PHPStan\Node\InvalidateExprNode;
-use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Reflection\Callables\SimpleImpurePoint;
 use PHPStan\Reflection\Callables\SimpleThrowPoint;
 use PHPStan\Reflection\ExtendedParameterReflection;
@@ -51,7 +46,6 @@ use PHPStan\Type\VoidType;
 use function array_key_exists;
 use function array_keys;
 use function array_map;
-use function array_merge;
 use function count;
 use function implode;
 use function in_array;
@@ -64,16 +58,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 {
 
 	private const PHPSTAN_FREE_VARIABLE_ROOTS_ATTRIBUTE = 'phpstanFreeVariableRoots';
-
-	private static int $resolveClosureTypeDepth = 0;
-
-	/**
-	 * Counts the closure types the $resolveClosureTypeDepth guard answered
-	 * without a walk. A body walk that sees it change stored the types of
-	 * nested closures it could not walk, so its return types are priced again
-	 * on the scope once the guard is lower. See readableWalkStorage().
-	 */
-	private static int $cappedClosureTypeWalks = 0;
 
 	/**
 	 * Per-context resolved closure types, keyed by the closure node. Node
@@ -93,7 +77,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 	private array $cachedTypes = [];
 
 	public function __construct(
-		private NodeScopeResolver $nodeScopeResolver,
 		private InitializerExprTypeResolver $initializerExprTypeResolver,
 		private ContextualClosureParameterResolver $contextualClosureParameterResolver,
 		private ClosureSignatureInference $closureSignatureInference,
@@ -120,217 +103,95 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 	}
 
 	/**
-	 * Resolves a closure/arrow function type by walking its body itself. Used by
-	 * the paths that have NO prior walk to read return/yield types from - a
-	 * closure asking its own type before its result is stored, and
-	 * resolveCallableTypeForScope(). A self-by-ref closure legitimately re-walks
-	 * here (the $resolveClosureTypeDepth guard answers that ask).
-	 *
-	 * Callers that have already walked the body (the closure/arrow handlers and
-	 * the closure-as-call-arg store sites) feed the gathered returns/yields to
-	 * buildClosureType() instead, which constructs the same ClosureType without
-	 * a second walk.
-	 *
-	 * $passedToType types the parameters like a callable parameter the closure
-	 * is passed to does - FuncCallHandler passes the arguments of an invocation.
-	 * $byRefUseTypes types variables the closure uses by reference, which the
-	 * walk otherwise enters as mixed - ClosureProcessor's fixed point of a
-	 * closure calling itself through one.
-	 *
-	 * @param array<string, Type> $byRefUseTypes
+	 * The closure's signature without walking its body: the parameters, typed
+	 * like the callable parameter it is passed to, plus the DECLARED return
+	 * type. Used at scope ENTRY (enterAnonymousFunction()/enterArrowFunction())
+	 * so entering a closure/arrow scope never walks the body - the refined
+	 * return type is built afterwards from the body walk's gathered returns
+	 * (see ClosureProcessor).
 	 */
-	public function getClosureType(
+	public function getShallowClosureType(
 		MutatingScope $scope,
 		Node\Expr\Closure|ArrowFunction $expr,
-		bool $shallow = false,
 		?ExpressionResultStorage $storage = null,
 		?Type $passedToType = null,
-		array $byRefUseTypes = [],
 	): ClosureType
 	{
-		$templateSuffix = '@' . spl_object_id($expr);
-		[$parameters, $isVariadic, $callableParameters, $nativeCallableParameters, $contextFree] = $this->buildParametersAndAcceptors($scope, $expr, $storage, $passedToType, null, $shallow ? null : $templateSuffix);
+		[$parameters, $isVariadic] = $this->buildParametersAndAcceptors($scope, $expr, $storage, $passedToType);
 
-		// A shallow reflection is the closure/arrow function's signature without
-		// walking its body: parameters plus the DECLARED return type. Used at scope
-		// ENTRY (enterAnonymousFunction()/enterArrowFunction()) so entering a
-		// closure/arrow scope never re-walks the body - the refined return type is
-		// built afterwards from the single body walk's gathered returns and carried
-		// on the node/rule scope (see ClosureProcessor::processClosureNodeInternal()
-		// and processArrowFunctionNode()).
-		if ($shallow) {
-			return new ClosureType(
-				$parameters,
-				$scope->getFunctionType($expr->returnType, false, false),
-				$isVariadic,
-				isStatic: TrinaryLogic::createFromBoolean($expr->static),
-			);
-		}
-
-		$cachedTypes = $this->findCachedTypes($expr);
-		$cacheKey = $this->closureContextCacheKey($scope, $expr, $callableParameters, $parameters);
-		foreach ($byRefUseTypes as $name => $byRefUseType) {
-			$cacheKey .= '/&$' . $name . '=' . $byRefUseType->describe(VerbosityLevel::cache());
-		}
-		if (array_key_exists($cacheKey, $cachedTypes)) {
-			return ClosureWalkTemplateTypes::restore($this->createClosureTypeFromCache($scope, $expr, $parameters, $isVariadic, $cachedTypes[$cacheKey], $contextFree), $templateSuffix);
-		}
-		if (self::$resolveClosureTypeDepth >= 2) {
-			self::$cappedClosureTypeWalks++;
-			return new ClosureType(
-				$parameters,
-				$scope->getFunctionType($expr->returnType, false, false),
-				$isVariadic,
-				isStatic: TrinaryLogic::createFromBoolean($expr->static),
-			);
-		}
-
-		if (TemplateArgumentStats::$enabled) {
-			TemplateArgumentStats::increment('closureTypeBodyWalks');
-		}
-		if ($expr instanceof ArrowFunction) {
-			$arrowScope = $scope->enterArrowFunctionWithoutReflection($expr, $callableParameters, $nativeCallableParameters);
-
-			$arrowFunctionImpurePoints = [];
-			$invalidateExpressions = [];
-			self::$resolveClosureTypeDepth++;
-			$cappedBefore = self::$cappedClosureTypeWalks;
-			$walkStorage = new ExpressionResultStorage();
-			$arrowScope->pushExpressionResultStorage($walkStorage);
-			try {
-				$arrowFunctionExprResult = $this->nodeScopeResolver->processExprNode(
-					new Node\Stmt\Expression($expr->expr),
-					$expr->expr,
-					$arrowScope,
-					$walkStorage,
-					static function (Node $node, Scope $scope) use ($arrowScope, &$arrowFunctionImpurePoints, &$invalidateExpressions): void {
-						if ($scope->getAnonymousFunctionReflection() !== $arrowScope->getAnonymousFunctionReflection()) {
-							return;
-						}
-
-						if ($node instanceof InvalidateExprNode) {
-							$invalidateExpressions[] = $node;
-							return;
-						}
-
-						if (!$node instanceof PropertyAssignNode) {
-							return;
-						}
-
-						$arrowFunctionImpurePoints[] = new ImpurePoint(
-							$scope,
-							$node,
-							'propertyAssign',
-							'property assignment',
-							true,
-						);
-						$invalidateExpressions[] = new InvalidateExprNode($node->getPropertyFetch());
-					},
-					ExpressionContext::createDeep(),
-				);
-			} finally {
-				$arrowScope->popExpressionResultStorage();
-				self::$resolveClosureTypeDepth--;
-			}
-			$throwPoints = array_map(static fn ($throwPoint) => $throwPoint->toPublic(), $arrowFunctionExprResult->getThrowPoints());
-			$impurePoints = array_merge($arrowFunctionImpurePoints, $arrowFunctionExprResult->getImpurePoints());
-
-			// the body was processed just above; resolve the return type from its stored
-			// result rather than reading the still-unprocessed body expression
-			$returnType = $this->resolveArrowFunctionReturnType($scope, $arrowScope, $expr, false, self::readableWalkStorage($walkStorage, $cappedBefore));
-
-			return ClosureWalkTemplateTypes::restore($this->assembleClosureType($scope, $expr, $parameters, $isVariadic, $returnType, $throwPoints, $impurePoints, $invalidateExpressions, [], $cacheKey, $contextFree), $templateSuffix);
-		}
-
-		self::$resolveClosureTypeDepth++;
-		$cappedBefore = self::$cappedClosureTypeWalks;
-
-		$closureScope = $scope->enterAnonymousFunctionWithoutReflection($expr, $callableParameters, $nativeCallableParameters);
-		foreach ($byRefUseTypes as $name => $byRefUseType) {
-			$closureScope = $closureScope->assignVariable($name, $byRefUseType, $byRefUseType, TrinaryLogic::createYes());
-		}
-		$closureReturnStatements = [];
-		$closureYieldStatements = [];
-		$closureExecutionEnds = [];
-		$closureImpurePoints = [];
-		$invalidateExpressions = [];
-
-		try {
-			$walkStorage = new ExpressionResultStorage();
-			$closureScope->pushExpressionResultStorage($walkStorage);
-			$closureStatementResult = $this->nodeScopeResolver->processStmtNodesInternal($expr, $expr->stmts, $closureScope, $walkStorage, static function (Node $node, Scope $scope) use ($closureScope, &$closureReturnStatements, &$closureYieldStatements, &$closureExecutionEnds, &$closureImpurePoints, &$invalidateExpressions): void {
-				if ($scope->getAnonymousFunctionReflection() !== $closureScope->getAnonymousFunctionReflection()) {
-					return;
-				}
-
-				if ($node instanceof InvalidateExprNode) {
-					$invalidateExpressions[] = $node;
-					return;
-				}
-
-				if ($node instanceof PropertyAssignNode) {
-					$closureImpurePoints[] = new ImpurePoint(
-						$scope,
-						$node,
-						'propertyAssign',
-						'property assignment',
-						true,
-					);
-					$invalidateExpressions[] = new InvalidateExprNode($node->getPropertyFetch());
-					return;
-				}
-
-				if ($node instanceof ExecutionEndNode) {
-					$closureExecutionEnds[] = $node;
-					return;
-				}
-
-				if ($node instanceof Node\Stmt\Return_) {
-					$closureReturnStatements[] = [$node, $scope];
-				}
-
-				if (!$node instanceof Yield_ && !$node instanceof YieldFrom) {
-					return;
-				}
-
-				$closureYieldStatements[] = [$node, $scope];
-			}, StatementContext::createTopLevel())->toPublic();
-		} finally {
-			$closureScope->popExpressionResultStorage();
-			self::$resolveClosureTypeDepth--;
-		}
-
-		$throwPoints = $closureStatementResult->getThrowPoints();
-		$impurePoints = array_merge($closureImpurePoints, $closureStatementResult->getImpurePoints());
-
-		return ClosureWalkTemplateTypes::restore($this->buildClosureTypeFromClosureWalk(
-			$scope,
-			$expr,
+		return new ClosureType(
 			$parameters,
+			$scope->getFunctionType($expr->returnType, false, false),
 			$isVariadic,
-			$closureReturnStatements,
-			$closureYieldStatements,
-			$closureExecutionEnds,
-			$throwPoints,
-			$impurePoints,
-			$invalidateExpressions,
-			$cacheKey,
-			false,
-			self::readableWalkStorage($walkStorage, $cappedBefore),
-			$contextFree,
-		), $templateSuffix);
+			isStatic: TrinaryLogic::createFromBoolean($expr->static),
+		);
 	}
 
 	/**
-	 * The walk's storage, or null when the depth guard answered a nested
-	 * closure type during the walk. The stored types then hold the declared
-	 * return types of the closures the walk could not reach, and reading
-	 * the returns on the scope after the walk prices those closures with
-	 * the guard one level lower.
+	 * The type a body walk in the same context already built, see
+	 * ClosureProcessor::getClosureType(). $passedToType is the one the walk
+	 * types the parameters with, its templates renamed by $templateSuffix.
+	 *
+	 * @param array<string, Type> $byRefUseTypes
 	 */
-	private static function readableWalkStorage(ExpressionResultStorage $walkStorage, int $cappedBefore): ?ExpressionResultStorage
+	public function findCachedClosureType(
+		MutatingScope $scope,
+		Node\Expr\Closure|ArrowFunction $expr,
+		?ExpressionResultStorage $storage,
+		?Type $passedToType,
+		?Type $nativePassedToType,
+		array $byRefUseTypes,
+		string $templateSuffix,
+	): ?ClosureType
 	{
-		return self::$cappedClosureTypeWalks === $cappedBefore ? $walkStorage : null;
+		[$parameters, $isVariadic, $callableParameters, , $contextFree] = $this->buildParametersAndAcceptors($scope, $expr, $storage, $passedToType, $nativePassedToType);
+		$cachedTypes = $this->findCachedTypes($expr);
+		$cacheKey = $this->closureContextCacheKey($scope, $expr, $callableParameters, $parameters) . self::byRefUseTypesCacheKeySuffix($byRefUseTypes);
+		if (!array_key_exists($cacheKey, $cachedTypes)) {
+			return null;
+		}
+
+		return ClosureWalkTemplateTypes::restore($this->createClosureTypeFromCache($scope, $expr, $parameters, $isVariadic, $cachedTypes[$cacheKey], $contextFree), $templateSuffix);
+	}
+
+	/**
+	 * The callable parameter type a body walk types the closure's parameters
+	 * with: the one given, else the one of the call argument being walked -
+	 * with the callee's templates renamed by $templateSuffix (see
+	 * ClosureWalkTemplateTypes).
+	 *
+	 * @return array{?Type, ?Type}
+	 */
+	public function getWalkPassedToTypes(MutatingScope $scope, ?Type $passedToType, string $templateSuffix): array
+	{
+		$nativePassedToType = null;
+		$inFunctionCallsStackCount = count($scope->inFunctionCallsStack);
+		if ($passedToType === null && $inFunctionCallsStackCount > 0) {
+			[, $inParameter] = $scope->inFunctionCallsStack[$inFunctionCallsStackCount - 1];
+			if ($inParameter !== null) {
+				$passedToType = $inParameter->getType();
+				$nativePassedToType = $inParameter instanceof ExtendedParameterReflection ? $inParameter->getNativeType() : $inParameter->getType();
+			}
+		}
+		if ($passedToType === null) {
+			return [null, null];
+		}
+
+		return [
+			ClosureWalkTemplateTypes::rename($passedToType, $templateSuffix),
+			$nativePassedToType !== null ? ClosureWalkTemplateTypes::rename($nativePassedToType, $templateSuffix) : null,
+		];
+	}
+
+	/** @param array<string, Type> $byRefUseTypes */
+	private static function byRefUseTypesCacheKeySuffix(array $byRefUseTypes): string
+	{
+		$suffix = '';
+		foreach ($byRefUseTypes as $name => $byRefUseType) {
+			$suffix .= '/&$' . $name . '=' . $byRefUseType->describe(VerbosityLevel::cache());
+		}
+
+		return $suffix;
 	}
 
 	/**
@@ -345,6 +206,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 	 * @param InternalThrowPoint[] $throwPoints the single body walk's internal throw points
 	 * @param ImpurePoint[] $impurePoints already merged (property-assign impure points + statement result impure points)
 	 * @param InvalidateExprNode[] $invalidateExpressions
+	 * @param array<string, Type> $byRefUseTypes the types the walk entered the by-ref uses with, see ClosureProcessor::getClosureType()
 	 */
 	public function buildClosureTypeForClosure(
 		MutatingScope $scope,
@@ -359,6 +221,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 		?ExpressionResultStorage $storage = null,
 		?Type $passedToType = null,
 		?Type $nativePassedToType = null,
+		array $byRefUseTypes = [],
 	): ClosureType
 	{
 		[$parameters, $isVariadic, $callableParameters, $nativeCallableParameters, $contextFree] = $this->buildParametersAndAcceptors($scope, $expr, $storage, $passedToType, $nativePassedToType);
@@ -382,7 +245,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 				$expr,
 				$native ? $nativeCallableParameters : $callableParameters,
 				$parameters,
-			),
+			) . self::byRefUseTypesCacheKeySuffix($byRefUseTypes),
 			$native,
 			$storage,
 			$contextFree,
@@ -398,6 +261,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 	 * @param ThrowPoint[] $throwPoints
 	 * @param ImpurePoint[] $impurePoints already merged (property-assign impure points + expression result impure points)
 	 * @param InvalidateExprNode[] $invalidateExpressions
+	 * @param array<string, Type> $byRefUseTypes
 	 */
 	public function buildClosureTypeForArrowFunction(
 		MutatingScope $scope,
@@ -410,6 +274,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 		?ExpressionResultStorage $storage = null,
 		?Type $passedToType = null,
 		?Type $nativePassedToType = null,
+		array $byRefUseTypes = [],
 	): ClosureType
 	{
 		[$parameters, $isVariadic, $callableParameters, $nativeCallableParameters, $contextFree] = $this->buildParametersAndAcceptors($scope, $expr, $storage, $passedToType, $nativePassedToType);
@@ -424,7 +289,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			$expr,
 			$native ? $nativeCallableParameters : $callableParameters,
 			$parameters,
-		), $contextFree);
+		) . self::byRefUseTypesCacheKeySuffix($byRefUseTypes), $contextFree);
 	}
 
 	/**
@@ -837,9 +702,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 	 * written - its signature is then inferred from its usages (see
 	 * ClosureSignatureInference) and the parameters reflect that.
 	 *
-	 * A $templateSuffix renames the templates of the callable the closure is
-	 * passed to for a body walk (see ClosureWalkTemplateTypes).
-	 *
 	 * @return array{list<NativeParameterReflection>, bool, ParameterReflection[]|null, ParameterReflection[]|null, bool}
 	 */
 	private function buildParametersAndAcceptors(
@@ -848,7 +710,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 		?ExpressionResultStorage $storage = null,
 		?Type $passedToType = null,
 		?Type $nativePassedToType = null,
-		?string $templateSuffix = null,
 	): array
 	{
 		[$parameters, $isVariadic] = $this->buildDeclaredParameters($scope, $expr);
@@ -858,12 +719,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			if ($inParameter !== null) {
 				$passedToType = $inParameter->getType();
 				$nativePassedToType = $inParameter instanceof ExtendedParameterReflection ? $inParameter->getNativeType() : $inParameter->getType();
-			}
-		}
-		if ($templateSuffix !== null && $passedToType !== null) {
-			$passedToType = ClosureWalkTemplateTypes::rename($passedToType, $templateSuffix);
-			if ($nativePassedToType !== null) {
-				$nativePassedToType = ClosureWalkTemplateTypes::rename($nativePassedToType, $templateSuffix);
 			}
 		}
 		$parameterTypes = $this->contextualClosureParameterResolver->resolve($scope, $expr, $storage, $passedToType, $nativePassedToType);

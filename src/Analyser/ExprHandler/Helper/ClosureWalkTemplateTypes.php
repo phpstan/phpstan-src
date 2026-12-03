@@ -16,7 +16,7 @@ use function substr;
 
 /**
  * Gives the templates of the callable a closure is passed to a name of the
- * closure's own while ClosureTypeResolver::getClosureType() walks the body.
+ * closure's own while ClosureProcessor::getClosureType() walks the body.
  *
  * The walk of a closure argument sees the callee's unresolved templates (the
  * `T` of `callable(T): U`), and the callee resolves them in the closure's

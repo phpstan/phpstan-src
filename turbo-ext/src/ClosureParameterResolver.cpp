@@ -10,7 +10,7 @@
  * ClosureParameterTypes object the public method returns. The twin's two
  * private `fn (MutatingScope $s, Expr $e): Type` type getters are the
  * `native` flag of createCallArgsParameters(). ContextualClosureParameterResolver,
- * ClosureTypeResolver, NodeScopeResolver, MutatingScope and
+ * ClosureProcessor (looked up), NodeScopeResolver, MutatingScope and
  * NativeParameterReflection are called through their direct entries.
  */
 
@@ -28,6 +28,10 @@ namespace {
 
 } // namespace
 
+/* $this->container->getByType(ClosureProcessor::class) */
+static zend_string *pt_cpr_closure_processor_class = nullptr;
+static pt_method_site pt_cpr_get_by_type_site;
+
 namespace phpstanturbo {
 
 /* Mirrors PHPStan\Analyser\ExprHandler\Helper\ClosureParameterResolver;
@@ -38,10 +42,10 @@ public:
 	explicit ClosureParameterResolver(zend_object *self) : self(self) {}
 
 	/* the constructor body: the promoted properties */
-	void construct(zval *nodeScopeResolver, zval *closureTypeResolver, zval *contextualClosureParameterResolver)
+	void construct(zval *container, zval *nodeScopeResolver, zval *contextualClosureParameterResolver)
 	{
 		writeSlot(slots::nodeScopeResolver, nodeScopeResolver);
-		writeSlot(slots::closureTypeResolver, closureTypeResolver);
+		writeSlot(slots::container, container);
 		writeSlot(slots::contextualClosureParameterResolver, contextualClosureParameterResolver);
 	}
 
@@ -78,7 +82,12 @@ public:
 		if (isClosure) {
 			zv::Val storage = pt_mutating_scope_get_current_expression_result_storage(Z_OBJ_P(scope));
 			if (UNEXPECTED(storage.isUndef())) return zv::Val();
-			return pt_closure_type_resolver_get_closure_type(OBJ_PROP_NUM(self, slots::closureTypeResolver), scope, expr, false, storage.raw());
+			zval className;
+			ZVAL_INTERNED_STR(&className, pt_cpr_closure_processor_class);
+			zval *container = OBJ_PROP_NUM(self, slots::container);
+			zv::Val closureProcessor = pt_call_method_cached(pt_cpr_get_by_type_site, Z_OBJ_P(container), PT_LC("getbytype"), 1, &className);
+			if (UNEXPECTED(closureProcessor.isUndef())) return zv::Val();
+			return pt_closure_processor_get_closure_type(closureProcessor.raw(), scope, expr, storage.raw());
 		}
 
 		return pt_node_scope_resolver_read_type_of_maybe_stored(OBJ_PROP_NUM(self, slots::nodeScopeResolver), expr, scope);
@@ -251,6 +260,8 @@ zv::Val pt_closure_parameter_resolver_resolve_callable_type_for_scope(zval *reso
 
 PT_MINIT_REGISTRATION(pt_register_closure_parameter_resolver)
 {
+	pt_cpr_closure_processor_class = zend_string_init_interned(PT_LC("PHPStan\\Analyser\\ClosureProcessor"), 1);
+
 	reg::Class cls("PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureParameterResolver");
 	ptdecl::ClosureParameterResolver::declareClass(cls);
 	ptdecl::ClosureParameterResolver::declareProperties(cls);
@@ -258,9 +269,9 @@ PT_MINIT_REGISTRATION(pt_register_closure_parameter_resolver)
 	/* the DI service's constructor: the generated arginfo names the twin's
 	 * parameter classes exactly */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *closureTypeResolver, *contextualClosureParameterResolver;
-		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj>(execute_data, nodeScopeResolver, closureTypeResolver, contextualClosureParameterResolver)) RETURN_THROWS();
-		ClosureParameterResolver(Z_OBJ_P(ZEND_THIS)).construct(nodeScopeResolver, closureTypeResolver, contextualClosureParameterResolver);
+		zval *container, *nodeScopeResolver, *contextualClosureParameterResolver;
+		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj>(execute_data, container, nodeScopeResolver, contextualClosureParameterResolver)) RETURN_THROWS();
+		ClosureParameterResolver(Z_OBJ_P(ZEND_THIS)).construct(container, nodeScopeResolver, contextualClosureParameterResolver);
 	});
 
 	cls.method(sigs::resolve, [](INTERNAL_FUNCTION_PARAMETERS) {

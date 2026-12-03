@@ -6,10 +6,12 @@ use Closure;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PHPStan\Analyser\ClosureParameterTypes;
+use PHPStan\Analyser\ClosureProcessor;
 use PHPStan\Analyser\ExpressionResultStorage;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\DependencyInjection\Container;
 use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -29,9 +31,13 @@ use function count;
 final class ClosureParameterResolver
 {
 
+	/**
+	 * The ClosureProcessor is looked up: it resolves the parameters of the
+	 * closures it walks through this class.
+	 */
 	public function __construct(
+		private Container $container,
 		private NodeScopeResolver $nodeScopeResolver,
-		private ClosureTypeResolver $closureTypeResolver,
 		private ContextualClosureParameterResolver $contextualClosureParameterResolver,
 	)
 	{
@@ -61,7 +67,7 @@ final class ClosureParameterResolver
 	 * Resolves the type of an expression a callable parameter is derived from -
 	 * either the closure/arrow function whose acceptors describe the parameters,
 	 * or a call argument refining them. A closure/arrow function is resolved
-	 * directly through ClosureTypeResolver (as Scope::getType() would), not by
+	 * directly through ClosureProcessor::getClosureType() (as Scope::getType() would), not by
 	 * processing it on demand: createCallArgsParameters() runs while that very
 	 * closure is being processed, so on-demand processing would re-enter
 	 * ClosureProcessor::processClosureNodeInternal() endlessly.
@@ -69,7 +75,7 @@ final class ClosureParameterResolver
 	public function resolveCallableTypeForScope(Expr $expr, MutatingScope $scope): Type
 	{
 		if ($expr instanceof Expr\Closure || $expr instanceof Expr\ArrowFunction) {
-			return $this->closureTypeResolver->getClosureType($scope, $expr, false, $scope->getCurrentExpressionResultStorage());
+			return $this->container->getByType(ClosureProcessor::class)->getClosureType($scope, $expr, $scope->getCurrentExpressionResultStorage());
 		}
 
 		return $this->nodeScopeResolver->readTypeOfMaybeStored($expr, $scope);

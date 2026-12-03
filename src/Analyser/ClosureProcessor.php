@@ -10,8 +10,10 @@ use PhpParser\NodeFinder;
 use PHPStan\Analyser\ExprHandler\ArrowFunctionHandler;
 use PHPStan\Analyser\ExprHandler\Helper\ClosureParameterResolver;
 use PHPStan\Analyser\ExprHandler\Helper\ClosureTypeResolver;
+use PHPStan\Analyser\ExprHandler\Helper\ClosureWalkTemplateTypes;
 use PHPStan\Analyser\ExprHandler\Helper\ContextualClosureParameterResolver;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
+use PHPStan\Analyser\Generics\TemplateArgumentStats;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
@@ -42,6 +44,7 @@ use function array_merge;
 use function count;
 use function in_array;
 use function is_string;
+use function spl_object_id;
 
 /**
  * Walks closure and arrow function bodies for NodeScopeResolver and builds
@@ -104,6 +107,212 @@ final class ClosureProcessor
 	}
 
 	/**
+	 * Set by ArgumentsHandler on a closure or arrow function written as a call
+	 * argument: whether the parameter calls it during the call - decided like
+	 * ArgumentsHandler::callCallbackImmediately(), so an untagged method
+	 * parameter needs @param-immediately-invoked-callable.
+	 */
+	private const INVOKED_DURING_CALL_ATTRIBUTE = 'phpstanInvokedDuringCall';
+
+	public static function markCallbackArgument(Expr\Closure|Expr\ArrowFunction $expr, bool $invokedDuringCall): void
+	{
+		$expr->setAttribute(self::INVOKED_DURING_CALL_ATTRIBUTE, $invokedDuringCall);
+	}
+
+	/**
+	 * The function's scope as it runs. It sees the objects it captures by
+	 * handle, so a property narrowed where it is created can be reassigned
+	 * before it runs - unless it runs right where it is written: invoked
+	 * immediately, or passed to a parameter that calls it during the call.
+	 * Every walk of the body enters through here.
+	 */
+	private static function enterWhereInvoked(MutatingScope $functionScope, Expr\Closure|Expr\ArrowFunction $expr): MutatingScope
+	{
+		if (
+			$expr->getAttribute(ImmediatelyInvokedClosureVisitor::ATTRIBUTE_NAME) === true
+			|| $expr->getAttribute(self::INVOKED_DURING_CALL_ATTRIBUTE) === true
+		) {
+			return $functionScope;
+		}
+
+		return $functionScope->forgetMutablePropertyFetches();
+	}
+
+	/**
+	 * Guards the walks of getClosureType(): a closure whose body asks for its
+	 * own type (use (&$self)) is answered with its signature from the second
+	 * nested walk on.
+	 */
+	private static int $closureTypeWalkDepth = 0;
+
+	/**
+	 * Counts the closure types the depth guard answered without a walk. A
+	 * walk that sees it change stored the types of nested closures it could
+	 * not walk, so its return types are priced again on the scope once the
+	 * guard is lower.
+	 */
+	private static int $cappedClosureTypeWalks = 0;
+
+	/**
+	 * The type of a closure or arrow function whose expression result is not
+	 * stored: asked before its own walk stored it (its body asks for it, a
+	 * callable parameter is derived from it while it is processed), priced
+	 * for a call argument walked on demand, or typed for other parameter or
+	 * by-ref use types than the ones it is written with. The body is walked
+	 * here, without reporting anything - this is the only body walk besides
+	 * processClosureNode()/processArrowFunctionNode(), so a closure is always
+	 * entered the same way.
+	 *
+	 * $passedToType types the parameters like a callable parameter the closure
+	 * is passed to does - FuncCallHandler passes the arguments of an invocation.
+	 * $byRefUseTypes types variables the closure uses by reference, which the
+	 * walk otherwise enters as mixed - resolveAssignedClosureType().
+	 *
+	 * @param array<string, Type> $byRefUseTypes
+	 */
+	public function getClosureType(
+		MutatingScope $scope,
+		Expr\Closure|Expr\ArrowFunction $expr,
+		?ExpressionResultStorage $storage = null,
+		?Type $passedToType = null,
+		array $byRefUseTypes = [],
+	): ClosureType
+	{
+		$templateSuffix = '@' . spl_object_id($expr);
+		[$passedToType, $nativePassedToType] = $this->closureTypeResolver->getWalkPassedToTypes($scope, $passedToType, $templateSuffix);
+		$cached = $this->closureTypeResolver->findCachedClosureType($scope, $expr, $storage, $passedToType, $nativePassedToType, $byRefUseTypes, $templateSuffix);
+		if ($cached !== null) {
+			return $cached;
+		}
+		if (self::$closureTypeWalkDepth >= 2) {
+			self::$cappedClosureTypeWalks++;
+			return $this->closureTypeResolver->getShallowClosureType($scope, $expr, $storage, $passedToType);
+		}
+		if (TemplateArgumentStats::$enabled) {
+			TemplateArgumentStats::increment('closureTypeBodyWalks');
+		}
+
+		$nodeScopeResolver = $this->container->getByType(NodeScopeResolver::class);
+		$parameterTypes = $this->contextualClosureParameterResolver->resolve($scope, $expr, $storage, $passedToType, $nativePassedToType);
+		$invalidateExpressions = [];
+		$impurePoints = [];
+		self::$closureTypeWalkDepth++;
+		$cappedBefore = self::$cappedClosureTypeWalks;
+		$walkStorage = new ExpressionResultStorage();
+		if ($expr instanceof Expr\ArrowFunction) {
+			$arrowScope = self::enterWhereInvoked($scope->enterArrowFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
+			$arrowScope->pushExpressionResultStorage($walkStorage);
+			try {
+				$exprResult = $nodeScopeResolver->processExprNode(
+					new Node\Stmt\Expression($expr->expr),
+					$expr->expr,
+					$arrowScope,
+					$walkStorage,
+					self::createClosureTypeGatherer($arrowScope, $impurePoints, $invalidateExpressions),
+					ExpressionContext::createDeep(),
+				);
+			} finally {
+				$arrowScope->popExpressionResultStorage();
+				self::$closureTypeWalkDepth--;
+			}
+
+			return ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForArrowFunction(
+				$scope,
+				$expr,
+				$arrowScope,
+				array_map(static fn (InternalThrowPoint $throwPoint) => $throwPoint->toPublic(), $exprResult->getThrowPoints()),
+				array_merge($impurePoints, $exprResult->getImpurePoints()),
+				$invalidateExpressions,
+				false,
+				self::$cappedClosureTypeWalks === $cappedBefore ? $walkStorage : null,
+				$passedToType,
+				$nativePassedToType,
+				$byRefUseTypes,
+			), $templateSuffix);
+		}
+
+		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
+		foreach ($byRefUseTypes as $name => $byRefUseType) {
+			$closureScope = $closureScope->assignVariable($name, $byRefUseType, $byRefUseType, TrinaryLogic::createYes());
+		}
+		$returnStatements = [];
+		$yieldStatements = [];
+		$executionEnds = [];
+		$closureScope->pushExpressionResultStorage($walkStorage);
+		try {
+			$statementResult = $nodeScopeResolver->processStmtNodesInternal(
+				$expr,
+				$expr->stmts,
+				$closureScope,
+				$walkStorage,
+				self::createClosureTypeGatherer($closureScope, $impurePoints, $invalidateExpressions, $returnStatements, $yieldStatements, $executionEnds),
+				StatementContext::createTopLevel(),
+			);
+		} finally {
+			$closureScope->popExpressionResultStorage();
+			self::$closureTypeWalkDepth--;
+		}
+
+		return ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForClosure(
+			$scope,
+			$expr,
+			$returnStatements,
+			$yieldStatements,
+			$executionEnds,
+			$statementResult->getThrowPoints(),
+			array_merge($impurePoints, $statementResult->getImpurePoints()),
+			$invalidateExpressions,
+			false,
+			self::$cappedClosureTypeWalks === $cappedBefore ? $walkStorage : null,
+			$passedToType,
+			$nativePassedToType,
+			$byRefUseTypes,
+		), $templateSuffix);
+	}
+
+	/**
+	 * The node callback of a getClosureType() walk: gathers what the closure
+	 * type is built from, for nodes of the walked function only.
+	 *
+	 * @param ImpurePoint[] $impurePoints
+	 * @param InvalidateExprNode[] $invalidateExpressions
+	 * @param list<array{Return_, Scope}> $returnStatements
+	 * @param list<array{Expr\Yield_|Expr\YieldFrom, Scope}> $yieldStatements
+	 * @param list<ExecutionEndNode> $executionEnds
+	 * @return callable(Node, Scope): void
+	 */
+	private static function createClosureTypeGatherer(MutatingScope $functionScope, array &$impurePoints, array &$invalidateExpressions, array &$returnStatements = [], array &$yieldStatements = [], array &$executionEnds = []): callable
+	{
+		return static function (Node $node, Scope $scope) use ($functionScope, &$impurePoints, &$invalidateExpressions, &$returnStatements, &$yieldStatements, &$executionEnds): void {
+			if ($scope->getAnonymousFunctionReflection() !== $functionScope->getAnonymousFunctionReflection()) {
+				return;
+			}
+			if ($node instanceof InvalidateExprNode) {
+				$invalidateExpressions[] = $node;
+				return;
+			}
+			if ($node instanceof PropertyAssignNode) {
+				$impurePoints[] = new ImpurePoint($scope, $node, 'propertyAssign', 'property assignment', true);
+				$invalidateExpressions[] = new InvalidateExprNode($node->getPropertyFetch());
+				return;
+			}
+			if ($node instanceof ExecutionEndNode) {
+				$executionEnds[] = $node;
+				return;
+			}
+			if ($node instanceof Return_) {
+				$returnStatements[] = [$node, $scope];
+				return;
+			}
+			if (!$node instanceof Expr\Yield_ && !$node instanceof Expr\YieldFrom) {
+				return;
+			}
+
+			$yieldStatements[] = [$node, $scope];
+		};
+	}
+
+	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
 	public function processClosureNode(
@@ -148,7 +357,7 @@ final class ClosureProcessor
 		// the closure's own body may invoke it (use (&$self)): its sites must
 		// exist before the body is observed
 		if ($this->closureSignatureInference->isObserving($scope)) {
-			$scope = $scope->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $this->closureTypeResolver->getClosureType($scope, $expr, true, $storage)));
+			$scope = $scope->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $this->closureTypeResolver->getShallowClosureType($scope, $expr, $storage)));
 		}
 
 		$useScope = $scope;
@@ -228,7 +437,7 @@ final class ClosureProcessor
 		}
 		$bodyNodeCallback = $byRefMode === 'local' ? new NoopNodeCallback() : $nodeCallback;
 
-		$closureScope = $scope->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters);
+		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
 		$closureScope = $closureScope->processClosureScope($byRefEntrySource, null, $byRefUses);
 		$closureType = $closureScope->getAnonymousFunctionReflection();
 		if (!$closureType instanceof ClosureType) {
@@ -359,7 +568,7 @@ final class ClosureProcessor
 				break;
 			}
 
-			$closureScope = $scope->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters);
+			$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
 			$closureScope = $closureScope->processClosureScope($intermediaryClosureScope, $prevScope, $byRefUses);
 
 			if ($closureScope->equals($prevScope)) {
@@ -605,7 +814,7 @@ final class ClosureProcessor
 			$type = $byRefEntryTypes[$use->var->name];
 			$byRefSource = $byRefSource->assignVariable($use->var->name, $type, $type, TrinaryLogic::createYes());
 		}
-		$closureScope = $scope->enterAnonymousFunction($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters)->processClosureScope($byRefSource, null, $byRefUses);
+		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunction($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr)->processClosureScope($byRefSource, null, $byRefUses);
 		$closureType = $closureScope->getAnonymousFunctionReflection();
 		if (!$closureType instanceof ClosureType) {
 			throw new ShouldNotHappenException();
@@ -718,7 +927,7 @@ final class ClosureProcessor
 		$returnType = new NeverType();
 		for ($iteration = 0; $iteration < NodeScopeResolver::LOOP_SCOPE_ITERATIONS; $iteration++) {
 			$seed = new ClosureType($type->getParameters(), $returnType, $type->isVariadic());
-			$iterationType = $this->closureTypeResolver->getClosureType($scope, $expr, false, $scope->getCurrentExpressionResultStorage(), null, [$variableName => $seed]);
+			$iterationType = $this->getClosureType($scope, $expr, $scope->getCurrentExpressionResultStorage(), null, [$variableName => $seed]);
 			$nextReturnType = TypeCombinator::union($returnType, $iterationType->getReturnType());
 			if ($nextReturnType->equals($returnType)) {
 				return $iterationType;
@@ -770,7 +979,7 @@ final class ClosureProcessor
 
 	/**
 	 * The closure scope was entered with a shallow reflection (parameters +
-	 * declared return, no body walk - see ClosureTypeResolver::getClosureType()
+	 * declared return, no body walk - see ClosureTypeResolver::getShallowClosureType()
 	 * with $shallow). Now that the single body walk has gathered the returns,
 	 * build the refined ClosureType from them (no second walk) and swap it onto
 	 * the scope the ClosureReturnStatementsNode fires with, so the return-type
@@ -870,13 +1079,13 @@ final class ClosureProcessor
 		$callableParameters = $parameterTypes->parameters;
 		$nativeCallableParameters = $parameterTypes->nativeParameters;
 		[$expectedReturnType, $nativeExpectedReturnType] = $this->contextualClosureParameterResolver->resolveExpectedReturnTypes($scope, $expr, $passedToType, $nativePassedToType);
-		$arrowFunctionScope = $scope->enterArrowFunction($expr, $callableParameters, $nativeCallableParameters);
+		$arrowFunctionScope = self::enterWhereInvoked($scope->enterArrowFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
 		if ($arrowFunctionScope->getAnonymousFunctionReflection() === null) {
 			throw new ShouldNotHappenException();
 		}
 
 		// Gather the property-assign impure points and invalidate expressions the
-		// arrow function type needs (mirroring ClosureTypeResolver::getClosureType()),
+		// arrow function type needs (mirroring getClosureType()),
 		// on top of the regular rule node callback, so the single body walk here
 		// feeds ClosureTypeResolver::buildClosureTypeForArrowFunction().
 		$arrowFunctionImpurePoints = [];

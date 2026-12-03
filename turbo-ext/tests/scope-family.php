@@ -677,8 +677,8 @@ foreach ([80500, 70400] as $sfVersionId) {
 		->assignExpression(new \PhpParser\Node\Expr\ConstFetch(new \PhpParser\Node\Name('PHP_VERSION_ID')), new \PHPStan\Type\Constant\ConstantIntegerType($sfVersionId), new \PHPStan\Type\IntegerType())
 		// $this for isReadonlyPropertyFetch() over the readonly Holder::$name
 		->assignVariable('this', new \PHPStan\Type\ObjectType(\ScopeFamilyFixture\Holder::class), new \PHPStan\Type\ObjectType(\ScopeFamilyFixture\Holder::class), \PHPStan\TrinaryLogic::createYes())
-		// a narrowed readonly and a narrowed mutable property: an arrow function
-		// that does not run where it is written keeps only the readonly one
+		// a narrowed readonly and a narrowed mutable property:
+		// forgetMutablePropertyFetches() keeps only the readonly one
 		->assignExpression($sfVersionReadonlyFetch = new \PhpParser\Node\Expr\PropertyFetch(new \PhpParser\Node\Expr\Variable('this'), 'name'), new \PHPStan\Type\Constant\ConstantStringType('n'), new \PHPStan\Type\StringType())
 		->assignExpression($sfVersionMutableFetch = new \PhpParser\Node\Expr\PropertyFetch(new \PhpParser\Node\Expr\Variable('this'), 'counter'), new \PHPStan\Type\Constant\ConstantIntegerType(1), new \PHPStan\Type\IntegerType());
 	$sfScopes[spl_object_id($sfVersionScope)] = [$sfVersionScope, [new \PhpParser\Node\Expr\ConstFetch(new \PhpParser\Node\Name('PHP_VERSION_ID')), $sfVersionReadonlyFetch, $sfVersionMutableFetch], null];
@@ -1276,9 +1276,6 @@ $sfProbeUntypedVariadicClosure = new \PhpParser\Node\Expr\Closure(['params' => a
 ]), 'uses' => [], 'stmts' => []]);
 $sfProbeArrowFunction = new \PhpParser\Node\Expr\ArrowFunction(['params' => $sfProbeClosureParams, 'expr' => new \PhpParser\Node\Expr\Variable('a')]);
 $sfProbeStaticArrowFunction = new \PhpParser\Node\Expr\ArrowFunction(['static' => true, 'params' => $sfProbeClosureParams, 'expr' => new \PhpParser\Node\Expr\Variable('a')]);
-// runs where it is written, so it keeps the narrowed property fetches without
-// asking isReadonlyPropertyFetch() (see $sfTracksPhpVersionId)
-$sfProbeImmediatelyInvokedArrowFunction = new \PhpParser\Node\Expr\ArrowFunction(['params' => $sfProbeClosureParams, 'expr' => new \PhpParser\Node\Expr\Variable('a')], [\PHPStan\Parser\ImmediatelyInvokedClosureVisitor::ATTRIBUTE_NAME => true]);
 $sfProbeVariadicArrowFunction = new \PhpParser\Node\Expr\ArrowFunction(['params' => array_merge($sfProbeClosureParams, [
 	new \PhpParser\Node\Param(new \PhpParser\Node\Expr\Variable('rest'), null, new \PhpParser\Node\Identifier('string'), false, true),
 ]), 'expr' => new \PhpParser\Node\Expr\Variable('a')]);
@@ -1808,7 +1805,7 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'enterArrowFunctionWithoutReflection(static)' => static fn () => $scope->enterArrowFunctionWithoutReflection($sfProbeStaticArrowFunction, null, null),
 				'enterArrowFunctionWithoutReflection(callable params)' => static fn () => $scope->enterArrowFunctionWithoutReflection($sfProbeArrowFunction, [$sfPushParameter], null),
 				'enterArrowFunctionWithoutReflection(variadic callable params)' => static fn () => $scope->enterArrowFunctionWithoutReflection($sfProbeVariadicArrowFunction, [$sfPushParameter, $sfPushVariadicParameter], null),
-				'enterArrowFunctionWithoutReflection(immediately invoked)' => static fn () => $scope->enterArrowFunctionWithoutReflection($sfProbeImmediatelyInvokedArrowFunction, null, null),
+				'forgetMutablePropertyFetches' => static fn () => $scope->forgetMutablePropertyFetches(),
 				// the ClosureTypeResolver's MutatingScope parameter is the real
 				// class name: these two cross the prefix type barrier
 				'enterAnonymousFunction' => static fn () => $scope->enterAnonymousFunction($sfProbeClosure, null),
@@ -2240,7 +2237,7 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 					foreach ($chainingRuns as $label => $fn) {
 						if (
 							str_starts_with($label, 'enterAnonymousFunctionWithoutReflection')
-							|| (str_starts_with($label, 'enterArrowFunction') && $label !== 'enterArrowFunctionWithoutReflection(immediately invoked)')
+							|| $label === 'forgetMutablePropertyFetches'
 							|| str_starts_with($label, 'invalidateExpression(')
 						) {
 							unset($chainingRuns[$label]);

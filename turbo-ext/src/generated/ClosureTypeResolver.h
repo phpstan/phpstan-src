@@ -11,10 +11,9 @@ namespace ptdecl::ClosureTypeResolver {
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
 inline constexpr uint32_t cachedTypes = 0;
-inline constexpr uint32_t nodeScopeResolver = 1;
-inline constexpr uint32_t initializerExprTypeResolver = 2;
-inline constexpr uint32_t contextualClosureParameterResolver = 3;
-inline constexpr uint32_t closureSignatureInference = 4;
+inline constexpr uint32_t initializerExprTypeResolver = 1;
+inline constexpr uint32_t contextualClosureParameterResolver = 2;
+inline constexpr uint32_t closureSignatureInference = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -26,10 +25,7 @@ inline void declareClass(reg::Class &cls)
 /* the properties the class declares itself, in declaration order (a used trait's come from its registrar) */
 inline void declareProperties(reg::Class &cls)
 {
-	cls.property("resolveClosureTypeDepth", ZEND_ACC_PRIVATE | ZEND_ACC_STATIC, reg::PropertyKind::TypedLong, 0);
-	cls.property("cappedClosureTypeWalks", ZEND_ACC_PRIVATE | ZEND_ACC_STATIC, reg::PropertyKind::TypedLong, 0);
 	cls.property("cachedTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
-	cls.property("nodeScopeResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\NodeScopeResolver");
 	cls.property("initializerExprTypeResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Reflection\\InitializerExprTypeResolver");
 	cls.property("contextualClosureParameterResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver");
 	cls.property("closureSignatureInference", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\Generics\\ClosureSignatureInference");
@@ -38,204 +34,212 @@ inline void declareProperties(reg::Class &cls)
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
 namespace sigtab {
 inline constexpr char strings[] =
-	"nodeScopeResolver\0" /* 0 */
-	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 18 */
-	"initializerExprTypeResolver\0" /* 53 */
-	"PHPStan\\Reflection\\InitializerExprTypeResolver\0" /* 81 */
-	"contextualClosureParameterResolver\0" /* 128 */
-	"PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver\0" /* 163 */
-	"closureSignatureInference\0" /* 234 */
-	"PHPStan\\Analyser\\Generics\\ClosureSignatureInference\0" /* 260 */
-	"__construct\0" /* 312 */
-	"\0" /* 324 */
-	"resetFileAnalysisState\0" /* 325 */
-	"expr\0" /* 348 */
-	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 353 */
-	"findCachedTypes\0" /* 415 */
-	"scope\0" /* 431 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 437 */
-	"shallow\0" /* 468 */
-	"false\0" /* 476 */
-	"storage\0" /* 482 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 490 */
-	"null\0" /* 531 */
-	"passedToType\0" /* 536 */
-	"PHPStan\\Type\\Type\0" /* 549 */
-	"byRefUseTypes\0" /* 567 */
-	"[]\0" /* 581 */
-	"PHPStan\\Type\\ClosureType\0" /* 584 */
-	"getClosureType\0" /* 609 */
-	"walkStorage\0" /* 624 */
-	"cappedBefore\0" /* 636 */
-	"readableWalkStorage\0" /* 649 */
-	"PhpParser\\Node\\Expr\\Closure\0" /* 669 */
-	"returnStatements\0" /* 697 */
-	"yieldStatements\0" /* 714 */
-	"executionEnds\0" /* 730 */
-	"throwPoints\0" /* 744 */
-	"impurePoints\0" /* 756 */
-	"invalidateExpressions\0" /* 769 */
-	"native\0" /* 791 */
-	"nativePassedToType\0" /* 798 */
-	"buildClosureTypeForClosure\0" /* 817 */
-	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 844 */
-	"arrowScope\0" /* 878 */
-	"buildClosureTypeForArrowFunction\0" /* 889 */
-	"callableParameters\0" /* 922 */
-	"parameters\0" /* 941 */
-	"closureContextCacheKey\0" /* 952 */
-	"freeVariableRoots\0" /* 975 */
-	"PhpParser\\Node\\Expr\0" /* 993 */
-	"readScope\0" /* 1013 */
-	"readExprType\0" /* 1023 */
-	"isVariadic\0" /* 1036 */
-	"cacheKey\0" /* 1047 */
-	"contextFree\0" /* 1056 */
-	"buildClosureTypeFromClosureWalk\0" /* 1068 */
-	"resolveArrowFunctionReturnType\0" /* 1100 */
-	"deriveOnlyNeverExecutionEnds\0" /* 1131 */
-	"buildDeclaredParameters\0" /* 1160 */
-	"getDeclaredClosureType\0" /* 1184 */
-	"templateSuffix\0" /* 1207 */
-	"buildParametersAndAcceptors\0" /* 1222 */
-	"cachedClosureData\0" /* 1250 */
-	"createClosureTypeFromCache\0" /* 1268 */
-	"returnType\0" /* 1295 */
-	"usedVariables\0" /* 1306 */
-	"assembleClosureType"; /* 1320 */
+	"initializerExprTypeResolver\0" /* 0 */
+	"PHPStan\\Reflection\\InitializerExprTypeResolver\0" /* 28 */
+	"contextualClosureParameterResolver\0" /* 75 */
+	"PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver\0" /* 110 */
+	"closureSignatureInference\0" /* 181 */
+	"PHPStan\\Analyser\\Generics\\ClosureSignatureInference\0" /* 207 */
+	"__construct\0" /* 259 */
+	"\0" /* 271 */
+	"resetFileAnalysisState\0" /* 272 */
+	"expr\0" /* 295 */
+	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 300 */
+	"findCachedTypes\0" /* 362 */
+	"scope\0" /* 378 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 384 */
+	"storage\0" /* 415 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 423 */
+	"null\0" /* 464 */
+	"passedToType\0" /* 469 */
+	"PHPStan\\Type\\Type\0" /* 482 */
+	"PHPStan\\Type\\ClosureType\0" /* 500 */
+	"getShallowClosureType\0" /* 525 */
+	"nativePassedToType\0" /* 547 */
+	"byRefUseTypes\0" /* 566 */
+	"templateSuffix\0" /* 580 */
+	"findCachedClosureType\0" /* 595 */
+	"getWalkPassedToTypes\0" /* 617 */
+	"byRefUseTypesCacheKeySuffix\0" /* 638 */
+	"PhpParser\\Node\\Expr\\Closure\0" /* 666 */
+	"returnStatements\0" /* 694 */
+	"yieldStatements\0" /* 711 */
+	"executionEnds\0" /* 727 */
+	"throwPoints\0" /* 741 */
+	"impurePoints\0" /* 753 */
+	"invalidateExpressions\0" /* 766 */
+	"native\0" /* 788 */
+	"false\0" /* 795 */
+	"[]\0" /* 801 */
+	"buildClosureTypeForClosure\0" /* 804 */
+	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 831 */
+	"arrowScope\0" /* 865 */
+	"buildClosureTypeForArrowFunction\0" /* 876 */
+	"callableParameters\0" /* 909 */
+	"parameters\0" /* 928 */
+	"closureContextCacheKey\0" /* 939 */
+	"freeVariableRoots\0" /* 962 */
+	"PhpParser\\Node\\Expr\0" /* 980 */
+	"readScope\0" /* 1000 */
+	"readExprType\0" /* 1010 */
+	"isVariadic\0" /* 1023 */
+	"cacheKey\0" /* 1034 */
+	"contextFree\0" /* 1043 */
+	"buildClosureTypeFromClosureWalk\0" /* 1055 */
+	"resolveArrowFunctionReturnType\0" /* 1087 */
+	"deriveOnlyNeverExecutionEnds\0" /* 1118 */
+	"buildDeclaredParameters\0" /* 1147 */
+	"getDeclaredClosureType\0" /* 1171 */
+	"buildParametersAndAcceptors\0" /* 1194 */
+	"cachedClosureData\0" /* 1222 */
+	"createClosureTypeFromCache\0" /* 1240 */
+	"returnType\0" /* 1267 */
+	"usedVariables\0" /* 1278 */
+	"assembleClosureType"; /* 1292 */
 inline constexpr reg::PackedArg args[] = {
-	reg::packed(0, 0, 18), /* __construct $nodeScopeResolver */
-	reg::packed(53, 0, 81), /* __construct $initializerExprTypeResolver */
-	reg::packed(128, 0, 163), /* __construct $contextualClosureParameterResolver */
-	reg::packed(234, 0, 260), /* __construct $closureSignatureInference */
-	reg::packed(324, MAY_BE_VOID), /* resetFileAnalysisState return */
-	reg::packed(348, 0, 353), /* findCachedTypes $expr */
-	reg::packed(324, MAY_BE_ARRAY), /* findCachedTypes return */
-	reg::packed(431, 0, 437), /* getClosureType $scope */
-	reg::packed(348, 0, 353), /* getClosureType $expr */
-	reg::packed(468, MAY_BE_BOOL, reg::NoString, false, false, 476), /* getClosureType $shallow */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* getClosureType $storage */
-	reg::packed(536, MAY_BE_NULL, 549, false, false, 531), /* getClosureType $passedToType */
-	reg::packed(567, MAY_BE_ARRAY, reg::NoString, false, false, 581), /* getClosureType $byRefUseTypes */
-	reg::packed(324, 0, 584), /* getClosureType return */
-	reg::packed(624, 0, 490), /* readableWalkStorage $walkStorage */
-	reg::packed(636, MAY_BE_LONG), /* readableWalkStorage $cappedBefore */
-	reg::packed(324, MAY_BE_NULL, 490), /* readableWalkStorage return */
-	reg::packed(431, 0, 437), /* buildClosureTypeForClosure $scope */
-	reg::packed(348, 0, 669), /* buildClosureTypeForClosure $expr */
-	reg::packed(697, MAY_BE_ARRAY), /* buildClosureTypeForClosure $returnStatements */
-	reg::packed(714, MAY_BE_ARRAY), /* buildClosureTypeForClosure $yieldStatements */
-	reg::packed(730, MAY_BE_ARRAY), /* buildClosureTypeForClosure $executionEnds */
-	reg::packed(744, MAY_BE_ARRAY), /* buildClosureTypeForClosure $throwPoints */
-	reg::packed(756, MAY_BE_ARRAY), /* buildClosureTypeForClosure $impurePoints */
-	reg::packed(769, MAY_BE_ARRAY), /* buildClosureTypeForClosure $invalidateExpressions */
-	reg::packed(791, MAY_BE_BOOL, reg::NoString, false, false, 476), /* buildClosureTypeForClosure $native */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* buildClosureTypeForClosure $storage */
-	reg::packed(536, MAY_BE_NULL, 549, false, false, 531), /* buildClosureTypeForClosure $passedToType */
-	reg::packed(798, MAY_BE_NULL, 549, false, false, 531), /* buildClosureTypeForClosure $nativePassedToType */
-	reg::packed(324, 0, 584), /* buildClosureTypeForClosure return */
-	reg::packed(431, 0, 437), /* buildClosureTypeForArrowFunction $scope */
-	reg::packed(348, 0, 844), /* buildClosureTypeForArrowFunction $expr */
-	reg::packed(878, 0, 437), /* buildClosureTypeForArrowFunction $arrowScope */
-	reg::packed(744, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $throwPoints */
-	reg::packed(756, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $impurePoints */
-	reg::packed(769, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $invalidateExpressions */
-	reg::packed(791, MAY_BE_BOOL, reg::NoString, false, false, 476), /* buildClosureTypeForArrowFunction $native */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* buildClosureTypeForArrowFunction $storage */
-	reg::packed(536, MAY_BE_NULL, 549, false, false, 531), /* buildClosureTypeForArrowFunction $passedToType */
-	reg::packed(798, MAY_BE_NULL, 549, false, false, 531), /* buildClosureTypeForArrowFunction $nativePassedToType */
-	reg::packed(324, 0, 584), /* buildClosureTypeForArrowFunction return */
-	reg::packed(431, 0, 437), /* closureContextCacheKey $scope */
-	reg::packed(348, 0, 353), /* closureContextCacheKey $expr */
-	reg::packed(922, MAY_BE_NULL | MAY_BE_ARRAY), /* closureContextCacheKey $callableParameters */
-	reg::packed(941, MAY_BE_ARRAY), /* closureContextCacheKey $parameters */
-	reg::packed(324, MAY_BE_STRING), /* closureContextCacheKey return */
-	reg::packed(348, 0, 353), /* freeVariableRoots $expr */
-	reg::packed(324, MAY_BE_NULL | MAY_BE_ARRAY), /* freeVariableRoots return */
-	reg::packed(482, MAY_BE_NULL, 490), /* readExprType $storage */
-	reg::packed(348, 0, 993), /* readExprType $expr */
-	reg::packed(1013, 0, 437), /* readExprType $readScope */
-	reg::packed(791, MAY_BE_BOOL), /* readExprType $native */
-	reg::packed(324, 0, 549), /* readExprType return */
-	reg::packed(431, 0, 437), /* buildClosureTypeFromClosureWalk $scope */
-	reg::packed(348, 0, 669), /* buildClosureTypeFromClosureWalk $expr */
-	reg::packed(941, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $parameters */
-	reg::packed(1036, MAY_BE_BOOL), /* buildClosureTypeFromClosureWalk $isVariadic */
-	reg::packed(697, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $returnStatements */
-	reg::packed(714, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $yieldStatements */
-	reg::packed(730, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $executionEnds */
-	reg::packed(744, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $throwPoints */
-	reg::packed(756, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $impurePoints */
-	reg::packed(769, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $invalidateExpressions */
-	reg::packed(1047, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 531), /* buildClosureTypeFromClosureWalk $cacheKey */
-	reg::packed(791, MAY_BE_BOOL, reg::NoString, false, false, 476), /* buildClosureTypeFromClosureWalk $native */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* buildClosureTypeFromClosureWalk $storage */
-	reg::packed(1056, MAY_BE_BOOL, reg::NoString, false, false, 476), /* buildClosureTypeFromClosureWalk $contextFree */
-	reg::packed(324, 0, 584), /* buildClosureTypeFromClosureWalk return */
-	reg::packed(431, 0, 437), /* resolveArrowFunctionReturnType $scope */
-	reg::packed(878, 0, 437), /* resolveArrowFunctionReturnType $arrowScope */
-	reg::packed(348, 0, 844), /* resolveArrowFunctionReturnType $expr */
-	reg::packed(791, MAY_BE_BOOL, reg::NoString, false, false, 476), /* resolveArrowFunctionReturnType $native */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* resolveArrowFunctionReturnType $storage */
-	reg::packed(324, 0, 549), /* resolveArrowFunctionReturnType return */
-	reg::packed(730, MAY_BE_ARRAY), /* deriveOnlyNeverExecutionEnds $executionEnds */
-	reg::packed(324, MAY_BE_NULL | MAY_BE_BOOL), /* deriveOnlyNeverExecutionEnds return */
-	reg::packed(431, 0, 437), /* buildDeclaredParameters $scope */
-	reg::packed(348, 0, 353), /* buildDeclaredParameters $expr */
-	reg::packed(324, MAY_BE_ARRAY), /* buildDeclaredParameters return */
-	reg::packed(431, 0, 437), /* getDeclaredClosureType $scope */
-	reg::packed(348, 0, 353), /* getDeclaredClosureType $expr */
-	reg::packed(324, 0, 584), /* getDeclaredClosureType return */
-	reg::packed(431, 0, 437), /* buildParametersAndAcceptors $scope */
-	reg::packed(348, 0, 353), /* buildParametersAndAcceptors $expr */
-	reg::packed(482, MAY_BE_NULL, 490, false, false, 531), /* buildParametersAndAcceptors $storage */
-	reg::packed(536, MAY_BE_NULL, 549, false, false, 531), /* buildParametersAndAcceptors $passedToType */
-	reg::packed(798, MAY_BE_NULL, 549, false, false, 531), /* buildParametersAndAcceptors $nativePassedToType */
-	reg::packed(1207, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 531), /* buildParametersAndAcceptors $templateSuffix */
-	reg::packed(324, MAY_BE_ARRAY), /* buildParametersAndAcceptors return */
-	reg::packed(431, 0, 437), /* createClosureTypeFromCache $scope */
-	reg::packed(348, 0, 353), /* createClosureTypeFromCache $expr */
-	reg::packed(941, MAY_BE_ARRAY), /* createClosureTypeFromCache $parameters */
-	reg::packed(1036, MAY_BE_BOOL), /* createClosureTypeFromCache $isVariadic */
-	reg::packed(1250, MAY_BE_ARRAY), /* createClosureTypeFromCache $cachedClosureData */
-	reg::packed(1056, MAY_BE_BOOL), /* createClosureTypeFromCache $contextFree */
-	reg::packed(324, 0, 584), /* createClosureTypeFromCache return */
-	reg::packed(431, 0, 437), /* assembleClosureType $scope */
-	reg::packed(348, 0, 353), /* assembleClosureType $expr */
-	reg::packed(941, MAY_BE_ARRAY), /* assembleClosureType $parameters */
-	reg::packed(1036, MAY_BE_BOOL), /* assembleClosureType $isVariadic */
-	reg::packed(1295, 0, 549), /* assembleClosureType $returnType */
-	reg::packed(744, MAY_BE_ARRAY), /* assembleClosureType $throwPoints */
-	reg::packed(756, MAY_BE_ARRAY), /* assembleClosureType $impurePoints */
-	reg::packed(769, MAY_BE_ARRAY), /* assembleClosureType $invalidateExpressions */
-	reg::packed(1306, MAY_BE_ARRAY), /* assembleClosureType $usedVariables */
-	reg::packed(1047, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 531), /* assembleClosureType $cacheKey */
-	reg::packed(1056, MAY_BE_BOOL, reg::NoString, false, false, 476), /* assembleClosureType $contextFree */
-	reg::packed(324, 0, 584), /* assembleClosureType return */
+	reg::packed(0, 0, 28), /* __construct $initializerExprTypeResolver */
+	reg::packed(75, 0, 110), /* __construct $contextualClosureParameterResolver */
+	reg::packed(181, 0, 207), /* __construct $closureSignatureInference */
+	reg::packed(271, MAY_BE_VOID), /* resetFileAnalysisState return */
+	reg::packed(295, 0, 300), /* findCachedTypes $expr */
+	reg::packed(271, MAY_BE_ARRAY), /* findCachedTypes return */
+	reg::packed(378, 0, 384), /* getShallowClosureType $scope */
+	reg::packed(295, 0, 300), /* getShallowClosureType $expr */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* getShallowClosureType $storage */
+	reg::packed(469, MAY_BE_NULL, 482, false, false, 464), /* getShallowClosureType $passedToType */
+	reg::packed(271, 0, 500), /* getShallowClosureType return */
+	reg::packed(378, 0, 384), /* findCachedClosureType $scope */
+	reg::packed(295, 0, 300), /* findCachedClosureType $expr */
+	reg::packed(415, MAY_BE_NULL, 423), /* findCachedClosureType $storage */
+	reg::packed(469, MAY_BE_NULL, 482), /* findCachedClosureType $passedToType */
+	reg::packed(547, MAY_BE_NULL, 482), /* findCachedClosureType $nativePassedToType */
+	reg::packed(566, MAY_BE_ARRAY), /* findCachedClosureType $byRefUseTypes */
+	reg::packed(580, MAY_BE_STRING), /* findCachedClosureType $templateSuffix */
+	reg::packed(271, MAY_BE_NULL, 500), /* findCachedClosureType return */
+	reg::packed(378, 0, 384), /* getWalkPassedToTypes $scope */
+	reg::packed(469, MAY_BE_NULL, 482), /* getWalkPassedToTypes $passedToType */
+	reg::packed(580, MAY_BE_STRING), /* getWalkPassedToTypes $templateSuffix */
+	reg::packed(271, MAY_BE_ARRAY), /* getWalkPassedToTypes return */
+	reg::packed(566, MAY_BE_ARRAY), /* byRefUseTypesCacheKeySuffix $byRefUseTypes */
+	reg::packed(271, MAY_BE_STRING), /* byRefUseTypesCacheKeySuffix return */
+	reg::packed(378, 0, 384), /* buildClosureTypeForClosure $scope */
+	reg::packed(295, 0, 666), /* buildClosureTypeForClosure $expr */
+	reg::packed(694, MAY_BE_ARRAY), /* buildClosureTypeForClosure $returnStatements */
+	reg::packed(711, MAY_BE_ARRAY), /* buildClosureTypeForClosure $yieldStatements */
+	reg::packed(727, MAY_BE_ARRAY), /* buildClosureTypeForClosure $executionEnds */
+	reg::packed(741, MAY_BE_ARRAY), /* buildClosureTypeForClosure $throwPoints */
+	reg::packed(753, MAY_BE_ARRAY), /* buildClosureTypeForClosure $impurePoints */
+	reg::packed(766, MAY_BE_ARRAY), /* buildClosureTypeForClosure $invalidateExpressions */
+	reg::packed(788, MAY_BE_BOOL, reg::NoString, false, false, 795), /* buildClosureTypeForClosure $native */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* buildClosureTypeForClosure $storage */
+	reg::packed(469, MAY_BE_NULL, 482, false, false, 464), /* buildClosureTypeForClosure $passedToType */
+	reg::packed(547, MAY_BE_NULL, 482, false, false, 464), /* buildClosureTypeForClosure $nativePassedToType */
+	reg::packed(566, MAY_BE_ARRAY, reg::NoString, false, false, 801), /* buildClosureTypeForClosure $byRefUseTypes */
+	reg::packed(271, 0, 500), /* buildClosureTypeForClosure return */
+	reg::packed(378, 0, 384), /* buildClosureTypeForArrowFunction $scope */
+	reg::packed(295, 0, 831), /* buildClosureTypeForArrowFunction $expr */
+	reg::packed(865, 0, 384), /* buildClosureTypeForArrowFunction $arrowScope */
+	reg::packed(741, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $throwPoints */
+	reg::packed(753, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $impurePoints */
+	reg::packed(766, MAY_BE_ARRAY), /* buildClosureTypeForArrowFunction $invalidateExpressions */
+	reg::packed(788, MAY_BE_BOOL, reg::NoString, false, false, 795), /* buildClosureTypeForArrowFunction $native */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* buildClosureTypeForArrowFunction $storage */
+	reg::packed(469, MAY_BE_NULL, 482, false, false, 464), /* buildClosureTypeForArrowFunction $passedToType */
+	reg::packed(547, MAY_BE_NULL, 482, false, false, 464), /* buildClosureTypeForArrowFunction $nativePassedToType */
+	reg::packed(566, MAY_BE_ARRAY, reg::NoString, false, false, 801), /* buildClosureTypeForArrowFunction $byRefUseTypes */
+	reg::packed(271, 0, 500), /* buildClosureTypeForArrowFunction return */
+	reg::packed(378, 0, 384), /* closureContextCacheKey $scope */
+	reg::packed(295, 0, 300), /* closureContextCacheKey $expr */
+	reg::packed(909, MAY_BE_NULL | MAY_BE_ARRAY), /* closureContextCacheKey $callableParameters */
+	reg::packed(928, MAY_BE_ARRAY), /* closureContextCacheKey $parameters */
+	reg::packed(271, MAY_BE_STRING), /* closureContextCacheKey return */
+	reg::packed(295, 0, 300), /* freeVariableRoots $expr */
+	reg::packed(271, MAY_BE_NULL | MAY_BE_ARRAY), /* freeVariableRoots return */
+	reg::packed(415, MAY_BE_NULL, 423), /* readExprType $storage */
+	reg::packed(295, 0, 980), /* readExprType $expr */
+	reg::packed(1000, 0, 384), /* readExprType $readScope */
+	reg::packed(788, MAY_BE_BOOL), /* readExprType $native */
+	reg::packed(271, 0, 482), /* readExprType return */
+	reg::packed(378, 0, 384), /* buildClosureTypeFromClosureWalk $scope */
+	reg::packed(295, 0, 666), /* buildClosureTypeFromClosureWalk $expr */
+	reg::packed(928, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $parameters */
+	reg::packed(1023, MAY_BE_BOOL), /* buildClosureTypeFromClosureWalk $isVariadic */
+	reg::packed(694, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $returnStatements */
+	reg::packed(711, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $yieldStatements */
+	reg::packed(727, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $executionEnds */
+	reg::packed(741, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $throwPoints */
+	reg::packed(753, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $impurePoints */
+	reg::packed(766, MAY_BE_ARRAY), /* buildClosureTypeFromClosureWalk $invalidateExpressions */
+	reg::packed(1034, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 464), /* buildClosureTypeFromClosureWalk $cacheKey */
+	reg::packed(788, MAY_BE_BOOL, reg::NoString, false, false, 795), /* buildClosureTypeFromClosureWalk $native */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* buildClosureTypeFromClosureWalk $storage */
+	reg::packed(1043, MAY_BE_BOOL, reg::NoString, false, false, 795), /* buildClosureTypeFromClosureWalk $contextFree */
+	reg::packed(271, 0, 500), /* buildClosureTypeFromClosureWalk return */
+	reg::packed(378, 0, 384), /* resolveArrowFunctionReturnType $scope */
+	reg::packed(865, 0, 384), /* resolveArrowFunctionReturnType $arrowScope */
+	reg::packed(295, 0, 831), /* resolveArrowFunctionReturnType $expr */
+	reg::packed(788, MAY_BE_BOOL, reg::NoString, false, false, 795), /* resolveArrowFunctionReturnType $native */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* resolveArrowFunctionReturnType $storage */
+	reg::packed(271, 0, 482), /* resolveArrowFunctionReturnType return */
+	reg::packed(727, MAY_BE_ARRAY), /* deriveOnlyNeverExecutionEnds $executionEnds */
+	reg::packed(271, MAY_BE_NULL | MAY_BE_BOOL), /* deriveOnlyNeverExecutionEnds return */
+	reg::packed(378, 0, 384), /* buildDeclaredParameters $scope */
+	reg::packed(295, 0, 300), /* buildDeclaredParameters $expr */
+	reg::packed(271, MAY_BE_ARRAY), /* buildDeclaredParameters return */
+	reg::packed(378, 0, 384), /* getDeclaredClosureType $scope */
+	reg::packed(295, 0, 300), /* getDeclaredClosureType $expr */
+	reg::packed(271, 0, 500), /* getDeclaredClosureType return */
+	reg::packed(378, 0, 384), /* buildParametersAndAcceptors $scope */
+	reg::packed(295, 0, 300), /* buildParametersAndAcceptors $expr */
+	reg::packed(415, MAY_BE_NULL, 423, false, false, 464), /* buildParametersAndAcceptors $storage */
+	reg::packed(469, MAY_BE_NULL, 482, false, false, 464), /* buildParametersAndAcceptors $passedToType */
+	reg::packed(547, MAY_BE_NULL, 482, false, false, 464), /* buildParametersAndAcceptors $nativePassedToType */
+	reg::packed(271, MAY_BE_ARRAY), /* buildParametersAndAcceptors return */
+	reg::packed(378, 0, 384), /* createClosureTypeFromCache $scope */
+	reg::packed(295, 0, 300), /* createClosureTypeFromCache $expr */
+	reg::packed(928, MAY_BE_ARRAY), /* createClosureTypeFromCache $parameters */
+	reg::packed(1023, MAY_BE_BOOL), /* createClosureTypeFromCache $isVariadic */
+	reg::packed(1222, MAY_BE_ARRAY), /* createClosureTypeFromCache $cachedClosureData */
+	reg::packed(1043, MAY_BE_BOOL), /* createClosureTypeFromCache $contextFree */
+	reg::packed(271, 0, 500), /* createClosureTypeFromCache return */
+	reg::packed(378, 0, 384), /* assembleClosureType $scope */
+	reg::packed(295, 0, 300), /* assembleClosureType $expr */
+	reg::packed(928, MAY_BE_ARRAY), /* assembleClosureType $parameters */
+	reg::packed(1023, MAY_BE_BOOL), /* assembleClosureType $isVariadic */
+	reg::packed(1267, 0, 482), /* assembleClosureType $returnType */
+	reg::packed(741, MAY_BE_ARRAY), /* assembleClosureType $throwPoints */
+	reg::packed(753, MAY_BE_ARRAY), /* assembleClosureType $impurePoints */
+	reg::packed(766, MAY_BE_ARRAY), /* assembleClosureType $invalidateExpressions */
+	reg::packed(1278, MAY_BE_ARRAY), /* assembleClosureType $usedVariables */
+	reg::packed(1034, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 464), /* assembleClosureType $cacheKey */
+	reg::packed(1043, MAY_BE_BOOL, reg::NoString, false, false, 795), /* assembleClosureType $contextFree */
+	reg::packed(271, 0, 500), /* assembleClosureType return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 312 /* __construct */, 4, 0, 4, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resetFileAnalysisState = { { 325 /* resetFileAnalysisState */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findCachedTypes = { { 415 /* findCachedTypes */, 1, 5, 1, 6, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClosureType = { { 609 /* getClosureType */, 2, 7, 6, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig readableWalkStorage = { { 649 /* readableWalkStorage */, 2, 14, 2, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig buildClosureTypeForClosure = { { 817 /* buildClosureTypeForClosure */, 8, 17, 12, 29, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig buildClosureTypeForArrowFunction = { { 889 /* buildClosureTypeForArrowFunction */, 6, 30, 10, 40, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig closureContextCacheKey = { { 952 /* closureContextCacheKey */, 4, 41, 4, 45, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig freeVariableRoots = { { 975 /* freeVariableRoots */, 1, 46, 1, 47, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig readExprType = { { 1023 /* readExprType */, 4, 48, 4, 52, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig buildClosureTypeFromClosureWalk = { { 1068 /* buildClosureTypeFromClosureWalk */, 10, 53, 14, 67, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveArrowFunctionReturnType = { { 1100 /* resolveArrowFunctionReturnType */, 3, 68, 5, 73, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig deriveOnlyNeverExecutionEnds = { { 1131 /* deriveOnlyNeverExecutionEnds */, 1, 74, 1, 75, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig buildDeclaredParameters = { { 1160 /* buildDeclaredParameters */, 2, 76, 2, 78, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getDeclaredClosureType = { { 1184 /* getDeclaredClosureType */, 2, 79, 2, 81, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig buildParametersAndAcceptors = { { 1222 /* buildParametersAndAcceptors */, 2, 82, 6, 88, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createClosureTypeFromCache = { { 1268 /* createClosureTypeFromCache */, 6, 89, 6, 95, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig assembleClosureType = { { 1320 /* assembleClosureType */, 9, 96, 11, 107, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig __construct = { { 259 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resetFileAnalysisState = { { 272 /* resetFileAnalysisState */, 0, 3, 0, 3, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findCachedTypes = { { 362 /* findCachedTypes */, 1, 4, 1, 5, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getShallowClosureType = { { 525 /* getShallowClosureType */, 2, 6, 4, 10, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findCachedClosureType = { { 595 /* findCachedClosureType */, 7, 11, 7, 18, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getWalkPassedToTypes = { { 617 /* getWalkPassedToTypes */, 3, 19, 3, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig byRefUseTypesCacheKeySuffix = { { 638 /* byRefUseTypesCacheKeySuffix */, 1, 23, 1, 24, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig buildClosureTypeForClosure = { { 804 /* buildClosureTypeForClosure */, 8, 25, 13, 38, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig buildClosureTypeForArrowFunction = { { 876 /* buildClosureTypeForArrowFunction */, 6, 39, 11, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig closureContextCacheKey = { { 939 /* closureContextCacheKey */, 4, 51, 4, 55, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig freeVariableRoots = { { 962 /* freeVariableRoots */, 1, 56, 1, 57, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig readExprType = { { 1010 /* readExprType */, 4, 58, 4, 62, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig buildClosureTypeFromClosureWalk = { { 1055 /* buildClosureTypeFromClosureWalk */, 10, 63, 14, 77, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveArrowFunctionReturnType = { { 1087 /* resolveArrowFunctionReturnType */, 3, 78, 5, 83, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig deriveOnlyNeverExecutionEnds = { { 1118 /* deriveOnlyNeverExecutionEnds */, 1, 84, 1, 85, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig buildDeclaredParameters = { { 1147 /* buildDeclaredParameters */, 2, 86, 2, 88, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getDeclaredClosureType = { { 1171 /* getDeclaredClosureType */, 2, 89, 2, 91, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig buildParametersAndAcceptors = { { 1194 /* buildParametersAndAcceptors */, 2, 92, 5, 97, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createClosureTypeFromCache = { { 1240 /* createClosureTypeFromCache */, 6, 98, 6, 104, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig assembleClosureType = { { 1292 /* assembleClosureType */, 9, 105, 11, 116, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ClosureTypeResolver

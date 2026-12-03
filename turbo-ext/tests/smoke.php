@@ -641,7 +641,6 @@ $covered[\PHPStan\Parser\ArrayMapArgVisitor::class] = true;
 $covered[\PHPStan\Parser\ArrayOffsetNormalizingVisitor::class] = true;
 $covered[\PHPStan\Parser\ArrayWalkArgVisitor::class] = true;
 $covered[\PHPStan\Parser\ArrowFunctionArgVisitor::class] = true;
-$covered[\PHPStan\Parser\CallbackArgVisitor::class] = true;
 $covered[\PHPStan\Parser\ClosureArgVisitor::class] = true;
 $covered[\PHPStan\Parser\ClosureBindArgVisitor::class] = true;
 $covered[\PHPStan\Parser\ClosureBindToVarVisitor::class] = true;

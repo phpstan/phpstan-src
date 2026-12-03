@@ -92,7 +92,7 @@ class ArrayDestructuringRuleTest extends RuleTestCase
 				36,
 			],
 			[
-				'Offset 2 does not exist on array{string, int}.',
+				'Offset 2 does not exist on array{0: string, 1: int}.',
 				48,
 			],
 			[

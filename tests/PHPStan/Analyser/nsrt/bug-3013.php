@@ -48,7 +48,7 @@ class HelloWorld
 		assertType("1", $bar);
 
 		if (array_key_exists($bar, $foo) === true) {
-			assertType("array{1, 2}", $foo);
+			assertType("array{0: 1, 1: 2}", $foo);
 			assertType("1", $bar);
 			return;
 		}

@@ -7,7 +7,7 @@ use function PHPStan\Testing\assertType;
 function f(bool $b): void
 {
 	$x = $b ? [1 => 0, 0 => 0] : [0 => 1, 1 => 0];
-	assertType('array{0|1, 0}', $x);
+	assertType('array{0: 0|1, 1: 0}', $x);
 	assertType('bool', array_is_list($x));
 
 	$y = $b ? [1 => 'a', 0 => 'b'] : [0 => 'c', 1 => 'a'];
@@ -21,7 +21,7 @@ function g(bool $b): void
 
 	$y = $b ? [1 => 'a', 0 => 'b'] : [0 => 'c', 1 => 'a'];
 	if (!array_is_list($y)) {
-		assertType("array{'b'|'c', 'a'}", $y);
+		assertType("array{0: 'b'|'c', 1: 'a'}", $y);
 	}
 
 	if ($b) {

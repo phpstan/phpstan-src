@@ -139,7 +139,7 @@ function positionsOfIntegerKeysInAnyOrder(bool $b): void
 	assertType("array{'a'|'b', 'a'|'b'}", array_values($x));
 	assertType("array{'a'|'b'}", array_slice($x, 0, 1));
 	assertType("array{'a'|'b', 'a'|'b'}", array_reverse($x));
-	assertType("array{'b', 'a'}", array_reverse($x, true));
+	assertType("array{0: 'b', 1: 'a'}", array_reverse($x, true));
 
 	$shifted = $x;
 	array_shift($shifted);

@@ -29,7 +29,7 @@ class Bug14314Test
 	{
 		assertType('array{}|array{0: string, 1: string, 2?: string}', $arr);
 		if (count($arr) === 3) {
-			assertType('array{string, string, string}', $arr);
+			assertType('array{0: string, 1: string, 2: string}', $arr);
 			return;
 		}
 		// Fallback keeps full array{0: string, 1: string, 2?: string} since its size

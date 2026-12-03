@@ -73,7 +73,7 @@ class Foo
 		}
 
 		assertType('2', count($arr));
-		assertType('array{string, string}', $arr);
+		assertType('array{0: string, 1: string}', $arr);
 	}
 
 	/** @param array{0: string, 1?: string} $arr */
@@ -81,7 +81,7 @@ class Foo
 	{
 		if (count($arr) > 1) {
 			assertType('2', count($arr));
-			assertType('array{string, string}', $arr);
+			assertType('array{0: string, 1: string}', $arr);
 		}
 
 		assertType('1|2', count($arr));

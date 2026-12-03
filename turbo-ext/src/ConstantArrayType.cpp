@@ -5386,6 +5386,31 @@ public:
 		return describeValueLevel(level, arrayName, which == PT_VERBOSITY_VALUE);
 	}
 
+	/* private: with bleeding edge, array{X, Y} is a list, so a shape with
+	 * two or more keys that might not be one names its keys; false =
+	 * pending exception */
+	[[nodiscard]] bool shouldNameItsKeys(bool &out) const
+	{
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return false;
+		if (arrayCount(k) < 2) {
+			out = false;
+			return true;
+		}
+		zval *l = isListSlot();
+		if (UNEXPECTED(l == NULL)) return false;
+		zend_long isListValue = trinaryOf(l);
+		if (UNEXPECTED(isListValue < 0)) return false;
+		if (isListValue == PT_TRI_YES) {
+			out = false;
+			return true;
+		}
+		bool bleedingEdge;
+		if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return false;
+		out = bleedingEdge;
+		return true;
+	}
+
 	/* private: a definite list with more than one optional key, with
 	 * bleeding edge one with two or more keys, or one optional key that is
 	 * not the last key; false = pending exception */
@@ -6807,7 +6832,9 @@ public:
 		if (UNEXPECTED(v == NULL)) return zv::Val();
 		zv::Arr items = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(k)));
 		zv::Arr values = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(k)));
-		bool exportValuesOnly = true;
+		bool nameKeys;
+		if (UNEXPECTED(!shouldNameItsKeys(nameKeys))) return zv::Val();
+		bool exportValuesOnly = !nameKeys;
 		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
 			zend_long i = (zend_long) entry.indexKey();
 			zval *keyType = entry.value().deref().raw();
@@ -8258,7 +8285,9 @@ private:
 		if (UNEXPECTED(v == NULL)) return zv::Val();
 		zv::Arr items = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(k)));
 		zv::Arr values = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(k)));
-		bool exportValuesOnly = true;
+		bool nameKeys;
+		if (UNEXPECTED(!shouldNameItsKeys(nameKeys))) return zv::Val();
+		bool exportValuesOnly = !nameKeys;
 		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
 			zend_long i = (zend_long) entry.indexKey();
 			zval *keyType = entry.value().deref().raw();

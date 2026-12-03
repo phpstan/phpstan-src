@@ -692,7 +692,10 @@ final class TypeCombinator
 		}
 
 		if ($a instanceof UnionType || $b instanceof UnionType) {
-			return self::unionWithNormalizedUnion($a, $b, false) ?? self::unionWithNormalizedUnion($b, $a, true);
+			return self::unionWithNormalizedUnion($a, $b, false)
+				?? self::unionWithNormalizedUnion($b, $a, true)
+				?? self::unionHeldByOperand($a, $b)
+				?? self::unionHeldByOperand($b, $a);
 		}
 		if (
 			self::isValueApartFromSingleValues($a)
@@ -776,6 +779,39 @@ final class TypeCombinator
 
 		// a benevolent union with a value apart from its members is a plain one
 		return new UnionType($otherFirst ? [$other, ...$members] : [...$members, $other], true);
+	}
+
+	/**
+	 * The operand that holds a plain normalized union, as `string` holds
+	 * `'a'|'b'`: the union of the two, the rules dropping each member it holds.
+	 * Null otherwise, also for an operand of a single value, as 0.0 holds
+	 * -0.0, which SingleValueUnionRule keeps apart, and for an operand of
+	 * finitely many values that the union holds in turn, as `true|false`
+	 * holds `bool`, which the rules merge.
+	 */
+	private static function unionHeldByOperand(Type $operand, Type $union): ?Type
+	{
+		if (
+			$operand instanceof UnionType
+			|| !$union instanceof UnionType
+			|| get_class($union) !== UnionType::class
+			|| $operand->isConstantScalarValue()->yes()
+		) {
+			return null;
+		}
+
+		// it holds the union when it holds every member, asked until one is not
+		foreach ($union->getTypes() as $member) {
+			if (!$operand->isSuperTypeOf($member)->yes()) {
+				return null;
+			}
+		}
+
+		if ($operand->getFiniteTypes() !== [] && $union->isSuperTypeOf($operand)->yes()) {
+			return null;
+		}
+
+		return $operand;
 	}
 
 	/**

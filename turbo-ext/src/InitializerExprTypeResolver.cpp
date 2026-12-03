@@ -1916,8 +1916,9 @@ public:
 		zv::Arr keyTypeArrays = zv::Arr::create(totalArrays);
 
 		for (zv::ArrayEntry arrayEntry : zv::ArrRef(constantArrays)) {
-			// the integer keys are renumbered in the order the array has them
-			zv::Val renumberedArray = callOn(arrayEntry.value().raw(), mInRenumberingOrder);
+			// the integer keys are renumbered in the order the array has them,
+			// and so are the string keys where they are not kept
+			zv::Val renumberedArray = callOn(arrayEntry.value().raw(), keepStringKeys ? mInRenumberingOrder : mGetValuesInKeyOrder);
 			if (UNEXPECTED(renumberedArray.isUndef())) return false;
 			zval *constantArrayType = renumberedArray.raw();
 			zv::Val keyOrderKnown = callOn(constantArrayType, mIsKeyOrderKnown);

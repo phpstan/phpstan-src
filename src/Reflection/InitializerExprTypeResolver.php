@@ -572,8 +572,11 @@ final class InitializerExprTypeResolver
 					$slotOrder = [];
 
 					foreach ($constantArrays as $constantArrayType) {
-						// the integer keys are renumbered in the order the array has them
-						$constantArrayType = $constantArrayType->inRenumberingOrder();
+						// the integer keys are renumbered in the order the array has them,
+						// and so are the string keys where they are not kept
+						$constantArrayType = $keepStringKeys
+							? $constantArrayType->inRenumberingOrder()
+							: $constantArrayType->getValuesInKeyOrder();
 						if (!$constantArrayType->isKeyOrderKnown()) {
 							$arrayBuilder->forgetKeyOrder();
 						}

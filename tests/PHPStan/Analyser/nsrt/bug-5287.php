@@ -57,5 +57,5 @@ function foo5(array $arr): void
 function bar(array $arr): void
 {
 	$arrSpread = [...$arr];
-	assertType('array{17, 19}', $arrSpread);
+	assertType('array{17|19, 17|19}', $arrSpread);
 }

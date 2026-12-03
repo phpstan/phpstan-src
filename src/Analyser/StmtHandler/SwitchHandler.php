@@ -66,6 +66,7 @@ final class SwitchHandler implements StmtHandler
 		$scopeForBranches = $scope;
 		$finalScope = null;
 		$prevScope = null;
+		$prevCasesHaveNoStatements = false;
 		$hasDefaultCase = false;
 		$alwaysTerminating = true;
 		$hasYield = $condResult->hasYield();
@@ -110,12 +111,14 @@ final class SwitchHandler implements StmtHandler
 						$caseScope->getPhpVersion(),
 					)->type->toBoolean()->isTrue()->yes();
 				}
-				// a case the case above falls through into is narrowed on the
-				// scope merged with the case above: the same values as its own
-				// path once merged below, but the subject keeps its type whole,
-				// like a benevolent union, instead of losing to the merge what
-				// the falsey narrowing of the cases above split off
-				$caseNarrowingScope = $prevScope !== null ? $caseScope->mergeWith($prevScope) : $caseScope;
+				// a case only cases without statements fall through into, like
+				// `case 'a': case 'b':`, is narrowed on the scope merged with
+				// them: the same values as its own path once merged below, but
+				// the subject keeps its type whole, like a benevolent union,
+				// instead of losing to the merge what the falsey narrowing of
+				// the cases above split off; below a case with statements, the
+				// merge would lose what ties their variables together
+				$caseNarrowingScope = $prevScope !== null && $prevCasesHaveNoStatements ? $caseScope->mergeWith($prevScope) : $caseScope;
 				// the == narrowing composed from the subject's and the case's
 				// results (what the walked synthetic delegates to); the walk is
 				// the composition's miss seam
@@ -163,6 +166,7 @@ final class SwitchHandler implements StmtHandler
 					$finalScope = $branchScope->mergeWith($finalScope);
 				}
 			} else {
+				$prevCasesHaveNoStatements = $caseNode->stmts === [] && ($prevScope === null || $prevCasesHaveNoStatements);
 				$prevScope = $branchScope;
 			}
 		}

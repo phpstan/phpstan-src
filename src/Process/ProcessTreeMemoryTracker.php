@@ -48,8 +48,10 @@ use const GLOB_NOSORT;
  * instant, so VmHWM is itself a lower bound of the tree's peak and taking
  * the larger of the two bounds only tightens the estimate.
  *
- * On platforms without /proc (Windows, macOS) nothing is sampled and
- * getPeakBytes() returns null; the caller prints nothing.
+ * On platforms without /proc (Windows, macOS), and on Linux kernels without
+ * smaps_rollup (before 4.14) or the children files (CONFIG_PROC_CHILDREN),
+ * nothing is sampled and getPeakBytes() returns null; the caller prints
+ * nothing.
  */
 #[AutowiredService]
 final class ProcessTreeMemoryTracker
@@ -72,7 +74,10 @@ final class ProcessTreeMemoryTracker
 
 	public function start(LoopInterface $loop): void
 	{
-		if ($this->readPssBytes('self') === null) {
+		// without the children files (a kernel built without
+		// CONFIG_PROC_CHILDREN) the walk would see the main process alone and
+		// a total of one process would print as the whole tree's
+		if ($this->readPssBytes('self') === null || $this->globChildrenFiles('self') === []) {
 			return;
 		}
 
@@ -149,14 +154,8 @@ final class ProcessTreeMemoryTracker
 	 */
 	private function readChildPids(string $pid): array
 	{
-		// every thread lists the children it forked itself
-		$childrenFiles = glob($this->filesystemRoot . '/proc/' . $pid . '/task/*/children', GLOB_NOSORT);
-		if ($childrenFiles === false) {
-			return [];
-		}
-
 		$childPids = [];
-		foreach ($childrenFiles as $childrenFile) {
+		foreach ($this->globChildrenFiles($pid) as $childrenFile) {
 			// space-separated PIDs; the thread may have exited since the glob
 			$contents = @file_get_contents($childrenFile);
 			if ($contents === false || trim($contents) === '') {
@@ -169,6 +168,20 @@ final class ProcessTreeMemoryTracker
 		}
 
 		return $childPids;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function globChildrenFiles(string $pid): array
+	{
+		// every thread lists the children it forked itself
+		$childrenFiles = glob($this->filesystemRoot . '/proc/' . $pid . '/task/*/children', GLOB_NOSORT);
+		if ($childrenFiles === false) {
+			return [];
+		}
+
+		return $childrenFiles;
 	}
 
 	private function readPssBytes(string $pid): ?int

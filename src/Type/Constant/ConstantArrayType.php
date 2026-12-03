@@ -2183,6 +2183,11 @@ class ConstantArrayType implements Type
 			}
 
 			$matches[] = $this->keyTypes[$index];
+
+			// the search stops at the first key that surely matches, unless the keys can come in any order
+			if ($hasIdenticalValue && $this->isKeyOrderKnown()) {
+				break;
+			}
 		}
 
 		// Unsealed extras can host additional entries beyond the explicit

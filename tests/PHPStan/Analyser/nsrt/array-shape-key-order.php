@@ -76,6 +76,30 @@ function literalArrays(): void
 }
 
 /**
+ * @param array{a: int, b: int} $p
+ */
+function searchFindsFirstMatchingKey(array $p, bool $b): void
+{
+	// array_search() returns the first key whose value matches
+	assertType("'a'", array_search(1, ['a' => 1, 'b' => 1]));
+	assertType("'b'", array_search(1, ['a' => 2, 'b' => 1, 'c' => 1], true));
+	assertType("'b'", array_search('1', ['a' => 2, 'b' => 1, 'c' => '1']));
+	assertType("'c'", array_search('1', ['a' => 2, 'b' => 1, 'c' => '1'], true));
+
+	// a key that might be missing does not hide the keys after it
+	$x = ['a' => 1, 'b' => 1];
+	if ($b) {
+		unset($x['a']);
+	}
+	assertType("'a'|'b'", array_search(1, $x));
+
+	// a PHPDoc shape does not say which of its keys comes first
+	$p['a'] = 1;
+	$p['b'] = 1;
+	assertType("'a'|'b'", array_search(1, $p));
+}
+
+/**
  * @param list<array{start: float, end: float}> $segments
  * @param array<string, mixed> $call
  */

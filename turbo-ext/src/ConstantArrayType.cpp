@@ -4040,6 +4040,13 @@ public:
 			zval *keyType = arrayIndexObject(k, index, "keyTypes");
 			if (UNEXPECTED(keyType == NULL)) return zv::Val();
 			matches.push(zv::Ref(keyType));
+
+			/* the search stops at the first key that surely matches, unless the keys can come in any order */
+			if (hasIdenticalValue) {
+				bool orderKnown;
+				if (UNEXPECTED(!isKeyOrderKnown(orderKnown))) return zv::Val();
+				if (orderKnown) break;
+			}
 		}
 
 		/* Unsealed extras can host additional entries beyond the explicit

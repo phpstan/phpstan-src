@@ -3958,6 +3958,12 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15935(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-15935.php'], []);
+	}
+
 	public function testErrorTypeWitness(): void
 	{
 		$this->checkMixedWitnessTypes = true;

@@ -191,7 +191,12 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 					continue;
 				}
 
-				if (!$cb($scope->getType($arg->value))) {
+				$argType = $scope->getType($arg->value);
+				if ($arg->unpack) {
+					$argType = $argType->getIterableValueType();
+				}
+
+				if (!$cb($argType)) {
 					return false;
 				}
 			}

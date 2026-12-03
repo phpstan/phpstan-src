@@ -9743,11 +9743,10 @@ public:
 	/* private (twin 4393) */
 	/* private (twin completeOffsetWriteBases()): a side of a merge that did
 	 * not write the offset an OffsetWriteBaseExpr is about holds that offset
-	 * in its current container; 1 = one was completed, -1 = pending
-	 * exception */
-	[[nodiscard]] int completeOffsetWriteBases(HashTable *differingKeys, zv::Arr &ourTypes, zv::Arr &theirTypes, zv::Arr &ourNativeTypes, zv::Arr &theirNativeTypes)
+	 * in its current container; adds the keys of the completed ones to
+	 * completedKeys, -1 = pending exception */
+	[[nodiscard]] int completeOffsetWriteBases(HashTable *differingKeys, zv::Arr &ourTypes, zv::Arr &theirTypes, zv::Arr &ourNativeTypes, zv::Arr &theirNativeTypes, zv::Arr &completedKeys)
 	{
-		bool completed = false;
 		for (auto entry : zv::TableRef(differingKeys)) {
 			zend_string *exprString = entry.stringKeyOrNull();
 			if (exprString == NULL || !zend_string_starts_with_literal(exprString, "__phpstanOffsetWriteBase(")) continue;
@@ -9763,9 +9762,9 @@ public:
 				continue;
 			}
 			if (UNEXPECTED(done < 0)) return -1;
-			completed = done == 1 || completed;
+			if (done == 1) completedKeys.set(exprString, zv::Val::boolean(true));
 		}
-		return completed ? 1 : 0;
+		return 0;
 	}
 
 	/* private (twin completeOffsetWriteBase()); -1 = pending exception */
@@ -9840,12 +9839,28 @@ public:
 		zv::Arr differingExpressionKeys = zv::Arr::create(8);
 		zv::Val mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table());
 		if (UNEXPECTED(mergedExpressionTypes.isUndef())) return zv::Val();
-		int completedWriteBases = completeOffsetWriteBases(differingExpressionKeys.table(), ourExpressionTypes, theirExpressionTypes, ourNativeExpressionTypes, theirNativeExpressionTypes);
-		if (UNEXPECTED(completedWriteBases < 0)) return zv::Val();
-		if (completedWriteBases == 1) {
-			differingExpressionKeys = zv::Arr::create(8);
-			mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table());
-			if (UNEXPECTED(mergedExpressionTypes.isUndef())) return zv::Val();
+		zv::Arr completedKeys = zv::Arr::create(0);
+		if (UNEXPECTED(completeOffsetWriteBases(differingExpressionKeys.table(), ourExpressionTypes, theirExpressionTypes, ourNativeExpressionTypes, theirNativeExpressionTypes, completedKeys) < 0)) return zv::Val();
+		if (zend_hash_num_elements(completedKeys.table()) > 0) {
+			// the holders merge one key at a time, so only the completed ones merge again
+			uint32_t completedCount = zend_hash_num_elements(completedKeys.table());
+			zv::Arr ourCompleted = zv::Arr::create(completedCount);
+			zv::Arr theirCompleted = zv::Arr::create(completedCount);
+			for (auto entry : zv::TableRef(completedKeys.table())) {
+				zend_string *key = entry.stringKeyOrNull();
+				zval *ours = zend_symtable_find(ourExpressionTypes.table(), key);
+				zval *theirs = zend_symtable_find(theirExpressionTypes.table(), key);
+				if (ours != NULL) ourCompleted.set(key, zv::Val::copyOf(zv::Ref(ours)));
+				if (theirs != NULL) theirCompleted.set(key, zv::Val::copyOf(zv::Ref(theirs)));
+			}
+			zv::Arr completedDifferingKeys = zv::Arr::create(completedCount);
+			zv::Val remerged = pt_scope_ops_merge_variable_holders(ourCompleted.table(), theirCompleted.table(), completedDifferingKeys.table());
+			if (UNEXPECTED(remerged.isUndef())) return zv::Val();
+			zv::Arr merged = zv::Arr::adoptVal(std::move(mergedExpressionTypes));
+			for (auto entry : zv::TableRef(Z_ARRVAL_P(remerged.raw()))) {
+				merged.set(entry.stringKeyOrNull(), zv::Val::copyOf(entry.value()));
+			}
+			mergedExpressionTypes = zv::Val(std::move(merged));
 		}
 		zv::Val differing = withoutPreciseClassConstantFetches(differingExpressionKeys.table(), ourExpressionTypes.table(), theirExpressionTypes.table());
 		if (UNEXPECTED(differing.isUndef())) return zv::Val();

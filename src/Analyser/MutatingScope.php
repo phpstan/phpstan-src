@@ -5131,10 +5131,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * @param array<string, ExpressionTypeHolder> $theirTypes
 	 * @param array<string, ExpressionTypeHolder> $ourNativeTypes
 	 * @param array<string, ExpressionTypeHolder> $theirNativeTypes
+	 * @return array<string, true> the keys of the completed ones
 	 */
-	private function completeOffsetWriteBases(array $differingKeys, array &$ourTypes, array &$theirTypes, array &$ourNativeTypes, array &$theirNativeTypes): bool
+	private function completeOffsetWriteBases(array $differingKeys, array &$ourTypes, array &$theirTypes, array &$ourNativeTypes, array &$theirNativeTypes): array
 	{
-		$completed = false;
+		$completed = [];
 		foreach (array_keys($differingKeys) as $exprString) {
 			if (!str_starts_with($exprString, '__phpstanOffsetWriteBase(')) {
 				continue;
@@ -5144,9 +5145,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				if (isset($theirTypes[$exprString])) {
 					continue;
 				}
-				$completed = $this->completeOffsetWriteBase($exprString, $ourTypes[$exprString], $theirTypes, $theirNativeTypes) || $completed;
+				if ($this->completeOffsetWriteBase($exprString, $ourTypes[$exprString], $theirTypes, $theirNativeTypes)) {
+					$completed[$exprString] = true;
+				}
 			} elseif (isset($theirTypes[$exprString])) {
-				$completed = $this->completeOffsetWriteBase($exprString, $theirTypes[$exprString], $ourTypes, $ourNativeTypes) || $completed;
+				if ($this->completeOffsetWriteBase($exprString, $theirTypes[$exprString], $ourTypes, $ourNativeTypes)) {
+					$completed[$exprString] = true;
+				}
 			}
 		}
 
@@ -5213,9 +5218,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		$differingExpressionKeys = [];
 		$mergedExpressionTypes = ScopeOps::mergeVariableHolders($ourExpressionTypes, $theirExpressionTypes, $differingExpressionKeys);
-		if ($this->completeOffsetWriteBases($differingExpressionKeys, $ourExpressionTypes, $theirExpressionTypes, $ourNativeExpressionTypes, $theirNativeExpressionTypes)) {
-			$differingExpressionKeys = [];
-			$mergedExpressionTypes = ScopeOps::mergeVariableHolders($ourExpressionTypes, $theirExpressionTypes, $differingExpressionKeys);
+		$completedKeys = $this->completeOffsetWriteBases($differingExpressionKeys, $ourExpressionTypes, $theirExpressionTypes, $ourNativeExpressionTypes, $theirNativeExpressionTypes);
+		if ($completedKeys !== []) {
+			// the holders merge one key at a time, so only the completed ones merge again
+			$completedDifferingKeys = [];
+			foreach (ScopeOps::mergeVariableHolders(array_intersect_key($ourExpressionTypes, $completedKeys), array_intersect_key($theirExpressionTypes, $completedKeys), $completedDifferingKeys) as $exprString => $holder) {
+				$mergedExpressionTypes[$exprString] = $holder;
+			}
 		}
 		$differingExpressionKeys = $this->withoutPreciseClassConstantFetches($differingExpressionKeys, $ourExpressionTypes, $theirExpressionTypes);
 		$conditionalExpressions = ScopeOps::intersectConditionalExpressions($this->conditionalExpressions, $otherScope->conditionalExpressions);

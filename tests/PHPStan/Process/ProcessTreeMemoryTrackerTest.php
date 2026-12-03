@@ -35,13 +35,14 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 	{
 		$root = $this->createFixtureRoot([
 			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/self/task/1/children' => '101 102 ',
 			'/proc/101/smaps_rollup' => self::smapsRollup(300),
 			'/proc/102/smaps_rollup' => self::smapsRollup(200),
 		]);
 		$tracker = new ProcessTreeMemoryTracker($root);
 		$loop = new StreamSelectLoop();
 
-		$tracker->start($loop, [101, 102]);
+		$tracker->start($loop);
 		$tracker->stop($loop);
 
 		$this->assertSame(1500 * 1024, $tracker->getPeakBytes());
@@ -51,12 +52,13 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 	{
 		$root = $this->createFixtureRoot([
 			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/self/task/1/children' => '101 ',
 			'/proc/101/smaps_rollup' => self::smapsRollup(2000),
 		]);
 		$tracker = new ProcessTreeMemoryTracker($root);
 		$loop = new StreamSelectLoop();
 
-		$tracker->start($loop, [101]);
+		$tracker->start($loop);
 		FileWriter::write($root . '/proc/101/smaps_rollup', self::smapsRollup(100));
 		$tracker->stop($loop);
 
@@ -67,15 +69,39 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 	{
 		$root = $this->createFixtureRoot([
 			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/self/task/1/children' => '101 999 ',
 			'/proc/101/smaps_rollup' => self::smapsRollup(300),
 		]);
 		$tracker = new ProcessTreeMemoryTracker($root);
 		$loop = new StreamSelectLoop();
 
-		$tracker->start($loop, [101, 999]);
+		$tracker->start($loop);
 		$tracker->stop($loop);
 
 		$this->assertSame(1300 * 1024, $tracker->getPeakBytes());
+	}
+
+	public function testWorkerUnderAShellWrapperIsCounted(): void
+	{
+		// proc_open() runs the worker command through `sh -c`; dash does not
+		// exec it, so the worker is a grandchild under the shell, and threads
+		// other than the main one list the children they forked themselves
+		$root = $this->createFixtureRoot([
+			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/self/task/1/children' => '101 ',
+			'/proc/self/task/2/children' => '103 ',
+			'/proc/101/smaps_rollup' => self::smapsRollup(10),
+			'/proc/101/task/101/children' => '102 ',
+			'/proc/102/smaps_rollup' => self::smapsRollup(300),
+			'/proc/103/smaps_rollup' => self::smapsRollup(50),
+		]);
+		$tracker = new ProcessTreeMemoryTracker($root);
+		$loop = new StreamSelectLoop();
+
+		$tracker->start($loop);
+		$tracker->stop($loop);
+
+		$this->assertSame(1360 * 1024, $tracker->getPeakBytes());
 	}
 
 	public function testMainProcessHighWaterLiftsAPeakTheSamplerMissed(): void
@@ -90,7 +116,7 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 		$tracker = new ProcessTreeMemoryTracker($root);
 		$loop = new StreamSelectLoop();
 
-		$tracker->start($loop, []);
+		$tracker->start($loop);
 		$tracker->stop($loop);
 
 		$this->assertSame(5000 * 1024, $tracker->getPeakBytes());
@@ -101,7 +127,7 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 		$tracker = new ProcessTreeMemoryTracker($this->createFixtureRoot([]));
 		$loop = new StreamSelectLoop();
 
-		$tracker->start($loop, [101]);
+		$tracker->start($loop);
 		$tracker->stop($loop);
 
 		$this->assertNull($tracker->getPeakBytes());

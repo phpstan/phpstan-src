@@ -487,20 +487,8 @@ final class ParallelAnalyser
 
 		// the sampled number only ever prints at -v and above; a quiet run
 		// should not pay for reading 20 smaps_rollup files twice a second
-		if ($errorOutput !== null && $errorOutput->isVerbose()) {
-			$childPids = [];
-			foreach ($this->processPool->getAttachedProcesses() as $attachedProcess) {
-				$childPid = $attachedProcess->getPid();
-				if ($childPid === null) {
-					continue;
-				}
-
-				$childPids[] = $childPid;
-			}
-
-			if ($childPids !== []) {
-				$this->processTreeMemoryTracker->start($loop, $childPids);
-			}
+		if ($errorOutput !== null && $errorOutput->isVerbose() && $expectedWorkerCount > 0) {
+			$this->processTreeMemoryTracker->start($loop);
 		}
 
 		return $deferred->promise();

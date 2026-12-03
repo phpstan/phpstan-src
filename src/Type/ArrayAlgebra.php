@@ -802,16 +802,18 @@ final class ArrayAlgebra
 		$biggerValueTypes = $bigger->getValueTypes();
 		$smallerValueTypes = $smaller->getValueTypes();
 		$minLength = min($biggerMin, $smallerMin);
-		// over the positions below the length
-		$differingPositions = 0;
+		// the positions below the length where the values differ, and whether
+		// one list's values hold the other's at all of them - asked only when
+		// a length needs it, for each position at most once in each direction
+		$differingPositions = [];
 		$biggerHoldsSmaller = true;
+		$biggerChecked = 0;
 		$smallerHoldsBigger = true;
+		$smallerChecked = 0;
 		for ($length = 1; $length <= $biggerMax; $length++) {
 			$i = $length - 1;
 			if ($i < $smallerMax && !$biggerValueTypes[$i]->equals($smallerValueTypes[$i])) {
-				$differingPositions++;
-				$biggerHoldsSmaller = $biggerHoldsSmaller && self::holdsValue($biggerValueTypes[$i], $smallerValueTypes[$i]);
-				$smallerHoldsBigger = $smallerHoldsBigger && self::holdsValue($smallerValueTypes[$i], $biggerValueTypes[$i]);
+				$differingPositions[] = $i;
 			}
 			if ($length < $minLength) {
 				continue;
@@ -820,19 +822,41 @@ final class ArrayAlgebra
 			$inBigger = $length >= $biggerMin;
 			$inSmaller = $length >= $smallerMin && $length <= $smallerMax;
 			if ($inBigger && $inSmaller) {
-				if ($differingPositions > 1 && !$biggerHoldsSmaller && !$smallerHoldsBigger) {
+				if (
+					count($differingPositions) > 1
+					&& !self::holdValuesAt($biggerValueTypes, $smallerValueTypes, $differingPositions, $biggerChecked, $biggerHoldsSmaller)
+					&& !self::holdValuesAt($smallerValueTypes, $biggerValueTypes, $differingPositions, $smallerChecked, $smallerHoldsBigger)
+				) {
 					return false;
 				}
 			} elseif ($inBigger) {
-				if (!$biggerHoldsSmaller) {
+				if (!self::holdValuesAt($biggerValueTypes, $smallerValueTypes, $differingPositions, $biggerChecked, $biggerHoldsSmaller)) {
 					return false;
 				}
-			} elseif (!$smallerHoldsBigger) {
+			} elseif (!self::holdValuesAt($smallerValueTypes, $biggerValueTypes, $differingPositions, $smallerChecked, $smallerHoldsBigger)) {
 				return false;
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Whether the holder's values hold the held ones at each of the positions,
+	 * continuing from the $checked positions asked before with the answer $holds.
+	 *
+	 * @param array<int, Type> $holderValueTypes
+	 * @param array<int, Type> $heldValueTypes
+	 * @param list<int> $positions
+	 */
+	private static function holdValuesAt(array $holderValueTypes, array $heldValueTypes, array $positions, int &$checked, bool &$holds): bool
+	{
+		while ($holds && $checked < count($positions)) {
+			$i = $positions[$checked++];
+			$holds = self::holdsValue($holderValueTypes[$i], $heldValueTypes[$i]);
+		}
+
+		return $holds;
 	}
 
 	private static function overlapsWithoutContaining(Type $array, Type $otherType): bool

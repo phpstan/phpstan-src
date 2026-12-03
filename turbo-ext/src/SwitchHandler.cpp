@@ -155,6 +155,7 @@ public:
 		zv::Val scopeForBranches = zv::Val::copyOf(scope.ref());
 		zv::Val finalScope = zv::Val::null();
 		zv::Val prevScope = zv::Val::null();
+		bool prevCasesHaveNoStatements = false;
 		bool hasDefaultCase = false;
 		bool alwaysTerminating = true;
 		bool hasYield;
@@ -277,13 +278,15 @@ public:
 					if (UNEXPECTED(isTrue < 0)) return zv::Val();
 					alwaysMatchingCaseFound = isTrue == PT_TRI_YES;
 				}
-				// a case the case above falls through into is narrowed on the
-				// scope merged with the case above: the same values as its own
-				// path once merged below, but the subject keeps its type whole,
-				// like a benevolent union, instead of losing to the merge what
-				// the falsey narrowing of the cases above split off
+				// a case only cases without statements fall through into, like
+				// `case 'a': case 'b':`, is narrowed on the scope merged with
+				// them: the same values as its own path once merged below, but
+				// the subject keeps its type whole, like a benevolent union,
+				// instead of losing to the merge what the falsey narrowing of
+				// the cases above split off; below a case with statements, the
+				// merge would lose what ties their variables together
 				zv::Val caseNarrowingScope;
-				if (!prevScope.isNull()) {
+				if (!prevScope.isNull() && prevCasesHaveNoStatements) {
 					caseNarrowingScope = pt_mutating_scope_merge_with(Z_OBJ_P(caseScopeValue.raw()), prevScope.raw());
 					if (UNEXPECTED(caseNarrowingScope.isUndef())) return zv::Val();
 				} else {
@@ -422,6 +425,11 @@ public:
 					finalScope = std::move(merged);
 				}
 			} else {
+				zval *caseStmtsNow = caseProperty(pt_swh_case_stmts_site, caseNode, PT_LC("stmts"));
+				if (UNEXPECTED(caseStmtsNow == NULL)) return zv::Val();
+				ZVAL_DEREF(caseStmtsNow);
+				bool caseHasNoStatements = Z_TYPE_P(caseStmtsNow) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(caseStmtsNow)) == 0;
+				prevCasesHaveNoStatements = caseHasNoStatements && (prevScope.isNull() || prevCasesHaveNoStatements);
 				prevScope = std::move(branchScope);
 			}
 		}

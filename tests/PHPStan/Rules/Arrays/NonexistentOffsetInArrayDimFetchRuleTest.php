@@ -1451,11 +1451,11 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15870.php'], [
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, reference?: string, account?: string, startSign?: string, startDate?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
 				32,
 			],
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, reference?: string, account?: string, startSign?: string, startDate?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
 				38,
 			],
 		]);

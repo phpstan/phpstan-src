@@ -132,7 +132,7 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 					331,
 				],
 				[
-					'Call to function in_array() with arguments \'baz\', array{0: \'bar\', 1?: \'foo\'} and true will always evaluate to false.',
+					'Call to function in_array() with arguments \'baz\', list{0: \'bar\', 1?: \'foo\'} and true will always evaluate to false.',
 					347,
 				],
 				[
@@ -1303,6 +1303,23 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 	public function testBug15147(): void
 	{
 		$this->analyse([__DIR__ . '/../Arrays/data/bug-15147.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug12725(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12725.php'], [
+			[
+				'Call to function array_is_list() with array{a: string, 0: string, 1: string} will always evaluate to false.',
+				22,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+			[
+				'Call to function array_is_list() with array{-1: string, 0: string, 1: string} will always evaluate to false.',
+				28,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+		]);
 	}
 
 }

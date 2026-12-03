@@ -28,12 +28,12 @@ function doFoo(string $s): void
 
 	// optional over a (sub) group of literals
 	if (preg_match('~(a(bc)?d)~', $s, $m)) {
-		assertType("array{0: non-falsy-string, 1: 'abcd'|'ad', 2?: 'bc'}", $m);
+		assertType("list{0: non-falsy-string, 1: 'abcd'|'ad', 2?: 'bc'}", $m);
 	}
 
 	// optional over an alternation
 	if (preg_match('~(a(b|c)?d)~', $s, $m)) {
-		assertType("array{0: non-falsy-string, 1: 'abd'|'acd'|'ad', 2?: 'b'|'c'}", $m);
+		assertType("list{0: non-falsy-string, 1: 'abd'|'acd'|'ad', 2?: 'b'|'c'}", $m);
 	}
 
 	// the classic colour/color example

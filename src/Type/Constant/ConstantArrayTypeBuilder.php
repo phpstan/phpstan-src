@@ -19,14 +19,17 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
 use function array_filter;
+use function array_keys;
 use function array_map;
 use function array_unique;
 use function array_values;
 use function count;
 use function in_array;
 use function is_float;
+use function is_int;
 use function max;
 use function min;
+use function usort;
 
 /**
  * @api
@@ -131,6 +134,32 @@ final class ConstantArrayTypeBuilder
 	public function forgetKeyOrder(): void
 	{
 		$this->keyOrderKnown = false;
+	}
+
+	/**
+	 * The keys come in any order, so the array can be a list when they could come in ascending
+	 * order, but does not surely come as one.
+	 */
+	public function forgetListKeyOrder(): void
+	{
+		// a builder that degrades has keys without a value to sort them by
+		if ($this->degradeToGeneralArray) {
+			$this->isList = $this->isList->and(TrinaryLogic::createMaybe());
+			return;
+		}
+
+		/** @var list<ConstantIntegerType|ConstantStringType> $keyTypes */
+		$keyTypes = $this->keyTypes;
+		$indices = array_keys($keyTypes);
+		usort($indices, static fn (int $a, int $b): int => [!is_int($keyTypes[$a]->getValue()), $keyTypes[$a]->getValue()] <=> [!is_int($keyTypes[$b]->getValue()), $keyTypes[$b]->getValue()]);
+
+		$sorted = self::createEmpty();
+		foreach ($indices as $i) {
+			$sorted->setOffsetValueType($keyTypes[$i], $this->valueTypes[$i], in_array($i, $this->optionalKeys, true));
+		}
+
+		// a single key has no order to forget
+		$this->isList = count($this->keyTypes) < 2 ? $sorted->isList : $sorted->isList->and(TrinaryLogic::createMaybe());
 	}
 
 	public function makeUnsealed(Type $keyType, Type $valueType): void
@@ -526,6 +555,7 @@ final class ConstantArrayTypeBuilder
 	public function getArray(): Type
 	{
 		$keyTypesCount = count($this->keyTypes);
+		$isList = $this->getListness();
 		if ($keyTypesCount === 0) {
 			if ($this->unsealed !== null) {
 				$isExplicitNever = $this->unsealed[0] instanceof NeverType && $this->unsealed[0]->isExplicit();
@@ -544,7 +574,7 @@ final class ConstantArrayTypeBuilder
 		if (!$this->degradeToGeneralArray) {
 			/** @var list<ConstantIntegerType|ConstantStringType> $keyTypes */
 			$keyTypes = $this->keyTypes;
-			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->getUnsealedForArray(), $this->keyOrderKnown);
+			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $isList, $this->getUnsealedForArray(), $this->keyOrderKnown);
 			if ($this->isNonEmpty->yes() && !$array->isIterableAtLeastOnce()->yes()) {
 				return TypeCombinator::intersect($array, new NonEmptyArrayType());
 			}
@@ -591,7 +621,7 @@ final class ConstantArrayTypeBuilder
 			$types[] = new OversizedArrayType();
 		}
 
-		if ($this->isList->yes()) {
+		if ($isList->yes()) {
 			$types[] = new AccessoryArrayListType();
 		}
 
@@ -604,7 +634,17 @@ final class ConstantArrayTypeBuilder
 
 	public function isList(): bool
 	{
-		return $this->isList->yes();
+		return $this->getListness()->yes();
+	}
+
+	private function getListness(): TrinaryLogic
+	{
+		// keys set in no known order do not say they come as a list, only that they can
+		if (!$this->keyOrderKnown && count($this->keyTypes) > 1 && BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->isList->and(TrinaryLogic::createMaybe());
+		}
+
+		return $this->isList;
 	}
 
 }

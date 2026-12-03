@@ -32,7 +32,7 @@ class HelloWorld
             }
 		}
 		// a write to a key addEntryForId() may not have added creates an entry without the other key
-		assertType('non-empty-array<string, array{wins: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}, losses?: array{0: Bug13655\\Id, 1?: Bug13655\\Id}}|array{wins?: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}, losses: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}}>', $structure);
+		assertType('non-empty-array<string, array{wins: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}, losses?: list{0: Bug13655\\Id, 1?: Bug13655\\Id}}|array{wins?: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}, losses: list{0: Bug13655\\Id, 1?: Bug13655\\Id, 2?: Bug13655\\Id}}>', $structure);
 	}
 
 	/**

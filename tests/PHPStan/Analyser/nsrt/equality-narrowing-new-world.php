@@ -334,7 +334,7 @@ class Basics
 	public function typeBasedConstantSides(array $list, string $s, int $smallSize, int $zero, string $stringName, $m): void
 	{
 		if (count($list) === $smallSize) {
-			assertType('array{0: string, 1: string, 2?: string}', $list);
+			assertType('list{0: string, 1: string, 2?: string}', $list);
 		}
 		if (count($list) === $zero) {
 			assertType('array{}', $list);

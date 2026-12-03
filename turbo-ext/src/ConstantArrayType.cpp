@@ -5335,12 +5335,15 @@ public:
 	zv::Val describe(zval *level) const
 	{
 		bool asList;
-		if (UNEXPECTED(!shouldBeDescribedAsAList(asList))) return zv::Val();
+		if (UNEXPECTED(!shouldBeDescribedAsAList(asList, true))) return zv::Val();
 		const char *arrayName = asList ? "list" : "array";
+		bool asListTypeOnly;
+		if (UNEXPECTED(!shouldBeDescribedAsAList(asListTypeOnly, false))) return zv::Val();
 
 		pt_verbosity_case which;
 		if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
 		if (which == PT_VERBOSITY_TYPE_ONLY) {
+			arrayName = asListTypeOnly ? "list" : "array";
 			zend_long atLeastOnce = thisIsIterableAtLeastOnce();
 			if (UNEXPECTED(atLeastOnce < 0)) return zv::Val();
 			if (atLeastOnce == PT_TRI_NO) return zv::Val::string(arrayName, strlen(arrayName));
@@ -5376,9 +5379,10 @@ public:
 		return describeValueLevel(level, arrayName, which == PT_VERBOSITY_VALUE);
 	}
 
-	/* private: a definite list with more than one optional key, or one
-	 * that is not the last key; false = pending exception */
-	[[nodiscard]] bool shouldBeDescribedAsAList(bool &out) const
+	/* private: a definite list with more than one optional key, with
+	 * bleeding edge one with two or more keys, or one optional key that is
+	 * not the last key; false = pending exception */
+	[[nodiscard]] bool shouldBeDescribedAsAList(bool &out, bool namingKeys = true) const
 	{
 		zval *l = isListSlot();
 		zval *o = l != NULL ? optionalKeys() : NULL;
@@ -5399,8 +5403,17 @@ public:
 			return true;
 		}
 		zval *k = keyTypes();
-		zval *first = k != NULL ? zend_hash_index_find(Z_ARRVAL_P(o), 0) : NULL;
 		if (UNEXPECTED(k == NULL)) return false;
+		/* with bleeding edge, a shape that lists two or more keys is not a list */
+		if (namingKeys && arrayCount(k) > 1) {
+			bool bleedingEdge;
+			if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return false;
+			if (bleedingEdge) {
+				out = true;
+				return true;
+			}
+		}
+		zval *first = zend_hash_index_find(Z_ARRVAL_P(o), 0);
 		/* $this->optionalKeys[0] !== count($this->keyTypes) - 1 */
 		out = first == NULL || Z_TYPE_P(first) != IS_LONG || Z_LVAL_P(first) != arrayCount(k) - 1;
 		return true;
@@ -6452,6 +6465,26 @@ public:
 		if (isListValue == PT_TRI_YES) return zv::Val::copyOf(zv::Ref(thisZv()));
 
 		if (isListValue == PT_TRI_NO) return neverType();
+
+		/* a list has its keys in ascending order */
+		bool known;
+		if (UNEXPECTED(!isKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zv::Val sorted = sortKeys();
+			if (UNEXPECTED(sorted.isUndef())) return zv::Val();
+			ConstantArrayType sortedShape(Z_OBJ_P(sorted.raw()));
+			zval *sk = sortedShape.keyTypes();
+			zval *sv = sk != NULL ? sortedShape.valueTypes() : NULL;
+			zval *sn = sv != NULL ? sortedShape.nextAutoIndexes() : NULL;
+			zval *so = sn != NULL ? sortedShape.optionalKeys() : NULL;
+			zval *sl = so != NULL ? sortedShape.isListSlot() : NULL;
+			zval *su = sl != NULL ? sortedShape.unsealedSlot() : NULL;
+			if (UNEXPECTED(su == NULL)) return zv::Val();
+			zval *declaration = sortedShape.unsealedDeclarationSlot();
+			zv::Val ordered = create(sk, sv, sn, so, sl, Z_TYPE_P(declaration) == IS_ARRAY ? declaration : su, true);
+			if (UNEXPECTED(ordered.isUndef())) return zv::Val();
+			return ConstantArrayType(Z_OBJ_P(ordered.raw())).makeList();
+		}
 
 		/* isList is Maybe. In a sealed shape a key past a gap in the 0..n
 		 * sequence (or any non-integer key) can never appear in a list, so

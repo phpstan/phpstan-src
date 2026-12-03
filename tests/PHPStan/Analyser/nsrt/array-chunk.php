@@ -64,9 +64,9 @@ class Foo
 		if (rand(0, 1)) {
 			unset($arr['b']);
 		}
-		assertType('array{array{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveRange));
+		assertType('array{list{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveRange));
 		assertType('array{array{a: 0, b?: 1, c: 2}}|array{array{a: 0, b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, $positiveRange, true));
-		assertType('array{array{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveUnion));
+		assertType('array{list{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveUnion));
 		assertType('array{array{a: 0, b?: 1, c: 2}}|array{array{a: 0, b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, $positiveUnion, true));
 	}
 
@@ -88,7 +88,7 @@ class Foo
 		if (rand(0, 1)) {
 			unset($arr['b']);
 		}
-		assertType('array{array{0: 0, 1: 1|2, 2: 2|3, 3?: 3}}|array{array{0}, list{0?: 1|2, 1?: 2}, list{0?: 2|3, 1?: 3}, array{0?: 3}}|array{list{0: 0, 1: 1|2, 2?: 2|3, 3?: 3}, array{0?: 3}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0: 2|3, 1?: 3}}', array_chunk($arr, $oneToFour));
+		assertType('array{array{0}, list{0?: 1|2, 1?: 2}, list{0?: 2|3, 1?: 3}, array{0?: 3}}|array{list{0: 0, 1: 1|2, 2: 2|3, 3?: 3}}|array{list{0: 0, 1: 1|2, 2?: 2|3, 3?: 3}, array{0?: 3}}|array{list{0: 0, 1?: 1|2, 2?: 2}, list{0: 2|3, 1?: 3}}', array_chunk($arr, $oneToFour));
 		assertType('non-empty-list<non-empty-list<0|1|2|3>>', array_chunk($arr, $tooBig));
 	}
 

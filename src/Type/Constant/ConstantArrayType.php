@@ -3180,7 +3180,8 @@ class ConstantArrayType implements Type
 
 	public function describe(VerbosityLevel $level): string
 	{
-		$arrayName = $this->shouldBeDescribedAsAList() ? 'list' : 'array';
+		$arrayName = $this->shouldBeDescribedAsAList(true) ? 'list' : 'array';
+		$typeOnlyArrayName = $this->shouldBeDescribedAsAList(false) ? 'list' : 'array';
 
 		$describeValue = function (bool $truncate) use ($level, $arrayName): string {
 			$items = [];
@@ -3249,7 +3250,8 @@ class ConstantArrayType implements Type
 			);
 		};
 		return $level->handle(
-			function () use ($arrayName, $level): string {
+			function () use ($typeOnlyArrayName, $level): string {
+				$arrayName = $typeOnlyArrayName;
 				if ($this->isIterableAtLeastOnce()->no()) {
 					return $arrayName;
 				}
@@ -3267,7 +3269,8 @@ class ConstantArrayType implements Type
 		);
 	}
 
-	private function shouldBeDescribedAsAList(): bool
+	/** @param bool $namingKeys whether the description names the keys, as a shape does */
+	private function shouldBeDescribedAsAList(bool $namingKeys = true): bool
 	{
 		if (!$this->isList->yes()) {
 			return false;
@@ -3277,7 +3280,8 @@ class ConstantArrayType implements Type
 			return false;
 		}
 
-		if (count($this->optionalKeys) > 1) {
+		// with bleeding edge, a shape that lists two or more keys is not a list
+		if (count($this->optionalKeys) > 1 || ($namingKeys && count($this->keyTypes) > 1 && BleedingEdgeToggle::isBleedingEdge())) {
 			return true;
 		}
 
@@ -4085,6 +4089,12 @@ class ConstantArrayType implements Type
 
 		if ($this->isList->no()) {
 			return new NeverType();
+		}
+
+		if (!$this->isKeyOrderKnown()) {
+			// a list has its keys in ascending order
+			$sorted = $this->sortKeys();
+			return (new self($sorted->keyTypes, $sorted->valueTypes, $sorted->nextAutoIndexes, $sorted->optionalKeys, $sorted->isList, $sorted->unsealedDeclaration ?? $sorted->unsealed, true))->makeList();
 		}
 
 		// isList is Maybe. In a sealed shape a key past a gap in the 0..n sequence

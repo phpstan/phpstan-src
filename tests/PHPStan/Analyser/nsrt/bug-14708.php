@@ -86,7 +86,7 @@ function testIntegerOnlyUnion(bool $flag): void {
 	$result = [
 		...($flag ? [1, 2, 3] : [4, 5]),
 	];
-	assertType('array{0: 1|4, 1: 2|5, 2?: 3}', $result);
+	assertType('list{0: 1|4, 1: 2|5, 2?: 3}', $result);
 }
 
 function testEmptyVsNonEmpty(bool $flag): void {

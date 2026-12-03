@@ -42,6 +42,6 @@ function pregMatchNarrowsByRefVariable(string $in): void
 		// preg_match has impure points (it writes $matches by ref), but $matches
 		// is a plain variable so the narrowing attached to it must still survive
 		// through the stored `$result` guard.
-		assertType('array{0: non-falsy-string, 1: non-empty-string, 2?: non-empty-string}', $matches);
+		assertType('list{0: non-falsy-string, 1: non-empty-string, 2?: non-empty-string}', $matches);
 	}
 }

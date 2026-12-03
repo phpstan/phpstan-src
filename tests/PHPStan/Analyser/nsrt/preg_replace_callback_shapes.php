@@ -51,7 +51,7 @@ function bug12792(string $string) : void {
 	preg_replace_callback(
 		'~\'(?:[^\']+|\'\')*+\'\K|\[(\w*)\]~',
 		function ($matches) {
-			assertType("array{0: string, 1?: string}", $matches);
+			assertType("list{0: string, 1?: string}", $matches);
 			return '';
 		},
 		$string

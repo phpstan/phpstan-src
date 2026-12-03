@@ -56,7 +56,7 @@ function (array $generalArray) {
 	assertType("array{i: 3, j: int, k: 2, l: 1, m: 5, key: DateTimeImmutable, n?: 'str'}", $array);
 	assertType('non-empty-array&hasOffsetValue(\'key\', mixed~null)', $generalArray);
 	assertType('mixed~null+DateTimeImmutable', $generalArray['key']);
-	assertType('array{0: \'foo\', 1: \'bar\', 2?: \'baz\'}', $arrayAppendedInIf);
+	assertType('list{0: \'foo\', 1: \'bar\', 2?: \'baz\'}', $arrayAppendedInIf);
 	assertType('non-empty-list<\'bar\'|\'baz\'|\'foo\'>', $arrayAppendedInForeach);
 	assertType('non-empty-array<int<0, max>, literal-string&lowercase-string&non-falsy-string>', $anotherArrayAppendedInForeach);
 	assertType('\'str\'', $array['n']);
@@ -122,7 +122,7 @@ function (array $generalArray, array $xs) {
 	assertType('array{i: (float|int), j: int, k: int<1, max>, l: 1, m: 5, key: DateTimeImmutable, n?: \'str\'}|array{i: 0, j: int, k: 0, l: 1, m: 5, key: DateTimeImmutable, n?: \'str\'}', $array);
 	assertType('non-empty-array&hasOffsetValue(\'key\', mixed~null)', $generalArray);
 	assertType('mixed~null+DateTimeImmutable', $generalArray['key']);
-	assertType('array{0: \'foo\', 1: \'bar\', 2?: \'baz\'}', $arrayAppendedInIf);
+	assertType('list{0: \'foo\', 1: \'bar\', 2?: \'baz\'}', $arrayAppendedInIf);
 	assertType('non-empty-list<\'bar\'|\'baz\'|\'foo\'>', $arrayAppendedInForeach);
 	assertType('non-empty-array<int<0, max>, literal-string&lowercase-string&non-falsy-string>', $anotherArrayAppendedInForeach);
 	assertType('\'str\'', $array['n']);

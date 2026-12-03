@@ -36,7 +36,7 @@ function problems(\DateTimeImmutable $d, array $arr, string $s, mixed $x): void
 
 	$pm = preg_match(...);
 	$pm('/(a)(b)?/', 'ab', $mm);
-	assertType("array{}|array{0: non-falsy-string, 1: 'a', 2?: 'b'}", $mm);
+	assertType("array{}|list{0: non-falsy-string, 1: 'a', 2?: 'b'}", $mm);
 
 	$ake = array_key_exists(...);
 	if ($ake('a', $arr)) {

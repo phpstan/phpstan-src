@@ -34,7 +34,7 @@ function countVerdict(string $payload, bool $withImages): void
 	if (count($parts) !== $lines) {
 		return;
 	}
-	assertType('array{0: string, 1: string, 2: string, 3: string, 4?: string}', $parts);
+	assertType('list{0: string, 1: string, 2: string, 3: string, 4?: string}', $parts);
 
 	if ($withImages) {
 		assertType('5', $lines);

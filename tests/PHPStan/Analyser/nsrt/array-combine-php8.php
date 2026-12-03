@@ -189,7 +189,7 @@ function onlyKeysUnsealed(array $keys)
 
 /**
  * @param list<'1'|'2'> $constantIntStrings
- * @param array{0: '1', 1: '2'} $sealedIntStrings
+ * @param array{'1', '2'} $sealedIntStrings
  */
 function withConstantIntStringKeys(array $constantIntStrings, array $sealedIntStrings): void
 {

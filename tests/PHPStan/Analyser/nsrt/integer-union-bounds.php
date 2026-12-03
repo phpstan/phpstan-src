@@ -26,7 +26,7 @@ function countGreaterThanOrEqualUnion(array $arr, int $u): void
 	if ($u <= count($arr)) {
 		assertType('list{0: 1, 1?: 2, 2?: 3, 3?: 4}', $arr);
 	} else {
-		assertType('array{0: 1, 1?: 2}', $arr);
+		assertType('list{0: 1, 1?: 2}', $arr);
 	}
 }
 
@@ -57,7 +57,7 @@ function countGreaterThanList(array $list, int $u, int $r): void
 function countIdenticalUnion(array $list, int $u): void
 {
 	if (count($list) === $u) {
-		assertType('array{0: int, 1: int, 2?: int}', $list);
+		assertType('list{0: int, 1: int, 2?: int}', $list);
 	}
 }
 
@@ -68,7 +68,7 @@ function countIdenticalUnion(array $list, int $u): void
 function countIdenticalRange(array $list, int $r): void
 {
 	if (count($list) === $r) {
-		assertType('array{0: int, 1: int, 2?: int}', $list);
+		assertType('list{0: int, 1: int, 2?: int}', $list);
 	}
 }
 

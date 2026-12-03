@@ -354,7 +354,7 @@ class CountWithOptionalKeys
 		if (count($row) >= $twoOrThree) {
 			assertType('list{0: int, 1: string|null, 2?: int|null, 3?: float|null}', $row);
 		} else {
-			assertType('array{0: int, 1?: string|null}|array{string}', $row);
+			assertType('array{string}|list{0: int, 1?: string|null}', $row);
 		}
 
 		if (count($row) >= $tenOrEleven) {
@@ -372,11 +372,11 @@ class CountWithOptionalKeys
 		if (count($row) >= $maxThree) {
 			assertType('array{string}|list{0: int, 1?: string|null, 2?: int|null, 3?: float|null}', $row);
 		} else {
-			assertType('array{0: int, 1?: string|null}|array{string}', $row);
+			assertType('array{string}|list{0: int, 1?: string|null}', $row);
 		}
 
 		if (count($row) >= $threeOrMoreInRangeLimit) {
-			assertType('array{0: int, 1: string|null, 2: int|null, 3?: float|null}', $row);
+			assertType('list{0: int, 1: string|null, 2: int|null, 3?: float|null}', $row);
 		} else {
 			assertType('array{string}|list{0: int, 1?: string|null, 2?: int|null, 3?: float|null}', $row);
 		}
@@ -388,7 +388,7 @@ class CountWithOptionalKeys
 		}
 
 		if (count($row) >= $threeOrMoreOverRangeLimit) {
-			assertType('array{0: int, 1: string|null, 2: int|null, 3?: float|null}', $row);
+			assertType('list{0: int, 1: string|null, 2: int|null, 3?: float|null}', $row);
 		} else {
 			assertType('array{string}|list{0: int, 1?: string|null, 2?: int|null, 3?: float|null}', $row);
 		}

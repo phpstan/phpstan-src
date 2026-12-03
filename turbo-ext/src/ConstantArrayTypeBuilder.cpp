@@ -39,6 +39,9 @@ namespace catSlots = ptdecl::ConstantArrayType::slot;
 
 namespace phpstanturbo {
 
+/* the sort values forgetListKeyOrder() compares its indices by */
+static HashTable *pt_catb_sort_values = NULL;
+
 /* Mirrors PHPStan\Type\Constant\ConstantArrayTypeBuilder. State lives in
  * the PHP object's slots. */
 class ConstantArrayTypeBuilder
@@ -210,6 +213,73 @@ public:
 		zv::Val merged = pt_array_key_template_helper_union_entry_types(current, entry.raw());
 		if (UNEXPECTED(merged.isUndef())) return false;
 		return setUnsealed(merged.raw());
+	}
+
+	/* forgetListKeyOrder(): the list-ness a fresh builder gives the keys in
+	 * ascending order (integers first), only maybe with two or more keys;
+	 * false = pending exception */
+	[[nodiscard]] bool forgetListKeyOrder()
+	{
+		/* a builder that degrades has keys without a value to sort them by */
+		if (flag(slots::degradeToGeneralArray)) {
+			andIsListMaybe();
+			return !EG(exception);
+		}
+
+		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+		zval *valueTypes = keyTypes != NULL ? arraySlot(slots::valueTypes, "valueTypes") : NULL;
+		if (UNEXPECTED(valueTypes == NULL)) return false;
+
+		/* $indices = array_keys($this->keyTypes); usort($indices, fn ($a, $b) => [!is_int(value($a)), value($a)] <=> [!is_int(value($b)), value($b)]) */
+		uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(keyTypes));
+		zv::Arr sortValues = zv::Arr::create(count);
+		zv::Arr indices = zv::Arr::create(count);
+		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+			zv::Val value = constantValue(entry.value().deref().raw());
+			if (UNEXPECTED(value.isUndef())) return false;
+			zv::Arr pair = zv::Arr::create(2);
+			pair.push(zv::Val::boolean(Z_TYPE_P(value.raw()) != IS_LONG));
+			pair.push(std::move(value));
+			sortValues.push(zv::Val(std::move(pair)));
+			indices.push(zv::Val::integer((zend_long) entry.indexKey()));
+		}
+		indices.separate();
+		HashTable *previous = pt_catb_sort_values;
+		pt_catb_sort_values = sortValues.table();
+		zend_hash_sort_ex(indices.table(), zend_sort, compareIndicesBySortValue, 1);
+		pt_catb_sort_values = previous;
+		if (UNEXPECTED(EG(exception))) return false;
+
+		zv::Val sorted = createEmpty();
+		if (UNEXPECTED(sorted.isUndef())) return false;
+		ConstantArrayTypeBuilder sortedBuilder(Z_OBJ_P(sorted.raw()));
+		for (zv::ArrayEntry entry : indices.arrRef()) {
+			zend_long i = zv::Ref(entry.value().deref().raw()).asLong();
+			zval *keyType = zend_hash_index_find(Z_ARRVAL_P(keyTypes), (zend_ulong) i);
+			zval *valueType = zend_hash_index_find(Z_ARRVAL_P(valueTypes), (zend_ulong) i);
+			zval *optionalKeys = arraySlot(slots::optionalKeys, "optionalKeys");
+			if (UNEXPECTED(keyType == NULL || valueType == NULL || optionalKeys == NULL)) return false;
+			if (UNEXPECTED(!sortedBuilder.setOffsetValueType(keyType, valueType, inArrayLong(Z_ARRVAL_P(optionalKeys), i)))) return false;
+		}
+
+		zend_long sortedIsList = sortedBuilder.trinary(slots::isList, "isList");
+		if (UNEXPECTED(sortedIsList < 0)) return false;
+		/* a single key has no order to forget */
+		setTrinary(slots::isList, count < 2 ? sortedIsList : (sortedIsList & PT_TRI_MAYBE));
+		return true;
+	}
+
+	/* usort()'s comparison of two indices by their sort values, with its
+	 * stable fallback to the original order */
+	static int compareIndicesBySortValue(Bucket *a, Bucket *b)
+	{
+		zval *va = zend_hash_index_find(pt_catb_sort_values, (zend_ulong) Z_LVAL(a->val));
+		zval *vb = zend_hash_index_find(pt_catb_sort_values, (zend_ulong) Z_LVAL(b->val));
+		int result = va != NULL && vb != NULL ? zend_compare(va, vb) : 0;
+		if (result == 0) {
+			return Z_EXTRA(a->val) > Z_EXTRA(b->val) ? 1 : (Z_EXTRA(a->val) < Z_EXTRA(b->val) ? -1 : 0);
+		}
+		return result > 0 ? 1 : -1;
 	}
 
 	/* the twin's setOffsetValueType(?Type $offsetType, Type $valueType,
@@ -398,7 +468,7 @@ public:
 		if (UNEXPECTED(valueTypes == NULL)) return zv::Val();
 		zval *optionalKeys = arraySlot(slots::optionalKeys, "optionalKeys");
 		if (UNEXPECTED(optionalKeys == NULL)) return zv::Val();
-		zval *isList = objectSlot(slots::isList, "isList");
+		zval *isList = listness();
 		if (UNEXPECTED(isList == NULL)) return zv::Val();
 		if (!flag(slots::degradeToGeneralArray)) {
 			zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
@@ -473,12 +543,33 @@ public:
 		return pt_intersection_of(std::move(types));
 	}
 
-	/* $this->isList->yes(); -1 = pending exception */
+	/* $this->getListness()->yes(); -1 = pending exception */
 	[[nodiscard]] zend_long isList()
 	{
-		zend_long value = trinary(slots::isList, "isList");
+		zval *listnessObject = listness();
+		if (UNEXPECTED(listnessObject == NULL)) return -1;
+		zend_long value = pt_type_trinary_value(listnessObject);
 		if (UNEXPECTED(value < 0)) return -1;
 		return value == PT_TRI_YES ? 1 : 0;
+	}
+
+	/* getListness(): keys set in no known order do not say they come as a
+	 * list, only that they can - $this->isList->and(TrinaryLogic::createMaybe())
+	 * under bleeding edge; a borrowed TrinaryLogic, NULL = pending exception */
+	zval *listness()
+	{
+		zval *isList = objectSlot(slots::isList, "isList");
+		if (UNEXPECTED(isList == NULL)) return NULL;
+		if (flag(slots::keyOrderKnown)) return isList;
+		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+		if (UNEXPECTED(keyTypes == NULL)) return NULL;
+		if (zend_hash_num_elements(Z_ARRVAL_P(keyTypes)) < 2) return isList;
+		bool bleedingEdge;
+		if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return NULL;
+		if (!bleedingEdge) return isList;
+		zend_long value = pt_type_trinary_value(isList);
+		if (UNEXPECTED(value < 0)) return NULL;
+		return value == PT_TRI_YES ? pt_trinary_singleton(PT_TRI_MAYBE) : isList;
 	}
 
 private:
@@ -1314,6 +1405,13 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 		PT_RETURN_VAL(pt_constant_array_type_builder_create_from_constant_array(startArrayType));
 	});
 
+	cls.method(sigs::getListness, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		zval *listness = PT_THIS.listness();
+		if (UNEXPECTED(listness == NULL)) RETURN_THROWS();
+		RETURN_COPY(listness);
+	});
+
 	cls.method(sigs::makeKeyOrderKnown, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		zv::ObjRef(Z_OBJ_P(ZEND_THIS)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(true));
@@ -1322,6 +1420,11 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 	cls.method(sigs::forgetKeyOrder, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		zv::ObjRef(Z_OBJ_P(ZEND_THIS)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(false));
+	});
+
+	cls.method(sigs::forgetListKeyOrder, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		if (UNEXPECTED(!PT_THIS.forgetListKeyOrder())) RETURN_THROWS();
 	});
 
 	cls.method(sigs::makeUnsealed, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -71,7 +71,7 @@ function (string $size): void {
 
 function (string $size): void {
 	preg_match_all('/a(b)(\d+)?/', $size, $matches, PREG_SET_ORDER);
-	assertType("list<array{0: string, 1: 'b', 2?: numeric-string}>", $matches);
+	assertType("list<list{0: string, 1: 'b', 2?: numeric-string}>", $matches);
 };
 
 function (string $size): void {
@@ -195,7 +195,7 @@ function bug11661(): void {
 	assertType("list<array{string, ''|'ERR', non-empty-string}>", $results);
 
 	preg_match_all('/(ERR)?.+/', 'abc', $results, PREG_SET_ORDER);
-	assertType("list<array{0: string, 1?: 'ERR'}>", $results);
+	assertType("list<list{0: string, 1?: 'ERR'}>", $results);
 
 }
 

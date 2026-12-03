@@ -16,7 +16,7 @@ function test(array $a): void
 	}
 
 	if (!in_array(2, $a, true)) {
-		assertType('array{0: 1, 1?: *NEVER*}', $a);
+		assertType('list{0: 1, 1?: *NEVER*}', $a);
 	}
 }
 

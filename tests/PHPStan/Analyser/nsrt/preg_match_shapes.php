@@ -39,9 +39,9 @@ function doMatch(string $s): void {
 	assertType('array{}|array{non-falsy-string, non-empty-string}', $matches);
 
 	if (preg_match('/(a)(b)*(c)(d)*/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'a', 2: string, 3: 'c', 4?: non-empty-string}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'a', 2: string, 3: 'c', 4?: non-empty-string}", $matches);
 	}
-	assertType("array{}|array{0: non-falsy-string, 1: 'a', 2: string, 3: 'c', 4?: non-empty-string}", $matches);
+	assertType("array{}|list{0: non-falsy-string, 1: 'a', 2: string, 3: 'c', 4?: non-empty-string}", $matches);
 
 	if (preg_match('/(a)(?<name>b)*(c)(d)*/', $s, $matches)) {
 		assertType("array{0: non-falsy-string, 1: 'a', name: string, 2: string, 3: 'c', 4?: non-empty-string}", $matches);
@@ -54,9 +54,9 @@ function doMatch(string $s): void {
 	assertType("array{}|array{0: non-falsy-string, 1: 'a', 2: string, 3: 'c', name?: non-empty-string, 4?: non-empty-string}", $matches);
 
 	if (preg_match('/(a|b)|(?:c)/', $s, $matches)) {
-		assertType("array{0: non-empty-string, 1?: 'a'|'b'}", $matches);
+		assertType("list{0: non-empty-string, 1?: 'a'|'b'}", $matches);
 	}
-	assertType("array{}|array{0: non-empty-string, 1?: 'a'|'b'}", $matches);
+	assertType("array{}|list{0: non-empty-string, 1?: 'a'|'b'}", $matches);
 
 	if (preg_match('/(foo)(bar)(baz)+/', $s, $matches)) {
 		assertType("array{non-falsy-string, 'foo', 'bar', non-falsy-string}", $matches);
@@ -64,19 +64,19 @@ function doMatch(string $s): void {
 	assertType("array{}|array{non-falsy-string, 'foo', 'bar', non-falsy-string}", $matches);
 
 	if (preg_match('/(foo)(bar)(baz)*/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 	}
-	assertType("array{}|array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+	assertType("array{}|list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 
 	if (preg_match('/(foo)(bar)(baz)?/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
 	}
-	assertType("array{}|array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
+	assertType("array{}|list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: 'baz'}", $matches);
 
 	if (preg_match('/(foo)(bar)(baz){0,3}/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 	}
-	assertType("array{}|array{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
+	assertType("array{}|list{0: non-falsy-string, 1: 'foo', 2: 'bar', 3?: non-falsy-string}", $matches);
 
 	if (preg_match('/(foo)(bar)(baz){2,3}/', $s, $matches)) {
 		assertType("array{non-falsy-string, 'foo', 'bar', non-falsy-string}", $matches);
@@ -236,7 +236,7 @@ function doFoo(string $row): void
 		assertType("array{non-falsy-string, 'ab', 'b'}", $matches);
 	}
 	if (preg_match('~^(a(b)?)$~', $row, $matches) === 1) {
-		assertType("array{0: non-falsy-string, 1: 'a'|'ab', 2?: 'b'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'a'|'ab', 2?: 'b'}", $matches);
 	}
 	if (preg_match('~^(a(b)?)?$~', $row, $matches) === 1) {
 		assertType("list{0: string, 1?: 'a'|'ab', 2?: 'b'}", $matches);
@@ -279,7 +279,7 @@ function (string $size): void {
 	if (preg_match('~^a\.b(c(\d+)?)d~', $size, $matches) !== 1) {
 		throw new InvalidArgumentException(sprintf('Invalid size "%s"', $size));
 	}
-	assertType('array{0: non-falsy-string, 1: non-falsy-string, 2?: numeric-string}', $matches);
+	assertType('list{0: non-falsy-string, 1: non-falsy-string, 2?: numeric-string}', $matches);
 };
 
 function (string $size): void {
@@ -328,7 +328,7 @@ function (string $size): void {
 function bug11277a(string $value): void
 {
 	if (preg_match('/^\[(.+,?)*\]$/', $value, $matches)) {
-		assertType('array{0: non-falsy-string, 1?: non-empty-string}', $matches);
+		assertType('list{0: non-falsy-string, 1?: non-empty-string}', $matches);
 		if (count($matches) === 2) {
 			assertType('array{non-falsy-string, non-empty-string}', $matches);
 		}
@@ -338,7 +338,7 @@ function bug11277a(string $value): void
 function bug11277b(string $value): void
 {
 	if (preg_match('/^(?:(.+,?)|(x))*$/', $value, $matches)) {
-		assertType("array{0: string, 1?: non-empty-string}|array{string, '', non-empty-string}", $matches);
+		assertType("array{string, '', non-empty-string}|list{0: string, 1?: non-empty-string}", $matches);
 	}
 }
 
@@ -411,11 +411,11 @@ function (string $s): void {
 
 function (string $s): void {
 	if (preg_match('{' . preg_quote($s) . '(z)' . preg_quote($s) . '(?:abc)(def)?}', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
+		assertType("list{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
 	} else {
 		assertType('array{}', $matches);
 	}
-	assertType("array{}|array{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
+	assertType("array{}|list{0: non-falsy-string, 1: 'z', 2?: 'def'}", $matches);
 };
 
 function (string $s, $mixed): void {
@@ -679,13 +679,13 @@ function (string $s): void {
 function (string $value): void
 {
 	if (preg_match('/^(x)*$/', $value, $matches, PREG_OFFSET_CAPTURE)) {
-		assertType("array{0: array{string, int<-1, max>}, 1?: array{non-empty-string, int<-1, max>}}", $matches);
+		assertType("list{0: array{string, int<-1, max>}, 1?: array{non-empty-string, int<-1, max>}}", $matches);
 	}
 };
 
 function (string $value): void {
 	if (preg_match('/^(?:(x)|(y))*$/', $value, $matches, PREG_OFFSET_CAPTURE)) {
-		assertType("array{0: array{string, int<-1, max>}, 1?: array{non-empty-string, int<-1, max>}}|array{array{string, int<-1, max>}, array{'', int<-1, max>}, array{non-empty-string, int<-1, max>}}", $matches);
+		assertType("array{array{string, int<-1, max>}, array{'', int<-1, max>}, array{non-empty-string, int<-1, max>}}|list{0: array{string, int<-1, max>}, 1?: array{non-empty-string, int<-1, max>}}", $matches);
 	}
 };
 
@@ -712,7 +712,7 @@ class Bug11479
 
 function (string $s): void {
 	if (preg_match('~a|(\d)|(\s)~', $s, $matches) === 1) {
-		assertType("array{0: non-empty-string, 1?: numeric-string}|array{non-empty-string, '', non-empty-string}", $matches);
+		assertType("array{non-empty-string, '', non-empty-string}|list{0: non-empty-string, 1?: numeric-string}", $matches);
 	}
 };
 
@@ -724,13 +724,13 @@ function (string $s): void {
 
 function (string $s): void {
 	if (preg_match('~a|(\d)|(\s)~', $s, $matches, PREG_OFFSET_CAPTURE) === 1) {
-		assertType("array{0: array{non-empty-string, int<-1, max>}, 1?: array{numeric-string, int<-1, max>}}|array{array{non-empty-string, int<-1, max>}, array{'', int<-1, max>}, array{non-empty-string, int<-1, max>}}", $matches);
+		assertType("array{array{non-empty-string, int<-1, max>}, array{'', int<-1, max>}, array{non-empty-string, int<-1, max>}}|list{0: array{non-empty-string, int<-1, max>}, 1?: array{numeric-string, int<-1, max>}}", $matches);
 	}
 };
 
 function (string $s): void {
 	preg_match('~a|(\d)|(\s)~', $s, $matches);
-	assertType("array{}|array{0: non-empty-string, 1?: numeric-string}|array{non-empty-string, '', non-empty-string}", $matches);
+	assertType("array{}|array{non-empty-string, '', non-empty-string}|list{0: non-empty-string, 1?: numeric-string}", $matches);
 };
 
 function bug11490 (string $expression): void {
@@ -915,23 +915,23 @@ function bugEmptySubexpression (string $string): void {
 	}
 
 	if (preg_match('~|(a)~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}", $matches);
+		assertType("list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(a)|~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}", $matches);
+		assertType("list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(a)||(b)~', $string, $matches)) {
-		assertType("array{0: string, 1?: 'a'}|array{string, '', 'b'}", $matches);
+		assertType("array{string, '', 'b'}|list{0: string, 1?: 'a'}", $matches);
 	}
 
 	if (preg_match('~(|(a))~', $string, $matches)) {
-		assertType("array{0: string, 1: ''|'a', 2?: 'a'}", $matches);
+		assertType("list{0: string, 1: ''|'a', 2?: 'a'}", $matches);
 	}
 
 	if (preg_match('~((a)|)~', $string, $matches)) {
-		assertType("array{0: string, 1: ''|'a', 2?: 'a'}", $matches);
+		assertType("list{0: string, 1: ''|'a', 2?: 'a'}", $matches);
 	}
 
 	if (preg_match('~((a)||(b))~', $string, $matches)) {
@@ -948,17 +948,17 @@ function bug11744(string $string): void
 	if (!preg_match('~^((/[a-z]+)?)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: string, 1: string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: string, 1: string, 2?: non-falsy-string}', $matches);
 
 	if (!preg_match('~^((/[a-z]+)?.*)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: string, 1: string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: string, 1: string, 2?: non-falsy-string}', $matches);
 
 	if (!preg_match('~^((/[a-z]+)?.+)~', $string, $matches)) {
 		return;
 	}
-	assertType('array{0: non-empty-string, 1: non-empty-string, 2?: non-falsy-string}', $matches);
+	assertType('list{0: non-empty-string, 1: non-empty-string, 2?: non-falsy-string}', $matches);
 }
 
 function bug12749(string $str): void
@@ -1114,7 +1114,7 @@ function testAssertionsAreZeroWidth(string $s): void {
 function testGroupsInNegativeAssertionsAreNeverSet(string $s): void {
 	// from PCRE2 testdata/testinput1
 	if (preg_match('/(?<!(c|d))[ab]/', $s, $matches)) {
-		assertType("array{0: non-falsy-string, 1?: 'c'|'d'}", $matches);
+		assertType("list{0: non-falsy-string, 1?: 'c'|'d'}", $matches);
 	}
 }
 

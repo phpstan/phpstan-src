@@ -3566,6 +3566,18 @@ private:
 		return hasValue == PT_TRI_YES ? PT_TRI_NO : (hasValue == PT_TRI_NO ? PT_TRI_YES : PT_TRI_MAYBE);
 	}
 
+	/* (twin writesShapeAtLiteralKey()) whether the write goes into array
+	 * shapes at a literal key; false = pending exception */
+	[[nodiscard]] bool writesShapeAtLiteralKey(zval *container, zval *dimFetch, bool &out)
+	{
+		out = false;
+		zval *dim = AH_PROP(dimFetch, dim);
+		if (!ahIs(dim, PT_CLASS_SCALAR_STRING) && !ahIs(dim, PT_CLASS_SCALAR_INT)) return true;
+		AH_VALB(constantArrays, ahTypeOp(container, PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+		out = zend_hash_num_elements(Z_ARRVAL_P(constantArrays.raw())) > 0;
+		return true;
+	}
+
 	/* (twin narrowToOffsetAccessible()) narrows $container in place; false =
 	 * pending exception */
 	[[nodiscard]] bool narrowToOffsetAccessible(zv::Val &container, zval *offsetType)
@@ -3668,7 +3680,13 @@ private:
 			zv::Val writeBase = ahNull();
 			bool sameOffset = false;
 			if (Z_TYPE_P(offsetType) != IS_NULL) {
-				AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				bool literalKey = false;
+				if (i == 0) {
+					AH_OKB(writesShapeAtLiteralKey(offsetValueType.raw(), writtenDimFetch, literalKey));
+				}
+				if (!literalKey) {
+					AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				}
 			}
 			if (sameOffset) {
 				AH_VALB(writeBaseExpr, pt_type_new(PT_CLASS_OFFSET_WRITE_BASE_EXPR, 1, writtenDimFetch));

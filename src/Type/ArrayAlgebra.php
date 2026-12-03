@@ -13,6 +13,7 @@ use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateType;
+use function array_flip;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
@@ -546,6 +547,8 @@ final class ArrayAlgebra
 		$biggerRequiresOtherKey = false;
 		// two different single values at a key keep either from holding the other
 		$hasDifferentValues = false;
+		// the keys both have, but with other values or one optional, by the index in $bigger to that in $smaller
+		$differingMatchedKeys = [];
 		foreach ($bigger->getKeyTypes() as $i => $keyType) {
 			$j = $smallerKeys[$keyType->getValue()] ?? null;
 			if ($j === null) {
@@ -561,6 +564,7 @@ final class ArrayAlgebra
 				continue;
 			}
 			$differingKeys++;
+			$differingMatchedKeys[$i] = $j;
 			// a union is not a single value, and asking would visit its members
 			if ($hasDifferentValues || $biggerValueTypes[$i] instanceof UnionType || $smallerValueTypes[$j] instanceof UnionType) {
 				continue;
@@ -610,13 +614,13 @@ final class ArrayAlgebra
 		// a shape that knows its key order holds one in another order, or one that does not know it, after
 		// forgetting its order: `array{a: mixed, b: mixed}` written in code and `array{a: int, b: int}`
 		// written in PHPDoc are one unordered shape
-		if (!$biggerRequiresOtherKey) {
+		if (!$biggerRequiresOtherKey && self::holdsAtKeys($bigger, $smaller, $differingMatchedKeys)) {
 			$merged = self::holdShape($bigger->sharesKeyOrderWith($smaller) || !$bigger->isKeyOrderKnown() ? $bigger : $bigger->forgetKeyOrder(), $smaller);
 			if ($merged !== null) {
 				return $merged;
 			}
 		}
-		if ($matchedKeys === count($bigger->getKeyTypes())) {
+		if ($matchedKeys === count($bigger->getKeyTypes()) && self::holdsAtKeys($smaller, $bigger, array_flip($differingMatchedKeys))) {
 			return self::holdShape($smaller->sharesKeyOrderWith($bigger) || !$smaller->isKeyOrderKnown() ? $smaller : $smaller->forgetKeyOrder(), $bigger);
 		}
 
@@ -647,6 +651,32 @@ final class ArrayAlgebra
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether $holder holds $held at the given keys, by the index in $holder
+	 * to that in $held, as holdShape() asks of the whole shapes. At the keys
+	 * where the shapes do not differ the values are equal and hold each
+	 * other, so asking only the others first turns most pairs of shapes down
+	 * without comparing large equal values, such as nested shapes, member by
+	 * member.
+	 *
+	 * @param array<int, int> $keys
+	 */
+	private static function holdsAtKeys(ConstantArrayType $holder, ConstantArrayType $held, array $keys): bool
+	{
+		$holderKeyTypes = $holder->getKeyTypes();
+		$holderValueTypes = $holder->getValueTypes();
+		foreach ($keys as $i => $j) {
+			if (!$holder->isOptionalKey($i) && $held->isOptionalKey($j)) {
+				return false;
+			}
+			if (!self::holdsValue($holderValueTypes[$i], $held->getOffsetValueType($holderKeyTypes[$i]))) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/** Whether the union of the values is $holder, see holdShape(). */

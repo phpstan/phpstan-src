@@ -110,6 +110,12 @@ final class SwitchHandler implements StmtHandler
 						$caseScope->getPhpVersion(),
 					)->type->toBoolean()->isTrue()->yes();
 				}
+				// a case the case above falls through into is narrowed on the
+				// scope merged with the case above: the same values as its own
+				// path once merged below, but the subject keeps its type whole,
+				// like a benevolent union, instead of losing to the merge what
+				// the falsey narrowing of the cases above split off
+				$caseNarrowingScope = $prevScope !== null ? $caseScope->mergeWith($prevScope) : $caseScope;
 				// the == narrowing composed from the subject's and the case's
 				// results (what the walked synthetic delegates to); the walk is
 				// the composition's miss seam
@@ -120,13 +126,13 @@ final class SwitchHandler implements StmtHandler
 					$condResult,
 					$caseResult,
 					TypeSpecifierContext::createTruthy(),
-					$caseScope,
+					$caseNarrowingScope,
 					null,
 					null,
 				);
 				$branchScope = $caseEqualTypes !== null
-					? $caseScope->applySpecifiedTypes($caseEqualTypes->setRootExpr($condExpr))
-					: $nodeScopeResolver->narrowScopeWithCondition($caseScope, $condExpr, TypeSpecifierContext::createTruthy());
+					? $caseNarrowingScope->applySpecifiedTypes($caseEqualTypes->setRootExpr($condExpr))
+					: $nodeScopeResolver->narrowScopeWithCondition($caseNarrowingScope, $condExpr, TypeSpecifierContext::createTruthy());
 				$scopeForBranches = $nodeScopeResolver->narrowScopeWithCondition($caseScope, $condExpr, TypeSpecifierContext::createFalsey());
 			} else {
 				$hasDefaultCase = true;

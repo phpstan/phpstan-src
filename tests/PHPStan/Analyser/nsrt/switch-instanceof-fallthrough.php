@@ -15,7 +15,7 @@ class Foo
 		switch (true) {
 			case $object instanceof A:
 			case $object instanceof B:
-				assertType('SwitchInstanceOfFallthrough\A|SwitchInstanceOfFallthrough\B~SwitchInstanceOfFallthrough\A&SwitchInstanceOfFallthrough\B', $object);
+				assertType('SwitchInstanceOfFallthrough\A|SwitchInstanceOfFallthrough\B', $object);
 		}
 	}
 

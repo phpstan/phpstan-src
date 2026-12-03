@@ -277,6 +277,18 @@ public:
 					if (UNEXPECTED(isTrue < 0)) return zv::Val();
 					alwaysMatchingCaseFound = isTrue == PT_TRI_YES;
 				}
+				// a case the case above falls through into is narrowed on the
+				// scope merged with the case above: the same values as its own
+				// path once merged below, but the subject keeps its type whole,
+				// like a benevolent union, instead of losing to the merge what
+				// the falsey narrowing of the cases above split off
+				zv::Val caseNarrowingScope;
+				if (!prevScope.isNull()) {
+					caseNarrowingScope = pt_mutating_scope_merge_with(Z_OBJ_P(caseScopeValue.raw()), prevScope.raw());
+					if (UNEXPECTED(caseNarrowingScope.isUndef())) return zv::Val();
+				} else {
+					caseNarrowingScope = zv::Val::copyOf(caseScopeValue.ref());
+				}
 				// the == narrowing composed from the subject's and the case's
 				// results (what the walked synthetic delegates to); the walk is
 				// the composition's miss seam
@@ -291,14 +303,14 @@ public:
 				if (UNEXPECTED(truthy == NULL)) return zv::Val();
 				zval truthyContext;
 				ZVAL_OBJ(&truthyContext, truthy);
-				zv::Val caseEqualTypes = pt_identical_narrowing_helper_specify_equal(helper.raw(), nodeScopeResolver, subject, caseCond.raw(), condResult.raw(), caseResult.raw(), &truthyContext, caseScopeValue.raw(), NULL, NULL);
+				zv::Val caseEqualTypes = pt_identical_narrowing_helper_specify_equal(helper.raw(), nodeScopeResolver, subject, caseCond.raw(), condResult.raw(), caseResult.raw(), &truthyContext, caseNarrowingScope.raw(), NULL, NULL);
 				if (UNEXPECTED(caseEqualTypes.isUndef())) return zv::Val();
 				if (!caseEqualTypes.isNull()) {
 					zv::Val rooted = pt_specified_types_set_root_expr(Z_OBJ_P(caseEqualTypes.raw()), condExpr.raw());
 					if (UNEXPECTED(rooted.isUndef())) return zv::Val();
-					branchScope = pt_mutating_scope_apply_specified_types(Z_OBJ_P(caseScopeValue.raw()), rooted.raw());
+					branchScope = pt_mutating_scope_apply_specified_types(Z_OBJ_P(caseNarrowingScope.raw()), rooted.raw());
 				} else {
-					branchScope = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, caseScopeValue.raw(), condExpr.raw(), &truthyContext);
+					branchScope = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, caseNarrowingScope.raw(), condExpr.raw(), &truthyContext);
 				}
 				if (UNEXPECTED(branchScope.isUndef())) return zv::Val();
 				zend_object *falsey = pt_type_specifier_context_create_falsey();

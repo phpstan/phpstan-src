@@ -39,7 +39,7 @@ final class OverridingAssertsCheck
 	 * @param array<string, string> $parameterNameMapping parent parameter name => child parameter name, without $
 	 * @param array<string, Type> $parameterTypes parent parameter name => its type, without $
 	 * @param string $conditionSubject "it returns" or "it is"
-	 * @param string $identifier such as "method.childAssertType"
+	 * @param 'method.childAssertType'|'property.childAssertType' $identifier
 	 * @return list<IdentifierRuleError>
 	 */
 	public function check(

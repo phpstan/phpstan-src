@@ -111,6 +111,7 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 		// is the kernel's record of it
 		$root = $this->createFixtureRoot([
 			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/self/task/1/children' => '',
 			'/proc/self/status' => "Name:\tphpstan\nVmHWM:\t    5000 kB\nVmRSS:\t    4000 kB\n",
 		]);
 		$tracker = new ProcessTreeMemoryTracker($root);
@@ -120,6 +121,23 @@ class ProcessTreeMemoryTrackerTest extends TestCase
 		$tracker->stop($loop);
 
 		$this->assertSame(5000 * 1024, $tracker->getPeakBytes());
+	}
+
+	public function testNothingIsReportedWhenTheKernelListsNoChildren(): void
+	{
+		// smaps_rollup without the children files: the walk could not find a
+		// single worker, and the main process alone is not the tree's total
+		$root = $this->createFixtureRoot([
+			'/proc/self/smaps_rollup' => self::smapsRollup(1000),
+			'/proc/101/smaps_rollup' => self::smapsRollup(300),
+		]);
+		$tracker = new ProcessTreeMemoryTracker($root);
+		$loop = new StreamSelectLoop();
+
+		$tracker->start($loop);
+		$tracker->stop($loop);
+
+		$this->assertNull($tracker->getPeakBytes());
 	}
 
 	public function testNothingIsReportedWithoutProc(): void

@@ -1021,6 +1021,8 @@ void pt_holder_create_narrowed(zval *result, zval *expr, zval *type, zend_long c
 /* $holder->narrow($expr, $type, $certainty) */
 void pt_holder_narrow(zval *holder, zval *expr, zval *type, zend_long certainty, zval *result);
 bool pt_holder_and(zval *a, zval *b, zval *result);
+/* $holder->generalize($other, $type); false = pending exception */
+bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result);
 bool pt_holder_equals(zval *a, zval *b, bool *out);
 bool pt_holder_equal_types(zval *a, zval *b, bool *out);
 

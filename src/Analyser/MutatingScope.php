@@ -6134,11 +6134,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			) {
 				$generalizedExpressions[$variableExprString] = $variableTypeHolder->getExpr();
 			}
-			$newVariableTypeHolders[$variableExprString] = new ExpressionTypeHolder(
-				$variableTypeHolder->getExpr(),
-				$generalizedType,
-				$variableTypeHolder->getCertainty(),
-			);
+			$newVariableTypeHolders[$variableExprString] = $variableTypeHolder->generalize($otherVariableTypeHolders[$variableExprString], $generalizedType);
 		}
 
 		return $newVariableTypeHolders;

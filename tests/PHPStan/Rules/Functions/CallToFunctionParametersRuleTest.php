@@ -4040,6 +4040,12 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15942(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15942.php'], []);
+	}
+
 	public function testRecursiveTypes(): void
 	{
 		$this->analyse([__DIR__ . '/data/recursive-types.php'], [

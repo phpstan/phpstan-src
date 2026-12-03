@@ -11135,10 +11135,8 @@ public:
 			if (!equal) {
 				generalizedExpressions.set(variableExprString.get(), zv::Val::copyOf(variableExpr.ref()));
 			}
-			zend_long certainty = holderCertainty(zv::Ref(entry.value));
-			if (UNEXPECTED(certainty < 0)) return zv::Val();
 			zval holderZv;
-			pt_holder_create(&holderZv, variableExpr.raw(), generalizedType.raw(), certainty);
+			if (UNEXPECTED(!pt_holder_generalize(entry.value, zv::Ref(otherHolder).deref().raw(), generalizedType.raw(), &holderZv))) return zv::Val();
 			newVariableTypeHolders.set(variableExprString.get(), zv::Val::adopt(holderZv));
 		}
 

@@ -208,6 +208,29 @@ foreach ($combos as [$e1, $t1, $c1]) {
 		check($pa->getExpr() === $na->getExpr() || $pa->getExpr()->name === $na->getExpr()->name, "ETH and expr");
 	}
 }
+// generalize(): keeps the origin only when both holders were narrowed from the same value
+$narrowedFromOf = static fn ($holder) => (fn () => $this->narrowedFrom)->call($holder)?->describe(\PHPStan\Type\VerbosityLevel::precise());
+$generalizeHolders = static fn ($h, $all) => [
+	'narrowed' => $h($expr1, $int, $all['yes'])->narrow($expr1, $string, $all['yes']),
+	'narrowedTwice' => $h($expr1, $int, $all['maybe'])->narrow($expr1, $string, $all['maybe'])->narrow($expr1, $string, $all['maybe']),
+	'origin' => $h($expr1, $int, $all['maybe']),
+	'other' => $h($expr1, $string, $all['yes']),
+	'otherNarrowed' => $h($expr1, $string, $all['yes'])->narrow($expr1, $string, $all['yes']),
+];
+$pGeneralize = $generalizeHolders($pH, $pAll);
+$nGeneralize = $generalizeHolders($nH, $nAll);
+foreach ($pGeneralize as $a => $pA) {
+	foreach ($pGeneralize as $b => $pB) {
+		$pg = $pA->generalize($pB, $int2);
+		$ng = $nGeneralize[$a]->generalize($nGeneralize[$b], $int2);
+		check($pg->getType() === $int2 && $ng->getType() === $int2, "ETH generalize type $a/$b");
+		check($pg->getCertainty()->describe() === $ng->getCertainty()->describe(), "ETH generalize certainty $a/$b");
+		check($pg->getExpr() === $ng->getExpr(), "ETH generalize expr $a/$b");
+		check($narrowedFromOf($pg) === $narrowedFromOf($ng), "ETH generalize narrowedFrom $a/$b: " . var_export($narrowedFromOf($pg), true) . ' vs ' . var_export($narrowedFromOf($ng), true));
+	}
+}
+check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['origin'], $int2)) === 'int', 'ETH generalize keeps a shared origin');
+check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['otherNarrowed'], $int2)) === null, 'ETH generalize drops differing origins');
 // identity semantics of and(): same type object, certainty yes+yes -> $this
 $n1 = $nH($expr1, $int, $nYes);
 $n2 = $nH($expr2, $int, $nYes);

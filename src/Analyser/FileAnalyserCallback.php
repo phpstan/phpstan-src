@@ -182,7 +182,7 @@ final class FileAnalyserCallback
 					}
 				}
 
-				$error = $this->ruleErrorTransformer->transform($ruleError, $scope, $parserNodes, $node);
+				$error = $this->ruleErrorTransformer->transform($ruleError, $scope, $parserNodes, $node, true);
 
 				if ($error->canBeIgnored()) {
 					foreach ($this->ignoreErrorExtensions as $ignoreErrorExtension) {

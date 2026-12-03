@@ -815,6 +815,11 @@ zv::Val pt_callable_infer_template_types_on_acceptors(zend_object *self, pt_call
  * NativeParameterReflection over $cb of its type and default value;
  * UNDEF = pending exception */
 zv::Val pt_callable_traverse_parameters(zval *parameters, zend_fcall_info *fci, zend_fcall_info_cache *fcc);
+/* the traverse() `$mapped` closure: $callable called with the type, noting
+ * whether any call returned another object than it got (read it with
+ * pt_change_tracking_callback_changed()); never UNDEF */
+zv::Val pt_change_tracking_callback(zval *callable);
+bool pt_change_tracking_callback_changed(zval *tracker);
 /* the traverseSimultaneously() parameter mapping over the left and right
  * parameter lists of equal size; UNDEF = pending exception */
 zv::Val pt_callable_traverse_parameters_simultaneously(zval *leftParameters, zval *rightParameters, zend_fcall_info *fci, zend_fcall_info_cache *fcc);

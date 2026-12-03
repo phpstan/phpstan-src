@@ -3491,6 +3491,37 @@ zv::Val pt_callable_traverse_parameters(zval *parameters, zend_fcall_info *fci, 
 	return zv::Val(std::move(mapped));
 }
 
+/* $mapped's body — captures: $cb, $changed (written in place, the
+ * holder's by-reference `use (&$changed)`) */
+static void changeTrackingCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+{
+	if (UNEXPECTED(argc < 1)) {
+		zend_throw_error(NULL, "phpstan_turbo: the traverse callback takes a type");
+		return;
+	}
+	zv::Val newType = pt_type_call_callable(&captures[0], 1, argv);
+	if (UNEXPECTED(newType.isUndef())) return;
+	/* the twin's `: Type` return type */
+	zval result = newType.take();
+	if (UNEXPECTED(!pt_type_callback_result_check(&result))) return;
+	zval *type = &argv[0];
+	ZVAL_DEREF(type);
+	if (Z_TYPE_P(type) != IS_OBJECT || Z_OBJ(result) != Z_OBJ_P(type)) {
+		ZVAL_TRUE(&captures[1]);
+	}
+	ZVAL_COPY_VALUE(return_value, &result);
+}
+
+zv::Val pt_change_tracking_callback(zval *callable)
+{
+	return pt_native_closure(&changeTrackingCallbackBody, callable, false);
+}
+
+bool pt_change_tracking_callback_changed(zval *tracker)
+{
+	return Z_TYPE(pt_native_closure_captures(Z_OBJ_P(tracker))[1]) == IS_TRUE;
+}
+
 zv::Val pt_callable_traverse_parameters_simultaneously(zval *leftParameters, zval *rightParameters, zend_fcall_info *fci, zend_fcall_info_cache *fcc)
 {
 	if (UNEXPECTED(Z_TYPE_P(leftParameters) != IS_ARRAY || Z_TYPE_P(rightParameters) != IS_ARRAY)) {

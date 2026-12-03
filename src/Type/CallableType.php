@@ -590,28 +590,41 @@ class CallableType implements CompoundType, CallableParametersAcceptor
 			return $this;
 		}
 
-		$parameters = array_map(static function (ParameterReflection $param) use ($cb): NativeParameterReflection {
+		$changed = false;
+		$mapped = static function (Type $type) use ($cb, &$changed): Type {
+			$newType = $cb($type);
+			if ($newType !== $type) {
+				$changed = true;
+			}
+
+			return $newType;
+		};
+
+		$parameters = array_map(static function (ParameterReflection $param) use ($mapped): NativeParameterReflection {
 			$defaultValue = $param->getDefaultValue();
 			return new NativeParameterReflection(
 				$param->getName(),
 				$param->isOptional(),
-				$cb($param->getType()),
+				$mapped($param->getType()),
 				$param->passedByReference(),
 				$param->isVariadic(),
-				$defaultValue !== null ? $cb($defaultValue) : null,
+				$defaultValue !== null ? $mapped($defaultValue) : null,
 			);
 		}, $this->getParameters());
 
-		return new self(
+		$traversed = new self(
 			$parameters,
-			$cb($this->getReturnType()),
+			$mapped($this->getReturnType()),
 			$this->isVariadic(),
 			$this->templateTypeMap,
 			$this->resolvedTemplateTypeMap,
 			$this->templateTags,
 			$this->isPure,
-			$this->assertions->mapTypes($cb),
+			$this->assertions->mapTypes($mapped),
 		);
+
+		// an unchanged callable keeps its identity, like the unions holding it
+		return $changed ? $traversed : $this;
 	}
 
 	public function traverseSimultaneously(Type $right, callable $cb): Type

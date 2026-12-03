@@ -96,7 +96,7 @@ final class GithubErrorFormatter implements ErrorFormatter
 
 		$identifier = $error->getIdentifier();
 		if ($identifier !== null) {
-			$message .= sprintf("\n🪪  [%s](https://phpstan.org/error-identifiers/%s)", $identifier, $identifier);
+			$message .= sprintf("\n🪪  %s: https://phpstan.org/error-identifiers/%s", $identifier, $identifier);
 			if (!$error->canBeIgnored()) {
 				$message .= ' (non-ignorable)';
 			}

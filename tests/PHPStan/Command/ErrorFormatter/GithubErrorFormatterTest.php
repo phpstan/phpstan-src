@@ -131,8 +131,8 @@ class GithubErrorFormatterTest extends ErrorFormatterTestCase
 		));
 
 		$this->assertSame(
-			'::error file=foo.php,line=1,col=0::Fixable error%0A🔧  Can be fixed automatically. Run PHPStan again with --fix.%0A🪪  [foo.bar](https://phpstan.org/error-identifiers/foo.bar)
-::error file=foo.php,line=2,col=0::Non-ignorable error%0A🪪  [foo.baz](https://phpstan.org/error-identifiers/foo.baz) (non-ignorable)
+			'::error file=foo.php,line=1,col=0::Fixable error%0A🔧  Can be fixed automatically. Run PHPStan again with --fix.%0A🪪  foo.bar: https://phpstan.org/error-identifiers/foo.bar
+::error file=foo.php,line=2,col=0::Non-ignorable error%0A🪪  foo.baz: https://phpstan.org/error-identifiers/foo.baz (non-ignorable)
 ::error file=foo.php,line=3,col=0::Multi-line tip%0A💡  First line%0A💡  Second line in phpstan.neon
 ::error file=foo.php,line=4,col=0::Tip with type%0A💡  Use array<int, string> instead.
 ',

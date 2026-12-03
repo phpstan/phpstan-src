@@ -42,6 +42,10 @@ final class PropertyHookAssertRule implements Rule
 			// a set hook returns void and runs on assignment, there is no result to narrow by
 			$tagNames = [];
 			foreach ($hookReflection->getAsserts()->getAll() as $assertTag) {
+				if (!$assertTag->isExplicit()) {
+					// inherited, reported above the overridden hook
+					continue;
+				}
 				$tagNames[] = $this->helper->getTagName($assertTag);
 			}
 

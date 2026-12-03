@@ -31,6 +31,7 @@
  */
 
 #include "support.h"
+#include <vector>
 #include "generated/MatchHandler.h"
 #include "generated/TypeResult.h"
 
@@ -1414,17 +1415,37 @@ private:
 		if (UNEXPECTED(!requireArguments(argc, 1, pt_mh_closure_name))) return;
 		bool nativeTypesPromoted = zend_is_true(&argv[0]);
 		HashTable *armTypeResults = Z_ARRVAL(captures[0]);
-		zv::Arr types = zv::Arr::create(zend_hash_num_elements(armTypeResults));
+		std::vector<zv::Val> types;
+		std::vector<zv::Val> narrowedFromTypes;
+		types.reserve(zend_hash_num_elements(armTypeResults));
+		narrowedFromTypes.reserve(zend_hash_num_elements(armTypeResults));
 		for (zv::ArrayEntry entry : zv::TableRef(armTypeResults)) {
-			zval *armResult = zend_hash_index_find(Z_ARRVAL_P(entry.value().raw()), 0);
+			HashTable *armTypeResult = Z_ARRVAL_P(entry.value().raw());
+			zval *armResult = zend_hash_index_find(armTypeResult, 0);
+			zval *bodyScope = zend_hash_index_find(armTypeResult, 1);
+			zval *body = zend_hash_index_find(armTypeResult, 2);
 			zv::Val type = pt_expression_result_get_keep_void_type(armResult, nativeTypesPromoted);
 			if (UNEXPECTED(type.isUndef())) return;
-			types.push(std::move(type));
+			types.push_back(std::move(type));
+			zv::Val promotedBodyScope;
+			zend_object *narrowingScope = Z_OBJ_P(bodyScope);
+			if (nativeTypesPromoted) {
+				promotedBodyScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(narrowingScope);
+				if (UNEXPECTED(promotedBodyScope.isUndef())) return;
+				narrowingScope = Z_OBJ_P(promotedBodyScope.raw());
+			}
+			zv::Val narrowedFrom = pt_mutating_scope_get_narrowed_from_type(narrowingScope, Z_OBJ_P(body));
+			if (UNEXPECTED(narrowedFrom.isUndef())) return;
+			narrowedFromTypes.push_back(std::move(narrowedFrom));
 		}
-		HashTable *typesTable = types.table();
-		zv::Val union_ = HT_IS_PACKED(typesTable) && typesTable->nNumUsed == zend_hash_num_elements(typesTable)
-			? pt_type_combinator_join_values(zend_hash_num_elements(typesTable), typesTable->arPacked)
-			: pt_type_combinator_join_values(0, NULL);
+		/* contiguous borrowed zvals of the owned values */
+		std::vector<zval> typesArgv(types.size());
+		std::vector<zval> narrowedFromArgv(types.size());
+		for (size_t i = 0; i < types.size(); i++) {
+			ZVAL_COPY_VALUE(&typesArgv[i], types[i].raw());
+			ZVAL_COPY_VALUE(&narrowedFromArgv[i], narrowedFromTypes[i].raw());
+		}
+		zv::Val union_ = pt_type_combinator_join_narrowed_values((uint32_t) types.size(), typesArgv.data(), narrowedFromArgv.data());
 		if (UNEXPECTED(union_.isUndef())) return;
 		union_.intoReturnValue(return_value);
 	}

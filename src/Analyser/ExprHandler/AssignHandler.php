@@ -1399,7 +1399,7 @@ final class AssignHandler implements ExprHandler
 					$nativeType,
 					TrinaryLogic::createYes(),
 					[],
-				)->assignObjectAlias($var->name, $assignedExpr);
+				)->assignObjectAlias($var->name, $assignedExpr)->assignNarrowedFrom($var->name, $assignedExpr);
 				foreach ($conditionalExpressions as $exprString => $holders) {
 					$scope = $scope->addConditionalExpressions((string) $exprString, $holders);
 				}

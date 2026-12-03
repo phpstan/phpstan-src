@@ -357,6 +357,17 @@ private:
 		if (UNEXPECTED(!booleanConditionType.init(condType.raw()))) return zv::Val();
 		zv::Val elseType = pt_expression_result_get_type_on_scope(elseResult, elseProcessingScope, nativeTypesPromoted);
 		if (UNEXPECTED(elseType.isUndef())) return zv::Val();
+		zv::Val promotedElseProcessingScope;
+		zval *elseNarrowingScope = elseProcessingScope;
+		if (nativeTypesPromoted) {
+			promotedElseProcessingScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(elseProcessingScope));
+			if (UNEXPECTED(promotedElseProcessingScope.isUndef())) return zv::Val();
+			elseNarrowingScope = promotedElseProcessingScope.raw();
+		}
+		zval *elseExpr = ternaryElse(expr);
+		if (UNEXPECTED(elseExpr == NULL)) return zv::Val();
+		zv::Val elseNarrowedFrom = pt_mutating_scope_get_narrowed_from_type(Z_OBJ_P(elseNarrowingScope), Z_OBJ_P(elseExpr));
+		if (UNEXPECTED(elseNarrowedFrom.isUndef())) return zv::Val();
 		zval *ifExpr = ternaryIf(expr);
 		if (UNEXPECTED(ifExpr == NULL)) return zv::Val();
 		if (Z_TYPE_P(ifExpr) == IS_NULL || Z_TYPE_P(ifResult) == IS_NULL) {
@@ -389,8 +400,13 @@ private:
 
 			zv::Val truthyPart = pt_type_combinator_call(PT_LC("removefalsey"), 1, condTruthyType.raw());
 			if (UNEXPECTED(truthyPart.isUndef())) return zv::Val();
+			zval *cond = ternaryCond(expr);
+			if (UNEXPECTED(cond == NULL)) return zv::Val();
+			zv::Val condNarrowedFrom = pt_mutating_scope_get_narrowed_from_type(Z_OBJ_P(ifProcessingScope), Z_OBJ_P(cond));
+			if (UNEXPECTED(condNarrowedFrom.isUndef())) return zv::Val();
 			zv::Args unionArgv{truthyPart.raw(), elseType.raw()};
-			return pt_type_combinator_join_values(2, unionArgv);
+			zv::Args narrowedFromArgv{condNarrowedFrom.raw(), elseNarrowedFrom.raw()};
+			return pt_type_combinator_join_narrowed_values(2, unionArgv, narrowedFromArgv);
 		}
 
 		zv::Val ifType = pt_expression_result_get_type_on_scope(ifResult, ifProcessingScope, nativeTypesPromoted);
@@ -403,8 +419,11 @@ private:
 		if (UNEXPECTED(isFalse < 0)) return zv::Val();
 		if (isFalse) return elseType;
 
+		zv::Val ifNarrowedFrom = pt_mutating_scope_get_narrowed_from_type(Z_OBJ_P(ifProcessingScope), Z_OBJ_P(ifExpr));
+		if (UNEXPECTED(ifNarrowedFrom.isUndef())) return zv::Val();
 		zv::Args unionArgv{ifType.raw(), elseType.raw()};
-		return pt_type_combinator_join_values(2, unionArgv);
+		zv::Args narrowedFromArgv{ifNarrowedFrom.raw(), elseNarrowedFrom.raw()};
+		return pt_type_combinator_join_narrowed_values(2, unionArgv, narrowedFromArgv);
 	}
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use

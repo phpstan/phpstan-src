@@ -120,4 +120,9 @@ final class ExpressionTypeHolder
 		return $this->certainty;
 	}
 
+	public function getNarrowedFrom(): ?Type
+	{
+		return $this->narrowedFrom;
+	}
+
 }

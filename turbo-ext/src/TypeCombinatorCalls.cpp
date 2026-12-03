@@ -91,6 +91,24 @@ zv::Val pt_type_combinator_join_values(uint32_t argc, zval *argv)
 	return pt_type_call_static(PT_CLASS_TYPE_COMBINATOR, PT_LC("witnessabsorbedtypes"), argc + 1, args.data());
 }
 
+zv::Val pt_type_combinator_join_narrowed_values(uint32_t argc, zval *types, zval *narrowedFromTypes)
+{
+	/* the union is all joinNarrowedValues() answers unless it is a mixed
+	 * that keeps a witness type */
+	zv::Val unioned = pt_type_combinator_union(argc, types);
+	if (unioned.isUndef() || argc < 2 || Z_TYPE_P(unioned.raw()) != IS_OBJECT || (Z_OBJCE_P(unioned.raw()) != pt_ce_mixed_type && Z_OBJCE_P(unioned.raw()) != pt_ce_error_type)) {
+		return unioned;
+	}
+	zv::Arr typesList = zv::Arr::create(argc);
+	zv::Arr narrowedFromList = zv::Arr::create(argc);
+	for (uint32_t i = 0; i < argc; i++) {
+		typesList.push(zv::Val::copyOf(zv::Ref(&types[i])));
+		narrowedFromList.push(Z_TYPE(narrowedFromTypes[i]) == IS_OBJECT ? zv::Val::copyOf(zv::Ref(&narrowedFromTypes[i])) : zv::Val::null());
+	}
+	zv::Args args{typesList.raw(), narrowedFromList.raw()};
+	return pt_type_call_static(PT_CLASS_TYPE_COMBINATOR, PT_LC("joinnarrowedvalues"), 2, args);
+}
+
 zv::Val pt_type_combinator_intersect(uint32_t argc, zval *argv)
 {
 	if (UNEXPECTED(!requireObjects(argc, argv))) return zv::Val();

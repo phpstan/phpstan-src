@@ -1275,6 +1275,10 @@ zv::Val pt_type_combinator_call_spread(const char *lcname, size_t len, HashTable
 zv::Val pt_type_combinator_union(uint32_t argc, zval *argv);
 /* TypeCombinator::joinValues(...$types); UNDEF = pending exception */
 zv::Val pt_type_combinator_join_values(uint32_t argc, zval *argv);
+/* TypeCombinator::joinNarrowedValues($types, $narrowedFromTypes) of argc
+ * types and the narrowedFrom zval at the same index (null or UNDEF for none);
+ * UNDEF = pending exception */
+zv::Val pt_type_combinator_join_narrowed_values(uint32_t argc, zval *types, zval *narrowedFromTypes);
 zv::Val pt_type_combinator_intersect(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_remove(zval *fromType, zval *typeToRemove);
 zv::Val pt_type_combinator_remove_null(zval *type);
@@ -2490,6 +2494,10 @@ zv::Val pt_mutating_scope_exit_first_level_statements(zend_object *scope);
 zv::Val pt_mutating_scope_with_template_argument_frame(zend_object *scope, zval *frame);
 zv::Val pt_mutating_scope_with_template_argument_constraints(zend_object *scope, zval *constraints);
 zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_object *expr);
+/* $scope->getNarrowedFromType($expr); UNDEF = pending exception */
+zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object *expr);
+/* $scope->assignNarrowedFrom($variableName, $assignedExpr); UNDEF = pending exception */
+zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr);
 [[nodiscard]] bool pt_mutating_scope_equals(zend_object *scope, zend_object *otherScope, bool &out);
 zv::Val pt_mutating_scope_generalize_with(zend_object *scope, zend_object *otherScope);
 zv::Val pt_mutating_scope_get_differing_variable_roots(zend_object *scope, zend_object *other);

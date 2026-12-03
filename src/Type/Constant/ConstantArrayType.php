@@ -3191,7 +3191,7 @@ class ConstantArrayType implements Type
 		$describeValue = function (bool $truncate) use ($level, $arrayName): string {
 			$items = [];
 			$values = [];
-			$exportValuesOnly = true;
+			$exportValuesOnly = !$this->shouldNameItsKeys();
 			foreach ($this->keyTypes as $i => $keyType) {
 				$valueType = $this->valueTypes[$i];
 				if ($keyType->getValue() !== $i) {
@@ -3272,6 +3272,12 @@ class ConstantArrayType implements Type
 			static fn (): string => $describeValue(true),
 			static fn (): string => $describeValue(false),
 		);
+	}
+
+	/** With bleeding edge, array{X, Y} is a list, so a shape that might not be one names its keys. */
+	private function shouldNameItsKeys(): bool
+	{
+		return count($this->keyTypes) > 1 && !$this->isList->yes() && BleedingEdgeToggle::isBleedingEdge();
 	}
 
 	/** @param bool $namingKeys whether the description names the keys, as a shape does */
@@ -4331,7 +4337,7 @@ class ConstantArrayType implements Type
 	{
 		$items = [];
 		$values = [];
-		$exportValuesOnly = true;
+		$exportValuesOnly = !$this->shouldNameItsKeys();
 		foreach ($this->keyTypes as $i => $keyType) {
 			if ($keyType->getValue() !== $i) {
 				$exportValuesOnly = false;

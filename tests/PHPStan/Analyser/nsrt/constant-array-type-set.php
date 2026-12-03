@@ -11,7 +11,7 @@ class Foo
 	{
 		$a = [1, 2, 3];
 		$a[$i] = 4;
-		assertType('array{1|4, 2|4, 3|4, ...<int<min, -1>|int<3, max>, 4>}', $a);
+		assertType('array{0: 1|4, 1: 2|4, 2: 3|4, ...<int<min, -1>|int<3, max>, 4>}', $a);
 
 		$b = [1, 2, 3];
 		$b[3] = 4;
@@ -72,7 +72,7 @@ class Foo
 	{
 		$a = [false, false, false, false, false];
 		$a[$offset] = true;
-		assertType('array{bool, bool, bool, bool, bool, ...<int<5, max>, true>}', $a);
+		assertType('array{0: bool, 1: bool, 2: bool, 3: bool, 4: bool, ...<int<5, max>, true>}', $a);
 	}
 
 	/**
@@ -83,7 +83,7 @@ class Foo
 	{
 		$a = [false, false, false, false, false];
 		$a[$offset] = true;
-		assertType('array{bool, false, false, false, false, ...<int<min, -1>, true>}', $a);
+		assertType('array{0: bool, 1: false, 2: false, 3: false, 4: false, ...<int<min, -1>, true>}', $a);
 	}
 
 	/**

@@ -70,7 +70,7 @@ function (): void {
 	$value = Option::some(1)
 		->zip(Option::some(2));
 
-	assertType('Bug10254\\Option<array{1, 2}>', $value);
+	assertType('Bug10254\\Option<array{0: 1, 1: 2}>', $value);
 
 	$value1 = $value->map(function ($value) {
 		assertType('1', $value[0]);

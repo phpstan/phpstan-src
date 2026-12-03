@@ -47,7 +47,7 @@ class Foo
 	public function keysTheArrayCanHave(array $a, array $b): void
 	{
 		if ($a === $b) {
-			assertType('array{int, int}', $a);
+			assertType('array{0: int, 1: int}', $a);
 		}
 	}
 

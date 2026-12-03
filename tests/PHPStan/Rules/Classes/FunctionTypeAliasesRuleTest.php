@@ -99,8 +99,18 @@ class FunctionTypeAliasesRuleTest extends RuleTestCase
 				32,
 			],
 			[
+				'Invalid type definition detected in type alias OutsideBound.',
+				42,
+				'Type \'x\' in type alias Bounded<B> is not subtype of the bound int of its parameter B.',
+			],
+			[
+				'Invalid type definition detected in type alias TooFewArguments.',
+				42,
+				'Type alias Pair<A, B> takes 2 type arguments, 1 given.',
+			],
+			[
 				'Type alias V of function FunctionTypeAliasesRule\\shadowedByImport() shadows @template V of function FunctionTypeAliasesRule\\shadowedByImport().',
-				51,
+				61,
 			],
 		]);
 	}

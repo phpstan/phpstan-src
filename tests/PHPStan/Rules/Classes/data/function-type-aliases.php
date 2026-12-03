@@ -34,6 +34,16 @@ class Foo
 	}
 
 	/**
+	 * @phpstan-type Pair<A, B> array{A, B}
+	 * @phpstan-type TooFewArguments Pair<int>
+	 * @phpstan-type Bounded<B of int> list<B>
+	 * @phpstan-type OutsideBound Bounded<'x'>
+	 */
+	public function doBaz(): void
+	{
+	}
+
+	/**
 	 * @phpstan-type Fine array{int}
 	 * @phpstan-import-type ClassAlias from Src
 	 */

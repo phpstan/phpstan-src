@@ -506,9 +506,13 @@ final class LocalTypeAliasesCheck
 			}
 
 			if ($type instanceof ErrorType) {
-				$errors[] = RuleErrorBuilder::message(sprintf('Invalid type definition detected in type alias %s.', $aliasName))
-					->identifier('typeAlias.invalidType')
-					->build();
+				$errorBuilder = RuleErrorBuilder::message(sprintf('Invalid type definition detected in type alias %s.', $aliasName))
+					->identifier('typeAlias.invalidType');
+				$reason = $type->getReason();
+				if ($reason !== null) {
+					$errorBuilder->tip($reason);
+				}
+				$errors[] = $errorBuilder->build();
 				$foundError = true;
 				return $type;
 			}

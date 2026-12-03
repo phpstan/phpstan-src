@@ -3,6 +3,7 @@
 namespace PHPStan\Fixable;
 
 use PHPStan\Analyser\Error;
+use PHPStan\Analyser\FixedErrorDiff;
 use PHPStan\File\FileReader;
 use PHPStan\File\FileWriter;
 use PHPStan\Rules\Rule;
@@ -43,6 +44,26 @@ class ErrorFixerTest extends RuleTestCase
 				str_replace('doFoo(REMOVE_ARG, 1, REMOVE_ARG, REMOVE_ARG);', 'doFoo(1, REMOVE_ARG, REMOVE_ARG);', $code),
 				FileReader::read($file),
 			);
+		} finally {
+			@unlink($file);
+		}
+	}
+
+	public function testErrorWithoutBuiltDiffIsSkipped(): void
+	{
+		$file = tempnam(sys_get_temp_dir(), 'phpstan-error-fixer');
+		try {
+			$code = "<?php\n\nfoo();\n";
+			FileWriter::write($file, $code);
+			$error = new Error('Fixable, but the diff was not built.', $file, fixedErrorDiffs: [FixedErrorDiff::notBuilt($file)]);
+			$this->assertTrue($error->isFixable());
+
+			$result = self::getContainer()->getByType(ErrorFixer::class)->fix([$error]);
+
+			$this->assertSame([], $result->getFixedErrors());
+			$this->assertSame([], $result->getSkippedErrors());
+			$this->assertSame([], $result->getChangedFiles());
+			$this->assertSame($code, FileReader::read($file));
 		} finally {
 			@unlink($file);
 		}

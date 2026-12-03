@@ -306,6 +306,38 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 		unlink($file);
 	}
 
+	public function testDiffOfFixIsBuiltOnlyWhenAskedFor(): void
+	{
+		$file = sys_get_temp_dir() . '/phpstan-collected-data-reuse-no-diff-' . uniqid() . '.php';
+		file_put_contents($file, "<?php\n\nfoo(1);\n");
+		$rule = new FixCollectedFuncCallRule(self::getContainer()->getService('defaultAnalysisParser'));
+		$collectedData = [
+			$file => [FooFuncCallCollector::class => [3]],
+		];
+
+		$result = $this->finalize([$rule], $collectedData, false, [], buildFixes: false);
+		$errors = $result->getAnalyserResult()->getUnorderedErrors();
+		$this->assertCount(1, $errors);
+		$this->assertTrue($errors[0]->isFixable());
+		$this->assertCount(1, $errors[0]->getFixedErrorDiffs());
+		$this->assertSame($file, $errors[0]->getFixedErrorDiffs()[0]->file);
+		$this->assertFalse($errors[0]->getFixedErrorDiffs()[0]->isBuilt());
+
+		// a marker does not depend on the contents of the file
+		file_put_contents($file, "<?php\n\nfoo(1);\n// edited\n");
+		$result = $this->finalize([$rule], $collectedData, false, $result->getCollectedDataRuleResults(), buildFixes: false);
+		$this->assertSame(1, $result->getReusedRulesCount());
+
+		// the diffs are asked for, the rule has to run again to build them
+		$result = $this->finalize([$rule], $collectedData, false, $result->getCollectedDataRuleResults());
+		$this->assertSame(0, $result->getReusedRulesCount());
+		$errors = $result->getAnalyserResult()->getUnorderedErrors();
+		$this->assertCount(1, $errors);
+		$this->assertTrue($errors[0]->getFixedErrorDiffs()[0]->isBuilt());
+
+		unlink($file);
+	}
+
 	public function testEveryRuleRunsWithoutTheFeatureToggle(): void
 	{
 		$rule = new EarlyReturnRule();
@@ -336,7 +368,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 	 * @param CollectorData $collectedData
 	 * @param array<string, CollectedDataRuleResult> $previousResults
 	 */
-	private function finalize(array $rules, array $collectedData, bool $onlyFiles, array $previousResults, bool $reuse = true, ?ValueDependencyCollector $valueDependencyCollector = null): FinalizerResult
+	private function finalize(array $rules, array $collectedData, bool $onlyFiles, array $previousResults, bool $reuse = true, ?ValueDependencyCollector $valueDependencyCollector = null, bool $buildFixes = true): FinalizerResult
 	{
 		$finalizer = new AnalyserResultFinalizer(
 			new DirectRegistry($rules),
@@ -368,7 +400,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 			reachedInternalErrorsCountLimit: false,
 			peakMemoryUsageBytes: 0,
 			processedFiles: [],
-		), $onlyFiles, false, null, null, $previousResults);
+		), $onlyFiles, false, null, null, $previousResults, buildFixes: $buildFixes);
 	}
 
 	/**

@@ -1709,6 +1709,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
+	 * The type of the value a narrowing refined the tracked expression's type
+	 * from, null when the expression is not tracked or holds a value of its own.
+	 *
+	 * @internal
+	 */
+	public function getNarrowedFromType(Expr $node): ?Type
+	{
+		$exprString = $this->getNodeKey($node);
+		if (!array_key_exists($exprString, $this->expressionTypes)) {
+			return null;
+		}
+
+		return $this->expressionTypes[$exprString]->getNarrowedFrom();
+	}
+
+	/**
 	 * @param MethodReflection|FunctionReflection|null $reflection
 	 */
 	public function pushInFunctionCall($reflection, ?ParameterReflection $parameter, bool $rememberTypes): self
@@ -3882,6 +3898,39 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return $this->specifyObjectAlias($variable, $assignedExpr, $certainty);
+	}
+
+	/**
+	 * The variable just assigned the value of $assignedExpr holds a narrowing of
+	 * the same value $assignedExpr was narrowed from, which a scope merge must
+	 * not keep as a witness type (see ExpressionTypeHolder::and()).
+	 *
+	 * @internal
+	 */
+	public function assignNarrowedFrom(string $variableName, Expr $assignedExpr): self
+	{
+		$exprString = '$' . $variableName;
+		$assignedExprString = $this->getNodeKey($assignedExpr);
+		if ($exprString === $assignedExprString) {
+			return $this;
+		}
+
+		$holder = $this->expressionTypes[$exprString] ?? null;
+		$assignedHolder = $this->expressionTypes[$assignedExprString] ?? null;
+		if ($holder === null || $assignedHolder === null || $assignedHolder->getNarrowedFrom() === null || !$holder->equalTypes($assignedHolder)) {
+			return $this;
+		}
+
+		$scope = $this->openSpecificationScope();
+		$scope->expressionTypes[$exprString] = new ExpressionTypeHolder($holder->getExpr(), $holder->getType(), $holder->getCertainty(), $assignedHolder->getNarrowedFrom());
+
+		$nativeHolder = $this->nativeExpressionTypes[$exprString] ?? null;
+		$nativeAssignedHolder = $this->nativeExpressionTypes[$assignedExprString] ?? null;
+		if ($nativeHolder !== null && $nativeAssignedHolder !== null && $nativeAssignedHolder->getNarrowedFrom() !== null && $nativeHolder->equalTypes($nativeAssignedHolder)) {
+			$scope->nativeExpressionTypes[$exprString] = new ExpressionTypeHolder($nativeHolder->getExpr(), $nativeHolder->getType(), $nativeHolder->getCertainty(), $nativeAssignedHolder->getNarrowedFrom());
+		}
+
+		return $scope;
 	}
 
 	/**

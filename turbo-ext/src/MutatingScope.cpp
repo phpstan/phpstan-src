@@ -807,6 +807,7 @@ public:
 
 	static zv::Val holderExpr(zv::Ref holder) { return holderRead(holder, PT_ETH_PROP_EXPR, PT_LC("getexpr")); }
 	static zv::Val holderType(zv::Ref holder) { return holderRead(holder, PT_ETH_PROP_TYPE, PT_LC("gettype")); }
+	static zv::Val holderNarrowedFrom(zv::Ref holder) { return holderRead(holder, PT_ETH_PROP_NARROWED_FROM, PT_LC("getnarrowedfrom")); }
 
 	/* the PT_TRI_* value of $holder->getCertainty(); -1 = pending exception */
 	[[nodiscard]] static zend_long holderCertainty(zv::Ref holder)
@@ -7466,6 +7467,74 @@ public:
 		return specifyObjectAlias(variable.raw(), assignedExpr, certainty);
 	}
 
+	/* (twin assignNarrowedFrom()) — the variable just assigned the value of
+	 * $assignedExpr holds a narrowing of the value $assignedExpr was narrowed
+	 * from */
+	zv::Val assignNarrowedFrom(zend_string *variableName, zval *assignedExpr)
+	{
+		zv::Str exprString = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName)));
+		zv::Val assignedKey = thisGetNodeKey(assignedExpr);
+		if (UNEXPECTED(assignedKey.isUndef())) return zv::Val();
+		zend_string *assignedExprString = keyString(assignedKey);
+		if (UNEXPECTED(assignedExprString == NULL)) return zv::Val();
+		if (zend_string_equals(exprString.get(), assignedExprString)) return self_();
+
+		zval *holder, *assignedHolder;
+		bool qualifies;
+		if (UNEXPECTED(!narrowedFromHolders(PT_MS_PROP_EXPRESSION_TYPES, exprString.get(), assignedExprString, holder, assignedHolder, qualifies))) return zv::Val();
+		if (!qualifies) return self_();
+		zval *nativeHolder, *nativeAssignedHolder;
+		bool nativeQualifies;
+		if (UNEXPECTED(!narrowedFromHolders(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, exprString.get(), assignedExprString, nativeHolder, nativeAssignedHolder, nativeQualifies))) return zv::Val();
+
+		zv::Val scope = openSpecificationScope();
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zend_object *scopeObject = requireObject(scope, "assignNarrowedFrom");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		if (UNEXPECTED(!writeNarrowedFromHolder(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), exprString.get(), holder, assignedHolder))) return zv::Val();
+		if (nativeQualifies && UNEXPECTED(!writeNarrowedFromHolder(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), exprString.get(), nativeHolder, nativeAssignedHolder))) return zv::Val();
+
+		return scope;
+	}
+
+	/* $holder = $table[$exprString] ?? null, $assignedHolder =
+	 * $table[$assignedExprString] ?? null, and whether both exist, the
+	 * assigned one was narrowed and they hold equal types; false = pending
+	 * exception */
+	[[nodiscard]] bool narrowedFromHolders(uint32_t tableSlot, zend_string *exprString, zend_string *assignedExprString, zval *&holder, zval *&assignedHolder, bool &out)
+	{
+		out = false;
+		zv::Ref table = slot(tableSlot).deref();
+		holder = table.isArray() ? zend_symtable_find(Z_ARRVAL_P(table.raw()), exprString) : NULL;
+		assignedHolder = table.isArray() ? zend_symtable_find(Z_ARRVAL_P(table.raw()), assignedExprString) : NULL;
+		if (holder == NULL || assignedHolder == NULL) return true;
+		zv::Val narrowedFrom = holderNarrowedFrom(zv::Ref(assignedHolder));
+		if (UNEXPECTED(narrowedFrom.isUndef())) return false;
+		if (narrowedFrom.ref().isNull()) return true;
+
+		return pt_holder_equal_types(zv::Ref(holder).deref().raw(), zv::Ref(assignedHolder).deref().raw(), &out);
+	}
+
+	/* $scope-><table>[$exprString] = new ExpressionTypeHolder($holder->getExpr(),
+	 * $holder->getType(), $holder->getCertainty(), $assignedHolder->getNarrowedFrom());
+	 * false = pending exception */
+	[[nodiscard]] static bool writeNarrowedFromHolder(zend_object *scopeObject, uint32_t tableSlot, const char *name, size_t len, zend_string *exprString, zval *holder, zval *assignedHolder)
+	{
+		zv::Val expr = holderExpr(zv::Ref(holder));
+		if (UNEXPECTED(expr.isUndef())) return false;
+		zv::Val type = holderType(zv::Ref(holder));
+		if (UNEXPECTED(type.isUndef())) return false;
+		zend_long certainty = holderCertainty(zv::Ref(holder));
+		if (UNEXPECTED(certainty < 0)) return false;
+		zv::Val narrowedFrom = holderNarrowedFrom(zv::Ref(assignedHolder));
+		if (UNEXPECTED(narrowedFrom.isUndef())) return false;
+		zval newHolder;
+		pt_holder_create_narrowed(&newHolder, expr.raw(), type.raw(), certainty, narrowedFrom.raw());
+		zv::Val ownedHolder = zv::Val::adopt(newHolder);
+
+		return writeScopeTable(scopeObject, tableSlot, name, len, exprString, ownedHolder.raw());
+	}
+
 	/* (twin holdsSameObject()) */
 	[[nodiscard]] bool holdsSameObject(zval *expr, zval *otherExpr, bool &out)
 	{
@@ -12722,6 +12791,20 @@ public:
 		return holderType(zv::Ref(holder));
 	}
 
+	/** @internal (twin getNarrowedFromType()) */
+	zv::Val getNarrowedFromType(zend_object *node)
+	{
+		zval nodeZv;
+		ZVAL_OBJ(&nodeZv, node);
+		zv::Val key = thisGetNodeKey(&nodeZv);
+		if (UNEXPECTED(key.isUndef())) return zv::Val();
+		zend_string *keyStr = keyString(key);
+		if (UNEXPECTED(keyStr == NULL)) return zv::Val();
+		zval *holder = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw()), keyStr);
+		if (holder == NULL) return zv::Val::null();
+		return holderNarrowedFrom(zv::Ref(holder));
+	}
+
 	/* {{{ out of the twin's file order: getScopeStateType() 3473 and
 	 * resolveScopeStateType() 3490 (private; getKeepVoidType() and
 	 * getCurrentTypesOfSpecifiedExpr() call them) */
@@ -14207,6 +14290,20 @@ zv::Val pt_mutating_scope_with_template_argument_constraints(zend_object *scope,
 	return pt_type_call(scope, PT_LC("withtemplateargumentconstraints"), 1, constraints);
 }
 
+zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object *expr)
+{
+	if (PT_MS_INHERITS(scope, "getnarrowedfromtype")) return MutatingScope(scope).getNarrowedFromType(expr);
+	zv::Args argv{expr};
+	return pt_type_call(scope, PT_LC("getnarrowedfromtype"), 1, argv);
+}
+
+zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr)
+{
+	if (PT_MS_INHERITS(scope, "assignnarrowedfrom")) return MutatingScope(scope).assignNarrowedFrom(variableName, assignedExpr);
+	zv::Args argv{variableName, assignedExpr};
+	return pt_type_call(scope, PT_LC("assignnarrowedfrom"), 2, argv);
+}
+
 zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_object *expr)
 {
 	if (PT_MS_INHERITS(scope, "gettrackedexpressiontype")) return MutatingScope(scope).getTrackedExpressionType(expr);
@@ -15560,6 +15657,19 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 		zval *node;
 		if (!zp::parse<zp::Obj>(execute_data, node)) RETURN_THROWS();
 		PT_RETURN_VAL(PT_THIS.getTrackedExpressionType(Z_OBJ_P(node)));
+	});
+
+	cls.method(sigs::getNarrowedFromType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *node;
+		if (!zp::parse<zp::Obj>(execute_data, node)) RETURN_THROWS();
+		PT_RETURN_VAL(PT_THIS.getNarrowedFromType(Z_OBJ_P(node)));
+	});
+
+	cls.method(sigs::assignNarrowedFrom, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *variableName;
+		zval *assignedExpr;
+		if (!zp::parse<zp::Str, zp::Obj>(execute_data, variableName, assignedExpr)) RETURN_THROWS();
+		PT_RETURN_VAL(PT_THIS.assignNarrowedFrom(variableName, assignedExpr));
 	});
 
 	cls.method(sigs::isInFirstLevelStatement, msIsInFirstLevelStatement);

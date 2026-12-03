@@ -327,6 +327,35 @@ final class TypeCombinator
 		return self::witnessAbsorbedTypes($union, ...$types);
 	}
 
+	/**
+	 * joinValues() of values that a narrowing may have refined from another
+	 * value, given at the same key in $narrowedFromTypes. A value narrowed from
+	 * mixed is not one a path produces: it brings to the witness type only the
+	 * part of that mixed's own witness it still allows.
+	 *
+	 * @param list<Type> $types
+	 * @param list<Type|null> $narrowedFromTypes
+	 */
+	public static function joinNarrowedValues(array $types, array $narrowedFromTypes): Type
+	{
+		$union = self::union(...$types);
+		if (!$union instanceof MixedType || !self::holdsWitnessType($union) || count($types) < 2) {
+			return $union;
+		}
+
+		$witnessSources = [];
+		foreach ($types as $i => $type) {
+			$narrowedFrom = $narrowedFromTypes[$i] ?? null;
+			if ($narrowedFrom instanceof MixedType && self::holdsWitnessType($narrowedFrom)) {
+				$witnessType = $narrowedFrom->getWitnessType();
+				$type = new MixedType(witnessType: $witnessType !== null ? self::intersect($witnessType, $type) : null);
+			}
+			$witnessSources[] = $type;
+		}
+
+		return self::witnessAbsorbedTypes($union, ...$witnessSources);
+	}
+
 	/** A plain mixed or error keeps a witness type; a template or another mixed of its own kind does not. */
 	private static function holdsWitnessType(Type $type): bool
 	{

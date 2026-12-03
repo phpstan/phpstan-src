@@ -178,6 +178,7 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 				}
 				$booleanConditionType = ($nativeTypesPromoted ? $ternaryCondResult->getNativeType() : $ternaryCondResult->getType())->toBoolean();
 				$elseType = $elseResult->getTypeOnScope($elseProcessingScope, $nativeTypesPromoted);
+				$elseNarrowedFrom = ($nativeTypesPromoted ? $elseProcessingScope->doNotTreatPhpDocTypesAsCertain() : $elseProcessingScope)->getNarrowedFromType($expr->else);
 				if ($expr->if === null || $ifResult === null) {
 					// short-ternary truthy value: the condition read on its own truthy
 					// scope. The truthy narrowing is tracked by the scope
@@ -194,9 +195,9 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 						return $elseType;
 					}
 
-					return TypeCombinator::joinValues(
-						TypeCombinator::removeFalsey($condTruthyType),
-						$elseType,
+					return TypeCombinator::joinNarrowedValues(
+						[TypeCombinator::removeFalsey($condTruthyType), $elseType],
+						[$ifProcessingScope->getNarrowedFromType($expr->cond), $elseNarrowedFrom],
 					);
 				}
 
@@ -209,9 +210,9 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 					return $elseType;
 				}
 
-				return TypeCombinator::joinValues(
-					$ifType,
-					$elseType,
+				return TypeCombinator::joinNarrowedValues(
+					[$ifType, $elseType],
+					[$ifProcessingScope->getNarrowedFromType($expr->if), $elseNarrowedFrom],
 				);
 			},
 			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $ternaryCondResult, $ifResult, $elseResult, $ifProcessingScope, $elseProcessingScope, $nodeScopeResolver, $scope, &$aFalseyScope): SpecifiedTypes {

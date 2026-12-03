@@ -562,11 +562,13 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				// getKeepVoidType() keeps it, so UsageOfVoidMatchExpressionRule
 				// still sees a void arm
 				$types = [];
-				foreach ($armTypeResults as [$armResult]) {
+				$narrowedFromTypes = [];
+				foreach ($armTypeResults as [$armResult, $bodyScope, $body]) {
 					$types[] = $armResult->getKeepVoidType($nativeTypesPromoted);
+					$narrowedFromTypes[] = ($nativeTypesPromoted ? $bodyScope->doNotTreatPhpDocTypesAsCertain() : $bodyScope)->getNarrowedFromType($body);
 				}
 
-				return TypeCombinator::joinValues(...$types);
+				return TypeCombinator::joinNarrowedValues($types, $narrowedFromTypes);
 			},
 			specifyTypesCallback: fn (TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes => $this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context),
 			dependencies: Dependencies::merge(...$dependencies),

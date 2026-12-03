@@ -79,6 +79,7 @@ public:
 	zv::Val getExpr() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_EXPR)); }
 	zv::Val getType() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_TYPE)); }
 	zv::Val getCertainty() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_CERTAINTY)); }
+	zv::Val getNarrowedFrom() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_NARROWED_FROM)); }
 
 private:
 	zval *self;
@@ -176,6 +177,11 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 	cls.method(sigs::getCertainty, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		ExpressionTypeHolder(ZEND_THIS).getCertainty().intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::getNarrowedFrom, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		ExpressionTypeHolder(ZEND_THIS).getNarrowedFrom().intoReturnValue(return_value);
 	});
 
 	cls.shadow(&pt_ce_expr_type_holder);

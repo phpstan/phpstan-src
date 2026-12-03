@@ -10,7 +10,6 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\RelativePathHelper;
 use function count;
 use function htmlspecialchars;
-use function PHPStan\debugScope;
 use function sprintf;
 use const ENT_COMPAT;
 use const ENT_XML1;
@@ -123,22 +122,6 @@ final class CheckstyleErrorFormatter implements ErrorFormatter
 		}
 
 		return $files;
-	}
-
-	/** @param 1 $i */
-	public function demoErrorAnnotations(int $i): array
-	{
-		if ($i === 1) {
-			echo 1; // @phpstan-ignore variable.undefined
-		}
-
-		debugScope();
-		return [$this->demoWithoutTip()];
-	}
-
-	private function demoWithoutTip(): int
-	{
-		return 'not an int';
 	}
 
 }

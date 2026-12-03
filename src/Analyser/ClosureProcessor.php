@@ -149,7 +149,11 @@ final class ClosureProcessor
 	 * Counts the closure types the depth guard answered without a walk. A
 	 * walk that sees it change stored the types of nested closures it could
 	 * not walk, so its return types are priced again on the scope once the
-	 * guard is lower.
+	 * guard is lower. The scopes they are priced on first forget the types
+	 * the walk memoized on them, which hold the same declared return types.
+	 * That pricing walks every closure it asks, so the walk then restores the
+	 * count: the walks around it keep what they stored instead of pricing
+	 * their returns again and walking it once more.
 	 */
 	private static int $cappedClosureTypeWalks = 0;
 
@@ -216,7 +220,11 @@ final class ClosureProcessor
 				self::$closureTypeWalkDepth--;
 			}
 
-			return ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForArrowFunction(
+			$capped = self::$cappedClosureTypeWalks !== $cappedBefore;
+			if ($capped) {
+				$arrowScope->resolvedTypes = [];
+			}
+			$type = ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForArrowFunction(
 				$scope,
 				$expr,
 				$arrowScope,
@@ -224,11 +232,14 @@ final class ClosureProcessor
 				array_merge($impurePoints, $exprResult->getImpurePoints()),
 				$invalidateExpressions,
 				false,
-				self::$cappedClosureTypeWalks === $cappedBefore ? $walkStorage : null,
+				$capped ? null : $walkStorage,
 				$passedToType,
 				$nativePassedToType,
 				$byRefUseTypes,
 			), $templateSuffix);
+			self::$cappedClosureTypeWalks = $cappedBefore;
+
+			return $type;
 		}
 
 		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
@@ -253,7 +264,13 @@ final class ClosureProcessor
 			self::$closureTypeWalkDepth--;
 		}
 
-		return ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForClosure(
+		$capped = self::$cappedClosureTypeWalks !== $cappedBefore;
+		if ($capped) {
+			foreach ([...$returnStatements, ...$yieldStatements] as [, $readScope]) {
+				$readScope->toWalkScope()->resolvedTypes = [];
+			}
+		}
+		$type = ClosureWalkTemplateTypes::restore($this->closureTypeResolver->buildClosureTypeForClosure(
 			$scope,
 			$expr,
 			$returnStatements,
@@ -263,11 +280,14 @@ final class ClosureProcessor
 			array_merge($impurePoints, $statementResult->getImpurePoints()),
 			$invalidateExpressions,
 			false,
-			self::$cappedClosureTypeWalks === $cappedBefore ? $walkStorage : null,
+			$capped ? null : $walkStorage,
 			$passedToType,
 			$nativePassedToType,
 			$byRefUseTypes,
 		), $templateSuffix);
+		self::$cappedClosureTypeWalks = $cappedBefore;
+
+		return $type;
 	}
 
 	/**

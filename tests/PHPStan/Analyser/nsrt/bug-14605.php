@@ -6,7 +6,7 @@ use function PHPStan\Testing\assertType;
 
 function testPregMatchOptionalGroupWithCountAndSubstr(string $resource): void {
 	if (preg_match("!^3(/.*)?$!", $resource, $m)) {
-		assertType('array{0: non-falsy-string, 1?: non-falsy-string}', $m);
+		assertType('list{0: non-falsy-string, 1?: non-falsy-string}', $m);
 		$resource = count($m) > 1 ? substr($m[1], 1) : '';
 		assertType('string', $resource);
 	}

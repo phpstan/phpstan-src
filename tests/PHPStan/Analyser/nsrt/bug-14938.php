@@ -70,7 +70,7 @@ class Foo
 		if (rand(0, 1)) {
 			$b[1] = 'w';
 		}
-		assertType("array{0: 'z', 1?: 'w'}", $b);
+		assertType("list{0: 'z', 1?: 'w'}", $b);
 		assertType('true', array_is_list($b));
 
 		// Shapes disjoint except for the empty array still admit the empty list.

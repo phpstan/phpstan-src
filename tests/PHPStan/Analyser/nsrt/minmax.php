@@ -6,7 +6,7 @@ use function PHPStan\Testing\assertType;
 
 function dummy4(\DateTimeInterface $dateA, ?\DateTimeInterface $dateB): void
 {
-	assertType('array{0: DateTimeInterface, 1?: DateTimeInterface}', array_filter([$dateA, $dateB]));
+	assertType('list{0: DateTimeInterface, 1?: DateTimeInterface}', array_filter([$dateA, $dateB]));
 	assertType('DateTimeInterface', min(array_filter([$dateA, $dateB])));
 	assertType('DateTimeInterface', max(array_filter([$dateA, $dateB])));
 	assertType('array{0?: DateTimeInterface}', array_filter([$dateB]));

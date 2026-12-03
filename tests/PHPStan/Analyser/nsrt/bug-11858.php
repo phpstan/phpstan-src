@@ -19,11 +19,11 @@ class HelloWorld
 			$arr[] = 'C';
 		}
 
-		assertType("array{}|array{'C'}|array{0: 'B', 1?: 'C'}|list{0: 'A', 1?: 'B'|'C', 2?: 'C'}", $arr);
+		assertType("array{}|array{'C'}|list{0: 'A', 1?: 'B'|'C', 2?: 'C'}|list{0: 'B', 1?: 'C'}", $arr);
 
 		if (count($arr) >= 2 && $arr[0] === 'A') {
 			if (array_key_exists(1, $arr) && $arr[1] === 'C') {
-				assertType("array{0: 'A', 1: 'C', 2?: 'C'}", $arr);
+				assertType("list{0: 'A', 1: 'C', 2?: 'C'}", $arr);
 			}
 		}
 	}

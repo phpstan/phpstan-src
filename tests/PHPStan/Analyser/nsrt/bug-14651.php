@@ -30,7 +30,7 @@ function inIf(string $s): void
 		assertType('non-falsy-string', $s);
 		assertType('array{string, string}', explode("\n", $s, 2));
 		assertType('array{string, string, ...<string>}', explode("\n", $s));
-		assertType('array{0: string, 1: string, 2?: string}', explode("\n", $s, 3));
+		assertType('list{0: string, 1: string, 2?: string}', explode("\n", $s, 3));
 	} else {
 		assertType('string', $s);
 	}

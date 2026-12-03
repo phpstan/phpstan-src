@@ -95,8 +95,8 @@ function literalShapeHoldsPhpDocShape(array &$segments, array $call): void
 function positionsOfShapeWithKeysInAnyOrder(array $a): void
 {
 	// any of the keys can come at any position
-	assertType("array{0: 'bar'|'baz'|'foo', 1: 'bar'|'baz'|'foo', 2?: 'bar'|'baz'|'foo'}", array_keys($a));
-	assertType('array{0: float|int|string, 1: float|int|string, 2?: float|int|string}', array_values($a));
+	assertType("list{0: 'bar'|'baz'|'foo', 1: 'bar'|'baz'|'foo', 2?: 'bar'|'baz'|'foo'}", array_keys($a));
+	assertType('list{0: float|int|string, 1: float|int|string, 2?: float|int|string}', array_values($a));
 	assertType('array{foo?: int, bar?: string, baz?: float}', array_slice($a, 0, 1));
 	assertType('array{baz?: float, bar: string, foo: int}', array_reverse($a));
 
@@ -167,7 +167,7 @@ function columnsOfRowsInAnyOrder(
 	// the rows without the index are numbered by their positions, which are not known
 	assertType('array{1|2, 1|2}', array_column($rows, 'v', 'nope'));
 	assertType('0', array_key_first(array_column($rows, 'v', 'nope')));
-	assertType('array{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v'));
+	assertType('list{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v'));
 	assertType('array{a: 1, 0: 2|3, 1: 2|3}', array_column($stringIndexed, 'v', 'id'));
 	assertType('array{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v'));
 	assertType('array{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope'));

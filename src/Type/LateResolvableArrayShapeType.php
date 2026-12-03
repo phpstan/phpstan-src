@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type;
 
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprIntegerNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstFetchNode;
@@ -222,6 +223,8 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 		// a shape that names its keys only says they are present, not in which order
 		if ($explicitKeyValues === []) {
 			$builder->makeKeyOrderKnown();
+		} elseif (BleedingEdgeToggle::isBleedingEdge()) {
+			$builder->forgetListKeyOrder();
 		}
 
 		$isList = in_array($this->kind, [

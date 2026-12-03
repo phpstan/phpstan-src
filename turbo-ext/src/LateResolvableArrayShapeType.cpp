@@ -31,6 +31,28 @@ zend_class_entry *pt_ce_late_resolvable_array_shape_type = nullptr;
 
 namespace phpstanturbo {
 
+/* BleedingEdgeToggle::isBleedingEdge(): the private static the final class
+ * returns, read through the engine's static-property path under the class's
+ * own scope (as ConstantArrayType.cpp reads it); false = pending exception */
+static bool isBleedingEdge(bool &out)
+{
+	zend_class_entry *ce = pt_class(PT_CLASS_BLEEDING_EDGE_TOGGLE);
+	if (UNEXPECTED(ce == NULL)) return false;
+	auto previousScope = EG(fake_scope); /* const from PHP 8.4 */
+	EG(fake_scope) = ce;
+	zval *value = zend_read_static_property(ce, PT_LC("bleedingEdge"), 1);
+	EG(fake_scope) = previousScope;
+	if (EXPECTED(value != NULL && (Z_TYPE_P(value) == IS_TRUE || Z_TYPE_P(value) == IS_FALSE))) {
+		out = Z_TYPE_P(value) == IS_TRUE;
+		return true;
+	}
+	if (UNEXPECTED(EG(exception))) return false;
+	zv::Val result = pt_type_call_static(PT_CLASS_BLEEDING_EDGE_TOGGLE, PT_LC("isbleedingedge"), 0, NULL);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
+}
+
 /* Mirrors PHPStan\Type\LateResolvableArrayShapeType. State lives in the
  * PHP object's slots. */
 class LateResolvableArrayShapeType
@@ -267,7 +289,16 @@ public:
 		}
 
 		/* a shape that names its keys only says they are present, not in which order */
-		if (zend_hash_num_elements(explicitKeyValues.table()) == 0 && UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
+		if (zend_hash_num_elements(explicitKeyValues.table()) == 0) {
+			if (UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
+		} else {
+			bool bleedingEdge;
+			if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return zv::Val();
+			if (bleedingEdge) {
+				zv::Val forgotten = pt_type_call(Z_OBJ_P(builder.raw()), PT_LC("forgetlistkeyorder"), 0, NULL);
+				if (UNEXPECTED(forgotten.isUndef())) return zv::Val();
+			}
+		}
 
 		bool isList;
 		if (UNEXPECTED(!kindIsList(isList))) return zv::Val();

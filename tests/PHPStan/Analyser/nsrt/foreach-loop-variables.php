@@ -87,7 +87,7 @@ class ForeachFoo
 
 			assertType('1|2|3', $nullableInt);
 
-			assertType('array{0: 1, 1: 1|2|3, 2?: 1|2|3}|array{1|2|3}|array{2, 1|2|3}', $integers);
+			assertType('array{1|2|3}|array{2, 1|2|3}|list{0: 1, 1: 1|2|3, 2?: 1|2|3}', $integers);
 
 			assertType('non-empty-array<string, 1|2|3>', $this->property);
 
@@ -108,7 +108,7 @@ class ForeachFoo
 
 		assertType('2|null', $emptyForeachKey);
 
-		assertType('array{}|array{0: 2, 1?: 3}|array{3}|list{0: 1, 1?: 2|3, 2?: 3}', $integers);
+		assertType('array{}|array{3}|list{0: 1, 1?: 2|3, 2?: 3}|list{0: 2, 1?: 3}', $integers);
 
 		assertType('array<string, 1|2|3>', $this->property);
 

@@ -198,6 +198,17 @@ class ConstantArrayTypeBuilderTest extends PHPStanTestCase
 				$this->assertInstanceOf(ConstantArrayType::class, $array);
 				$this->assertSame($start->isKeyOrderKnown(), $array->isKeyOrderKnown());
 			}
+
+			// values appended in no known order make a list only maybe
+			$builder = ConstantArrayTypeBuilder::createEmpty();
+			$builder->setOffsetValueType(null, new IntegerType());
+			$builder->setOffsetValueType(null, new StringType());
+			$this->assertFalse($builder->isList());
+			$this->assertSame('Maybe', $builder->getArray()->isList()->describe());
+
+			$builder->makeKeyOrderKnown();
+			$this->assertTrue($builder->isList());
+			$this->assertSame('Yes', $builder->getArray()->isList()->describe());
 		});
 	}
 

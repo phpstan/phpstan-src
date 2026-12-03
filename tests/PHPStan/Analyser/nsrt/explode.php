@@ -57,7 +57,7 @@ function constantSplit(string $delimiterUnion, string $stringUnion, int $limitUn
 	// below minus the number of parts all produce an empty array
 	assertType("array{'a', 'b', 'c'}", explode(',', 'a,b,c', $largeLimitRange));
 	assertType("array{}|array{'a'}", explode(',', 'a,b,c', $negativeLimitRange));
-	assertType("array{}|array{'a', 'b', 'c'}|array{'a,b,c'}|array{0: 'a', 1?: 'b'|'b,c'}", explode(',', 'a,b,c', $unknownLimit));
+	assertType("array{}|array{'a', 'b', 'c'}|array{'a,b,c'}|list{0: 'a', 1?: 'b'|'b,c'}", explode(',', 'a,b,c', $unknownLimit));
 
 	// the empty separator throws a ValueError on PHP 8+, so only the ',' split remains
 	assertType("array{'a', 'b'}", explode($maybeEmptyDelimiter, 'a,b'));

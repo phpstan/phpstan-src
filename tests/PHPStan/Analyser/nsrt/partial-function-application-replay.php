@@ -34,7 +34,7 @@ function bound(\DateTimeImmutable $d, array $arr, string $s): void
 
 	$pm = preg_match('/(a)(b)?/', ?, ...);
 	$pm('ab', $mm);
-	assertType("array{}|array{0: non-falsy-string, 1: 'a', 2?: 'b'}", $mm);
+	assertType("array{}|list{0: non-falsy-string, 1: 'a', 2?: 'b'}", $mm);
 
 	$has = array_key_exists('a', ?);
 	if ($has($arr)) {

@@ -330,7 +330,7 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 				new ConstantStringType('foo'),
 				new ConstantStringType('bar'),
 			], [2], [1], TrinaryLogic::createYes()),
-			"array{0: 'foo', 1?: 'bar'}",
+			"list{0: 'foo', 1?: 'bar'}",
 		];
 
 		yield [

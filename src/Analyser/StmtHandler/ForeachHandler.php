@@ -544,6 +544,7 @@ final class ForeachHandler implements StmtHandler
 		if ($context->isTopLevel() && $stmt->byRef) {
 			$finalScope = $finalScope->assignExpression(new ForeachValueByRefExpr($stmt->valueVar), new MixedType(), new MixedType());
 		}
+		$finalScope = $this->processByIterateeMember($nodeScopeResolver, $stmt, $entryScope, $originalStorage, $context, $condResult->getType(), $condResult->getNativeType()) ?? $finalScope;
 
 		$bindingFlow = VariableFlow::sequence(
 			$stmt->keyVar !== null ? VariableFlowBuilder::targetRead($stmt->keyVar, $storage, false) : null,
@@ -727,30 +728,17 @@ final class ForeachHandler implements StmtHandler
 	 * a union like `array<int, A>|array<string, B>`. Ties the key, the value
 	 * and the iteratee together by the member: `is_int($key)` narrows `$value`
 	 * to `A` and the iteratee to `array<int, A>`, and narrowing the iteratee to
-	 * a member narrows the key and the value. Only when the members' keys share
-	 * no value, so that the key tells the member.
+	 * a member narrows the key and the value.
 	 */
 	private function addIterateeMemberConditionalHolders(MutatingScope $scope, Expr $iteratee, Type $iterateeType, string $keyVarName, string $valueVarName): MutatingScope
 	{
-		if (!$iterateeType instanceof UnionType || $iterateeType instanceof BenevolentUnionType || $iterateeType instanceof TemplateType) {
-			return $scope;
-		}
-		$members = $iterateeType->getTypes();
-		if (count($members) > self::ITERATEE_MEMBERS_LIMIT || !$scope->hasExpressionType($iteratee)->yes()) {
+		$members = self::getIterateeMembers($scope, $iteratee, $iterateeType);
+		if ($members === null) {
 			return $scope;
 		}
 		$keyTypes = [];
 		foreach ($members as $member) {
-			if (!$member->isArray()->yes() || $member->isConstantArray()->yes()) {
-				return $scope;
-			}
-			$keyType = $member->getIterableKeyType();
-			foreach ($keyTypes as $otherKeyType) {
-				if (!$otherKeyType->isSuperTypeOf($keyType)->no()) {
-					return $scope;
-				}
-			}
-			$keyTypes[] = $keyType;
+			$keyTypes[] = $member->getIterableKeyType();
 		}
 
 		$iterateeExprString = $scope->getNodeKey($iteratee);
@@ -809,6 +797,77 @@ final class ForeachHandler implements StmtHandler
 
 			return false;
 		}) !== null;
+	}
+
+	/**
+	 * The scope after the loop joined from walking it over each member of the
+	 * iteratee: what the body builds from the keys and the values of one
+	 * member, like `$copy[$key] = $value` over `array<int, A>|array<string, B>`,
+	 * stays `array<int, A>|array<string, B>` instead of mixing the members.
+	 */
+	private function processByIterateeMember(NodeScopeResolver $nodeScopeResolver, Foreach_ $stmt, MutatingScope $entryScope, ExpressionResultStorage $storage, StatementContext $context, Type $iterateeType, Type $iterateeNativeType): ?MutatingScope
+	{
+		if (
+			!$context->shouldConvergeLoops()
+			|| $stmt->getDocComment() !== null
+			|| !$stmt->valueVar instanceof Variable || !is_string($stmt->valueVar->name)
+			|| !$stmt->keyVar instanceof Variable || !is_string($stmt->keyVar->name)
+			|| $stmt->byRef
+		) {
+			return null;
+		}
+		$members = self::getIterateeMembers($entryScope, $stmt->expr, $iterateeType);
+		if ($members === null) {
+			return null;
+		}
+
+		$endScope = null;
+		foreach ($members as $member) {
+			// each walk converges with heads of its own, as its entry differs from the other walks'
+			$memberEndScope = $this->processStmt(
+				$nodeScopeResolver,
+				$stmt,
+				$entryScope->specifyExpressionType($stmt->expr, $member, $iterateeNativeType, TrinaryLogic::createYes()),
+				$storage->duplicate(),
+				new NoopNodeCallback(),
+				$context->enterLoopPass(new ConvergedLoopHeads()),
+			)->getScope();
+			$endScope = $endScope === null ? $memberEndScope : $endScope->mergeWith($memberEndScope);
+		}
+
+		return $endScope;
+	}
+
+	/**
+	 * The members of an iteratee union of general arrays whose keys share no
+	 * value, so that the key tells the member.
+	 *
+	 * @return list<Type>|null
+	 */
+	private static function getIterateeMembers(MutatingScope $scope, Expr $iteratee, Type $iterateeType): ?array
+	{
+		if (!$iterateeType instanceof UnionType || $iterateeType instanceof BenevolentUnionType || $iterateeType instanceof TemplateType) {
+			return null;
+		}
+		$members = $iterateeType->getTypes();
+		if (count($members) > self::ITERATEE_MEMBERS_LIMIT || !$scope->hasExpressionType($iteratee)->yes()) {
+			return null;
+		}
+		$keyTypes = [];
+		foreach ($members as $member) {
+			if (!$member->isArray()->yes() || $member->isConstantArray()->yes()) {
+				return null;
+			}
+			$keyType = $member->getIterableKeyType();
+			foreach ($keyTypes as $otherKeyType) {
+				if (!$otherKeyType->isSuperTypeOf($keyType)->no()) {
+					return null;
+				}
+			}
+			$keyTypes[] = $keyType;
+		}
+
+		return $members;
 	}
 
 	/**

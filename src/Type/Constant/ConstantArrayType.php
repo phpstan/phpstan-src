@@ -125,6 +125,9 @@ class ConstantArrayType implements Type
 	private const CHUNK_FINITE_TYPES_LIMIT = 5;
 	private const UNSEALED_ARRAY_SHAPES_LINK = 'https://phpstan.org/blog/phpstan-2-2-unsealed-array-shapes-safer-array-keys';
 
+	/** object|string, the types of the first slot of an array callable, built once for findTypeAndMethodNames() */
+	private static ?Type $callableClassSlotType = null;
+
 	private TrinaryLogic $isList;
 
 	/** @var array{Type, Type}|null */
@@ -1463,7 +1466,7 @@ class ConstantArrayType implements Type
 
 		// no value of the slots' types names a method
 		if (
-			TypeCombinator::union(new ObjectWithoutClassType(), new StringType())->isSuperTypeOf($classOrObject)->no()
+			(self::$callableClassSlotType ??= TypeCombinator::union(new ObjectWithoutClassType(), new StringType()))->isSuperTypeOf($classOrObject)->no()
 			|| (new StringType())->isSuperTypeOf($method)->no()
 		) {
 			return [];

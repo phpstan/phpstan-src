@@ -5,10 +5,10 @@ name: Merge maintained branch
 on:
   push:
     branches:
-      - "2.2.x"
+      - "2.3.x"
 
 concurrency:
-  # a newer push to 2.2.x merges everything an older one would have
+  # a newer push to 2.3.x merges everything an older one would have
   group: ${{ github.workflow }}
   cancel-in-progress: true
 
@@ -45,11 +45,11 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 # zizmor: ignore[artipacked] -- the persisted App token credentials push the merge below
         with:
           fetch-depth: 0
-          ref: '2.3.x'
+          ref: '2.4.x'
           token: ${{ steps.push-token.outputs.token }}
       - name: "Merge branch"
         run: |
           git config --global user.name "phpstan-bot"
           git config --global user.email "ondrej+phpstanbot@mirtes.cz"
-          git merge --strategy=ort "origin/${GITHUB_REF_NAME}" -m "Merge branch ${GITHUB_REF_NAME} into 2.3.x"
+          git merge --strategy=ort "origin/${GITHUB_REF_NAME}" -m "Merge branch ${GITHUB_REF_NAME} into 2.4.x"
           git push

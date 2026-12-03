@@ -17,7 +17,7 @@ on:
       - ".github/workflows/turbo-build-image.yml"
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     paths:
       - ".github/turbo-build/**"
       - ".github/workflows/turbo-build-image.yml"
@@ -86,7 +86,7 @@ jobs:
           docker run --rm "$IMAGE" sh -c 'php-config --version && git --version && g++ --version && make --version && curl --version'
 
       # PR runs stop here: build + smoke validate the Dockerfile change,
-      # only pushes to 2.3.x (and the cron/manual runs) publish.
+      # only pushes to 2.4.x (and the cron/manual runs) publish.
       - name: "Log in to GHCR"
         if: github.event_name != 'pull_request'
         env:

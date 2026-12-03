@@ -10,7 +10,7 @@ on:
       - 'apigen/infra/**'
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     paths:
       - '.github/workflows/apiref-infra.yml'
       - 'apigen/infra/**'
@@ -66,7 +66,7 @@ jobs:
     name: "Deploy"
     runs-on: "ubuntu-latest"
     needs: test
-    if: "github.event_name == 'push' && github.ref == 'refs/heads/2.3.x'"
+    if: "github.event_name == 'push' && github.ref == 'refs/heads/2.4.x'"
     permissions:
       id-token: write # assumes the deploy role in AWS through OIDC
       contents: read

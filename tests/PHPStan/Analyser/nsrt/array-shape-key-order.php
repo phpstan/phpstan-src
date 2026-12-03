@@ -90,16 +90,147 @@ function literalShapeHoldsPhpDocShape(array &$segments, array $call): void
 }
 
 /**
+ * @param array{foo: int, bar: string, baz?: float} $a
+ */
+function positionsOfShapeWithKeysInAnyOrder(array $a): void
+{
+	// any of the keys can come at any position
+	assertType("array{0: 'bar'|'baz'|'foo', 1: 'bar'|'baz'|'foo', 2?: 'bar'|'baz'|'foo'}", array_keys($a));
+	assertType('array{0: float|int|string, 1: float|int|string, 2?: float|int|string}', array_values($a));
+	assertType('array{foo?: int, bar?: string, baz?: float}', array_slice($a, 0, 1));
+	assertType('array{baz?: float, bar: string, foo: int}', array_reverse($a));
+
+	$popped = $a;
+	array_pop($popped);
+	assertType('array{foo?: int, bar?: string, baz?: float}', $popped);
+
+	$shifted = $a;
+	array_shift($shifted);
+	assertType('array{foo?: int, bar?: string, baz?: float}', $shifted);
+}
+
+function positionsOfIntegerKeysInAnyOrder(bool $b): void
+{
+	$x = $b ? [1 => 'a', 0 => 'b'] : [0 => 'b', 1 => 'a'];
+	assertType("array{'a'|'b', 'a'|'b'}", array_values($x));
+	assertType("array{'a'|'b'}", array_slice($x, 0, 1));
+	assertType("array{'a'|'b', 'a'|'b'}", array_reverse($x));
+	assertType("array{'b', 'a'}", array_reverse($x, true));
+
+	$shifted = $x;
+	array_shift($shifted);
+	assertType("array{'a'|'b'}", $shifted);
+}
+
+/**
+ * @param array{a: int, b: string} $s
+ * @param array{0: int, a: string} $m
+ * @param array{1: int, 0: string} $i
+ */
+function positionsOfKeysInAnyOrderMaybePreserved(array $s, array $m, array $i, bool $b): void
+{
+	// the keys may be renumbered by positions that are not known
+	assertType('array{array{int|string}, array{int|string}}', array_chunk($s, 1, $b));
+	assertType('array{int|string, int|string}', array_reverse($i, $b));
+	assertType('array{int|string}', array_slice($i, 0, 1, $b));
+
+	// the string key keeps its name, the integer key is renumbered by a position that is not known
+	assertType("non-empty-array<0|'a', int|string>", array_reverse($m));
+	assertType("non-empty-array<0|'a', int|string>", array_reverse($m, $b));
+	assertType("array<0|'a', int|string>", array_slice($m, 0, 1));
+	assertType("array<0|'a', int|string>", array_slice($m, 0, 1, $b));
+}
+
+/**
+ * @param array{x: array{id: 'a', v: 1}, y: array{id: 'b', v: 2}} $rows
+ * @param array{x?: array{v: 1}, y: array{v: 2}} $optionalRows
+ * @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, z: array{v: 3}} $stringIndexed
+ * @param array{x: array{id: 5, v: 1}, y: array{v: 2}} $integerIndexed
+ * @param array{x: array{id: int|string, v: 1}, y: array{v: 2}} $maybeIntegerIndexed
+ * @param array{a: array{v: 1}, b: array{v: 3}, ...<string, array{v: 2}>} $unsealedRows
+ * @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...<string, array{id: 'b', v: 3}>} $stringIndexedExtras
+ * @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...<string, array{id: 5, v: 3}>} $integerIndexedExtras
+ * @param array{x: array{id: 'a', v: 1}, y: array{v: 2}, ...<string, array{id: int|string, v: 3}>} $maybeIntegerIndexedExtras
+ */
+function columnsOfRowsInAnyOrder(
+	array $rows,
+	array $optionalRows,
+	array $stringIndexed,
+	array $integerIndexed,
+	array $maybeIntegerIndexed,
+	array $unsealedRows,
+	array $stringIndexedExtras,
+	array $integerIndexedExtras,
+	array $maybeIntegerIndexedExtras,
+): void
+{
+	// the rows without the index are numbered by their positions, which are not known
+	assertType('array{1|2, 1|2}', array_column($rows, 'v', 'nope'));
+	assertType('0', array_key_first(array_column($rows, 'v', 'nope')));
+	assertType('array{0: 1|2, 1?: 1|2}', array_column($optionalRows, 'v'));
+	assertType('array{a: 1, 0: 2|3, 1: 2|3}', array_column($stringIndexed, 'v', 'id'));
+	assertType('array{1|2|3, 1|2|3, ...<2>}', array_column($unsealedRows, 'v'));
+	assertType('array{1|2|3, 1|2|3, ...<3>}', array_column($stringIndexedExtras, 'v', 'nope'));
+	assertType("array{a: 1, 0: 2, ...<'b', 3>}", array_column($stringIndexedExtras, 'v', 'id'));
+
+	// the numbers continue after the integer keys of the rows that come before them
+	assertType('non-empty-array<int, 1|2>', array_column($integerIndexed, 'v', 'id'));
+	assertType('non-empty-array<int|string, 1|2>', array_column($maybeIntegerIndexed, 'v', 'id'));
+	assertType("non-empty-array<'a'|int, 1|2|3>", array_column($integerIndexedExtras, 'v', 'id'));
+	assertType('non-empty-array<int|string, 1|2|3>', array_column($maybeIntegerIndexedExtras, 'v', 'id'));
+
+	// the same rows in a literal array know their positions
+	assertType('array{1, 2}', array_column(['x' => ['id' => 'a', 'v' => 1], 'y' => ['id' => 'b', 'v' => 2]], 'v', 'nope'));
+	assertType('array{5: 1, 6: 2}', array_column(['x' => ['id' => 5, 'v' => 1], 'y' => ['v' => 2]], 'v', 'id'));
+}
+
+/**
+ * @param array{x: 'p', y: 'q'} $k
+ * @param list{1, 2} $l
+ * @param array{foo: int, bar: string} $a
+ */
+function functionsWalkingShapeWithKeysInAnyOrder(array $k, array $l, array $a, bool $b): void
+{
+	$u = $b ? [1 => 'a', 0 => 'b'] : [0 => 'b', 1 => 'a'];
+
+	// pairs, values and renumbered keys come in the order the array has its keys
+	assertType("'p,p'|'p,q'|'q,p'|'q,q'", implode(',', $k));
+	assertType("'a,a'|'a,b'|'b,a'|'b,b'", implode(',', $u));
+	assertType("array{1: 'p'|'q', 2: 'p'|'q'}", array_combine($l, $k));
+	assertType("array{'a'|'b', 'a'|'b', 'c'}", array_merge($u, ['c']));
+	assertType("array{'a'|'b', 'a'|'b', 'c'}", [...$u, 'c']);
+	assertType("array{array{'a'|'b'}, array{'a'|'b'}}", array_chunk($u, 1));
+
+	// the merged arrays do not know the order of their keys either
+	assertType("'bar'|'foo'|'z'", array_key_first(array_merge($a, ['z' => true])));
+}
+
+/**
+ * @param list{0: int, 1: string, 2: float} $l
+ */
+function listKnowsItsKeyOrder(array $l, bool $b): void
+{
+	assertType('array{1: string}', array_slice($l, 1, 1, true));
+
+	$u = $b ? ['a' => 0, 17 => 1, 'b' => 2] : [17 => 1, 'a' => 0, 'b' => 2];
+	assertType('array{array{0|1|2}, array{0|1|2}, array{0|1|2}}', array_chunk($u, 1));
+}
+
+/**
  * @param array{a: array{id: 1}, b: array{id: 2}} $rows
  * @param array{a: int, b: string} $ab
  */
 function functionsBuildingArraysFromShapeWithKeysInAnyOrder(array $rows, array $ab): void
 {
 	// the new array has its keys in the order of a shape that does not know it
+	assertType('array{1|2, 1|2}', array_column($rows, 'id'));
+	assertType('1|2', array_key_first(array_column($rows, 'id', 'id')));
 	assertType("'a'|'b'", array_key_first(array_filter($ab, static fn ($v): bool => true)));
 	assertType("'a'|'b'|'c'", array_key_first(array_replace($ab, ['c' => 1])));
 
 	// the same functions over literal arrays know the order
+	assertType('array{1, 2}', array_column(['a' => ['id' => 1], 'b' => ['id' => 2]], 'id'));
+	assertType('1', array_key_first(array_column(['a' => ['id' => 1], 'b' => ['id' => 2]], 'id', 'id')));
 	assertType("'a'", array_key_first(array_filter(['a' => 1, 'b' => 'x'], static fn ($v): bool => true)));
 	assertType("'a'", array_key_first(array_replace(['a' => 1, 'b' => 2], ['c' => 1])));
 	assertType("'rows'", array_key_first(compact('rows', 'ab')));

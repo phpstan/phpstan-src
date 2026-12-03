@@ -572,6 +572,8 @@ final class InitializerExprTypeResolver
 					$slotOrder = [];
 
 					foreach ($constantArrays as $constantArrayType) {
+						// the integer keys are renumbered in the order the array has them
+						$constantArrayType = $constantArrayType->inRenumberingOrder();
 						if (!$constantArrayType->isKeyOrderKnown()) {
 							$arrayBuilder->forgetKeyOrder();
 						}

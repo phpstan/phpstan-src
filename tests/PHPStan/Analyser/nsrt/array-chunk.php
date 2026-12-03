@@ -25,7 +25,7 @@ class Foo
 
 	public function constantArrays(array $arr): void
 	{
-		/** @var array{a: 0, 17: 1, b: 2} $arr */
+		$arr = ['a' => 0, 17 => 1, 'b' => 2];
 		assertType('array{array{0, 1}, array{2}}', array_chunk($arr, 2));
 		assertType('array{array{a: 0, 17: 1}, array{b: 2}}', array_chunk($arr, 2, true));
 		assertType('array{array{0}, array{1}, array{2}}', array_chunk($arr, 1));
@@ -34,12 +34,24 @@ class Foo
 
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
-		/** @var array{a: 0, b?: 1, c: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
 		assertType('array{array{a: 0, b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, 2, true));
 		assertType('array{array{a: 0, b?: 1, c: 2}}', array_chunk($arr, 3, true));
 		assertType('array{array{a: 0}, array{b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, 1, true));
 
-		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['a']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['c']);
+		}
 		assertType('array{array{a?: 0, b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, 2, true));
 	}
 
@@ -48,7 +60,10 @@ class Foo
 	 * @param 2|3 $positiveUnion
 	 */
 	public function chunkUnionTypeLength(array $arr, $positiveRange, $positiveUnion) {
-		/** @var array{a: 0, b?: 1, c: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
 		assertType('array{array{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveRange));
 		assertType('array{array{a: 0, b?: 1, c: 2}}|array{array{a: 0, b?: 1, c?: 2}, array{c?: 2}}', array_chunk($arr, $positiveRange, true));
 		assertType('array{array{0: 0, 1: 1|2, 2?: 2}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0?: 2}}', array_chunk($arr, $positiveUnion));
@@ -69,7 +84,10 @@ class Foo
 	 * @param int<1, 5> $tooBig
 	 */
 	function testLimits(array $arr, int $oneToFour, int $tooBig) {
-		/** @var array{a: 0, b?: 1, c: 2, d: 3} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
 		assertType('array{array{0: 0, 1: 1|2, 2: 2|3, 3?: 3}}|array{array{0}, list{0?: 1|2, 1?: 2}, list{0?: 2|3, 1?: 3}, array{0?: 3}}|array{list{0: 0, 1: 1|2, 2?: 2|3, 3?: 3}, array{0?: 3}}|array{list{0: 0, 1?: 1|2, 2?: 2}, array{0: 2|3, 1?: 3}}', array_chunk($arr, $oneToFour));
 		assertType('non-empty-list<non-empty-list<0|1|2|3>>', array_chunk($arr, $tooBig));
 	}

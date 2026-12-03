@@ -95,6 +95,7 @@ inline constexpr Method mIsEnum{"isEnum"};
 inline constexpr Method mIsTrue{"isTrue"};
 inline constexpr Method mIsFalse{"isFalse"};
 inline constexpr Method mIsConstantArray{"isConstantArray", PT_OP_IS_CONSTANT_ARRAY};
+inline constexpr Method mInRenumberingOrder{"inRenumberingOrder"};
 inline constexpr Method mIsKeyOrderKnown{"isKeyOrderKnown"};
 inline constexpr Method mIsConstantScalarValue{"isConstantScalarValue", PT_OP_IS_CONSTANT_SCALAR_VALUE};
 inline constexpr Method mIsClassString{"isClassString"};

@@ -82,6 +82,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_push;
+use function array_shift;
 use function array_slice;
 use function array_unique;
 use function array_values;
@@ -206,6 +207,10 @@ class ConstantArrayType implements Type
 			}
 		}
 		$this->isList = $isList;
+		// a list has its keys in the order it lists them
+		if ($isList->yes()) {
+			$this->keyOrderKnown = true;
+		}
 
 		if ($unsealed !== null) {
 			// Only a BenevolentUnionType describes with the surrounding parentheses of
@@ -268,6 +273,15 @@ class ConstantArrayType implements Type
 		}
 
 		return new self($this->keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->unsealedDeclaration ?? $this->unsealed, false);
+	}
+
+	private function knowKeyOrder(): self
+	{
+		if ($this->keyOrderKnown) {
+			return $this;
+		}
+
+		return new self($this->keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->unsealedDeclaration ?? $this->unsealed, true);
 	}
 
 	/**
@@ -1960,6 +1974,11 @@ class ConstantArrayType implements Type
 			return $this->traitChunkArray($lengthType, $preserveKeys);
 		}
 
+		if (!$this->isKeyOrderKnown() && !$preserveKeys->yes()) {
+			// which of the values come in which chunk is not known
+			return $this->getValuesArray()->chunkArray($lengthType, $preserveKeys);
+		}
+
 		$biggerOne = IntegerRangeType::fromInterval(1, null);
 		$finiteTypes = $lengthType->getFiniteTypes();
 		if ($biggerOne->isSuperTypeOf($lengthType)->yes() && count($finiteTypes) < self::CHUNK_FINITE_TYPES_LIMIT) {
@@ -2097,11 +2116,21 @@ class ConstantArrayType implements Type
 
 	public function popArray(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			// the last element can be any of them
+			return $this->makeAllArrayKeysOptional();
+		}
+
 		return $this->removeLastElements(1);
 	}
 
 	public function reverseArray(TrinaryLogic $preserveKeys): Type
 	{
+		if (!$this->isKeyOrderKnown() && !$preserveKeys->yes() && $this->listsIntegerKey()) {
+			// the integer keys are renumbered by positions that are not known
+			return $this->withoutPositionsOfKeys()->reverseArray($preserveKeys);
+		}
+
 		$builder = ConstantArrayTypeBuilder::createEmpty();
 		if ($this->keyOrderKnown) {
 			$builder->makeKeyOrderKnown();
@@ -2186,6 +2215,13 @@ class ConstantArrayType implements Type
 
 	public function shiftArray(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			// the first element can be any of them, and the integer keys are renumbered by positions that are not known
+			return $this->listsIntegerKey()
+				? $this->withoutPositionsOfKeys()->shiftArray()
+				: $this->makeAllArrayKeysOptional();
+		}
+
 		return $this->removeFirstElements(1);
 	}
 
@@ -2199,6 +2235,13 @@ class ConstantArrayType implements Type
 		$keyTypesCount = count($this->keyTypes);
 		if ($keyTypesCount === 0) {
 			return $this;
+		}
+
+		if (!$this->isKeyOrderKnown()) {
+			// which of the keys come at the positions is not known, and the integer keys are renumbered by them
+			return $preserveKeys->yes() || !$this->listsIntegerKey()
+				? $this->makeAllArrayKeysOptional()
+				: $this->withoutPositionsOfKeys()->sliceArray($offsetType, $lengthType, $preserveKeys);
 		}
 
 		$offset = $offsetType instanceof ConstantIntegerType ? $offsetType->getValue() : null;
@@ -2315,6 +2358,11 @@ class ConstantArrayType implements Type
 		$keyTypesCount = count($this->keyTypes);
 		if ($keyTypesCount === 0) {
 			return $this;
+		}
+
+		if (!$this->isKeyOrderKnown()) {
+			// which of the keys come at the positions is not known
+			return $this->degradeToGeneralArray()->spliceArray($offsetType, $lengthType, $replacementType);
 		}
 
 		$offset = $offsetType instanceof ConstantIntegerType ? $offsetType->getValue() : null;
@@ -2930,6 +2978,98 @@ class ConstantArrayType implements Type
 	}
 
 	/**
+	 * The values in the order the array has them, for code that walks the values by position: this shape when it
+	 * knows its key order, otherwise the list of the values that can come at each position.
+	 */
+	public function getValuesInKeyOrder(): self
+	{
+		return $this->isKeyOrderKnown() ? $this : $this->getValuesArray();
+	}
+
+	/**
+	 * This shape as code that renumbers its integer keys by their positions, like array_merge() and unpacking, sees
+	 * it: when it does not know its key order, each of the integer keys holds any of their values, the required
+	 * ones listed first. The string keys keep their values.
+	 */
+	public function inRenumberingOrder(): self
+	{
+		if ($this->isKeyOrderKnown()) {
+			return $this;
+		}
+
+		$integerValueTypes = [];
+		$requiredIntegerKeys = [];
+		$optionalIntegerKeys = [];
+		foreach ($this->keyTypes as $i => $keyType) {
+			if (!$keyType instanceof ConstantIntegerType) {
+				continue;
+			}
+
+			$integerValueTypes[] = $this->valueTypes[$i];
+			if ($this->isOptionalKey($i)) {
+				$optionalIntegerKeys[] = $keyType;
+			} else {
+				$requiredIntegerKeys[] = $keyType;
+			}
+		}
+		if (count($integerValueTypes) < 2) {
+			return $this;
+		}
+
+		$integerValueType = TypeCombinator::union(...$integerValueTypes);
+		$integerKeys = array_merge($requiredIntegerKeys, $optionalIntegerKeys);
+		$keyTypes = [];
+		$valueTypes = [];
+		$optionalKeys = [];
+		foreach ($this->keyTypes as $i => $keyType) {
+			if ($keyType instanceof ConstantIntegerType) {
+				$keyType = array_shift($integerKeys);
+				if ($keyType === null) {
+					throw new ShouldNotHappenException();
+				}
+				$valueTypes[] = $integerValueType;
+				$isOptional = in_array($keyType, $optionalIntegerKeys, true);
+			} else {
+				$valueTypes[] = $this->valueTypes[$i];
+				$isOptional = $this->isOptionalKey($i);
+			}
+			$keyTypes[] = $keyType;
+			if (!$isOptional) {
+				continue;
+			}
+
+			$optionalKeys[] = count($keyTypes) - 1;
+		}
+
+		$renumbered = $this->recreate($keyTypes, $valueTypes, $this->nextAutoIndexes, $optionalKeys, $this->isList, $this->unsealed);
+
+		// with only integer keys, each position holds any of the values, so the positions are all the order there is
+		return count($integerValueTypes) === count($this->keyTypes) ? $renumbered->knowKeyOrder() : $renumbered;
+	}
+
+	private function listsIntegerKey(): bool
+	{
+		foreach ($this->keyTypes as $keyType) {
+			if ($keyType instanceof ConstantIntegerType) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * The values at positions any of them can come at, for operations that renumber integer keys by position:
+	 * the list of the values when every key is an integer, a general array otherwise.
+	 */
+	private function withoutPositionsOfKeys(): Type
+	{
+		return $this->getIterableKeyType()->isInteger()->yes()
+			? $this->getValuesArray()
+			: $this->degradeToGeneralArray();
+	}
+
+	/**
 	 * @param array<int, Type> $types
 	 */
 	private function getKeysOrValuesArray(array $types, ?Type $unsealedSourceType): self
@@ -2947,6 +3087,26 @@ class ConstantArrayType implements Type
 		$resultUnsealed = null;
 		if ($this->isUnsealed()->yes() && $unsealedSourceType !== null) {
 			$resultUnsealed = [IntegerRangeType::createAllGreaterThanOrEqualTo(0), $unsealedSourceType];
+		}
+
+		if (!$this->isKeyOrderKnown()) {
+			// any of the keys, and any of the extras, can come at any position
+			$valueType = TypeCombinator::union(...$types, ...($resultUnsealed !== null ? [$resultUnsealed[1]] : []));
+			$requiredCount = $count - count($this->optionalKeys);
+			$keyTypes = [];
+			$valueTypes = [];
+			$optionalKeys = [];
+			for ($i = 0; $i < $count; $i++) {
+				$keyTypes[] = new ConstantIntegerType($i);
+				$valueTypes[] = $valueType;
+				if ($i < $requiredCount) {
+					continue;
+				}
+
+				$optionalKeys[] = $i;
+			}
+
+			return $this->recreate($keyTypes, $valueTypes, $autoIndexes, $optionalKeys, TrinaryLogic::createYes(), $resultUnsealed);
 		}
 
 		if ($this->isList->yes()) {

@@ -56,27 +56,30 @@ class Foo
 
 	public function constantArrays(array $arr): void
 	{
-		/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+		$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 		assertType('array{b: \'bar\', 0: \'baz\'}', array_slice($arr, 1, 2));
 		assertType('array{b: \'bar\', 19: \'baz\'}', array_slice($arr, 1, 2, true));
 		assertType('array<17|19|\'b\', \'bar\'|\'baz\'|\'foo\'>', array_slice($arr, rand(0, 1) ? 0 : 1, rand(0, 1) ? 0 : 1));
 
-		/** @var array{17: 'foo', 19: 'bar', 21: 'baz'}|array{foo: 17, bar: 19, baz: 21} $arr */
+		$arr = rand(0, 1) ? [17 => 'foo', 19 => 'bar', 21 => 'baz'] : ['foo' => 17, 'bar' => 19, 'baz' => 21];
 		assertType('array{\'bar\', \'baz\'}|array{bar: 19, baz: 21}', array_slice($arr, 1, 2));
 		assertType('array{19: \'bar\', 21: \'baz\'}|array{bar: 19, baz: 21}', array_slice($arr, 1, 2, true));
 
-		/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+		$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 		assertType('array{}', array_slice($arr, -1, -1));
 		assertType('array{}', array_slice($arr, -1, -1, true));
 
-		/** @var array{17: 'foo', b: 'bar', 19: 'baz'} $arr */
+		$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 		assertType('array{}', array_slice($arr, -1, -2));
 		assertType('array{}', array_slice($arr, -1, -2, true));
 	}
 
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
-		/** @var array{a?: 0, b: 1, c: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['a']);
+		}
 		assertType('array{a?: 0, b?: 1}', array_slice($arr, 0, 1));
 		assertType('array{a?: 0, b: 1, c: 2}', array_slice($arr, 0));
 		assertType('array{a?: 0, b: 1, c: 2}', array_slice($arr, -99));
@@ -87,20 +90,38 @@ class Foo
 		assertType('array{}', array_slice($arr, -99, -99));
 		assertType('array{}', array_slice($arr, 99));
 
-		/** @var array{a?: 0, b?: 1, c: 2, d: 3, e: 4} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3, 'e' => 4];
+		if (rand(0, 1)) {
+			unset($arr['a']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
 		assertType('array{c?: 2, d?: 3, e?: 4}', array_slice($arr, 2, 1));
 		assertType('array{b?: 1, c?: 2, d: 3, e?: 4}', array_slice($arr, 1, 3));
 		assertType('array{e: 4}', array_slice($arr, -1));
 		assertType('array{d: 3}', array_slice($arr, -2, 1));
 
-		/** @var array{a: 0, b: 1, c: 2, d?: 3, e?: 4} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3, 'e' => 4];
+		if (rand(0, 1)) {
+			unset($arr['d']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['e']);
+		}
 		assertType('array{c: 2}', array_slice($arr, 2, 1));
 		assertType('array{c?: 2, d?: 3, e?: 4}', array_slice($arr, -1));
 		assertType('array{b?: 1, c?: 2, d?: 3}', array_slice($arr, -2, 1));
 		assertType('array{a: 0, b: 1, c?: 2, d?: 3}', array_slice($arr, 0, -1));
 		assertType('array{a: 0, b?: 1, c?: 2}', array_slice($arr, 0, -2));
 
-		/** @var array{a: 0, b?: 1, c: 2, d?: 3, e: 4} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3, 'e' => 4];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['d']);
+		}
 		assertType('array{b?: 1, c: 2, d?: 3, e?: 4}', array_slice($arr, 1, 2));
 		assertType('array{a: 0, b?: 1, c?: 2}', array_slice($arr, 0, 2));
 		assertType('array{a: 0}', array_slice($arr, 0, 1));
@@ -109,7 +130,10 @@ class Foo
 		assertType('array{a: 0, b?: 1, c: 2, d?: 3}', array_slice($arr, 0, -1));
 		assertType('array{c?: 2, d?: 3, e: 4}', array_slice($arr, -2));
 
-		/** @var array{a: 0, b?: 1, c: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
 		assertType('array{a: 0, b?: 1}', array_slice($arr, 0, -1));
 		assertType('array{a: 0}', array_slice($arr, -3, 1));
 	}

@@ -54,8 +54,8 @@ class Foo
 		assertType("'1a'|'1ax'|'1ay'|'1b'|'1bx'|'1by'", implode('', $constArr));
 	}
 
-	/** @param array{10: 1|2|3, xy: 'a'|'b'|'c'} $constArr */
-	public function constArrays5($constArr) {
+	public function constArrays5() {
+		$constArr = [10 => rand(0, 1) ? 1 : (rand(0, 1) ? 2 : 3), 'xy' => rand(0, 1) ? 'a' : (rand(0, 1) ? 'b' : 'c')];
 		assertType("'1a'|'1b'|'1c'|'2a'|'2b'|'2c'|'3a'|'3b'|'3c'", implode('', $constArr));
 	}
 
@@ -64,8 +64,8 @@ class Foo
 		assertType("lowercase-string&non-falsy-string", implode('', $constArr));
 	}
 
-	/** @param array{10: 1|2|bool, xy: 'a'|'b'|'c'} $constArr */
-	public function constArrays7($constArr) {
+	public function constArrays7() {
+		$constArr = [10 => rand(0, 1) ? 1 : (rand(0, 1) ? 2 : (bool) rand(0, 1)), 'xy' => rand(0, 1) ? 'a' : (rand(0, 1) ? 'b' : 'c')];
 		assertType("'1a'|'1b'|'1c'|'2a'|'2b'|'2c'|'a'|'b'|'c'", implode('', $constArr));
 	}
 

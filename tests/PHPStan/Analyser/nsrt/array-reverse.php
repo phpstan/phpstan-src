@@ -23,11 +23,17 @@ class Foo
 
 	/**
 	 * @param array{a: 'foo', b: 'bar', c?: 'baz'} $a
-	 * @param array{17: 'foo', 19: 'bar'}|array{foo: 17, bar: 19} $b
-	 * @param array{0: 'A', 1?: 'B', 2?: 'C'} $c
 	 */
-	public function constantArrays(array $a, array $b, array $c): void
+	public function constantArrays(array $a): void
 	{
+		$b = rand(0, 1) ? [17 => 'foo', 19 => 'bar'] : ['foo' => 17, 'bar' => 19];
+		$c = ['A', 'B', 'C'];
+		if (rand(0, 1)) {
+			unset($c[1]);
+		}
+		if (rand(0, 1)) {
+			unset($c[2]);
+		}
 		assertType('array{}', array_reverse([]));
 		assertType('array{}', array_reverse([], true));
 

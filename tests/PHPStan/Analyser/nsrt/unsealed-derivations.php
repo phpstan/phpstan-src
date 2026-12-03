@@ -383,12 +383,12 @@ class PopArray
 	public function popMakesLastKeyOptional(array $arr): void
 	{
 		array_pop($arr);
-		// `array_pop` removes the last element. With unsealed extras, the
-		// last element might be one of those extras (the unsealed slot
-		// silently shrinks by one) or — if no extras existed — the last
-		// explicit key. So the last explicit key becomes optional and
-		// the unsealed slot is preserved (still "zero or more").
-		assertType('array{a: 1, b?: 2, ...<int, string>}', $arr);
+		// `array_pop` removes the last element. A PHPDoc shape does not
+		// say in which order its keys come, so the last element can be
+		// any explicit key or one of the extras. Every explicit key
+		// becomes optional and the unsealed slot is preserved (still
+		// "zero or more").
+		assertType('array{a?: 1, b?: 2, ...<int, string>}', $arr);
 	}
 
 }
@@ -402,11 +402,11 @@ class ShiftArray
 	public function shiftPreservesUnsealed(array $arr): void
 	{
 		array_shift($arr);
-		// `array_shift` removes the first element. With explicit keys in
-		// place, that's always the leading explicit key (`a`). The
-		// unsealed extras live "after" the explicit ones and are
-		// preserved.
-		assertType('array{b: 2, ...<int, string>}', $arr);
+		// `array_shift` removes the first element. A PHPDoc shape does
+		// not say in which order its keys come, so the first element can
+		// be any explicit key or one of the extras. Every explicit key
+		// becomes optional and the unsealed slot is preserved.
+		assertType('array{a?: 1, b?: 2, ...<int, string>}', $arr);
 	}
 
 }
@@ -419,12 +419,14 @@ class ArrayKeysValues
 	 */
 	public function keysFromUnsealed(array $arr): void
 	{
-		// `array_keys` returns a list of the source's keys. Explicit
-		// keys land in the result's value slots; the source's unsealed
-		// *key* type fills the new unsealed value slot. The result is
-		// list-shaped, so its unsealed key range is `int<0, max>` (the
-		// describe collapses that to the `<value>` short form).
-		assertType("array{'a', 'b', ...<int>}", array_keys($arr));
+		// `array_keys` returns a list of the source's keys. A PHPDoc
+		// shape does not say in which order its keys come, and the
+		// extras can come before the explicit keys, so every position
+		// holds any explicit key or the source's unsealed *key* type.
+		// The result is list-shaped, so its unsealed key range is
+		// `int<0, max>` (the describe collapses that to the `<value>`
+		// short form).
+		assertType("array{'a'|'b'|int, 'a'|'b'|int, ...<int>}", array_keys($arr));
 	}
 
 	/**
@@ -432,10 +434,11 @@ class ArrayKeysValues
 	 */
 	public function valuesFromUnsealed(array $arr): void
 	{
-		// `array_values` returns a list of the source's values. The
-		// source's unsealed *value* type fills the new unsealed value
-		// slot.
-		assertType('array{1, 2, ...<string>}', array_values($arr));
+		// `array_values` returns a list of the source's values. The keys
+		// come in any order and the extras can come first, so every
+		// position holds any explicit value or the source's unsealed
+		// *value* type, which also fills the new unsealed value slot.
+		assertType('array{1|2|string, 1|2|string, ...<string>}', array_values($arr));
 	}
 
 	/**
@@ -444,8 +447,8 @@ class ArrayKeysValues
 	public function keysFromUnsealedWithStringKeys(array $arr): void
 	{
 		// Source's unsealed key type is `string`, so the result's
-		// unsealed values are strings.
-		assertType("array{'a', 'b', ...<string>}", array_keys($arr));
+		// values are strings at every position.
+		assertType("array{string, string, ...<string>}", array_keys($arr));
 	}
 
 }
@@ -458,9 +461,10 @@ class SliceArray
 	 */
 	public function sliceWithinExplicit(array $arr): void
 	{
-		// Slice fits entirely within the explicit keys — the unsealed
-		// slot doesn't come into play and the result is sealed.
-		assertType("array{a: 1}", array_slice($arr, 0, 1));
+		// The keys come in any order, so the first element can be any
+		// explicit key or one of the extras: every explicit key becomes
+		// optional and the extras slot stays.
+		assertType("array{a?: 1, b?: 2, ...<int, string>}", array_slice($arr, 0, 1));
 	}
 
 	/**
@@ -468,10 +472,10 @@ class SliceArray
 	 */
 	public function sliceBeyondExplicit(array $arr): void
 	{
-		// Slice extends past the explicit keys: the trailing positions
-		// could be filled by unsealed extras (or be absent), so the
-		// result is unsealed and carries the source's extras slot.
-		assertType('array{a: 1, b: 2, ...<int, string>}', array_slice($arr, 0, 5));
+		// Slice extends past the explicit keys: any of them, and any
+		// extras, could be included (or be absent), so the result is
+		// unsealed and carries the source's extras slot.
+		assertType('array{a?: 1, b?: 2, ...<int, string>}', array_slice($arr, 0, 5));
 	}
 
 }

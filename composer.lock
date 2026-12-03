@@ -4,7 +4,7 @@
     "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
     "This file is @generated automatically"
   ],
-  "content-hash": "a49086861f7c180d00be0a00fc44264c",
+  "content-hash": "7bf3ddf170e137444d6bc93d25f7cf0a",
   "packages": [
     {
       "name": "clue/ndjson-react",
@@ -1551,16 +1551,16 @@
     },
     {
       "name": "phpstan/php-8-stubs",
-      "version": "0.4.47",
+      "version": "0.4.48",
       "source": {
         "type": "git",
         "url": "https://github.com/phpstan/php-8-stubs.git",
-        "reference": "57471d6c6ea7708439d717dd611f33d9ebf9616a"
+        "reference": "e4c4f04d6efa9e88a60cbe48d26d68d3eb5ad3a3"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/phpstan/php-8-stubs/zipball/57471d6c6ea7708439d717dd611f33d9ebf9616a",
-        "reference": "57471d6c6ea7708439d717dd611f33d9ebf9616a",
+        "url": "https://api.github.com/repos/phpstan/php-8-stubs/zipball/e4c4f04d6efa9e88a60cbe48d26d68d3eb5ad3a3",
+        "reference": "e4c4f04d6efa9e88a60cbe48d26d68d3eb5ad3a3",
         "shasum": ""
       },
       "type": "library",
@@ -1577,10 +1577,10 @@
       "description": "PHP stubs extracted from php-src",
       "support": {
         "issues": "https://github.com/phpstan/php-8-stubs/issues",
-        "source": "https://github.com/phpstan/php-8-stubs/tree/0.4.47"
+        "source": "https://github.com/phpstan/php-8-stubs/tree/0.4.48"
       },
-      "time": "2026-11-30T17:51:14+00:00",
-      "published-time": "2026-11-30T18:07:50+00:00"
+      "time": "2026-12-02T00:26:18+00:00",
+      "published-time": "2026-12-03T11:59:34+00:00"
     },
     {
       "name": "phpstan/phpdoc-parser",

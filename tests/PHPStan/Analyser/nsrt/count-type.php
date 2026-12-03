@@ -97,6 +97,19 @@ class Foo
 		assertType('array{non-falsy-string, non-empty-string}', $matches);
 	}
 
+	/** @param array{a: string, b: string, c?: string, d?: int} $arr */
+	public function stringKeys(array $arr): void
+	{
+		if (count($arr) === 2) {
+			assertType('array{a: string, b: string}', $arr);
+		} elseif (count($arr) === 4) {
+			assertType('array{a: string, b: string, c: string, d: int}', $arr);
+		} else {
+			// either of the optional keys
+			assertType('array{a: string, b: string, c?: string, d?: int}', $arr);
+		}
+	}
+
 }
 
 /**

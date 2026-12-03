@@ -166,7 +166,7 @@ class Basics
 			assertType('array{string}', $list);
 		}
 		if (count($shape) === 1) {
-			assertType('array{a: int, b?: string}', $shape);
+			assertType('array{a: int}', $shape);
 		}
 		if (sizeof($ints) === 0) {
 			assertType('array{}', $ints);

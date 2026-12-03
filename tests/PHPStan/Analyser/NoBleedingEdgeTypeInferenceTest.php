@@ -39,4 +39,12 @@ class NoBleedingEdgeTypeInferenceTest extends TypeInferenceTestCase
 		$this->assertFileAsserts($assertType, $file, ...$args);
 	}
 
+	public function testCountOfShapeThatCanHaveKeysItDoesNotList(): void
+	{
+		// analysed here, not in a data provider, so that mutation testing counts the code it covers
+		foreach (self::gatherAssertTypes(__DIR__ . '/data/count-shape-no-bleeding-edge.php') as $args) {
+			$this->assertFileAsserts(...$args);
+		}
+	}
+
 }

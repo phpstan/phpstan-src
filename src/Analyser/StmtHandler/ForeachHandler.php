@@ -8,6 +8,8 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\BinaryOp;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\List_;
@@ -17,6 +19,7 @@ use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Break_;
 use PhpParser\Node\Stmt\Continue_;
 use PhpParser\Node\Stmt\Foreach_;
+use PhpParser\NodeFinder;
 use PHPStan\Analyser\ConditionalExpressionHolder;
 use PHPStan\Analyser\ConvergedLoopHeads;
 use PHPStan\Analyser\ExpressionContext;
@@ -777,6 +780,38 @@ final class ForeachHandler implements StmtHandler
 	}
 
 	/**
+	 * Whether the body writes an offset whose key mentions the loop's key or
+	 * value variable, as `$a[$value] = ...` or `$a[$x][$key][] = ...`.
+	 */
+	private static function writesOffsetWithLoopVariable(Foreach_ $stmt): bool
+	{
+		$names = [];
+		foreach ([$stmt->keyVar, $stmt->valueVar] as $var) {
+			if (!$var instanceof Variable || !is_string($var->name)) {
+				continue;
+			}
+			$names[$var->name] = true;
+		}
+
+		return (new NodeFinder())->findFirst($stmt->stmts, static function (Node $node) use ($names): bool {
+			if (!$node instanceof Assign && !$node instanceof AssignRef && !$node instanceof AssignOp) {
+				return false;
+			}
+			for ($target = $node->var; $target instanceof ArrayDimFetch; $target = $target->var) {
+				if ($target->dim === null) {
+					continue;
+				}
+				$mentions = (new NodeFinder())->findFirst([$target->dim], static fn (Node $dimNode): bool => $dimNode instanceof Variable && is_string($dimNode->name) && isset($names[$dimNode->name]));
+				if ($mentions !== null) {
+					return true;
+				}
+			}
+
+			return false;
+		}) !== null;
+	}
+
+	/**
 	 * @return array{bodyScope: MutatingScope, endScope: MutatingScope|null, totalKeys: int}|null
 	 */
 	private function tryProcessUnrolledConstantArrayForeach(
@@ -817,6 +852,11 @@ final class ForeachHandler implements StmtHandler
 			$hasUnsealed = true;
 		}
 		if ($totalKeys === 0 || $totalKeys > self::FOREACH_UNROLL_LIMIT) {
+			return null;
+		}
+		// in an enclosing loop's passes, unrolling is worth its cost only to keep
+		// the offsets the body writes with the key or the value required
+		if (!$context->isTopLevel() && !self::writesOffsetWithLoopVariable($stmt)) {
 			return null;
 		}
 		$foreachUnrollFactor = $context->getForeachUnrollFactor();

@@ -35,6 +35,7 @@ namespace sigs = ptdecl::ForeachHandler::sig;
 #include "AnalyserValues.h"
 #include "StmtHandlerCalls.h"
 #include "LoopHandlerCalls.h"
+#include "ParserVisitors.h"
 
 #include "zend_smart_str.h"
 
@@ -72,6 +73,81 @@ zend_string *pt_feh_empty_or_object_narrowing_helper_class = nullptr;
 zend_string *pt_feh_traversable_class = nullptr;
 zend_string *pt_feh_iterator_aggregate_class = nullptr;
 zend_string *pt_feh_get_iterator = nullptr;
+
+phpstanturbo::visitors::NodeProp pt_feh_assign_var = PT_NODE_PROP(PT_CLASS_ASSIGN_EXPR, "var");
+phpstanturbo::visitors::NodeProp pt_feh_assign_ref_var = PT_NODE_PROP(PT_CLASS_ASSIGN_REF_EXPR, "var");
+phpstanturbo::visitors::NodeProp pt_feh_assign_op_var = PT_NODE_PROP(PT_CLASS_ASSIGN_OP_EXPR, "var");
+phpstanturbo::visitors::NodeProp pt_feh_dim_fetch_var = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
+phpstanturbo::visitors::NodeProp pt_feh_dim_fetch_dim = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "dim");
+phpstanturbo::visitors::NodeProp pt_feh_loop_variable_name = PT_NODE_PROP(PT_CLASS_VARIABLE, "name");
+
+/* the state of one writesOffsetWithLoopVariable() walk; `base` first, as
+ * pt_find_first_recursive() reads its `failed` flag through it */
+struct LoopVariableOffsetWriteSearch
+{
+	pt_find_ctx base;
+	zend_string *keyVarName;
+	zend_string *valueVarName;
+};
+
+/* a Variable named like the foreach key or value variable */
+bool loopVariableMatcher(zend_object *node, void *ctx)
+{
+	LoopVariableOffsetWriteSearch *search = static_cast<LoopVariableOffsetWriteSearch *>(ctx);
+	if (!phpstanturbo::visitors::isInstanceOf(node, PT_CLASS_VARIABLE)) return false;
+	zval *name = pt_feh_loop_variable_name.of(node);
+	if (name == NULL || Z_TYPE_P(name) != IS_STRING) return false;
+	return (search->keyVarName != NULL && zend_string_equals(Z_STR_P(name), search->keyVarName))
+		|| (search->valueVarName != NULL && zend_string_equals(Z_STR_P(name), search->valueVarName));
+}
+
+/* an assignment whose ArrayDimFetch chain has a dim mentioning the foreach
+ * key or value variable */
+bool loopVariableOffsetWriteMatcher(zend_object *node, void *ctx)
+{
+	zval *target;
+	if (phpstanturbo::visitors::isInstanceOf(node, PT_CLASS_ASSIGN_EXPR)) {
+		target = pt_feh_assign_var.of(node);
+	} else if (phpstanturbo::visitors::isInstanceOf(node, PT_CLASS_ASSIGN_REF_EXPR)) {
+		target = pt_feh_assign_ref_var.of(node);
+	} else if (phpstanturbo::visitors::isInstanceOf(node, PT_CLASS_ASSIGN_OP_EXPR)) {
+		target = pt_feh_assign_op_var.of(node);
+	} else {
+		return false;
+	}
+	while (target != NULL && Z_TYPE_P(target) == IS_OBJECT && phpstanturbo::visitors::isInstanceOf(Z_OBJ_P(target), PT_CLASS_ARRAY_DIM_FETCH)) {
+		zend_object *fetch = Z_OBJ_P(target);
+		zval *dim = pt_feh_dim_fetch_dim.of(fetch);
+		if (dim != NULL && Z_TYPE_P(dim) == IS_OBJECT) {
+			if (pt_find_first_recursive(Z_OBJ_P(dim), loopVariableMatcher, ctx) != NULL) return true;
+			if (UNEXPECTED(static_cast<LoopVariableOffsetWriteSearch *>(ctx)->base.failed)) return false;
+		}
+		target = pt_feh_dim_fetch_var.of(fetch);
+	}
+	return false;
+}
+
+/* Mirrors the private writesOffsetWithLoopVariable(): whether the body writes
+ * an offset whose key mentions the loop's key or value variable; -1 =
+ * pending exception */
+int writesOffsetWithLoopVariable(zval *stmts, zend_string *keyVarName, zend_string *valueVarName)
+{
+	if (Z_TYPE_P(stmts) != IS_ARRAY) return 0;
+	zend_class_entry *nodeCe = pt_class(PT_CLASS_NODE);
+	if (UNEXPECTED(nodeCe == NULL)) return -1;
+	LoopVariableOffsetWriteSearch search;
+	memset(&search.base, 0, sizeof(search.base));
+	search.keyVarName = keyVarName;
+	search.valueVarName = valueVarName;
+	zval *stmt;
+	ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(stmts), stmt) {
+		ZVAL_DEREF(stmt);
+		if (Z_TYPE_P(stmt) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(stmt), nodeCe)) continue;
+		if (pt_find_first_recursive(Z_OBJ_P(stmt), loopVariableOffsetWriteMatcher, &search) != NULL) return 1;
+		if (UNEXPECTED(search.base.failed)) return -1;
+	} ZEND_HASH_FOREACH_END();
+	return 0;
+}
 
 /* $node->getAttributes() / ->setAttributes($attributes) */
 zv::Val getAttributes(zval *node)
@@ -1637,6 +1713,15 @@ private:
 			hasUnsealed = true;
 		}
 		if (totalKeys == 0 || totalKeys > PT_FEH_FOREACH_UNROLL_LIMIT) return true;
+		// in an enclosing loop's passes, unrolling is worth its cost only to keep
+		// the offsets the body writes with the key or the value required
+		bool isTopLevel;
+		if (UNEXPECTED(!pt_statement_context_is_top_level(context, isTopLevel))) return false;
+		if (!isTopLevel) {
+			int writes = writesOffsetWithLoopVariable(parts.stmts.raw(), parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.valueVarName);
+			if (UNEXPECTED(writes < 0)) return false;
+			if (writes == 0) return true;
+		}
 		zend_long foreachUnrollFactor;
 		if (UNEXPECTED(!pt_statement_context_get_foreach_unroll_factor(context, foreachUnrollFactor))) return false;
 		if (foreachUnrollFactor > 1 && foreachUnrollFactor * totalKeys > PT_FEH_FOREACH_UNROLL_NESTED_LIMIT) return true;

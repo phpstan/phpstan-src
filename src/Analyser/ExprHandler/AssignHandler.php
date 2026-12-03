@@ -3018,7 +3018,11 @@ final class AssignHandler implements ExprHandler
 			// into it instead of into the current container drops the value the
 			// offset held after the previous write to it
 			$writeBase = null;
-			if ($offsetType !== null && $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)) {
+			if (
+				$offsetType !== null
+				&& !($i === 0 && $this->writesShapeAtLiteralKey($offsetValueType, $writtenDimFetch))
+				&& $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)
+			) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
 					$writeBase = $this->narrowToOffsetAccessible($writeBaseScope->getStateType($writeBaseExpr), $offsetType);
@@ -3108,6 +3112,20 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return [$valueToWrite, array_merge($additionalExpressions, $writeBases)];
+	}
+
+	/**
+	 * Whether the write goes into array shapes at a literal key. A shape takes such a
+	 * write at exactly that key, so a later write to it has no previous value to drop,
+	 * and the container before its first write is not remembered - a shape written at
+	 * many keys under conditions would otherwise carry one remembered container per
+	 * key into every merge. A key written through a variable is remembered: it can be
+	 * one key on a pass of a loop and other keys on the next.
+	 */
+	private function writesShapeAtLiteralKey(Type $container, ArrayDimFetch $dimFetch): bool
+	{
+		return ($dimFetch->dim instanceof Node\Scalar\String_ || $dimFetch->dim instanceof Node\Scalar\Int_)
+			&& $container->getConstantArrays() !== [];
 	}
 
 	/** The part of a container that takes offsets, without the `false` a rule reports. */

@@ -135,9 +135,15 @@ final class CountNarrowingHelper
 				continue;
 			}
 
-			$resultTypes[] = $isList->yes()
-				? $arrayType->truncateListToSize($sizeType)
-				: TypeCombinator::intersect($arrayType, new NonEmptyArrayType());
+			if ($isList->yes()) {
+				$resultTypes[] = $arrayType->truncateListToSize($sizeType);
+				continue;
+			}
+
+			foreach ($arrayType->getConstantArrays() as $constantArray) {
+				$arrayType = $this->narrowShapeToSize($constantArray, $sizeType);
+			}
+			$resultTypes[] = TypeCombinator::intersect($arrayType, new NonEmptyArrayType());
 		}
 
 		if ($context->truthy() && $isConstantArray->yes() && $isList->yes()) {
@@ -178,6 +184,37 @@ final class CountNarrowingHelper
 		}
 
 		return $this->defaultNarrowingHelper->createForSubject($countFuncCall->getArgs()[0]->value, TypeCombinator::union(...$resultTypes), $context, $scope)->setRootExpr($rootExpr);
+	}
+
+	/**
+	 * A sealed shape whose size can only be the number of its required keys has none of the optional ones,
+	 * and one whose size can only be the number of all its keys has every one of them.
+	 */
+	private function narrowShapeToSize(ConstantArrayType $arrayType, Type $sizeType): Type
+	{
+		$optionalKeys = $arrayType->getOptionalKeys();
+		if ($optionalKeys === [] || !$arrayType->isUnsealed()->no()) {
+			return $arrayType;
+		}
+
+		$keyTypes = $arrayType->getKeyTypes();
+		$sizeType = TypeCombinator::intersect($sizeType, $arrayType->getArraySize());
+		if ((new ConstantIntegerType(count($keyTypes) - count($optionalKeys)))->isSuperTypeOf($sizeType)->yes()) {
+			$narrowed = $arrayType;
+			foreach ($optionalKeys as $i) {
+				$narrowed = $narrowed->unsetOffset($keyTypes[$i]);
+			}
+
+			return $narrowed;
+		}
+
+		if ((new ConstantIntegerType(count($keyTypes)))->isSuperTypeOf($sizeType)->yes()) {
+			foreach ($optionalKeys as $i) {
+				$arrayType = $arrayType->makeOffsetRequired($keyTypes[$i]);
+			}
+		}
+
+		return $arrayType;
 	}
 
 }

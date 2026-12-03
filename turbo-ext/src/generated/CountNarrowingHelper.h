@@ -50,7 +50,10 @@ inline constexpr char strings[] =
 	"rootExpr\0" /* 349 */
 	"PhpParser\\Node\\Expr\0" /* 358 */
 	"PHPStan\\Analyser\\SpecifiedTypes\0" /* 378 */
-	"specifyCountSize"; /* 410 */
+	"specifyCountSize\0" /* 410 */
+	"arrayType\0" /* 427 */
+	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 437 */
+	"narrowShapeToSize"; /* 477 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 23), /* __construct $defaultNarrowingHelper */
 	reg::packed(82, 0, 94), /* __construct $exprPrinter */
@@ -65,6 +68,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(212, 0, 218), /* specifyCountSize $scope */
 	reg::packed(349, 0, 358), /* specifyCountSize $rootExpr */
 	reg::packed(249, MAY_BE_NULL, 378), /* specifyCountSize return */
+	reg::packed(427, 0, 437), /* narrowShapeToSize $arrayType */
+	reg::packed(294, 0, 194), /* narrowShapeToSize $sizeType */
+	reg::packed(249, 0, 194), /* narrowShapeToSize return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -74,6 +80,7 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 127 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isNormalCountCall = { { 271 /* isNormalCountCall */, 3, 2, 3, 5, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig specifyCountSize = { { 410 /* specifyCountSize */, 6, 6, 6, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig narrowShapeToSize = { { 477 /* narrowShapeToSize */, 2, 13, 2, 15, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::CountNarrowingHelper

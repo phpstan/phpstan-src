@@ -97,6 +97,75 @@ zv::Val setRootExpr(zv::Val specifiedTypes, zval *rootExpr)
 	return pt_specified_types_set_root_expr(Z_OBJ_P(specifiedTypes.raw()), rootExpr);
 }
 
+/* new ConstantIntegerType($value)->isSuperTypeOf($type)->yes(); false = pending exception */
+bool isExactly(zend_long value, zval *type, bool &out)
+{
+	zval constant;
+	if (UNEXPECTED(!pt_constant_integer_type_new(&constant, value))) return false;
+	zv::Val constantType = zv::Val::adopt(constant);
+	zend_long result = superTypeOf(constantType.raw(), type);
+	if (UNEXPECTED(result < 0)) return false;
+	out = result == PT_TRI_YES;
+	return true;
+}
+
+/* private narrowShapeToSize(ConstantArrayType $arrayType, Type $sizeType): a
+ * sealed shape whose size can only be the number of its required keys has
+ * none of the optional ones, and one whose size can only be the number of
+ * all its keys has every one of them; UNDEF = pending exception */
+zv::Val narrowShapeToSize(zval *arrayType, zval *sizeType)
+{
+	zend_object *arrayObject = Z_OBJ_P(arrayType);
+	zv::Val optionalKeys = pt_type_call(arrayObject, PT_LC("getoptionalkeys"), 0, NULL);
+	if (UNEXPECTED(optionalKeys.isUndef())) return zv::Val();
+	if (Z_TYPE_P(optionalKeys.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(optionalKeys.raw())) == 0) {
+		return zv::Val::copyOf(zv::Ref(arrayType));
+	}
+	zv::Val unsealed = pt_type_call(arrayObject, PT_LC("isunsealed"), 0, NULL);
+	if (UNEXPECTED(unsealed.isUndef())) return zv::Val();
+	zend_long unsealedness = pt_type_trinary_value(unsealed.raw());
+	if (UNEXPECTED(unsealedness < 0)) return zv::Val();
+	if (unsealedness != PT_TRI_NO) return zv::Val::copyOf(zv::Ref(arrayType));
+
+	zv::Val keyTypes = pt_type_call(arrayObject, PT_LC("getkeytypes"), 0, NULL);
+	if (UNEXPECTED(keyTypes.isUndef())) return zv::Val();
+	if (UNEXPECTED(Z_TYPE_P(keyTypes.raw()) != IS_ARRAY)) {
+		zend_throw_error(NULL, "getKeyTypes() must return an array");
+		return zv::Val();
+	}
+	zv::Val arraySize = arraySizeOf(arrayType);
+	if (UNEXPECTED(arraySize.isUndef())) return zv::Val();
+	zv::Args intersectArgs{sizeType, arraySize.raw()};
+	zv::Val size = pt_type_combinator_intersect(2, intersectArgs);
+	if (UNEXPECTED(size.isUndef())) return zv::Val();
+
+	zend_long keyCount = (zend_long) zend_hash_num_elements(Z_ARRVAL_P(keyTypes.raw()));
+	zend_long optionalCount = (zend_long) zend_hash_num_elements(Z_ARRVAL_P(optionalKeys.raw()));
+	bool onlyRequired;
+	if (UNEXPECTED(!isExactly(keyCount - optionalCount, size.raw(), onlyRequired))) return zv::Val();
+	bool all = false;
+	if (!onlyRequired && UNEXPECTED(!isExactly(keyCount, size.raw(), all))) return zv::Val();
+	if (!onlyRequired && !all) return zv::Val::copyOf(zv::Ref(arrayType));
+
+	zv::Val narrowed = zv::Val::copyOf(zv::Ref(arrayType));
+	for (zv::ArrayEntry entry : zv::TableRef(Z_ARRVAL_P(optionalKeys.raw()))) {
+		zval *index = entry.value().deref().raw();
+		zval *keyType = Z_TYPE_P(index) == IS_LONG ? zend_hash_index_find(Z_ARRVAL_P(keyTypes.raw()), (zend_ulong) Z_LVAL_P(index)) : NULL;
+		if (UNEXPECTED(keyType == NULL)) {
+			zend_throw_error(NULL, "An optional key has no key type");
+			return zv::Val();
+		}
+		if (onlyRequired) {
+			narrowed = pt_type_call(Z_OBJ_P(narrowed.raw()), PT_LC("unsetoffset"), 1, keyType);
+		} else {
+			narrowed = pt_type_call(Z_OBJ_P(narrowed.raw()), PT_LC("makeoffsetrequired"), 1, keyType);
+		}
+		if (UNEXPECTED(narrowed.isUndef())) return zv::Val();
+	}
+
+	return narrowed;
+}
+
 /* TypeCombinator::union(...$types) of a list built by push */
 zv::Val unionOf(zv::Arr &types)
 {
@@ -307,10 +376,19 @@ public:
 					if (isList == PT_TRI_YES) {
 						resultType = pt_type_call(Z_OBJ_P(arrayType), PT_LC("truncatelisttosize"), 1, sizeType);
 					} else {
+						zv::Val narrowedArrayType = zv::Val::copyOf(zv::Ref(arrayType));
+						zv::Val constantArrays = pt_type_call(Z_OBJ_P(arrayType), PT_LC("getconstantarrays"), 0, NULL);
+						if (UNEXPECTED(constantArrays.isUndef())) return zv::Val();
+						if (Z_TYPE_P(constantArrays.raw()) == IS_ARRAY) {
+							for (zv::ArrayEntry constantEntry : zv::TableRef(Z_ARRVAL_P(constantArrays.raw()))) {
+								narrowedArrayType = narrowShapeToSize(constantEntry.value().deref().raw(), sizeType);
+								if (UNEXPECTED(narrowedArrayType.isUndef())) return zv::Val();
+							}
+						}
 						zval nonEmpty;
 						if (UNEXPECTED(!pt_non_empty_array_type_new(&nonEmpty))) return zv::Val();
 						zv::Val nonEmptyType = zv::Val::adopt(nonEmpty);
-						zv::Args intersectArgs{arrayType, nonEmptyType.raw()};
+						zv::Args intersectArgs{narrowedArrayType.raw(), nonEmptyType.raw()};
 						resultType = pt_type_combinator_intersect(2, intersectArgs);
 					}
 					if (UNEXPECTED(resultType.isUndef())) return zv::Val();

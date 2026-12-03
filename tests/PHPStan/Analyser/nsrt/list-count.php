@@ -321,15 +321,15 @@ class CountWithOptionalKeys
 		}
 
 		if (count($row) === 1) {
-			assertType('array{0: int, 3?: string|null}|array{string}', $row);
+			assertType('array{int}|array{string}', $row);
 		} else {
-			assertType('array{0: int, 3?: string|null}', $row);
+			assertType('array{0: int, 3: string|null}', $row);
 		}
 
 		if (count($row) === 2) {
-			assertType('array{0: int, 3?: string|null}', $row);
+			assertType('array{0: int, 3: string|null}', $row);
 		} else {
-			assertType('array{0: int, 3?: string|null}|array{string}', $row);
+			assertType('array{int}|array{string}', $row);
 		}
 
 		if (count($row) === 3) {

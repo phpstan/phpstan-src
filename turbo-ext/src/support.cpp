@@ -2,6 +2,8 @@
 #include "zv.h"
 #include "TypeOps.h"
 #include "Engine.h"
+#include "TypeTraits.h"
+#include "generated/MixedType.h"
 
 #include <cstring>
 #include <initializer_list>
@@ -1364,6 +1366,27 @@ void pt_holder_create(zval *result, zval *expr, zval *type, zend_long certainty)
 	ZVAL_COPY(OBJ_PROP_NUM(obj, PT_ETH_PROP_EXPR), expr);
 	ZVAL_COPY(OBJ_PROP_NUM(obj, PT_ETH_PROP_TYPE), type);
 	ZVAL_COPY(OBJ_PROP_NUM(obj, PT_ETH_PROP_CERTAINTY), pt_trinary_singleton(certainty));
+	ZVAL_NULL(OBJ_PROP_NUM(obj, PT_ETH_PROP_NARROWED_FROM));
+}
+
+void pt_holder_create_narrowed(zval *result, zval *expr, zval *type, zend_long certainty, zval *narrowed_from)
+{
+	pt_holder_create(result, expr, type, certainty);
+	if (narrowed_from != NULL && Z_TYPE_P(narrowed_from) == IS_OBJECT) {
+		ZVAL_COPY(OBJ_PROP_NUM(Z_OBJ_P(result), PT_ETH_PROP_NARROWED_FROM), narrowed_from);
+	}
+}
+
+/* $holder->narrowedFrom ?? $holder->type (borrowed) */
+static zval *pt_holder_origin(zend_object *holder)
+{
+	zval *narrowedFrom = OBJ_PROP_NUM(holder, PT_ETH_PROP_NARROWED_FROM);
+	return Z_TYPE_P(narrowedFrom) == IS_OBJECT ? narrowedFrom : OBJ_PROP_NUM(holder, PT_ETH_PROP_TYPE);
+}
+
+void pt_holder_narrow(zval *holder, zval *expr, zval *type, zend_long certainty, zval *result)
+{
+	pt_holder_create_narrowed(result, expr, type, certainty, pt_holder_origin(Z_OBJ_P(holder)));
 }
 
 bool pt_holder_and(zval *a, zval *b, zval *result)
@@ -1384,6 +1407,41 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 		return true;
 	}
 	if (UNEXPECTED(EG(exception))) return false;
+	{
+		/* paths that only narrowed the same value bring no new value to keep as a witness */
+		zval *a_origin = pt_holder_origin(ao);
+		zval *b_origin = pt_holder_origin(bo);
+		if (
+			(Z_TYPE_P(OBJ_PROP_NUM(ao, PT_ETH_PROP_NARROWED_FROM)) == IS_OBJECT || Z_TYPE_P(OBJ_PROP_NUM(bo, PT_ETH_PROP_NARROWED_FROM)) == IS_OBJECT)
+			&& pt_types_identical_or_equal(a_origin, b_origin)
+		) {
+			zval union_args[2];
+			ZVAL_COPY_VALUE(&union_args[0], a_type);
+			ZVAL_COPY_VALUE(&union_args[1], b_type);
+			zv::Val type = pt_type_combinator_union(2, union_args);
+			if (UNEXPECTED(type.isUndef())) return false;
+			if (
+				Z_TYPE_P(type.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(type.raw()), pt_ce_mixed_type)
+				&& instanceof_function(Z_OBJCE_P(a_origin), pt_ce_mixed_type)
+				&& Z_TYPE_P(OBJ_PROP_NUM(Z_OBJ_P(a_origin), ptdecl::MixedType::slot::witnessType)) == IS_OBJECT
+			) {
+				/* narrowing drops the witness, but the value still is what some path assigned it */
+				zval intersect_args[2];
+				ZVAL_COPY_VALUE(&intersect_args[0], OBJ_PROP_NUM(Z_OBJ_P(a_origin), ptdecl::MixedType::slot::witnessType));
+				ZVAL_COPY_VALUE(&intersect_args[1], type.raw());
+				zv::Val witness = pt_type_combinator_intersect(2, intersect_args);
+				if (UNEXPECTED(witness.isUndef())) return false;
+				zv::Val changed = pt_type_call(Z_OBJ_P(type.raw()), PT_LC("changewitnesstype"), 1, witness.raw());
+				if (UNEXPECTED(changed.isUndef())) return false;
+				type = std::move(changed);
+			}
+			zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, type.raw());
+			if (UNEXPECTED(widened.isUndef())) return false;
+			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), widened.raw(), ac & bc, a_origin);
+			return true;
+		}
+		if (UNEXPECTED(EG(exception))) return false;
+	}
 	{
 		/* TypeCombinator::widen(TypeCombinator::joinValues($a->type, $b->type)) */
 		zval union_type;

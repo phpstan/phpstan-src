@@ -434,36 +434,36 @@ class MoreNonEmptyStringFunctions
 		if (PHP_VERSION_ID < 80000) {
 			if ($m != '') {
 				// PHP 7 compares an empty string with a number as 0
-				assertType("mixed~(0|0.0|''|false|null)+('0'|array{})", $m);
+				assertType("mixed~(0|0.0|''|false|null)", $m);
 				assertType('non-empty-string', (string) $m);
 			}
 		} elseif ($m != '') {
-			assertType("mixed~(''|false|null)+(0|0.0|'0'|array{})", $m);
+			assertType("mixed~(''|false|null)", $m);
 			assertType('non-empty-string', (string) $m);
 		}
 		if ($m !== '') {
-			assertType("mixed~''+(0|0.0|'0'|array{}|false|null)", $m);
+			assertType("mixed~''", $m);
 			assertType('string', (string) $m);
 		}
 		if (!is_string($m)) {
-			assertType("mixed~string+(0|0.0|array{}|false|null)", $m);
+			assertType('mixed~string', $m);
 			assertType('string', (string) $m);
 		}
 
 		if ($m !== true) {
-			assertType("mixed~true+(0|0.0|array{}|string|false|null)", $m);
+			assertType('mixed~true', $m);
 			assertType('string', (string) $m);
 		}
 		if ($m !== false) {
-			assertType("mixed~false+(0|0.0|array{}|string|true|null)", $m);
+			assertType('mixed~false', $m);
 			assertType('string', (string) $m);
 		}
 		if ($m !== false && $m !== '' && $m !== null) {
-			assertType("mixed~(''|false|null)+(0|0.0|array{}|non-empty-string|true)", $m);
+			assertType("mixed~(''|false|null)", $m);
 			assertType('non-empty-string', (string) $m);
 		}
 		if (!is_bool($m) && $m !== '' && $m !== null) {
-			assertType("mixed~(''|bool|null)+(0|0.0|array{}|non-empty-string)", $m);
+			assertType("mixed~(''|bool|null)", $m);
 			assertType('non-empty-string', (string) $m);
 		}
 	}

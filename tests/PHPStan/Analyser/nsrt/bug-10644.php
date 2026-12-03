@@ -31,7 +31,7 @@ function testSimpleBool(bool $a, $y): void
 	if ($a) {
 		assertType("string", $y);
 	}
-	assertType("mixed+string", $y);
+	assertType('mixed', $y);
 }
 
 /**

@@ -70,7 +70,7 @@ function testMatchNonNullDefault(mixed $x): void
 		default => 3,
 	};
 	if ($class === 3) {
-		assertType("mixed~('aa'|'bb')+('aa'|'bb')", $x);
+		assertType("mixed~('aa'|'bb')", $x);
 	}
 	if ($class === 1) {
 		assertType("'aa'", $x);

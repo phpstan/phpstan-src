@@ -749,6 +749,7 @@ static constexpr zend_long pt_trinary_or(zend_long a, zend_long b) { return a > 
 #define PT_ETH_PROP_EXPR 0
 #define PT_ETH_PROP_TYPE 1
 #define PT_ETH_PROP_CERTAINTY 2
+#define PT_ETH_PROP_NARROWED_FROM 3
 #define PT_CEH_PROP_CONDS 0
 #define PT_CEH_PROP_TYPEHOLDER 1
 
@@ -1014,6 +1015,11 @@ PT_CORE_API void pt_native_visitor_index_reset();
 bool pt_check_holder(zval *zv);
 /* creates an instance of the shadowing ExpressionTypeHolder class */
 void pt_holder_create(zval *result, zval *expr, zval *type, zend_long certainty);
+/* the same with the type of the value narrowing refined into $type (NULL or a
+ * null zval for a value of its own) */
+void pt_holder_create_narrowed(zval *result, zval *expr, zval *type, zend_long certainty, zval *narrowed_from);
+/* $holder->narrow($expr, $type, $certainty) */
+void pt_holder_narrow(zval *holder, zval *expr, zval *type, zend_long certainty, zval *result);
 bool pt_holder_and(zval *a, zval *b, zval *result);
 bool pt_holder_equals(zval *a, zval *b, bool *out);
 bool pt_holder_equal_types(zval *a, zval *b, bool *out);

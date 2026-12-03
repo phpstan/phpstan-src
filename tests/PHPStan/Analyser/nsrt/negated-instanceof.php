@@ -54,7 +54,7 @@ class Foo
 			assertType('mixed', $lorem);
 			assertType('mixed~NegatedInstanceOf\Dolor', $dolor);
 			assertType('mixed~NegatedInstanceOf\Sit', $sit);
-			assertType('mixed+NegatedInstanceOf\\Foo', $mixedFoo);
+			assertType('mixed', $mixedFoo);
 			assertType('mixed', $mixedBar);
 			assertType('NegatedInstanceOf\Foo', $self);
 			assertType('static(NegatedInstanceOf\Foo)', $static);

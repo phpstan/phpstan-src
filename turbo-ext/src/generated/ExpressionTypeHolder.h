@@ -13,6 +13,7 @@ namespace slot {
 inline constexpr uint32_t expr = 0;
 inline constexpr uint32_t type = 1;
 inline constexpr uint32_t certainty = 2;
+inline constexpr uint32_t narrowedFrom = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -26,6 +27,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("expr", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PhpParser\\Node\\Expr");
 	cls.property("type", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PHPStan\\Type\\Type");
 	cls.property("certainty", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PHPStan\\TrinaryLogic");
+	cls.property("narrowedFrom", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Type\\Type");
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -37,52 +39,61 @@ inline constexpr char strings[] =
 	"PHPStan\\Type\\Type\0" /* 30 */
 	"certainty\0" /* 48 */
 	"PHPStan\\TrinaryLogic\0" /* 58 */
-	"__construct\0" /* 79 */
-	"\0" /* 91 */
-	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 92 */
-	"createYes\0" /* 130 */
-	"createMaybe\0" /* 140 */
-	"other\0" /* 152 */
-	"equalTypes\0" /* 158 */
-	"equals\0" /* 169 */
-	"and\0" /* 176 */
-	"getExpr\0" /* 180 */
-	"getType\0" /* 188 */
-	"getCertainty"; /* 196 */
+	"narrowedFrom\0" /* 79 */
+	"null\0" /* 92 */
+	"__construct\0" /* 97 */
+	"\0" /* 109 */
+	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 110 */
+	"createYes\0" /* 148 */
+	"createMaybe\0" /* 158 */
+	"other\0" /* 170 */
+	"equalTypes\0" /* 176 */
+	"equals\0" /* 187 */
+	"and\0" /* 194 */
+	"narrow\0" /* 198 */
+	"getExpr\0" /* 205 */
+	"getType\0" /* 213 */
+	"getCertainty"; /* 221 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* __construct $expr */
 	reg::packed(25, 0, 30), /* __construct $type */
 	reg::packed(48, 0, 58), /* __construct $certainty */
+	reg::packed(79, MAY_BE_NULL, 30, false, false, 92), /* __construct $narrowedFrom */
 	reg::packed(0, 0, 5), /* createYes $expr */
 	reg::packed(25, 0, 30), /* createYes $type */
-	reg::packed(91, 0, 92), /* createYes return */
+	reg::packed(109, 0, 110), /* createYes return */
 	reg::packed(0, 0, 5), /* createMaybe $expr */
 	reg::packed(25, 0, 30), /* createMaybe $type */
-	reg::packed(91, 0, 92), /* createMaybe return */
-	reg::packed(152, 0, 92), /* equalTypes $other */
-	reg::packed(91, MAY_BE_BOOL), /* equalTypes return */
-	reg::packed(152, 0, 92), /* equals $other */
-	reg::packed(91, MAY_BE_BOOL), /* equals return */
-	reg::packed(152, 0, 92), /* and $other */
-	reg::packed(91, 0, 92), /* and return */
-	reg::packed(91, 0, 5), /* getExpr return */
-	reg::packed(91, 0, 30), /* getType return */
-	reg::packed(91, 0, 58), /* getCertainty return */
+	reg::packed(109, 0, 110), /* createMaybe return */
+	reg::packed(170, 0, 110), /* equalTypes $other */
+	reg::packed(109, MAY_BE_BOOL), /* equalTypes return */
+	reg::packed(170, 0, 110), /* equals $other */
+	reg::packed(109, MAY_BE_BOOL), /* equals return */
+	reg::packed(170, 0, 110), /* and $other */
+	reg::packed(109, 0, 110), /* and return */
+	reg::packed(0, 0, 5), /* narrow $expr */
+	reg::packed(25, 0, 30), /* narrow $type */
+	reg::packed(48, 0, 58), /* narrow $certainty */
+	reg::packed(109, 0, 110), /* narrow return */
+	reg::packed(109, 0, 5), /* getExpr return */
+	reg::packed(109, 0, 30), /* getType return */
+	reg::packed(109, 0, 58), /* getCertainty return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 79 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createYes = { { 130 /* createYes */, 2, 3, 2, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createMaybe = { { 140 /* createMaybe */, 2, 6, 2, 8, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equalTypes = { { 158 /* equalTypes */, 1, 9, 1, 10, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 169 /* equals */, 1, 11, 1, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig and_ = { { 176 /* and */, 1, 13, 1, 14, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getExpr = { { 180 /* getExpr */, 0, 15, 0, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getType = { { 188 /* getType */, 0, 16, 0, 16, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCertainty = { { 196 /* getCertainty */, 0, 17, 0, 17, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 97 /* __construct */, 3, 0, 4, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createYes = { { 148 /* createYes */, 2, 4, 2, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createMaybe = { { 158 /* createMaybe */, 2, 7, 2, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equalTypes = { { 176 /* equalTypes */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 187 /* equals */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig and_ = { { 194 /* and */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig narrow = { { 198 /* narrow */, 3, 16, 3, 19, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getExpr = { { 205 /* getExpr */, 0, 20, 0, 20, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getType = { { 213 /* getType */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCertainty = { { 221 /* getCertainty */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ExpressionTypeHolder

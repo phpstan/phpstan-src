@@ -28,13 +28,13 @@ function testMixed($a) {
 		assertType('class-string<DateTimeInterface>|class-string<stdClass>|DateTimeInterface|stdClass', $a);
 		assertType('DateTimeInterface|stdClass', new $a());
 	} else {
-		assertType('mixed+(class-string<DateTimeInterface>|DateTimeInterface)', $a);
+		assertType('mixed', $a);
 	}
 
 	if (is_subclass_of($a, C::class)) {
 		assertType('int', $a::f());
 	} else {
-		assertType('mixed+(class-string<DateTimeInterface>|class-string<stdClass>|DateTimeInterface|stdClass)', $a);
+		assertType('mixed', $a);
 	}
 }
 

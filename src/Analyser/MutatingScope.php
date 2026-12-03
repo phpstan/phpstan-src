@@ -3319,7 +3319,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$this->getNativeType($expr->var)->setExistingOffsetValueType($dimType, $nativeType),
 		);
 
-		return $scope->specifyExpressionType($expr, $type, $nativeType, TrinaryLogic::createYes());
+		return $scope->specifyAssignedExpressionType($expr, $type, $nativeType);
 	}
 
 	/**
@@ -3650,8 +3650,12 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * holder maps - only to be called on an unpublished scope (see
 	 * openSpecificationScope()). Batching callers avoid one whole-map copy and
 	 * scope construction per specification (and per array-dim level).
+	 *
+	 * The new holder keeps the value the previous one was narrowed from, or
+	 * $narrowedFrom when the expression was not tracked yet (see
+	 * ExpressionTypeHolder::and()).
 	 */
-	private function specifyExpressionTypeInPlace(Expr $expr, Type $type, Type $nativeType, TrinaryLogic $certainty): void
+	private function specifyExpressionTypeInPlace(Expr $expr, Type $type, Type $nativeType, TrinaryLogic $certainty, ?Type $narrowedFrom = null, ?Type $nativeNarrowedFrom = null): void
 	{
 		if ($this->isSpecifyExpressionTypeNoop($expr, $type)) {
 			return;
@@ -3716,14 +3720,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		$exprString = $this->getNodeKey($expr);
-		$this->expressionTypes[$exprString] = new ExpressionTypeHolder($expr, $type, $certainty);
-		$this->nativeExpressionTypes[$exprString] = new ExpressionTypeHolder($expr, $nativeType, $certainty);
+		$this->expressionTypes[$exprString] = array_key_exists($exprString, $this->expressionTypes)
+			? $this->expressionTypes[$exprString]->narrow($expr, $type, $certainty)
+			: new ExpressionTypeHolder($expr, $type, $certainty, $narrowedFrom);
+		$this->nativeExpressionTypes[$exprString] = array_key_exists($exprString, $this->nativeExpressionTypes)
+			? $this->nativeExpressionTypes[$exprString]->narrow($expr, $nativeType, $certainty)
+			: new ExpressionTypeHolder($expr, $nativeType, $certainty, $nativeNarrowedFrom);
 
 		if (!($expr instanceof AlwaysRememberedExpr)) {
 			return;
 		}
 
-		$this->specifyExpressionTypeInPlace($expr->expr, $type, $nativeType, $certainty);
+		$this->specifyExpressionTypeInPlace($expr->expr, $type, $nativeType, $certainty, $narrowedFrom, $nativeNarrowedFrom);
 	}
 
 	public function assignExpression(Expr $expr, Type $type, Type $nativeType): self
@@ -3759,7 +3767,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 			// a remembered fact about the same property of an alias now holds the written value
 			foreach ($aliasedFetchesWithFacts as $aliasedFetch) {
-				$scope = $scope->specifyExpressionType($aliasedFetch, $type, $nativeType, TrinaryLogic::createYes());
+				$scope = $scope->specifyAssignedExpressionType($aliasedFetch, $type, $nativeType);
 			}
 		} elseif ($expr instanceof Expr\StaticPropertyFetch) {
 			$scope = $this->invalidateExpression($expr);
@@ -3767,7 +3775,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$scope = $this->invalidateExpression($expr);
 		}
 
-		return $scope->specifyExpressionType($expr, $type, $nativeType, TrinaryLogic::createYes());
+		return $scope->specifyAssignedExpressionType($expr, $type, $nativeType);
+	}
+
+	/** specifyExpressionType() of a written value, which is not a narrowing of the one it replaces. */
+	private function specifyAssignedExpressionType(Expr $expr, Type $type, Type $nativeType): self
+	{
+		if ($this->isSpecifyExpressionTypeNoop($expr, $type)) {
+			return $this;
+		}
+
+		$scope = $this->openSpecificationScope();
+		$exprString = $scope->getNodeKey($expr);
+		unset($scope->expressionTypes[$exprString], $scope->nativeExpressionTypes[$exprString]);
+		$scope->specifyExpressionTypeInPlace($expr, $type, $nativeType, TrinaryLogic::createYes());
+
+		return $scope;
 	}
 
 	public function assignInitializedProperty(Type $fetchedOnType, string $propertyName): self
@@ -4675,7 +4698,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$scope = $scope->openSpecificationScope();
 						$scopeIsWorkingCopy = true;
 					}
-					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes(), $trackedType, $trackedNativeType);
 				}
 
 				$holderType = array_key_exists($exprString, $scope->expressionTypes)
@@ -4698,7 +4721,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 							$scope = $scope->openSpecificationScope();
 							$scopeIsWorkingCopy = true;
 						}
-						$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+						$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes(), $trackedType, $trackedNativeType);
 					}
 				}
 			} else {
@@ -4716,7 +4739,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$scope = $scope->openSpecificationScope();
 						$scopeIsWorkingCopy = true;
 					}
-					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes(), $trackedType, $trackedNativeType);
 				}
 			}
 
@@ -4818,7 +4841,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					// the expression is already never (an unreachable branch) and no
 					// consequent narrows it further - skip intersecting them
 					if ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
-						$scope->expressionTypes[$conditionalExprString] = new ExpressionTypeHolder(
+						$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 							$scope->expressionTypes[$conditionalExprString]->getExpr(),
 							$scope->expressionTypes[$conditionalExprString]->getType(),
 							TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
@@ -4831,7 +4854,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$type = TypeCombinator::intersect($type, $expressions[$i]->getTypeHolder()->getType());
 					}
 
-					$scope->expressionTypes[$conditionalExprString] = new ExpressionTypeHolder(
+					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 						$scope->expressionTypes[$conditionalExprString]->getExpr(),
 						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
 						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),

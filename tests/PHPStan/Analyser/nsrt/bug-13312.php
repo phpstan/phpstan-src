@@ -37,9 +37,9 @@ function fooBar(mixed $mixed): void {
 	foreach ($mixed as $v) {
 		assertType('mixed~array{}', $mixed);
 	}
-	assertType('mixed+(array{}|object)', $mixed);
+	assertType('mixed', $mixed);
 
 	foreach ($mixed as $v) {}
 
-	assertType('mixed+(array{}|object)', $mixed);
+	assertType('mixed', $mixed);
 }

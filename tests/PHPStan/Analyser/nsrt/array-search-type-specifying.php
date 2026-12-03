@@ -29,19 +29,19 @@ class HelloWorld
 		if (array_search("someParam", $mixed, true)) {
 			assertType('non-empty-array', $mixed);
 		} else {
-			assertType('mixed+non-empty-array', $mixed);
+			assertType('mixed', $mixed);
 		}
 
 		if (array_search("someParam", $mixed) !== false) {
 			assertType('non-empty-array', $mixed);
 		} else {
-			assertType('mixed+non-empty-array', $mixed);
+			assertType('mixed', $mixed);
 		}
 
 		if (array_search("someParam", $mixed, true) !== false) {
 			assertType('non-empty-array', $mixed);
 		} else {
-			assertType('mixed+non-empty-array', $mixed);
+			assertType('mixed', $mixed);
 		}
 	}
 }

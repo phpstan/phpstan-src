@@ -26,7 +26,7 @@ function (): void {
 		$b = get_optional_int();
 	}
 	if ($b !== null) {
-		assertType('mixed+null', $a);
+		assertType('mixed', $a);
 		if ($a === null) {
 			echo 'this is absolutely possible';
 		}

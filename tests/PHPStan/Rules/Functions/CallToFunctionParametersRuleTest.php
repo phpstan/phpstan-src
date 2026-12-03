@@ -3979,6 +3979,25 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15934(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15934.php'], [
+			[
+				'Parameter #1 $s of function Bug15934\\takesString expects string, int given.',
+				98,
+			],
+			[
+				'Parameter #1 $s of function Bug15934\\takesString expects string, int given.',
+				109,
+			],
+			[
+				'Parameter #1 $s of function Bug15934\\takesString expects string, null given.',
+				120,
+			],
+		]);
+	}
+
 	public function testRecursiveTypes(): void
 	{
 		$this->analyse([__DIR__ . '/data/recursive-types.php'], [

@@ -23,7 +23,7 @@ if ($a || $c) {
 	}
 
 	if ($c) {
-		assertType('mixed+(0|0.0|\'\'|\'0\'|array{}|false|null)', $a);
+		assertType('mixed', $a);
 		assertType("mixed~(0|0.0|''|'0'|array{}|false|null)", $c);
 		assertVariableCertainty(TrinaryLogic::createYes(), $c);
 	}

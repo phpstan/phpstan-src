@@ -160,7 +160,7 @@ function emptyString($mixed)
     } else {
         assertType('mixed', $mixed); // could be mixed~(''|'a'|null)
     }
-    assertType('mixed+(\'\'|\'a\'|null)', $mixed);
+    assertType('mixed', $mixed);
 }
 
 function numericString($mixed, int $i, string $s)
@@ -171,15 +171,15 @@ function numericString($mixed, int $i, string $s)
     } else {
         assertType('mixed', $mixed);
     }
-    assertType('mixed+(1|2|\'1\'|\'2\'|float|true)', $mixed);
+    assertType('mixed', $mixed);
 
     $arr = ['0' => 1, '2' => 2];
     if (isset($arr[$mixed])) {
         assertType("0|2|'0'|'2'|float|false", $mixed);
     } else {
-        assertType('mixed+(1|2|\'1\'|\'2\'|float|true)', $mixed);
+        assertType('mixed', $mixed);
     }
-    assertType('mixed+(0|1|2|\'0\'|\'1\'|\'2\'|bool|float)', $mixed);
+    assertType('mixed', $mixed);
 
 	$arr = ['1' => 1, '2' => 2];
 	if (isset($arr[$i])) {
@@ -215,15 +215,15 @@ function intKeys($mixed)
     } else {
         assertType('mixed', $mixed);
     }
-    assertType('mixed+(1|2|\'1\'|\'2\'|float|true)', $mixed);
+    assertType('mixed', $mixed);
 
     $arr = [0 => 0, 1 => 1, 2 => 2];
     if (isset($arr[$mixed])) {
         assertType("0|1|2|'0'|'1'|'2'|bool|float", $mixed);
     } else {
-        assertType('mixed+(1|2|\'1\'|\'2\'|float|true)', $mixed);
+        assertType('mixed', $mixed);
     }
-    assertType('mixed+(0|1|2|\'0\'|\'1\'|\'2\'|bool|float)', $mixed);
+    assertType('mixed', $mixed);
 }
 
 function arrayAccess(\ArrayAccess $arr, $mixed) {

@@ -6738,11 +6738,13 @@ public:
 	}
 
 	/* $scope->specifyExpressionTypeInPlace(...) on any scope object */
-	static bool otherSpecifyInPlace(zend_object *scopeObject, zend_object *expr, zval *type, zval *nativeType, zval *certainty)
+	static bool otherSpecifyInPlace(zend_object *scopeObject, zend_object *expr, zval *type, zval *nativeType, zval *certainty, zval *narrowedFrom = NULL, zval *nativeNarrowedFrom = NULL)
 	{
-		zv::Args args{expr, type, nativeType, certainty};
-		zv::Val result = otherPrivate(scopeObject, PT_LC("specifyexpressiontypeinplace"), 4, args, [&](MutatingScope &other) {
-			if (UNEXPECTED(!other.specifyExpressionTypeInPlace(expr, type, nativeType, certainty))) return zv::Val();
+		zval nullZv;
+		ZVAL_NULL(&nullZv);
+		zv::Args args{expr, type, nativeType, certainty, narrowedFrom != NULL ? narrowedFrom : &nullZv, nativeNarrowedFrom != NULL ? nativeNarrowedFrom : &nullZv};
+		zv::Val result = otherPrivate(scopeObject, PT_LC("specifyexpressiontypeinplace"), 6, args, [&](MutatingScope &other) {
+			if (UNEXPECTED(!other.specifyExpressionTypeInPlace(expr, type, nativeType, certainty, narrowedFrom, nativeNarrowedFrom))) return zv::Val();
 			return zv::Val::null();
 		});
 		return EXPECTED(!result.isUndef());
@@ -6835,7 +6837,7 @@ public:
 	/* private (twin 3692) — writes straight into this scope's holder maps;
 	 * only to be called on an unpublished scope (openSpecificationScope());
 	 * false = pending exception */
-	[[nodiscard]] bool specifyExpressionTypeInPlace(zend_object *expr, zval *type, zval *nativeType, zval *certainty)
+	[[nodiscard]] bool specifyExpressionTypeInPlace(zend_object *expr, zval *type, zval *nativeType, zval *certainty, zval *narrowedFrom = NULL, zval *nativeNarrowedFrom = NULL)
 	{
 		bool noop;
 		if (UNEXPECTED(!isSpecifyExpressionTypeNoop(expr, type, noop))) return false;
@@ -6881,11 +6883,24 @@ public:
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
 		zend_long certaintyValue = pt_type_trinary_value(certainty);
 		if (UNEXPECTED(certaintyValue < 0)) return false;
+		/* the new holder keeps the value the previous one was narrowed from,
+		 * or $narrowedFrom when the expression was not tracked yet */
 		zval holder;
-		pt_holder_create(&holder, &exprZv, type, certaintyValue);
+		zval *existing = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw()), key.get());
+		if (existing != NULL) {
+			pt_holder_narrow(zv::Ref(existing).deref().raw(), &exprZv, type, certaintyValue, &holder);
+		} else {
+			pt_holder_create_narrowed(&holder, &exprZv, type, certaintyValue, narrowedFrom);
+		}
 		zv::Val ownedHolder = zv::Val::adopt(holder);
 		zval nativeHolder;
-		pt_holder_create(&nativeHolder, &exprZv, nativeType, certaintyValue);
+		zval *nativeTableZv = slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).deref().raw();
+		zval *existingNative = Z_TYPE_P(nativeTableZv) == IS_ARRAY ? zend_symtable_find(Z_ARRVAL_P(nativeTableZv), key.get()) : NULL;
+		if (existingNative != NULL) {
+			pt_holder_narrow(zv::Ref(existingNative).deref().raw(), &exprZv, nativeType, certaintyValue, &nativeHolder);
+		} else {
+			pt_holder_create_narrowed(&nativeHolder, &exprZv, nativeType, certaintyValue, nativeNarrowedFrom);
+		}
 		zv::Val ownedNativeHolder = zv::Val::adopt(nativeHolder);
 		if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), key.get(), ownedHolder.raw())
 			|| !writeScopeTable(self, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), key.get(), ownedNativeHolder.raw()))) {
@@ -6901,7 +6916,7 @@ public:
 			pt_throw_should_not_happen();
 			return false;
 		}
-		return specifyExpressionTypeInPlace(inner.deref().asObject(), type, nativeType, certainty);
+		return specifyExpressionTypeInPlace(inner.deref().asObject(), type, nativeType, certainty, narrowedFrom, nativeNarrowedFrom);
 	}
 
 	/* `$certainty->yes() && $type->isNull()->no()`: the narrowed offset is
@@ -7124,7 +7139,7 @@ public:
 			for (zv::Val &aliasedFetch : aliasedFetchesWithFacts) {
 				scopeObject = requireObject(scope, "specifyExpressionType");
 				if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-				scope = pt_mutating_scope_specify_expression_type(scopeObject, aliasedFetch.ref().asObject(), type, nativeType, pt_trinary_singleton(PT_TRI_YES));
+				scope = otherSpecifyAssignedExpressionType(scopeObject, aliasedFetch.ref().asObject(), type, nativeType);
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 		} else {
@@ -7139,9 +7154,42 @@ public:
 			}
 		}
 
-		zend_object *scopeObject = requireObject(scope, "specifyExpressionType");
+		zend_object *scopeObject = requireObject(scope, "specifyAssignedExpressionType");
 		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-		return pt_mutating_scope_specify_expression_type(scopeObject, expr, type, nativeType, pt_trinary_singleton(PT_TRI_YES));
+		return otherSpecifyAssignedExpressionType(scopeObject, expr, type, nativeType);
+	}
+
+	/* $scope->specifyAssignedExpressionType(...) on any scope object */
+	static zv::Val otherSpecifyAssignedExpressionType(zend_object *scopeObject, zend_object *expr, zval *type, zval *nativeType)
+	{
+		zv::Args args{expr, type, nativeType};
+		return otherPrivate(scopeObject, PT_LC("specifyassignedexpressiontype"), 3, args, [&](MutatingScope &other) {
+			return other.specifyAssignedExpressionType(expr, type, nativeType);
+		});
+	}
+
+	/* private (twin) — specifyExpressionType() of a written value, which is
+	 * not a narrowing of the one it replaces */
+	zv::Val specifyAssignedExpressionType(zend_object *expr, zval *type, zval *nativeType)
+	{
+		bool noop;
+		if (UNEXPECTED(!isSpecifyExpressionTypeNoop(expr, type, noop))) return zv::Val();
+		if (noop) return self_();
+		zv::Val scope = openSpecificationScope();
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zend_object *scopeObject = requireObject(scope, "specifyExpressionTypeInPlace");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		zval exprZv;
+		ZVAL_OBJ(&exprZv, expr);
+		zv::Val exprString = MutatingScope(scopeObject).thisGetNodeKey(&exprZv);
+		if (UNEXPECTED(exprString.isUndef())) return zv::Val();
+		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
+		if (UNEXPECTED(!writeScopeTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), key.get(), NULL)
+			|| !writeScopeTable(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), key.get(), NULL))) {
+			return zv::Val();
+		}
+		if (UNEXPECTED(!otherSpecifyInPlace(scopeObject, expr, type, nativeType, pt_trinary_singleton(PT_TRI_YES)))) return zv::Val();
+		return scope;
 	}
 
 	/* private (twin 3382): assignExpression() for a value that overwrites
@@ -7189,9 +7237,9 @@ public:
 
 		zv::Val scope = overwriteExpression(var.deref().raw(), newVarType.raw(), newVarNativeType.raw());
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		zend_object *scopeObject = requireObject(scope, "specifyExpressionType");
+		zend_object *scopeObject = requireObject(scope, "specifyAssignedExpressionType");
 		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-		return pt_mutating_scope_specify_expression_type(scopeObject, Z_OBJ_P(expr), type, nativeType, pt_trinary_singleton(PT_TRI_YES));
+		return otherSpecifyAssignedExpressionType(scopeObject, Z_OBJ_P(expr), type, nativeType);
 	}
 
 	/* (twin 3785) */
@@ -8409,7 +8457,7 @@ public:
 	/* applySpecifiedTypes()' in-place specification step: the batch's one
 	 * unpublished working copy opens on the first specification and takes
 	 * every later one. false = pending exception */
-	[[nodiscard]] bool specifyInBatch(zend_object *expr, zval *newType, zval *newNativeType, zv::Val &scope, zend_object *&scopeObject, bool &scopeIsWorkingCopy)
+	[[nodiscard]] bool specifyInBatch(zend_object *expr, zval *newType, zval *newNativeType, zv::Val &scope, zend_object *&scopeObject, bool &scopeIsWorkingCopy, zval *trackedType, zval *trackedNativeType)
 	{
 		bool noop;
 		if (UNEXPECTED(!isSpecifyExpressionTypeNoop(expr, newType, noop))) return false;
@@ -8423,7 +8471,7 @@ public:
 			scopeObject = openedObject;
 			scopeIsWorkingCopy = true;
 		}
-		return otherSpecifyInPlace(scopeObject, expr, newType, newNativeType, pt_trinary_singleton(PT_TRI_YES));
+		return otherSpecifyInPlace(scopeObject, expr, newType, newNativeType, pt_trinary_singleton(PT_TRI_YES), trackedType, trackedNativeType);
 	}
 
 	/* $specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType) */
@@ -8866,7 +8914,7 @@ public:
 				if (UNEXPECTED(newType.isUndef())) return zv::Val();
 				zv::Val newNativeType = hasTrackedNative ? intersectTypes(evaluatedNative.raw(), trackedNativeType.raw()) : std::move(evaluatedNative);
 				if (UNEXPECTED(newNativeType.isUndef())) return zv::Val();
-				if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy))) return zv::Val();
+				if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy, hasTracked ? trackedType.raw() : NULL, hasTrackedNative ? trackedNativeType.raw() : NULL))) return zv::Val();
 				if (UNEXPECTED(!recordSpecifiedExpression(specifiedExpressions, scopeObject, exprString, expr, newType.raw()))) return zv::Val();
 				continue;
 			}
@@ -8890,7 +8938,7 @@ public:
 					if (UNEXPECTED(newType.isUndef())) return zv::Val();
 					zv::Val newNativeType = hasTrackedNative ? intersectTypes(type, trackedNativeType.raw()) : zv::Val::copyOf(zv::Ref(type));
 					if (UNEXPECTED(newNativeType.isUndef())) return zv::Val();
-					if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy))) return zv::Val();
+					if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy, hasTracked ? trackedType.raw() : NULL, hasTrackedNative ? trackedNativeType.raw() : NULL))) return zv::Val();
 				}
 			} else {
 				bool isNever;
@@ -8908,7 +8956,7 @@ public:
 				if (UNEXPECTED(newType.isUndef())) return zv::Val();
 				zv::Val newNativeType = hasTrackedNative ? pt_type_combinator_remove(trackedNativeType.raw(), type) : zv::Val::copyOf(newType.ref());
 				if (UNEXPECTED(newNativeType.isUndef())) return zv::Val();
-				if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy))) return zv::Val();
+				if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy, hasTracked ? trackedType.raw() : NULL, hasTrackedNative ? trackedNativeType.raw() : NULL))) return zv::Val();
 			}
 
 			if (UNEXPECTED(!recordSpecifiedExpression(specifiedExpressions, scopeObject, exprString, expr, type))) return zv::Val();
@@ -9243,7 +9291,7 @@ public:
 					/* TrinaryLogic::maxMin() */
 					zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
 					zval holder;
-					pt_holder_create(&holder, existingExpr.raw(), existingType.raw(), maxMin);
+					pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), existingType.raw(), maxMin, &holder);
 					zv::Val holderValue = zv::Val::adopt(holder);
 					if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
 						return zv::Val();
@@ -9276,7 +9324,7 @@ public:
 			/* TrinaryLogic::maxMin() */
 			zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
 			zval holder;
-			pt_holder_create(&holder, existingExpr.raw(), intersected.raw(), maxMin);
+			pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), intersected.raw(), maxMin, &holder);
 			zv::Val holderValue = zv::Val::adopt(holder);
 			if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
 				return zv::Val();

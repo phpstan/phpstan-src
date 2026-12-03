@@ -27,12 +27,13 @@ class ExpressionTypeHolder
 public:
 	explicit ExpressionTypeHolder(zval *self) : self(self) {}
 
-	void construct(zv::Ref expr, zv::Ref type, zv::Ref certainty)
+	void construct(zv::Ref expr, zv::Ref type, zv::Ref certainty, zval *narrowedFrom)
 	{
 		zv::ObjRef obj(self);
 		obj.propAtWrite(PT_ETH_PROP_EXPR, zv::Val::copyOf(expr));
 		obj.propAtWrite(PT_ETH_PROP_TYPE, zv::Val::copyOf(type));
 		obj.propAtWrite(PT_ETH_PROP_CERTAINTY, zv::Val::copyOf(certainty));
+		obj.propAtWrite(PT_ETH_PROP_NARROWED_FROM, narrowedFrom != NULL ? zv::Val::copyOf(zv::Ref(narrowedFrom)) : zv::Val::null());
 	}
 
 	static zv::Val createYes(zval *expr, zval *type)
@@ -63,6 +64,18 @@ public:
 		return zv::Val::adopt(result);
 	}
 
+	/* a holder of the same value refined into $type */
+	zv::Val narrow(zval *expr, zval *type, zval *certainty) const
+	{
+		zval result;
+		pt_holder_narrow(self, expr, type, PT_TRI_YES, &result);
+		/* the certainty object as given, like the constructor */
+		zval *certaintySlot = OBJ_PROP_NUM(Z_OBJ(result), PT_ETH_PROP_CERTAINTY);
+		zval_ptr_dtor(certaintySlot);
+		ZVAL_COPY(certaintySlot, certainty);
+		return zv::Val::adopt(result);
+	}
+
 	zv::Val getExpr() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_EXPR)); }
 	zv::Val getType() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_TYPE)); }
 	zv::Val getCertainty() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_CERTAINTY)); }
@@ -87,13 +100,25 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 	ptdecl::ExpressionTypeHolder::declareProperties(cls);
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *type, *certainty, *narrowedFrom = NULL;
+		ZEND_PARSE_PARAMETERS_START(3, 4)
+			Z_PARAM_OBJECT(expr)
+			Z_PARAM_OBJECT(type)
+			Z_PARAM_OBJECT_OF_CLASS(certainty, pt_ce_trinary)
+			Z_PARAM_OPTIONAL
+			Z_PARAM_OBJECT_OR_NULL(narrowedFrom)
+		ZEND_PARSE_PARAMETERS_END();
+		ExpressionTypeHolder(ZEND_THIS).construct(zv::Ref(expr), zv::Ref(type), zv::Ref(certainty), narrowedFrom);
+	});
+
+	cls.method(sigs::narrow, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *type, *certainty;
 		ZEND_PARSE_PARAMETERS_START(3, 3)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_OBJECT(type)
-			Z_PARAM_OBJECT_OF_CLASS(certainty, pt_ce_trinary)
+			Z_PARAM_OBJECT(certainty)
 		ZEND_PARSE_PARAMETERS_END();
-		ExpressionTypeHolder(ZEND_THIS).construct(zv::Ref(expr), zv::Ref(type), zv::Ref(certainty));
+		ExpressionTypeHolder(ZEND_THIS).narrow(expr, type, certainty).intoReturnValue(return_value);
 	});
 
 	cls.method(sigs::createYes, [](INTERNAL_FUNCTION_PARAMETERS) {

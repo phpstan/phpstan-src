@@ -13,7 +13,7 @@ function subtract(mixed $m, $moreThenFalsy) {
 		assertType('bool', (bool) $m); // mixed could still contain something truthy
 	}
 	if ($m !== false) {
-		assertType("mixed~false+true", $m);
+		assertType('mixed~false', $m);
 		assertType('bool', (bool) $m); // mixed could still contain something falsy
 	}
 	if (!is_bool($m)) {
@@ -21,12 +21,12 @@ function subtract(mixed $m, $moreThenFalsy) {
 		assertType('bool', (bool) $m);
 	}
 	if (!is_array($m)) {
-		assertType('mixed~array<mixed, mixed>+bool', $m);
+		assertType('mixed~array<mixed, mixed>', $m);
 		assertType('bool', (bool) $m);
 	}
 
 	if ($m) {
-		assertType("mixed~(0|0.0|''|'0'|array{}|false|null)+(non-empty-array<mixed, mixed>|true)", $m);
+		assertType("mixed~(0|0.0|''|'0'|array{}|false|null)", $m);
 		assertType('true', (bool) $m);
 	}
 	if (!$m) {
@@ -50,12 +50,12 @@ function subtract(mixed $m, $moreThenFalsy) {
 	}
 
 	if ($m !== $moreThenFalsy) {
-		assertType('mixed+(0.0|\'\'|\'0\'|array<mixed>|bool|int|null)', $m);
+		assertType('mixed', $m);
 		assertType('bool', (bool) $m); // could be true
 	}
 
 	if ($m != 0 && !is_array($m) && $m != null && !is_object($m)) { // subtract more types then falsy
-		assertType("mixed~(0|0.0|''|'0'|array<mixed, mixed>|object|false|null)+(int<min, -1>|int<1, max>|true)", $m);
+		assertType("mixed~(0|0.0|''|'0'|array<mixed, mixed>|object|false|null)", $m);
 		assertType('true', (bool) $m);
 	}
 }

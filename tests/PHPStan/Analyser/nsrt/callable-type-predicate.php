@@ -73,7 +73,7 @@ function testDirectPredicate(callable $isInt, $x): void {
 		assertType('mixed~int', $x);
 	}
 
-	assertType('mixed+int', $x);
+	assertType('mixed', $x);
 }
 
 /**

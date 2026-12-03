@@ -23,19 +23,19 @@ function doFoo(int $i, int $j, $arr): void
 	}
 
 	if (true || array_key_exists($i, $arr)) {
-		assertType('mixed+non-empty-array', $arr);
+		assertType('mixed', $arr);
 	}
 
 	if (array_key_exists($i, $arr) || true) {
-		assertType('mixed+non-empty-array', $arr);
+		assertType('mixed', $arr);
 	}
 
 	if ("1" || array_key_exists($i, $arr)) {
-		assertType('mixed+non-empty-array', $arr);
+		assertType('mixed', $arr);
 	}
 
 	if (array_key_exists($i, $arr) || "1") {
-		assertType('mixed+non-empty-array', $arr);
+		assertType('mixed', $arr);
 	}
 
 	if (array_key_exists($i, $arr) || array_key_exists($j, $arr)) {

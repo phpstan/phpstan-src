@@ -3020,11 +3020,14 @@ public:
 			zv::Val objectWithoutClass = objectWithoutClassType();
 			zv::Val string = stringType();
 			if (UNEXPECTED(objectWithoutClass.isUndef() || string.isUndef())) return zv::Val();
-			zv::Val expected = combinator2(PT_LC("union"), objectWithoutClass.raw(), string.raw());
-			if (UNEXPECTED(expected.isUndef())) return zv::Val();
-			zend_long covers = isSuperTypeOfValue(expected.raw(), classOrObject.raw());
+			/* neither an object nor a string, asked apart instead of building their union */
+			zend_long covers = isSuperTypeOfValue(objectWithoutClass.raw(), classOrObject.raw());
 			if (UNEXPECTED(covers < 0)) return zv::Val();
-			if (covers == PT_TRI_NO) return zv::Val(zv::Arr::empty());
+			if (covers == PT_TRI_NO) {
+				covers = isSuperTypeOfValue(string.raw(), classOrObject.raw());
+				if (UNEXPECTED(covers < 0)) return zv::Val();
+				if (covers == PT_TRI_NO) return zv::Val(zv::Arr::empty());
+			}
 			covers = isSuperTypeOfValue(string.raw(), method.raw());
 			if (UNEXPECTED(covers < 0)) return zv::Val();
 			if (covers == PT_TRI_NO) return zv::Val(zv::Arr::empty());
@@ -8720,6 +8723,8 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 	cls.privateTypedProperty("keyOrderKnown", MAY_BE_BOOL);
 	cls.privateTypedArrayPropertyDefaultEmpty("normalizedValueTypes");
 	cls.privateTypedArrayPropertyDefaultEmpty("generalizedTypes");
+	/* object|string of findTypeAndMethodNames() (unused natively: it asks object and string apart) */
+	cls.privateStaticTypedClassPropertyDefaultNull("callableClassSlotType", "PHPStan\\Type\\Type");
 	cls.privateClassConstantLong("DESCRIBE_LIMIT", PT_CAT_DESCRIBE_LIMIT);
 	cls.privateClassConstantLong("CHUNK_FINITE_TYPES_LIMIT", PT_CAT_CHUNK_FINITE_TYPES_LIMIT);
 	cls.privateClassConstantString("UNSEALED_ARRAY_SHAPES_LINK", PT_CAT_UNSEALED_ARRAY_SHAPES_LINK);

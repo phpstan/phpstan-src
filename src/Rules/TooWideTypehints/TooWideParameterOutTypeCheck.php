@@ -13,6 +13,9 @@ use PHPStan\Type\Type;
 use function lcfirst;
 use function sprintf;
 
+/**
+ * @phpstan-import-type MemberError from TooWideTypeCheck
+ */
 #[AutowiredService]
 final class TooWideParameterOutTypeCheck
 {
@@ -84,7 +87,7 @@ final class TooWideParameterOutTypeCheck
 	 * @param list<ExecutionEndNode> $executionEnds
 	 * @param list<ReturnStatement> $returnStatements
 	 * @param list<ExtendedParameterReflection> $parameters
-	 * @return array<int, array{list<int>, list<array{string, string, string|null}>}>
+	 * @return array<int, array{list<int>, list<MemberError>}>
 	 */
 	public function createOverridableErrors(
 		array $executionEnds,

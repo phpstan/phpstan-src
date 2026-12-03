@@ -39,6 +39,7 @@ use function strtolower;
 
 /**
  * @phpstan-import-type Plan from TooWideReturnTypeFixer
+ * @phpstan-type MemberError array{string, 'return.tooWideBool'|'return.unusedType'|'paramOut.tooWideBool'|'paramOut.unusedType'|'parameterByRef.tooWideBool'|'parameterByRef.unusedType'|'throws.unusedType', string|null}
  */
 #[AutowiredService]
 final class TooWideTypeCheck
@@ -376,7 +377,7 @@ final class TooWideTypeCheck
 	 * reports when neither the method nor the methods overriding it return them: the members the method returns
 	 * itself and the error for each member. Null when the method has nothing to report.
 	 *
-	 * @return array{list<int>, list<array{string, string, string|null}>}|null
+	 * @return array{list<int>, list<MemberError>}|null
 	 */
 	public function createOverridableReturnTypeErrors(
 		MethodReturnStatementsNode $node,
@@ -697,7 +698,7 @@ final class TooWideTypeCheck
 	 * Like createOverridableReturnTypeErrors(), for the type of a parameter passed by reference after the call.
 	 *
 	 * @param 'paramOut'|'parameterByRef' $identifierPart
-	 * @return array{list<int>, list<array{string, string, string|null}>}|null
+	 * @return array{list<int>, list<MemberError>}|null
 	 */
 	public function createOverridableParameterOutTypeErrors(
 		Type $parameterOutType,
@@ -930,7 +931,7 @@ final class TooWideTypeCheck
 	 *
 	 * @param list<Type> $members
 	 * @param 'return'|'paramOut'|'parameterByRef' $identifierPart
-	 * @return list<array{string, string, string|null}> message, identifier, tip
+	 * @return list<MemberError>
 	 */
 	private function createMemberErrors(
 		Type $declaredType,

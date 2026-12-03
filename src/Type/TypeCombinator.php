@@ -348,7 +348,7 @@ final class TypeCombinator
 
 		$witnessTypes = [];
 		foreach ($types as $type) {
-			$members = $type instanceof UnionType && !$type instanceof TemplateType ? $type->getTypes() : [$type];
+			$members = $type instanceof UnionType && !$type instanceof TemplateType && !$type instanceof BenevolentUnionType ? $type->getTypes() : [$type];
 			foreach ($members as $member) {
 				if ($member instanceof MixedType && self::holdsWitnessType($member)) {
 					$witnessType = $member->getWitnessType();

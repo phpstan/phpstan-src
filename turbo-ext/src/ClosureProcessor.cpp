@@ -285,6 +285,44 @@ zv::Val walkTemplateTypesRestore(zv::Val type, zend_string *suffix)
 	return pt_call_static_cached(pt_cp_walk_template_types_restore_site, PT_CLASS_CLOSURE_WALK_TEMPLATE_TYPES, PT_LC("restore"), 2, argv);
 }
 
+/* $readScope->resolvedTypes = [] — the public memo, written through the
+ * engine path like MutatingScope's own copies of it; false = pending
+ * exception */
+[[nodiscard]] bool forgetResolvedTypes(zval *readScope)
+{
+	if (UNEXPECTED(Z_TYPE_P(readScope) != IS_OBJECT)) {
+		zend_throw_error(NULL, "Attempt to assign property \"resolvedTypes\" on %s", zend_zval_value_name(readScope));
+		return false;
+	}
+	zval empty;
+	ZVAL_EMPTY_ARRAY(&empty);
+	zend_object *object = Z_OBJ_P(readScope);
+	zend_update_property(object->ce, object, PT_LC("resolvedTypes"), &empty);
+	return EXPECTED(EG(exception) == NULL);
+}
+
+/* foreach ($statements as [, $readScope]) { $readScope->toWalkScope()->resolvedTypes = []; }
+ * over the gathered [$node, $scope] pairs; false = pending exception */
+[[nodiscard]] bool forgetGatheredResolvedTypes(zval *statements)
+{
+	for (zv::ArrayEntry entry : zv::ArrRef(statements)) {
+		zval *pair = entry.value().deref().raw();
+		zval *readScope = Z_TYPE_P(pair) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(pair), 1) : NULL;
+		if (UNEXPECTED(readScope == NULL)) {
+			zend_throw_error(NULL, "Cannot destructure the gathered statement pair");
+			return false;
+		}
+		ZVAL_DEREF(readScope);
+		if (UNEXPECTED(Z_TYPE_P(readScope) != IS_OBJECT)) {
+			zend_throw_error(NULL, "Call to a member function toWalkScope() on %s", zend_zval_value_name(readScope));
+			return false;
+		}
+		zv::Val walkScope = pt_mutating_scope_to_walk_scope(Z_OBJ_P(readScope));
+		if (UNEXPECTED(walkScope.isUndef() || !forgetResolvedTypes(walkScope.raw()))) return false;
+	}
+	return true;
+}
+
 /* $this->container->getByType(NodeScopeResolver::class) */
 zv::Val nodeScopeResolverFromContainer(zval *container)
 {
@@ -488,7 +526,8 @@ public:
 			pt_cp_closure_type_walk_depth--;
 		}
 		if (UNEXPECTED(walkResult.isUndef() || EG(exception) != NULL)) return zv::Val();
-		zval *readableStorage = pt_cp_capped_closure_type_walks == cappedBefore ? walkStorage.raw() : NULL;
+		bool capped = pt_cp_capped_closure_type_walks != cappedBefore;
+		zval *readableStorage = capped ? NULL : walkStorage.raw();
 
 		zv::Val throwPointsHold, impurePointsHold;
 		if (isArrowFunction) {
@@ -500,7 +539,11 @@ public:
 			if (UNEXPECTED(resultImpurePoints == NULL)) return zv::Val();
 			zv::Val allImpurePoints = mergeLists(Z_REFVAL_P(impurePoints.raw()), resultImpurePoints);
 			if (UNEXPECTED(allImpurePoints.isUndef())) return zv::Val();
-			return walkTemplateTypesRestore(pt_closure_type_resolver_build_closure_type_for_arrow_function(closureTypeResolver, scope, expr, functionScope.raw(), throwPoints.raw(), allImpurePoints.raw(), Z_REFVAL_P(invalidateExpressions.raw()), false, readableStorage, passedToType, nativePassedToType, byRefUseTypes), templateSuffix.get());
+			if (capped && UNEXPECTED(!forgetResolvedTypes(functionScope.raw()))) return zv::Val();
+			zv::Val type = walkTemplateTypesRestore(pt_closure_type_resolver_build_closure_type_for_arrow_function(closureTypeResolver, scope, expr, functionScope.raw(), throwPoints.raw(), allImpurePoints.raw(), Z_REFVAL_P(invalidateExpressions.raw()), false, readableStorage, passedToType, nativePassedToType, byRefUseTypes), templateSuffix.get());
+			if (UNEXPECTED(type.isUndef())) return type;
+			pt_cp_capped_closure_type_walks = cappedBefore;
+			return type;
 		}
 
 		zval *resultThrowPoints = pt_internal_statement_result_throw_points(walkResult.raw(), throwPointsHold);
@@ -510,7 +553,11 @@ public:
 		if (UNEXPECTED(resultImpurePoints == NULL)) return zv::Val();
 		zv::Val allImpurePoints = mergeLists(Z_REFVAL_P(impurePoints.raw()), resultImpurePoints);
 		if (UNEXPECTED(allImpurePoints.isUndef())) return zv::Val();
-		return walkTemplateTypesRestore(pt_closure_type_resolver_build_closure_type_for_closure(closureTypeResolver, scope, expr, Z_REFVAL_P(returnStatements.raw()), Z_REFVAL_P(yieldStatements.raw()), Z_REFVAL_P(executionEnds.raw()), throwPoints.raw(), allImpurePoints.raw(), Z_REFVAL_P(invalidateExpressions.raw()), false, readableStorage, passedToType, nativePassedToType, byRefUseTypes), templateSuffix.get());
+		if (capped && UNEXPECTED(!forgetGatheredResolvedTypes(Z_REFVAL_P(returnStatements.raw())) || !forgetGatheredResolvedTypes(Z_REFVAL_P(yieldStatements.raw())))) return zv::Val();
+		zv::Val type = walkTemplateTypesRestore(pt_closure_type_resolver_build_closure_type_for_closure(closureTypeResolver, scope, expr, Z_REFVAL_P(returnStatements.raw()), Z_REFVAL_P(yieldStatements.raw()), Z_REFVAL_P(executionEnds.raw()), throwPoints.raw(), allImpurePoints.raw(), Z_REFVAL_P(invalidateExpressions.raw()), false, readableStorage, passedToType, nativePassedToType, byRefUseTypes), templateSuffix.get());
+		if (UNEXPECTED(type.isUndef())) return type;
+		pt_cp_capped_closure_type_walks = cappedBefore;
+		return type;
 	}
 
 	/* Mirrors processClosureNode() over processClosureNodeInternal()

@@ -3,6 +3,8 @@
 namespace PHPStan\Analyser;
 
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TypeAliasImportTagValueNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TypeAliasTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 
 final class IntermediaryNameScope
@@ -13,6 +15,8 @@ final class IntermediaryNameScope
 	 * @param array<string, true> $typeAliasesMap
 	 * @param array{string, string, string, string|null, string|null}|null $traitData
 	 * @param array<string, TypeNode> $localTypeAliasNodes the type aliases declared next to the @template tags, inlined into their bounds
+	 * @param array<string, TypeAliasTagValueNode> $functionTypeAliasTagValueNodes the type aliases declared above a function or a method
+	 * @param array<string, TypeAliasImportTagValueNode> $functionTypeAliasImportTagValueNodes the type aliases imported above a function or a method, by their local names
 	 */
 	public function __construct(
 		private NamespaceUses $namespaceUses,
@@ -25,6 +29,8 @@ final class IntermediaryNameScope
 		private ?string $typeAliasClassName = null,
 		private ?array $traitData = null,
 		private array $localTypeAliasNodes = [],
+		private array $functionTypeAliasTagValueNodes = [],
+		private array $functionTypeAliasImportTagValueNodes = [],
 	)
 	{
 	}
@@ -84,6 +90,8 @@ final class IntermediaryNameScope
 			$this->typeAliasClassName,
 			[$fileName, $className, $traitName, $lookForTraitName, $docComment],
 			$this->localTypeAliasNodes,
+			$this->functionTypeAliasTagValueNodes,
+			$this->functionTypeAliasImportTagValueNodes,
 		);
 	}
 
@@ -107,6 +115,8 @@ final class IntermediaryNameScope
 			$this->typeAliasClassName,
 			$this->traitData,
 			$this->localTypeAliasNodes,
+			$this->functionTypeAliasTagValueNodes,
+			$this->functionTypeAliasImportTagValueNodes,
 		);
 	}
 
@@ -137,6 +147,22 @@ final class IntermediaryNameScope
 	public function getLocalTypeAliasNodes(): array
 	{
 		return $this->localTypeAliasNodes;
+	}
+
+	/**
+	 * @return array<string, TypeAliasTagValueNode>
+	 */
+	public function getFunctionTypeAliasTagValueNodes(): array
+	{
+		return $this->functionTypeAliasTagValueNodes;
+	}
+
+	/**
+	 * @return array<string, TypeAliasImportTagValueNode>
+	 */
+	public function getFunctionTypeAliasImportTagValueNodes(): array
+	{
+		return $this->functionTypeAliasImportTagValueNodes;
 	}
 
 	public function shouldBypassTypeAliases(): bool

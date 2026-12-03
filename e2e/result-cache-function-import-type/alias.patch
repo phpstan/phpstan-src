@@ -1,0 +1,11 @@
+--- src/Aliases.php
++++ src/Aliases.php
+@@ -3,7 +3,7 @@
+ namespace ResultCacheE2EFunctionImportType;
+ 
+ /**
+- * @phpstan-type Id int
++ * @phpstan-type Id string
+  */
+ final class Aliases
+ {

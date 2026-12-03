@@ -670,6 +670,13 @@ class ReturnTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15946(): void
+	{
+		$this->checkExplicitMixed = false;
+		$this->checkNullables = true;
+		$this->analyse([__DIR__ . '/data/bug-15946.php'], []);
+	}
+
 	public function testFBound(): void
 	{
 		$this->checkNullables = true;

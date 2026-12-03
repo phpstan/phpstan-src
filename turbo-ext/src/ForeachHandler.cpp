@@ -917,6 +917,15 @@ public:
 			if (UNEXPECTED(assigned.isUndef())) return zv::Val();
 			finalScope = std::move(assigned);
 		}
+		{
+			zv::Val condIterateeType = pt_expression_result_get_type(condResult.raw());
+			if (UNEXPECTED(condIterateeType.isUndef())) return zv::Val();
+			zv::Val condIterateeNativeType = pt_expression_result_get_native_type(condResult.raw());
+			if (UNEXPECTED(condIterateeNativeType.isUndef())) return zv::Val();
+			zv::Val memberEndScope = processByIterateeMember(nodeScopeResolver, stmt, parts, entryScope, originalStorage, context, condIterateeType.raw(), condIterateeNativeType.raw());
+			if (UNEXPECTED(memberEndScope.isUndef())) return zv::Val();
+			if (!memberEndScope.isNull()) finalScope = std::move(memberEndScope);
+		}
 
 		zv::Val bindingFlow;
 		{
@@ -1458,45 +1467,18 @@ private:
 	}
 
 	/* (twin addIterateeMemberConditionalHolders()) the key, the value and
-	 * the iteratee tied together by the member of an iteratee union whose
-	 * members' keys share no value; UNDEF = pending exception */
+	 * the iteratee tied together by the member of the iteratee union;
+	 * UNDEF = pending exception */
 	static zv::Val addIterateeMemberConditionalHolders(zval *scopeArg, zval *iteratee, zval *iterateeType, zend_string *keyVarName, zend_string *valueVarName)
 	{
 		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
-		if (Z_TYPE_P(iterateeType) != IS_OBJECT || pt_ce_union_type == NULL || !instanceof_function(Z_OBJCE_P(iterateeType), pt_ce_union_type)
-			|| (pt_ce_benevolent_union_type != NULL && instanceof_function(Z_OBJCE_P(iterateeType), pt_ce_benevolent_union_type))) {
-			return scope;
-		}
-		bool error = false;
-		if (ptsh::isInstanceOf(iterateeType, PT_CLASS_TEMPLATE_TYPE, error)) return scope;
-		if (UNEXPECTED(error)) return zv::Val();
-		zv::Val members = pt_type_op(Z_OBJ_P(iterateeType), PT_OP_GET_TYPES, 0, NULL);
-		if (UNEXPECTED(members.isUndef())) return zv::Val();
-		if (ptlh::countOf(members.raw()) > PT_FEH_ITERATEE_MEMBERS_LIMIT) return scope;
-		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope.raw()), iteratee);
-		if (UNEXPECTED(tracked < 0)) return zv::Val();
-		if (tracked != PT_TRI_YES) return scope;
-
+		zv::Val members;
+		if (UNEXPECTED(!getIterateeMembers(scope.raw(), iteratee, iterateeType, members))) return zv::Val();
+		if (members.isNull()) return scope;
 		std::vector<zv::Val> keyTypes;
 		for (auto entry : zv::ArrRef(members.raw())) {
-			zval *member = entry.value().deref().raw();
-			if (UNEXPECTED(Z_TYPE_P(member) != IS_OBJECT)) {
-				pt_throw_should_not_happen();
-				return zv::Val();
-			}
-			zend_long isArray = pt_type_op_trinary(Z_OBJ_P(member), PT_OP_IS_ARRAY, 0, NULL);
-			if (UNEXPECTED(isArray < 0)) return zv::Val();
-			if (isArray != PT_TRI_YES) return scope;
-			zend_long isConstantArray = pt_type_op_trinary(Z_OBJ_P(member), PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
-			if (UNEXPECTED(isConstantArray < 0)) return zv::Val();
-			if (isConstantArray == PT_TRI_YES) return scope;
-			zv::Val keyType = typeOp(member, PT_OP_GET_ITERABLE_KEY_TYPE, "getIterableKeyType");
+			zv::Val keyType = typeOp(entry.value().deref().raw(), PT_OP_GET_ITERABLE_KEY_TYPE, "getIterableKeyType");
 			if (UNEXPECTED(keyType.isUndef())) return zv::Val();
-			for (zv::Val &otherKeyType : keyTypes) {
-				zend_long overlaps = isSuperTypeOf(otherKeyType.raw(), keyType.raw());
-				if (UNEXPECTED(overlaps < 0)) return zv::Val();
-				if (overlaps != PT_TRI_NO) return scope;
-			}
 			keyTypes.push_back(std::move(keyType));
 		}
 
@@ -1551,6 +1533,99 @@ private:
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 		return scope;
+	}
+
+	/* (twin processByIterateeMember()) the scope after the loop joined from
+	 * walking it over each member of the iteratee; null when the loop is not
+	 * walked by member, UNDEF = pending exception */
+	zv::Val processByIterateeMember(zval *nodeScopeResolver, zval *stmt, StmtParts &parts, zval *entryScope, zval *storage, zval *context, zval *iterateeType, zval *iterateeNativeType) const
+	{
+		bool shouldConvergeLoops;
+		if (UNEXPECTED(!pt_statement_context_should_converge_loops(context, shouldConvergeLoops))) return zv::Val();
+		if (!shouldConvergeLoops) return zv::Val::null();
+		bool noDocComment;
+		if (UNEXPECTED(!hasNoDocComment(stmt, noDocComment))) return zv::Val();
+		if (!noDocComment || parts.valueVarName == NULL || parts.keyVarName == NULL || parts.byRef) return zv::Val::null();
+		zval *iteratee = parts.expr.raw();
+		zv::Val members;
+		if (UNEXPECTED(!getIterateeMembers(entryScope, iteratee, iterateeType, members))) return zv::Val();
+		if (members.isNull()) return zv::Val::null();
+
+		zv::Val endScope = zv::Val::null();
+		for (auto entry : zv::ArrRef(members.raw())) {
+			zval *member = entry.value().deref().raw();
+			// each walk converges with heads of its own, as its entry differs from the other walks'
+			zv::Val memberScope = pt_mutating_scope_specify_expression_type(Z_OBJ_P(entryScope), Z_OBJ_P(iteratee), member, iterateeNativeType, pt_trinary_singleton(PT_TRI_YES));
+			if (UNEXPECTED(memberScope.isUndef())) return zv::Val();
+			zv::Val memberStorage = pt_expression_result_storage_duplicate(storage);
+			if (UNEXPECTED(memberStorage.isUndef())) return zv::Val();
+			zv::Val noop = ptlh::newNoopNodeCallback();
+			if (UNEXPECTED(noop.isUndef())) return zv::Val();
+			zv::Val heads = pt_converged_loop_heads_new();
+			if (UNEXPECTED(heads.isUndef())) return zv::Val();
+			zv::Val memberContext = pt_statement_context_enter_loop_pass(context, heads.raw());
+			if (UNEXPECTED(memberContext.isUndef())) return zv::Val();
+			zv::Val memberResult = processStmt(nodeScopeResolver, stmt, memberScope.raw(), memberStorage.raw(), noop.raw(), memberContext.raw());
+			if (UNEXPECTED(memberResult.isUndef())) return zv::Val();
+			zv::Val hold;
+			zval *memberEndScope = pt_internal_statement_result_scope(memberResult.raw(), hold);
+			if (UNEXPECTED(memberEndScope == NULL)) return zv::Val();
+			if (endScope.isNull()) {
+				endScope = zv::Val::copyOf(zv::Ref(memberEndScope));
+			} else {
+				endScope = pt_mutating_scope_merge_with(Z_OBJ_P(endScope.raw()), memberEndScope);
+				if (UNEXPECTED(endScope.isUndef())) return zv::Val();
+			}
+		}
+
+		return endScope;
+	}
+
+	/* (twin getIterateeMembers()) the members of an iteratee union of general
+	 * arrays whose keys share no value, into `out` (null when it is not such
+	 * a union); false = pending exception */
+	[[nodiscard]] static bool getIterateeMembers(zval *scope, zval *iteratee, zval *iterateeType, zv::Val &out)
+	{
+		out = zv::Val::null();
+		if (Z_TYPE_P(iterateeType) != IS_OBJECT || pt_ce_union_type == NULL || !instanceof_function(Z_OBJCE_P(iterateeType), pt_ce_union_type)
+			|| (pt_ce_benevolent_union_type != NULL && instanceof_function(Z_OBJCE_P(iterateeType), pt_ce_benevolent_union_type))) {
+			return true;
+		}
+		bool error = false;
+		if (ptsh::isInstanceOf(iterateeType, PT_CLASS_TEMPLATE_TYPE, error)) return true;
+		if (UNEXPECTED(error)) return false;
+		zv::Val members = pt_type_op(Z_OBJ_P(iterateeType), PT_OP_GET_TYPES, 0, NULL);
+		if (UNEXPECTED(members.isUndef())) return false;
+		if (ptlh::countOf(members.raw()) > PT_FEH_ITERATEE_MEMBERS_LIMIT) return true;
+		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), iteratee);
+		if (UNEXPECTED(tracked < 0)) return false;
+		if (tracked != PT_TRI_YES) return true;
+
+		std::vector<zv::Val> keyTypes;
+		for (auto entry : zv::ArrRef(members.raw())) {
+			zval *member = entry.value().deref().raw();
+			if (UNEXPECTED(Z_TYPE_P(member) != IS_OBJECT)) {
+				pt_throw_should_not_happen();
+				return false;
+			}
+			zend_long isArray = pt_type_op_trinary(Z_OBJ_P(member), PT_OP_IS_ARRAY, 0, NULL);
+			if (UNEXPECTED(isArray < 0)) return false;
+			if (isArray != PT_TRI_YES) return true;
+			zend_long isConstantArray = pt_type_op_trinary(Z_OBJ_P(member), PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
+			if (UNEXPECTED(isConstantArray < 0)) return false;
+			if (isConstantArray == PT_TRI_YES) return true;
+			zv::Val keyType = typeOp(member, PT_OP_GET_ITERABLE_KEY_TYPE, "getIterableKeyType");
+			if (UNEXPECTED(keyType.isUndef())) return false;
+			for (zv::Val &otherKeyType : keyTypes) {
+				zend_long overlaps = isSuperTypeOf(otherKeyType.raw(), keyType.raw());
+				if (UNEXPECTED(overlaps < 0)) return false;
+				if (overlaps != PT_TRI_NO) return true;
+			}
+			keyTypes.push_back(std::move(keyType));
+		}
+
+		out = std::move(members);
+		return true;
 	}
 
 	/* enterForeach()'s `foreach ($constantArray as $key => $value)` holders;

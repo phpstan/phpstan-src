@@ -89,6 +89,7 @@ final class RuleErrorTransformer
 		Scope $scope,
 		array $fileNodes,
 		Node $node,
+		bool $buildFixes = true,
 	): Error
 	{
 		if ($ruleError instanceof TransformedRuleError) {
@@ -156,6 +157,11 @@ final class RuleErrorTransformer
 			}
 
 			foreach ($fixesByFile as $fixingFile => $fixes) {
+				if (!$buildFixes) {
+					$fixedErrorDiffs[] = FixedErrorDiff::notBuilt($fixingFile);
+					continue;
+				}
+
 				$fixedErrorDiff = $this->fix(
 					$fixingFile,
 					$fixingFile === $fileNodesFile ? $fileNodes : [],

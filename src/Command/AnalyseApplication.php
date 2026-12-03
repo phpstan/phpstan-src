@@ -148,6 +148,7 @@ final class AnalyseApplication
 				// with -vvv the diagnose extensions print, and a rule can fill what they print only while it runs
 				$errorOutput->isDebug() ? [] : $resultCache->getCollectedDataRuleResults(),
 				$resultCache->getAppearedSymbols(),
+				$input->hasOption('fix') && ($input->getOption('fix') === true || $input->getOption('fix-ignored') === true),
 			);
 			if ($finalizerResult->getReusedRulesCount() > 0 && $errorOutput->isVeryVerbose()) {
 				$errorOutput->writeLineFormatted(sprintf(

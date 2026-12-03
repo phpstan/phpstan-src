@@ -77,6 +77,7 @@ final class AnalyserResultFinalizer
 		?Closure $postRuleCallback = null,
 		array $previousCollectedDataRuleResults = [],
 		?AppearedSymbols $appearedSymbols = null,
+		bool $buildFixes = true,
 	): FinalizerResult
 	{
 		$appearedSymbols ??= AppearedSymbols::anything();
@@ -120,7 +121,7 @@ final class AnalyserResultFinalizer
 				$ruleKey = sprintf('%s#%d', $ruleClass, $ruleCountsByClass[$ruleClass]);
 
 				$previousResult = $this->reuseCollectedDataRuleErrors ? $previousCollectedDataRuleResults[$ruleKey] ?? null : null;
-				if ($previousResult !== null && $this->canReuse($previousResult, $onlyFiles, $hashCollector, $appearedSymbols, $currentValues)) {
+				if ($previousResult !== null && $this->canReuse($previousResult, $onlyFiles, $hashCollector, $appearedSymbols, $currentValues, $buildFixes)) {
 					$collectedDataRuleResults[$ruleKey] = $previousResult;
 					$reusedRulesCount++;
 					$collectedDataRuleSkipped = $collectedDataRuleSkipped || $previousResult->getOnlyFiles() === true;
@@ -197,7 +198,7 @@ final class AnalyserResultFinalizer
 
 				$errors = [];
 				foreach ($ruleErrors as $ruleError) {
-					$errors[] = $this->ruleErrorTransformer->transform($ruleError, $scope, [], $ruleNode);
+					$errors[] = $this->ruleErrorTransformer->transform($ruleError, $scope, [], $ruleNode, $buildFixes);
 				}
 
 				if ($isReusable) {
@@ -296,7 +297,7 @@ final class AnalyserResultFinalizer
 	 * @param Closure(string): string $hashCollector
 	 * @param array<string, string> $currentValues id => value, asked for once per run - every rule shares the values of the classes
 	 */
-	private function canReuse(CollectedDataRuleResult $previousResult, bool $onlyFiles, Closure $hashCollector, AppearedSymbols $appearedSymbols, array &$currentValues): bool
+	private function canReuse(CollectedDataRuleResult $previousResult, bool $onlyFiles, Closure $hashCollector, AppearedSymbols $appearedSymbols, array &$currentValues, bool $buildFixes): bool
 	{
 		$previousOnlyFiles = $previousResult->getOnlyFiles();
 		if ($previousOnlyFiles !== null && $previousOnlyFiles !== $onlyFiles) {
@@ -329,6 +330,15 @@ final class AnalyserResultFinalizer
 		// a fix is a diff against the file contents, which can change without changing the collected data
 		foreach ($previousResult->getErrors() as $error) {
 			foreach ($error->getFixedErrorDiffs() as $fixedErrorDiff) {
+				if (!$fixedErrorDiff->isBuilt()) {
+					if ($buildFixes) {
+						return false;
+					}
+
+					// a marker does not depend on the contents of the file
+					continue;
+				}
+
 				if (!is_file($fixedErrorDiff->file) || hash_file('sha256', $fixedErrorDiff->file) !== $fixedErrorDiff->originalHash) {
 					return false;
 				}

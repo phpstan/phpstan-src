@@ -17,6 +17,20 @@ final class FixedErrorDiff
 	}
 
 	/**
+	 * A marker that the error has a fix in $file, but its diff was not built in this analysis.
+	 * The diffs of rules on collected data are built only when a consumer asks for them.
+	 */
+	public static function notBuilt(string $file): self
+	{
+		return new self($file, '', '');
+	}
+
+	public function isBuilt(): bool
+	{
+		return $this->originalHash !== '';
+	}
+
+	/**
 	 * @param mixed[] $properties
 	 */
 	public static function __set_state(array $properties): self

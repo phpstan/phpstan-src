@@ -42,6 +42,12 @@ final class ErrorFixer
 				continue;
 			}
 
+			foreach ($error->getFixedErrorDiffs() as $diff) {
+				if (!$diff->isBuilt()) {
+					continue 2;
+				}
+			}
+
 			$fixableErrors[] = $error;
 			$diffGroups[] = $error->getFixedErrorDiffs();
 			foreach ($error->getFixedErrorDiffs() as $diff) {

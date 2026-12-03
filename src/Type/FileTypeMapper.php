@@ -24,9 +24,12 @@ use PHPStan\PhpDoc\PhpDocNodeResolver;
 use PHPStan\PhpDoc\PhpDocStringResolver;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
 use PHPStan\PhpDoc\Tag\TemplateTag;
+use PHPStan\PhpDoc\Tag\TypeAliasImportTag;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocTagNode;
 use PHPStan\PhpDocParser\Ast\PhpDoc\TemplateTagValueNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TypeAliasImportTagValueNode;
+use PHPStan\PhpDocParser\Ast\PhpDoc\TypeAliasTagValueNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\ReflectionProvider\ReflectionProviderProvider;
 use PHPStan\ShouldNotHappenException;
@@ -44,6 +47,7 @@ use function array_map;
 use function array_merge;
 use function array_pop;
 use function array_reverse;
+use function array_values;
 use function count;
 use function in_array;
 use function is_array;
@@ -269,8 +273,14 @@ final class FileTypeMapper
 
 			$phpDocTemplateTypes = [];
 			$templateTags = [];
+			$functionTypeAliases = [];
 			$reflectionProvider = $this->reflectionProviderProvider->getReflectionProvider();
 			foreach (array_reverse($parents) as $parent) {
+				// an alias of an anonymous class shadows the one of the function it is declared in
+				foreach (array_keys($parent->getTypeAliasesMap()) as $classTypeAliasName) {
+					unset($functionTypeAliases[$classTypeAliasName]);
+				}
+
 				$nameScope = new NameScope(
 					$parent->getNamespace(),
 					$parent->getUses(),
@@ -283,6 +293,7 @@ final class FileTypeMapper
 					$parent->getConstUses(),
 					$parent->getClassNameForTypeAlias(),
 					$fileName,
+					$functionTypeAliases,
 				);
 				if ($parent->getTraitData() !== null) {
 					[$traitFileName, $traitClassName, $traitName, $lookForTraitName, $traitDocComment] = $parent->getTraitData();
@@ -336,6 +347,14 @@ final class FileTypeMapper
 					continue;
 				}
 
+				$hasLevelTypeAliases = $parent->getFunctionTypeAliasTagValueNodes() !== [] || $parent->getFunctionTypeAliasImportTagValueNodes() !== [];
+				if ($hasLevelTypeAliases) {
+					// the bounds and defaults of the templates declared next to the aliases may name them;
+					// the aliases that mention those templates are written into them, see TemplateBoundAliasInliner
+					$outerFunctionTypeAliases = $functionTypeAliases;
+					$nameScope = $nameScope->withFunctionTypeAliases(fn (NameScope $levelNameScope): array => $this->createFunctionTypeAliases($parent, $levelNameScope, $fileName, $outerFunctionTypeAliases, '#bounds'));
+				}
+
 				$this->inProcessNameScopes[$nameScopeKey] = $nameScope;
 
 				$templateTags = $this->phpDocNodeResolver->resolveTemplateTags($parent->getTemplatePhpDocNodes(), $nameScope, $templateTypeScope, $parent->getLocalTypeAliasNodes());
@@ -347,6 +366,25 @@ final class FileTypeMapper
 					}
 					$phpDocTemplateTypes[$name] = $templateType;
 				}
+
+				if (!$hasLevelTypeAliases) {
+					continue;
+				}
+
+				$outerFunctionTypeAliases = $functionTypeAliases;
+				$functionTypeAliases = (new NameScope(
+					$parent->getNamespace(),
+					$parent->getUses(),
+					$parent->getClassName(),
+					$parent->getFunctionName(),
+					new TemplateTypeMap($phpDocTemplateTypes),
+					$templateTags,
+					$parent->getTypeAliasesMap(),
+					$parent->shouldBypassTypeAliases(),
+					$parent->getConstUses(),
+					$parent->getClassNameForTypeAlias(),
+					$fileName,
+				))->withFunctionTypeAliases(fn (NameScope $levelNameScope): array => $this->createFunctionTypeAliases($parent, $levelNameScope, $fileName, $outerFunctionTypeAliases, ''))->getFunctionTypeAliases();
 			}
 
 			return new NameScope(
@@ -361,6 +399,7 @@ final class FileTypeMapper
 				$intermediaryNameScope->getConstUses(),
 				$intermediaryNameScope->getClassNameForTypeAlias(),
 				$fileName,
+				$functionTypeAliases,
 			);
 		} finally {
 			unset($this->inProcess[$nameScopeKey]);
@@ -369,6 +408,44 @@ final class FileTypeMapper
 				unset($this->classNameScopesBeingCreated[$classNameScope]);
 			}
 		}
+	}
+
+	/**
+	 * The aliases declared and imported above a function or a method, on top of those of the
+	 * functions and methods around it, which they shadow. They resolve in $levelNameScope, so
+	 * they may mention the templates of the function and of the class it is in.
+	 *
+	 * @param array<string, array{TypeAlias|TypeAliasImportTag, string}> $outerFunctionTypeAliases
+	 * @return array<string, array{TypeAlias|TypeAliasImportTag, string}>
+	 */
+	private function createFunctionTypeAliases(
+		IntermediaryNameScope $level,
+		NameScope $levelNameScope,
+		string $fileName,
+		array $outerFunctionTypeAliases,
+		string $keySuffix,
+	): array
+	{
+		$functionTypeAliases = $outerFunctionTypeAliases;
+		$keyPrefix = sprintf('%s::%s::%s::', $fileName, $level->getClassName() ?? '', $level->getFunctionName() ?? '');
+		foreach ($level->getFunctionTypeAliasImportTagValueNodes() as $aliasName => $importTagValueNode) {
+			$functionTypeAliases[$aliasName] = [
+				new TypeAliasImportTag(
+					$importTagValueNode->importedAlias,
+					$levelNameScope->resolveStringName((string) $importTagValueNode->importedFrom),
+					$importTagValueNode->importedAs,
+				),
+				$keyPrefix . $aliasName . $keySuffix,
+			];
+		}
+		foreach ($level->getFunctionTypeAliasTagValueNodes() as $aliasName => $tagValueNode) {
+			$functionTypeAliases[$aliasName] = [
+				new TypeAlias($tagValueNode->type, $levelNameScope, $aliasName, array_values($tagValueNode->templateTypes)),
+				$keyPrefix . $aliasName . $keySuffix,
+			];
+		}
+
+		return $functionTypeAliases;
 	}
 
 	/**
@@ -395,7 +472,8 @@ final class FileTypeMapper
 		// v7 entries may be built from it even under the key of the full AST
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
-		$variableCacheKey = sprintf('v10-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
+		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -571,7 +649,9 @@ final class FileTypeMapper
 							$parentNameScope,
 							array_last($typeAliasStack) ?? [],
 							typeAliasClassName: $lookForTrait,
-							localTypeAliasNodes: $node instanceof Node\Stmt\ClassLike ? $this->getLocalTypeAliasNodes($phpDocNode) : [],
+							localTypeAliasNodes: $this->getLocalTypeAliasNodes($phpDocNode),
+							functionTypeAliasTagValueNodes: $node instanceof Node\Stmt\ClassLike ? [] : $this->getTypeAliasTagValueNodes($phpDocNode),
+							functionTypeAliasImportTagValueNodes: $node instanceof Node\Stmt\ClassLike ? [] : $this->getTypeAliasImportTagValueNodes($phpDocNode),
 						);
 					} elseif ($node instanceof Node\Stmt\ClassLike) {
 						$typeAliasStack[] = [];
@@ -616,6 +696,8 @@ final class FileTypeMapper
 						$typeAliasesMap,
 						typeAliasClassName: $lookForTrait,
 						localTypeAliasNodes: $parentNameScope !== null ? $parentNameScope->getLocalTypeAliasNodes() : [],
+						functionTypeAliasTagValueNodes: $parentNameScope !== null ? $parentNameScope->getFunctionTypeAliasTagValueNodes() : [],
+						functionTypeAliasImportTagValueNodes: $parentNameScope !== null ? $parentNameScope->getFunctionTypeAliasImportTagValueNodes() : [],
 					);
 				}
 
@@ -805,6 +887,36 @@ final class FileTypeMapper
 		foreach (['@phan-type', '@psalm-type', '@phpstan-type'] as $tagName) {
 			foreach ($phpDocNode->getTypeAliasTagValues($tagName) as $typeAliasTagValue) {
 				$nodes[$typeAliasTagValue->alias] = $typeAliasTagValue->type;
+			}
+		}
+
+		return $nodes;
+	}
+
+	/**
+	 * @return array<string, TypeAliasTagValueNode>
+	 */
+	private function getTypeAliasTagValueNodes(PhpDocNode $phpDocNode): array
+	{
+		$nodes = [];
+		foreach (['@phan-type', '@psalm-type', '@phpstan-type'] as $tagName) {
+			foreach ($phpDocNode->getTypeAliasTagValues($tagName) as $typeAliasTagValue) {
+				$nodes[$typeAliasTagValue->alias] = $typeAliasTagValue;
+			}
+		}
+
+		return $nodes;
+	}
+
+	/**
+	 * @return array<string, TypeAliasImportTagValueNode>
+	 */
+	private function getTypeAliasImportTagValueNodes(PhpDocNode $phpDocNode): array
+	{
+		$nodes = [];
+		foreach (['@psalm-import-type', '@phpstan-import-type'] as $tagName) {
+			foreach ($phpDocNode->getTypeAliasImportTagValues($tagName) as $typeAliasImportTagValue) {
+				$nodes[$typeAliasImportTagValue->importedAs ?? $typeAliasImportTagValue->importedAlias] = $typeAliasImportTagValue;
 			}
 		}
 

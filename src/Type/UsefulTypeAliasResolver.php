@@ -113,6 +113,7 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 	public function resolveTypeAliasWithArguments(string $aliasName, array $arguments, NameScope $nameScope): ?Type
 	{
 		$resolvedAlias = $this->resolveGlobalTypeAlias($aliasName, $arguments, $nameScope)
+			?? $this->resolveFunctionTypeAlias($aliasName, $arguments, $nameScope)
 			?? $this->resolveLocalTypeAlias($aliasName, $arguments, $nameScope);
 		if ($resolvedAlias === null) {
 			return null;
@@ -128,12 +129,21 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		}
 
 		$className = $nameScope->getClassNameForTypeAlias();
+		$functionTypeAlias = $nameScope->getFunctionTypeAlias($aliasName);
+		if ($functionTypeAlias !== null && $functionTypeAlias[0] instanceof TypeAlias && !array_key_exists($aliasName, $this->getGlobalTypeAliasNames())) {
+			// declared where it is used, so every template it mentions means what it says
+			$adaptParameterType = static fn (Type $type): Type => $type;
+		} elseif ($className === null) {
+			$adaptParameterType = $functionTypeAlias !== null ? static fn (Type $type): Type => self::resolveAllClassTemplatesToBounds($type) : static fn (Type $type): Type => $type;
+		} else {
+			$adaptParameterType = static fn (Type $type): Type => self::resolveForeignTemplatesToBounds($type, $className);
+		}
 
 		return $typeAlias->resolveWithArguments(
 			$this->typeNodeResolver,
 			$body,
 			$arguments,
-			static fn (Type $type): Type => $className === null ? $type : self::resolveForeignTemplatesToBounds($type, $className),
+			$adaptParameterType,
 		);
 	}
 
@@ -196,6 +206,48 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		}
 
 		return $this->globalTypeAliasNames = $names;
+	}
+
+	/**
+	 * An alias declared or imported above the function or method the PHPDoc is in, or above one around it.
+	 *
+	 * @param list<Type> $arguments
+	 * @return array{TypeAlias, Type, bool}|null
+	 */
+	private function resolveFunctionTypeAlias(string $aliasName, array $arguments, NameScope $nameScope): ?array
+	{
+		$functionTypeAlias = $nameScope->getFunctionTypeAlias($aliasName);
+		if ($functionTypeAlias === null) {
+			return null;
+		}
+
+		[$typeAliasOrImport, $key] = $functionTypeAlias;
+		if ($typeAliasOrImport instanceof TypeAlias) {
+			return $this->resolveAlias($key, $aliasName, $arguments, static fn (Type $type): Type => $type, static fn (): TypeAlias => $typeAliasOrImport);
+		}
+
+		$className = $nameScope->getClassNameForTypeAlias();
+
+		return $this->resolveAlias(
+			$key,
+			$aliasName,
+			$arguments,
+			static fn (Type $type): Type => $className === null ? self::resolveAllClassTemplatesToBounds($type) : self::resolveForeignTemplatesToBounds($type, $className),
+			function () use ($typeAliasOrImport): ?TypeAlias {
+				$importedFrom = $typeAliasOrImport->getImportedFrom();
+				if (!$this->reflectionProvider->hasClass($importedFrom)) {
+					return null;
+				}
+
+				try {
+					$typeAliases = $this->reflectionProvider->getClass($importedFrom)->getTypeAliases();
+				} catch (CircularTypeAliasDefinitionException) {
+					return TypeAlias::invalid();
+				}
+
+				return $typeAliases[$typeAliasOrImport->getImportedAlias()] ?? null;
+			},
+		);
 	}
 
 	/**
@@ -514,6 +566,26 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		}
 
 		return new RecursiveType($type, $id, $aliasName);
+	}
+
+	/**
+	 * An alias imported above a function outside of a class may mention the templates of the class
+	 * it is imported from, which mean nothing there, so they are replaced by their bounds.
+	 */
+	private static function resolveAllClassTemplatesToBounds(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if (!$type instanceof TemplateType) {
+				return $traverse($type);
+			}
+
+			$scope = $type->getScope();
+			if ($scope->getFunctionName() !== null || $scope->getClassName() === null) {
+				return $traverse($type);
+			}
+
+			return $traverse($type->getBound());
+		});
 	}
 
 	/**

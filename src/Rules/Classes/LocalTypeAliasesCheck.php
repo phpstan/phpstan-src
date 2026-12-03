@@ -2,12 +2,15 @@
 
 namespace PHPStan\Rules\Classes;
 
+use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassLike;
 use PHPStan\Analyser\NameScope;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\PhpDoc\ResolvedPhpDocBlock;
+use PHPStan\PhpDoc\Tag\TypeAliasTag;
 use PHPStan\PhpDoc\TypeNodeResolver;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\Reflection\ClassReflection;
@@ -34,6 +37,7 @@ use function in_array;
 use function sprintf;
 use function strtolower;
 use function trim;
+use function ucfirst;
 
 #[AutowiredService]
 final class LocalTypeAliasesCheck
@@ -89,6 +93,68 @@ final class LocalTypeAliasesCheck
 			return [];
 		}
 
+		return $this->checkDeclarations(
+			$phpDoc,
+			$reflection->getDisplayName(),
+			sprintf('%s %s', $reflection->getClassTypeDescription(), $reflection->getDisplayName()),
+			sprintf('%s %s', strtolower($reflection->getClassTypeDescription()), $reflection->getDisplayName(false)),
+			$reflection->getTemplateTypeMap()->getTypes(),
+			false,
+		);
+	}
+
+	/**
+	 * The type aliases declared and imported above a function or a method, which only its PHPDoc
+	 * and its body see.
+	 *
+	 * @param string $description like `function foo()` or `method Foo::doFoo()`
+	 * @return list<IdentifierRuleError>
+	 */
+	public function checkFunction(
+		Scope $scope,
+		ResolvedPhpDocBlock $phpDoc,
+		string $description,
+		Node $node,
+	): array
+	{
+		if ($phpDoc->getTypeAliasTags() === [] && $phpDoc->getTypeAliasImportTags() === []) {
+			return [];
+		}
+
+		$nameScope = $phpDoc->getNullableNameScope();
+
+		return array_merge(
+			$this->checkDeclarations(
+				$phpDoc,
+				$description,
+				ucfirst($description),
+				$description,
+				$nameScope !== null ? $nameScope->getTemplateTypeMap()->getTypes() : [],
+				true,
+			),
+			$this->checkTypeAliasTagTypes($scope, $phpDoc->getTypeAliasTags(), $node),
+		);
+	}
+
+	/**
+	 * @param string $scopeDescription where the alias is, for `Type alias X already exists as a class in scope of ...`
+	 * @param string $ownerDescription the start of a sentence, like `Class Foo` or `Function foo()`
+	 * @param string $templateOwnerDescription like `class Foo` or `function foo()`
+	 * @param array<string, Type> $templateTypes the templates the aliases are declared next to
+	 * @param bool $isFunction aliases above a function or a method: one named like a template in scope is reported here,
+	 *                         for a class TemplateTypeCheck does that from the side of the template, and an alias imported
+	 *                         from the class the function is in keeps the class's templates
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkDeclarations(
+		ResolvedPhpDocBlock $phpDoc,
+		string $scopeDescription,
+		string $ownerDescription,
+		string $templateOwnerDescription,
+		array $templateTypes,
+		bool $isFunction,
+	): array
+	{
 		$nameScope = $phpDoc->getNullableNameScope();
 		$resolveName = static function (string $name) use ($nameScope): string {
 			if ($nameScope === null) {
@@ -99,7 +165,7 @@ final class LocalTypeAliasesCheck
 		};
 
 		$errors = [];
-		$className = $reflection->getDisplayName();
+		$className = $scopeDescription;
 
 		$importedAliases = [];
 
@@ -155,24 +221,28 @@ final class LocalTypeAliasesCheck
 
 			$importedAliases[] = $aliasName;
 
-			if (!$this->reportTemplateInImportedTypeAlias) {
+			if ($isFunction && array_key_exists($aliasName, $templateTypes)) {
+				$errors[] = $this->shadowsTemplateError($aliasName, $templateOwnerDescription, $templateTypes[$aliasName]);
+			}
+
+			if (!$this->reportTemplateInImportedTypeAlias || ($isFunction && $importedFromReflection->getName() === $nameScope?->getClassName())) {
 				continue;
 			}
 
-			$templateTypes = [];
-			TypeTraverser::map($typeAliases[$importedAlias]->resolve($this->typeNodeResolver), static function (Type $type, callable $traverse) use ($importedFromReflection, &$templateTypes): Type {
+			$importedTemplateTypes = [];
+			TypeTraverser::map($typeAliases[$importedAlias]->resolve($this->typeNodeResolver), static function (Type $type, callable $traverse) use ($importedFromReflection, &$importedTemplateTypes): Type {
 				if (
 					$type instanceof TemplateType
 					&& $type->getScope()->getFunctionName() === null
 					&& $type->getScope()->getClassName() === $importedFromReflection->getName()
 				) {
-					$templateTypes[$type->getName()] = $type;
+					$importedTemplateTypes[$type->getName()] = $type;
 				}
 
 				return $traverse($type);
 			});
 
-			foreach ($templateTypes as $templateType) {
+			foreach ($importedTemplateTypes as $templateType) {
 				$errors[] = RuleErrorBuilder::message(sprintf(
 					'Imported type alias %s refers to template type %s of %s, which resolves to its bound %s in %s.',
 					$aliasName,
@@ -219,21 +289,23 @@ final class LocalTypeAliasesCheck
 				continue;
 			}
 
+			if ($isFunction && array_key_exists($aliasName, $templateTypes)) {
+				$errors[] = $this->shadowsTemplateError($aliasName, $templateOwnerDescription, $templateTypes[$aliasName]);
+			}
+
 			// the alias's own parameter wins in its body, like a method's template over the class's
 			$typeAlias = $typeAliasTag->getTypeAlias();
-			$classTemplateTypes = $reflection->getTemplateTypeMap()->getTypes();
 			foreach ($typeAlias->getTemplateNames() as $templateName) {
-				if (!array_key_exists($templateName, $classTemplateTypes)) {
+				if (!array_key_exists($templateName, $templateTypes)) {
 					continue;
 				}
 
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'PHPDoc tag @phpstan-type %s template %s shadows @template %s for %s %s.',
+					'PHPDoc tag @phpstan-type %s template %s shadows @template %s for %s.',
 					$typeAlias->describe(),
 					$templateName,
-					$classTemplateTypes[$templateName]->describe(VerbosityLevel::typeOnly()),
-					strtolower($reflection->getClassTypeDescription()),
-					$reflection->getDisplayName(false),
+					$templateTypes[$templateName]->describe(VerbosityLevel::typeOnly()),
+					$templateOwnerDescription,
 				))->identifier('typeAlias.shadowTemplate')->build();
 			}
 
@@ -248,9 +320,8 @@ final class LocalTypeAliasesCheck
 
 			foreach ($this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($resolvedType) as $iterableTypeDescription) {
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'%s %s has type alias %s with no value type specified in %s.',
-					$reflection->getClassTypeDescription(),
-					$reflection->getDisplayName(),
+					'%s has type alias %s with no value type specified in %s.',
+					$ownerDescription,
 					$aliasName,
 					$iterableTypeDescription,
 				))
@@ -261,9 +332,8 @@ final class LocalTypeAliasesCheck
 
 			foreach ($this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($resolvedType) as [$name, $genericTypeNames]) {
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'%s %s has type alias %s with generic %s but does not specify its types: %s',
-					$reflection->getClassTypeDescription(),
-					$reflection->getDisplayName(),
+					'%s has type alias %s with generic %s but does not specify its types: %s',
+					$ownerDescription,
 					$aliasName,
 					$name,
 					$genericTypeNames,
@@ -274,9 +344,8 @@ final class LocalTypeAliasesCheck
 
 			foreach ($this->missingTypehintCheck->getCallablesWithMissingSignature($resolvedType) as $callableType) {
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'%s %s has type alias %s with no signature specified for %s.',
-					$reflection->getClassTypeDescription(),
-					$reflection->getDisplayName(),
+					'%s has type alias %s with no signature specified for %s.',
+					$ownerDescription,
 					$aliasName,
 					$callableType->describe(VerbosityLevel::typeOnly()),
 				))->identifier('missingType.callable')->build();
@@ -305,9 +374,18 @@ final class LocalTypeAliasesCheck
 			return [];
 		}
 
+		return $this->checkTypeAliasTagTypes($scope, $phpDoc->getTypeAliasTags(), $node);
+	}
+
+	/**
+	 * @param array<TypeAliasTag> $typeAliasTags
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkTypeAliasTagTypes(Scope $scope, array $typeAliasTags, Node $node): array
+	{
 		$errors = [];
 
-		foreach ($phpDoc->getTypeAliasTags() as $typeAliasTag) {
+		foreach ($typeAliasTags as $typeAliasTag) {
 			$aliasName = $typeAliasTag->getAliasName();
 			$resolvedType = $typeAliasTag->getTypeAlias()->resolve($this->typeNodeResolver);
 			$throwawayErrors = [];
@@ -381,6 +459,19 @@ final class LocalTypeAliasesCheck
 		}
 
 		return $errors;
+	}
+
+	private function shadowsTemplateError(string $aliasName, string $ownerDescription, Type $templateType): IdentifierRuleError
+	{
+		$templateDescription = $templateType instanceof TemplateType ? $templateType->getScope()->describe() : $ownerDescription;
+
+		return RuleErrorBuilder::message(sprintf(
+			'Type alias %s of %s shadows @template %s of %s.',
+			$aliasName,
+			$ownerDescription,
+			$aliasName,
+			$templateDescription,
+		))->identifier('typeAlias.shadowTemplate')->build();
 	}
 
 	private function isAliasNameValid(string $aliasName, ?NameScope $nameScope): bool

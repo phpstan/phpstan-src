@@ -2,6 +2,7 @@
 
 namespace PHPStan\Analyser\ResultCache;
 
+use Nette\Utils\Random;
 use PhpParser\Node;
 use PHPStan\Collectors\CollectedData;
 use PHPStan\Collectors\Collector;
@@ -12,6 +13,7 @@ use function array_keys;
 use function count;
 use function error_get_last;
 use function fclose;
+use function filemtime;
 use function fopen;
 use function fread;
 use function fseek;
@@ -20,9 +22,13 @@ use function fwrite;
 use function getmypid;
 use function is_array;
 use function md5;
+use function scandir;
 use function serialize;
 use function sprintf;
+use function str_ends_with;
+use function str_starts_with;
 use function strlen;
+use function time;
 use function uksort;
 use function unlink;
 use function unserialize;
@@ -32,12 +38,24 @@ use function unserialize;
  * process writes each value list when it arrives and keeps only where it is, so the fresh data does
  * not stay in memory until the rules on CollectedDataNode run.
  *
- * The file is created on the first append() and deleted when the object is destroyed.
+ * The file is created on the first append() and deleted when the object is destroyed. A run that is
+ * killed leaves its file behind; a later run deletes it once it is STALE_FILE_AGE_LIMIT old.
  *
  * @phpstan-import-type CollectorData from CollectedData
  */
 final class CollectedDataSpool
 {
+
+	/**
+	 * Seconds since its last write after which a spool belongs to a run that was killed. A running
+	 * analysis writes its spool until the workers end and reads it while the rules on
+	 * CollectedDataNode run and the result cache is saved, which is far shorter.
+	 */
+	private const STALE_FILE_AGE_LIMIT = 86400;
+
+	private const FILE_PREFIX = 'collectedData.';
+
+	private const FILE_SUFFIX = '.spool';
 
 	private bool $created = false;
 
@@ -61,6 +79,40 @@ final class CollectedDataSpool
 	public function __construct(private string $path)
 	{
 		$this->creatorPid = getmypid();
+	}
+
+	/**
+	 * A spool with a random name in the tmpDir, so that runs sharing the tmpDir never share a spool,
+	 * not even when they have the same process ID in different containers.
+	 */
+	public static function create(string $tmpDir): self
+	{
+		self::removeStaleFiles($tmpDir);
+
+		return new self($tmpDir . '/' . self::FILE_PREFIX . Random::generate(16) . self::FILE_SUFFIX);
+	}
+
+	private static function removeStaleFiles(string $tmpDir): void
+	{
+		$names = @scandir($tmpDir);
+		if ($names === false) {
+			return;
+		}
+
+		$staleBefore = time() - self::STALE_FILE_AGE_LIMIT;
+		foreach ($names as $name) {
+			if (!str_starts_with($name, self::FILE_PREFIX) || !str_ends_with($name, self::FILE_SUFFIX)) {
+				continue;
+			}
+
+			$path = $tmpDir . '/' . $name;
+			$modifiedAt = @filemtime($path);
+			if ($modifiedAt === false || $modifiedAt >= $staleBefore) {
+				continue;
+			}
+
+			@unlink($path);
+		}
 	}
 
 	/**

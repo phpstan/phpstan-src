@@ -6,7 +6,9 @@ use Override;
 use PHPStan\Rules\DeadCode\MethodWithoutImpurePointsCollector;
 use PHPStan\Rules\DeadCode\PossiblyPureFuncCallCollector;
 use PHPUnit\Framework\TestCase;
+use function file_put_contents;
 use function gc_collect_cycles;
+use function glob;
 use function is_file;
 use function iterator_to_array;
 use function ksort;
@@ -15,6 +17,8 @@ use function mkdir;
 use function rmdir;
 use function serialize;
 use function sys_get_temp_dir;
+use function time;
+use function touch;
 use function uniqid;
 use function unlink;
 
@@ -146,6 +150,43 @@ class CollectedDataSpoolTest extends TestCase
 		unset($spooled);
 		gc_collect_cycles();
 		$this->assertFalse(is_file($this->path()));
+	}
+
+	public function testCreatedSpoolsDoNotShareAFileAndStaleOnesAreRemoved(): void
+	{
+		$stale = $this->directory . '/collectedData.killed.spool';
+		$recent = $this->directory . '/collectedData.running.spool';
+		$unrelated = $this->directory . '/collectedData.killed.txt';
+		foreach ([$stale, $recent, $unrelated] as $path) {
+			file_put_contents($path, 'x');
+		}
+		touch($stale, time() - 2 * 86400);
+		touch($unrelated, time() - 2 * 86400);
+
+		$first = CollectedDataSpool::create($this->directory);
+		$second = CollectedDataSpool::create($this->directory);
+		$first->append(['a.php' => [self::METHOD => ['first']]]);
+		$second->append(['a.php' => [self::METHOD => ['second']]]);
+
+		$this->assertFalse(is_file($stale));
+		$this->assertTrue(is_file($recent));
+		$this->assertTrue(is_file($unrelated));
+		$spools = glob($this->directory . '/collectedData.*.spool');
+		$this->assertNotFalse($spools);
+		$this->assertCount(3, $spools);
+
+		$firstData = $first->finish();
+		$secondData = $second->finish();
+		$this->assertNotNull($firstData);
+		$this->assertNotNull($secondData);
+		$this->assertSame([self::METHOD => ['first']], $firstData->read('a.php'));
+		$this->assertSame([self::METHOD => ['second']], $secondData->read('a.php'));
+
+		unset($first, $second, $firstData, $secondData);
+		gc_collect_cycles();
+		$this->assertSame([$recent], glob($this->directory . '/collectedData.*.spool'));
+		@unlink($recent);
+		@unlink($unrelated);
 	}
 
 	private function path(): string

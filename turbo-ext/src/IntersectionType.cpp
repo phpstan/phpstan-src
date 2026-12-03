@@ -1391,7 +1391,8 @@ public:
 		return intersectCall(PT_LC("getiterablekeytype"), 0, NULL);
 	}
 
-	zv::Val getFirstIterableKeyType() const { return intersectCall(PT_LC("getiterablekeytype"), 0, NULL); }
+	zv::Val getFirstIterableKeyType() const { return intersectCall(PT_LC("getfirstiterablekeytype"), 0, NULL); }
+	zv::Val getLastIterableKeyType() const { return intersectCall(PT_LC("getlastiterablekeytype"), 0, NULL); }
 
 	/* the members' value types intersected, narrowed to object|non-falsy-string
 	 * for a callable array */
@@ -1409,7 +1410,8 @@ public:
 		return result;
 	}
 
-	zv::Val getFirstIterableValueType() const { return intersectCall(PT_LC("getiterablevaluetype"), 0, NULL); }
+	zv::Val getFirstIterableValueType() const { return intersectCall(PT_LC("getfirstiterablevaluetype"), 0, NULL); }
+	zv::Val getLastIterableValueType() const { return intersectCall(PT_LC("getlastiterablevaluetype"), 0, NULL); }
 
 	/* the memoized is*() family */
 	zend_long isArray() const { return memoizedCall(slots::isArray, PT_LC("isarray")); }
@@ -3520,7 +3522,7 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getFirstIterableKeyType);
 	});
 	cls.method(sigs::getLastIterableKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getFirstIterableKeyType);
+		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getLastIterableKeyType);
 	});
 	cls.method(sigs::getIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getIterableValueType);
@@ -3530,7 +3532,7 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getFirstIterableValueType);
 	});
 	cls.method(sigs::getLastIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getFirstIterableValueType);
+		pt_it_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getLastIterableValueType);
 	});
 
 	cls.method(sigs::isArray, [](INTERNAL_FUNCTION_PARAMETERS) {

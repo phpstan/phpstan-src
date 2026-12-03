@@ -33,7 +33,7 @@ final class ArrayPopFunctionReturnTypeExtension implements DynamicFunctionReturn
 			return new NullType();
 		}
 
-		$itemType = $argType->getIterableValueType();
+		$itemType = $argType->getLastIterableValueType();
 		if ($iterableAtLeastOnce->yes()) {
 			return $itemType;
 		}

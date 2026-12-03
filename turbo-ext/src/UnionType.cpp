@@ -1598,6 +1598,10 @@ public:
 
 	zv::Val fillKeysArray(zval *valueType) const { return unionTypes(UnionMemberOp::call(PT_LC("fillkeysarray"), 1, valueType)); }
 	zv::Val flipArray() const { return unionTypes(UnionMemberOp::call(PT_LC("fliparray"))); }
+	zv::Val getFirstIterableKeyType() const { return unionTypes(UnionMemberOp::call(PT_LC("getfirstiterablekeytype"))); }
+	zv::Val getLastIterableKeyType() const { return unionTypes(UnionMemberOp::call(PT_LC("getlastiterablekeytype"))); }
+	zv::Val getFirstIterableValueType() const { return unionTypes(UnionMemberOp::call(PT_LC("getfirstiterablevaluetype"))); }
+	zv::Val getLastIterableValueType() const { return unionTypes(UnionMemberOp::call(PT_LC("getlastiterablevaluetype"))); }
 	zv::Val intersectKeyArray(zval *otherArraysType) const { return unionTypes(UnionMemberOp::call(PT_LC("intersectkeyarray"), 1, otherArraysType)); }
 	zv::Val popArray() const { return unionTypes(UnionMemberOp::call(PT_LC("poparray"))); }
 	zv::Val reverseArray(zval *preserveKeys) const { return unionTypes(UnionMemberOp::call(PT_LC("reversearray"), 1, preserveKeys)); }
@@ -3400,20 +3404,20 @@ PT_MINIT_REGISTRATION(pt_register_union_type)
 	});
 	cls.op<PT_OP_GET_ITERABLE_KEY_TYPE, &UnionType::getIterableKeyType>();
 	cls.method(sigs::getFirstIterableKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getIterableKeyType);
+		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getFirstIterableKeyType);
 	});
 	cls.method(sigs::getLastIterableKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getIterableKeyType);
+		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getLastIterableKeyType);
 	});
 	cls.method(sigs::getIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getIterableValueType);
 	});
 	cls.op<PT_OP_GET_ITERABLE_VALUE_TYPE, &UnionType::getIterableValueType>();
 	cls.method(sigs::getFirstIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getIterableValueType);
+		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getFirstIterableValueType);
 	});
 	cls.method(sigs::getLastIterableValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getIterableValueType);
+		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getLastIterableValueType);
 	});
 
 	cls.method(sigs::isArray, [](INTERNAL_FUNCTION_PARAMETERS) {

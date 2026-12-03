@@ -518,7 +518,7 @@ class Basics
 			assertType('non-empty-list<string>', $list);
 		}
 		if (($key = array_key_first($list)) !== null) {
-			assertType('int<0, max>', $key);
+			assertType('0', $key);
 			assertType('non-empty-list<string>', $list);
 			assertType('string', $list[$key]);
 		}

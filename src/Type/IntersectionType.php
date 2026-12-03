@@ -927,12 +927,12 @@ class IntersectionType implements CompoundType
 
 	public function getFirstIterableKeyType(): Type
 	{
-		return $this->intersectTypes(static fn (Type $type): Type => $type->getIterableKeyType());
+		return $this->intersectTypes(static fn (Type $type): Type => $type->getFirstIterableKeyType());
 	}
 
 	public function getLastIterableKeyType(): Type
 	{
-		return $this->intersectTypes(static fn (Type $type): Type => $type->getIterableKeyType());
+		return $this->intersectTypes(static fn (Type $type): Type => $type->getLastIterableKeyType());
 	}
 
 	public function getIterableValueType(): Type
@@ -952,12 +952,12 @@ class IntersectionType implements CompoundType
 
 	public function getFirstIterableValueType(): Type
 	{
-		return $this->intersectTypes(static fn (Type $type): Type => $type->getIterableValueType());
+		return $this->intersectTypes(static fn (Type $type): Type => $type->getFirstIterableValueType());
 	}
 
 	public function getLastIterableValueType(): Type
 	{
-		return $this->intersectTypes(static fn (Type $type): Type => $type->getIterableValueType());
+		return $this->intersectTypes(static fn (Type $type): Type => $type->getLastIterableValueType());
 	}
 
 	public function isArray(): TrinaryLogic

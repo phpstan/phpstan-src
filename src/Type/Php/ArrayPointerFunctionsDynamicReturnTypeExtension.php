@@ -46,8 +46,8 @@ final class ArrayPointerFunctionsDynamicReturnTypeExtension implements DynamicFu
 		}
 
 		$itemType = $functionReflection->getName() === 'reset'
-			? $argType->getIterableValueType()
-			: $argType->getIterableValueType();
+			? $argType->getFirstIterableValueType()
+			: $argType->getLastIterableValueType();
 		if ($iterableAtLeastOnce->yes()) {
 			return $itemType;
 		}

@@ -4590,10 +4590,20 @@ public:
 
 	/* the union of the leading keys up to the first required one, and the
 	 * unsealed key type (mixed substituted); UNDEF = pending exception */
-	zv::Val getFirstIterableKeyType() const { return leadingUnion(true, true); }
-	zv::Val getLastIterableKeyType() const { return leadingUnion(true, false); }
-	zv::Val getFirstIterableValueType() const { return leadingUnion(false, true); }
-	zv::Val getLastIterableValueType() const { return leadingUnion(false, false); }
+	zv::Val getFirstIterableKeyType() const { return leadingUnionKnowingOrder(true, true); }
+	zv::Val getLastIterableKeyType() const { return leadingUnionKnowingOrder(true, false); }
+	zv::Val getFirstIterableValueType() const { return leadingUnionKnowingOrder(false, true); }
+	zv::Val getLastIterableValueType() const { return leadingUnionKnowingOrder(false, false); }
+
+	/* if (!$this->isKeyOrderKnown()) return $this->getIterable(Key|Value)Type();
+	 * then the first or last keys or values up to the first required one */
+	zv::Val leadingUnionKnowingOrder(bool keys, bool fromStart) const
+	{
+		bool known;
+		if (UNEXPECTED(!isKeyOrderKnown(known))) return zv::Val();
+		if (!known) return keys ? getIterableKeyType() : getIterableValueType();
+		return leadingUnion(keys, fromStart);
+	}
 
 	static zend_long isConstantArray() { return PT_TRI_YES; }
 

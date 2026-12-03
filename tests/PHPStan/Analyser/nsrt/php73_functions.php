@@ -62,10 +62,10 @@ class Foo
 		assertType('string|null', array_key_last($arrayWithStringKeys));
 		assertType('null', array_key_first($emptyArray));
 		assertType('null', array_key_last($emptyArray));
-		assertType('0|1|2', array_key_first($literalArray));
-		assertType('0|1|2', array_key_last($literalArray));
-		assertType('0|1|2|3', array_key_first($anotherLiteralArray));
-		assertType('0|1|2|3', array_key_last($anotherLiteralArray));
+		assertType('0', array_key_first($literalArray));
+		assertType('2', array_key_last($literalArray));
+		assertType('0', array_key_first($anotherLiteralArray));
+		assertType('2|3', array_key_last($anotherLiteralArray));
 		assertType('\'a\'|\'b\'|\'c\'', array_key_first($constantArrayOptionalKeys1));
 		assertType('\'a\'|\'b\'|\'c\'', array_key_last($constantArrayOptionalKeys1));
 		assertType('\'a\'|\'b\'|\'c\'', array_key_first($constantArrayOptionalKeys2));

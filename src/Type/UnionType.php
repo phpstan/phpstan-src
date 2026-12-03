@@ -939,12 +939,12 @@ class UnionType implements CompoundType
 
 	public function getFirstIterableKeyType(): Type
 	{
-		return $this->unionTypes(static fn (Type $type): Type => $type->getIterableKeyType());
+		return $this->unionTypes(static fn (Type $type): Type => $type->getFirstIterableKeyType());
 	}
 
 	public function getLastIterableKeyType(): Type
 	{
-		return $this->unionTypes(static fn (Type $type): Type => $type->getIterableKeyType());
+		return $this->unionTypes(static fn (Type $type): Type => $type->getLastIterableKeyType());
 	}
 
 	public function getIterableValueType(): Type
@@ -954,12 +954,12 @@ class UnionType implements CompoundType
 
 	public function getFirstIterableValueType(): Type
 	{
-		return $this->unionTypes(static fn (Type $type): Type => $type->getIterableValueType());
+		return $this->unionTypes(static fn (Type $type): Type => $type->getFirstIterableValueType());
 	}
 
 	public function getLastIterableValueType(): Type
 	{
-		return $this->unionTypes(static fn (Type $type): Type => $type->getIterableValueType());
+		return $this->unionTypes(static fn (Type $type): Type => $type->getLastIterableValueType());
 	}
 
 	public function isArray(): TrinaryLogic

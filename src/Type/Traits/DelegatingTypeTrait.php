@@ -192,12 +192,12 @@ trait DelegatingTypeTrait
 
 	public function getFirstIterableKeyType(): Type
 	{
-		return $this->getDelegate()->getIterableKeyType();
+		return $this->getDelegate()->getFirstIterableKeyType();
 	}
 
 	public function getLastIterableKeyType(): Type
 	{
-		return $this->getDelegate()->getIterableKeyType();
+		return $this->getDelegate()->getLastIterableKeyType();
 	}
 
 	public function getIterableValueType(): Type
@@ -207,12 +207,12 @@ trait DelegatingTypeTrait
 
 	public function getFirstIterableValueType(): Type
 	{
-		return $this->getDelegate()->getIterableValueType();
+		return $this->getDelegate()->getFirstIterableValueType();
 	}
 
 	public function getLastIterableValueType(): Type
 	{
-		return $this->getDelegate()->getIterableValueType();
+		return $this->getDelegate()->getLastIterableValueType();
 	}
 
 	public function isArray(): TrinaryLogic

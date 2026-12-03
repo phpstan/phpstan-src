@@ -2578,6 +2578,10 @@ class ConstantArrayType implements Type
 
 	public function getFirstIterableKeyType(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			return $this->getIterableKeyType();
+		}
+
 		$keyTypes = [];
 		foreach ($this->keyTypes as $i => $keyType) {
 			$keyTypes[] = $keyType;
@@ -2601,6 +2605,10 @@ class ConstantArrayType implements Type
 
 	public function getLastIterableKeyType(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			return $this->getIterableKeyType();
+		}
+
 		$keyTypes = [];
 		for ($i = count($this->keyTypes) - 1; $i >= 0; $i--) {
 			$keyTypes[] = $this->keyTypes[$i];
@@ -2624,6 +2632,10 @@ class ConstantArrayType implements Type
 
 	public function getFirstIterableValueType(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			return $this->getIterableValueType();
+		}
+
 		$valueTypes = [];
 		foreach ($this->valueTypes as $i => $valueType) {
 			$valueTypes[] = $valueType;
@@ -2641,6 +2653,10 @@ class ConstantArrayType implements Type
 
 	public function getLastIterableValueType(): Type
 	{
+		if (!$this->isKeyOrderKnown()) {
+			return $this->getIterableValueType();
+		}
+
 		$valueTypes = [];
 		for ($i = count($this->keyTypes) - 1; $i >= 0; $i--) {
 			$valueTypes[] = $this->valueTypes[$i];

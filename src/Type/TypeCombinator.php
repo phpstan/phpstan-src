@@ -7,6 +7,7 @@ use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Turbo\TurboExtensionEnabler;
 use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\Combinator\AbsorbedArrayUnionRule;
+use PHPStan\Type\Combinator\ArrayWidening;
 use PHPStan\Type\Combinator\AtOnceUnionRemoveRule;
 use PHPStan\Type\Combinator\BooleanUnionRule;
 use PHPStan\Type\Combinator\DisjointFiniteUnionRemoveRule;
@@ -37,7 +38,6 @@ use PHPStan\Type\Combinator\TypeRemoveRule;
 use PHPStan\Type\Combinator\UnionRemoveRule;
 use PHPStan\Type\Combinator\UnionRule;
 use PHPStan\Type\Constant\ConstantArrayType;
-use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Generic\TemplateBenevolentUnionType;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateType;
@@ -204,7 +204,8 @@ final class TypeCombinator
 
 	/**
 	 * The type, generalized where it holds more constant array values than
-	 * ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT: shapes with the same keys
+	 * ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT or more shapes than
+	 * ArrayWidening::UNION_SHAPES_LIMIT: shapes with the same keys
 	 * merged, shapes sharing a required key folded into one, and what is still
 	 * too big degraded to an oversized array.
 	 *
@@ -235,7 +236,7 @@ final class TypeCombinator
 
 		$bleedingEdge = BleedingEdgeToggle::isBleedingEdge();
 		if (
-			self::countConstantArrayValueTypes($arrayTypes) <= ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT
+			ArrayWidening::isWithinLimit($arrayTypes)
 			&& (!$bleedingEdge || count(GeneralArrayUnionRule::getGeneralArrays($arrayTypes)) <= GeneralArrayUnionRule::GENERAL_ARRAYS_LIMIT)
 		) {
 			return $type;

@@ -93,3 +93,14 @@ interface Bar
 	}
 
 }
+
+class InheritsSetHook extends Foo
+{
+
+	public bool $setHook {
+		set {
+			$this->name = $value ? 'yes' : null;
+		}
+	}
+
+}

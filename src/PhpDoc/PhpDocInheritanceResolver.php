@@ -8,8 +8,11 @@ use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Type\FileTypeMapper;
 use function array_key_exists;
 use function count;
+use function explode;
 use function is_bool;
+use function str_starts_with;
 use function strtolower;
+use function substr;
 
 #[AutowiredService]
 final class PhpDocInheritanceResolver
@@ -83,8 +86,8 @@ final class PhpDocInheritanceResolver
 	{
 		$parent = $declaringClass->getParentClass();
 		if ($parent !== null) {
-			if ($parent->hasNativeMethod($methodName)) {
-				$parentMethod = $parent->getNativeMethod($methodName);
+			$parentMethod = $this->findNativeMethodOrHook($parent, $methodName);
+			if ($parentMethod !== null) {
 				if (!$parentMethod->isPrivate() && $parentMethod->getResolvedPhpDoc() !== null) {
 					if ($parentMethod->getName() !== '__construct' || !$parentMethod->getDeclaringClass()->isBuiltin()) {
 						return $this->resolveMethodPhpDocFromParentClass($parentMethod, $parentMethod->getResolvedPhpDoc(), $declaringClass, $parent, $currentResolvedPhpDoc, $currentPositionalParameterNames);
@@ -94,12 +97,8 @@ final class PhpDocInheritanceResolver
 		}
 
 		foreach ($declaringClass->getImmediateInterfaces() as $interface) {
-			if (!$interface->hasNativeMethod($methodName)) {
-				continue;
-			}
-
-			$interfaceMethod = $interface->getNativeMethod($methodName);
-			if ($interfaceMethod->isPrivate()) {
+			$interfaceMethod = $this->findNativeMethodOrHook($interface, $methodName);
+			if ($interfaceMethod === null || $interfaceMethod->isPrivate()) {
 				continue;
 			}
 			if ($interfaceMethod->getResolvedPhpDoc() === null) {
@@ -143,6 +142,34 @@ final class PhpDocInheritanceResolver
 		}
 
 		return $currentResolvedPhpDoc;
+	}
+
+	/**
+	 * Property hooks are named like `$property::get`, so they inherit PHPDocs
+	 * from the same hook of the overridden property, the way methods do.
+	 */
+	private function findNativeMethodOrHook(ClassReflection $classReflection, string $methodName): ?ExtendedMethodReflection
+	{
+		if (!str_starts_with($methodName, '$')) {
+			return $classReflection->hasNativeMethod($methodName) ? $classReflection->getNativeMethod($methodName) : null;
+		}
+
+		$parts = explode('::', substr($methodName, 1), 2);
+		if (count($parts) !== 2 || ($parts[1] !== 'get' && $parts[1] !== 'set')) {
+			return null;
+		}
+
+		[$propertyName, $hookName] = $parts;
+		if (!$classReflection->hasNativeProperty($propertyName)) {
+			return null;
+		}
+
+		$property = $classReflection->getNativeProperty($propertyName);
+		if ($property->isPrivate() || !$property->hasHook($hookName)) {
+			return null;
+		}
+
+		return $property->getHook($hookName);
 	}
 
 	/**

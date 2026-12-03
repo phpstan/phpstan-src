@@ -1080,13 +1080,6 @@ public:
 			}
 
 			if (kind == 0) {
-				zv::Args inheritArgs{declaringClass, &propertyNameArg};
-				zv::Val inherited = call(hook.raw(), PT_LC("inheritpropertygethookasserts"), 2, inheritArgs);
-				if (UNEXPECTED(inherited.isUndef())) return zv::Val();
-				hook = std::move(inherited);
-			}
-
-			if (kind == 0) {
 				getHook = std::move(hook);
 			} else {
 				setHook = std::move(hook);

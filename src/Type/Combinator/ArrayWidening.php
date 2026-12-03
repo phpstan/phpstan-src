@@ -9,12 +9,13 @@ use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
+use function count;
 
 /**
  * Widening of array shapes, what TypeCombinator::widen() does to the arrays of
  * a union and to the values merged into a general array: while the types hold
- * more than ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT constant array values,
- * the next step runs - the general arrays merge first, then the shapes fold,
+ * more than ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT constant array values
+ * or more than UNION_SHAPES_LIMIT shapes, the next step runs - the general arrays merge first, then the shapes fold,
  * keeping their keys, and then degrade to oversized general arrays. The steps
  * see the members of the unions of arrays among the types.
  *
@@ -22,6 +23,14 @@ use PHPStan\Type\UnionType;
  */
 final class ArrayWidening
 {
+
+	/**
+	 * The most shapes a union keeps apart. Exact unions keep shapes that do not
+	 * merge into one, so a list appended to in N branches would join N shapes of
+	 * up to N keys - quadratic in the branches, while each stays far below
+	 * ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT values.
+	 */
+	public const UNION_SHAPES_LIMIT = 16;
 
 	/** @var list<WideningStep>|null */
 	private static ?array $steps = null;
@@ -69,7 +78,27 @@ final class ArrayWidening
 	/** @param list<Type> $types */
 	public static function isWithinLimit(array $types): bool
 	{
-		return TypeCombinator::countConstantArrayValueTypes($types) <= ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT;
+		return self::countShapes($types) <= self::UNION_SHAPES_LIMIT
+			&& TypeCombinator::countConstantArrayValueTypes($types) <= ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT;
+	}
+
+	/**
+	 * A list with optional keys counts once per length it can have: appending
+	 * to it gives a shape of each length, so folding the lists of a union into
+	 * one with optional keys does not make it smaller to compute with.
+	 *
+	 * @param list<Type> $types
+	 */
+	private static function countShapes(array $types): int
+	{
+		$count = 0;
+		foreach ($types as $type) {
+			foreach ($type->getConstantArrays() as $shape) {
+				$count += $shape->isList()->yes() ? count($shape->getOptionalKeys()) + 1 : 1;
+			}
+		}
+
+		return $count;
 	}
 
 	/**

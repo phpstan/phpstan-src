@@ -64,6 +64,14 @@ public:
 		return zv::Val::adopt(result);
 	}
 
+	/* UNDEF = pending exception */
+	zv::Val generalize(zval *other, zval *type) const
+	{
+		zval result;
+		if (UNEXPECTED(!pt_holder_generalize(self, other, type, &result))) return zv::Val();
+		return zv::Val::adopt(result);
+	}
+
 	/* a holder of the same value refined into $type */
 	zv::Val narrow(zval *expr, zval *type, zval *certainty) const
 	{
@@ -120,6 +128,15 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 			Z_PARAM_OBJECT(certainty)
 		ZEND_PARSE_PARAMETERS_END();
 		ExpressionTypeHolder(ZEND_THIS).narrow(expr, type, certainty).intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::generalize, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *other, *type;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(other, pt_ce_expr_type_holder)
+			Z_PARAM_OBJECT(type)
+		ZEND_PARSE_PARAMETERS_END();
+		ExpressionTypeHolder(ZEND_THIS).generalize(other, type).intoReturnValue(return_value);
 	});
 
 	cls.method(sigs::createYes, [](INTERNAL_FUNCTION_PARAMETERS) {

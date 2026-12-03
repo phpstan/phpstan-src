@@ -50,11 +50,12 @@ inline constexpr char strings[] =
 	"equalTypes\0" /* 176 */
 	"equals\0" /* 187 */
 	"and\0" /* 194 */
-	"narrow\0" /* 198 */
-	"getExpr\0" /* 205 */
-	"getType\0" /* 213 */
-	"getCertainty\0" /* 221 */
-	"getNarrowedFrom"; /* 234 */
+	"generalize\0" /* 198 */
+	"narrow\0" /* 209 */
+	"getExpr\0" /* 216 */
+	"getType\0" /* 224 */
+	"getCertainty\0" /* 232 */
+	"getNarrowedFrom"; /* 245 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* __construct $expr */
 	reg::packed(25, 0, 30), /* __construct $type */
@@ -72,6 +73,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(109, MAY_BE_BOOL), /* equals return */
 	reg::packed(170, 0, 110), /* and $other */
 	reg::packed(109, 0, 110), /* and return */
+	reg::packed(170, 0, 110), /* generalize $other */
+	reg::packed(25, 0, 30), /* generalize $type */
+	reg::packed(109, 0, 110), /* generalize return */
 	reg::packed(0, 0, 5), /* narrow $expr */
 	reg::packed(25, 0, 30), /* narrow $type */
 	reg::packed(48, 0, 58), /* narrow $certainty */
@@ -92,11 +96,12 @@ inline constexpr sigtab::Sig createMaybe = { { 158 /* createMaybe */, 2, 7, 2, 9
 inline constexpr sigtab::Sig equalTypes = { { 176 /* equalTypes */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig equals = { { 187 /* equals */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig and_ = { { 194 /* and */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig narrow = { { 198 /* narrow */, 3, 16, 3, 19, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getExpr = { { 205 /* getExpr */, 0, 20, 0, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getType = { { 213 /* getType */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCertainty = { { 221 /* getCertainty */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNarrowedFrom = { { 234 /* getNarrowedFrom */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalize = { { 198 /* generalize */, 2, 16, 2, 18, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig narrow = { { 209 /* narrow */, 3, 19, 3, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getExpr = { { 216 /* getExpr */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getType = { { 224 /* getType */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCertainty = { { 232 /* getCertainty */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNarrowedFrom = { { 245 /* getNarrowedFrom */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ExpressionTypeHolder

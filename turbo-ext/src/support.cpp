@@ -1389,6 +1389,18 @@ void pt_holder_narrow(zval *holder, zval *expr, zval *type, zend_long certainty,
 	pt_holder_create_narrowed(result, expr, type, certainty, pt_holder_origin(Z_OBJ_P(holder)));
 }
 
+bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result)
+{
+	zend_object *ho = Z_OBJ_P(holder);
+	zend_object *oo = Z_OBJ_P(other);
+	zval *origin = pt_holder_origin(ho);
+	bool sameOrigin = (Z_TYPE_P(OBJ_PROP_NUM(ho, PT_ETH_PROP_NARROWED_FROM)) == IS_OBJECT || Z_TYPE_P(OBJ_PROP_NUM(oo, PT_ETH_PROP_NARROWED_FROM)) == IS_OBJECT)
+		&& pt_types_identical_or_equal(origin, pt_holder_origin(oo));
+	if (UNEXPECTED(EG(exception))) return false;
+	pt_holder_create_narrowed(result, OBJ_PROP_NUM(ho, PT_ETH_PROP_EXPR), type, pt_holder_certainty_value(ho), sameOrigin ? origin : NULL);
+	return true;
+}
+
 bool pt_holder_and(zval *a, zval *b, zval *result)
 {
 	zend_object *ao = Z_OBJ_P(a);

@@ -99,6 +99,21 @@ final class ExpressionTypeHolder
 		);
 	}
 
+	/** A holder of $type for the values this holder and $other hold, still narrowed from the value both were narrowed from. */
+	public function generalize(self $other, Type $type): self
+	{
+		$narrowedFrom = $this->narrowedFrom ?? $this->type;
+		$otherNarrowedFrom = $other->narrowedFrom ?? $other->type;
+		if (
+			($this->narrowedFrom !== null || $other->narrowedFrom !== null)
+			&& ($narrowedFrom === $otherNarrowedFrom || $narrowedFrom->equals($otherNarrowedFrom))
+		) {
+			return new self($this->expr, $type, $this->certainty, $narrowedFrom);
+		}
+
+		return new self($this->expr, $type, $this->certainty);
+	}
+
 	/** A holder of the same value refined into $type. */
 	public function narrow(Expr $expr, Type $type, TrinaryLogic $certainty): self
 	{

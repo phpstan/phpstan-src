@@ -5,9 +5,14 @@ namespace PHPStan\Process;
 use PHPStan\DependencyInjection\AutowiredService;
 use React\EventLoop\LoopInterface;
 use React\EventLoop\TimerInterface;
+use function array_pop;
+use function explode;
 use function file_get_contents;
+use function glob;
 use function max;
 use function preg_match;
+use function trim;
+use const GLOB_NOSORT;
 
 /**
  * Peak physical memory of the whole process tree - the main process and its
@@ -22,7 +27,14 @@ use function preg_match;
  * at that instant. That covers the turbo arena too - a /dev/shm mapping shared
  * by all workers is split among them the same way. /proc/<pid>/smaps_rollup
  * serves the per-process total without walking the full smaps listing, and
- * reading it needs no privileges for direct children.
+ * reading it needs no privileges for the process's own descendants.
+ *
+ * The tree is discovered on every sample by walking /proc/<pid>/task/<tid>/children
+ * down from this process, not taken from the worker pool: a spawned worker
+ * runs under the `sh -c` that proc_open() starts, and a shell that does not
+ * exec its command (dash, /bin/sh on Debian and Ubuntu) leaves the worker a
+ * grandchild whose PID the pool never learns. Walking the descendants also
+ * counts every other process the run started.
  *
  * The kernel keeps no PSS high-water mark, so the peak has to be sampled: a
  * periodic timer on the main process's event loop reads every process's
@@ -45,9 +57,6 @@ final class ProcessTreeMemoryTracker
 
 	private const SAMPLE_INTERVAL_SECONDS = 0.5;
 
-	/** @var list<int> */
-	private array $childPids = [];
-
 	private ?TimerInterface $timer = null;
 
 	private ?int $sampledPeakBytes = null;
@@ -61,16 +70,12 @@ final class ProcessTreeMemoryTracker
 	{
 	}
 
-	/**
-	 * @param list<int> $childPids
-	 */
-	public function start(LoopInterface $loop, array $childPids): void
+	public function start(LoopInterface $loop): void
 	{
 		if ($this->readPssBytes('self') === null) {
 			return;
 		}
 
-		$this->childPids = $childPids;
 		$this->sample();
 		$this->timer = $loop->addPeriodicTimer(self::SAMPLE_INTERVAL_SECONDS, function (): void {
 			$this->sample();
@@ -115,15 +120,21 @@ final class ProcessTreeMemoryTracker
 			return;
 		}
 
-		foreach ($this->childPids as $pid) {
-			// an exited worker's directory is gone; its pages either moved to a
+		$pending = $this->readChildPids('self');
+		while ($pending !== []) {
+			$pid = array_pop($pending);
+
+			// an exited process's directory is gone; its pages either moved to a
 			// surviving sharer's PSS or left the footprint with it
-			$pss = $this->readPssBytes((string) $pid);
+			$pss = $this->readPssBytes($pid);
 			if ($pss === null) {
 				continue;
 			}
 
 			$sum += $pss;
+			foreach ($this->readChildPids($pid) as $childPid) {
+				$pending[] = $childPid;
+			}
 		}
 
 		if ($this->sampledPeakBytes !== null && $sum <= $this->sampledPeakBytes) {
@@ -131,6 +142,33 @@ final class ProcessTreeMemoryTracker
 		}
 
 		$this->sampledPeakBytes = $sum;
+	}
+
+	/**
+	 * @return list<string>
+	 */
+	private function readChildPids(string $pid): array
+	{
+		// every thread lists the children it forked itself
+		$childrenFiles = glob($this->filesystemRoot . '/proc/' . $pid . '/task/*/children', GLOB_NOSORT);
+		if ($childrenFiles === false) {
+			return [];
+		}
+
+		$childPids = [];
+		foreach ($childrenFiles as $childrenFile) {
+			// space-separated PIDs; the thread may have exited since the glob
+			$contents = @file_get_contents($childrenFile);
+			if ($contents === false || trim($contents) === '') {
+				continue;
+			}
+
+			foreach (explode(' ', trim($contents)) as $childPid) {
+				$childPids[] = $childPid;
+			}
+		}
+
+		return $childPids;
 	}
 
 	private function readPssBytes(string $pid): ?int

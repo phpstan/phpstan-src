@@ -213,6 +213,7 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 			[
 				'Invalid type definition detected in type alias Growing.',
 				18,
+				'Type alias Growing<T> refers to Growing<T> with a type argument that contains a parameter of Growing<T>, so its expansion would never end.',
 			],
 			[
 				'Circular definition detected in type alias Circular.',
@@ -221,14 +222,17 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 			[
 				'Invalid type definition detected in type alias GrowingThroughFixed.',
 				18,
+				'Type alias GrowingThroughFixed<T> refers to GrowingThroughFixed<T> with a type argument that contains a parameter of GrowingThroughFixed<T>, so its expansion would never end.',
 			],
 			[
 				'Invalid type definition detected in type alias Link.',
 				18,
+				'Type alias Link<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
 			],
 			[
 				'Invalid type definition detected in type alias Node.',
 				18,
+				'Type alias Link<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
 			],
 		]);
 	}

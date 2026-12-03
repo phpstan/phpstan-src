@@ -194,6 +194,7 @@ final class RegexArrayShapeMatcher
 			if (!$this->containsUnmatchedAsNull($flags, $matchesAll)) {
 				// positive match has a subject but not any capturing group
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				$builder->makeKeyOrderKnown();
 				$builder->setOffsetValueType(new ConstantIntegerType(0), $this->createSubjectValueType($subjectBaseType, $flags, $matchesAll, $wasMatched));
 
 				$combiType = TypeCombinator::union(
@@ -257,6 +258,7 @@ final class RegexArrayShapeMatcher
 			) {
 				// positive match has a subject but not any capturing group
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				$builder->makeKeyOrderKnown();
 				$builder->setOffsetValueType(new ConstantIntegerType(0), $this->createSubjectValueType($subjectBaseType, $flags, $matchesAll, $wasMatched));
 
 				$combiTypes[] = $builder->getArray();
@@ -293,6 +295,7 @@ final class RegexArrayShapeMatcher
 	{
 		$forceList = count($markVerbs) === 0;
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->makeKeyOrderKnown();
 
 		// first item in matches contains the overall match.
 		$builder->setOffsetValueType(
@@ -551,6 +554,7 @@ final class RegexArrayShapeMatcher
 
 		if ($this->containsOffsetCapture($flags)) {
 			$builder = ConstantArrayTypeBuilder::createEmpty();
+			$builder->makeKeyOrderKnown();
 
 			$builder->setOffsetValueType(
 				new ConstantIntegerType(0),

@@ -135,7 +135,7 @@ class RecursiveTypeTest extends PHPStanTestCase
 		yield 'nested in itself' => [
 			'array{value: int, next: null}',
 			'array{value: int, next: array{value: int, next: null}|null}',
-			'__recursive<array{value: int, next: __recursion|null}>',
+			'__recursive<array{value: int, next: __recursion|null}(unordered)>',
 		];
 		yield 'nested twice' => [
 			'array{array{1}}',
@@ -190,7 +190,7 @@ class RecursiveTypeTest extends PHPStanTestCase
 		$previous = new ConstantArrayType([new ConstantStringType('cells'), new ConstantStringType('next')], [$inner, new NullType()]);
 		$next = new ConstantArrayType([new ConstantStringType('cells'), new ConstantStringType('next')], [$inner, TypeCombinator::union($previous, new NullType())]);
 		$this->assertSame(
-			'__recursive<array{cells: __recursive<array{cell: int, next: __recursion|null}>, next: __recursion|null}>',
+			'__recursive<array{cells: __recursive<array{cell: int, next: __recursion|null}(unordered)>, next: __recursion|null}>',
 			RecursiveType::fromRepetition($previous, $next)?->describe(VerbosityLevel::cache()),
 		);
 	}
@@ -250,7 +250,7 @@ class RecursiveTypeTest extends PHPStanTestCase
 			'__recursive<array{value: int, next: __recursion|null}>',
 			'array{value: int, next: *RECURSION*|null}',
 			'__recursive<array{value: int, next: __recursion|null}>',
-			'__recursive<array{value: int, next: __recursion|null}>',
+			'__recursive<array{value: int, next: __recursion|null}(unordered)>',
 		];
 		yield 'one in another one, referring to both' => [
 			'__recursive<array<int, __recursive<array<string, __recursion|__recursion<2>|int>>>>',

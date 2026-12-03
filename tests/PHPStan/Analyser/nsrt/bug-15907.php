@@ -20,7 +20,7 @@ function read(array $entries): array
 			$result[$tag]['js'] = $file;
 		}
 	}
-	assertType("array<string, array{bundle: 'b', css: non-empty-list<string>, js?: string}|array{bundle: 'b', js: string, css?: non-empty-list<string>}>", $result);
+	assertType("array<string, array{bundle: 'b', css: non-empty-list<string>, js?: string}|array{bundle: 'b', css?: non-empty-list<string>, js: string}>", $result);
 	return $result;
 }
 

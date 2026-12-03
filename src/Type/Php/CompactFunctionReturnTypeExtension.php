@@ -47,6 +47,7 @@ final class CompactFunctionReturnTypeExtension implements DynamicFunctionReturnT
 		}
 
 		$array = ConstantArrayTypeBuilder::createEmpty();
+		$array->makeKeyOrderKnown();
 		foreach ($args as $arg) {
 			$type = $scope->getType($arg->value);
 			$constantStrings = $this->findConstantStrings($type);

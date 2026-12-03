@@ -93,7 +93,8 @@ final class SharedKeyShapeWidening implements WideningStep
 				if ($extended === null) {
 					return null;
 				}
-				$merged = $extended;
+				// the keys only $shape has go where $shape lists them
+				$merged = $extended->inMergedKeyOrderOf($merged, $shape);
 			}
 		}
 

@@ -6620,7 +6620,26 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	private function generalizeShapesKeyByKey(Type $a, Type $b, int $depth, Type $allA, Type $allB): Type
 	{
 		$resultArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
-		foreach (TypeUtils::flattenTypes(TypeCombinator::union($a->getIterableKeyType(), $b->getIterableKeyType())) as $keyType) {
+		$keyTypes = TypeUtils::flattenTypes(TypeCombinator::union($a->getIterableKeyType(), $b->getIterableKeyType()));
+
+		// the shape keeps the key order of the two shapes it widens when they list the same keys in it; keys
+		// only one of them lists can be added in any order by the passes of a loop
+		$aShapes = $a->getConstantArrays();
+		$bShapes = $b->getConstantArrays();
+		if (count($aShapes) === 1 && count($bShapes) === 1) {
+			$mergedKeyTypes = $aShapes[0]->getKeyTypesInMergedOrderWith($bShapes[0]);
+			if (
+				$mergedKeyTypes !== null
+				&& count($mergedKeyTypes) === count($keyTypes)
+				&& count($mergedKeyTypes) === count($aShapes[0]->getKeyTypes())
+				&& count($mergedKeyTypes) === count($bShapes[0]->getKeyTypes())
+			) {
+				$keyTypes = $mergedKeyTypes;
+				$resultArrayBuilder->makeKeyOrderKnown();
+			}
+		}
+
+		foreach ($keyTypes as $keyType) {
 			$aHasOffset = $a->hasOffsetValueType($keyType);
 			$bHasOffset = $b->hasOffsetValueType($keyType);
 			$optional = !$aHasOffset->and($bHasOffset)->negate()->no();

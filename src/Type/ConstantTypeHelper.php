@@ -51,6 +51,7 @@ final class ConstantTypeHelper
 				return self::getOversizedArrayType($value);
 			}
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayBuilder->makeKeyOrderKnown();
 			foreach ($value as $k => $v) {
 				$arrayBuilder->setOffsetValueType(self::getTypeFromValue($k), self::getTypeFromValue($v));
 			}

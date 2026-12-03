@@ -948,6 +948,88 @@ public:
 		IETR_VAL(rightValueTypes, callOn(rightType, mGetValueTypes));
 		if (UNEXPECTED(!requireArray(leftKeyTypes.raw()) || !requireArray(rightKeyTypesHold.raw()) || !requireArray(leftValueTypes.raw()) || !requireArray(rightValueTypes.raw()))) return zv::Val();
 
+		/* $valueComparisonCallback($leftValueType, $rightValueType) */
+		auto compareValues = [&](zval *leftValueType, zval *rightValueType) -> zv::Val {
+			zval nullValue;
+			ZVAL_NULL(&nullValue);
+			zval *leftValue = leftValueType != NULL ? leftValueType : &nullValue;
+			zval *rightValue = rightValueType != NULL ? rightValueType : &nullValue;
+			if (valueComparisonCallback != NULL) {
+				zv::Args argv{leftValue, rightValue};
+				return pt_type_call_callable(valueComparisonCallback, 2, argv);
+			}
+			return identical ? resolveIdenticalType(leftValue, rightValue) : resolveEqualType(leftValue, rightValue, phpVersions);
+		};
+
+		IETR_VAL(leftKeyOrderKnown, pt_type_call(Z_OBJ_P(leftType), PT_LC("iskeyorderknown"), 0, NULL));
+		IETR_VAL(rightKeyOrderKnown, pt_type_call(Z_OBJ_P(rightType), PT_LC("iskeyorderknown"), 0, NULL));
+		if (!zend_is_true(leftKeyOrderKnown.raw()) || !zend_is_true(rightKeyOrderKnown.raw())) {
+			/* a shape that does not know its key order is compared key by
+			 * key, and it is never certainly identical to another array */
+			zv::Arr rightKeyIndexes = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(rightKeyTypesHold.raw())));
+			for (zv::ArrayEntry rightEntry : zv::ArrRef(rightKeyTypesHold.raw())) {
+				IETR_VAL(keyValue, pt_type_call(Z_OBJ_P(rightEntry.value().deref().raw()), PT_LC("getvalue"), 0, NULL));
+				zval jZv;
+				entryKey(rightEntry, jZv);
+				if (Z_TYPE_P(keyValue.raw()) == IS_LONG) {
+					zend_hash_index_update(rightKeyIndexes.table(), Z_LVAL_P(keyValue.raw()), &jZv);
+				} else {
+					zend_symtable_update(rightKeyIndexes.table(), Z_STR_P(keyValue.raw()), &jZv);
+				}
+			}
+
+			for (zv::ArrayEntry leftEntry : zv::ArrRef(leftKeyTypes.raw())) {
+				zval i;
+				entryKey(leftEntry, i);
+				IETR_VAL(keyValue, pt_type_call(Z_OBJ_P(leftEntry.value().deref().raw()), PT_LC("getvalue"), 0, NULL));
+				zval *found = Z_TYPE_P(keyValue.raw()) == IS_LONG
+					? zend_hash_index_find(rightKeyIndexes.table(), Z_LVAL_P(keyValue.raw()))
+					: zend_symtable_find(rightKeyIndexes.table(), Z_STR_P(keyValue.raw()));
+				if (found == NULL) {
+					IETR_VAL(leftOptionalHold, callOn(leftType, mIsOptionalKey, 1, &i));
+					if (!zend_is_true(leftOptionalHold.raw())) {
+						return newTypeResult(newConstantBooleanType(false));
+					}
+					continue;
+				}
+				zval jFound;
+				ZVAL_COPY_VALUE(&jFound, found);
+				if (Z_TYPE_P(keyValue.raw()) == IS_LONG) {
+					zend_hash_index_del(rightKeyIndexes.table(), Z_LVAL_P(keyValue.raw()));
+				} else {
+					zend_symtable_del(rightKeyIndexes.table(), Z_STR_P(keyValue.raw()));
+				}
+
+				IETR_VAL(leftOptionalHold, callOn(leftType, mIsOptionalKey, 1, &i));
+				if (zend_is_true(leftOptionalHold.raw())) {
+					IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, &jFound));
+					if (zend_is_true(rightOptionalHold.raw())) continue;
+				}
+
+				zval *leftValueType = arrayOffsetForRead(leftValueTypes.raw(), &i);
+				if (UNEXPECTED(leftValueType == NULL && EG(exception) != NULL)) return zv::Val();
+				zval *rightValueType = arrayOffsetForRead(rightValueTypes.raw(), &jFound);
+				if (UNEXPECTED(rightValueType == NULL && EG(exception) != NULL)) return zv::Val();
+				zv::Val comparison = compareValues(leftValueType, rightValueType);
+				if (UNEXPECTED(comparison.isUndef())) return zv::Val();
+				IETR_VAL(comparisonType, typeResultType(comparison.raw()));
+				IETR_VAL(comparisonBooleanType, callOn(comparisonType.raw(), mToBoolean));
+				IETR_TRI(isFalse, triOn(comparisonBooleanType.raw(), mIsFalse));
+				if (isFalse == PT_TRI_YES) {
+					return comparison;
+				}
+			}
+
+			for (zv::ArrayEntry rest : rightKeyIndexes.arrRef()) {
+				IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, rest.value().deref().raw()));
+				if (!zend_is_true(rightOptionalHold.raw())) {
+					return newTypeResult(newConstantBooleanType(false));
+				}
+			}
+
+			return newTypeResult(newBooleanType());
+		}
+
 		IETR_VAL(resultTypeInit, newConstantBooleanType(true));
 		zv::Val resultType = std::move(resultTypeInit);
 
@@ -1023,17 +1105,7 @@ public:
 			if (UNEXPECTED(leftValueType == NULL && EG(exception) != NULL)) return zv::Val();
 			zval *rightValueType = arrayOffsetForRead(rightValueTypes.raw(), &j);
 			if (UNEXPECTED(rightValueType == NULL && EG(exception) != NULL)) return zv::Val();
-			zval nullValue;
-			ZVAL_NULL(&nullValue);
-			zval *leftValue = leftValueType != NULL ? leftValueType : &nullValue;
-			zval *rightValue = rightValueType != NULL ? rightValueType : &nullValue;
-			zv::Val leftIdenticalToRightResult;
-			if (valueComparisonCallback != NULL) {
-				zv::Args argv{leftValue, rightValue};
-				leftIdenticalToRightResult = pt_type_call_callable(valueComparisonCallback, 2, argv);
-			} else {
-				leftIdenticalToRightResult = identical ? resolveIdenticalType(leftValue, rightValue) : resolveEqualType(leftValue, rightValue, phpVersions);
-			}
+			zv::Val leftIdenticalToRightResult = compareValues(leftValueType, rightValueType);
 			if (UNEXPECTED(leftIdenticalToRightResult.isUndef())) return zv::Val();
 			IETR_VAL(leftIdenticalToRight, typeResultType(leftIdenticalToRightResult.raw()));
 			IETR_TRI(isFalse, triOn(leftIdenticalToRight.raw(), mIsFalse));
@@ -1704,6 +1776,7 @@ public:
 		}
 
 		IETR_VAL(arrayBuilder, pt_constant_array_type_builder_create_empty());
+		if (UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(arrayBuilder.raw()))) return zv::Val();
 		zval isList;
 		ZVAL_NULL(&isList);
 		zv::Arr hasOffsetValueTypes = zv::Arr::create(0);
@@ -1844,6 +1917,9 @@ public:
 
 		for (zv::ArrayEntry arrayEntry : zv::ArrRef(constantArrays)) {
 			zval *constantArrayType = arrayEntry.value().raw();
+			zv::Val keyOrderKnown = callOn(constantArrayType, mIsKeyOrderKnown);
+			if (UNEXPECTED(keyOrderKnown.isUndef())) return false;
+			if (!zend_is_true(keyOrderKnown.raw()) && UNEXPECTED(!pt_constant_array_type_builder_forget_key_order(arrayBuilder))) return false;
 			size_t nextIntegerSlot = 0;
 			zv::Val keyTypes = callOn(constantArrayType, mGetKeyTypes);
 			if (UNEXPECTED(keyTypes.isUndef())) return false;

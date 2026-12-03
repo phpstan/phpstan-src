@@ -266,6 +266,9 @@ public:
 			if (UNEXPECTED(set.isUndef())) return zv::Val();
 		}
 
+		/* a shape that names its keys only says they are present, not in which order */
+		if (zend_hash_num_elements(explicitKeyValues.table()) == 0 && UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
+
 		bool isList;
 		if (UNEXPECTED(!kindIsList(isList))) return zv::Val();
 

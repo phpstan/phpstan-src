@@ -553,6 +553,7 @@ final class InitializerExprTypeResolver
 		}
 
 		$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+		$arrayBuilder->makeKeyOrderKnown();
 		$isList = null;
 		$hasOffsetValueTypes = [];
 		foreach ($expr->items as $arrayItem) {
@@ -571,6 +572,9 @@ final class InitializerExprTypeResolver
 					$slotOrder = [];
 
 					foreach ($constantArrays as $constantArrayType) {
+						if (!$constantArrayType->isKeyOrderKnown()) {
+							$arrayBuilder->forgetKeyOrder();
+						}
 						$nextIntegerSlot = 0;
 						foreach ($constantArrayType->getKeyTypes() as $i => $keyType) {
 							if ($keepStringKeys && $keyType->isString()->yes()) {
@@ -1400,6 +1404,43 @@ final class InitializerExprTypeResolver
 		$rightKeyTypes = $rightType->getKeyTypes();
 		$leftValueTypes = $leftType->getValueTypes();
 		$rightValueTypes = $rightType->getValueTypes();
+
+		if (!$leftType->isKeyOrderKnown() || !$rightType->isKeyOrderKnown()) {
+			// a shape that does not know its key order is compared key by key,
+			// and it is never certainly identical to another array
+			$rightKeyIndexes = [];
+			foreach ($rightKeyTypes as $j => $rightKeyType) {
+				$rightKeyIndexes[$rightKeyType->getValue()] = $j;
+			}
+
+			foreach ($leftKeyTypes as $i => $leftKeyType) {
+				$j = $rightKeyIndexes[$leftKeyType->getValue()] ?? null;
+				if ($j === null) {
+					if (!$leftType->isOptionalKey($i)) {
+						return new TypeResult(new ConstantBooleanType(false), []);
+					}
+					continue;
+				}
+
+				unset($rightKeyIndexes[$leftKeyType->getValue()]);
+				if ($leftType->isOptionalKey($i) && $rightType->isOptionalKey($j)) {
+					continue;
+				}
+
+				$leftIdenticalToRightResult = $valueComparisonCallback($leftValueTypes[$i], $rightValueTypes[$j]);
+				if ($leftIdenticalToRightResult->type->toBoolean()->isFalse()->yes()) {
+					return $leftIdenticalToRightResult;
+				}
+			}
+
+			foreach ($rightKeyIndexes as $j) {
+				if (!$rightType->isOptionalKey($j)) {
+					return new TypeResult(new ConstantBooleanType(false), []);
+				}
+			}
+
+			return new TypeResult(new BooleanType(), []);
+		}
 
 		$resultType = new ConstantBooleanType(true);
 

@@ -1357,4 +1357,14 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/session-lifecycle.php'], []);
 	}
 
+	public function testBug12725(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12725b.php'], [
+			[
+				'Strict comparison using === between array{a: 1, b: \'foo\'} and array{b: \'foo\', a: 1} will always evaluate to false.',
+				9,
+			],
+		]);
+	}
+
 }

@@ -115,6 +115,7 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 			}
 
 			$arrayTypeBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayTypeBuilder->makeKeyOrderKnown();
 			$arrayTypeBuilder->setOffsetValueType(
 				new ConstantIntegerType(0),
 				$returnStringType,

@@ -219,6 +219,11 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 			$builder->setOffsetValueType($keyType, $valueType, $optional);
 		}
 
+		// a shape that names its keys only says they are present, not in which order
+		if ($explicitKeyValues === []) {
+			$builder->makeKeyOrderKnown();
+		}
+
 		$isList = in_array($this->kind, [
 			ArrayShapeNode::KIND_LIST,
 			ArrayShapeNode::KIND_NON_EMPTY_LIST,

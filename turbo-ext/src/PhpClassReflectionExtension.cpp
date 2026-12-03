@@ -1541,6 +1541,7 @@ public:
 				if (zend_string_equals_literal(lowered.get(), "cases")) {
 					zv::Val builder = pt_constant_array_type_builder_create_empty();
 					if (UNEXPECTED(builder.isUndef())) return zv::Val();
+					if (UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
 					zv::Val enumCases = call(classReflection, PT_LC("getenumcases"));
 					if (UNEXPECTED(!arrayResult(enumCases, "PHPStan\\Reflection\\ClassReflection::getEnumCases"))) return zv::Val();
 					zv::Val ownerName = pt_class_reflection_get_name(Z_OBJ_P(classReflection));

@@ -10,12 +10,12 @@ namespace ptdecl::TemplateConstantArrayType {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t name = 18;
-inline constexpr uint32_t scope = 19;
-inline constexpr uint32_t strategy = 20;
-inline constexpr uint32_t variance = 21;
-inline constexpr uint32_t bound = 22;
-inline constexpr uint32_t default_ = 23;
+inline constexpr uint32_t name = 19;
+inline constexpr uint32_t scope = 20;
+inline constexpr uint32_t strategy = 21;
+inline constexpr uint32_t variance = 22;
+inline constexpr uint32_t bound = 23;
+inline constexpr uint32_t default_ = 24;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)

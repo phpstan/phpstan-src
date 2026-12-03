@@ -172,6 +172,35 @@ class ConstantArrayTypeBuilderTest extends PHPStanTestCase
 		$this->assertFalse($builder->isList());
 	}
 
+	public function testKeyOrder(): void
+	{
+		BleedingEdgeToggle::withBleedingEdge(true, function (): void {
+			$a = new ConstantStringType('a');
+			$b = new ConstantStringType('b');
+
+			$builder = ConstantArrayTypeBuilder::createEmpty();
+			$builder->setOffsetValueType($a, new IntegerType());
+			$builder->setOffsetValueType($b, new IntegerType());
+			$unordered = $builder->getArray();
+			$this->assertInstanceOf(ConstantArrayType::class, $unordered);
+			$this->assertFalse($unordered->isKeyOrderKnown());
+
+			$builder->makeKeyOrderKnown();
+			$ordered = $builder->getArray();
+			$this->assertInstanceOf(ConstantArrayType::class, $ordered);
+			$this->assertTrue($ordered->isKeyOrderKnown());
+
+			// a builder started from an array keeps what it knows about the order
+			foreach ([$unordered, $ordered] as $start) {
+				$builder = ConstantArrayTypeBuilder::createFromConstantArray($start);
+				$builder->setOffsetValueType(new ConstantStringType('c'), new IntegerType());
+				$array = $builder->getArray();
+				$this->assertInstanceOf(ConstantArrayType::class, $array);
+				$this->assertSame($start->isKeyOrderKnown(), $array->isKeyOrderKnown());
+			}
+		});
+	}
+
 	public function testIsListWithUnion(): void
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();

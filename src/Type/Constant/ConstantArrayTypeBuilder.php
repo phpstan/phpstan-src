@@ -48,6 +48,9 @@ final class ConstantArrayTypeBuilder
 
 	private TrinaryLogic $isNonEmpty;
 
+	/** An empty builder does not know in which order its keys come until makeKeyOrderKnown() says so. */
+	private bool $keyOrderKnown = false;
+
 	/**
 	 * @param list<Type> $keyTypes
 	 * @param array<int, Type> $valueTypes
@@ -103,6 +106,7 @@ final class ConstantArrayTypeBuilder
 			$startArrayType->getUnsealedTypes(),
 		);
 		$builder->isNonEmpty = $startArrayType->isIterableAtLeastOnce();
+		$builder->keyOrderKnown = $startArrayType->isKeyOrderKnown();
 
 		// an array built on keeps the unsealed key that declares a template for as long as its extras stay as they are
 		$unsealedEntryTypes = ($startArrayType->isUnsealed()->yes() ? $startArrayType->getUnsealedDeclaredTypes() : null);
@@ -115,6 +119,18 @@ final class ConstantArrayTypeBuilder
 		}
 
 		return $builder;
+	}
+
+	/** The keys come in the order they are set, as in a literal array. */
+	public function makeKeyOrderKnown(): void
+	{
+		$this->keyOrderKnown = true;
+	}
+
+	/** The array is built without the order of its keys, as a PHPDoc shape that lists them. */
+	public function forgetKeyOrder(): void
+	{
+		$this->keyOrderKnown = false;
 	}
 
 	public function makeUnsealed(Type $keyType, Type $valueType): void
@@ -528,7 +544,7 @@ final class ConstantArrayTypeBuilder
 		if (!$this->degradeToGeneralArray) {
 			/** @var list<ConstantIntegerType|ConstantStringType> $keyTypes */
 			$keyTypes = $this->keyTypes;
-			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->getUnsealedForArray());
+			$array = new ConstantArrayType($keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->getUnsealedForArray(), $this->keyOrderKnown);
 			if ($this->isNonEmpty->yes() && !$array->isIterableAtLeastOnce()->yes()) {
 				return TypeCombinator::intersect($array, new NonEmptyArrayType());
 			}

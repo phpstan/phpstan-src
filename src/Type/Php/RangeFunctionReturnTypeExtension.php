@@ -140,6 +140,7 @@ final class RangeFunctionReturnTypeExtension implements DynamicFunctionReturnTyp
 					}
 
 					$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+					$arrayBuilder->makeKeyOrderKnown();
 					foreach ($rangeValues as $value) {
 						$arrayBuilder->setOffsetValueType(null, $scope->getTypeFromValue($value));
 					}

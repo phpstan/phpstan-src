@@ -104,7 +104,7 @@ final class SameKeysShapeWidening implements WideningStep
 				foreach (array_keys($constantScalarValueTypes) as $i) {
 					$valueTypes[$i] = $placeholder;
 				}
-				$array = new ConstantArrayType($array->getKeyTypes(), $valueTypes, $array->getNextAutoIndexes(), $array->getOptionalKeys(), $array->isList(), $array->getUnsealedTypes());
+				$array = new ConstantArrayType($array->getKeyTypes(), $valueTypes, $array->getNextAutoIndexes(), $array->getOptionalKeys(), $array->isList(), $array->getUnsealedTypes(), $array->isKeyOrderKnown());
 			}
 			$merged = $merged === null ? $array : $merged->mergeWith($array);
 		}
@@ -118,7 +118,7 @@ final class SameKeysShapeWidening implements WideningStep
 			$valueTypes[$i] = TypeCombinator::union(...$types);
 		}
 
-		return new ConstantArrayType($merged->getKeyTypes(), $valueTypes, $merged->getNextAutoIndexes(), $merged->getOptionalKeys(), $merged->isList(), $merged->getUnsealedTypes());
+		return new ConstantArrayType($merged->getKeyTypes(), $valueTypes, $merged->getNextAutoIndexes(), $merged->getOptionalKeys(), $merged->isList(), $merged->getUnsealedTypes(), $merged->isKeyOrderKnown());
 	}
 
 }

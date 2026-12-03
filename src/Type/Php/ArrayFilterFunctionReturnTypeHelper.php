@@ -164,6 +164,9 @@ final class ArrayFilterFunctionReturnTypeHelper
 			$results = [];
 			foreach ($constantArrays as $constantArray) {
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				if ($constantArray->isKeyOrderKnown()) {
+					$builder->makeKeyOrderKnown();
+				}
 				$optionalKeys = $constantArray->getOptionalKeys();
 				foreach ($constantArray->getKeyTypes() as $i => $keyType) {
 					$itemType = $constantArray->getValueTypes()[$i];

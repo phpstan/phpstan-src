@@ -58,6 +58,7 @@ class TypeDescriptionTest extends PHPStanTestCase
 		$builder = ConstantArrayTypeBuilder::createEmpty();
 		$builder->setOffsetValueType(new ConstantStringType('foo'), new IntegerType(), true);
 		$builder->setOffsetValueType(new ConstantStringType('bar'), new StringType());
+		$builder->forgetKeyOrder();
 		yield ['array{foo?: int, bar: string}', $builder->getArray()];
 
 		$predicateCallable = static fn (AssertTag $assertTag): CallableType => new CallableType(

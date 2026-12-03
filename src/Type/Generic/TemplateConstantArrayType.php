@@ -29,7 +29,7 @@ final class TemplateConstantArrayType extends ConstantArrayType implements Templ
 		?Type $default,
 	)
 	{
-		parent::__construct($bound->getKeyTypes(), $bound->getValueTypes(), $bound->getNextAutoIndexes(), $bound->getOptionalKeys(), $bound->isList());
+		parent::__construct($bound->getKeyTypes(), $bound->getValueTypes(), $bound->getNextAutoIndexes(), $bound->getOptionalKeys(), $bound->isList(), keyOrderKnown: $bound->isKeyOrderKnown());
 		$this->scope = $scope;
 		$this->strategy = $templateTypeStrategy;
 		$this->variance = $templateTypeVariance;
@@ -52,7 +52,7 @@ final class TemplateConstantArrayType extends ConstantArrayType implements Templ
 			$this->strategy,
 			$this->variance,
 			$this->name,
-			new ConstantArrayType($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed)),
+			new ConstantArrayType($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed), $this->isKeyOrderKnown()),
 			$this->default,
 		);
 	}

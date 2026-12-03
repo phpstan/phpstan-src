@@ -4,6 +4,7 @@ namespace PHPStan\Type\Generic;
 
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\NarrowedSubjectType;
@@ -242,6 +243,15 @@ final class TemplateTypeHelper
 			} elseif ($type->isConstantValue()->yes() && (!$templateType->getBound()->isScalar()->yes() || $isArrayKey)) {
 				$type = $type->generalize(GeneralizePrecision::templateArgument());
 			}
+
+			// the order of the keys of an array written in code is as specific as its values
+			$type = TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+				if ($type instanceof ConstantArrayType && !$type instanceof TemplateType) {
+					$type = $type->forgetKeyOrder();
+				}
+
+				return $traverse($type);
+			});
 		}
 
 		return $type;

@@ -57,6 +57,10 @@ final class ArrayCombineHelper
 				}
 
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				// the arrays pair their values in the order they have them
+				if ($constantKeysArray->isKeyOrderKnown() && $constantValueArrays->isKeyOrderKnown()) {
+					$builder->makeKeyOrderKnown();
+				}
 				foreach ($keyTypes as $i => $keyType) {
 					if (!array_key_exists($i, $valueTypes)) {
 						$results = [];

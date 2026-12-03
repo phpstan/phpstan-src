@@ -119,6 +119,11 @@ public:
 		}
 		zv::ObjRef(Z_OBJ(object)).propAtWrite(slots::isNonEmpty, std::move(isNonEmpty));
 
+		/* $builder->keyOrderKnown = $startArrayType->isKeyOrderKnown() */
+		zv::Val keyOrderKnown = pt_type_call(array, PT_LC("iskeyorderknown"), 0, NULL);
+		if (UNEXPECTED(keyOrderKnown.isUndef())) return zv::Val();
+		zv::ObjRef(Z_OBJ(object)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(zend_is_true(keyOrderKnown.raw())));
+
 		/* an array built on keeps the unsealed key that declares a template
 		 * for as long as its extras stay as they are */
 		zend_long startUnsealed = pt_type_op_trinary(array, PT_OP_IS_UNSEALED, 0, NULL);
@@ -399,7 +404,7 @@ public:
 			zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
 			if (UNEXPECTED(nextAutoIndexes == NULL)) return zv::Val();
 			zval raw;
-			if (UNEXPECTED(!pt_constant_array_type_new(&raw, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealedForArray()))) return zv::Val();
+			if (UNEXPECTED(!pt_constant_array_type_new(&raw, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealedForArray(), flag(slots::keyOrderKnown)))) return zv::Val();
 			zv::Val array = zv::Val::adopt(raw);
 			if (isNonEmpty == PT_TRI_YES) {
 				zend_long atLeastOnce = pt_type_op_trinary(Z_OBJ_P(array.raw()), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
@@ -1200,6 +1205,38 @@ bool pt_constant_array_type_builder_make_unsealed(zval *builder, zval *keyType, 
 	return !result.isUndef();
 }
 
+bool pt_constant_array_type_builder_make_key_order_known(zval *builder)
+{
+	bool native;
+	if (UNEXPECTED(!pt_catb_is_native(builder, native))) return false;
+	if (EXPECTED(native)) {
+		zv::ObjRef(Z_OBJ_P(builder)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(true));
+		return true;
+	}
+	zv::Val result = pt_type_call(Z_OBJ_P(builder), PT_LC("makekeyorderknown"), 0, NULL);
+	return !result.isUndef();
+}
+
+bool pt_constant_array_type_builder_keep_key_order_of(zval *builder, zval *array)
+{
+	zv::Val known = pt_type_call(Z_OBJ_P(array), PT_LC("iskeyorderknown"), 0, NULL);
+	if (UNEXPECTED(known.isUndef())) return false;
+	if (!zend_is_true(known.raw())) return true;
+	return pt_constant_array_type_builder_make_key_order_known(builder);
+}
+
+bool pt_constant_array_type_builder_forget_key_order(zval *builder)
+{
+	bool native;
+	if (UNEXPECTED(!pt_catb_is_native(builder, native))) return false;
+	if (EXPECTED(native)) {
+		zv::ObjRef(Z_OBJ_P(builder)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(false));
+		return true;
+	}
+	zv::Val result = pt_type_call(Z_OBJ_P(builder), PT_LC("forgetkeyorder"), 0, NULL);
+	return !result.isUndef();
+}
+
 bool pt_constant_array_type_builder_merge_unsealed(zval *builder, zval *keyType, zval *valueType)
 {
 	bool native;
@@ -1249,6 +1286,7 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 	cls.privateTypedPropertyDefaultNull("degradeClosures", MAY_BE_BOOL);
 	cls.privateTypedBoolProperty("oversized", false);
 	cls.privateTypedClassProperty("isNonEmpty", ptcls::trinaryLogic, false);
+	cls.privateTypedBoolProperty("keyOrderKnown", false);
 	cls.privateTypedProperty("keyTypes", MAY_BE_ARRAY);
 	cls.privateTypedProperty("valueTypes", MAY_BE_ARRAY);
 	cls.privateTypedProperty("nextAutoIndexes", MAY_BE_ARRAY);
@@ -1274,6 +1312,16 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 		zval *startArrayType;
 		if (!zp::parse<zp::Obj>(execute_data, startArrayType)) RETURN_THROWS();
 		PT_RETURN_VAL(pt_constant_array_type_builder_create_from_constant_array(startArrayType));
+	});
+
+	cls.method(sigs::makeKeyOrderKnown, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		zv::ObjRef(Z_OBJ_P(ZEND_THIS)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(true));
+	});
+
+	cls.method(sigs::forgetKeyOrder, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		zv::ObjRef(Z_OBJ_P(ZEND_THIS)).propAtWrite(slots::keyOrderKnown, zv::Val::boolean(false));
 	});
 
 	cls.method(sigs::makeUnsealed, [](INTERNAL_FUNCTION_PARAMETERS) {

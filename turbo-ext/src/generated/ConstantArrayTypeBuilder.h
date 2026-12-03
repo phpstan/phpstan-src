@@ -15,13 +15,14 @@ inline constexpr uint32_t disableArrayDegradation = 1;
 inline constexpr uint32_t degradeClosures = 2;
 inline constexpr uint32_t oversized = 3;
 inline constexpr uint32_t isNonEmpty = 4;
-inline constexpr uint32_t keyTypes = 5;
-inline constexpr uint32_t valueTypes = 6;
-inline constexpr uint32_t nextAutoIndexes = 7;
-inline constexpr uint32_t optionalKeys = 8;
-inline constexpr uint32_t isList = 9;
-inline constexpr uint32_t unsealed = 10;
-inline constexpr uint32_t unsealedDeclaration = 11;
+inline constexpr uint32_t keyOrderKnown = 5;
+inline constexpr uint32_t keyTypes = 6;
+inline constexpr uint32_t valueTypes = 7;
+inline constexpr uint32_t nextAutoIndexes = 8;
+inline constexpr uint32_t optionalKeys = 9;
+inline constexpr uint32_t isList = 10;
+inline constexpr uint32_t unsealed = 11;
+inline constexpr uint32_t unsealedDeclaration = 12;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -37,6 +38,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("degradeClosures", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_BOOL);
 	cls.property("oversized", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedBool, 0);
 	cls.property("isNonEmpty", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\TrinaryLogic");
+	cls.property("keyOrderKnown", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedBool, 0);
 	cls.property("keyTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("valueTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("nextAutoIndexes", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_ARRAY);
@@ -64,22 +66,24 @@ inline constexpr char strings[] =
 	"startArrayType\0" /* 178 */
 	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 193 */
 	"createFromConstantArray\0" /* 233 */
-	"keyType\0" /* 257 */
-	"PHPStan\\Type\\Type\0" /* 265 */
-	"valueType\0" /* 283 */
-	"makeUnsealed\0" /* 293 */
-	"setUnsealed\0" /* 306 */
-	"mergeUnsealed\0" /* 318 */
-	"offsetType\0" /* 332 */
-	"optional\0" /* 343 */
-	"false\0" /* 352 */
-	"setOffsetValueType\0" /* 358 */
-	"markNonListKey\0" /* 377 */
-	"oversized\0" /* 392 */
-	"degradeToGeneralArray\0" /* 402 */
-	"disableClosureDegradation\0" /* 424 */
-	"disableArrayDegradation\0" /* 450 */
-	"getArray"; /* 474 */
+	"makeKeyOrderKnown\0" /* 257 */
+	"forgetKeyOrder\0" /* 275 */
+	"keyType\0" /* 290 */
+	"PHPStan\\Type\\Type\0" /* 298 */
+	"valueType\0" /* 316 */
+	"makeUnsealed\0" /* 326 */
+	"setUnsealed\0" /* 339 */
+	"mergeUnsealed\0" /* 351 */
+	"offsetType\0" /* 365 */
+	"optional\0" /* 376 */
+	"false\0" /* 385 */
+	"setOffsetValueType\0" /* 391 */
+	"markNonListKey\0" /* 410 */
+	"oversized\0" /* 425 */
+	"degradeToGeneralArray\0" /* 435 */
+	"disableClosureDegradation\0" /* 457 */
+	"disableArrayDegradation\0" /* 483 */
+	"getArray"; /* 507 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* __construct $keyTypes */
 	reg::packed(9, MAY_BE_ARRAY), /* __construct $valueTypes */
@@ -91,25 +95,27 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(98, 0, 119), /* createEmpty return */
 	reg::packed(178, 0, 193), /* createFromConstantArray $startArrayType */
 	reg::packed(98, 0, 119), /* createFromConstantArray return */
-	reg::packed(257, 0, 265), /* makeUnsealed $keyType */
-	reg::packed(283, 0, 265), /* makeUnsealed $valueType */
+	reg::packed(98, MAY_BE_VOID), /* makeKeyOrderKnown return */
+	reg::packed(98, MAY_BE_VOID), /* forgetKeyOrder return */
+	reg::packed(290, 0, 298), /* makeUnsealed $keyType */
+	reg::packed(316, 0, 298), /* makeUnsealed $valueType */
 	reg::packed(98, MAY_BE_VOID), /* makeUnsealed return */
 	reg::packed(77, MAY_BE_ARRAY), /* setUnsealed $unsealed */
 	reg::packed(98, MAY_BE_VOID), /* setUnsealed return */
-	reg::packed(257, 0, 265), /* mergeUnsealed $keyType */
-	reg::packed(283, 0, 265), /* mergeUnsealed $valueType */
+	reg::packed(290, 0, 298), /* mergeUnsealed $keyType */
+	reg::packed(316, 0, 298), /* mergeUnsealed $valueType */
 	reg::packed(98, MAY_BE_VOID), /* mergeUnsealed return */
-	reg::packed(332, MAY_BE_NULL, 265), /* setOffsetValueType $offsetType */
-	reg::packed(283, 0, 265), /* setOffsetValueType $valueType */
-	reg::packed(343, MAY_BE_BOOL, reg::NoString, false, false, 352), /* setOffsetValueType $optional */
+	reg::packed(365, MAY_BE_NULL, 298), /* setOffsetValueType $offsetType */
+	reg::packed(316, 0, 298), /* setOffsetValueType $valueType */
+	reg::packed(376, MAY_BE_BOOL, reg::NoString, false, false, 385), /* setOffsetValueType $optional */
 	reg::packed(98, MAY_BE_VOID), /* setOffsetValueType return */
-	reg::packed(343, MAY_BE_BOOL), /* markNonListKey $optional */
+	reg::packed(376, MAY_BE_BOOL), /* markNonListKey $optional */
 	reg::packed(98, MAY_BE_VOID), /* markNonListKey return */
-	reg::packed(392, MAY_BE_BOOL, reg::NoString, false, false, 352), /* degradeToGeneralArray $oversized */
+	reg::packed(425, MAY_BE_BOOL, reg::NoString, false, false, 385), /* degradeToGeneralArray $oversized */
 	reg::packed(98, MAY_BE_VOID), /* degradeToGeneralArray return */
 	reg::packed(98, MAY_BE_VOID), /* disableClosureDegradation return */
 	reg::packed(98, MAY_BE_VOID), /* disableArrayDegradation return */
-	reg::packed(98, 0, 265), /* getArray return */
+	reg::packed(98, 0, 298), /* getArray return */
 	reg::packed(98, MAY_BE_BOOL), /* isList return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -121,16 +127,18 @@ inline constexpr sigtab::Sig __construct = { { 86 /* __construct */, 6, 0, 6, re
 inline constexpr sigtab::Sig getUnsealedForArray = { { 99 /* getUnsealedForArray */, 0, 6, 0, 6, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig createEmpty = { { 166 /* createEmpty */, 0, 7, 0, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createFromConstantArray = { { 233 /* createFromConstantArray */, 1, 8, 1, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig makeUnsealed = { { 293 /* makeUnsealed */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig setUnsealed = { { 306 /* setUnsealed */, 1, 13, 1, 14, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mergeUnsealed = { { 318 /* mergeUnsealed */, 2, 15, 2, 17, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig setOffsetValueType = { { 358 /* setOffsetValueType */, 2, 18, 3, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig markNonListKey = { { 377 /* markNonListKey */, 1, 22, 1, 23, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig degradeToGeneralArray = { { 402 /* degradeToGeneralArray */, 0, 24, 1, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig disableClosureDegradation = { { 424 /* disableClosureDegradation */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig disableArrayDegradation = { { 450 /* disableArrayDegradation */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getArray = { { 474 /* getArray */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isList = { { 49 /* isList */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig makeKeyOrderKnown = { { 257 /* makeKeyOrderKnown */, 0, 10, 0, 10, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig forgetKeyOrder = { { 275 /* forgetKeyOrder */, 0, 11, 0, 11, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig makeUnsealed = { { 326 /* makeUnsealed */, 2, 12, 2, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig setUnsealed = { { 339 /* setUnsealed */, 1, 15, 1, 16, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mergeUnsealed = { { 351 /* mergeUnsealed */, 2, 17, 2, 19, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig setOffsetValueType = { { 391 /* setOffsetValueType */, 2, 20, 3, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig markNonListKey = { { 410 /* markNonListKey */, 1, 24, 1, 25, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig degradeToGeneralArray = { { 435 /* degradeToGeneralArray */, 0, 26, 1, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig disableClosureDegradation = { { 457 /* disableClosureDegradation */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig disableArrayDegradation = { { 483 /* disableArrayDegradation */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getArray = { { 507 /* getArray */, 0, 30, 0, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isList = { { 49 /* isList */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ConstantArrayTypeBuilder

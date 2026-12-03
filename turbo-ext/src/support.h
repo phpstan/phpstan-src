@@ -1130,7 +1130,7 @@ extern zend_class_entry *pt_ce_constant_array_type;
  * shadowing class, the arguments borrowed and checked as the twin's typed
  * parameters check them; NULL stands for a parameter left at its default;
  * false = pending exception */
-[[nodiscard]] bool pt_constant_array_type_new(zval *out, zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes = NULL, zval *optionalKeys = NULL, zval *isList = NULL, zval *unsealed = NULL);
+[[nodiscard]] bool pt_constant_array_type_new(zval *out, zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes = NULL, zval *optionalKeys = NULL, zval *isList = NULL, zval *unsealed = NULL, bool keyOrderKnown = true);
 /* ConstantArrayType::isValidIdentifier($value); false = pending exception */
 [[nodiscard]] bool pt_constant_array_type_is_valid_identifier(zend_string *value, bool &out);
 
@@ -1494,6 +1494,13 @@ zv::Val pt_constant_array_type_builder_create_from_constant_array(zval *array);
  * false / UNDEF = pending exception */
 [[nodiscard]] bool pt_constant_array_type_builder_set_offset_value_type(zval *builder, zval *offsetType, zval *valueType, bool optional = false);
 bool pt_constant_array_type_builder_make_unsealed(zval *builder, zval *keyType, zval *valueType);
+/* $builder->makeKeyOrderKnown(); false = pending exception */
+[[nodiscard]] bool pt_constant_array_type_builder_make_key_order_known(zval *builder);
+/* if ($array->isKeyOrderKnown()) { $builder->makeKeyOrderKnown(); } ($array
+ * a borrowed ConstantArrayType); false = pending exception */
+[[nodiscard]] bool pt_constant_array_type_builder_keep_key_order_of(zval *builder, zval *array);
+/* $builder->forgetKeyOrder(); false = pending exception */
+[[nodiscard]] bool pt_constant_array_type_builder_forget_key_order(zval *builder);
 [[nodiscard]] bool pt_constant_array_type_builder_merge_unsealed(zval *builder, zval *keyType, zval *valueType);
 bool pt_constant_array_type_builder_degrade_to_general_array(zval *builder, bool oversized = false);
 zv::Val pt_constant_array_type_builder_get_array(zval *builder);

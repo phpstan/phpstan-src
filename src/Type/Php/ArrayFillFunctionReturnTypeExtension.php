@@ -61,6 +61,7 @@ final class ArrayFillFunctionReturnTypeExtension implements DynamicFunctionRetur
 			&& $numberType->getValue() <= self::MAX_SIZE_USE_CONSTANT_ARRAY
 		) {
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayBuilder->makeKeyOrderKnown();
 			$nextIndex = $startIndexType->getValue();
 			$overflows = false;
 			for ($i = 0; $i < $numberType->getValue(); $i++) {

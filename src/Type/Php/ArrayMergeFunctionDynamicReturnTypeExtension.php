@@ -80,9 +80,18 @@ final class ArrayMergeFunctionDynamicReturnTypeExtension implements DynamicFunct
 
 		if ($allConstant->yes()) {
 			$newArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$newArrayBuilder->makeKeyOrderKnown();
 			$unsealed = null;
 			foreach ($argTypes as $argIndex => $argType) {
 				$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
+
+				foreach ($argType->getConstantArrays() as $constantArray) {
+					if ($constantArray->isKeyOrderKnown()) {
+						continue;
+					}
+
+					$newArrayBuilder->forgetKeyOrder();
+				}
 
 				/** @var array<int|string, ConstantIntegerType|ConstantStringType> $keyTypes */
 				$keyTypes = [];

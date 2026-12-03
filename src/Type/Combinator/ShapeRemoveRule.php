@@ -28,6 +28,8 @@ final class ShapeRemoveRule implements RemoveRule
 			|| get_class($typeToRemove) !== ConstantArrayType::class
 			|| $fromType->isUnsealed()->yes()
 			|| $typeToRemove->isUnsealed()->yes()
+			// a shape whose key order is known leaves the other orders of the keys in one that does not know it
+			|| ($typeToRemove->isKeyOrderKnown() && !$fromType->isKeyOrderKnown())
 		) {
 			return null;
 		}
@@ -70,6 +72,7 @@ final class ShapeRemoveRule implements RemoveRule
 			$fromType->getOptionalKeys(),
 			$fromType->isList(),
 			$fromType->getUnsealedTypes(),
+			$fromType->isKeyOrderKnown(),
 		);
 	}
 

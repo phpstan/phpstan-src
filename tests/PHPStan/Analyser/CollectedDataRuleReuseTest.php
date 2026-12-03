@@ -315,7 +315,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 			$file => [FooFuncCallCollector::class => [3]],
 		];
 
-		$result = $this->finalize([$rule], $collectedData, false, [], buildFixes: false);
+		$result = $this->finalize([$rule], $collectedData, false, [], true, null, false);
 		$errors = $result->getAnalyserResult()->getUnorderedErrors();
 		$this->assertCount(1, $errors);
 		$this->assertTrue($errors[0]->isFixable());
@@ -325,7 +325,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 
 		// a marker does not depend on the contents of the file
 		file_put_contents($file, "<?php\n\nfoo(1);\n// edited\n");
-		$result = $this->finalize([$rule], $collectedData, false, $result->getCollectedDataRuleResults(), buildFixes: false);
+		$result = $this->finalize([$rule], $collectedData, false, $result->getCollectedDataRuleResults(), true, null, false);
 		$this->assertSame(1, $result->getReusedRulesCount());
 
 		// the diffs are asked for, the rule has to run again to build them
@@ -400,7 +400,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 			reachedInternalErrorsCountLimit: false,
 			peakMemoryUsageBytes: 0,
 			processedFiles: [],
-		), $onlyFiles, false, null, null, $previousResults, buildFixes: $buildFixes);
+		), $onlyFiles, false, null, null, $previousResults, null, $buildFixes);
 	}
 
 	/**

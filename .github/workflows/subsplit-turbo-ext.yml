@@ -15,7 +15,7 @@
 # git subtree split is not used because it walks the entire monorepo history
 # on every run, which takes tens of minutes at this repository's size.
 #
-# Tag pushes (2.3.*) bring the split branch up to date with the tagged
+# Tag pushes (2.4.*) bring the split branch up to date with the tagged
 # commit. They do not tag phpstan/turbo-ext: only the phpstan-release GitHub
 # App may create tags, from the tag.yml workflow in phpstan/release, which
 # waits for this replay, checks that the split commit replayed from the
@@ -24,7 +24,7 @@
 # phpstan/turbo release, and phar.yml attaches the PIE binary assets to a
 # phpstan/turbo-ext release of the same name.
 #
-# When a new maintained branch (2.4.x, ...) starts, update the triggers
+# When a new maintained branch (2.5.x, ...) starts, update the triggers
 # below (like phar.yml) and create the same-named branch in phpstan/turbo-ext
 # from the previous branch's head — that head's trailer keeps the replay
 # incremental across the branch point.
@@ -35,9 +35,9 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     tags:
-      - "2.3.*"
+      - "2.4.*"
 
 # The replay chain builds on the split branch's current head; two runs
 # building on the same head would race each other, so queue them instead.
@@ -87,7 +87,7 @@ jobs:
         run: |
           PREFIX="turbo-ext"
 
-          # A tag lives on its maintained branch (2.3.8 → 2.3.x). The replay
+          # A tag lives on its maintained branch (2.4.8 → 2.4.x). The replay
           # always follows the branch; a tag run only checks that the tag
           # points into it.
           if [ "$REF_TYPE" = "tag" ]; then

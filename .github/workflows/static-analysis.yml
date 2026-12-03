@@ -9,7 +9,7 @@ on:
       - 'apigen/**'
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     paths-ignore:
       - 'compiler/**'
       - 'apigen/**'

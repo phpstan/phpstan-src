@@ -57,7 +57,7 @@
 		"symfony/string": "^5.4.3"
 	},
 	"replace": {
-		"phpstan/phpstan": "2.3.x",
+		"phpstan/phpstan": "2.4.x",
 		"symfony/polyfill-php73": "*"
 	},
 	"suggest": {

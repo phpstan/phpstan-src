@@ -6,9 +6,9 @@ on:
   pull_request:
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     tags:
-      - '2.3.*'
+      - '2.4.*'
 
 concurrency:
   group: phar-${{ github.ref }} # will be canceled on subsequent pushes in both branches and pull requests
@@ -142,7 +142,7 @@ jobs:
 
       - uses: "ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda" # 4.0.0
         env:
-          COMPOSER_ROOT_VERSION: "2.3.x-dev"
+          COMPOSER_ROOT_VERSION: "2.4.x-dev"
         with:
           ignore-cache: true
 
@@ -151,7 +151,7 @@ jobs:
         run: "php ../box/vendor/bin/box compile --no-parallel --sort-compiled-files"
         env:
           PHAR_CHECKSUM: "1"
-          COMPOSER_ROOT_VERSION: "2.3.x-dev"
+          COMPOSER_ROOT_VERSION: "2.4.x-dev"
 
       - name: "Re-sign PHAR"
         run: "php compiler/build/resign.php tmp/phpstan.phar"
@@ -393,11 +393,11 @@ jobs:
     # differential tests of the turbo-differential jobs like any build —
     # they compare the native side with the PHP side of this commit, which
     # may have changed.
-    # Only runs of this workflow triggered by a push to 2.3.x qualify — the
+    # Only runs of this workflow triggered by a push to 2.4.x qualify — the
     # same runs whose compiled binaries the commit job stages into
     # phpstan/phpstan — so reusing their artifacts trusts no code the
     # distributed binaries do not already depend on. actions/cache was ruled
-    # out for that reason: any workflow running on 2.3.x can write entries
+    # out for that reason: any workflow running on 2.4.x can write entries
     # into the branch's cache, one this workflow would then restore.
     runs-on: "ubuntu-latest"
     timeout-minutes: 5
@@ -425,7 +425,7 @@ jobs:
         id: find
         env:
           GH_TOKEN: ${{ github.token }}
-          BRANCH: "2.3.x"
+          BRANCH: "2.4.x"
         run: bash .github/scripts/find-turbo-origins.sh
 
   turbo-compile-core:
@@ -2617,9 +2617,9 @@ jobs:
     needs:
       - compiler-tests
       - turbo-artifact
-    uses: phpstan/phpstan/.github/workflows/integration-tests.yml@2.3.x
+    uses: phpstan/phpstan/.github/workflows/integration-tests.yml@2.4.x
     with:
-      ref: 2.3.x
+      ref: 2.4.x
       phar-checksum: ${{needs.compiler-tests.outputs.checksum}}
 
   extension-tests:
@@ -2627,9 +2627,9 @@ jobs:
     needs:
       - compiler-tests
       - turbo-artifact
-    uses: phpstan/phpstan/.github/workflows/extension-tests.yml@2.3.x
+    uses: phpstan/phpstan/.github/workflows/extension-tests.yml@2.4.x
     with:
-      ref: 2.3.x
+      ref: 2.4.x
       phar-checksum: ${{needs.compiler-tests.outputs.checksum}}
 
   other-tests:
@@ -2637,9 +2637,9 @@ jobs:
     needs:
       - compiler-tests
       - turbo-artifact
-    uses: phpstan/phpstan/.github/workflows/other-tests.yml@2.3.x
+    uses: phpstan/phpstan/.github/workflows/other-tests.yml@2.4.x
     with:
-      ref: 2.3.x
+      ref: 2.4.x
       phar-checksum: ${{needs.compiler-tests.outputs.checksum}}
 
   download-base-sha-phar:
@@ -2802,7 +2802,7 @@ jobs:
 
   commit:
     name: "Commit PHAR"
-    if: "github.repository_owner == 'phpstan' && (github.ref == 'refs/heads/2.3.x' || startsWith(github.ref, 'refs/tags/'))"
+    if: "github.repository_owner == 'phpstan' && (github.ref == 'refs/heads/2.4.x' || startsWith(github.ref, 'refs/tags/'))"
     # Gated on every job that produces the committed bits or checks them
     # against their sources: the compile jobs build the staged binaries (or
     # carry over ones compiled from identical build inputs, see
@@ -2875,7 +2875,7 @@ jobs:
           repository: phpstan/phpstan
           path: phpstan-dist
           token: ${{ steps.push-token.outputs.token }}
-          ref: 2.3.x
+          ref: 2.4.x
           # deliberately persisted: the push steps below authenticate with
           # this phpstan-push App token (the commits stay authored and signed
           # by phpstan-bot)

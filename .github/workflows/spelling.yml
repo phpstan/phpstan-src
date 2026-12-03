@@ -6,7 +6,7 @@ on:
   pull_request:
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
 
 concurrency:
   group: spelling-${{ github.head_ref || github.run_id }} # will be canceled on subsequent pushes in pull requests but not branches

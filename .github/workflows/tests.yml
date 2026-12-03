@@ -11,7 +11,7 @@ on:
       - 'issue-bot/**'
   push:
     branches:
-      - "2.3.x"
+      - "2.4.x"
     paths-ignore:
       - 'compiler/**'
       - 'apigen/**'
@@ -297,7 +297,7 @@ jobs:
     env:
       # The branch the diff is taken against - the branch this file lives on.
       # Flipped by the "Open X.Y.x" commit, like the push branch above.
-      MUTATION_TESTING_BASE_BRANCH: "2.3.x"
+      MUTATION_TESTING_BASE_BRANCH: "2.4.x"
 
     outputs:
       base-branch: ${{ env.MUTATION_TESTING_BASE_BRANCH }}

@@ -91,12 +91,12 @@ final class GithubErrorFormatter implements ErrorFormatter
 	{
 		$message = $error->getMessage();
 		if ($error->getFixedErrorDiffs() !== []) {
-			$message .= ' 🔧';
+			$message .= "\n🔧  Can be fixed automatically. Run PHPStan again with --fix.";
 		}
 
 		$identifier = $error->getIdentifier();
 		if ($identifier !== null) {
-			$message .= "\n🪪  " . $identifier;
+			$message .= sprintf("\n🪪  [%s](https://phpstan.org/error-identifiers/%s)", $identifier, $identifier);
 			if (!$error->canBeIgnored()) {
 				$message .= ' (non-ignorable)';
 			}

@@ -10,8 +10,8 @@ namespace ptdecl::ClosureParameterResolver {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t nodeScopeResolver = 0;
-inline constexpr uint32_t closureTypeResolver = 1;
+inline constexpr uint32_t container = 0;
+inline constexpr uint32_t nodeScopeResolver = 1;
 inline constexpr uint32_t contextualClosureParameterResolver = 2;
 } // namespace slot
 
@@ -23,70 +23,70 @@ inline void declareClass(reg::Class &cls)
 /* the properties the class declares itself, in declaration order (a used trait's come from its registrar) */
 inline void declareProperties(reg::Class &cls)
 {
+	cls.property("container", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\DependencyInjection\\Container");
 	cls.property("nodeScopeResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\NodeScopeResolver");
-	cls.property("closureTypeResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureTypeResolver");
 	cls.property("contextualClosureParameterResolver", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver");
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
 namespace sigtab {
 inline constexpr char strings[] =
-	"nodeScopeResolver\0" /* 0 */
-	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 18 */
-	"closureTypeResolver\0" /* 53 */
-	"PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureTypeResolver\0" /* 73 */
-	"contextualClosureParameterResolver\0" /* 129 */
-	"PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver\0" /* 164 */
-	"__construct\0" /* 235 */
-	"scope\0" /* 247 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 253 */
-	"expr\0" /* 284 */
-	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 289 */
-	"storage\0" /* 351 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 359 */
-	"callArgs\0" /* 400 */
-	"passedToType\0" /* 409 */
-	"PHPStan\\Type\\Type\0" /* 422 */
-	"nativePassedToType\0" /* 440 */
-	"\0" /* 459 */
-	"PHPStan\\Analyser\\ClosureParameterTypes\0" /* 460 */
-	"resolve\0" /* 499 */
-	"PhpParser\\Node\\Expr\0" /* 507 */
-	"resolveCallableTypeForScope\0" /* 527 */
-	"closureExpr\0" /* 555 */
-	"args\0" /* 567 */
-	"typeGetter\0" /* 572 */
-	"Closure\0" /* 583 */
-	"createCallArgsParameters"; /* 591 */
+	"container\0" /* 0 */
+	"PHPStan\\DependencyInjection\\Container\0" /* 10 */
+	"nodeScopeResolver\0" /* 48 */
+	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 66 */
+	"contextualClosureParameterResolver\0" /* 101 */
+	"PHPStan\\Analyser\\ExprHandler\\Helper\\ContextualClosureParameterResolver\0" /* 136 */
+	"__construct\0" /* 207 */
+	"scope\0" /* 219 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 225 */
+	"expr\0" /* 256 */
+	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 261 */
+	"storage\0" /* 323 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 331 */
+	"callArgs\0" /* 372 */
+	"passedToType\0" /* 381 */
+	"PHPStan\\Type\\Type\0" /* 394 */
+	"nativePassedToType\0" /* 412 */
+	"\0" /* 431 */
+	"PHPStan\\Analyser\\ClosureParameterTypes\0" /* 432 */
+	"resolve\0" /* 471 */
+	"PhpParser\\Node\\Expr\0" /* 479 */
+	"resolveCallableTypeForScope\0" /* 499 */
+	"closureExpr\0" /* 527 */
+	"args\0" /* 539 */
+	"typeGetter\0" /* 544 */
+	"Closure\0" /* 555 */
+	"createCallArgsParameters"; /* 563 */
 inline constexpr reg::PackedArg args[] = {
-	reg::packed(0, 0, 18), /* __construct $nodeScopeResolver */
-	reg::packed(53, 0, 73), /* __construct $closureTypeResolver */
-	reg::packed(129, 0, 164), /* __construct $contextualClosureParameterResolver */
-	reg::packed(247, 0, 253), /* resolve $scope */
-	reg::packed(284, 0, 289), /* resolve $expr */
-	reg::packed(351, MAY_BE_NULL, 359), /* resolve $storage */
-	reg::packed(400, MAY_BE_NULL | MAY_BE_ARRAY), /* resolve $callArgs */
-	reg::packed(409, MAY_BE_NULL, 422), /* resolve $passedToType */
-	reg::packed(440, MAY_BE_NULL, 422), /* resolve $nativePassedToType */
-	reg::packed(459, 0, 460), /* resolve return */
-	reg::packed(284, 0, 507), /* resolveCallableTypeForScope $expr */
-	reg::packed(247, 0, 253), /* resolveCallableTypeForScope $scope */
-	reg::packed(459, 0, 422), /* resolveCallableTypeForScope return */
-	reg::packed(247, 0, 253), /* createCallArgsParameters $scope */
-	reg::packed(555, 0, 507), /* createCallArgsParameters $closureExpr */
-	reg::packed(567, MAY_BE_ARRAY), /* createCallArgsParameters $args */
-	reg::packed(572, 0, 583), /* createCallArgsParameters $typeGetter */
-	reg::packed(459, MAY_BE_NULL | MAY_BE_ARRAY), /* createCallArgsParameters return */
+	reg::packed(0, 0, 10), /* __construct $container */
+	reg::packed(48, 0, 66), /* __construct $nodeScopeResolver */
+	reg::packed(101, 0, 136), /* __construct $contextualClosureParameterResolver */
+	reg::packed(219, 0, 225), /* resolve $scope */
+	reg::packed(256, 0, 261), /* resolve $expr */
+	reg::packed(323, MAY_BE_NULL, 331), /* resolve $storage */
+	reg::packed(372, MAY_BE_NULL | MAY_BE_ARRAY), /* resolve $callArgs */
+	reg::packed(381, MAY_BE_NULL, 394), /* resolve $passedToType */
+	reg::packed(412, MAY_BE_NULL, 394), /* resolve $nativePassedToType */
+	reg::packed(431, 0, 432), /* resolve return */
+	reg::packed(256, 0, 479), /* resolveCallableTypeForScope $expr */
+	reg::packed(219, 0, 225), /* resolveCallableTypeForScope $scope */
+	reg::packed(431, 0, 394), /* resolveCallableTypeForScope return */
+	reg::packed(219, 0, 225), /* createCallArgsParameters $scope */
+	reg::packed(527, 0, 479), /* createCallArgsParameters $closureExpr */
+	reg::packed(539, MAY_BE_ARRAY), /* createCallArgsParameters $args */
+	reg::packed(544, 0, 555), /* createCallArgsParameters $typeGetter */
+	reg::packed(431, MAY_BE_NULL | MAY_BE_ARRAY), /* createCallArgsParameters return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 235 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolve = { { 499 /* resolve */, 6, 3, 6, 9, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveCallableTypeForScope = { { 527 /* resolveCallableTypeForScope */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createCallArgsParameters = { { 591 /* createCallArgsParameters */, 4, 13, 4, 17, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig __construct = { { 207 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolve = { { 471 /* resolve */, 6, 3, 6, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolveCallableTypeForScope = { { 499 /* resolveCallableTypeForScope */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createCallArgsParameters = { { 563 /* createCallArgsParameters */, 4, 13, 4, 17, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ClosureParameterResolver

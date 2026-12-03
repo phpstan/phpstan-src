@@ -420,10 +420,16 @@ inline zv::Val nsrReadTypeOfMaybeStored(zval *nodeScopeResolver, zval *expr, zva
 
 /* ClosureTypeResolver / ClosureParameterResolver (direct entries) */
 
-/* $closureTypeResolver->getClosureType($scope, $expr, $shallow, $storage) */
-inline zv::Val closureTypeResolverGetClosureType(zval *closureTypeResolver, zval *scope, zval *expr, bool shallow, zval *storage)
+/* $closureTypeResolver->getShallowClosureType($scope, $expr, $storage) */
+inline zv::Val closureTypeResolverGetShallowClosureType(zval *closureTypeResolver, zval *scope, zval *expr, zval *storage)
 {
-	return pt_closure_type_resolver_get_closure_type(closureTypeResolver, scope, expr, shallow, storage);
+	return pt_closure_type_resolver_get_shallow_closure_type(closureTypeResolver, scope, expr, storage);
+}
+
+/* $closureProcessor->getClosureType($scope, $expr, $storage) */
+inline zv::Val closureProcessorGetClosureType(zval *closureProcessor, zval *scope, zval *expr, zval *storage)
+{
+	return pt_closure_processor_get_closure_type(closureProcessor, scope, expr, storage);
 }
 
 /* $closureTypeResolver->buildClosureTypeForClosure(...) with its ten arguments */
@@ -1984,8 +1990,8 @@ private:
 			failed = false;
 			return stored;
 		}
-		zval *closureTypeResolver = slot(slots::closureTypeResolver);
-		zv::Val type = closureTypeResolverGetClosureType(closureTypeResolver, scopeToPass, value, false, w.storage);
+		zval *closureProcessor = slot(slots::closureProcessor);
+		zv::Val type = closureProcessorGetClosureType(closureProcessor, scopeToPass, value, w.storage);
 		if (UNEXPECTED(type.isUndef())) return zv::Val();
 		if (UNEXPECTED(Z_TYPE_P(scopeToPass) != IS_OBJECT)) {
 			zend_throw_error(NULL, "Call to a member function doNotTreatPhpDocTypesAsCertain() on %s", zend_zval_value_name(scopeToPass));
@@ -1993,7 +1999,7 @@ private:
 		}
 		zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scopeToPass));
 		if (UNEXPECTED(nativeScope.isUndef())) return zv::Val();
-		zv::Val nativeType = closureTypeResolverGetClosureType(closureTypeResolver, nativeScope.raw(), value, false, w.storage);
+		zv::Val nativeType = closureProcessorGetClosureType(closureProcessor, nativeScope.raw(), value, w.storage);
 		if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
 		zv::Val specifyTypesCallback = pt_specified_types_empty_specify_callback();
 		if (UNEXPECTED(specifyTypesCallback.isUndef())) return zv::Val();
@@ -2782,7 +2788,7 @@ private:
 				? zv::Val::copyOf(zv::Ref(solved))
 				: gatherClosureArgType(Z_ARRVAL_P(w.parametersAcceptors), record.key, value, w.scope.raw(), w.gatheredTypes.raw(), NULL);
 		} else {
-			gathered = closureTypeResolverGetClosureType(slot(slots::closureTypeResolver), w.scope.raw(), value, true, w.storage);
+			gathered = closureTypeResolverGetShallowClosureType(slot(slots::closureTypeResolver), w.scope.raw(), value, w.storage);
 		}
 		if (UNEXPECTED(gathered.isUndef())) return false;
 		zval_ptr_dtor(&record.gathered);
@@ -2956,6 +2962,12 @@ private:
 		}
 
 		if (UNEXPECTED(!prepareArg(w, record, value, isClosure || isArrowFunction, a, a.originalScope))) return false;
+
+		if (isClosure || isArrowFunction) {
+			bool invokedDuringCall;
+			if (UNEXPECTED(!callCallbackImmediately(a.parameter, a.parameterType.isUndef() ? NULL : a.parameterType.raw(), w.calleeReflection, invokedDuringCall))) return false;
+			pt_closure_processor_mark_callback_argument(value, invokedDuringCall);
+		}
 
 		if (isClosure) {
 			if (UNEXPECTED(!processClosureArg(w, value, a))) return false;

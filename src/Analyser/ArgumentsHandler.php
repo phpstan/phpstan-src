@@ -250,7 +250,7 @@ final class ArgumentsHandler
 					}
 					$gatheredArgTypeByIndex[$i] = $solvedClosureTypes[$i] ?? $this->gatherClosureArgType($parametersAcceptors, $i, $arg->value, $scope, $gatheredTypes);
 				} else {
-					$gatheredArgTypeByIndex[$i] = $this->closureTypeResolver->getClosureType($scope, $arg->value, true, $storage);
+					$gatheredArgTypeByIndex[$i] = $this->closureTypeResolver->getShallowClosureType($scope, $arg->value, $storage);
 				}
 				$this->addGatheredArgType($gatheredTypes, $gatheredUnpack, $gatheredHasName, $originalArgForGather, $i, $gatheredArgTypeByIndex[$i]);
 			}
@@ -362,6 +362,10 @@ final class ArgumentsHandler
 				$scopeToPass = $closureBindScopeFactory($scope);
 			}
 
+			if ($arg->value instanceof Expr\Closure || $arg->value instanceof Expr\ArrowFunction) {
+				ClosureProcessor::markCallbackArgument($arg->value, $this->callCallbackImmediately($parameter, $parameterType, $calleeReflection));
+			}
+
 			if ($arg->value instanceof Expr\Closure) {
 
 				$storedClosureArgResult = null;
@@ -381,8 +385,8 @@ final class ArgumentsHandler
 							isAlwaysTerminating: false,
 							throwPoints: [],
 							impurePoints: [],
-							type: $this->closureTypeResolver->getClosureType($scopeToPass, $arg->value, false, $storage),
-							nativeType: $this->closureTypeResolver->getClosureType($scopeToPass->doNotTreatPhpDocTypesAsCertain(), $arg->value, false, $storage),
+							type: $this->closureProcessor->getClosureType($scopeToPass, $arg->value, $storage),
+							nativeType: $this->closureProcessor->getClosureType($scopeToPass->doNotTreatPhpDocTypesAsCertain(), $arg->value, $storage),
 							typeCallback: null,
 							specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 						);
@@ -531,8 +535,8 @@ final class ArgumentsHandler
 							isAlwaysTerminating: false,
 							throwPoints: [],
 							impurePoints: [],
-							type: $this->closureTypeResolver->getClosureType($scopeToPass, $arg->value, false, $storage),
-							nativeType: $this->closureTypeResolver->getClosureType($scopeToPass->doNotTreatPhpDocTypesAsCertain(), $arg->value, false, $storage),
+							type: $this->closureProcessor->getClosureType($scopeToPass, $arg->value, $storage),
+							nativeType: $this->closureProcessor->getClosureType($scopeToPass->doNotTreatPhpDocTypesAsCertain(), $arg->value, $storage),
 							typeCallback: null,
 							specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 						);

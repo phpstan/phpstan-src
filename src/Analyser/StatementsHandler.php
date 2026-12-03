@@ -408,7 +408,6 @@ final class StatementsHandler
 		if (
 			$shouldCheckLastStatement
 			&& $stmtCount > 0
-			&& $this->unresolvedTemplateArguments
 			&& $context->shouldResolveTemplateArguments()
 		) {
 			return $this->processBodyStmtNodesTwoPass($nodeScopeResolver, $parentNode, $stmts, $scope, $storage, $nodeCallback, $context);
@@ -803,14 +802,15 @@ final class StatementsHandler
 	}
 
 	/**
-	 * A function-like body under the unresolvedTemplateArguments toggle is
-	 * walked in two passes. The observation pass walks every statement
+	 * A function-like body is walked in two passes. The observation pass walks every statement
 	 * recording rule-facing emissions and threading immutable constraints
 	 * through the scopes returned by expressions and statements. A body that
 	 * created no unresolved template argument simply replays the recording.
 	 * Otherwise TemplateArgumentResolver builds a new resolved frame for the
 	 * second pass, which re-walks only the statements the resolutions can
 	 * influence. Recorded scopes retain their original collection context.
+	 * Without the unresolvedTemplateArguments toggle, the body's frame only
+	 * collects what the second pass needs besides the template arguments.
 	 *
 	 * The outer gatherer frames (the method's return statements, execution
 	 * ends, impure points) are suspended during the observation pass and fed
@@ -833,9 +833,9 @@ final class StatementsHandler
 		foreach ($stmts as $stmt) {
 			$statementStartTokenPositions[] = $stmt->getStartTokenPos();
 		}
-		$parentFrame = $scope->getCurrentTemplateArgumentFrame();
+		$parentFrame = $scope->getCurrentBodyFrame();
 		$parentConstraints = $scope->getTemplateArgumentConstraints();
-		$frame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts);
+		$frame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: $this->unresolvedTemplateArguments);
 		if (TemplateArgumentStats::$enabled) {
 			TemplateArgumentStats::increment('bodiesWalked');
 			TemplateArgumentStats::increment('statementsTotal', count($stmts));
@@ -863,7 +863,7 @@ final class StatementsHandler
 		$stmtCount = count($stmts);
 		$entries[$stmtCount] = [clone $state, $recording->count()];
 		$constraints = $state->scope->getTemplateArgumentConstraints() ?? TemplateArgumentConstraints::createEmpty();
-		$staticSites = $this->staticVariableInference->getSites($parentNode, $stmts);
+		$staticSites = $this->unresolvedTemplateArguments ? $this->staticVariableInference->getSites($parentNode, $stmts) : [];
 		$staticVariableTypes = [];
 		$staticVariableConditionalExpressions = [];
 		$staticStatementIndexes = [];
@@ -874,7 +874,9 @@ final class StatementsHandler
 			}
 			[$staticVariableTypes, $staticVariableConditionalExpressions, $constraints, $staticWalk] = $this->inferStaticVariableTypes($nodeScopeResolver, $parentNode, $stmts, $staticSites, $staticStatementIndexes, $parentFrame, $entries, $recording, $storage, $observationContext);
 		}
-		$frame = $this->templateArgumentResolver->resolve($constraints, $parentFrame, $statementStartTokenPositions, $parentNode, $stmts);
+		$frame = $this->unresolvedTemplateArguments
+			? $this->templateArgumentResolver->resolve($constraints, $parentFrame, $statementStartTokenPositions, $parentNode, $stmts)
+			: new TemplateArgumentFrame($parentFrame, [], closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: false);
 		if ($staticVariableTypes !== []) {
 			$frame = $frame->withStaticVariableTypes($staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
 		}

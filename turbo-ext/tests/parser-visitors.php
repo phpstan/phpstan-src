@@ -27,7 +27,6 @@ $parserVisitorClasses = [
 	'ArrayOffsetNormalizingVisitor',
 	'ArrayWalkArgVisitor',
 	'ArrowFunctionArgVisitor',
-	'CallbackArgVisitor',
 	'ClosureArgVisitor',
 	'ClosureBindArgVisitor',
 	'ClosureBindToVarVisitor',
@@ -72,13 +71,6 @@ $parserVisitorSnippets = [
 	'<?php curl_setopt(?, CURLOPT_URL, $url); curl_setopt_array($ch, ?); array_walk(?, $cb); implode(",", ?);
 		array_filter($a, ?); array_find(?, $cb); array_map($cb, ?); array_map(?, $a, ...); array_map($cb, $a, ...);',
 	'<?php (function ($x, $y) { return $x; })(1, ?); (fn ($x, $y) => $x)(?, 2); $c->bindTo(?); Closure::bind($c, ?);',
-
-	// closures and arrow functions written as arguments of every kind of call,
-	// and the ones that are not (nested in another expression, partial
-	// function applications)
-	'<?php f(function () {}, fn () => 1, $x); $o->m(fn () => 1); $o?->m(function () {}); C::m(fn () => 1);
-		new C(function () {}); f(cb: fn () => 1); f(...[fn () => 1]); f([fn () => 1]); f($g = fn () => 1);
-		f(fn () => g(fn () => 1)); f(?, fn () => 1); $o->m(fn () => 1, ...); f(...);',
 
 	// closures and arrow functions called where they are written
 	'<?php (function ($x) { return $x; })(1); (function () {})(); ($f = function ($x) {})(2);',

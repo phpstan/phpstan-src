@@ -46,8 +46,6 @@ use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\VirtualNode;
-use PHPStan\Parser\CallbackArgVisitor;
-use PHPStan\Parser\ImmediatelyInvokedClosureVisitor;
 use PHPStan\Php\PhpVersionFactory;
 use PHPStan\Php\PhpVersions;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
@@ -57,7 +55,6 @@ use PHPStan\Reflection\ClassConstantReflection;
 use PHPStan\Reflection\ClassMemberReflection;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
-use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -1092,9 +1089,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// body walk asks for its type, and a callable parameter is derived from
 		// it while it is being processed) and a closure passed as a call argument,
 		// whose result NodeScopeResolver stores without an eager type.
-		// getClosureType()'s own depth guard answers the self-by-ref ask.
+		// ClosureProcessor::getClosureType()'s depth guard answers the self-by-ref ask.
 		if ($node instanceof Expr\Closure || $node instanceof Expr\ArrowFunction) {
-			return $this->services->container->getByType(ClosureTypeResolver::class)->getClosureType($scope, $node, false, $storage);
+			return $this->services->container->getByType(ClosureProcessor::class)->getClosureType($scope, $node, $storage);
 		}
 
 		if (!$counterfactualAsk && $storage !== null && $storage->findExpressionResult($node) !== null) {
@@ -1298,7 +1295,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $scope;
 	}
 
+	/**
+	 * The frame of the body being walked when its template arguments are
+	 * inferred from their usages - null without the unresolvedTemplateArguments
+	 * toggle, whose bodies are still walked in two passes.
+	 */
 	public function getCurrentTemplateArgumentFrame(): ?TemplateArgumentFrame
+	{
+		if ($this->templateArgumentFrame === null || !$this->templateArgumentFrame->resolvesTemplateArguments()) {
+			return null;
+		}
+
+		return $this->templateArgumentFrame;
+	}
+
+	/** The frame of the body being walked in two passes. */
+	public function getCurrentBodyFrame(): ?TemplateArgumentFrame
 	{
 		return $this->templateArgumentFrame;
 	}
@@ -2504,7 +2516,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		?array $nativeCallableParameters = null,
 	): self
 	{
-		$anonymousFunctionReflection = $this->services->container->getByType(ClosureTypeResolver::class)->getClosureType($this, $closure, true, $this->getCurrentExpressionResultStorage());
+		$anonymousFunctionReflection = $this->services->container->getByType(ClosureTypeResolver::class)->getShallowClosureType($this, $closure, $this->getCurrentExpressionResultStorage());
 
 		$scope = $this->enterAnonymousFunctionWithoutReflection($closure, $callableParameters, $nativeCallableParameters);
 
@@ -2589,7 +2601,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$nativeTypes[$paramExprString] = ExpressionTypeHolder::createYes($use->var, $variableNativeType);
 		}
 
-		$isInvokedWhereCreated = $this->isInvokedWhereCreated($closure);
 		$nonStaticExpressions = $this->invalidateStaticExpressions($this->expressionTypes);
 		foreach ($nonStaticExpressions as $exprString => $typeHolder) {
 			$expr = $typeHolder->getExpr();
@@ -2612,10 +2623,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				}
 			}
 
-			if (!$isInvokedWhereCreated && $this->containsMutablePropertyFetch($expr)) {
-				continue;
-			}
-
 			$expressionTypes[$exprString] = $typeHolder;
 		}
 
@@ -2631,7 +2638,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 
-				if (!$this->isReadonlyPropertyFetch($expr, true)) {
+				// properties of $this, readonly or not; ClosureProcessor forgets
+				// the mutable ones when the closure may run later
+				$fetchedOn = $expr;
+				while ($fetchedOn instanceof PropertyFetch && $fetchedOn->name instanceof Node\Identifier) {
+					$fetchedOn = $fetchedOn->var;
+				}
+				if (!$fetchedOn instanceof Variable || $fetchedOn->name !== 'this') {
 					continue;
 				}
 
@@ -2683,34 +2696,32 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
-	 * A captured object is shared with the closure, so its properties can be
-	 * reassigned between the closure's creation and its invocation - unless
-	 * it runs right where it is written: immediately invoked, or passed to a
-	 * parameter that calls it during the call (as ArgumentsHandler decides).
+	 * Forgets what is known about properties that can be reassigned (not
+	 * readonly), and the conditional narrowings involving them - see
+	 * ClosureProcessor::enterWhereInvoked().
 	 */
-	private function isInvokedWhereCreated(Expr\Closure|Expr\ArrowFunction $function): bool
+	public function forgetMutablePropertyFetches(): self
 	{
-		if ($function->getAttribute(ImmediatelyInvokedClosureVisitor::ATTRIBUTE_NAME) === true) {
-			return true;
-		}
-
-		if ($function->getAttribute(CallbackArgVisitor::ATTRIBUTE_NAME) !== true || $this->inFunctionCallsStack === []) {
-			return false;
-		}
-
-		[$calleeReflection, $parameter] = $this->inFunctionCallsStack[count($this->inFunctionCallsStack) - 1];
-		if ($parameter === null) {
-			return false;
-		}
-
-		if ($parameter instanceof ExtendedParameterReflection) {
-			$isImmediatelyInvoked = $parameter->isImmediatelyInvokedCallable();
-			if (!$isImmediatelyInvoked->maybe()) {
-				return $isImmediatelyInvoked->yes();
-			}
-		}
-
-		return $calleeReflection instanceof FunctionReflection && TypeUtils::findCallableType($parameter->getType()) !== null;
+		return $this->scopeFactory->create(
+			$this->context,
+			$this->isDeclareStrictTypes(),
+			$this->getFunction(),
+			$this->getNamespace(),
+			$this->invalidateMutablePropertyFetches($this->expressionTypes),
+			$this->invalidateMutablePropertyFetches($this->nativeExpressionTypes),
+			$this->invalidateMutablePropertyFetchConditionalExpressions($this->conditionalExpressions),
+			$this->inClosureBindScopeClasses,
+			$this->anonymousFunctionReflection,
+			$this->isInFirstLevelStatement(),
+			$this->currentlyAssignedExpressions,
+			$this->currentlyAllowedUndefinedExpressions,
+			$this->inFunctionCallsStack,
+			$this->afterExtractCall,
+			$this->parentScope,
+			$this->nativeTypesPromoted,
+			$this->templateArgumentFrame,
+			$this->templateArgumentConstraints,
+		);
 	}
 
 	private function containsMutablePropertyFetch(Expr $expr): bool
@@ -2819,7 +2830,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function enterArrowFunction(Expr\ArrowFunction $arrowFunction, ?array $callableParameters, ?array $nativeCallableParameters = null): self
 	{
-		$anonymousFunctionReflection = $this->services->container->getByType(ClosureTypeResolver::class)->getClosureType($this, $arrowFunction, true, $this->getCurrentExpressionResultStorage());
+		$anonymousFunctionReflection = $this->services->container->getByType(ClosureTypeResolver::class)->getShallowClosureType($this, $arrowFunction, $this->getCurrentExpressionResultStorage());
 
 		$scope = $this->enterArrowFunctionWithoutReflection($arrowFunction, $callableParameters, $nativeCallableParameters);
 
@@ -2872,23 +2883,14 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$arrowFunctionScope = $arrowFunctionScope->invalidateExpression(new Variable('this'));
 		}
 
-		$expressionTypes = $this->invalidateStaticExpressions($arrowFunctionScope->expressionTypes);
-		$nativeExpressionTypes = $arrowFunctionScope->nativeExpressionTypes;
-		$conditionalExpressions = $arrowFunctionScope->conditionalExpressions;
-		if (!$this->isInvokedWhereCreated($arrowFunction)) {
-			$expressionTypes = $this->invalidateMutablePropertyFetches($expressionTypes);
-			$nativeExpressionTypes = $this->invalidateMutablePropertyFetches($nativeExpressionTypes);
-			$conditionalExpressions = $this->invalidateMutablePropertyFetchConditionalExpressions($conditionalExpressions);
-		}
-
 		return $this->scopeFactory->create(
 			$arrowFunctionScope->context,
 			$this->isDeclareStrictTypes(),
 			$arrowFunctionScope->getFunction(),
 			$arrowFunctionScope->getNamespace(),
-			$expressionTypes,
-			$nativeExpressionTypes,
-			$conditionalExpressions,
+			$this->invalidateStaticExpressions($arrowFunctionScope->expressionTypes),
+			$arrowFunctionScope->nativeExpressionTypes,
+			$arrowFunctionScope->conditionalExpressions,
 			$arrowFunctionScope->inClosureBindScopeClasses,
 			new ClosureType(),
 			true,

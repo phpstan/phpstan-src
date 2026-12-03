@@ -641,7 +641,7 @@ public:
 		bool shouldCheckLastStatement;
 		if (UNEXPECTED(!isBodyParent(parentNode, shouldCheckLastStatement))) return zv::Val();
 
-		if (shouldCheckLastStatement && stmtCount > 0 && Z_TYPE_P(OBJ_PROP_NUM(self, slots::unresolvedTemplateArguments)) == IS_TRUE) {
+		if (shouldCheckLastStatement && stmtCount > 0) {
 			bool resolve;
 			if (UNEXPECTED(!pt_statement_context_should_resolve_template_arguments(context, resolve))) return zv::Val();
 			if (resolve) return processBodyStmtNodesTwoPass(nodeScopeResolver, parentNode, stmts, scope, storage, nodeCallback, context);
@@ -1764,11 +1764,12 @@ private:
 			if (UNEXPECTED(position.isUndef())) return zv::Val();
 			statementStartTokenPositions.push(std::move(position));
 		}
-		zv::Val parentFrame = pt_mutating_scope_get_current_template_argument_frame(Z_OBJ_P(scopeArg));
+		bool resolvesTemplateArguments = Z_TYPE_P(OBJ_PROP_NUM(self, slots::unresolvedTemplateArguments)) == IS_TRUE;
+		zv::Val parentFrame = pt_mutating_scope_get_current_body_frame(Z_OBJ_P(scopeArg));
 		if (UNEXPECTED(parentFrame.isUndef())) return zv::Val();
 		zv::Val parentConstraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(scopeArg));
 		if (UNEXPECTED(parentConstraints.isUndef())) return zv::Val();
-		zv::Val observationFrame = pt_template_argument_frame_new(parentFrame.raw(), NULL, NULL, parentNode, stmts);
+		zv::Val observationFrame = pt_template_argument_frame_new(parentFrame.raw(), NULL, NULL, parentNode, stmts, NULL, false, NULL, resolvesTemplateArguments);
 		if (UNEXPECTED(observationFrame.isUndef())) return zv::Val();
 		bool statsEnabled;
 		if (UNEXPECTED(!templateArgumentStatsEnabled(statsEnabled))) return zv::Val();
@@ -1829,7 +1830,7 @@ private:
 			finalConstraints = templateArgumentConstraintsCreateEmpty();
 			if (UNEXPECTED(finalConstraints.isUndef())) return zv::Val();
 		}
-		zv::Val staticSites = pt_static_variable_inference_get_sites(OBJ_PROP_NUM(self, slots::staticVariableInference), parentNode, stmts);
+		zv::Val staticSites = resolvesTemplateArguments ? pt_static_variable_inference_get_sites(OBJ_PROP_NUM(self, slots::staticVariableInference), parentNode, stmts) : zv::Val(zv::Arr::empty());
 		if (UNEXPECTED(staticSites.isUndef())) return zv::Val();
 		zv::Val staticVariableTypes = zv::Val(zv::Arr::empty());
 		zv::Val staticVariableConditionalExpressions = zv::Val(zv::Arr::empty());
@@ -1851,7 +1852,13 @@ private:
 			finalConstraints = zv::Val::copyOf(zv::Ref(zend_hash_index_find(Z_ARRVAL_P(inferred.raw()), 2)));
 			staticWalk = zv::Val::copyOf(zv::Ref(zend_hash_index_find(Z_ARRVAL_P(inferred.raw()), 3)));
 		}
-		zv::Val frame = templateArgumentResolverResolve(OBJ_PROP_NUM(self, slots::templateArgumentResolver), finalConstraints.raw(), parentFrame.raw(), statementStartTokenPositions.raw(), parentNode, stmts);
+		zv::Val frame;
+		if (resolvesTemplateArguments) {
+			frame = templateArgumentResolverResolve(OBJ_PROP_NUM(self, slots::templateArgumentResolver), finalConstraints.raw(), parentFrame.raw(), statementStartTokenPositions.raw(), parentNode, stmts);
+		} else {
+			zv::Val noResolutions = zv::Val(zv::Arr::empty());
+			frame = pt_template_argument_frame_new(parentFrame.raw(), noResolutions.raw(), NULL, parentNode, stmts, NULL, false, NULL, false);
+		}
 		if (UNEXPECTED(frame.isUndef())) return zv::Val();
 		if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())) > 0) {
 			frame = pt_template_argument_frame_with_static_variable_types(frame.raw(), staticVariableTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw());

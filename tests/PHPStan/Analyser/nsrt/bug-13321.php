@@ -38,7 +38,7 @@ class Bar
 
 		(function () {
 			assertType(Foo::class, $this->foo);
-			assertType(Foo::class.'|null', $this->writableFoo);
+			assertType(Foo::class, $this->writableFoo);
 
 			echo $this->foo->value;
 		})();

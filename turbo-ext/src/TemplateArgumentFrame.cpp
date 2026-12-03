@@ -95,7 +95,7 @@ public:
 	 * $staticVariableTypes = [], private readonly array
 	 * $staticVariableConditionalExpressions = []); NULL for null / []. false =
 	 * pending exception (a repeated construction modifies readonly properties) */
-	[[nodiscard]] bool construct(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes, zval *staticVariableConditionalExpressions) const
+	[[nodiscard]] bool construct(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes, zval *staticVariableConditionalExpressions, bool resolvesTemplateArguments = true) const
 	{
 		if (UNEXPECTED(Z_TYPE_P(OBJ_PROP_NUM(self, slots::parent)) != IS_UNDEF)) {
 			zend_throw_error(NULL, "Cannot modify readonly property %s::$parent", ZSTR_VAL(self->ce->name));
@@ -158,8 +158,22 @@ public:
 			ZVAL_EMPTY_ARRAY(&value);
 			pt_write_slot(self, slots::staticVariableConditionalExpressions, &value);
 		}
+		ZVAL_BOOL(&value, resolvesTemplateArguments);
+		pt_write_slot(self, slots::resolvesTemplateArguments, &value);
 		return true;
 	}
+
+	/* Mirrors resolvesTemplateArguments(); false = pending exception */
+	[[nodiscard]] bool resolvesTemplateArguments(bool &out) const
+	{
+		zval *value = pt_typed_slot(self, slots::resolvesTemplateArguments, self->ce, "resolvesTemplateArguments");
+		if (UNEXPECTED(value == NULL)) return false;
+		out = Z_TYPE_P(value) == IS_TRUE;
+		return true;
+	}
+
+	/* the resolvesTemplateArguments slot, for the copies of this frame */
+	bool resolvesSlot() const { return Z_TYPE_P(OBJ_PROP_NUM(self, slots::resolvesTemplateArguments)) == IS_TRUE; }
 
 	/* Mirrors getStaticVariableTypes(): [phpdoc, native] or PHP null */
 	zv::Val getStaticVariableTypes(zval *var) const
@@ -215,7 +229,8 @@ public:
 			Z_TYPE_P(OBJ_PROP_NUM(self, slots::observingClosures)) == IS_TRUE,
 			OBJ_PROP_NUM(self, slots::byRefSites),
 			staticVariableTypes,
-			conditionalExpressions
+			conditionalExpressions,
+			resolvesSlot()
 		);
 	}
 
@@ -292,7 +307,8 @@ public:
 			false,
 			byRefSites,
 			OBJ_PROP_NUM(self, slots::staticVariableTypes),
-			OBJ_PROP_NUM(self, slots::staticVariableConditionalExpressions)
+			OBJ_PROP_NUM(self, slots::staticVariableConditionalExpressions),
+			resolvesSlot()
 		);
 	}
 
@@ -336,12 +352,12 @@ public:
 	zval *closureSignatureStmts() const { return OBJ_PROP_NUM(self, slots::closureSignatureStmts); }
 
 	/* new self(...); UNDEF = pending exception */
-	static zv::Val create(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes = NULL, zval *staticVariableConditionalExpressions = NULL)
+	static zv::Val create(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes = NULL, zval *staticVariableConditionalExpressions = NULL, bool resolvesTemplateArguments = true)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_template_argument_frame) != SUCCESS)) return zv::Val();
 		zv::Val frame = zv::Val::adopt(object);
-		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(frame.raw())).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions))) return zv::Val();
+		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(frame.raw())).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments))) return zv::Val();
 		return frame;
 	}
 
@@ -645,9 +661,18 @@ bool pt_template_argument_frame_is_settled_closure_site(zval *frame, zval *site,
 	return true;
 }
 
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites)
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, bool resolvesTemplateArguments)
 {
-	return TemplateArgumentFrame::create(parent != NULL && Z_TYPE_P(parent) == IS_NULL ? NULL : parent, resolutions != NULL && Z_TYPE_P(resolutions) == IS_NULL ? NULL : resolutions, siteStatementIndexes, closureSignatureBody != NULL && Z_TYPE_P(closureSignatureBody) == IS_NULL ? NULL : closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites);
+	return TemplateArgumentFrame::create(parent != NULL && Z_TYPE_P(parent) == IS_NULL ? NULL : parent, resolutions != NULL && Z_TYPE_P(resolutions) == IS_NULL ? NULL : resolutions, siteStatementIndexes, closureSignatureBody != NULL && Z_TYPE_P(closureSignatureBody) == IS_NULL ? NULL : closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, NULL, NULL, resolvesTemplateArguments);
+}
+
+bool pt_template_argument_frame_resolves_template_arguments(zval *frame, bool &out)
+{
+	if (EXPECTED(Z_OBJCE_P(frame) == pt_ce_template_argument_frame)) return TemplateArgumentFrame(Z_OBJ_P(frame)).resolvesTemplateArguments(out);
+	zv::Val result = pt_type_call(Z_OBJ_P(frame), PT_LC("resolvestemplatearguments"), 0, NULL);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
 }
 
 zv::Val pt_template_argument_frame_with_observed_closures(zval *frame, zval *closureResolutions, zval *closureSiteStatementIndexes, zval *settledClosureSites, zval *byRefSites)
@@ -750,7 +775,8 @@ PT_MINIT_REGISTRATION(pt_register_template_argument_frame)
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *parent, *resolutions = NULL, *siteStatementIndexes = NULL, *closureSignatureBody = NULL, *closureSignatureStmts = NULL, *settledClosureSites = NULL, *byRefSites = NULL, *staticVariableTypes = NULL, *staticVariableConditionalExpressions = NULL;
 		bool observingClosures = false;
-		ZEND_PARSE_PARAMETERS_START(1, 10)
+		bool resolvesTemplateArguments = true;
+		ZEND_PARSE_PARAMETERS_START(1, 11)
 			Z_PARAM_OBJECT_OR_NULL(parent)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_ARRAY_OR_NULL(resolutions)
@@ -762,8 +788,9 @@ PT_MINIT_REGISTRATION(pt_register_template_argument_frame)
 			Z_PARAM_ARRAY(byRefSites)
 			Z_PARAM_ARRAY(staticVariableTypes)
 			Z_PARAM_ARRAY(staticVariableConditionalExpressions)
+			Z_PARAM_BOOL(resolvesTemplateArguments)
 		ZEND_PARSE_PARAMETERS_END();
-		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(ZEND_THIS)).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions))) RETURN_THROWS();
+		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(ZEND_THIS)).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments))) RETURN_THROWS();
 	});
 
 	cls.method(sigs::withObservedClosures, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -827,6 +854,7 @@ PT_MINIT_REGISTRATION(pt_register_template_argument_frame)
 	cls.method<&TemplateArgumentFrame::isObserving>(sigs::isObserving);
 
 	cls.method<&TemplateArgumentFrame::isObservingClosures>(sigs::isObservingClosures);
+	cls.method<&TemplateArgumentFrame::resolvesTemplateArguments>(sigs::resolvesTemplateArguments);
 
 	cls.method<&TemplateArgumentFrame::firstSiteStatementIndex>(sigs::firstSiteStatementIndex);
 

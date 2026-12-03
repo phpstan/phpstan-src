@@ -2193,7 +2193,9 @@ zv::Val pt_template_argument_frame_return_type_of_call(zval *acceptor, zval *sco
 /* new TemplateArgumentFrame($parent, $resolutions, $siteStatementIndexes)
  * ($parent / $resolutions NULL or IS_NULL for null, $siteStatementIndexes
  * NULL for []) */
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL);
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true);
+/* $frame->resolvesTemplateArguments(); false = pending exception */
+[[nodiscard]] bool pt_template_argument_frame_resolves_template_arguments(zval *frame, bool &out);
 /* $frame->withObservedClosures($closureResolutions, $closureSiteStatementIndexes, $settledClosureSites); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_with_observed_closures(zval *frame, zval *closureResolutions, zval *closureSiteStatementIndexes, zval *settledClosureSites, zval *byRefSites = NULL);
 /* TemplateArgumentFrame::getByRefSiteMode(): 'local' / 'escaped' / PHP null; UNDEF = pending exception */
@@ -2234,6 +2236,9 @@ zv::Val pt_template_argument_frame_resolution_cache_key_suffix(zval *frame);
 /* MutatingScope.cpp — $scope->getCurrentTemplateArgumentFrame() / the
  * $scope->nativeTypesPromoted property */
 zv::Val pt_mutating_scope_get_current_template_argument_frame(zend_object *scope);
+/* $scope->getCurrentBodyFrame() / ->forgetMutablePropertyFetches() */
+zv::Val pt_mutating_scope_get_current_body_frame(zend_object *scope);
+zv::Val pt_mutating_scope_forget_mutable_property_fetches(zend_object *scope);
 [[nodiscard]] bool pt_mutating_scope_native_types_promoted(zend_object *scope, bool &out);
 
 extern zend_class_entry *pt_ce_assign_target_walk_mode;
@@ -3433,14 +3438,18 @@ zv::Val pt_closure_type_get_by_ref_use_types(zval *closureType);
 /* $closureType->hasUnresolvedTemplateArgumentType(); false = pending
  * exception */
 [[nodiscard]] bool pt_closure_type_has_unresolved_template_argument(zval *closureType, bool &out);
-/* $closureTypeResolver->getClosureType($scope, $expr, $shallow, $storage, $passedToType) /
- * ->buildClosureTypeForClosure(...) / ->buildClosureTypeForArrowFunction(...)
+/* $closureTypeResolver->getShallowClosureType($scope, $expr, $storage, $passedToType) /
+ * ->findCachedClosureType(...) (null or the type) / ->getWalkPassedToTypes(...)
+ * ([phpdoc, native]); NULL / null for null, NULL for [] */
+zv::Val pt_closure_type_resolver_get_shallow_closure_type(zval *resolver, zval *scope, zval *expr, zval *storage, zval *passedToType = NULL);
+zv::Val pt_closure_type_resolver_find_cached_closure_type(zval *resolver, zval *scope, zval *expr, zval *storage, zval *passedToType, zval *nativePassedToType, zval *byRefUseTypes, zend_string *templateSuffix);
+zv::Val pt_closure_type_resolver_get_walk_passed_to_types(zval *resolver, zval *scope, zval *passedToType, zend_string *templateSuffix);
+/* ->buildClosureTypeForClosure(...) / ->buildClosureTypeForArrowFunction(...)
  * / ->getDeclaredClosureType($scope, $expr) — the native bodies for the
  * shadowing class, the methods otherwise (the nullable ones NULL or IS_NULL
  * for null, everything borrowed); UNDEF = pending exception */
-zv::Val pt_closure_type_resolver_get_closure_type(zval *resolver, zval *scope, zval *expr, bool shallow, zval *storage, zval *passedToType = NULL, zval *byRefUseTypes = NULL);
-zv::Val pt_closure_type_resolver_build_closure_type_for_closure(zval *resolver, zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native = false, zval *storage = NULL, zval *passedToType = NULL, zval *nativePassedToType = NULL);
-zv::Val pt_closure_type_resolver_build_closure_type_for_arrow_function(zval *resolver, zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native = false, zval *storage = NULL, zval *passedToType = NULL, zval *nativePassedToType = NULL);
+zv::Val pt_closure_type_resolver_build_closure_type_for_closure(zval *resolver, zval *scope, zval *expr, zval *returnStatements, zval *yieldStatements, zval *executionEnds, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native = false, zval *storage = NULL, zval *passedToType = NULL, zval *nativePassedToType = NULL, zval *byRefUseTypes = NULL);
+zv::Val pt_closure_type_resolver_build_closure_type_for_arrow_function(zval *resolver, zval *scope, zval *expr, zval *arrowScope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, bool native = false, zval *storage = NULL, zval *passedToType = NULL, zval *nativePassedToType = NULL, zval *byRefUseTypes = NULL);
 zv::Val pt_closure_type_resolver_get_declared_closure_type(zval *resolver, zval *scope, zval *expr);
 /* MutatingScope.cpp — the scope calls of the closure ports:
  * ->getFunctionType($type, $isNullable, $isVariadic) /
@@ -3488,6 +3497,11 @@ zv::Val pt_process_arrow_function_result_new(zval *expressionResult, zval *arrow
  * the native bodies for the shadowing class, the methods otherwise (the
  * nullable ones NULL or IS_NULL for null, everything borrowed); UNDEF =
  * pending exception */
+/* $closureProcessor->getClosureType($scope, $expr, $storage, $passedToType,
+ * $byRefUseTypes) (NULL / null for null, NULL for []) /
+ * ClosureProcessor::markCallbackArgument($expr, $invokedDuringCall) */
+zv::Val pt_closure_processor_get_closure_type(zval *processor, zval *scope, zval *expr, zval *storage, zval *passedToType = NULL, zval *byRefUseTypes = NULL);
+void pt_closure_processor_mark_callback_argument(zval *expr, bool invokedDuringCall);
 zv::Val pt_closure_processor_process_closure_node(zval *processor, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scope, zval *storage, zval *nodeCallback, zval *context, zval *passedToType, zval *nativePassedToType = NULL);
 zv::Val pt_closure_processor_process_arrow_function_node(zval *processor, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scope, zval *storage, zval *nodeCallback, zval *passedToType, zval *nativePassedToType = NULL, zval *context = NULL);
 zv::Val pt_closure_processor_process_immediately_called_callable(zval *processor, zval *scope, zval *invalidatedExpressions, zval *uses);

@@ -1426,7 +1426,7 @@ private:
 			zval closureHold;
 			ZVAL_COPY(&closureHold, closure);
 			zv::Val closureHeld = zv::Val::adopt(closureHold);
-			return pt_closure_type_resolver_get_closure_type(slot(slots::closureTypeResolver), beforeScopeHeld.raw(), closureHeld.raw(), false, storage, passedToTypeHold.raw());
+			return pt_closure_processor_get_closure_type(slot(slots::closureProcessor), beforeScopeHeld.raw(), closureHeld.raw(), storage, passedToTypeHold.raw());
 		}
 		return zv::Val::null();
 	}

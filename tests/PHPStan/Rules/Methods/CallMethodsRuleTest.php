@@ -4990,4 +4990,13 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testNullableCallableWithGenericReturnType(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/nullable-callable-generic-return-type.php'], []);
+	}
+
 }

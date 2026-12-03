@@ -3480,19 +3480,12 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		if ($expr instanceof PropertyFetch && $expr->name instanceof Identifier) {
-			$propertyReflection = $this->getInstancePropertyReflection(
-				$this->resolveScopeStateType($expr->var, $native),
-				$expr->name->toString(),
+			return $this->resolvePropertyFetchStateType(
+				$expr->var,
+				$expr->name,
+				$native,
+				$native && NullsafeOperatorHelper::getNullsafeShortcircuitedExpr($expr->var) !== $expr->var,
 			);
-			if ($propertyReflection === null) {
-				return new ErrorType();
-			}
-
-			if ($native) {
-				return $propertyReflection->hasNativeType() ? $propertyReflection->getNativeType() : new MixedType();
-			}
-
-			return $propertyReflection->getReadableType();
 		}
 
 		if ($expr instanceof Expr\StaticPropertyFetch && $expr->name instanceof Node\VarLikeIdentifier) {
@@ -3517,7 +3510,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// the same reflection-derived read as the plain fetch/call arms below,
 		// never a walk of the still-unprocessed node
 		if ($expr instanceof Expr\NullsafePropertyFetch && $expr->name instanceof Identifier) {
-			return TypeCombinator::addNull($this->resolveScopeStateType(new PropertyFetch($expr->var, $expr->name), $native));
+			return TypeCombinator::addNull($this->resolvePropertyFetchStateType($expr->var, $expr->name, $native, true));
 		}
 		if (
 			$expr instanceof Expr\NullsafeMethodCall
@@ -3579,6 +3572,32 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// genuinely non-narrowed expressions (calls, ...) have no
 		// variable-callback hazard, so read them normally.
 		return $native ? $this->getNativeType($expr) : $this->getType($expr);
+	}
+
+	/**
+	 * The state of `$var->name`. Natively, a read on null gives null (with a
+	 * warning), so a receiver that can be null adds null to the property's
+	 * type, unless it short-circuits a nullsafe chain, which adds the null
+	 * itself.
+	 */
+	private function resolvePropertyFetchStateType(Expr $var, Identifier $name, bool $native, bool $receiverShortCircuits): Type
+	{
+		$receiverType = $this->resolveScopeStateType($var, $native);
+		$propertyName = $name->toString();
+		$readsOnNull = $native && !$receiverShortCircuits && TypeCombinator::containsNull($receiverType);
+
+		$propertyReflection = $this->getInstancePropertyReflection($receiverType, $propertyName);
+		if ($propertyReflection === null) {
+			return new ErrorType();
+		}
+
+		if ($native) {
+			$nativeType = $propertyReflection->hasNativeType() ? $propertyReflection->getNativeType() : new MixedType();
+
+			return $readsOnNull ? TypeCombinator::addNull($nativeType) : $nativeType;
+		}
+
+		return $propertyReflection->getReadableType();
 	}
 
 	public function specifyExpressionType(Expr $expr, Type $type, Type $nativeType, TrinaryLogic $certainty): self
@@ -3724,6 +3743,95 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		$this->specifyExpressionTypeInPlace($expr->expr, $type, $nativeType, $certainty);
+	}
+
+	/**
+	 * A narrowing of $expr (applySpecifiedTypesBatch()). An ensure of
+	 * isset()/empty()/?? writes through specifyExpressionType() instead: it
+	 * makes a receiver non-null only for the time of the operand, so its
+	 * fetches keep their state.
+	 */
+	private function specifyNarrowedExpressionTypeInPlace(Expr $expr, Type $type, Type $nativeType): void
+	{
+		$exprString = $this->getNodeKey($expr);
+		// only a receiver that could be null before gave its fetches a null
+		$previousHolder = $this->nativeExpressionTypes[$exprString] ?? null;
+		$couldBeNull = $previousHolder === null
+			|| !$previousHolder->getCertainty()->yes()
+			|| TypeCombinator::containsNull($previousHolder->getType());
+		$this->specifyExpressionTypeInPlace($expr, $type, $nativeType, TrinaryLogic::createYes());
+		if (!$couldBeNull || TypeCombinator::containsNull($nativeType) || $nativeType->isObject()->no()) {
+			return;
+		}
+
+		$this->narrowPropertyFetchesOnNonNullReceiver($exprString, $nativeType);
+	}
+
+	/**
+	 * A property fetch on a receiver that can be null has null in its native
+	 * state, because a read on null gives null. When a narrowing makes the
+	 * receiver non-null, the tracked fetches on it lose that null, unless
+	 * their property can hold null itself.
+	 */
+	private function narrowPropertyFetchesOnNonNullReceiver(string $receiverKey, Type $receiverNativeType): void
+	{
+		$prefix = $receiverKey . '->';
+		foreach ($this->nativeExpressionTypes as $exprString => $holder) {
+			$exprString = (string) $exprString; // @phpstan-ignore cast.useless
+			if (!str_starts_with($exprString, $prefix)) {
+				continue;
+			}
+			$fetch = $holder->getExpr();
+			if (!$fetch instanceof PropertyFetch || !TypeCombinator::containsNull($holder->getType())) {
+				continue;
+			}
+			$propertyNativeType = $this->getNativePropertyTypeFromReceiver($fetch, $receiverKey, $receiverNativeType);
+			if ($propertyNativeType === null || !$propertyNativeType->isNull()->no()) {
+				continue;
+			}
+
+			$this->nativeExpressionTypes[$exprString] = new ExpressionTypeHolder($fetch, TypeCombinator::removeNull($holder->getType()), $holder->getCertainty());
+			if (!$this->nativeTypesPromoted || !isset($this->expressionTypes[$exprString])) {
+				continue;
+			}
+
+			$promotedHolder = $this->expressionTypes[$exprString];
+			$this->expressionTypes[$exprString] = new ExpressionTypeHolder($fetch, TypeCombinator::removeNull($promotedHolder->getType()), $promotedHolder->getCertainty());
+		}
+	}
+
+	/**
+	 * The declared native type of $fetch on a receiver of $receiverNativeType,
+	 * or null when $fetch is not a chain of property fetches from the receiver
+	 * whose every link has a declared native type without null.
+	 */
+	private function getNativePropertyTypeFromReceiver(PropertyFetch $fetch, string $receiverKey, Type $receiverNativeType): ?Type
+	{
+		if (!$fetch->name instanceof Identifier) {
+			return null;
+		}
+
+		if ($this->getNodeKey($fetch->var) === $receiverKey) {
+			$holderType = $receiverNativeType;
+		} elseif ($fetch->var instanceof PropertyFetch) {
+			$holderType = $this->getNativePropertyTypeFromReceiver($fetch->var, $receiverKey, $receiverNativeType);
+			if ($holderType === null || TypeCombinator::containsNull($holderType)) {
+				return null;
+			}
+		} else {
+			return null;
+		}
+
+		$propertyName = $fetch->name->toString();
+		if (!$holderType->hasInstanceProperty($propertyName)->yes()) {
+			return null;
+		}
+		$propertyReflection = $this->getInstancePropertyReflection($holderType, $propertyName);
+		if ($propertyReflection === null || !$propertyReflection->hasNativeType()) {
+			return null;
+		}
+
+		return $propertyReflection->getNativeType();
 	}
 
 	public function assignExpression(Expr $expr, Type $type, Type $nativeType): self
@@ -4675,7 +4783,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$scope = $scope->openSpecificationScope();
 						$scopeIsWorkingCopy = true;
 					}
-					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+					$scope->specifyNarrowedExpressionTypeInPlace($expr, $newType, $newNativeType);
 				}
 
 				$holderType = array_key_exists($exprString, $scope->expressionTypes)
@@ -4698,7 +4806,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 							$scope = $scope->openSpecificationScope();
 							$scopeIsWorkingCopy = true;
 						}
-						$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+						$scope->specifyNarrowedExpressionTypeInPlace($expr, $newType, $newNativeType);
 					}
 				}
 			} else {
@@ -4716,7 +4824,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$scope = $scope->openSpecificationScope();
 						$scopeIsWorkingCopy = true;
 					}
-					$scope->specifyExpressionTypeInPlace($expr, $newType, $newNativeType, TrinaryLogic::createYes());
+					$scope->specifyNarrowedExpressionTypeInPlace($expr, $newType, $newNativeType);
 				}
 			}
 

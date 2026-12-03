@@ -1046,7 +1046,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(7351, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $theirTypes */
 	reg::packed(7362, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $ourNativeTypes */
 	reg::packed(7377, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBases $theirNativeTypes */
-	reg::packed(738, MAY_BE_BOOL), /* completeOffsetWriteBases return */
+	reg::packed(738, MAY_BE_ARRAY), /* completeOffsetWriteBases return */
 	reg::packed(1913, MAY_BE_STRING), /* completeOffsetWriteBase $exprString */
 	reg::packed(7419, 0, 4910), /* completeOffsetWriteBase $holder */
 	reg::packed(7426, MAY_BE_ARRAY, reg::NoString, true, false), /* completeOffsetWriteBase $types */

@@ -346,10 +346,9 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 
 				if ($growingLink !== null) {
 					return [$unresolvedAlias, new ErrorType(sprintf(
-						'Type alias %s refers to %s with a type argument that contains a parameter of %s, so its expansion would never end.',
-						$unresolvedAlias->describe(),
-						$growingLink[1]->describe(),
+						'Type alias %1$s refers to %2$s with a type argument that contains a parameter of %1$s, so its expansion would never end.',
 						$growingLink[0]->describe(),
+						$growingLink[1]->describe(),
 					)), true];
 				}
 

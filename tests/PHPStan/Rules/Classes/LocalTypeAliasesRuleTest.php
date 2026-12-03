@@ -227,12 +227,12 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 			[
 				'Invalid type definition detected in type alias Link.',
 				18,
-				'Type alias Link<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
+				'Type alias Node<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
 			],
 			[
 				'Invalid type definition detected in type alias Node.',
 				18,
-				'Type alias Link<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
+				'Type alias Node<T> refers to Link<T> with a type argument that contains a parameter of Node<T>, so its expansion would never end.',
 			],
 		]);
 	}

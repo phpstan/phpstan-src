@@ -85,6 +85,10 @@ final class ArrayColumnHelper
 		if ($arrayType->isKeyOrderKnown()) {
 			$builder->makeKeyOrderKnown();
 		}
+		$renumberedValueTypes = [];
+		$renumberedOptional = [];
+		$hasKeyedRow = false;
+		$hasIntegerKeyedRow = false;
 
 		foreach ($arrayType->getValueTypes() as $i => $iterableValueType) {
 			[$valueType, $certainty] = $this->getOffsetOrProperty($iterableValueType, $columnType, $scope);
@@ -110,8 +114,32 @@ final class ArrayColumnHelper
 
 			if ($keyType !== null) {
 				$keyType = $this->castToArrayKeyType($keyType, $scope);
+				$hasKeyedRow = true;
+				$hasIntegerKeyedRow = $hasIntegerKeyedRow || !$keyType->isInteger()->no();
+			} elseif (!$arrayType->isKeyOrderKnown()) {
+				// the rows numbered by their positions may come in any order
+				$renumberedValueTypes[] = $valueType;
+				$renumberedOptional[] = $arrayType->isOptionalKey($i);
+				continue;
 			}
 			$builder->setOffsetValueType($keyType, $valueType, $arrayType->isOptionalKey($i));
+		}
+
+		if ($renumberedValueTypes !== []) {
+			if (!$hasKeyedRow) {
+				// every row is numbered by its position, so the rows come in the order of their values
+				return $this->handleConstantArray($arrayType->getValuesInKeyOrder(), $columnType, $indexType, $scope);
+			}
+			if ($hasIntegerKeyedRow) {
+				// the numbers continue after the integer keys of the rows that come before them
+				return null;
+			}
+
+			// each of the numbers holds any of their values
+			$renumberedValueType = TypeCombinator::union(...$renumberedValueTypes);
+			foreach ($renumberedOptional as $optional) {
+				$builder->setOffsetValueType(null, $renumberedValueType, $optional);
+			}
 		}
 
 		if ($arrayType->isUnsealed()->yes()) {
@@ -136,6 +164,11 @@ final class ArrayColumnHelper
 						// the unsealed range remains keyed by the source's
 						// unsealed keys (typically `int`).
 						$unsealedKey = $unsealedTypes[0];
+					}
+
+					if ($renumberedValueTypes !== [] && !$unsealedKey->isInteger()->no()) {
+						// the numbers continue after the integer keys of the extra rows that come before them
+						return null;
 					}
 
 					$builder->makeUnsealed($unsealedKey, $unsealedValueType);

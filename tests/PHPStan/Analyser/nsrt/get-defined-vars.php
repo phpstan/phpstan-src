@@ -11,14 +11,14 @@ assertType('array<string, mixed>', get_defined_vars()); // any variable can exis
 function doFoo(int $param) {
 	$local = "foo";
 	assertType('array{param: int, local: \'foo\'}', get_defined_vars());
-	assertType('array{\'param\', \'local\'}', array_keys(get_defined_vars()));
+	assertType('array{\'local\'|\'param\', \'local\'|\'param\'}', array_keys(get_defined_vars()));
 }
 
 function doBar(int $param) {
 	global $global;
 	$local = "foo";
 	assertType('array{param: int, global: mixed, local: \'foo\'}', get_defined_vars());
-	assertType('array{\'param\', \'global\', \'local\'}', array_keys(get_defined_vars()));
+	assertType('array{\'global\'|\'local\'|\'param\', \'global\'|\'local\'|\'param\', \'global\'|\'local\'|\'param\'}', array_keys(get_defined_vars()));
 }
 
 function doConditional(int $param) {

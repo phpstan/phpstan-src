@@ -33,6 +33,7 @@
 #include "generated/ConstantArrayType.h"
 
 #include <map>
+#include <vector>
 #include <unordered_map>
 
 namespace slots = ptdecl::ConstantArrayType::slot;
@@ -973,10 +974,12 @@ public:
 		} else {
 			writeSlot(ref, slots::optionalKeys, zv::Val(zv::Arr::empty()));
 		}
+		/* a list has its keys in the order it lists them */
+		bool isListYes = trinaryOf(isList.raw()) == PT_TRI_YES;
 		writeSlot(ref, slots::isList, std::move(isList));
 		writeSlot(ref, slots::unsealed, std::move(unsealed));
 		if (!unsealedDeclaration.isNull()) writeSlot(ref, slots::unsealedDeclaration, std::move(unsealedDeclaration));
-		writeSlot(ref, slots::keyOrderKnown, zv::Val::boolean(keyOrderKnown));
+		writeSlot(ref, slots::keyOrderKnown, zv::Val::boolean(keyOrderKnown || isListYes));
 		return true;
 	}
 
@@ -1160,9 +1163,22 @@ public:
 	 * new self(...same..., $this->unsealedDeclaration ?? $this->unsealed, false) */
 	zv::Val forgetKeyOrder() const
 	{
+		return withKeyOrderKnownSlot(false);
+	}
+
+	/* private knowKeyOrder(): forgetKeyOrder()'s twin that sets the flag */
+	zv::Val knowKeyOrder() const
+	{
+		return withKeyOrderKnownSlot(true);
+	}
+
+	/* $this when its keyOrderKnown slot already is $flag, else new self(...same...,
+	 * $this->unsealedDeclaration ?? $this->unsealed, $flag); UNDEF = pending exception */
+	zv::Val withKeyOrderKnownSlot(bool flag) const
+	{
 		bool keyOrderKnown;
 		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return zv::Val();
-		if (!keyOrderKnown) return zv::Val::copyOf(zv::Ref(thisZv()));
+		if (keyOrderKnown == flag) return zv::Val::copyOf(zv::Ref(thisZv()));
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		zval *n = v != NULL ? nextAutoIndexes() : NULL;
@@ -1171,7 +1187,7 @@ public:
 		zval *u = l != NULL ? unsealedSlot() : NULL;
 		if (UNEXPECTED(u == NULL)) return zv::Val();
 		zval *declaration = unsealedDeclarationSlot();
-		return create(k, v, n, o, l, Z_TYPE_P(declaration) == IS_ARRAY ? declaration : u, false);
+		return create(k, v, n, o, l, Z_TYPE_P(declaration) == IS_ARRAY ? declaration : u, flag);
 	}
 
 	/* $type->isKeyOrderKnown() of another shape: the native body for a
@@ -3666,6 +3682,20 @@ public:
 		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 		if (unsealedness == PT_TRI_YES) return thisTraitChunkArray(lengthType, preserveKeys);
 
+		/* which of the values come in which chunk is not known */
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zend_long preserveKnown = trinaryOf(preserveKeys);
+			if (UNEXPECTED(preserveKnown < 0)) return zv::Val();
+			if (preserveKnown != PT_TRI_YES) {
+				zv::Val values = thisGetValuesArray();
+				if (UNEXPECTED(values.isUndef())) return zv::Val();
+				zv::Args args{lengthType, preserveKeys};
+				return callType(Z_OBJ_P(values.raw()), PT_LC("chunkarray"), 2, args);
+			}
+		}
+
 		zv::Val biggerOne = pt_integer_range_from_interval(NullableLong::of(1), NullableLong::null(), 0);
 		if (UNEXPECTED(biggerOne.isUndef())) return zv::Val();
 		zv::Val finiteTypes = pt_type_call_array(Z_OBJ_P(lengthType), PT_LC("getfinitetypes"), 0, NULL);
@@ -3878,12 +3908,38 @@ public:
 		return builderGetArray(builder.raw());
 	}
 
-	zv::Val popArray() const { return removeLastElements(1); }
+	/* the last element can be any of them when the key order is not known:
+	 * $this->makeAllArrayKeysOptional(); else removeLastElements(1) */
+	zv::Val popArray() const
+	{
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) return callType(self, PT_LC("makeallarraykeysoptional"), 0, NULL);
+		return removeLastElements(1);
+	}
 
 	/* the keys in reverse order (integer keys renumbered unless preserved),
 	 * the unsealed pair kept; UNDEF = pending exception */
 	zv::Val reverseArray(zval *preserveKeys) const
 	{
+		/* the integer keys are renumbered by positions that are not known */
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zend_long preserveKnown = trinaryOf(preserveKeys);
+			if (UNEXPECTED(preserveKnown < 0)) return zv::Val();
+			if (preserveKnown != PT_TRI_YES) {
+				bool listsInteger;
+				if (UNEXPECTED(!listsIntegerKey(listsInteger))) return zv::Val();
+				if (listsInteger) {
+					zv::Val walked = withoutPositionsOfKeys();
+					if (UNEXPECTED(walked.isUndef())) return zv::Val();
+					zv::Args args{preserveKeys};
+					return callType(Z_OBJ_P(walked.raw()), PT_LC("reversearray"), 1, args);
+				}
+			}
+		}
+
 		zv::Val builder = builderCreateEmptyKeepingOrder();
 		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
@@ -4026,7 +4082,138 @@ public:
 		return constantBoolean(false);
 	}
 
-	zv::Val shiftArray() const { return removeFirstElements(1, true); }
+	/* the first element can be any of them when the key order is not
+	 * known, and the integer keys are renumbered by positions that are not
+	 * known: all keys optional for string keys, else the shift of
+	 * withoutPositionsOfKeys(); else removeFirstElements(1) */
+	zv::Val shiftArray() const
+	{
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			bool listsInteger;
+			if (UNEXPECTED(!listsIntegerKey(listsInteger))) return zv::Val();
+			if (!listsInteger) return callType(self, PT_LC("makeallarraykeysoptional"), 0, NULL);
+			zv::Val walked = withoutPositionsOfKeys();
+			if (UNEXPECTED(walked.isUndef())) return zv::Val();
+			return callType(Z_OBJ_P(walked.raw()), PT_LC("shiftarray"), 0, NULL);
+		}
+		return removeFirstElements(1, true);
+	}
+
+	/* private listsIntegerKey(): whether one of the listed keys is an
+	 * integer; false = pending exception */
+	[[nodiscard]] bool listsIntegerKey(bool &out) const
+	{
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return false;
+		out = false;
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			if (instanceof_function(Z_OBJCE_P(entry.value().deref().raw()), pt_ce_constant_integer_type)) {
+				out = true;
+				break;
+			}
+		}
+		return true;
+	}
+
+	/* $this->getIterableKeyType()->isInteger(); -1 = pending exception */
+	zend_long iterableKeyIsInteger() const
+	{
+		zv::Val keyType = thisGetIterableKeyType();
+		if (UNEXPECTED(keyType.isUndef())) return -1;
+		return pt_type_op_trinary(Z_OBJ_P(keyType.raw()), PT_OP_IS_INTEGER, 0, NULL);
+	}
+
+	/* private withoutPositionsOfKeys(): the list of the values when every
+	 * key is an integer, the general array otherwise; UNDEF = pending
+	 * exception */
+	zv::Val withoutPositionsOfKeys() const
+	{
+		zend_long isInteger = iterableKeyIsInteger();
+		if (UNEXPECTED(isInteger < 0)) return zv::Val();
+		return isInteger == PT_TRI_YES ? thisGetValuesArray() : degradeToGeneralArray();
+	}
+
+	/* getValuesInKeyOrder(): $this when it knows its key order, else
+	 * $this->getValuesArray(); UNDEF = pending exception */
+	zv::Val getValuesInKeyOrder() const
+	{
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		return known ? zv::Val::copyOf(zv::Ref(thisZv())) : thisGetValuesArray();
+	}
+
+	/* inRenumberingOrder(): $this when it knows its key order or has fewer
+	 * than two integer keys; else each integer key holds the union of their
+	 * values, the required ones listed first, the string keys unchanged;
+	 * UNDEF = pending exception */
+	zv::Val inRenumberingOrder() const
+	{
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (known) return zv::Val::copyOf(zv::Ref(thisZv()));
+
+		zval *k = keyTypes();
+		zval *v = k != NULL ? valueTypes() : NULL;
+		zval *n = v != NULL ? nextAutoIndexes() : NULL;
+		zval *l = n != NULL ? isListSlot() : NULL;
+		zval *u = l != NULL ? unsealedSlot() : NULL;
+		if (UNEXPECTED(u == NULL)) return zv::Val();
+
+		zv::Arr integerValueTypes = zv::Arr::create(arrayCount(k));
+		std::vector<zval *> requiredIntegerKeys;
+		std::vector<zval *> optionalIntegerKeys;
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			zval *keyType = entry.value().deref().raw();
+			if (!instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_integer_type)) continue;
+			zend_long i = (zend_long) entry.indexKey();
+			zval *valueType = arrayIndexObject(v, i, "valueTypes");
+			if (UNEXPECTED(valueType == NULL)) return zv::Val();
+			integerValueTypes.push(zv::Ref(valueType));
+			bool optional;
+			if (UNEXPECTED(!thisIsOptionalKey(i, optional))) return zv::Val();
+			(optional ? optionalIntegerKeys : requiredIntegerKeys).push_back(keyType);
+		}
+		if (arrayCount(integerValueTypes.raw()) < 2) return zv::Val::copyOf(zv::Ref(thisZv()));
+
+		zv::Val integerValueType = combinatorSpread(PT_LC("union"), Z_ARRVAL_P(integerValueTypes.raw()));
+		if (UNEXPECTED(integerValueType.isUndef())) return zv::Val();
+		std::vector<zval *> integerKeys = requiredIntegerKeys;
+		integerKeys.insert(integerKeys.end(), optionalIntegerKeys.begin(), optionalIntegerKeys.end());
+		size_t nextIntegerKey = 0;
+
+		uint32_t count = arrayCount(k);
+		zv::Arr newKeyTypes = zv::Arr::create(count);
+		zv::Arr newValueTypes = zv::Arr::create(count);
+		zv::Arr newOptionalKeys = zv::Arr::create(count);
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			zval *keyType = entry.value().deref().raw();
+			zend_long i = (zend_long) entry.indexKey();
+			bool optional;
+			if (instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_integer_type)) {
+				keyType = integerKeys[nextIntegerKey];
+				nextIntegerKey++;
+				newValueTypes.push(zv::Ref(integerValueType.raw()));
+				optional = nextIntegerKey > requiredIntegerKeys.size();
+			} else {
+				zval *valueType = arrayIndexObject(v, i, "valueTypes");
+				if (UNEXPECTED(valueType == NULL)) return zv::Val();
+				newValueTypes.push(zv::Ref(valueType));
+				if (UNEXPECTED(!thisIsOptionalKey(i, optional))) return zv::Val();
+			}
+			newKeyTypes.push(zv::Ref(keyType));
+			if (optional) {
+				newOptionalKeys.push(zv::Val::integer((zend_long) arrayCount(newKeyTypes.raw()) - 1));
+			}
+		}
+
+		zv::Val renumbered = thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), l, u);
+		if (UNEXPECTED(renumbered.isUndef())) return zv::Val();
+		/* with only integer keys, each position holds any of the values, so the positions are all the order there is */
+		if (arrayCount(integerValueTypes.raw()) != count) return renumbered;
+		return ConstantArrayType(Z_OBJ_P(renumbered.raw())).knowKeyOrder();
+	}
 
 	/* $this->getValuesArray()->degradeToGeneralArray() — the private method
 	 * on the values shape */
@@ -4051,6 +4238,23 @@ public:
 		if (UNEXPECTED(k == NULL)) return zv::Val();
 		zend_long keyTypesCount = arrayCount(k);
 		if (keyTypesCount == 0) return zv::Val::copyOf(zv::Ref(thisZv()));
+
+		/* which of the keys come at the positions is not known, and the
+		 * integer keys are renumbered by them */
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zend_long preserveKnown = trinaryOf(preserveKeys);
+			if (UNEXPECTED(preserveKnown < 0)) return zv::Val();
+			if (preserveKnown == PT_TRI_YES) return callType(self, PT_LC("makeallarraykeysoptional"), 0, NULL);
+			bool listsInteger;
+			if (UNEXPECTED(!listsIntegerKey(listsInteger))) return zv::Val();
+			if (!listsInteger) return callType(self, PT_LC("makeallarraykeysoptional"), 0, NULL);
+			zv::Val walked = withoutPositionsOfKeys();
+			if (UNEXPECTED(walked.isUndef())) return zv::Val();
+			zv::Args args{offsetTypeArg, lengthType, preserveKeys};
+			return callType(Z_OBJ_P(walked.raw()), PT_LC("slicearray"), 3, args);
+		}
 
 		NullableLong offset = NullableLong::null();
 		if (instanceof_function(Z_OBJCE_P(offsetTypeArg), pt_ce_constant_integer_type)) {
@@ -4222,6 +4426,16 @@ public:
 		if (UNEXPECTED(v == NULL)) return zv::Val();
 		zend_long keyTypesCount = arrayCount(k);
 		if (keyTypesCount == 0) return zv::Val::copyOf(zv::Ref(thisZv()));
+
+		/* which of the keys come at the positions is not known */
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zv::Val general = degradeToGeneralArray();
+			if (UNEXPECTED(general.isUndef())) return zv::Val();
+			zv::Args args{offsetTypeArg, lengthType, replacementType};
+			return callType(Z_OBJ_P(general.raw()), PT_LC("splicearray"), 3, args);
+		}
 
 		NullableLong offset = NullableLong::null();
 		if (instanceof_function(Z_OBJCE_P(offsetTypeArg), pt_ce_constant_integer_type)) {
@@ -4983,6 +5197,31 @@ public:
 			zv::Val keyType = pt_integer_range_create_all_greater_than_or_equal_to(&zero);
 			if (UNEXPECTED(keyType.isUndef())) return zv::Val();
 			resultUnsealed = pairOf(keyType.raw(), unsealedSourceTypeArg);
+		}
+
+		/* any of the keys, and any of the extras, can come at any position */
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return zv::Val();
+		if (!known) {
+			zv::Val valueType = combinatorSpread(PT_LC("union"), Z_ARRVAL_P(types));
+			if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+			if (!resultUnsealed.isNull()) {
+				valueType = combinator2(PT_LC("union"), valueType.raw(), unsealedSourceTypeArg);
+				if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+			}
+			zend_long requiredCount = count - arrayCount(o);
+			zv::Arr keyTypesList = zv::Arr::create((uint32_t) count);
+			zv::Arr valueTypesList = zv::Arr::create((uint32_t) count);
+			zv::Arr optionalKeysList = zv::Arr::create((uint32_t) count);
+			for (zend_long i = 0; i < count; i++) {
+				zv::Val keyType = pt_type_new_constant_integer(i);
+				if (UNEXPECTED(keyType.isUndef())) return zv::Val();
+				keyTypesList.push(std::move(keyType));
+				valueTypesList.push(zv::Ref(valueType.raw()));
+				if (i < requiredCount) continue;
+				optionalKeysList.push(zv::Val::integer(i));
+			}
+			return thisRecreate(keyTypesList.raw(), valueTypesList.raw(), autoIndexes.raw(), optionalKeysList.raw(), pt_trinary_singleton(PT_TRI_YES), resultUnsealed.raw());
 		}
 
 		zend_long isListValue = trinaryOf(l);
@@ -8504,6 +8743,14 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 
 	cls.method(sigs::sortKeys, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::sortKeys);
+	});
+
+	cls.method(sigs::getValuesInKeyOrder, [](INTERNAL_FUNCTION_PARAMETERS) {
+		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::getValuesInKeyOrder);
+	});
+
+	cls.method(sigs::inRenumberingOrder, [](INTERNAL_FUNCTION_PARAMETERS) {
+		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::inRenumberingOrder);
 	});
 
 	cls.method(sigs::sharesKeyOrderWith, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -44,8 +44,9 @@ final class ArrayCombineHelper
 			foreach ($constantKeysArrays as $k => $constantKeysArray) {
 				$constantValueArrays = $constantValuesArrays[$k];
 
-				$keyTypes = $constantKeysArray->getValueTypes();
-				$valueTypes = $constantValueArrays->getValueTypes();
+				// the arrays pair their values in the order they have them
+				$keyTypes = $constantKeysArray->getValuesInKeyOrder()->getValueTypes();
+				$valueTypes = $constantValueArrays->getValuesInKeyOrder()->getValueTypes();
 
 				if (count($keyTypes) !== count($valueTypes)) {
 					return [new NeverType(), TrinaryLogic::createYes()];
@@ -57,10 +58,7 @@ final class ArrayCombineHelper
 				}
 
 				$builder = ConstantArrayTypeBuilder::createEmpty();
-				// the arrays pair their values in the order they have them
-				if ($constantKeysArray->isKeyOrderKnown() && $constantValueArrays->isKeyOrderKnown()) {
-					$builder->makeKeyOrderKnown();
-				}
+				$builder->makeKeyOrderKnown();
 				foreach ($keyTypes as $i => $keyType) {
 					if (!array_key_exists($i, $valueTypes)) {
 						$results = [];

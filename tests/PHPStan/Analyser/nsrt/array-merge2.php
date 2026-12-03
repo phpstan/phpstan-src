@@ -7,12 +7,10 @@ use function PHPStan\Testing\assertType;
 class Foo
 {
 
-	/**
-	 * @param array{foo: '1', bar: '2', lall: '3', 2: '2', 3: '3'} $array1
-	 * @param array{foo: '1', bar: '4', lall2: '3', 2: '4', 3: '6'} $array2
-	 */
-	public function arrayMergeArrayShapes($array1, $array2): void
+	public function arrayMergeArrayShapes(): void
 	{
+		$array1 = ['foo' => '1', 'bar' => '2', 'lall' => '3', 2 => '2', 3 => '3'];
+		$array2 = ['foo' => '1', 'bar' => '4', 'lall2' => '3', 2 => '4', 3 => '6'];
 		assertType("array{foo: '1', bar: '2', lall: '3', 0: '2', 1: '3'}", array_merge($array1));
 		assertType("array{foo: '1', bar: '2', lall: '3', 0: '2', 1: '3'}", array_merge([], $array1));
 		assertType("array{foo: '1', bar: '2', lall: '3', 0: '2', 1: '3'}", array_merge($array1, []));

@@ -24,6 +24,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use function array_map;
 use function count;
 use function in_array;
 use function is_int;
@@ -85,8 +86,14 @@ final class ArrayMergeFunctionDynamicReturnTypeExtension implements DynamicFunct
 			foreach ($argTypes as $argIndex => $argType) {
 				$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
 
-				foreach ($argType->getConstantArrays() as $constantArray) {
-					if ($constantArray->isKeyOrderKnown()) {
+				$constantArrays = $argType->getConstantArrays();
+				$renumberedArrays = array_map(static fn (ConstantArrayType $array): ConstantArrayType => $array->inRenumberingOrder(), $constantArrays);
+				if ($renumberedArrays !== $constantArrays) {
+					// the integer keys are renumbered in the order the array has them
+					$argType = TypeCombinator::union(...$renumberedArrays);
+				}
+				foreach ($renumberedArrays as $renumberedArray) {
+					if ($renumberedArray->isKeyOrderKnown()) {
 						continue;
 					}
 

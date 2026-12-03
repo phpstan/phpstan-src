@@ -1916,7 +1916,10 @@ public:
 		zv::Arr keyTypeArrays = zv::Arr::create(totalArrays);
 
 		for (zv::ArrayEntry arrayEntry : zv::ArrRef(constantArrays)) {
-			zval *constantArrayType = arrayEntry.value().raw();
+			// the integer keys are renumbered in the order the array has them
+			zv::Val renumberedArray = callOn(arrayEntry.value().raw(), mInRenumberingOrder);
+			if (UNEXPECTED(renumberedArray.isUndef())) return false;
+			zval *constantArrayType = renumberedArray.raw();
 			zv::Val keyOrderKnown = callOn(constantArrayType, mIsKeyOrderKnown);
 			if (UNEXPECTED(keyOrderKnown.isUndef())) return false;
 			if (!zend_is_true(keyOrderKnown.raw()) && UNEXPECTED(!pt_constant_array_type_builder_forget_key_order(arrayBuilder))) return false;

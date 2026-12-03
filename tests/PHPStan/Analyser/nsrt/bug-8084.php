@@ -15,6 +15,6 @@ class Bug8084
 	public function run(array $arr): void
 	{
 		assertType('0|1', array_shift($arr) ?? throw new Exception());
-		assertType('1|null', array_shift($arr));
+		assertType('0|1|null', array_shift($arr));
 	}
 }

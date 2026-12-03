@@ -66,7 +66,7 @@ final class ImplodeFunctionReturnTypeExtension implements DynamicFunctionReturnT
 			$result = [];
 			foreach ($separatorType->getConstantStrings() as $separator) {
 				foreach ($arrayType->getConstantArrays() as $constantArray) {
-					$constantType = $this->inferConstantType($constantArray, $separator, $isNonEmpty);
+					$constantType = $this->inferConstantType($constantArray->getValuesInKeyOrder(), $separator, $isNonEmpty);
 					if ($constantType !== null) {
 						$result[] = $constantType;
 						continue;

@@ -31,30 +31,48 @@ class Foo
 
 	public function constantArrays(array $arr): void
 	{
-		/** @var array{a: 0, b: 1, c: 2} $arr */
-		assertType('0|1|2', array_shift($arr));
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		assertType('0', array_shift($arr));
 		assertType('array{b: 1, c: 2}', $arr);
 
-		/** @var array{} $arr */
+		$arr = [];
 		assertType('null', array_shift($arr));
 		assertType('array{}', $arr);
 	}
 
 	public function constantArraysWithOptionalKeys(array $arr): void
 	{
-		/** @var array{a?: 0, b: 1, c: 2} $arr */
-		assertType('0|1|2', array_shift($arr));
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['a']);
+		}
+		assertType('0|1', array_shift($arr));
 		assertType('array{b?: 1, c: 2}', $arr);
 
-		/** @var array{a: 0, b?: 1, c: 2} $arr */
-		assertType('0|1|2', array_shift($arr));
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
+		assertType('0', array_shift($arr));
 		assertType('array{b?: 1, c: 2}', $arr);
 
-		/** @var array{a: 0, b: 1, c?: 2} $arr */
-		assertType('0|1|2', array_shift($arr));
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['c']);
+		}
+		assertType('0', array_shift($arr));
 		assertType('array{b: 1, c?: 2}', $arr);
 
-		/** @var array{a?: 0, b?: 1, c?: 2} $arr */
+		$arr = ['a' => 0, 'b' => 1, 'c' => 2];
+		if (rand(0, 1)) {
+			unset($arr['a']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['b']);
+		}
+		if (rand(0, 1)) {
+			unset($arr['c']);
+		}
 		assertType('0|1|2|null', array_shift($arr));
 		assertType('array{b?: 1, c?: 2}', $arr);
 	}

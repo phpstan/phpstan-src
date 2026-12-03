@@ -161,10 +161,18 @@ public:
 				generalize = !boundIsScalar || isArrayKey;
 			}
 		}
-		if (!generalize) return zv::Val::copyOf(zv::Ref(type));
-		zv::Val precision = pt_type_call_static(PT_CLASS_GENERALIZE_PRECISION, PT_LC("templateargument"), 0, NULL);
-		if (UNEXPECTED(precision.isUndef())) return zv::Val();
-		return pt_type_call(Z_OBJ_P(type), PT_LC("generalize"), 1, precision.raw());
+		zv::Val generalized;
+		if (generalize) {
+			zv::Val precision = pt_type_call_static(PT_CLASS_GENERALIZE_PRECISION, PT_LC("templateargument"), 0, NULL);
+			if (UNEXPECTED(precision.isUndef())) return zv::Val();
+			generalized = pt_type_call(Z_OBJ_P(type), PT_LC("generalize"), 1, precision.raw());
+			if (UNEXPECTED(generalized.isUndef())) return zv::Val();
+		} else {
+			generalized = zv::Val::copyOf(zv::Ref(type));
+		}
+
+		/* the order of the keys of an array written in code is as specific as its values */
+		return mapWith(generalized.raw(), forgetKeyOrderCallback);
 	}
 
 private:
@@ -205,6 +213,7 @@ private:
 	static void resolveToBoundsCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 	static void toArgumentCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 	static void removeFinalByKeywordOverridesCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
+	static void forgetKeyOrderCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 };
 
 zv::Val TemplateTypeHelper::resolveTemplateTypes(zval *type, zval *standins, zval *callSiteVariances, zval *positionVariance, bool keepErrorTypes)
@@ -599,6 +608,27 @@ void TemplateTypeHelper::removeFinalByKeywordOverridesCallback(zval *state0, zva
 		if (UNEXPECTED(stripped.isUndef())) return;
 		(void) pt_type_traverser_traverse(return_value, traverse, stripped.raw());
 		return;
+	}
+	(void) pt_type_traverser_traverse(return_value, traverse, type);
+}
+
+/* generalizeInferredTemplateType()'s closure: a ConstantArrayType that is
+ * not a TemplateType replaced by its forgetKeyOrder() */
+void TemplateTypeHelper::forgetKeyOrderCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) state0;
+	(void) state1;
+	zval *type, *traverse;
+	if (UNEXPECTED(!pt_tth_callback_args(argc, argv, type, traverse))) return;
+	if (zv::Ref(type).instanceOf(pt_ce_constant_array_type)) {
+		bool isTemplate;
+		if (UNEXPECTED(!pt_tth_is_template(type, isTemplate))) return;
+		if (!isTemplate) {
+			zv::Val unordered = pt_type_call(Z_OBJ_P(type), PT_LC("forgetkeyorder"), 0, NULL);
+			if (UNEXPECTED(unordered.isUndef())) return;
+			(void) pt_type_traverser_traverse(return_value, traverse, unordered.raw());
+			return;
+		}
 	}
 	(void) pt_type_traverser_traverse(return_value, traverse, type);
 }

@@ -92,7 +92,7 @@ final class ArrayWidening
 			return $array;
 		}
 
-		return new ConstantArrayType($array->getKeyTypes(), $valueTypes, $array->getNextAutoIndexes(), $array->getOptionalKeys(), $array->isList(), $array->getUnsealedTypes());
+		return new ConstantArrayType($array->getKeyTypes(), $valueTypes, $array->getNextAutoIndexes(), $array->getOptionalKeys(), $array->isList(), $array->getUnsealedTypes(), $array->isKeyOrderKnown());
 	}
 
 	/** The type as a bare shape, or null when it is not one. */

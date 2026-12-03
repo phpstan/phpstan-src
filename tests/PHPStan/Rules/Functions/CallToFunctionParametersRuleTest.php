@@ -4044,4 +4044,14 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/recursive-builtin-parameters.php'], $errors);
 	}
 
+	public function testBug12725(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12725.php'], [
+			[
+				'Parameter #1 $a of function Bug12725\\f expects array{bool, string}, array{1: \'yyy\', 0: false} given.',
+				17,
+			],
+		]);
+	}
+
 }

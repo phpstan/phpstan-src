@@ -642,6 +642,48 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$this->assertSame($reasons, $actualResult->reasons, $testDescription);
 	}
 
+	public function testKeyOrder(): void
+	{
+		$a = new ConstantStringType('a');
+		$b = new ConstantStringType('b');
+		$int = new IntegerType();
+		$abOrdered = new ConstantArrayType([$a, $b], [$int, $int]);
+		$baOrdered = new ConstantArrayType([$b, $a], [$int, $int]);
+		$abUnordered = $abOrdered->forgetKeyOrder();
+		$baUnordered = $baOrdered->forgetKeyOrder();
+
+		// a shape that does not know its key order covers every order of its keys
+		$this->assertTrue($abUnordered->isSuperTypeOf($baOrdered)->yes());
+		$this->assertTrue($abUnordered->isSuperTypeOf($abOrdered)->yes());
+		$this->assertTrue($baOrdered->isSuperTypeOf($abUnordered)->maybe());
+		$this->assertTrue($abUnordered->accepts($baOrdered, true)->yes());
+		$this->assertTrue($abUnordered->equals($baUnordered));
+		$this->assertFalse($abUnordered->equals($abOrdered));
+		$this->assertFalse($abOrdered->equals($baOrdered));
+
+		$this->assertSame('array{a: int, b: int}(unordered)', TypeCombinator::union($abUnordered, $baOrdered)->describe(VerbosityLevel::cache()));
+		$this->assertSame('array{a: int, b: int}(unordered)', TypeCombinator::union($baOrdered, $abUnordered)->describe(VerbosityLevel::cache()));
+		$this->assertSame('array{b: int, a: int}', TypeCombinator::intersect($abUnordered, $baOrdered)->describe(VerbosityLevel::cache()));
+		$this->assertSame('array{b: int, a: int}', TypeCombinator::intersect($baOrdered, $abUnordered)->describe(VerbosityLevel::cache()));
+		$this->assertSame('array{a: int, b: int}(unordered)', TypeCombinator::remove($abUnordered, $baOrdered)->describe(VerbosityLevel::cache()));
+		$this->assertInstanceOf(NeverType::class, TypeCombinator::remove($baOrdered, $abUnordered));
+
+		// a shape that might be a list might also hold 0 and 1 in the other order
+		$zero = new ConstantIntegerType(0);
+		$one = new ConstantIntegerType(1);
+		$maybeList = TrinaryLogic::createMaybe();
+		$zeroOneOrdered = new ConstantArrayType([$zero, $one], [$int, $int], [2], isList: $maybeList);
+		$oneZeroUnordered = new ConstantArrayType([$one, $zero], [$int, $int], [2], isList: $maybeList, keyOrderKnown: false);
+		$this->assertTrue($zeroOneOrdered->isKeyOrderKnown());
+		$this->assertFalse($oneZeroUnordered->isKeyOrderKnown());
+		$this->assertTrue($zeroOneOrdered->isSuperTypeOf($oneZeroUnordered)->maybe());
+		$this->assertTrue($zeroOneOrdered->accepts($oneZeroUnordered, true)->maybe());
+
+		// a list holds its keys in their order whether its shape is ordered or not
+		$list = new ConstantArrayType([$zero, $one], [$int, $int], [2], isList: TrinaryLogic::createYes(), keyOrderKnown: false);
+		$this->assertTrue($list->isKeyOrderKnown());
+	}
+
 	public static function dataIsSuperTypeOfWithoutBleedingEdge(): array
 	{
 		// Build the unsealed shapes under an explicit toggle and return one array (no `yield`),
@@ -1669,6 +1711,7 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 	private function buildShape(array $items): ConstantArrayType
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->makeKeyOrderKnown();
 		foreach ($items as [$key, $valueType, $optional]) {
 			$keyType = is_string($key) ? new ConstantStringType($key) : new ConstantIntegerType($key);
 			$builder->setOffsetValueType($keyType, $valueType, $optional);

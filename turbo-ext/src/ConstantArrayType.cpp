@@ -32,6 +32,7 @@
 #include "TypeTraits.h"
 #include "generated/ConstantArrayType.h"
 
+#include <map>
 #include <unordered_map>
 
 namespace slots = ptdecl::ConstantArrayType::slot;
@@ -788,6 +789,8 @@ static void ZEND_FASTCALL catSliceArray(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catIsIterableAtLeastOnce(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catGetArraySize(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catIsList(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL catIsKeyOrderKnown(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL catForgetKeyOrder(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catToBoolean(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catGetValuesArray(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL catDescribe(INTERNAL_FUNCTION_PARAMETERS);
@@ -835,7 +838,7 @@ public:
 	 * ?TrinaryLogic $isList = null, ?array $unsealed = null); the NULL
 	 * arguments stand for the defaults, an IS_NULL $isList/$unsealed for
 	 * the twin's null; false = pending exception */
-	[[nodiscard]] bool construct(zval *keyTypesArg, zval *valueTypesArg, zval *nextAutoIndexesArg, zval *optionalKeysArg, zval *isListArg, zval *unsealedArg)
+	[[nodiscard]] bool construct(zval *keyTypesArg, zval *valueTypesArg, zval *nextAutoIndexesArg, zval *optionalKeysArg, zval *isListArg, zval *unsealedArg, bool keyOrderKnown = true)
 	{
 		/* assert(count($keyTypes) === count($valueTypes)) — an
 		 * AssertionError when the engine evaluates assertions */
@@ -973,13 +976,14 @@ public:
 		writeSlot(ref, slots::isList, std::move(isList));
 		writeSlot(ref, slots::unsealed, std::move(unsealed));
 		if (!unsealedDeclaration.isNull()) writeSlot(ref, slots::unsealedDeclaration, std::move(unsealedDeclaration));
+		writeSlot(ref, slots::keyOrderKnown, zv::Val::boolean(keyOrderKnown));
 		return true;
 	}
 
 	/* new self(...) — exactly the class, with the twin's typed parameters'
 	 * checks; the NULL/IS_NULL conventions of construct(); UNDEF = pending
 	 * exception */
-	static zv::Val create(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes = NULL, zval *optionalKeys = NULL, zval *isList = NULL, zval *unsealed = NULL)
+	static zv::Val create(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes = NULL, zval *optionalKeys = NULL, zval *isList = NULL, zval *unsealed = NULL, bool keyOrderKnown = true)
 	{
 		if (UNEXPECTED(!checkArray(keyTypes, 1) || !checkArray(valueTypes, 2)
 			|| (nextAutoIndexes != NULL && !checkArray(nextAutoIndexes, 3))
@@ -990,7 +994,7 @@ public:
 		}
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_constant_array_type) != SUCCESS)) return zv::Val();
-		if (UNEXPECTED(!ConstantArrayType(Z_OBJ(object)).construct(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed))) {
+		if (UNEXPECTED(!ConstantArrayType(Z_OBJ(object)).construct(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed, keyOrderKnown))) {
 			zval_ptr_dtor(&object);
 			return zv::Val();
 		}
@@ -1103,7 +1107,93 @@ public:
 	{
 		zv::Val kept = keepUnsealedDeclaration(unsealed);
 		if (UNEXPECTED(kept.isUndef())) return zv::Val();
-		return create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw());
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return zv::Val();
+		return create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw(), keyOrderKnown);
+	}
+
+	/* $this->keyOrderKnown || count($this->keyTypes) < 2 || $this->isList->yes();
+	 * false = pending exception */
+	[[nodiscard]] bool isKeyOrderKnown(bool &out) const
+	{
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return false;
+		if (keyOrderKnown) {
+			out = true;
+			return true;
+		}
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return false;
+		if (arrayCount(k) < 2) {
+			out = true;
+			return true;
+		}
+		zval *l = isListSlot();
+		if (UNEXPECTED(l == NULL)) return false;
+		out = trinaryOf(l) == PT_TRI_YES;
+		return true;
+	}
+
+	/* private hasKeyOrderToKeep(): $this->keyOrderKnown && count($this->keyTypes) > 1
+	 * && !$this->isList->yes(); false = pending exception */
+	[[nodiscard]] bool hasKeyOrderToKeep(bool &out) const
+	{
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return false;
+		if (!keyOrderKnown) {
+			out = false;
+			return true;
+		}
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return false;
+		if (arrayCount(k) < 2) {
+			out = false;
+			return true;
+		}
+		zval *l = isListSlot();
+		if (UNEXPECTED(l == NULL)) return false;
+		out = trinaryOf(l) != PT_TRI_YES;
+		return true;
+	}
+
+	/* forgetKeyOrder(): $this when it does not know its key order, else
+	 * new self(...same..., $this->unsealedDeclaration ?? $this->unsealed, false) */
+	zv::Val forgetKeyOrder() const
+	{
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return zv::Val();
+		if (!keyOrderKnown) return zv::Val::copyOf(zv::Ref(thisZv()));
+		zval *k = keyTypes();
+		zval *v = k != NULL ? valueTypes() : NULL;
+		zval *n = v != NULL ? nextAutoIndexes() : NULL;
+		zval *o = n != NULL ? optionalKeys() : NULL;
+		zval *l = o != NULL ? isListSlot() : NULL;
+		zval *u = l != NULL ? unsealedSlot() : NULL;
+		if (UNEXPECTED(u == NULL)) return zv::Val();
+		zval *declaration = unsealedDeclarationSlot();
+		return create(k, v, n, o, l, Z_TYPE_P(declaration) == IS_ARRAY ? declaration : u, false);
+	}
+
+	/* $type->isKeyOrderKnown() of another shape: the native body for a
+	 * native object, the method otherwise; false = pending exception */
+	[[nodiscard]] static bool isKeyOrderKnownOf(zval *type, bool &out)
+	{
+		if (EXPECTED(pt_type_method_is(Z_OBJ_P(type), PT_LC("iskeyorderknown"), catIsKeyOrderKnown))) {
+			return ConstantArrayType(Z_OBJ_P(type)).isKeyOrderKnown(out);
+		}
+		zv::Val result = callType(Z_OBJ_P(type), PT_LC("iskeyorderknown"), 0, NULL);
+		if (UNEXPECTED(result.isUndef())) return false;
+		out = zend_is_true(result.raw());
+		return true;
+	}
+
+	/* $type->forgetKeyOrder() of another shape, as isKeyOrderKnownOf() */
+	static zv::Val forgetKeyOrderOf(zval *type)
+	{
+		if (EXPECTED(pt_type_method_is(Z_OBJ_P(type), PT_LC("forgetkeyorder"), catForgetKeyOrder))) {
+			return ConstantArrayType(Z_OBJ_P(type)).forgetKeyOrder();
+		}
+		return callType(Z_OBJ_P(type), PT_LC("forgetkeyorder"), 0, NULL);
 	}
 
 	/* [$this] */
@@ -1341,7 +1431,7 @@ public:
 				continue;
 			}
 
-			zv::Val builder = builderCreateEmpty();
+			zv::Val builder = builderCreateEmptyKeepingOrder();
 			if (UNEXPECTED(builder.isUndef())) return zv::Val();
 			if (UNEXPECTED(!builderCall0(builder.raw(), PT_LC("disablearraydegradation")))) return zv::Val();
 			for (zv::ArrayEntry entry : keys.arrRef()) {
@@ -1437,12 +1527,7 @@ public:
 	zv::Val sortKeys() const
 	{
 		zval *k = keyTypes();
-		zval *v = k != NULL ? valueTypes() : NULL;
-		zval *n = v != NULL ? nextAutoIndexes() : NULL;
-		zval *o = n != NULL ? optionalKeys() : NULL;
-		zval *l = o != NULL ? isListSlot() : NULL;
-		zval *u = l != NULL ? unsealedSlot() : NULL;
-		if (UNEXPECTED(u == NULL)) return zv::Val();
+		if (UNEXPECTED(k == NULL)) return zv::Val();
 
 		/* $indices = array_keys($this->keyTypes); usort($indices, fn ($a, $b) => value($a) <=> value($b)) */
 		uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(k));
@@ -1455,6 +1540,269 @@ public:
 			indices.push(zv::Val::integer((zend_long) entry.indexKey()));
 		}
 		if (UNEXPECTED(!usortIndicesByValue(indices, values))) return zv::Val();
+
+		return reorderKeys(indices);
+	}
+
+	/* sharesKeyOrderWith(): whether both shapes know their key order and
+	 * list the keys they share in the same order; false = pending exception */
+	[[nodiscard]] bool sharesKeyOrderWith(zend_object *other, bool &out) const
+	{
+		bool known;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(known))) return false;
+		if (known) {
+			zval otherZv;
+			ZVAL_OBJ(&otherZv, other);
+			if (UNEXPECTED(!isKeyOrderKnownOf(&otherZv, known))) return false;
+		}
+		if (!known) {
+			out = false;
+			return true;
+		}
+
+		zv::Val otherKeyIndexMap = ConstantArrayType(other).getKeyIndexMap();
+		if (UNEXPECTED(otherKeyIndexMap.isUndef())) return false;
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return false;
+		zend_long lastIndex = -1;
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			zv::Val keyValueZv = keyValue(entry.value().deref().raw());
+			if (UNEXPECTED(keyValueZv.isUndef())) return false;
+			zval *otherIndex = mapFind(Z_ARRVAL_P(otherKeyIndexMap.raw()), keyValueZv.raw());
+			if (otherIndex == NULL || Z_TYPE_P(otherIndex) != IS_LONG) continue;
+			if (Z_LVAL_P(otherIndex) < lastIndex) {
+				out = false;
+				return true;
+			}
+			lastIndex = Z_LVAL_P(otherIndex);
+		}
+
+		out = true;
+		return true;
+	}
+
+	/* inKeyOrderOf(): $this with its keys in the order of the first of the
+	 * shapes that knows its key order and lists every key of this one, else
+	 * $this->forgetKeyOrder(); UNDEF = pending exception */
+	zv::Val inKeyOrderOf(zval *shapes, uint32_t count) const
+	{
+		bool keepOrder;
+		if (UNEXPECTED(!hasKeyOrderToKeep(keepOrder))) return zv::Val();
+		if (!keepOrder) return zv::Val::copyOf(zv::Ref(thisZv()));
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return zv::Val();
+
+		for (uint32_t s = 0; s < count; s++) {
+			zval *shape = zv::Ref(&shapes[s]).deref().raw();
+			bool known;
+			if (UNEXPECTED(!isKeyOrderKnownOf(shape, known))) return zv::Val();
+			if (!known) continue;
+
+			zv::Val shapeKeyIndexMap = ConstantArrayType(Z_OBJ_P(shape)).getKeyIndexMap();
+			if (UNEXPECTED(shapeKeyIndexMap.isUndef())) return zv::Val();
+			/* $indices[$shapeIndex] = $i; ksort($indices) */
+			std::map<zend_long, zend_long> byShapeIndex;
+			bool listsAll = true;
+			for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+				zv::Val keyValueZv = keyValue(entry.value().deref().raw());
+				if (UNEXPECTED(keyValueZv.isUndef())) return zv::Val();
+				zval *shapeIndex = mapFind(Z_ARRVAL_P(shapeKeyIndexMap.raw()), keyValueZv.raw());
+				if (shapeIndex == NULL || Z_TYPE_P(shapeIndex) != IS_LONG) {
+					listsAll = false;
+					break;
+				}
+				byShapeIndex[Z_LVAL_P(shapeIndex)] = (zend_long) entry.indexKey();
+			}
+			if (!listsAll) continue;
+
+			zv::Arr indices = zv::Arr::create((uint32_t) byShapeIndex.size());
+			for (const auto &pair : byShapeIndex) {
+				indices.push(zv::Val::integer(pair.second));
+			}
+			return reorderKeys(indices);
+		}
+
+		return forgetKeyOrderOf(thisZv());
+	}
+
+	/* getKeyTypesInMergedOrderWith(): the keys of $this and $other in an
+	 * order both keep - a key only one of them lists stays between the keys
+	 * it is listed between there - or null when they do not share their key
+	 * order; UNDEF = pending exception */
+	zv::Val getKeyTypesInMergedOrderWith(zend_object *other) const
+	{
+		ConstantArrayType otherShape(other);
+		bool shares;
+		if (UNEXPECTED(!sharesKeyOrderWith(other, shares))) return zv::Val();
+		if (!shares) return zv::Val::null();
+
+		zv::Val keyIndexMap = getKeyIndexMap();
+		if (UNEXPECTED(keyIndexMap.isUndef())) return zv::Val();
+		zv::Val otherKeyIndexMap = otherShape.getKeyIndexMap();
+		if (UNEXPECTED(otherKeyIndexMap.isUndef())) return zv::Val();
+		zval *k = keyTypes();
+		zval *otherK = k != NULL ? otherShape.keyTypes() : NULL;
+		if (UNEXPECTED(otherK == NULL)) return zv::Val();
+		zend_long count = (zend_long) arrayCount(k);
+		zend_long otherCount = (zend_long) arrayCount(otherK);
+
+		zv::Arr merged = zv::Arr::create((uint32_t) (count + otherCount));
+		auto listedIn = [&](zval *keyType, zval *map, bool &out) -> bool {
+			zv::Val keyValueZv = keyValue(keyType);
+			if (UNEXPECTED(keyValueZv.isUndef())) return false;
+			out = mapFind(Z_ARRVAL_P(map), keyValueZv.raw()) != NULL;
+			return true;
+		};
+		zend_long i = 0;
+		zend_long j = 0;
+		while (i < count || j < otherCount) {
+			if (i < count) {
+				zval *keyType = arrayIndexObject(k, i, "keyTypes");
+				if (UNEXPECTED(keyType == NULL)) return zv::Val();
+				bool inOther;
+				if (UNEXPECTED(!listedIn(keyType, otherKeyIndexMap.raw(), inOther))) return zv::Val();
+				if (!inOther) {
+					merged.push(zv::Ref(keyType));
+					i++;
+					continue;
+				}
+			}
+			if (j < otherCount) {
+				zval *keyType = arrayIndexObject(otherK, j, "keyTypes");
+				if (UNEXPECTED(keyType == NULL)) return zv::Val();
+				bool inThis;
+				if (UNEXPECTED(!listedIn(keyType, keyIndexMap.raw(), inThis))) return zv::Val();
+				if (!inThis) {
+					merged.push(zv::Ref(keyType));
+					j++;
+					continue;
+				}
+			}
+			/* the next key of both is the same shared key */
+			zval *keyType = arrayIndexObject(k, i, "keyTypes");
+			if (UNEXPECTED(keyType == NULL)) return zv::Val();
+			merged.push(zv::Ref(keyType));
+			i++;
+			j++;
+		}
+
+		return zv::Val(std::move(merged));
+	}
+
+	/* inMergedKeyOrderOf(): $this, holding the keys of $a and $b merged,
+	 * with its keys in an order both keep - a key only one of them lists
+	 * stays between the keys it is listed between there - else
+	 * $this->forgetKeyOrder() when they do not share their key order;
+	 * UNDEF = pending exception */
+	zv::Val inMergedKeyOrderOf(zend_object *a, zend_object *b) const
+	{
+		ConstantArrayType aShape(a);
+		ConstantArrayType bShape(b);
+		bool shares;
+		if (UNEXPECTED(!aShape.sharesKeyOrderWith(b, shares))) return zv::Val();
+		if (!shares) return forgetKeyOrderOf(thisZv());
+
+		zv::Val aKeyIndexMap = aShape.getKeyIndexMap();
+		if (UNEXPECTED(aKeyIndexMap.isUndef())) return zv::Val();
+		zv::Val bKeyIndexMap = bShape.getKeyIndexMap();
+		if (UNEXPECTED(bKeyIndexMap.isUndef())) return zv::Val();
+		zval *aK = aShape.keyTypes();
+		zval *bK = aK != NULL ? bShape.keyTypes() : NULL;
+		zval *k = bK != NULL ? keyTypes() : NULL;
+		if (UNEXPECTED(k == NULL)) return zv::Val();
+		zend_long aCount = (zend_long) arrayCount(aK);
+		zend_long bCount = (zend_long) arrayCount(bK);
+
+		zv::Arr positions = zv::Arr::create((uint32_t) (aCount + bCount));
+		zend_long position = 0;
+		auto place = [&](zval *keyType) -> bool {
+			zv::Val keyValueZv = keyValue(keyType);
+			if (UNEXPECTED(keyValueZv.isUndef())) return false;
+			zval positionZv;
+			ZVAL_LONG(&positionZv, position);
+			position++;
+			return mapSet(positions.table(), keyValueZv.raw(), &positionZv);
+		};
+		auto listedIn = [&](zval *keyType, zval *keyIndexMap, bool &out) -> bool {
+			zv::Val keyValueZv = keyValue(keyType);
+			if (UNEXPECTED(keyValueZv.isUndef())) return false;
+			out = mapFind(Z_ARRVAL_P(keyIndexMap), keyValueZv.raw()) != NULL;
+			return true;
+		};
+		zend_long i = 0;
+		zend_long j = 0;
+		while (i < aCount || j < bCount) {
+			if (i < aCount) {
+				zval *keyType = arrayIndexObject(aK, i, "keyTypes");
+				if (UNEXPECTED(keyType == NULL)) return zv::Val();
+				bool inB;
+				if (UNEXPECTED(!listedIn(keyType, bKeyIndexMap.raw(), inB))) return zv::Val();
+				if (!inB) {
+					if (UNEXPECTED(!place(keyType))) return zv::Val();
+					i++;
+					continue;
+				}
+			}
+			if (j < bCount) {
+				zval *keyType = arrayIndexObject(bK, j, "keyTypes");
+				if (UNEXPECTED(keyType == NULL)) return zv::Val();
+				bool inA;
+				if (UNEXPECTED(!listedIn(keyType, aKeyIndexMap.raw(), inA))) return zv::Val();
+				if (!inA) {
+					if (UNEXPECTED(!place(keyType))) return zv::Val();
+					j++;
+					continue;
+				}
+			}
+			/* the next key of both is the same shared key */
+			zval *keyType = arrayIndexObject(aK, i, "keyTypes");
+			if (UNEXPECTED(keyType == NULL || !place(keyType))) return zv::Val();
+			i++;
+			j++;
+		}
+
+		std::map<zend_long, zend_long> byPosition;
+		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+			zv::Val keyValueZv = keyValue(entry.value().deref().raw());
+			if (UNEXPECTED(keyValueZv.isUndef())) return zv::Val();
+			zval *keyPosition = mapFind(positions.table(), keyValueZv.raw());
+			if (UNEXPECTED(keyPosition == NULL || Z_TYPE_P(keyPosition) != IS_LONG)) {
+				zend_throw_error(NULL, "phpstan_turbo: a merged key is in neither shape");
+				return zv::Val();
+			}
+			byPosition[Z_LVAL_P(keyPosition)] = (zend_long) entry.indexKey();
+		}
+		zv::Arr indices = zv::Arr::create((uint32_t) byPosition.size());
+		for (const auto &pair : byPosition) {
+			indices.push(zv::Val::integer(pair.second));
+		}
+		return reorderKeys(indices);
+	}
+
+	/* private reorderKeys(): $this when the indices keep the order, else the
+	 * keys, values and optional keys in the order of the indices;
+	 * UNDEF = pending exception */
+	zv::Val reorderKeys(zv::Arr &indices) const
+	{
+		zval *k = keyTypes();
+		zval *v = k != NULL ? valueTypes() : NULL;
+		zval *n = v != NULL ? nextAutoIndexes() : NULL;
+		zval *o = n != NULL ? optionalKeys() : NULL;
+		zval *l = o != NULL ? isListSlot() : NULL;
+		zval *u = l != NULL ? unsealedSlot() : NULL;
+		if (UNEXPECTED(u == NULL)) return zv::Val();
+
+		uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(k));
+		bool unchanged = true;
+		zend_long expected = 0;
+		for (zv::ArrayEntry entry : indices.arrRef()) {
+			if (zv::Ref(entry.value().deref().raw()).asLong() != expected) {
+				unchanged = false;
+				break;
+			}
+			expected++;
+		}
+		if (unchanged && expected == (zend_long) count) return zv::Val::copyOf(zv::Ref(thisZv()));
 
 		zv::Arr newKeyTypes = zv::Arr::create(count);
 		zv::Arr newValueTypes = zv::Arr::create(count);
@@ -1503,6 +1851,36 @@ public:
 		if (compound && !isIntersection) {
 			zv::Args args{thisZv(), strictTypes};
 			return pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
+		}
+
+		zv::Val orderConstantArrays = pt_type_call_array(Z_OBJ_P(type), PT_LC("getconstantarrays"), 0, NULL);
+		if (UNEXPECTED(orderConstantArrays.isUndef())) return zv::Val();
+		if (arrayCount(orderConstantArrays.raw()) == 1) {
+			zval *constantArray = arrayIndexObject(orderConstantArrays.raw(), 0, "constantArrays");
+			if (UNEXPECTED(constantArray == NULL)) return zv::Val();
+			/* the shape that does not know its key order may hold its keys in
+			 * another order than this one */
+			bool keepOrder;
+			if (UNEXPECTED(!hasKeyOrderToKeep(keepOrder))) return zv::Val();
+			bool otherKnown;
+			if (UNEXPECTED(!isKeyOrderKnownOf(constantArray, otherKnown))) return zv::Val();
+			if (keepOrder && !otherKnown) {
+				zv::Val unordered = forgetKeyOrder();
+				if (UNEXPECTED(unordered.isUndef())) return zv::Val();
+				zv::Val accepted = ConstantArrayType(Z_OBJ_P(unordered.raw())).accepts(type, strictTypes);
+				if (UNEXPECTED(accepted.isUndef())) return zv::Val();
+				zv::Val maybe = pt_type_accepts_result(PT_TRI_MAYBE);
+				if (UNEXPECTED(maybe.isUndef())) return zv::Val();
+				return pt_type_result_and(std::move(accepted), maybe.raw());
+			}
+			/* an array never has its keys in two orders */
+			bool thisKnown;
+			if (UNEXPECTED(!thisIsKeyOrderKnown(thisKnown))) return zv::Val();
+			if (thisKnown && otherKnown) {
+				bool shares;
+				if (UNEXPECTED(!sharesKeyOrderWith(Z_OBJ_P(constantArray), shares))) return zv::Val();
+				if (!shares) return pt_type_accepts_result(PT_TRI_NO);
+			}
 		}
 
 		zend_long isUnsealed = thisIsUnsealed();
@@ -1907,6 +2285,16 @@ public:
 		}
 
 		if (instanceof_function(Z_OBJCE_P(type), pt_ce_constant_array_type)) {
+			/* an array never has its keys in two orders */
+			bool thisKnown, typeKnown = false;
+			if (UNEXPECTED(!thisIsKeyOrderKnown(thisKnown))) return zv::Val();
+			if (thisKnown && UNEXPECTED(!isKeyOrderKnownOf(type, typeKnown))) return zv::Val();
+			if (thisKnown && typeKnown) {
+				bool shares;
+				if (UNEXPECTED(!sharesKeyOrderWith(Z_OBJ_P(type), shares))) return zv::Val();
+				if (!shares) return pt_type_is_super_type_of_result(PT_TRI_NO);
+			}
+
 			zend_long thisUnsealedness = thisIsUnsealed();
 			if (UNEXPECTED(thisUnsealedness < 0)) return zv::Val();
 			zend_long typeUnsealedness = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isunsealed"), 0, NULL);
@@ -2136,6 +2524,20 @@ public:
 				}
 			}
 
+			/* the shape that does not know its key order may hold its keys
+			 * in another order than this one */
+			bool keepOrder;
+			if (UNEXPECTED(!hasKeyOrderToKeep(keepOrder))) return zv::Val();
+			if (keepOrder) {
+				bool otherKnown;
+				if (UNEXPECTED(!isKeyOrderKnownOf(type, otherKnown))) return zv::Val();
+				if (!otherKnown) {
+					zv::Val maybe = pt_type_is_super_type_of_result(PT_TRI_MAYBE);
+					if (UNEXPECTED(maybe.isUndef())) return zv::Val();
+					results.push(std::move(maybe));
+				}
+			}
+
 			/* IsSuperTypeOfResult::createYes()->and(...$results) */
 			zv::Val yes = pt_type_is_super_type_of_result(PT_TRI_YES);
 			if (UNEXPECTED(yes.isUndef())) return zv::Val();
@@ -2253,35 +2655,76 @@ public:
 			return true;
 		}
 
+		bool keyOrderKnown, otherKeyOrderKnown;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(keyOrderKnown))) return false;
+		if (UNEXPECTED(!isKeyOrderKnownOf(type, otherKeyOrderKnown))) return false;
+		if (keyOrderKnown != otherKeyOrderKnown) {
+			out = false;
+			return true;
+		}
+
 		zval *v = valueTypes();
 		zval *otherV = v != NULL ? slotOf(other, slots::valueTypes, "valueTypes") : NULL;
 		if (UNEXPECTED(otherV == NULL)) return false;
-		for (zv::ArrayEntry entry : zv::ArrRef(k)) {
-			zend_long i = (zend_long) entry.indexKey();
-			zval *keyType = entry.value().deref().raw();
-			zval *valueType = arrayIndexObject(v, i, "valueTypes");
-			zval *otherValueType = valueType != NULL ? arrayIndexObject(otherV, i, "valueTypes") : NULL;
-			if (UNEXPECTED(otherValueType == NULL)) return false;
-			if (!pt_call_type_equals(valueType, otherValueType)) {
-				if (UNEXPECTED(EG(exception))) return false;
-				out = false;
-				return true;
+		if (keyOrderKnown) {
+			for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+				zend_long i = (zend_long) entry.indexKey();
+				zval *keyType = entry.value().deref().raw();
+				zval *valueType = arrayIndexObject(v, i, "valueTypes");
+				zval *otherValueType = valueType != NULL ? arrayIndexObject(otherV, i, "valueTypes") : NULL;
+				if (UNEXPECTED(otherValueType == NULL)) return false;
+				if (!pt_call_type_equals(valueType, otherValueType)) {
+					if (UNEXPECTED(EG(exception))) return false;
+					out = false;
+					return true;
+				}
+				zval *otherKeyType = arrayIndexObject(otherK, i, "keyTypes");
+				if (UNEXPECTED(otherKeyType == NULL)) return false;
+				if (!pt_call_type_equals(keyType, otherKeyType)) {
+					if (UNEXPECTED(EG(exception))) return false;
+					out = false;
+					return true;
+				}
 			}
-			zval *otherKeyType = arrayIndexObject(otherK, i, "keyTypes");
-			if (UNEXPECTED(otherKeyType == NULL)) return false;
-			if (!pt_call_type_equals(keyType, otherKeyType)) {
-				if (UNEXPECTED(EG(exception))) return false;
-				out = false;
-				return true;
-			}
-		}
 
-		zval *o = optionalKeys();
-		zval *otherO = o != NULL ? slotOf(other, slots::optionalKeys, "optionalKeys") : NULL;
-		if (UNEXPECTED(otherO == NULL)) return false;
-		if (!zend_is_identical(o, otherO)) {
-			out = false;
-			return true;
+			zval *o = optionalKeys();
+			zval *otherO = o != NULL ? slotOf(other, slots::optionalKeys, "optionalKeys") : NULL;
+			if (UNEXPECTED(otherO == NULL)) return false;
+			if (!zend_is_identical(o, otherO)) {
+				out = false;
+				return true;
+			}
+		} else {
+			/* shapes that do not know their key order are the same type
+			 * whatever order they list their keys in */
+			zv::Val otherKeyIndexMap = ConstantArrayType(other).getKeyIndexMap();
+			if (UNEXPECTED(otherKeyIndexMap.isUndef())) return false;
+			for (zv::ArrayEntry entry : zv::ArrRef(k)) {
+				zend_long i = (zend_long) entry.indexKey();
+				zv::Val keyValueZv = keyValue(entry.value().deref().raw());
+				if (UNEXPECTED(keyValueZv.isUndef())) return false;
+				zval *jZv = mapFind(Z_ARRVAL_P(otherKeyIndexMap.raw()), keyValueZv.raw());
+				if (jZv == NULL) {
+					out = false;
+					return true;
+				}
+				zend_long j = Z_LVAL_P(jZv);
+				zval *valueType = arrayIndexObject(v, i, "valueTypes");
+				zval *otherValueType = valueType != NULL ? arrayIndexObject(otherV, j, "valueTypes") : NULL;
+				if (UNEXPECTED(otherValueType == NULL)) return false;
+				if (!pt_call_type_equals(valueType, otherValueType)) {
+					if (UNEXPECTED(EG(exception))) return false;
+					out = false;
+					return true;
+				}
+				bool optional, otherOptional;
+				if (UNEXPECTED(!thisIsOptionalKey(i, optional))) return false;
+				if (UNEXPECTED(!ConstantArrayType(other).isOptionalKey(j, otherOptional))) return false;
+				if (optional != otherOptional) {
+					out = false;
+					return true;
+				}
+			}
 		}
 
 		/* Both `unsealed === null` (legacy / pre-bleeding-edge, where
@@ -3242,7 +3685,7 @@ public:
 				if (isConstantInteger && UNEXPECTED(!pt_constant_integer_get_value(Z_OBJ_P(finiteType), length))) return zv::Val();
 				if (!isConstantInteger || length < 1) return thisTraitChunkArray(lengthType, preserveKeys);
 
-				zv::Val builder = builderCreateEmpty();
+				zv::Val builder = builderCreateEmptyKeepingOrder();
 				if (UNEXPECTED(builder.isUndef())) return zv::Val();
 
 				zend_long keyTypesCount = arrayCount(k);
@@ -3279,7 +3722,8 @@ public:
 	 * UNDEF = pending exception */
 	zv::Val fillKeysArray(zval *valueType) const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *v = valueTypes();
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
 
@@ -3340,7 +3784,8 @@ public:
 	 * flipped; UNDEF = pending exception */
 	zv::Val flipArray() const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
@@ -3391,7 +3836,8 @@ public:
 	 * pending exception */
 	zv::Val intersectKeyArray(zval *otherArraysType) const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
@@ -3438,7 +3884,8 @@ public:
 	 * the unsealed pair kept; UNDEF = pending exception */
 	zv::Val reverseArray(zval *preserveKeys) const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
@@ -3701,7 +4148,8 @@ public:
 			return callType(Z_OBJ_P(shifted.raw()), PT_LC("slicearray"), 3, args);
 		}
 
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *v = valueTypes();
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
 		zend_long preserve = trinaryOf(preserveKeys);
@@ -3847,7 +4295,7 @@ public:
 			zend_long removeKeysCount = 0;
 			zend_long optionalKeysBeforeReplacement = 0;
 
-			zv::Val builder = builderCreateEmpty();
+			zv::Val builder = builderCreateEmptyKeepingOrder();
 			if (UNEXPECTED(builder.isUndef())) return zv::Val();
 			for (zend_long i = 0;; i++) {
 				bool isOptional;
@@ -4034,7 +4482,7 @@ public:
 
 		if ((zend_long) builderData.arrRef().size() > limit) return intersectedWithNonEmpty();
 
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
 		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		for (zv::ArrayEntry entry : builderData.arrRef()) {
 			zval *triple = entry.value().deref().raw();
@@ -4252,7 +4700,8 @@ public:
 	 * reindexing, the unsealed pair carried; UNDEF = pending exception */
 	zv::Val removeFirstElements(zend_long length, bool reindex) const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		if (UNEXPECTED(builder.isUndef() || v == NULL)) return zv::Val();
@@ -5431,8 +5880,12 @@ public:
 			if (UNEXPECTED(inferred < 0)) return zv::Val();
 			isListValue = naiveIsList | inferred;
 		}
+		/* the keys do not come in one known order: a list in one order may not be one in the other */
+		bool sharesKeyOrder;
+		if (UNEXPECTED(!sharesKeyOrderWith(other, sharesKeyOrder))) return zv::Val();
+		if (!sharesKeyOrder) isListValue = thisIsListValue == otherIsListValue ? thisIsListValue : PT_TRI_MAYBE;
 
-		return thisRecreate(keyTypesNew.raw(), valueTypesNew.raw(), nextAutoIndexesNew.raw(), optionalKeysUnique.raw(), pt_trinary_singleton(isListValue), resultUnsealed.raw());
+		return inMergedKeyOrder(otherArray, sharesKeyOrder, thisRecreate(keyTypesNew.raw(), valueTypesNew.raw(), nextAutoIndexesNew.raw(), optionalKeysUnique.raw(), pt_trinary_singleton(isListValue), resultUnsealed.raw()));
 	}
 
 	/* private: our keys with the other's values unioned in (optional where
@@ -5507,8 +5960,11 @@ public:
 			if (UNEXPECTED(inferred < 0)) return zv::Val();
 			isListValue = naiveIsList | inferred;
 		}
+		bool sharesKeyOrder;
+		if (UNEXPECTED(!sharesKeyOrderWith(other, sharesKeyOrder))) return zv::Val();
+		if (!sharesKeyOrder) isListValue = thisIsListValue == otherIsListValue ? thisIsListValue : PT_TRI_MAYBE;
 
-		return thisRecreate(k, valueTypesNew.raw(), nextAutoIndexesNew.raw(), optionalKeysUnique.raw(), pt_trinary_singleton(isListValue), u);
+		return inMergedKeyOrder(otherArray, sharesKeyOrder, thisRecreate(k, valueTypesNew.raw(), nextAutoIndexesNew.raw(), optionalKeysUnique.raw(), pt_trinary_singleton(isListValue), u));
 	}
 
 	/* private, memoized in $keyIndexMap: key value → index; UNDEF =
@@ -5774,7 +6230,7 @@ public:
 			}
 
 			if ((zend_long) keptPositions.arrRef().size() < arrayCount(k)) {
-				zv::Val builder = builderCreateEmpty();
+				zv::Val builder = builderCreateEmptyKeepingOrder();
 				if (UNEXPECTED(builder.isUndef())) return zv::Val();
 				for (zv::ArrayEntry entry : keptPositions.arrRef()) {
 					zend_long position = zv::Ref(entry.value().deref().raw()).asLong();
@@ -5870,7 +6326,8 @@ public:
 	 * re-attached for a list; UNDEF = pending exception */
 	zv::Val changeKeyCaseArray(NullableLong caseArg) const
 	{
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		zval *u = v != NULL ? unsealedSlot() : NULL;
@@ -5923,7 +6380,8 @@ public:
 			}
 			return zv::Val();
 		}
-		zv::Val builder = builderCreateEmpty();
+		zv::Val builder = builderCreateEmptyKeepingOrder();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
 		zval *k = keyTypes();
 		zval *v = k != NULL ? valueTypes() : NULL;
 		zval *u = v != NULL ? unsealedSlot() : NULL;
@@ -6306,7 +6764,7 @@ public:
 			if (count > limit) return zv::Val(zv::Arr::empty());
 		}
 
-		zv::Val firstBuilder = builderCreateEmpty();
+		zv::Val firstBuilder = builderCreateEmptyKeepingOrder();
 		if (UNEXPECTED(firstBuilder.isUndef())) return zv::Val();
 		zv::Arr partials = zv::Arr::create(1);
 		partials.push(std::move(firstBuilder));
@@ -6499,6 +6957,42 @@ private:
 	zval *unsealedSlot() const { return slotOf(self, slots::unsealed, "unsealed", true); }
 	/* $this->unsealedDeclaration: a defaulted ?array slot, never uninitialized */
 	zval *unsealedDeclarationSlot() const { return OBJ_PROP_NUM(self, slots::unsealedDeclaration); }
+	/* mergeWith()'s and legacyMergeWith()'s end: the merged shape knows
+	 * its key order only when both shapes it merges know the same one -
+	 * !$sharesKeyOrder && $merged instanceof TemplateType ? $merged :
+	 * $merged->inMergedKeyOrderOf($this, $otherArray) */
+	zv::Val inMergedKeyOrder(zval *otherArray, bool sharesKeyOrder, zv::Val merged) const
+	{
+		if (UNEXPECTED(merged.isUndef())) return zv::Val();
+		if (!sharesKeyOrder) {
+			bool isTemplate;
+			if (UNEXPECTED(!pt_type_instanceof(merged.raw(), PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
+			if (isTemplate) return merged;
+		}
+		return ConstantArrayType(Z_OBJ_P(merged.raw())).inMergedKeyOrderOf(self, Z_OBJ_P(otherArray));
+	}
+
+	/* ConstantArrayTypeBuilder::createEmpty(), then ->makeKeyOrderKnown()
+	 * when $this->keyOrderKnown - the builders the twin rebuilds this
+	 * shape with; UNDEF = pending exception */
+	zv::Val builderCreateEmptyKeepingOrder() const
+	{
+		zv::Val builder = builderCreateEmpty();
+		if (UNEXPECTED(builder.isUndef())) return zv::Val();
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return zv::Val();
+		if (keyOrderKnown && UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
+		return builder;
+	}
+
+	/* $this->keyOrderKnown; false with an Error pending when uninitialized */
+	[[nodiscard]] bool keyOrderKnownSlot(bool &out) const
+	{
+		zval *slot = slotOf(self, slots::keyOrderKnown, "keyOrderKnown");
+		if (UNEXPECTED(slot == NULL)) return false;
+		out = Z_TYPE_P(slot) != IS_FALSE;
+		return true;
+	}
 
 	/* the constructor's slot initialization: the value in, IS_PROP_UNINIT
 	 * cleared */
@@ -6618,6 +7112,12 @@ private:
 	{
 		if (EXPECTED(ownMethod(PT_LC("isiterableatleastonce"), catIsIterableAtLeastOnce))) return isIterableAtLeastOnce();
 		return pt_type_op_trinary(self, PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
+	}
+
+	/* $this->isKeyOrderKnown() through the object's class; false = pending exception */
+	[[nodiscard]] bool thisIsKeyOrderKnown(bool &out) const
+	{
+		return isKeyOrderKnownOf(thisZv(), out);
 	}
 
 	zend_long thisIsList() const
@@ -7625,7 +8125,22 @@ private:
 			}
 		}
 
-		/* sprintf('%s{%s%s}', $arrayName, implode(', ', $exportValuesOnly ? $values : $items), $append) */
+		/* sprintf('%s{%s%s}%s', $arrayName, implode(', ', $exportValuesOnly ? $values : $items), $append,
+		 * $level->isCache() && !$this->isKeyOrderKnown() ? '(unordered)' : '') */
+		pt_verbosity_case levelCase;
+		if (UNEXPECTED(!pt_type_verbosity_case(level, levelCase))) {
+			smart_str_free(&append);
+			return zv::Val();
+		}
+		bool unorderedMarker = false;
+		if (levelCase == PT_VERBOSITY_CACHE) {
+			bool known;
+			if (UNEXPECTED(!thisIsKeyOrderKnown(known))) {
+				smart_str_free(&append);
+				return zv::Val();
+			}
+			unorderedMarker = !known;
+		}
 		smart_str result = {NULL, 0};
 		smart_str_appends(&result, arrayName);
 		smart_str_appendc(&result, '{');
@@ -7640,6 +8155,7 @@ private:
 		smart_str_append_smart_str(&result, &append);
 		smart_str_free(&append);
 		smart_str_appendc(&result, '}');
+		if (unorderedMarker) smart_str_appendl(&result, "(unordered)", sizeof("(unordered)") - 1);
 		smart_str_0(&result);
 		return zv::Val::adoptString(result.s);
 	}
@@ -7659,9 +8175,9 @@ zv::Val pt_constant_array_type_keep_unsealed_declaration(zend_object *object, zv
 	return ConstantArrayType(object).keepUnsealedDeclaration(unsealed);
 }
 
-bool pt_constant_array_type_new(zval *out, zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed)
+bool pt_constant_array_type_new(zval *out, zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed, bool keyOrderKnown)
 {
-	return pt_val_into(ConstantArrayType::create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed), out);
+	return pt_val_into(ConstantArrayType::create(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed, keyOrderKnown), out);
 }
 
 bool pt_constant_array_type_is_valid_identifier(zend_string *value, bool &out)
@@ -7822,6 +8338,17 @@ static void ZEND_FASTCALL catIsList(INTERNAL_FUNCTION_PARAMETERS)
 	pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::isList);
 }
 
+static void ZEND_FASTCALL catIsKeyOrderKnown(INTERNAL_FUNCTION_PARAMETERS)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+	PT_RETURN_BOOL_OR_THROW(PT_THIS.isKeyOrderKnown(pt_out__));
+}
+
+static void ZEND_FASTCALL catForgetKeyOrder(INTERNAL_FUNCTION_PARAMETERS)
+{
+	pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::forgetKeyOrder);
+}
+
 static void ZEND_FASTCALL catToBoolean(INTERNAL_FUNCTION_PARAMETERS)
 {
 	pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::toBoolean);
@@ -7872,6 +8399,7 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 	cls.privateTypedProperty("valueTypes", MAY_BE_ARRAY);
 	cls.privateTypedProperty("nextAutoIndexes", MAY_BE_ARRAY);
 	cls.privateTypedProperty("optionalKeys", MAY_BE_ARRAY);
+	cls.privateTypedProperty("keyOrderKnown", MAY_BE_BOOL);
 	cls.privateTypedArrayPropertyDefaultEmpty("normalizedValueTypes");
 	cls.privateTypedArrayPropertyDefaultEmpty("generalizedTypes");
 	cls.privateClassConstantLong("DESCRIBE_LIMIT", PT_CAT_DESCRIBE_LIMIT);
@@ -7880,10 +8408,24 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *keyTypes, *valueTypes, *nextAutoIndexes = NULL, *optionalKeys = NULL, *isList = NULL, *unsealed = NULL;
-		if (!zp::parse<zp::Arr, zp::Arr, zp::Opt<zp::Arr>, zp::Opt<zp::Arr>, zp::Opt<zp::ObjOrNull>, zp::Opt<zp::ArrOrNull>>(execute_data, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed)) RETURN_THROWS();
+		bool keyOrderKnown = true;
+		/* seven parameters: the raw macros, zp::parse stops at six */
+		ZEND_PARSE_PARAMETERS_START(2, 7)
+			Z_PARAM_ARRAY(keyTypes)
+			Z_PARAM_ARRAY(valueTypes)
+			Z_PARAM_OPTIONAL
+			Z_PARAM_ARRAY(nextAutoIndexes)
+			Z_PARAM_ARRAY(optionalKeys)
+			Z_PARAM_OBJECT_OR_NULL(isList)
+			Z_PARAM_ARRAY_OR_NULL(unsealed)
+			Z_PARAM_BOOL(keyOrderKnown)
+		ZEND_PARSE_PARAMETERS_END();
 		if (isList != NULL && UNEXPECTED(!ConstantArrayType::checkNullableTrinary(isList, 5))) RETURN_THROWS();
-		if (UNEXPECTED(!PT_THIS.construct(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed))) RETURN_THROWS();
+		if (UNEXPECTED(!PT_THIS.construct(keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, unsealed, keyOrderKnown))) RETURN_THROWS();
 	});
+
+	cls.method(sigs::isKeyOrderKnown, catIsKeyOrderKnown);
+	cls.method(sigs::forgetKeyOrder, catForgetKeyOrder);
 
 	cls.method(sigs::isSealed, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::isSealed);
@@ -7952,6 +8494,46 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type)
 
 	cls.method(sigs::sortKeys, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_cat_no_args(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ConstantArrayType::sortKeys);
+	});
+
+	cls.method(sigs::sharesKeyOrderWith, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *other;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(other, pt_ce_constant_array_type)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_BOOL_OR_THROW(PT_THIS.sharesKeyOrderWith(Z_OBJ_P(other), pt_out__));
+	});
+
+	cls.method(sigs::inKeyOrderOf, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *shapes = NULL;
+		uint32_t count = 0;
+		ZEND_PARSE_PARAMETERS_START(0, -1)
+			Z_PARAM_VARIADIC('*', shapes, count)
+		ZEND_PARSE_PARAMETERS_END();
+		for (uint32_t i = 0; i < count; i++) {
+			if (UNEXPECTED(!zv::Ref(&shapes[i]).deref().instanceOf(pt_ce_constant_array_type))) {
+				zend_argument_type_error(i + 1, "must be of type %s", ZSTR_VAL(pt_ce_constant_array_type->name));
+				RETURN_THROWS();
+			}
+		}
+		PT_RETURN_VAL(PT_THIS.inKeyOrderOf(shapes, count));
+	});
+
+	cls.method(sigs::getKeyTypesInMergedOrderWith, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *other;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(other, pt_ce_constant_array_type)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(PT_THIS.getKeyTypesInMergedOrderWith(Z_OBJ_P(other)));
+	});
+
+	cls.method(sigs::inMergedKeyOrderOf, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *a, *b;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(a, pt_ce_constant_array_type)
+			Z_PARAM_OBJECT_OF_CLASS(b, pt_ce_constant_array_type)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(PT_THIS.inMergedKeyOrderOf(Z_OBJ_P(a), Z_OBJ_P(b)));
 	});
 
 	cls.method<&ConstantArrayType::accepts, zp::Obj, zp::Bool>(sigs::accepts);

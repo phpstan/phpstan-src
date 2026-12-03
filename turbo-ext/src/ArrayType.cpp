@@ -1253,6 +1253,7 @@ public:
 	{
 		zv::Val builder = pt_constant_array_type_builder_create_empty();
 		if (UNEXPECTED(builder.isUndef())) return zv::Val();
+		if (UNEXPECTED(!pt_constant_array_type_builder_keep_key_order_of(builder.raw(), constantArray))) return zv::Val();
 		zv::Val valueType = thisGetIterableValueType();
 		zv::Val keyType = thisGetIterableKeyType();
 		if (UNEXPECTED(valueType.isUndef() || keyType.isUndef())) return zv::Val();

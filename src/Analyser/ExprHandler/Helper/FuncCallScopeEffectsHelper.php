@@ -433,7 +433,14 @@ final class FuncCallScopeEffectsHelper
 			$newArrayTypes = [];
 			$prepend = $functionReflection->getName() === 'array_unshift';
 			foreach ($constantArrays as $constantArray) {
-				$arrayTypeBuilder = $prepend ? ConstantArrayTypeBuilder::createEmpty() : ConstantArrayTypeBuilder::createFromConstantArray($constantArray);
+				if ($prepend) {
+					$arrayTypeBuilder = ConstantArrayTypeBuilder::createEmpty();
+					if ($constantArray->isKeyOrderKnown()) {
+						$arrayTypeBuilder->makeKeyOrderKnown();
+					}
+				} else {
+					$arrayTypeBuilder = ConstantArrayTypeBuilder::createFromConstantArray($constantArray);
+				}
 
 				$setOffsetValueTypes(
 					$scope,
@@ -490,6 +497,9 @@ final class FuncCallScopeEffectsHelper
 						// unpack value type" and are now subsumed by the
 						// unsealed slot).
 						$builder = ConstantArrayTypeBuilder::createEmpty();
+						if ($constantArrays[0]->isKeyOrderKnown()) {
+							$builder->makeKeyOrderKnown();
+						}
 						$intValues = [];
 						foreach ($constantArrays[0]->getKeyTypes() as $i => $keyType) {
 							$valueType = $constantArrays[0]->getValueTypes()[$i];

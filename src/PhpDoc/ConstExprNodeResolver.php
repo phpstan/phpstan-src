@@ -121,6 +121,7 @@ final class ConstExprNodeResolver
 	private function resolveArrayNode(ConstExprArrayNode $node, NameScope $nameScope): Type
 	{
 		$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+		$arrayBuilder->makeKeyOrderKnown();
 		foreach ($node->items as $item) {
 			if ($item->key === null) {
 				$key = null;

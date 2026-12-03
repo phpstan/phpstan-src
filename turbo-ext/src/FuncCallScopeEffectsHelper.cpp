@@ -1092,6 +1092,7 @@ private:
 					? pt_constant_array_type_builder_create_empty()
 					: pt_constant_array_type_builder_create_from_constant_array(constantArrayIn);
 				if (UNEXPECTED(arrayTypeBuilder.isUndef())) return zv::Val();
+				if (prepend && UNEXPECTED(!pt_constant_array_type_builder_keep_key_order_of(arrayTypeBuilder.raw(), constantArrayIn))) return zv::Val();
 
 				auto setOnBuilder = [&](zval *offsetType, zval *valueType, bool optional) -> bool {
 					return pt_constant_array_type_builder_set_offset_value_type(arrayTypeBuilder.raw(), offsetType, valueType, optional);
@@ -1286,6 +1287,7 @@ private:
 		zv::Val firstHold = zv::Val::copyOf(zv::Ref(first));
 		zv::Val builder = pt_constant_array_type_builder_create_empty();
 		if (UNEXPECTED(builder.isUndef())) return zv::Val();
+		if (UNEXPECTED(!pt_constant_array_type_builder_keep_key_order_of(builder.raw(), firstHold.raw()))) return zv::Val();
 		zv::Arr intValues = zv::Arr::empty();
 
 		zv::Val keyTypes = typeOpOn(firstHold.raw(), PT_OP_GET_KEY_TYPES, "getKeyTypes");

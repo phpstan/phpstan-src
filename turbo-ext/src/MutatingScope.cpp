@@ -11099,6 +11099,35 @@ public:
 		if (UNEXPECTED(keyTypes.isUndef())) return zv::Val();
 		zv::Val flattenedKeys = pt_type_utils_flatten_types(keyTypes.raw());
 		if (UNEXPECTED(flattenedKeys.isUndef() || Z_TYPE_P(flattenedKeys.raw()) != IS_ARRAY)) return zv::Val();
+
+		/* the shape keeps the key order of the two shapes it widens when they list the same keys in it; keys
+		 * only one of them lists can be added in any order by the passes of a loop */
+		zv::Val aShapes = pt_type_op(Z_OBJ_P(a), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
+		if (UNEXPECTED(aShapes.isUndef() || Z_TYPE_P(aShapes.raw()) != IS_ARRAY)) return zv::Val();
+		zv::Val bShapes = pt_type_op(Z_OBJ_P(b), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL);
+		if (UNEXPECTED(bShapes.isUndef() || Z_TYPE_P(bShapes.raw()) != IS_ARRAY)) return zv::Val();
+		if (zend_hash_num_elements(Z_ARRVAL_P(aShapes.raw())) == 1 && zend_hash_num_elements(Z_ARRVAL_P(bShapes.raw())) == 1) {
+			zval *aShape = zend_hash_index_find(Z_ARRVAL_P(aShapes.raw()), 0);
+			zval *bShape = zend_hash_index_find(Z_ARRVAL_P(bShapes.raw()), 0);
+			if (UNEXPECTED(aShape == NULL || bShape == NULL)) return zv::Val();
+			zv::Args mergedArgs{bShape};
+			zv::Val mergedKeyTypes = pt_type_call(Z_OBJ_P(aShape), PT_LC("getkeytypesinmergedorderwith"), 1, mergedArgs);
+			if (UNEXPECTED(mergedKeyTypes.isUndef())) return zv::Val();
+			zv::Val aKeyTypes = pt_type_call(Z_OBJ_P(aShape), PT_LC("getkeytypes"), 0, NULL);
+			if (UNEXPECTED(aKeyTypes.isUndef() || Z_TYPE_P(aKeyTypes.raw()) != IS_ARRAY)) return zv::Val();
+			zv::Val bKeyTypes = pt_type_call(Z_OBJ_P(bShape), PT_LC("getkeytypes"), 0, NULL);
+			if (UNEXPECTED(bKeyTypes.isUndef() || Z_TYPE_P(bKeyTypes.raw()) != IS_ARRAY)) return zv::Val();
+			if (
+				Z_TYPE_P(mergedKeyTypes.raw()) == IS_ARRAY
+				&& zend_hash_num_elements(Z_ARRVAL_P(mergedKeyTypes.raw())) == zend_hash_num_elements(Z_ARRVAL_P(flattenedKeys.raw()))
+				&& zend_hash_num_elements(Z_ARRVAL_P(mergedKeyTypes.raw())) == zend_hash_num_elements(Z_ARRVAL_P(aKeyTypes.raw()))
+				&& zend_hash_num_elements(Z_ARRVAL_P(mergedKeyTypes.raw())) == zend_hash_num_elements(Z_ARRVAL_P(bKeyTypes.raw()))
+			) {
+				flattenedKeys = std::move(mergedKeyTypes);
+				if (UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
+			}
+		}
+
 		for (auto keyEntry : zv::TableRef(Z_ARRVAL_P(flattenedKeys.raw()))) {
 			zv::Ref keyType = keyEntry.value().deref();
 			zend_long hasA = typeOpTrinary(Z_OBJ_P(a), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, keyType.raw());

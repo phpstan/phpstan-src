@@ -307,7 +307,7 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 			], [
 				new ConstantStringType('foo'),
 				new ConstantStringType('bar'),
-			]),
+			], isList: TrinaryLogic::createYes()),
 			"array{'foo', 'bar'}",
 		];
 
@@ -329,7 +329,7 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 			], [
 				new ConstantStringType('foo'),
 				new ConstantStringType('bar'),
-			], [2], [1]),
+			], [2], [1], TrinaryLogic::createYes()),
 			"array{0: 'foo', 1?: 'bar'}",
 		];
 
@@ -485,6 +485,15 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 
 		$typeStringResolver = self::getContainer()->getByType(TypeStringResolver::class);
 		$parsedType = $typeStringResolver->resolve($typeString);
+
+		// an array shape in PHPDoc names its keys without saying in which order they come
+		$type = TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type instanceof ConstantArrayType) {
+				$type = $type->forgetKeyOrder();
+			}
+
+			return $traverse($type);
+		});
 		$this->assertTrue($type->equals($parsedType), sprintf('%s->equals(%s)', $type->describe(VerbosityLevel::precise()), $parsedType->describe(VerbosityLevel::precise())));
 	}
 

@@ -824,6 +824,9 @@ class ArrayType implements Type
 	private function intersectConstantArrayShape(ConstantArrayType $constantArray): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($constantArray->isKeyOrderKnown()) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		$valueType = $this->getIterableValueType();
 		$keyType = $this->getIterableKeyType();

@@ -82,6 +82,9 @@ final class ArrayColumnHelper
 	public function handleConstantArray(ConstantArrayType $arrayType, Type $columnType, Type $indexType, Scope $scope): ?Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($arrayType->isKeyOrderKnown()) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		foreach ($arrayType->getValueTypes() as $i => $iterableValueType) {
 			[$valueType, $certainty] = $this->getOffsetOrProperty($iterableValueType, $columnType, $scope);

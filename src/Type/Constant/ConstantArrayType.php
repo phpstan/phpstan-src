@@ -91,6 +91,7 @@ use function implode;
 use function in_array;
 use function is_int;
 use function is_string;
+use function ksort;
 use function max;
 use function min;
 use function pow;
@@ -167,6 +168,7 @@ class ConstantArrayType implements Type
 	 * @param list<int> $nextAutoIndexes
 	 * @param int[] $optionalKeys
 	 * @param array{Type, Type}|null $unsealed
+	 * @param bool $keyOrderKnown false for a shape that only lists the keys that are present, like one written in PHPDoc
 	 */
 	public function __construct(
 		private array $keyTypes,
@@ -175,6 +177,7 @@ class ConstantArrayType implements Type
 		private array $optionalKeys = [],
 		?TrinaryLogic $isList = null,
 		?array $unsealed = null,
+		private bool $keyOrderKnown = true,
 	)
 	{
 		assert(count($keyTypes) === count($valueTypes));
@@ -237,6 +240,61 @@ class ConstantArrayType implements Type
 
 	/** @var array<int, Type> */
 	private array $generalizedTypes = [];
+
+	/**
+	 * Whether the keys come in the order they are listed. A literal array knows its key order;
+	 * an array shape written in PHPDoc only lists the keys that are present. A list and a shape
+	 * with fewer than two keys know the order either way.
+	 */
+	public function isKeyOrderKnown(): bool
+	{
+		return $this->keyOrderKnown || count($this->keyTypes) < 2 || $this->isList->yes();
+	}
+
+	/** Whether the shape tells apart the orders of two of its keys, beyond what a list does. */
+	private function hasKeyOrderToKeep(): bool
+	{
+		return $this->keyOrderKnown && count($this->keyTypes) > 1 && !$this->isList->yes();
+	}
+
+	/**
+	 * The same shape without the order of its keys, as a PHPDoc shape that lists them.
+	 * A template type's bound keeps it - pass its bound instead.
+	 */
+	public function forgetKeyOrder(): self
+	{
+		if (!$this->keyOrderKnown) {
+			return $this;
+		}
+
+		return new self($this->keyTypes, $this->valueTypes, $this->nextAutoIndexes, $this->optionalKeys, $this->isList, $this->unsealedDeclaration ?? $this->unsealed, false);
+	}
+
+	/**
+	 * Whether both shapes know their key order and list the keys they share in the same order.
+	 * Two such shapes that list them in different orders never hold the same array.
+	 */
+	public function sharesKeyOrderWith(self $other): bool
+	{
+		if (!$this->isKeyOrderKnown() || !$other->isKeyOrderKnown()) {
+			return false;
+		}
+
+		$otherKeyIndexMap = $other->getKeyIndexMap();
+		$lastIndex = -1;
+		foreach ($this->keyTypes as $keyType) {
+			$otherIndex = $otherKeyIndexMap[$keyType->getValue()] ?? null;
+			if ($otherIndex === null) {
+				continue;
+			}
+			if ($otherIndex < $lastIndex) {
+				return false;
+			}
+			$lastIndex = $otherIndex;
+		}
+
+		return true;
+	}
 
 	public function isSealed(): TrinaryLogic
 	{
@@ -331,7 +389,7 @@ class ConstantArrayType implements Type
 		?array $unsealed,
 	): self
 	{
-		return new self($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed));
+		return new self($keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed), $this->keyOrderKnown);
 	}
 
 	/**
@@ -518,6 +576,9 @@ class ConstantArrayType implements Type
 			}
 
 			$builder = ConstantArrayTypeBuilder::createEmpty();
+			if ($this->keyOrderKnown) {
+				$builder->makeKeyOrderKnown();
+			}
 			$builder->disableArrayDegradation();
 			foreach ($keys as $i) {
 				$builder->setOffsetValueType($this->keyTypes[$i], $this->valueTypes[$i]);
@@ -591,6 +652,49 @@ class ConstantArrayType implements Type
 		$indices = array_keys($this->keyTypes);
 		usort($indices, fn (int $a, int $b): int => $this->keyTypes[$a]->getValue() <=> $this->keyTypes[$b]->getValue());
 
+		return $this->reorderKeys($indices);
+	}
+
+	/**
+	 * This shape with its keys in the order of the first of the shapes that knows its key order
+	 * and lists every key of this one, or without a known key order when none of them does.
+	 * Fits the intersection of the shapes, whose keys come from more than one of them.
+	 */
+	public function inKeyOrderOf(self ...$shapes): self
+	{
+		if (!$this->hasKeyOrderToKeep()) {
+			return $this;
+		}
+
+		foreach ($shapes as $shape) {
+			if (!$shape->isKeyOrderKnown()) {
+				continue;
+			}
+
+			$shapeKeyIndexMap = $shape->getKeyIndexMap();
+			$indices = [];
+			foreach ($this->keyTypes as $i => $keyType) {
+				$shapeIndex = $shapeKeyIndexMap[$keyType->getValue()] ?? null;
+				if ($shapeIndex === null) {
+					continue 2;
+				}
+				$indices[$shapeIndex] = $i;
+			}
+			ksort($indices);
+
+			return $this->reorderKeys(array_values($indices));
+		}
+
+		return $this->forgetKeyOrder();
+	}
+
+	/** @param list<int> $indices the indices of the keys in their new order */
+	private function reorderKeys(array $indices): self
+	{
+		if ($indices === array_keys($this->keyTypes)) {
+			return $this;
+		}
+
 		$newKeyTypes = [];
 		$newValueTypes = [];
 		$indexMap = [];
@@ -620,6 +724,18 @@ class ConstantArrayType implements Type
 	{
 		if ($type instanceof CompoundType && !$type instanceof IntersectionType) {
 			return $type->isAcceptedBy($this, $strictTypes);
+		}
+
+		$constantArrays = $type->getConstantArrays();
+		if (count($constantArrays) === 1) {
+			// the shape that does not know its key order may hold its keys in another order than this one
+			if ($this->hasKeyOrderToKeep() && !$constantArrays[0]->isKeyOrderKnown()) {
+				return $this->forgetKeyOrder()->accepts($type, $strictTypes)->and(AcceptsResult::createMaybe());
+			}
+			// an array never has its keys in two orders
+			if ($this->isKeyOrderKnown() && $constantArrays[0]->isKeyOrderKnown() && !$this->sharesKeyOrderWith($constantArrays[0])) {
+				return AcceptsResult::createNo();
+			}
 		}
 
 		$isUnsealed = $this->isUnsealed();
@@ -882,6 +998,11 @@ class ConstantArrayType implements Type
 		}
 
 		if ($type instanceof self) {
+			// an array never has its keys in two orders
+			if ($this->isKeyOrderKnown() && $type->isKeyOrderKnown() && !$this->sharesKeyOrderWith($type)) {
+				return IsSuperTypeOfResult::createNo();
+			}
+
 			$thisUnsealedness = $this->isUnsealed();
 			$typeUnsealedness = $type->isUnsealed();
 			$bothDefinite = $this->unsealed !== null && $type->unsealed !== null;
@@ -1021,6 +1142,11 @@ class ConstantArrayType implements Type
 				}
 			}
 
+			// the shape that does not know its key order may hold its keys in another order than this one
+			if ($this->hasKeyOrderToKeep() && !$type->isKeyOrderKnown()) {
+				$results[] = IsSuperTypeOfResult::createMaybe();
+			}
+
 			return IsSuperTypeOfResult::createYes()->and(...$results);
 		}
 
@@ -1100,18 +1226,40 @@ class ConstantArrayType implements Type
 			return false;
 		}
 
-		foreach ($this->keyTypes as $i => $keyType) {
-			$valueType = $this->valueTypes[$i];
-			if (!$valueType->equals($type->valueTypes[$i])) {
-				return false;
-			}
-			if (!$keyType->equals($type->keyTypes[$i])) {
-				return false;
-			}
+		$isKeyOrderKnown = $this->isKeyOrderKnown();
+		if ($isKeyOrderKnown !== $type->isKeyOrderKnown()) {
+			return false;
 		}
 
-		if ($this->optionalKeys !== $type->optionalKeys) {
-			return false;
+		if ($isKeyOrderKnown) {
+			foreach ($this->keyTypes as $i => $keyType) {
+				$valueType = $this->valueTypes[$i];
+				if (!$valueType->equals($type->valueTypes[$i])) {
+					return false;
+				}
+				if (!$keyType->equals($type->keyTypes[$i])) {
+					return false;
+				}
+			}
+
+			if ($this->optionalKeys !== $type->optionalKeys) {
+				return false;
+			}
+		} else {
+			// shapes that do not know their key order are the same type whatever order they list their keys in
+			$otherKeyIndexMap = $type->getKeyIndexMap();
+			foreach ($this->keyTypes as $i => $keyType) {
+				$j = $otherKeyIndexMap[$keyType->getValue()] ?? null;
+				if ($j === null) {
+					return false;
+				}
+				if (!$this->valueTypes[$i]->equals($type->valueTypes[$j])) {
+					return false;
+				}
+				if ($this->isOptionalKey($i) !== $type->isOptionalKey($j)) {
+					return false;
+				}
+			}
 		}
 
 		// Both `unsealed === null` (legacy / pre-bleeding-edge, where
@@ -1824,6 +1972,9 @@ class ConstantArrayType implements Type
 				$length = $finiteType->getValue();
 
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				if ($this->keyOrderKnown) {
+					$builder->makeKeyOrderKnown();
+				}
 
 				$keyTypesCount = count($this->keyTypes);
 				for ($i = 0; $i < $keyTypesCount; $i += $length) {
@@ -1843,6 +1994,9 @@ class ConstantArrayType implements Type
 	public function fillKeysArray(Type $valueType): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		foreach ($this->valueTypes as $i => $keyType) {
 			if ($keyType->isInteger()->no()) {
@@ -1876,6 +2030,9 @@ class ConstantArrayType implements Type
 	public function flipArray(): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		foreach ($this->keyTypes as $i => $keyType) {
 			$valueType = $this->valueTypes[$i];
@@ -1910,6 +2067,9 @@ class ConstantArrayType implements Type
 	public function intersectKeyArray(Type $otherArraysType): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		foreach ($this->keyTypes as $i => $keyType) {
 			$valueType = $this->valueTypes[$i];
@@ -1943,6 +2103,9 @@ class ConstantArrayType implements Type
 	public function reverseArray(TrinaryLogic $preserveKeys): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		for ($i = count($this->keyTypes) - 1; $i >= 0; $i--) {
 			$offsetType = $preserveKeys->yes() || $this->keyTypes[$i]->isInteger()->no()
@@ -2102,6 +2265,9 @@ class ConstantArrayType implements Type
 		}
 
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		$nonOptionalElementsCount = 0;
 		$hasOptional = false;
@@ -2196,6 +2362,9 @@ class ConstantArrayType implements Type
 			$optionalKeysBeforeReplacement = 0;
 
 			$builder = ConstantArrayTypeBuilder::createEmpty();
+			if ($this->keyOrderKnown) {
+				$builder->makeKeyOrderKnown();
+			}
 			for ($i = 0;; $i++) {
 				$isOptional = $this->isOptionalKey($i);
 
@@ -2328,6 +2497,9 @@ class ConstantArrayType implements Type
 		}
 
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 		foreach ($builderData as [$offsetType, $valueType, $optional]) {
 			$builder->setOffsetValueType($offsetType, $valueType, $optional);
 		}
@@ -2580,6 +2752,9 @@ class ConstantArrayType implements Type
 	private function removeFirstElements(int $length, bool $reindex = true): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 
 		$optionalKeysIgnored = 0;
 		foreach ($this->keyTypes as $i => $keyType) {
@@ -2890,10 +3065,11 @@ class ConstantArrayType implements Type
 			}
 
 			return sprintf(
-				'%s{%s%s}',
+				'%s{%s%s}%s',
 				$arrayName,
 				implode(', ', $exportValuesOnly ? $values : $items),
 				$append,
+				$level->isCache() && !$this->isKeyOrderKnown() ? '(unordered)' : '',
 			);
 		};
 		return $level->handle(
@@ -3448,8 +3624,13 @@ class ConstantArrayType implements Type
 		$isList = $mergedIsSealed
 			? $naiveIsList->or(self::inferIsListFromShape($keyTypes, $optionalKeys))
 			: $naiveIsList;
+		$sharesKeyOrder = $this->sharesKeyOrderWith($otherArray);
+		if (!$sharesKeyOrder) {
+			// the keys do not come in one known order: a list in one order may not be one in the other
+			$isList = TrinaryLogic::extremeIdentity($this->isList, $otherArray->isList);
+		}
 
-		return $this->recreate(
+		$merged = $this->recreate(
 			$keyTypes,
 			$valueTypes,
 			$nextAutoIndexes,
@@ -3457,6 +3638,74 @@ class ConstantArrayType implements Type
 			$isList,
 			$resultUnsealed,
 		);
+
+		// the merged shape knows its key order only when both shapes it merges know the same one
+		return !$sharesKeyOrder && $merged instanceof TemplateType ? $merged : $merged->inMergedKeyOrderOf($this, $otherArray);
+	}
+
+	/**
+	 * This shape, holding the keys of two shapes merged into one, with its keys in an order both of them keep:
+	 * a key only one of them lists stays between the keys it is listed between there. Without a known key order
+	 * when the shapes do not list the keys they share in one known order.
+	 */
+	public function inMergedKeyOrderOf(self $a, self $b): self
+	{
+		$mergedKeyTypes = $a->getKeyTypesInMergedOrderWith($b);
+		if ($mergedKeyTypes === null) {
+			return $this->forgetKeyOrder();
+		}
+
+		$positions = [];
+		foreach ($mergedKeyTypes as $position => $keyType) {
+			$positions[$keyType->getValue()] = $position;
+		}
+
+		$indices = [];
+		foreach ($this->keyTypes as $k => $keyType) {
+			$indices[$positions[$keyType->getValue()]] = $k;
+		}
+		ksort($indices);
+
+		return $this->reorderKeys(array_values($indices));
+	}
+
+	/**
+	 * The keys of both shapes in an order both of them keep: a key only one of them lists stays between the keys
+	 * it is listed between there. Null when the shapes do not list the keys they share in one known order.
+	 *
+	 * @return list<ConstantIntegerType|ConstantStringType>|null
+	 */
+	public function getKeyTypesInMergedOrderWith(self $other): ?array
+	{
+		if (!$this->sharesKeyOrderWith($other)) {
+			return null;
+		}
+
+		$keyIndexMap = $this->getKeyIndexMap();
+		$otherKeyIndexMap = $other->getKeyIndexMap();
+		$keyTypes = [];
+		$i = 0;
+		$j = 0;
+		$count = count($this->keyTypes);
+		$otherCount = count($other->keyTypes);
+		while ($i < $count || $j < $otherCount) {
+			if ($i < $count && !array_key_exists($this->keyTypes[$i]->getValue(), $otherKeyIndexMap)) {
+				$keyTypes[] = $this->keyTypes[$i];
+				$i++;
+				continue;
+			}
+			if ($j < $otherCount && !array_key_exists($other->keyTypes[$j]->getValue(), $keyIndexMap)) {
+				$keyTypes[] = $other->keyTypes[$j];
+				$j++;
+				continue;
+			}
+			// the next key of both is the same shared key
+			$keyTypes[] = $this->keyTypes[$i];
+			$i++;
+			$j++;
+		}
+
+		return $keyTypes;
 	}
 
 	private function legacyMergeWith(self $otherArray): self
@@ -3491,8 +3740,15 @@ class ConstantArrayType implements Type
 		$isList = $mergedIsSealed
 			? $naiveIsList->or(self::inferIsListFromShape($this->keyTypes, $optionalKeys))
 			: $naiveIsList;
+		$sharesKeyOrder = $this->sharesKeyOrderWith($otherArray);
+		if (!$sharesKeyOrder) {
+			$isList = TrinaryLogic::extremeIdentity($this->isList, $otherArray->isList);
+		}
 
-		return $this->recreate($this->keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->unsealed);
+		$merged = $this->recreate($this->keyTypes, $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->unsealed);
+
+		// the merged shape knows its key order only when both shapes it merges know the same one
+		return !$sharesKeyOrder && $merged instanceof TemplateType ? $merged : $merged->inMergedKeyOrderOf($this, $otherArray);
 	}
 
 	/**
@@ -3675,6 +3931,9 @@ class ConstantArrayType implements Type
 
 			if (count($keptPositions) < count($this->keyTypes)) {
 				$builder = ConstantArrayTypeBuilder::createEmpty();
+				if ($this->keyOrderKnown) {
+					$builder->makeKeyOrderKnown();
+				}
 				foreach ($keptPositions as $position) {
 					$builder->setOffsetValueType(
 						$this->keyTypes[$position],
@@ -3756,6 +4015,9 @@ class ConstantArrayType implements Type
 	public function changeKeyCaseArray(?int $case): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 		foreach ($this->keyTypes as $i => $keyType) {
 			if ($keyType instanceof ConstantStringType) {
 				$newKeyType = self::foldConstantStringKeyCase($keyType, $case);
@@ -3780,6 +4042,9 @@ class ConstantArrayType implements Type
 	{
 		$falseyTypes = StaticTypeFactory::falsey();
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$builder->makeKeyOrderKnown();
+		}
 		foreach ($this->keyTypes as $i => $keyType) {
 			$value = $this->valueTypes[$i];
 			$isFalsey = $falseyTypes->isSuperTypeOf($value);
@@ -4000,8 +4265,13 @@ class ConstantArrayType implements Type
 			}
 		}
 
+		$emptyPartial = ConstantArrayTypeBuilder::createEmpty();
+		if ($this->keyOrderKnown) {
+			$emptyPartial->makeKeyOrderKnown();
+		}
+
 		/** @var list<ConstantArrayTypeBuilder> $partials */
-		$partials = [ConstantArrayTypeBuilder::createEmpty()];
+		$partials = [$emptyPartial];
 
 		foreach ($this->keyTypes as $i => $keyType) {
 			$finiteValueTypes = $finiteValueTypesPerKey[$i];

@@ -14,6 +14,7 @@ use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateType;
 use function array_key_exists;
+use function array_map;
 use function array_merge;
 use function count;
 use function get_class;
@@ -105,6 +106,7 @@ final class ArrayAlgebra
 				$array->getOptionalKeys(),
 				$array->isList(),
 				$array->getUnsealedTypes(),
+				$array->isKeyOrderKnown(),
 			);
 		}
 
@@ -283,6 +285,7 @@ final class ArrayAlgebra
 		}
 
 		$newArray = ConstantArrayTypeBuilder::createEmpty();
+		$newArray->makeKeyOrderKnown();
 		// Preserve unsealed extras from the source shape so the
 		// rebuild doesn't silently turn `array{k: int, ...} & X`
 		// into a sealed `array{k: int}` — intersect with the other
@@ -326,7 +329,7 @@ final class ArrayAlgebra
 				$newArray->setOffsetValueType($keyType, $otherValueTypes[$k], $otherConstantArray->isOptionalKey($k));
 			}
 		}
-		$newArrayType = $newArray->getArray();
+		$newArrayType = self::inKeyOrderOf($newArray->getArray(), $constArray, ...($otherConstantArray !== null ? [$otherConstantArray] : []));
 		if ($constArray->isList()->yes()) {
 			$newArrayType = TypeCombinator::intersect($newArrayType, new AccessoryArrayListType());
 		}
@@ -365,6 +368,7 @@ final class ArrayAlgebra
 		}
 
 		$newArray = ConstantArrayTypeBuilder::createEmpty();
+		$newArray->makeKeyOrderKnown();
 
 		if ($bothUnsealed) {
 			[$unsealedKey, $unsealedValue] = ArrayKeyTemplateHelper::intersectEntryTypes($aUnsealed, $bUnsealed);
@@ -449,7 +453,7 @@ final class ArrayAlgebra
 			$newArray->setOffsetValueType($keyType, $value, $optional);
 		}
 
-		$newArrayType = $newArray->getArray();
+		$newArrayType = self::inKeyOrderOf($newArray->getArray(), $a, $b);
 		// optional keys rebuilt one by one may each be left out alone, so the
 		// builder cannot tell a list from the keys - the inputs can
 		if ($a->isList()->yes() || $b->isList()->yes()) {
@@ -457,6 +461,22 @@ final class ArrayAlgebra
 		}
 
 		return $newArrayType;
+	}
+
+	/**
+	 * The intersection of shapes built key by key, with its keys in the order of a shape
+	 * that knows it and lists them all.
+	 */
+	private static function inKeyOrderOf(Type $intersection, ConstantArrayType ...$shapes): Type
+	{
+		if (!$intersection->isConstantArray()->yes()) {
+			return $intersection;
+		}
+
+		return TypeCombinator::union(...array_map(
+			static fn (ConstantArrayType $array): ConstantArrayType => $array->inKeyOrderOf(...$shapes),
+			$intersection->getConstantArrays(),
+		));
 	}
 
 	/** @see Type::tryIntersect() */
@@ -504,6 +524,11 @@ final class ArrayAlgebra
 			return null;
 		}
 
+		// literal arrays with their keys in different orders merge as shapes whose keys come in any order
+		if ($array->isKeyOrderKnown() && $otherType->isKeyOrderKnown() && !$array->sharesKeyOrderWith($otherType)) {
+			return self::tryUnionConstantArray($array->forgetKeyOrder(), $otherType->forgetKeyOrder());
+		}
+
 		// $bigger has every key of $smaller, or they cannot merge
 		[$bigger, $smaller] = count($array->getKeyTypes()) >= count($otherType->getKeyTypes())
 			? [$array, $otherType]
@@ -549,7 +574,11 @@ final class ArrayAlgebra
 		}
 
 		if ($differingKeys === 0) {
-			return $bigger;
+			if ($bigger->sharesKeyOrderWith($smaller)) {
+				return $bigger;
+			}
+			// the same keys and values in another order, or in an order one does not know: the keys come in any order
+			return $bigger->isKeyOrderKnown() ? $smaller->mergeWith($bigger) : $bigger->mergeWith($smaller);
 		}
 
 		if ($differingKeys === 1 && $smallerKeys !== []) {
@@ -557,7 +586,11 @@ final class ArrayAlgebra
 			if (
 				count($biggerValueTypes) === 1
 				&& $merged->getValueTypes()[0] instanceof UnionType
-				&& $biggerValueTypes[0]->isSuperTypeOf($smallerValueTypes[0])->no()
+				// values told apart only by the order of the keys of arrays in them merge; asked both ways, so that
+				// the union does not depend on which shape is the bigger one
+				&& self::withoutKeyOrder($biggerValueTypes[0])->isSuperTypeOf(self::withoutKeyOrder($smallerValueTypes[0]))
+					->and(self::withoutKeyOrder($smallerValueTypes[0])->isSuperTypeOf(self::withoutKeyOrder($biggerValueTypes[0])))
+					->no()
 			) {
 				// `array{'a'}|array{'b'}` stays apart: functions that make keys of the
 				// values, such as array_fill_keys(), tell the shapes apart by them
@@ -574,14 +607,17 @@ final class ArrayAlgebra
 		if ($hasDifferentValues) {
 			return null;
 		}
+		// a shape that knows its key order holds one in another order, or one that does not know it, after
+		// forgetting its order: `array{a: mixed, b: mixed}` written in code and `array{a: int, b: int}`
+		// written in PHPDoc are one unordered shape
 		if (!$biggerRequiresOtherKey) {
-			$merged = self::holdShape($bigger, $smaller);
+			$merged = self::holdShape($bigger->sharesKeyOrderWith($smaller) || !$bigger->isKeyOrderKnown() ? $bigger : $bigger->forgetKeyOrder(), $smaller);
 			if ($merged !== null) {
 				return $merged;
 			}
 		}
 		if ($matchedKeys === count($bigger->getKeyTypes())) {
-			return self::holdShape($smaller, $bigger);
+			return self::holdShape($smaller->sharesKeyOrderWith($bigger) || !$smaller->isKeyOrderKnown() ? $smaller : $smaller->forgetKeyOrder(), $bigger);
 		}
 
 		return null;
@@ -623,6 +659,22 @@ final class ArrayAlgebra
 		}
 
 		return false;
+	}
+
+	/** The type with the arrays in it, at any depth, not knowing their key order. */
+	private static function withoutKeyOrder(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			// rebuilding a recursive type unions its body, which merges shapes through here again
+			if ($type instanceof RecursiveType || $type instanceof RecursiveTypeReference) {
+				return $type;
+			}
+			if ($type instanceof ConstantArrayType && !$type instanceof TemplateType && $type->isKeyOrderKnown()) {
+				return $traverse($type->forgetKeyOrder());
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	private static function withoutWitnessTypes(Type $type): Type

@@ -210,6 +210,7 @@ final class ExplodeFunctionDynamicReturnTypeExtension implements DynamicFunction
 					}
 
 					$builder = ConstantArrayTypeBuilder::createEmpty();
+					$builder->makeKeyOrderKnown();
 					foreach ($items as $i => $item) {
 						$builder->setOffsetValueType(new ConstantIntegerType($i), new ConstantStringType($item));
 					}
@@ -305,6 +306,7 @@ final class ExplodeFunctionDynamicReturnTypeExtension implements DynamicFunction
 	private function createSingleElementSplitType(Type $valueType): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->makeKeyOrderKnown();
 		$builder->setOffsetValueType(new ConstantIntegerType(0), $valueType);
 
 		return $builder->getArray();
@@ -318,6 +320,7 @@ final class ExplodeFunctionDynamicReturnTypeExtension implements DynamicFunction
 	private function createGuaranteedSplitType(Type $valueType, ?Type $limitType): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->makeKeyOrderKnown();
 		$builder->setOffsetValueType(new ConstantIntegerType(0), $valueType);
 		$builder->setOffsetValueType(new ConstantIntegerType(1), $valueType);
 

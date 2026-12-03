@@ -49,6 +49,7 @@ final class SscanfFunctionDynamicReturnTypeExtension implements DynamicFunctionR
 
 		if (preg_match_all('/%(\d*)(\[[^\]]+\]|[cdeEfosux]{1})/', $formatType->getValue(), $matches) > 0) {
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayBuilder->makeKeyOrderKnown();
 
 			for ($i = 0; $i < count($matches[0]); $i++) {
 				$length = $matches[1][$i];

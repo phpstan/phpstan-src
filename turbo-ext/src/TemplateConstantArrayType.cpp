@@ -29,7 +29,8 @@ public:
 	/* __construct($scope, $templateTypeStrategy, $templateTypeVariance, $name, $bound, $default); every argument borrowed ($defaultType NULL or IS_NULL for null); false = pending exception */
 	[[nodiscard]] bool construct(zval *scope, zval *strategy, zval *variance, zend_string *name, zval *bound, zval *defaultType) const
 	{
-		/* parent::__construct($bound->getKeyTypes(), $bound->getValueTypes(), $bound->getNextAutoIndexes(), $bound->getOptionalKeys(), $bound->isList()) */
+		/* parent::__construct($bound->getKeyTypes(), $bound->getValueTypes(), $bound->getNextAutoIndexes(), $bound->getOptionalKeys(), $bound->isList(),
+		 * keyOrderKnown: $bound->isKeyOrderKnown()) */
 		zv::Val keyTypes = pt_type_call(Z_OBJ_P(bound), PT_LC("getkeytypes"), 0, NULL);
 		if (UNEXPECTED(keyTypes.isUndef())) return false;
 		zv::Val valueTypes = pt_type_call(Z_OBJ_P(bound), PT_LC("getvaluetypes"), 0, NULL);
@@ -40,8 +41,12 @@ public:
 		if (UNEXPECTED(optionalKeys.isUndef())) return false;
 		zv::Val isList = pt_type_op(Z_OBJ_P(bound), PT_OP_IS_LIST, 0, NULL);
 		if (UNEXPECTED(isList.isUndef())) return false;
-		zv::Args args{keyTypes.raw(), valueTypes.raw(), nextAutoIndexes.raw(), optionalKeys.raw(), isList.raw()};
-		if (UNEXPECTED(!pt_template_type_parent_construct(self, pt_ce_template_constant_array_type, 5, args))) return false;
+		zv::Val keyOrderKnown = pt_type_call(Z_OBJ_P(bound), PT_LC("iskeyorderknown"), 0, NULL);
+		if (UNEXPECTED(keyOrderKnown.isUndef())) return false;
+		zval nullZv;
+		ZVAL_NULL(&nullZv);
+		zv::Args args{keyTypes.raw(), valueTypes.raw(), nextAutoIndexes.raw(), optionalKeys.raw(), isList.raw(), &nullZv, keyOrderKnown.raw()};
+		if (UNEXPECTED(!pt_template_type_parent_construct(self, pt_ce_template_constant_array_type, 7, args))) return false;
 		pt_template_type_init(self, pt_ce_template_constant_array_type, scope, strategy, variance, name, bound, defaultType);
 		return true;
 	}
@@ -58,15 +63,17 @@ public:
 	zv::Val rebuild(zv::Val bound) const { return pt_template_type_rebuild<TemplateConstantArrayType>(self, pt_ce_template_constant_array_type, std::move(bound)); }
 
 	/* protected recreate(): new self($this->scope, $this->strategy, $this->variance, $this->name, new ConstantArrayType($keyTypes,
-	 * $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed)), $this->default) */
+	 * $valueTypes, $nextAutoIndexes, $optionalKeys, $isList, $this->keepUnsealedDeclaration($unsealed), $this->isKeyOrderKnown()), $this->default) */
 	zv::Val recreate(zval *keyTypes, zval *valueTypes, zval *nextAutoIndexes, zval *optionalKeys, zval *isList, zval *unsealed) const
 	{
 		zval nullZv;
 		ZVAL_NULL(&nullZv);
 		zv::Val kept = pt_constant_array_type_keep_unsealed_declaration(self, unsealed != NULL ? unsealed : &nullZv);
 		if (UNEXPECTED(kept.isUndef())) return zv::Val();
+		zv::Val keyOrderKnown = pt_type_call(self, PT_LC("iskeyorderknown"), 0, NULL);
+		if (UNEXPECTED(keyOrderKnown.isUndef())) return zv::Val();
 		zval constantArray;
-		if (UNEXPECTED(!pt_constant_array_type_new(&constantArray, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw()))) return zv::Val();
+		if (UNEXPECTED(!pt_constant_array_type_new(&constantArray, keyTypes, valueTypes, nextAutoIndexes, optionalKeys, isList, kept.raw(), zend_is_true(keyOrderKnown.raw())))) return zv::Val();
 		return rebuild(zv::Val::adopt(constantArray));
 	}
 

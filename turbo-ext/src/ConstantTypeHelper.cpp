@@ -84,6 +84,7 @@ private:
 		}
 		zv::Val builder = pt_constant_array_type_builder_create_empty();
 		if (UNEXPECTED(builder.isUndef())) return zv::Val();
+		if (UNEXPECTED(!pt_constant_array_type_builder_make_key_order_known(builder.raw()))) return zv::Val();
 		for (zv::ArrayEntry entry : zv::ArrRef(value)) {
 			zv::Val keyType = keyTypeOf(entry);
 			if (UNEXPECTED(keyType.isUndef())) return zv::Val();

@@ -65,6 +65,7 @@ use Throwable;
 use Traversable;
 use function array_map;
 use function array_reverse;
+use function count;
 use function get_class;
 use function implode;
 use function is_string;
@@ -3059,6 +3060,26 @@ class TypeCombinatorTest extends PHPStanTestCase
 			'array{a: int, b?: string}',
 		];
 
+		// values that overlap merge the shapes
+		yield [
+			[
+				'array{a: int}',
+				'array{a: 1|string}',
+			],
+			ConstantArrayType::class,
+			'array{a: int|string}',
+		];
+
+		// a value that meets no value of the other shape keeps the shapes apart in either order
+		yield [
+			[
+				'array{a?: never}',
+				'array{a: int|string}',
+			],
+			UnionType::class,
+			'array{a: int|string}|array{a?: never}',
+		];
+
 		// new behaviour with definitely sealed arrays
 		yield [
 			[
@@ -3066,7 +3087,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{a: int}',
 			],
 			ConstantArrayType::class,
-			'array{a: int, b?: string}',
+			'array{a: int, b?: string} (unordered)',
 		];
 
 		yield [
@@ -3075,7 +3096,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{a: false}',
 			],
 			UnionType::class,
-			'array{a: false}|array{a: true, b: string}',
+			'array{a: false}|array{a: true, b: string} (unordered: array{a: true, b: string})',
 		];
 
 		yield [
@@ -3102,7 +3123,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{a: int<0, max>, ...<int, string>}',
 			],
 			ConstantArrayType::class,
-			'array{a: int, b?: string, ...<int, string>}',
+			'array{a: int, b?: string, ...<int, string>} (unordered)',
 		];
 
 		yield [
@@ -3129,7 +3150,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{b: string, ...<int, string>}',
 			],
 			IntersectionType::class,
-			'non-empty-array{a?: int, b?: string, ...<int, string>}',
+			'non-empty-array{a?: int, b?: string, ...<int, string>} (unordered)',
 		];
 
 		yield [
@@ -3497,6 +3518,104 @@ class TypeCombinatorTest extends PHPStanTestCase
 			UnionType::class,
 			'array{0: array{string}, 1?: int}|array{array{string, string}}',
 		];
+		// literal arrays with the same keys in the same order keep it
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 3])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2|3}',
+		];
+		// literal arrays with the same keys in different orders merge into a shape that does not know the order
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2} (unordered)',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['b' => 3, 'a' => 1])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2|3} (unordered)',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2, 'c' => 3]), ConstantTypeHelper::getTypeFromValue(['c' => 3, 'a' => 1, 'b' => 2])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2, c: 3} (unordered)',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue([1 => 'a', 0 => 'b']), ConstantTypeHelper::getTypeFromValue(['b', 'a'])],
+			ConstantArrayType::class,
+			"array{'b', 'a'} (unordered)",
+		];
+		// values that differ at two keys keep the arrays apart, each in its own order
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['b' => 3, 'a' => 4])],
+			UnionType::class,
+			'array{a: 1, b: 2}|array{a: 4, b: 3}',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue([1, 2]), ConstantTypeHelper::getTypeFromValue([2, 1])],
+			UnionType::class,
+			'array{1, 2}|array{2, 1}',
+		];
+		// a key only one of them has leaves the shared keys in the order they share
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2, 'c' => 3])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2, c?: 3}',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1, 'c' => 3])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2, c?: 3} (unordered)',
+		];
+		yield [
+			[ConstantTypeHelper::getTypeFromValue([1, 2]), ConstantTypeHelper::getTypeFromValue([1])],
+			ConstantArrayType::class,
+			'array{0: 1, 1?: 2}',
+		];
+		yield [
+			[new ConstantArrayType([], []), ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1])],
+			UnionType::class,
+			'array{}|array{a: 1, b: 2} (unordered: array{a: 1, b: 2})',
+		];
+		// a shape that holds the other one in another order forgets its own
+		yield [
+			[
+				new ConstantArrayType([new ConstantStringType('a'), new ConstantStringType('b')], [new IntegerType(), new IntegerType()]),
+				ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1]),
+			],
+			ConstantArrayType::class,
+			'array{a: int, b: int} (unordered)',
+		];
+		yield [
+			[
+				new ConstantArrayType([new ConstantStringType('a'), new ConstantStringType('b')], [new IntegerType(), new IntegerType()]),
+				ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]),
+			],
+			ConstantArrayType::class,
+			'array{a: int, b: int}',
+		];
+		// a PHPDoc shape does not know the order of its keys
+		yield [
+			[ConstantTypeHelper::getTypeFromValue(['a' => 1, 'b' => 2]), 'array{b: int, a: int}'],
+			ConstantArrayType::class,
+			'array{a: int, b: int} (unordered)',
+		];
+		yield [
+			['array{a: int, b: string}', 'array{b: string, a: int}'],
+			ConstantArrayType::class,
+			'array{a: int, b: string} (unordered)',
+		];
+		yield [
+			['array{a: int, b: string}', 'array{b: string, a: int, c: float}'],
+			ConstantArrayType::class,
+			'array{a: int, b: string, c?: float} (unordered)',
+		];
+		// a list knows the order of its keys
+		yield [
+			['list{int, string}', ConstantTypeHelper::getTypeFromValue([1, 'a'])],
+			ConstantArrayType::class,
+			'array{int, string}',
+		];
 	}
 
 	/** A subclass of StringType holding the names of the properties of a class, as Larastan's model property of X. */
@@ -3605,7 +3724,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 	}
 
 	/**
-	 * @param list<Type>|list<string> $types
+	 * @param list<Type|string> $types
 	 * @param class-string<Type> $expectedTypeClass
 	 */
 	#[DataProvider('dataUnion')]
@@ -3661,7 +3780,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 		yield [['array<int>', 'array<string>'], UnionType::class, 'array<int>|array<string>'];
 		yield [['array<int>', 'array<int, string>'], UnionType::class, 'array<int, string>|array<int>'];
 		yield [['array<string, int>', 'array<int, string>'], UnionType::class, 'array<int, string>|array<string, int>'];
-		yield [['array<int, stdClass>', 'array{foo: DateTimeImmutable, bar: int}'], UnionType::class, 'array<int, stdClass>|array{bar: int, foo: DateTimeImmutable}'];
+		yield [['array<int, stdClass>', 'array{foo: DateTimeImmutable, bar: int}'], UnionType::class, 'array<int, stdClass>|array{bar: int, foo: DateTimeImmutable} (unordered: array{bar: int, foo: DateTimeImmutable})'];
 		yield [['array{...<int, string>}', 'array{...<string, string>}'], UnionType::class, 'array<int, string>|array<string, string>'];
 		yield [['array{...<int, string>}', 'array{...<int, int>}'], UnionType::class, 'array<int, int>|array<int, string>'];
 		yield [['array{a: int}', 'array{...<int, int>}'], UnionType::class, 'array<int, int>|array{a: int}'];
@@ -3698,7 +3817,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 	}
 
 	/**
-	 * @param list<Type>|list<string> $types
+	 * @param list<Type|string> $types
 	 * @param class-string<Type> $expectedTypeClass
 	 */
 	#[DataProvider('dataUnion')]
@@ -5967,7 +6086,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{a: int<0, max>, ...}',
 			],
 			ConstantArrayType::class,
-			'array{a: int<0, max>, b: string}',
+			'array{a: int<0, max>, b: string} (unordered)',
 		];
 
 		yield [
@@ -5976,7 +6095,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{a: int<0, max>, ...}',
 			],
 			ConstantArrayType::class,
-			'array{a: int<0, max>, b: string, ...}',
+			'array{a: int<0, max>, b: string, ...} (unordered)',
 		];
 
 		// both unsealed, disjoint known keys, default extras — union of known keys
@@ -5986,7 +6105,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 				'array{b: string, ...}',
 			],
 			ConstantArrayType::class,
-			'array{a: int, b: string, ...}',
+			'array{a: int, b: string, ...} (unordered)',
 		];
 
 		// both unsealed, narrower unsealed value on right
@@ -6429,10 +6548,42 @@ class TypeCombinatorTest extends PHPStanTestCase
 			ConstantArrayType::class,
 			'array{column: string, label?: string, metadata: array{columns: array<string, string>, dimension: string, metrics: array<string, string>}, reportData: int}',
 		];
+		// shapes that list the same keys in different orders hold no array together
+		yield [
+			[
+				new ConstantArrayType([new ConstantStringType('a'), new ConstantStringType('b')], [new IntegerType(), new IntegerType()]),
+				ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1]),
+			],
+			NeverType::class,
+			'*NEVER*=implicit',
+		];
+		// the array that knows its key order keeps it
+		yield [
+			['array{a: int, b: int}', ConstantTypeHelper::getTypeFromValue(['b' => 2, 'a' => 1])],
+			ConstantArrayType::class,
+			'array{a: 1, b: 2}',
+		];
+		yield [
+			[
+				'array{a: int, b?: int, ...}',
+				new ConstantArrayType([new ConstantStringType('b'), new ConstantStringType('a'), new ConstantStringType('c')], [new IntegerType(), new IntegerType(), new IntegerType()]),
+			],
+			ConstantArrayType::class,
+			'array{a: int, b: int, c: int}',
+		];
+		// keys from shapes that each know their own order only
+		yield [
+			[
+				'array{a: int, ...}',
+				new ConstantArrayType([new ConstantStringType('b'), new ConstantStringType('c')], [new IntegerType(), new IntegerType()], [0], [], null, [new StringType(), new IntegerType()]),
+			],
+			ConstantArrayType::class,
+			'array{a: int, b: int, c: int, ...<string, int>} (unordered)',
+		];
 	}
 
 	/**
-	 * @param list<Type>|list<string> $types
+	 * @param list<Type|string> $types
 	 * @param class-string<Type> $expectedTypeClass
 	 */
 	#[DataProvider('dataIntersect')]
@@ -6468,7 +6619,7 @@ class TypeCombinatorTest extends PHPStanTestCase
 	}
 
 	/**
-	 * @param list<Type>|list<string> $types
+	 * @param list<Type|string> $types
 	 * @param class-string<Type> $expectedTypeClass
 	 */
 	#[DataProvider('dataIntersect')]
@@ -6513,6 +6664,20 @@ class TypeCombinatorTest extends PHPStanTestCase
 			return $traverse($type);
 		});
 		$description = $type->describe(VerbosityLevel::precise());
+		$unorderedShapes = [];
+		$members = $type instanceof UnionType ? $type->getTypes() : [$type];
+		foreach ($members as $member) {
+			$constantArrays = $member->getConstantArrays();
+			if (!$member->isConstantArray()->yes() || count($constantArrays) !== 1 || $constantArrays[0]->isKeyOrderKnown()) {
+				continue;
+			}
+			$unorderedShapes[] = $member->describe(VerbosityLevel::precise());
+		}
+		if (count($members) === 1 && $unorderedShapes !== []) {
+			$description .= ' (unordered)';
+		} elseif ($unorderedShapes !== []) {
+			$description .= sprintf(' (unordered: %s)', implode(', ', $unorderedShapes));
+		}
 		if ($type instanceof MixedType) {
 			$description .= $type->isExplicitMixed() ? '=explicit' : '=implicit';
 		}

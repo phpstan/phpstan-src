@@ -80,6 +80,18 @@ final class ArrayReplaceFunctionReturnTypeExtension implements DynamicFunctionRe
 
 		if ($allConstant->yes()) {
 			$newArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			// the keys come in the order of the arrays, each one only where it first appears
+			$keyOrderKnown = true;
+			foreach ($argTypes as $argType) {
+				$constantArrays = $argType->getConstantArrays();
+				if (count($constantArrays) === 1 && $constantArrays[0]->isKeyOrderKnown()) {
+					continue;
+				}
+				$keyOrderKnown = false;
+			}
+			if ($keyOrderKnown) {
+				$newArrayBuilder->makeKeyOrderKnown();
+			}
 			$unsealed = null;
 
 			foreach ($argTypes as $argIndex => $argType) {

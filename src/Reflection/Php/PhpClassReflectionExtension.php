@@ -640,6 +640,7 @@ final class PhpClassReflectionExtension
 			&& strtolower($methodReflection->getName()) === 'cases'
 		) {
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayBuilder->makeKeyOrderKnown();
 			foreach (array_keys($classReflection->getEnumCases()) as $name) {
 				$arrayBuilder->setOffsetValueType(null, new EnumCaseObjectType($classReflection->getName(), $name));
 			}

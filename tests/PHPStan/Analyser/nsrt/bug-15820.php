@@ -15,7 +15,7 @@ final class Recommender
 	public function eventName(string $category): ?string
 	{
 		$definition = self::CATEGORIES[$category];
-		assertType("array{0: 'reasonKey', 1: 'tokens', 2?: 'eventName'}", array_keys($definition));
+		assertType("array{0: 'reasonKey', 1: 'eventName'|'tokens', 2?: 'tokens'}", array_keys($definition));
 		if (isset($definition['eventName'])) {
 			assertType("'quote-request'", $definition['eventName']);
 			return $definition['eventName'];

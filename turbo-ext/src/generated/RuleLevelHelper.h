@@ -68,21 +68,22 @@ inline constexpr char strings[] =
 	"transformMixedType\0" /* 357 */
 	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 376 */
 	"transformGenericObjectTypeArguments\0" /* 415 */
-	"acceptedType\0" /* 451 */
-	"transformAcceptedType\0" /* 464 */
-	"strictTypes\0" /* 486 */
-	"PHPStan\\Rules\\RuleLevelHelperAcceptsResult\0" /* 498 */
-	"accepts\0" /* 541 */
-	"acceptsWitnessType\0" /* 549 */
-	"scope\0" /* 568 */
-	"PHPStan\\Analyser\\Scope\0" /* 574 */
-	"var\0" /* 597 */
-	"unknownClassErrorPattern\0" /* 601 */
-	"unionTypeCriteriaCallback\0" /* 626 */
-	"PHPStan\\Rules\\FoundTypeResult\0" /* 652 */
-	"findTypeToCheck\0" /* 682 */
-	"isTopLevel\0" /* 698 */
-	"findTypeToCheckImplementation"; /* 709 */
+	"getAcceptingReturnType\0" /* 451 */
+	"acceptedType\0" /* 474 */
+	"transformAcceptedType\0" /* 487 */
+	"strictTypes\0" /* 509 */
+	"PHPStan\\Rules\\RuleLevelHelperAcceptsResult\0" /* 521 */
+	"accepts\0" /* 564 */
+	"acceptsWitnessType\0" /* 572 */
+	"scope\0" /* 591 */
+	"PHPStan\\Analyser\\Scope\0" /* 597 */
+	"var\0" /* 620 */
+	"unknownClassErrorPattern\0" /* 624 */
+	"unionTypeCriteriaCallback\0" /* 649 */
+	"PHPStan\\Rules\\FoundTypeResult\0" /* 675 */
+	"findTypeToCheck\0" /* 705 */
+	"isTopLevel\0" /* 721 */
+	"findTypeToCheckImplementation"; /* 732 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 19), /* __construct $reflectionProvider */
 	reg::packed(57, MAY_BE_BOOL), /* __construct $checkNullables */
@@ -106,29 +107,31 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(229, 0, 376), /* transformGenericObjectTypeArguments $type */
 	reg::packed(266, MAY_BE_CALLABLE), /* transformGenericObjectTypeArguments $traverse */
 	reg::packed(275, 0, 234), /* transformGenericObjectTypeArguments return */
+	reg::packed(252, 0, 234), /* getAcceptingReturnType $acceptingType */
+	reg::packed(275, MAY_BE_NULL, 234), /* getAcceptingReturnType return */
 	reg::packed(252, 0, 234), /* transformAcceptedType $acceptingType */
-	reg::packed(451, 0, 234), /* transformAcceptedType $acceptedType */
+	reg::packed(474, 0, 234), /* transformAcceptedType $acceptedType */
 	reg::packed(275, MAY_BE_ARRAY), /* transformAcceptedType return */
 	reg::packed(252, 0, 234), /* accepts $acceptingType */
-	reg::packed(451, 0, 234), /* accepts $acceptedType */
-	reg::packed(486, MAY_BE_BOOL), /* accepts $strictTypes */
-	reg::packed(275, 0, 498), /* accepts return */
+	reg::packed(474, 0, 234), /* accepts $acceptedType */
+	reg::packed(509, MAY_BE_BOOL), /* accepts $strictTypes */
+	reg::packed(275, 0, 521), /* accepts return */
 	reg::packed(252, 0, 234), /* acceptsWitnessType $acceptingType */
-	reg::packed(451, 0, 234), /* acceptsWitnessType $acceptedType */
-	reg::packed(486, MAY_BE_BOOL), /* acceptsWitnessType $strictTypes */
-	reg::packed(275, MAY_BE_NULL, 498), /* acceptsWitnessType return */
-	reg::packed(568, 0, 574), /* findTypeToCheck $scope */
-	reg::packed(597, 0, 310), /* findTypeToCheck $var */
-	reg::packed(601, MAY_BE_STRING), /* findTypeToCheck $unknownClassErrorPattern */
-	reg::packed(626, MAY_BE_CALLABLE), /* findTypeToCheck $unionTypeCriteriaCallback */
-	reg::packed(275, 0, 652), /* findTypeToCheck return */
-	reg::packed(568, 0, 574), /* findTypeToCheckImplementation $scope */
-	reg::packed(597, 0, 310), /* findTypeToCheckImplementation $var */
+	reg::packed(474, 0, 234), /* acceptsWitnessType $acceptedType */
+	reg::packed(509, MAY_BE_BOOL), /* acceptsWitnessType $strictTypes */
+	reg::packed(275, MAY_BE_NULL, 521), /* acceptsWitnessType return */
+	reg::packed(591, 0, 597), /* findTypeToCheck $scope */
+	reg::packed(620, 0, 310), /* findTypeToCheck $var */
+	reg::packed(624, MAY_BE_STRING), /* findTypeToCheck $unknownClassErrorPattern */
+	reg::packed(649, MAY_BE_CALLABLE), /* findTypeToCheck $unionTypeCriteriaCallback */
+	reg::packed(275, 0, 675), /* findTypeToCheck return */
+	reg::packed(591, 0, 597), /* findTypeToCheckImplementation $scope */
+	reg::packed(620, 0, 310), /* findTypeToCheckImplementation $var */
 	reg::packed(229, 0, 234), /* findTypeToCheckImplementation $type */
-	reg::packed(601, MAY_BE_STRING), /* findTypeToCheckImplementation $unknownClassErrorPattern */
-	reg::packed(626, MAY_BE_CALLABLE), /* findTypeToCheckImplementation $unionTypeCriteriaCallback */
-	reg::packed(698, MAY_BE_BOOL, reg::NoString, false, false, 211), /* findTypeToCheckImplementation $isTopLevel */
-	reg::packed(275, 0, 652), /* findTypeToCheckImplementation return */
+	reg::packed(624, MAY_BE_STRING), /* findTypeToCheckImplementation $unknownClassErrorPattern */
+	reg::packed(649, MAY_BE_CALLABLE), /* findTypeToCheckImplementation $unionTypeCriteriaCallback */
+	reg::packed(721, MAY_BE_BOOL, reg::NoString, false, false, 211), /* findTypeToCheckImplementation $isTopLevel */
+	reg::packed(275, 0, 675), /* findTypeToCheckImplementation return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -141,11 +144,12 @@ inline constexpr sigtab::Sig isThis = { { 330 /* isThis */, 1, 13, 1, 14, ZEND_A
 inline constexpr sigtab::Sig transformCommonType = { { 337 /* transformCommonType */, 1, 15, 1, 16, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig transformMixedType = { { 357 /* transformMixedType */, 1, 17, 1, 18, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig transformGenericObjectTypeArguments = { { 415 /* transformGenericObjectTypeArguments */, 2, 19, 2, 21, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformAcceptedType = { { 464 /* transformAcceptedType */, 2, 22, 2, 24, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig accepts = { { 541 /* accepts */, 3, 25, 3, 28, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig acceptsWitnessType = { { 549 /* acceptsWitnessType */, 3, 29, 3, 32, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig findTypeToCheck = { { 682 /* findTypeToCheck */, 4, 33, 4, 37, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 709 /* findTypeToCheckImplementation */, 5, 38, 6, 44, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getAcceptingReturnType = { { 451 /* getAcceptingReturnType */, 1, 22, 1, 23, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformAcceptedType = { { 487 /* transformAcceptedType */, 2, 24, 2, 26, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig accepts = { { 564 /* accepts */, 3, 27, 3, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig acceptsWitnessType = { { 572 /* acceptsWitnessType */, 3, 31, 3, 34, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findTypeToCheck = { { 705 /* findTypeToCheck */, 4, 35, 4, 39, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 732 /* findTypeToCheckImplementation */, 5, 40, 6, 46, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::RuleLevelHelper

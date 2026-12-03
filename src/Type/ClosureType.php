@@ -848,19 +848,29 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			return $this;
 		}
 
-		return new self(
-			array_map(static function (ParameterReflection $param) use ($cb): NativeParameterReflection {
+		$changed = false;
+		$mapped = static function (Type $type) use ($cb, &$changed): Type {
+			$newType = $cb($type);
+			if ($newType !== $type) {
+				$changed = true;
+			}
+
+			return $newType;
+		};
+
+		$traversed = new self(
+			array_map(static function (ParameterReflection $param) use ($mapped): NativeParameterReflection {
 				$defaultValue = $param->getDefaultValue();
 				return new NativeParameterReflection(
 					$param->getName(),
 					$param->isOptional(),
-					$cb($param->getType()),
+					$mapped($param->getType()),
 					$param->passedByReference(),
 					$param->isVariadic(),
-					$defaultValue !== null ? $cb($defaultValue) : null,
+					$defaultValue !== null ? $mapped($defaultValue) : null,
 				);
 			}, $this->getParameters()),
-			$cb($this->getReturnType()),
+			$mapped($this->getReturnType()),
 			$this->isVariadic(),
 			$this->templateTypeMap,
 			$this->resolvedTemplateTypeMap,
@@ -872,11 +882,14 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			$this->usedVariables,
 			$this->acceptsNamedArguments,
 			$this->mustUseReturnValue,
-			$this->assertions->mapTypes($cb),
+			$this->assertions->mapTypes($mapped),
 			$this->isStatic,
 			$this->byRefUseTypes,
-			$this->origin?->traverse($cb),
+			$this->origin?->traverse($mapped),
 		);
+
+		// an unchanged callable keeps its identity, like the unions holding it
+		return $changed ? $traversed : $this;
 	}
 
 	public function traverseSimultaneously(Type $right, callable $cb): Type

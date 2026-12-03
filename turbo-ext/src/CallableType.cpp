@@ -523,6 +523,16 @@ public:
 		int common = isCommonCallable();
 		if (UNEXPECTED(common < 0)) return zv::Val();
 		if (common == 1) return thisValue();
+		/* $mapped: $cb noting whether it changed anything */
+		zv::Val tracker = pt_change_tracking_callback(&fci->function_name);
+		zend_fcall_info mappedFci;
+		zend_fcall_info_cache mappedFcc;
+		if (UNEXPECTED(zend_fcall_info_init(tracker.raw(), 0, &mappedFci, &mappedFcc, NULL, NULL) != SUCCESS)) {
+			zend_throw_error(NULL, "phpstan_turbo: the traverse callback could not be called");
+			return zv::Val();
+		}
+		fci = &mappedFci;
+		fcc = &mappedFcc;
 		zv::Val parameters = thisParameters();
 		if (UNEXPECTED(parameters.isUndef())) return zv::Val();
 		zv::Val traversedParameters = pt_callable_traverse_parameters(parameters.raw(), fci, fcc);
@@ -544,9 +554,12 @@ public:
 			zend_type_error("phpstan_turbo: %s::$assertions must be an object", ZSTR_VAL(pt_ce_callable_type->name));
 			return zv::Val();
 		}
-		zv::Val mappedAssertions = pt_assertions_map_types(a, &fci->function_name);
+		zv::Val mappedAssertions = pt_assertions_map_types(a, tracker.raw());
 		if (UNEXPECTED(mappedAssertions.isUndef())) return zv::Val();
-		return create(traversedParameters.raw(), traversedReturnType.raw(), variadic == 1, map, resolved, tags, pure, mappedAssertions.raw());
+		zv::Val traversed = create(traversedParameters.raw(), traversedReturnType.raw(), variadic == 1, map, resolved, tags, pure, mappedAssertions.raw());
+		if (UNEXPECTED(traversed.isUndef())) return zv::Val();
+		/* an unchanged callable keeps its identity, like the unions holding it */
+		return pt_change_tracking_callback_changed(tracker.raw()) ? std::move(traversed) : thisValue();
 	}
 
 	/* $this for a common callable, a non-callable $right, one with other

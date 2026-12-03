@@ -10222,6 +10222,10 @@ public:
 	static zv::Val preserveVacuousConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *sourceConditionalExpressions, HashTable *otherExpressionTypes, bool joinsIterations)
 	{
 		zv::Arr result = zv::Arr::copyOfTable(currentConditionalExpressions);
+		/* holders share guards: whether the other side rules out a guard
+		 * type, by the handles of the two types (twin: spl_object_id()), which
+		 * the holders keep alive for the whole call */
+		std::unordered_map<uint64_t, bool> guardRuledOut;
 		for (auto sourceEntry : zv::TableRef(sourceConditionalExpressions)) {
 			zend_string *exprKey = sourceEntry.stringKeyOrNull();
 			zend_ulong exprIndex = sourceEntry.indexKey();
@@ -10270,7 +10274,18 @@ public:
 						return zv::Val();
 					}
 					bool no;
-					if (UNEXPECTED(!isSuperTypeOfNo(Z_OBJ_P(otherType.raw()), guardType.raw(), no))) return zv::Val();
+					if (Z_TYPE_P(guardType.raw()) == IS_OBJECT) {
+						uint64_t memoKey = (static_cast<uint64_t>(Z_OBJ_HANDLE_P(otherType.raw())) << 32) | Z_OBJ_HANDLE_P(guardType.raw());
+						auto found = guardRuledOut.find(memoKey);
+						if (found != guardRuledOut.end()) {
+							no = found->second;
+						} else {
+							if (UNEXPECTED(!isSuperTypeOfNo(Z_OBJ_P(otherType.raw()), guardType.raw(), no))) return zv::Val();
+							guardRuledOut.emplace(memoKey, no);
+						}
+					} else if (UNEXPECTED(!isSuperTypeOfNo(Z_OBJ_P(otherType.raw()), guardType.raw(), no))) {
+						return zv::Val();
+					}
 					if (no) {
 						vacuous = true;
 						break;

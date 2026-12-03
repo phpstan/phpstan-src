@@ -89,7 +89,7 @@ final class RuleErrorTransformer
 		Scope $scope,
 		array $fileNodes,
 		Node $node,
-		bool $buildFixes = true,
+		bool $buildFixes,
 	): Error
 	{
 		if ($ruleError instanceof TransformedRuleError) {

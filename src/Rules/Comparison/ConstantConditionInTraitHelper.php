@@ -78,7 +78,7 @@ final class ConstantConditionInTraitHelper
 			$scope->getTraitReflection()->getName(),
 			$this->exprString($expr),
 			$value,
-			$this->ruleErrorTransformer->transform($ruleError, $scope, [], $expr),
+			$this->ruleErrorTransformer->transform($ruleError, $scope, [], $expr, true),
 		]);
 	}
 

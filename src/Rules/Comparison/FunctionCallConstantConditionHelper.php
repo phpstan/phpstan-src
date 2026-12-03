@@ -87,7 +87,7 @@ final class FunctionCallConstantConditionHelper
 			$scope->isInTrait() ? $scope->getTraitReflection()->getName() : null,
 			$this->exprString($expr),
 			$value,
-			$this->ruleErrorTransformer->transform($ruleError, $scope, [], $expr),
+			$this->ruleErrorTransformer->transform($ruleError, $scope, [], $expr, true),
 		]);
 	}
 

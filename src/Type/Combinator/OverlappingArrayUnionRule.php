@@ -70,8 +70,9 @@ final class OverlappingArrayUnionRule implements UnionRule
 		// The empty array, as array{} or array<never, never>, has keys and values
 		// of no kind. No array is told apart from it, so it would connect all of
 		// them, as list<string>|array{foo: string}|array{} would become
-		// array<'foo'|int, string>, while it adds no kind to the array it merges
-		// into. Next to no other general array, it is the one the shapes merge with.
+		// array<'foo'|int<0, max>, string>, while it adds no kind to the array
+		// it merges into. Next to no other general array, it is the one the
+		// shapes merge with.
 		$emptyArrays = [];
 		foreach ($masks as $i => [$keyMask, $valueMask]) {
 			if ($keyMask !== 0 || $valueMask !== 0) {

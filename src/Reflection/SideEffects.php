@@ -50,6 +50,11 @@ final class SideEffects
 	/**
 	 * Named parts of global state. A call that writes one forgets only the
 	 * remembered calls that read it, such as is_file($a) after clearstatcache().
+	 *
+	 * The stat cache stands for the files and directories that is_file(),
+	 * filesize() and the other stat readers report on. Besides
+	 * clearstatcache(), the calls that change them, or which of them a path
+	 * names, such as unlink(), file_put_contents() and chdir(), write it.
 	 */
 	public const WRITES_GLOBAL_STAT_CACHE = 'writes-global.stat-cache';
 	public const READS_GLOBAL_STAT_CACHE = 'reads-global.stat-cache';

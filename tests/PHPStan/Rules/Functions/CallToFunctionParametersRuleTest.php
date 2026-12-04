@@ -3818,6 +3818,11 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testArrayUnionKeepSeparateEmptyArray(): void
+	{
+		$this->analyse([__DIR__ . '/data/array-union-keep-separate-empty-array.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug15873(): void
 	{

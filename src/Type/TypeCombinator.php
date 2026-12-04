@@ -902,25 +902,37 @@ final class TypeCombinator
 			if ($type->isConstantScalarValue()->yes()) {
 				continue;
 			}
-			TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$constantArrayValuesCount, &$countsByType): Type {
-				$id = spl_object_id($type);
-				if (array_key_exists($id, $countsByType)) {
-					$constantArrayValuesCount += $countsByType[$id][1];
-					return $type;
-				}
-
-				$countBefore = $constantArrayValuesCount;
-				if ($type instanceof ConstantArrayType) {
-					$constantArrayValuesCount += count($type->getValueTypes());
-				}
-
-				$result = $traverse($type);
-				$countsByType[$id] = [$type, $constantArrayValuesCount - $countBefore];
-
-				return $result;
-			});
+			self::countConstantArrayValues($type, $constantArrayValuesCount, $countsByType);
 		}
 		return $constantArrayValuesCount;
+	}
+
+	/**
+	 * Walks the inner types through Type::traverse() itself, without the two
+	 * calls per type of a TypeTraverser that maps nothing. Not a closure that
+	 * calls itself: it would hold itself in a cycle, which keeps the visited
+	 * types alive while PHPStan runs with the garbage collector disabled.
+	 *
+	 * @param array<int, array{Type, int}> $countsByType
+	 */
+	private static function countConstantArrayValues(Type $type, int &$count, array &$countsByType): void
+	{
+		$id = spl_object_id($type);
+		if (array_key_exists($id, $countsByType)) {
+			$count += $countsByType[$id][1];
+			return;
+		}
+
+		$countBefore = $count;
+		if ($type instanceof ConstantArrayType) { // @phpstan-ignore phpstanApi.instanceofType
+			$count += count($type->getValueTypes());
+		}
+
+		$type->traverse(static function (Type $innerType) use (&$count, &$countsByType): Type {
+			self::countConstantArrayValues($innerType, $count, $countsByType);
+			return $innerType;
+		});
+		$countsByType[$id] = [$type, $count - $countBefore];
 	}
 
 	/**

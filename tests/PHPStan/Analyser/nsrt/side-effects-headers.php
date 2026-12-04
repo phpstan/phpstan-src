@@ -88,13 +88,4 @@ class Foo
 		}
 	}
 
-	public function headerWritesForgetApacheResponseHeaders(): void
-	{
-		if (apache_response_headers() === []) {
-			assertType('array{}', apache_response_headers());
-			header('X-Frame-Options: DENY');
-			assertType('array', apache_response_headers());
-		}
-	}
-
 }

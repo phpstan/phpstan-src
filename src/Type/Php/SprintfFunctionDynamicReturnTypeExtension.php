@@ -33,12 +33,20 @@ use function is_array;
 use function is_string;
 use function preg_match;
 use function sprintf;
+use function strlen;
+use function strpos;
 use function substr;
 use function vsprintf;
 
 #[AutowiredService]
 final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunctionReturnTypeExtension
 {
+
+	public function __construct(
+		private PrintfFormatParser $formatParser,
+	)
+	{
+	}
 
 	public function isFunctionSupported(FunctionReflection $functionReflection): bool
 	{
@@ -64,12 +72,24 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 		$formatType = $scope->getType($args[0]->value);
 		$formatStrings = $formatType->getConstantStrings();
 
-		$isLowercase = $formatType->isLowercaseString()->yes() && $this->allValuesSatisfies(
-			$functionReflection,
-			$scope,
-			$args,
-			static fn (Type $type): bool => $type->toString()->isLowercaseString()->yes(),
-		);
+		$formatUses = [];
+		foreach ($formatStrings as $constantString) {
+			$uses = $this->formatParser->parse($constantString->getValue(), $scope->getPhpVersion());
+			if ($uses === null) {
+				continue;
+			}
+
+			$formatUses[] = $uses;
+		}
+
+		$isLowercase = $formatType->isLowercaseString()->yes()
+			&& !$this->canPrintAnyByte($formatUses)
+			&& $this->allValuesSatisfies(
+				$functionReflection,
+				$scope,
+				$args,
+				static fn (Type $type): bool => $type->toString()->isLowercaseString()->yes(),
+			);
 
 		$singlePlaceholderEarlyReturn = [];
 		$allPatternsNonEmpty = count($formatStrings) !== 0;
@@ -88,6 +108,11 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 					$allPatternsNonFalsy = false;
 				} else {
 					$allPatternsNonEmpty = false;
+					$allPatternsNonFalsy = false;
+				}
+
+				// the single byte a %c printed for the dummy value can be '0'
+				if (strlen($constantParts->getValue()) === 1 && $this->canPrintAnyByte($formatUses)) {
 					$allPatternsNonFalsy = false;
 				}
 			} else {
@@ -140,6 +165,12 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 						continue;
 					}
 
+					// a precision cuts the argument short
+					if (strpos($constantString->getValue(), '.') !== false) {
+						$singlePlaceholderEarlyReturn = null;
+						continue;
+					}
+
 					$singlePlaceholderEarlyReturn[] = $checkArgType->toString();
 				} elseif ($matches['specifier'] !== 's') {
 					$singlePlaceholderEarlyReturn[] = $this->getStringReturnType(
@@ -163,7 +194,7 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 		}
 
 		$isNonEmpty = $allPatternsNonEmpty;
-		if (!$isNonEmpty && $formatType->isNonEmptyString()->yes()) {
+		if (!$isNonEmpty && $formatType->isNonEmptyString()->yes() && !$this->canTruncateEveryValue($formatUses)) {
 			$isNonEmpty = $this->allValuesSatisfies(
 				$functionReflection,
 				$scope,
@@ -180,6 +211,52 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 	}
 
 	/**
+	 * Whether a format has a %c, which prints the byte of a number, such as an uppercase letter.
+	 *
+	 * @param list<list<array{index: int, kind: 'value'|'width'|'precision', specifier: string, placeholder: string, number: int}>> $formatUses
+	 */
+	private function canPrintAnyByte(array $formatUses): bool
+	{
+		foreach ($formatUses as $uses) {
+			foreach ($uses as $use) {
+				if ($use['specifier'] === 'c') {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a format prints values only through string placeholders whose precision can be zero.
+	 *
+	 * @param list<list<array{index: int, kind: 'value'|'width'|'precision', specifier: string, placeholder: string, number: int}>> $formatUses
+	 */
+	private function canTruncateEveryValue(array $formatUses): bool
+	{
+		foreach ($formatUses as $uses) {
+			if (count($uses) === 0) {
+				continue;
+			}
+
+			foreach ($uses as $use) {
+				if ($use['kind'] !== 'value') {
+					continue;
+				}
+
+				if (preg_match('/\.(?:0*|\*(?:[0-9]+\$)?)l?s$/', $use['placeholder']) !== 1) {
+					continue 2;
+				}
+			}
+
+			return true;
+		}
+
+		return false;
+	}
+
+	/**
 	 * @param array<Arg> $args
 	 * @param callable(Type): bool $cb
 	 */
@@ -191,7 +268,12 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 					continue;
 				}
 
-				if (!$cb($scope->getType($arg->value))) {
+				$argType = $scope->getType($arg->value);
+				if ($arg->unpack) {
+					$argType = $argType->getIterableValueType();
+				}
+
+				if (!$cb($argType)) {
 					return false;
 				}
 			}

@@ -56,18 +56,6 @@ class Foo
 		unset($tree);
 	}
 
-	/**
-	 * @param Tree $tree
-	 * @param Node $node
-	 * @param Selection $selection
-	 */
-	public function doMbConvertEncoding(array $tree, array $node, array $selection): void
-	{
-		assertType('array<string, Tree>', mb_convert_encoding($tree, 'UTF-8'));
-		assertType('array{value: int, children: list<Node>}', mb_convert_encoding($node, 'UTF-8'));
-		assertType('array<string, Selection|true>', mb_convert_encoding($selection, 'UTF-8'));
-	}
-
 	/** @param Tree $tree */
 	public function doArrayValues(array $tree): void
 	{

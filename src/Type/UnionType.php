@@ -1553,8 +1553,9 @@ class UnionType implements CompoundType
 
 		// the parts of the argument the other members infer nothing from, like 1 of
 		// 1|array{2} for T|array<T>, are values of the naked templates
+		$receivedParts = $receivedType instanceof UnionType ? $receivedType->getTypes() : [$receivedType];
 		$receivedForNaked = [];
-		foreach ($receivedType instanceof UnionType ? $receivedType->getTypes() : [$receivedType] as $receivedInnerType) {
+		foreach ($receivedParts as $receivedInnerType) {
 			foreach ($this->types as $type) {
 				if (self::getNakedTemplateType($type) !== null) {
 					continue;
@@ -1574,7 +1575,11 @@ class UnionType implements CompoundType
 			return $types;
 		}
 
-		$receivedForNakedType = TypeCombinator::union(...$receivedForNaked);
+		// an argument no other member takes a part of stays whole: a template type with
+		// a union bound or a benevolent union is more than the union of its members
+		$receivedForNakedType = count($receivedForNaked) === count($receivedParts)
+			? $receivedType
+			: TypeCombinator::union(...$receivedForNaked);
 		foreach ($this->types as $type) {
 			if (self::getNakedTemplateType($type) === null) {
 				continue;

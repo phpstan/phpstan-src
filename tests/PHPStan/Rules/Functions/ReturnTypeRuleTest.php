@@ -677,6 +677,13 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15946.php'], []);
 	}
 
+	public function testTemplateUnionBoundInUnionParam(): void
+	{
+		$this->checkExplicitMixed = false;
+		$this->checkNullables = true;
+		$this->analyse([__DIR__ . '/data/template-union-bound-in-union-param.php'], []);
+	}
+
 	public function testFBound(): void
 	{
 		$this->checkNullables = true;

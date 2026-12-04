@@ -3934,6 +3934,13 @@ $compoundOthers = static fn (string $union, string $benevolent, string $intersec
 			$r["union-union isAcceptedBy $name $otherName"] = $view($subject->isAcceptedBy($other, true));
 		}
 	}
+	// a naked template next to members that take no part of the argument: a template
+	// type with a union bound and a benevolent union stay whole
+	foreach (['T|null' => new $unionClass([$compoundTemplateT, new \PHPStan\Type\NullType()]), 'T|array<T>' => new $unionClass([$compoundTemplateT, new \PHPStan\Type\ArrayType(new \PHPStan\Type\MixedType(), $compoundTemplateT)])] as $name => $subject) {
+		foreach (['intString', 'nullableInt', 'consts', 'benevolent', 'benevolentNullable', 'benevolentArrays', 'templateUnion', 'templateBenevolentUnion'] as $otherName) {
+			$r["$name inferTemplateTypes $otherName types"] = $view($subject->inferTemplateTypes($subjects[$otherName])->getTypes());
+		}
+	}
 	// equality over fresh instances, and the class constant
 	$r['union equals union'] = [(new $unionClass([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]))->equals(new $unionClass([new \PHPStan\Type\StringType(), new \PHPStan\Type\IntegerType()])), (new $unionClass([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]))->equals(new $benevolentClass([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()])), (new $benevolentClass([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]))->equals(new $unionClass([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]))];
 	$r['intersection equals intersection'] = [(new $intersectionClass([new \PHPStan\Type\StringType(), new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType()]))->equals(new $intersectionClass([new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType(), new \PHPStan\Type\StringType()])), (new $intersectionClass([new \PHPStan\Type\StringType(), new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType()]))->equals(new $intersectionClass([new \PHPStan\Type\StringType(), new \PHPStan\Type\Accessory\AccessoryNumericStringType()]))];

@@ -682,7 +682,9 @@ final class ArrayAlgebra
 	private static function holdsValue(Type $holder, Type $held): bool
 	{
 		if ($holder->isSuperTypeOf($held)->yes()) {
-			$union = TypeCombinator::union($holder, $held);
+			// the union as the holder alone, when it knows it, does not go through the rules of
+			// TypeCombinator::union(); a shape holding another one is usually such a union
+			$union = $holder->tryUnion($held) ?? TypeCombinator::union($holder, $held);
 
 			return $union->equals($holder) || self::withoutWitnessTypes($union)->equals(self::withoutWitnessTypes($holder));
 		}

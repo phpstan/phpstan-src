@@ -52,19 +52,6 @@ zend_class_entry *pt_ce_constant_string_type = nullptr;
 /* the twin's private const DESCRIBE_LIMIT */
 #define PT_CST_DESCRIBE_LIMIT 20
 
-/* Class::NAME — a literal class constant, borrowed; NULL = pending
- * exception */
-static zval *pt_class_constant(zend_class_entry *ce, const char *name, size_t len)
-{
-	zend_class_constant *constant = (zend_class_constant *) zend_hash_str_find_ptr(&PT_CE(ce, constants_table), name, len);
-	if (UNEXPECTED(constant == NULL)) {
-		zend_throw_error(NULL, "phpstan_turbo: %s::%s not found", ZSTR_VAL(ce->name), name);
-		return NULL;
-	}
-	if (UNEXPECTED(Z_TYPE(constant->value) == IS_CONSTANT_AST && zval_update_constant_ex(&constant->value, ce) != SUCCESS)) return NULL;
-	return &constant->value;
-}
-
 namespace phpstanturbo {
 
 /* the character classes of the 'MyClass::myStaticFunction' pattern
@@ -1042,28 +1029,14 @@ public:
 		return pt_type_call(Z_OBJ_P(objectType), PT_LC("getconstant"), 1, constantName);
 	}
 
-	/* the PHPDoc node of $this->generalize(GeneralizePrecision::moreSpecific())
-	 * for a value containing a newline, new ConstTypeNode(new
-	 * ConstExprStringNode($this->value, ConstExprStringNode::SINGLE_QUOTED))
-	 * otherwise; UNDEF = pending exception */
+	/* new ConstTypeNode(new EscapedConstExprStringNode($this->value));
+	 * UNDEF = pending exception */
 	zv::Val toPhpDocNode() const
 	{
 		zend_string *v = value();
 		if (UNEXPECTED(v == NULL)) return zv::Val();
-		if (memchr(ZSTR_VAL(v), '\n', ZSTR_LEN(v)) != NULL) {
-			zv::Val precision = pt_type_call_static(PT_CLASS_GENERALIZE_PRECISION, PT_LC("morespecific"), 0, NULL);
-			if (UNEXPECTED(precision.isUndef())) return zv::Val();
-			zv::Val generalized = isExact() ? generalize(precision.raw()) : pt_type_call(self, PT_LC("generalize"), 1, precision.raw());
-			if (UNEXPECTED(generalized.isUndef())) return zv::Val();
-			return pt_type_call(Z_OBJ_P(generalized.raw()), PT_LC("tophpdocnode"), 0, NULL);
-		}
-
-		zend_class_entry *constExprStringNodeCe = pt_class(PT_CLASS_CONST_EXPR_STRING_NODE);
-		if (UNEXPECTED(constExprStringNodeCe == NULL)) return zv::Val();
-		zval *singleQuoted = pt_class_constant(constExprStringNodeCe, PT_LC("SINGLE_QUOTED"));
-		if (UNEXPECTED(singleQuoted == NULL)) return zv::Val();
-		zv::Args args{v, singleQuoted};
-		zv::Val constExpr = pt_type_new(PT_CLASS_CONST_EXPR_STRING_NODE, 2, args);
+		zv::Val valueZv = zv::Val::string(v);
+		zv::Val constExpr = pt_type_new(PT_CLASS_ESCAPED_CONST_EXPR_STRING_NODE, 1, valueZv.raw());
 		if (UNEXPECTED(constExpr.isUndef())) return zv::Val();
 		return pt_type_new(PT_CLASS_CONST_TYPE_NODE, 1, constExpr.raw());
 	}

@@ -4,6 +4,8 @@ namespace PHPStan\Type\Constant;
 
 use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprFloatNode;
 use PHPStan\PhpDocParser\Ast\Type\ConstTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\GenericTypeNode;
+use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BooleanType;
@@ -25,6 +27,7 @@ use function ini_set;
 use function is_finite;
 use function is_nan;
 use function str_contains;
+use const INF;
 
 /** @api */
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/ConstantFloatType.cpp')]
@@ -175,11 +178,13 @@ class ConstantFloatType extends FloatType implements ConstantScalarType
 		return new FloatType();
 	}
 
-	/**
-	 * @return ConstTypeNode
-	 */
 	public function toPhpDocNode(): TypeNode
 	{
+		// PHPDoc has no literal for it, INF and NAN are the global constants
+		if ($this->value === -INF) {
+			return new GenericTypeNode(new IdentifierTypeNode('float'), [new IdentifierTypeNode('min'), new IdentifierTypeNode('min')]);
+		}
+
 		return new ConstTypeNode(new ConstExprFloatNode($this->castFloatToString($this->value)));
 	}
 

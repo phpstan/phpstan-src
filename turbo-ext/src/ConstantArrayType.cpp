@@ -6850,7 +6850,10 @@ public:
 			if (UNEXPECTED(keyPhpDocNode.isUndef())) return zv::Val();
 			bool isConstTypeNode;
 			if (UNEXPECTED(!isInstance(keyPhpDocNode.raw(), PT_CLASS_CONST_TYPE_NODE, isConstTypeNode))) return zv::Val();
-			if (!isConstTypeNode) continue;
+			if (UNEXPECTED(!isConstTypeNode)) {
+				pt_throw_should_not_happen();
+				return zv::Val();
+			}
 			zval *valueType = arrayIndexObject(v, i, "valueTypes");
 			if (UNEXPECTED(valueType == NULL)) return zv::Val();
 

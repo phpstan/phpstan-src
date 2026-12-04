@@ -259,11 +259,28 @@ public:
 		return pt_val_of<pt_float_type_new>();
 	}
 
-	/* new ConstTypeNode(new ConstExprFloatNode($this->castFloatToString($this->value))) */
+	/* new GenericTypeNode(new IdentifierTypeNode('float'), [new
+	 * IdentifierTypeNode('min'), new IdentifierTypeNode('min')]) for -INF,
+	 * new ConstTypeNode(new ConstExprFloatNode($this->castFloatToString($this->value)))
+	 * otherwise; UNDEF = pending exception */
 	zv::Val toPhpDocNode() const
 	{
 		double v = 0.0;
 		if (UNEXPECTED(!value(v))) return zv::Val();
+		if (v == -HUGE_VAL) {
+			zv::Val floatName = zv::Val::string("float", 5);
+			zv::Val floatNode = pt_type_new(PT_CLASS_IDENTIFIER_TYPE_NODE, 1, floatName.raw());
+			if (UNEXPECTED(floatNode.isUndef())) return zv::Val();
+			zv::Arr genericTypes = zv::Arr::create(2);
+			for (int i = 0; i < 2; i++) {
+				zv::Val minName = zv::Val::string("min", 3);
+				zv::Val minNode = pt_type_new(PT_CLASS_IDENTIFIER_TYPE_NODE, 1, minName.raw());
+				if (UNEXPECTED(minNode.isUndef())) return zv::Val();
+				genericTypes.push(std::move(minNode));
+			}
+			zv::Args args{floatNode.raw(), genericTypes.raw()};
+			return pt_type_new(PT_CLASS_GENERIC_TYPE_NODE, 2, args);
+		}
 		zv::Val str = castFloatToString(v);
 		zv::Val constExpr = pt_type_new(PT_CLASS_CONST_EXPR_FLOAT_NODE, 1, str.raw());
 		if (UNEXPECTED(constExpr.isUndef())) return zv::Val();

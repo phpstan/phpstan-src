@@ -949,8 +949,8 @@ final class TypeNodeResolver
 			}
 		} elseif ($mainTypeName === 'float') {
 			if (count($genericTypes) === 2) { // float<min, max>, float<0, 1.5>
-				$min = $this->resolveFloatRangeBound($genericTypes[0], $typeNode->genericTypes[0], 'min', -INF);
-				$max = $this->resolveFloatRangeBound($genericTypes[1], $typeNode->genericTypes[1], 'max', INF);
+				$min = $this->resolveFloatRangeBound($genericTypes[0], $typeNode->genericTypes[0]);
+				$max = $this->resolveFloatRangeBound($genericTypes[1], $typeNode->genericTypes[1]);
 				if ($min === null || $max === null) {
 					return new ErrorType();
 				}
@@ -1877,10 +1877,17 @@ final class TypeNodeResolver
 		return new OffsetAccessType($type, $offset);
 	}
 
-	private function resolveFloatRangeBound(Type $type, TypeNode $typeNode, string $keyword, float $keywordValue): ?float
+	/**
+	 * `min` and `max` are the infinities on either side, `float<min, min>` is -INF.
+	 */
+	private function resolveFloatRangeBound(Type $type, TypeNode $typeNode): ?float
 	{
-		if ($typeNode instanceof IdentifierTypeNode && $typeNode->name === $keyword) {
-			return $keywordValue;
+		if ($typeNode instanceof IdentifierTypeNode && $typeNode->name === 'min') {
+			return -INF;
+		}
+
+		if ($typeNode instanceof IdentifierTypeNode && $typeNode->name === 'max') {
+			return INF;
 		}
 
 		if ($type instanceof ConstantIntegerType) {

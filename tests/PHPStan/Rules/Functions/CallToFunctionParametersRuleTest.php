@@ -3090,6 +3090,50 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 				'Constant PREG_SPLIT_NO_EMPTY is not allowed for parameter #5 $flags of function preg_replace_callback_array.',
 				119,
 			],
+			[
+				'Constant JSON_PRETTY_PRINT is not allowed for parameter #2 ...$rest of function array_multisort.',
+				133,
+			],
+			[
+				'Constants SORT_NUMERIC, SORT_STRING cannot be combined for parameter #3 ...$rest of function array_multisort.',
+				134,
+			],
+			[
+				'Constants SORT_ASC, SORT_DESC cannot be combined for parameter #2 ...$rest of function array_multisort.',
+				135,
+			],
+			[
+				'Constant SORT_REGULAR is not allowed for parameter #2 $mode of function sizeof.',
+				139,
+			],
+			[
+				'Constant ENT_QUOTES is not allowed for parameter #1 $table of function get_html_translation_table.',
+				141,
+			],
+			[
+				'Constant HTML_ENTITIES is not allowed for parameter #2 $flags of function get_html_translation_table.',
+				141,
+			],
+			[
+				'Constant PREG_SPLIT_NO_EMPTY is not allowed for parameter #4 $options of function openssl_decrypt.',
+				143,
+			],
+			[
+				'Constant ZLIB_NO_FLUSH is not allowed for parameter #3 $encoding of function gzcompress.',
+				146,
+			],
+			[
+				'Constant CREDITS_ALL is not allowed for parameter #1 $flags of function phpinfo.',
+				148,
+			],
+			[
+				'Constant JSON_PRETTY_PRINT is not allowed for parameter #1 $timezoneGroup of function timezone_identifiers_list.',
+				150,
+			],
+			[
+				'Constant MYSQLI_ASSOC is not allowed for parameter #1 $flags of function mysqli_report.',
+				152,
+			],
 		]);
 	}
 

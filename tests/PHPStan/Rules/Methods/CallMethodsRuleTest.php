@@ -4203,6 +4203,46 @@ class CallMethodsRuleTest extends RuleTestCase
 				'Constants PDO::FETCH_ASSOC, PDO::FETCH_NUM cannot be combined for parameter $mode of method PDOStatement::setFetchMode().',
 				31,
 			],
+			[
+				'Constant FILE_SKIP_EMPTY_LINES is not allowed for parameter #1 $flags of method SplFileObject::setFlags().',
+				40,
+			],
+			[
+				'Constant SplDoublyLinkedList::IT_MODE_LIFO is not allowed for parameter #1 $mode of method SplQueue<int>::setIteratorMode().',
+				44,
+			],
+			[
+				'Constants SplDoublyLinkedList::IT_MODE_DELETE, SplDoublyLinkedList::IT_MODE_KEEP cannot be combined for parameter #1 $mode of method SplStack<int>::setIteratorMode().',
+				48,
+			],
+			[
+				'Constants SplDoublyLinkedList::IT_MODE_FIFO, SplDoublyLinkedList::IT_MODE_LIFO cannot be combined for parameter #1 $mode of method SplDoublyLinkedList<int>::setIteratorMode().',
+				51,
+			],
+			[
+				'Constants CachingIterator::CALL_TOSTRING, CachingIterator::TOSTRING_USE_KEY cannot be combined for parameter #1 $flags of method CachingIterator<int,int,Iterator<int, int>>::setFlags().',
+				55,
+			],
+			[
+				'Constant RegexIterator::USE_KEY is not allowed for parameter #1 $mode of method RegexIterator<int,string,Iterator<int, string>>::setMode().',
+				59,
+			],
+			[
+				'Constants MultipleIterator::MIT_NEED_ANY, MultipleIterator::MIT_NEED_ALL cannot be combined for parameter #1 $flags of method MultipleIterator::setFlags().',
+				62,
+			],
+			[
+				'Constant ReflectionMethod::IS_PUBLIC is not allowed for parameter #1 $filter of method ReflectionClass<object>::getProperties().',
+				66,
+			],
+			[
+				'Constant MYSQLI_USE_RESULT is not allowed for parameter #1 $mode of method mysqli_result::fetch_all().',
+				71,
+			],
+			[
+				'Constant SQLITE3_INTEGER is not allowed for parameter #1 $mode of method SQLite3Result::fetchArray().',
+				75,
+			],
 		]);
 	}
 

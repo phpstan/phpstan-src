@@ -34,7 +34,7 @@ class HelloWorld
 		assertType('lowercase-string&numeric-string', sprintf('%d', $i));
 
 		assertType('lowercase-string&numeric-string', sprintf('%14b', $i));
-		assertType('lowercase-string&non-falsy-string', sprintf('%14c', $i)); // binary string
+		assertType('non-empty-string', sprintf('%14c', $i)); // binary string, e.g. 'A' for 65 or '0' for 48
 		assertType('lowercase-string&numeric-string', sprintf('%14d', $i));
 		assertType('lowercase-string&numeric-string', sprintf('%14e', $i));
 		assertType('numeric-string', sprintf('%14E', $i));

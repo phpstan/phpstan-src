@@ -49,11 +49,53 @@ function doFoo(
 	assertType('string', sprintf($format, ...$nonEmptyStrings, ...$strings));
 
 	assertType('lowercase-string', sprintf($lowerFormat, ...$lowerStrings));
-	assertType('lowercase-string', sprintf($lowerFormat, ...$ints));
 	assertType('string', sprintf($lowerFormat, ...$strings));
 	assertType('lowercase-string&non-empty-string', sprintf($nonEmptyLowerFormat, ...$nonEmptyLowerStrings));
 
 	assertType('lowercase-string', sprintf('%s', ...$lowerStrings));
 	assertType('lowercase-string&non-falsy-string', sprintf('a%s', ...$lowerStrings));
 	assertType('lowercase-string&numeric-string', sprintf('%d', ...$lowerStrings));
+}
+
+/**
+ * @param non-empty-string $nonEmpty
+ * @param non-falsy-string $nonFalsy
+ * @param lowercase-string $lower
+ * @param list<non-empty-string> $nonEmptyStrings
+ * @param list<lowercase-string> $lowerStrings
+ * @param list<int> $ints
+ */
+function doBar(
+	string $nonEmpty,
+	string $nonFalsy,
+	string $lower,
+	array $nonEmptyStrings,
+	array $lowerStrings,
+	array $ints,
+	int $int
+): void
+{
+	// %c turns a number into any byte, including an uppercase letter
+	assertType('non-empty-string', sprintf('%c', $int)); // '0' for 48
+	assertType('non-empty-string', sprintf('%c', ...$ints));
+	assertType('non-falsy-string', sprintf('%c%c', $int, $int));
+	assertType('non-falsy-string', sprintf('a%c', $lower));
+	assertType('non-falsy-string', sprintf('a%1$c', ...$lowerStrings));
+	assertType('string', vsprintf('%s%c', $lowerStrings));
+	assertType('lowercase-string&non-falsy-string', sprintf('%%c%s', $lower));
+
+	// a precision of zero leaves nothing of a string
+	assertType('string', sprintf('%.0s', $nonEmpty));
+	assertType('string', sprintf('%.s', $nonEmpty));
+	assertType('non-falsy-string', sprintf('%5.00s%.0s', $nonEmpty, $nonEmpty)); // padded to the width
+	assertType('string', sprintf('%.0s', ...$nonEmptyStrings));
+	assertType('string', sprintf('%.0s%.0s', ...$nonEmptyStrings));
+	assertType('string', sprintf('%.*s', $int, $nonEmpty));
+	assertType('string', vsprintf('%.0s', $nonEmptyStrings));
+	assertType('non-empty-string', sprintf('%.0s%s', ...$nonEmptyStrings));
+	assertType('non-empty-string', sprintf('%.10s', ...$nonEmptyStrings));
+
+	// a precision can cut a non-falsy string down to '0'
+	assertType('non-empty-string', sprintf('%.1s', $nonEmpty));
+	assertType('non-empty-string', sprintf('%.1s', $nonFalsy));
 }

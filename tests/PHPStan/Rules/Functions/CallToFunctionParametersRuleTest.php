@@ -4121,4 +4121,10 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFilesystemWritesKeepNarrowedSuperglobals(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/filesystem-writes-keep-narrowed-superglobals.php'], []);
+	}
+
 }

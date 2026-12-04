@@ -2,5 +2,6 @@ parameters:
 	phpVersion: 70400
 	featureToggles:
 		fixMissingReturnTypes: true
+		recursiveLoopTypes: true
 	fixer:
 		preferSelf: true

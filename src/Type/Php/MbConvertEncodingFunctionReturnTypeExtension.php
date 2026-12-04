@@ -7,16 +7,13 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
-use PHPStan\Type\Accessory\AccessoryArrayListType;
-use PHPStan\Type\Accessory\NonEmptyArrayType;
-use PHPStan\Type\ArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
-use PHPStan\Type\UnionType;
+use PHPStan\Type\TypeTraverser;
 use function count;
 use function str_contains;
 use function strtolower;
@@ -104,39 +101,19 @@ final class MbConvertEncodingFunctionReturnTypeExtension implements DynamicFunct
 		return TypeCombinator::union($result, new ConstantBooleanType(false));
 	}
 
+	/**
+	 * The type with every string in it generalized to string, the converted strings can be any.
+	 * TypeTraverser walks a recursive type's body and keeps its references, its values would be the type again.
+	 */
 	public function generalizeStringType(Type $type): Type
 	{
-		if ($type instanceof UnionType) {
-			return $type->traverse([$this, 'generalizeStringType']);
-		}
-
-		if ($type->isString()->yes()) {
-			return new StringType();
-		}
-
-		$constantArrays = $type->getConstantArrays();
-		if (count($constantArrays) > 0) {
-			$types = [];
-			foreach ($constantArrays as $constantArray) {
-				$types[] = $constantArray->traverse([$this, 'generalizeStringType']);
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type->isString()->yes()) {
+				return new StringType();
 			}
 
-			return TypeCombinator::union(...$types);
-		}
-
-		if ($type->isArray()->yes()) {
-			$newArrayType = new ArrayType($type->getIterableKeyType(), $this->generalizeStringType($type->getIterableValueType()));
-			if ($type->isIterableAtLeastOnce()->yes()) {
-				$newArrayType = TypeCombinator::intersect($newArrayType, new NonEmptyArrayType());
-			}
-			if ($type->isList()->yes()) {
-				$newArrayType = TypeCombinator::intersect($newArrayType, new AccessoryArrayListType());
-			}
-
-			return $newArrayType;
-		}
-
-		return $type;
+			return $traverse($type);
+		});
 	}
 
 }

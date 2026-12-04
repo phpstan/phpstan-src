@@ -721,6 +721,30 @@ class PureFunctionRuleTest extends RuleTestCase
 				'Impure call to function iterator_count() in pure function WeakPurity\\runsGenerator().',
 				128,
 			],
+			[
+				'Impure call to function next() in pure function WeakPurity\\movesPointerOfProperty().',
+				136,
+			],
+			[
+				'Impure call to function end() in pure function WeakPurity\\movesPointerOfProperty().',
+				137,
+			],
+			[
+				'Impure call to function settype() in pure function WeakPurity\\writesThroughPropertyOffsets().',
+				148,
+			],
+			[
+				'Impure call to function reset() in pure function WeakPurity\\writesThroughPropertyOffsets().',
+				149,
+			],
+			[
+				'Impure call to function array_multisort() in pure function WeakPurity\\multisortsProperty().',
+				160,
+			],
+			[
+				'Impure call to function array_multisort() in pure function WeakPurity\\multisortsProperty().',
+				161,
+			],
 		]);
 	}
 

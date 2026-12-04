@@ -241,6 +241,10 @@ class PureMethodRuleTest extends RuleTestCase
 				'Impure property assignment in pure method PureConstructor\AssignOtherThanThis::__construct().',
 				49,
 			],
+			[
+				'Impure call to function next() in pure method PureConstructor\WriteThroughArguments::__construct().',
+				74,
+			],
 		]);
 	}
 
@@ -455,6 +459,32 @@ class PureMethodRuleTest extends RuleTestCase
 	{
 		$this->treatPhpDocTypesAsCertain = true;
 		$this->analyse([__DIR__ . '/data/clamp.php'], []);
+	}
+
+	public function testBug15835(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15835.php'], [
+			[
+				'Impure call to function settype() in pure method Bug15835\C::changeType().',
+				17,
+			],
+			[
+				'Impure call to function next() in pure method Bug15835\C::movePointer().',
+				24,
+			],
+			[
+				'Impure call to function end() in pure method Bug15835\C::movePointerToEnd().',
+				31,
+			],
+			[
+				'Impure call to function array_multisort() in pure method Bug15835\C::multisort().',
+				38,
+			],
+			[
+				'Impure property assignment in pure method Bug15835\C::sortForComparison().',
+				45,
+			],
+		]);
 	}
 
 	public function testPureUnlessImpureOverride(): void

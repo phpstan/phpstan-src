@@ -3788,6 +3788,19 @@ class TypeCombinatorTest extends PHPStanTestCase
 		// arrays not told apart by the kinds of their keys or values still merge
 		yield [['array<int>', 'array<int|string>'], ArrayType::class, 'array<int|string>'];
 		yield [['array<string>', 'array{foo: string}'], ArrayType::class, 'array<string>'];
+
+		// the empty array has keys and values of no kind, so it does not connect the arrays told apart
+		yield [['list<string>', 'array{text: string}', 'array{}'], UnionType::class, 'array{text: string}|list<string>'];
+		yield [['non-empty-list<string>', 'array{text: string}', 'array{}'], UnionType::class, 'array{text: string}|list<string>'];
+		yield [['array<int, string>', 'array{a: int}', 'array{}'], UnionType::class, 'array<int, string>|array{a: int}'];
+		yield [['list<string>', 'array{text: string}', 'array{other: int}', 'array{}'], UnionType::class, 'array{other: int}|array{text: string}|list<string>'];
+		yield [['list<int>', 'array<string, string>', 'array{}'], UnionType::class, 'array<string, string>|list<int>'];
+		yield [['array<int, string>', 'array<string, int>', 'array<never, never>'], UnionType::class, 'array<int, string>|array<string, int>'];
+		yield [['non-empty-list<string>', 'array{}'], IntersectionType::class, 'list<string>'];
+		yield [['non-empty-array<int, string>', 'non-empty-array<string, int>', 'array{}'], UnionType::class, 'array{}|non-empty-array<int, string>|non-empty-array<string, int>'];
+		// next to no other general array, the shapes merge with the empty one
+		yield [['array<never, never>', 'array{text: string}'], ArrayType::class, 'array<\'text\', string>'];
+		yield [['array<never, never>', 'array{}'], ArrayType::class, 'array<never, never>'];
 	}
 
 	/**

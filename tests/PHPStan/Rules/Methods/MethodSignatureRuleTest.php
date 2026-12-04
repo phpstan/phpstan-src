@@ -701,6 +701,31 @@ class MethodSignatureRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testPureUnlessImpureOverride(): void
+	{
+		$this->reportMaybes = true;
+		$this->reportStatic = true;
+		$this->reportMethodPurityOverride = true;
+		$this->analyse([__DIR__ . '/../Pure/data/pure-unless-impure-override.php'], [
+			[
+				'Impure method PureUnlessImpureOverride\ImpureReplacer::replace() overrides method PureUnlessImpureOverride\Replacer::replace() marked @pure-unless-parameter-passed.',
+				32,
+			],
+			[
+				'Impure method PureUnlessImpureOverride\ImpureReplacer::map() overrides method PureUnlessImpureOverride\Replacer::map() marked @pure-unless-callable-is-impure.',
+				43,
+			],
+			[
+				'Impure method PureUnlessImpureOverride\ImpureReplacerWithoutSideEffects::replace() overrides method PureUnlessImpureOverride\Replacer::replace() marked @pure-unless-parameter-passed.',
+				58,
+			],
+			[
+				'Impure method PureUnlessImpureOverride\ImpureReplacerWithoutSideEffects::map() overrides method PureUnlessImpureOverride\Replacer::map() marked @pure-unless-callable-is-impure.',
+				66,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testAssertTags(): void
 	{

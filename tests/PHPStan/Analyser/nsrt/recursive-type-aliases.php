@@ -68,6 +68,12 @@ class Foo
 		assertType('array<string, Selection|true>', mb_convert_encoding($selection, 'UTF-8'));
 	}
 
+	/** @param Tree $tree */
+	public function doArrayValues(array $tree): void
+	{
+		assertType('list<array<string, Tree>>', array_values($tree));
+	}
+
 }
 
 /**

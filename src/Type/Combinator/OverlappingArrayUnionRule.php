@@ -171,10 +171,14 @@ final class OverlappingArrayUnionRule implements UnionRule
 	 * Whether the keys or the values of two arrays are of kinds that share no
 	 * value, or their values are arrays told apart so.
 	 *
+	 * The values of a recursive type are the type again, a pair of arrays
+	 * that comes back as the values of itself does not tell them apart.
+	 *
 	 * @param array{int, int} $aMasks
 	 * @param array{int, int} $bMasks
+	 * @param list<array{Type, Type}> $outerPairs the pairs of arrays the two are the values of
 	 */
-	private static function areToldApart(Type $a, array $aMasks, Type $b, array $bMasks): bool
+	private static function areToldApart(Type $a, array $aMasks, Type $b, array $bMasks, array $outerPairs = []): bool
 	{
 		if (TypeKind::areDisjoint($aMasks[0], $bMasks[0]) || TypeKind::areDisjoint($aMasks[1], $bMasks[1])) {
 			return true;
@@ -182,12 +186,18 @@ final class OverlappingArrayUnionRule implements UnionRule
 		if ($aMasks[1] !== TypeKind::ARRAY || $bMasks[1] !== TypeKind::ARRAY) {
 			return false;
 		}
+		foreach ($outerPairs as [$outerA, $outerB]) {
+			if ($outerA->equals($a) && $outerB->equals($b)) {
+				return false;
+			}
+		}
 
+		$outerPairs[] = [$a, $b];
 		$bArrays = self::getValueArrays($b);
 		foreach (self::getValueArrays($a) as $aArray) {
 			$aArrayMasks = self::getKindMasks($aArray);
 			foreach ($bArrays as $bArray) {
-				if (!self::areToldApart($aArray, $aArrayMasks, $bArray, self::getKindMasks($bArray))) {
+				if (!self::areToldApart($aArray, $aArrayMasks, $bArray, self::getKindMasks($bArray), $outerPairs)) {
 					return false;
 				}
 			}

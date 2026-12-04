@@ -77,4 +77,14 @@ final class Warmup
 		return strlen($this->name) > 0 ? $this->name . ' ' . $description : $description;
 	}
 
+	/**
+	 * @template T
+	 * @param list<T> $items
+	 * @return T|null
+	 */
+	public function first(array $items): mixed
+	{
+		return $items[0] ?? null;
+	}
+
 }

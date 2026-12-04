@@ -108,3 +108,25 @@ function pureAndImpure(callable $cb, string $subject): string
 {
 	return $cb($subject);
 }
+
+trait ReplacerTrait
+{
+
+	/**
+	 * @param callable(string): string $cb
+	 * @phpstan-pure
+	 * @pure-unless-callable-is-impure $cb
+	 */
+	public function fromTrait(callable $cb, string $subject): string
+	{
+		return $cb($subject);
+	}
+
+}
+
+class UsesReplacerTrait
+{
+
+	use ReplacerTrait;
+
+}

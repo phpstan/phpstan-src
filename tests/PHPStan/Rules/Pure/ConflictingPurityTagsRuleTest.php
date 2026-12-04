@@ -48,6 +48,10 @@ class ConflictingPurityTagsRuleTest extends RuleTestCase
 				'Function ConflictingPurityTags\pureAndImpure() is marked as pure, which conflicts with @pure-unless-callable-is-impure for parameter $cb.',
 				107,
 			],
+			[
+				'Method ConflictingPurityTags\UsesReplacerTrait::fromTrait() is marked as pure, which conflicts with @pure-unless-callable-is-impure for parameter $cb.',
+				120,
+			],
 		]);
 	}
 

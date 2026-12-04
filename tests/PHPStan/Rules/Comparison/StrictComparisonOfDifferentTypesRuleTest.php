@@ -1368,6 +1368,12 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/session-start-headers.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testDatabaseFetch(): void
+	{
+		$this->analyse([__DIR__ . '/data/database-fetch.php'], []);
+	}
+
 	public function testBug12725(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-12725b.php'], [

@@ -287,7 +287,26 @@ class CallToFunctionStatementWithoutSideEffectsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/function-call-seeded-random.php'], [
 			[
 				'Call to function lcg_value() on a separate line has no effect.',
-				21,
+				26,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testRandomKeys(): void
+	{
+		$this->analyse([__DIR__ . '/data/function-call-random-keys.php'], [
+			[
+				'Call to function sodium_crypto_core_ristretto255_random() on a separate line has no effect.',
+				8,
+			],
+			[
+				'Call to function sodium_crypto_core_ristretto255_scalar_random() on a separate line has no effect.',
+				9,
+			],
+			[
+				'Call to function sodium_crypto_stream_xchacha20_keygen() on a separate line has no effect.',
+				10,
 			],
 		]);
 	}

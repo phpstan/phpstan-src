@@ -27,6 +27,8 @@ namespace sigs = ptdecl::UnsetHandler::sig;
 #include "AnalyserValues.h"
 #include "StmtHandlerCalls.h"
 
+#include <vector>
+
 zend_class_entry *pt_ce_unset_handler = nullptr;
 
 namespace {
@@ -66,8 +68,9 @@ zend_never_inline ZEND_COLD void memberCallOnNonObject(const char *method, zval 
 	zend_throw_error(NULL, "Call to a member function %s() on %s", method, zend_zval_value_name(value));
 }
 
-/* Mirrors hasDestructionSideEffects(); false = pending exception */
-[[nodiscard]] bool hasDestructionSideEffects(zval *type, bool &out)
+/* Mirrors hasDestructionSideEffects(); outerArrays are the arrays the type
+ * is the value of, kept alive by the frames below; false = pending exception */
+[[nodiscard]] bool hasDestructionSideEffects(zval *type, std::vector<zval *> &outerArrays, bool &out)
 {
 	zv::Val isObjectResult = pt_type_call(Z_OBJ_P(type), PT_LC("isobject"), 0, NULL);
 	if (UNEXPECTED(isObjectResult.isUndef())) return false;
@@ -94,6 +97,15 @@ zend_never_inline ZEND_COLD void memberCallOnNonObject(const char *method, zval 
 		out = false;
 		return true;
 	}
+	for (zval *outerArray : outerArrays) {
+		bool equal;
+		if (UNEXPECTED(!pt_type_op_bool(Z_OBJ_P(outerArray), PT_OP_EQUALS, 1, type, equal))) return false;
+		if (equal) {
+			out = false;
+			return true;
+		}
+	}
+	outerArrays.push_back(type);
 	zv::Val valueType = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
 	if (UNEXPECTED(valueType.isUndef())) return false;
 	if (UNEXPECTED(Z_TYPE_P(valueType.raw()) != IS_OBJECT)) {
@@ -102,7 +114,7 @@ zend_never_inline ZEND_COLD void memberCallOnNonObject(const char *method, zval 
 	}
 	bool result = false;
 	bool ok = false;
-	pt_engine_with_stack([&]() { ok = hasDestructionSideEffects(valueType.raw(), result); });
+	pt_engine_with_stack([&]() { ok = hasDestructionSideEffects(valueType.raw(), outerArrays, result); });
 	out = result;
 	return ok;
 }
@@ -250,7 +262,8 @@ private:
 				return false;
 			}
 			bool sideEffects;
-			if (UNEXPECTED(!hasDestructionSideEffects(type.raw(), sideEffects))) return false;
+			std::vector<zval *> outerArrays;
+			if (UNEXPECTED(!hasDestructionSideEffects(type.raw(), outerArrays, sideEffects))) return false;
 			zv::Val targetRead = pt_variable_flow_builder_target_read(var, storage, sideEffects, NULL);
 			if (UNEXPECTED(targetRead.isUndef())) return false;
 			state.variableFlows.push(std::move(targetRead));

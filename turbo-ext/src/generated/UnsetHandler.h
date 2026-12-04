@@ -52,7 +52,9 @@ inline constexpr char strings[] =
 	"processStmt\0" /* 387 */
 	"type\0" /* 399 */
 	"PHPStan\\Type\\Type\0" /* 404 */
-	"hasDestructionSideEffects"; /* 422 */
+	"outerArrays\0" /* 422 */
+	"[]\0" /* 434 */
+	"hasDestructionSideEffects"; /* 437 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* supports $stmt */
 	reg::packed(25, MAY_BE_BOOL), /* supports return */
@@ -66,6 +68,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(304, 0, 312), /* processStmt $context */
 	reg::packed(25, 0, 346), /* processStmt return */
 	reg::packed(399, 0, 404), /* hasDestructionSideEffects $type */
+	reg::packed(422, MAY_BE_ARRAY, reg::NoString, false, false, 434), /* hasDestructionSideEffects $outerArrays */
 	reg::packed(25, MAY_BE_BOOL), /* hasDestructionSideEffects return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -76,7 +79,7 @@ namespace sig {
 inline constexpr sigtab::Sig supports = { { 26 /* supports */, 1, 0, 1, 1, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig __construct = { { 140 /* __construct */, 2, 2, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processStmt = { { 387 /* processStmt */, 6, 4, 6, 10, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasDestructionSideEffects = { { 422 /* hasDestructionSideEffects */, 1, 11, 1, 12, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasDestructionSideEffects = { { 437 /* hasDestructionSideEffects */, 1, 11, 2, 13, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::UnsetHandler

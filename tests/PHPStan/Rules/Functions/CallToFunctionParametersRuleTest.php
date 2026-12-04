@@ -4121,4 +4121,14 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15951(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15951.php'], []);
+	}
+
+	public function testWidenedShapesKeepValues(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/widened-shapes-keep-values.php'], []);
+	}
+
 }

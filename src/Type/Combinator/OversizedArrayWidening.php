@@ -27,6 +27,11 @@ use function count;
  * merge into one. Empty shapes stay as they are - with the oversized
  * accessory, they would be a contradictory `array{}&oversized-array`.
  *
+ * The constant scalar values generalize only when the types hold more values
+ * than ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT. Shapes that degrade for
+ * their number alone, over ArrayWidening::UNION_SHAPES_LIMIT, hold few values
+ * and keep them: a list appended to in many branches still knows its values.
+ *
  * @internal
  */
 final class OversizedArrayWidening implements WideningStep
@@ -34,6 +39,7 @@ final class OversizedArrayWidening implements WideningStep
 
 	public function apply(array $types): array
 	{
+		$keepConstantValues = TypeCombinator::countConstantArrayValueTypes($types) <= ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT;
 		$results = [];
 		$emptyArrays = [];
 		$eachIsOversized = true;
@@ -44,7 +50,7 @@ final class OversizedArrayWidening implements WideningStep
 			}
 
 			$isOversized = false;
-			$result = TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$isOversized): Type {
+			$result = TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$isOversized, $keepConstantValues): Type {
 				if (!$type instanceof ConstantArrayType) {
 					return $traverse($type);
 				}
@@ -55,7 +61,7 @@ final class OversizedArrayWidening implements WideningStep
 
 				$isOversized = true;
 
-				return self::degrade($type);
+				return self::degrade($type, $keepConstantValues);
 			});
 
 			if (!$isOversized) {
@@ -112,7 +118,7 @@ final class OversizedArrayWidening implements WideningStep
 		return [...$emptyArrays, ...$emptyMembers, ...$otherTypes, self::oversizedArray($keyType, $valueType, $eachIsList)];
 	}
 
-	private static function degrade(ConstantArrayType $type): Type
+	private static function degrade(ConstantArrayType $type, bool $keepConstantValues): Type
 	{
 		$isList = true;
 		$valueTypes = [];
@@ -145,7 +151,7 @@ final class OversizedArrayWidening implements WideningStep
 			//   reached via `array{}|array{a: 1}` differently from one
 			//   reached directly, leaving the union with a mix of shapes
 			//   it cannot unify cleanly.
-			$generalizedValueType = TypeTraverser::map($innerValueTypes[$i], static function (Type $type, callable $innerTraverse): Type {
+			$generalizedValueType = TypeTraverser::map($innerValueTypes[$i], static function (Type $type, callable $innerTraverse) use ($keepConstantValues): Type {
 				if ($type instanceof ConstantArrayType && $type->isIterableAtLeastOnce()->no()) {
 					return $type;
 				}
@@ -155,7 +161,7 @@ final class OversizedArrayWidening implements WideningStep
 				}
 
 				if ($type instanceof ConstantScalarType) {
-					return $type->generalize(GeneralizePrecision::moreSpecific());
+					return $keepConstantValues ? $type : $type->generalize(GeneralizePrecision::moreSpecific());
 				}
 
 				return $innerTraverse($type);

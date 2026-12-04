@@ -587,18 +587,17 @@ final class ArrayAlgebra
 
 		if ($differingKeys === 1 && $smallerKeys !== []) {
 			$merged = $bigger->mergeWith($smaller);
-			if (
-				count($biggerValueTypes) === 1
-				&& $merged->getValueTypes()[0] instanceof UnionType
+			if (count($biggerValueTypes) === 1 && $merged->getValueTypes()[0] instanceof UnionType) {
 				// values told apart only by the order of the keys of arrays in them merge; asked both ways, so that
-				// the union does not depend on which shape is the bigger one
-				&& self::withoutKeyOrder($biggerValueTypes[0])->isSuperTypeOf(self::withoutKeyOrder($smallerValueTypes[0]))
-					->and(self::withoutKeyOrder($smallerValueTypes[0])->isSuperTypeOf(self::withoutKeyOrder($biggerValueTypes[0])))
-					->no()
-			) {
-				// `array{'a'}|array{'b'}` stays apart: functions that make keys of the
-				// values, such as array_fill_keys(), tell the shapes apart by them
-				return null;
+				// the union does not depend on which shape is the bigger one. Each value is traversed once: the
+				// values of nested lists hold each other at every level
+				$biggerValue = self::withoutKeyOrder($biggerValueTypes[0]);
+				$smallerValue = self::withoutKeyOrder($smallerValueTypes[0]);
+				if ($biggerValue->isSuperTypeOf($smallerValue)->and($smallerValue->isSuperTypeOf($biggerValue))->no()) {
+					// `array{'a'}|array{'b'}` stays apart: functions that make keys of the
+					// values, such as array_fill_keys(), tell the shapes apart by them
+					return null;
+				}
 			}
 
 			return $merged;

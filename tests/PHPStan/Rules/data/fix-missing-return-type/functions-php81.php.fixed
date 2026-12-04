@@ -351,3 +351,33 @@ function returnsNestedArrayOfMixedValues(array $a)
 {
 	return $a;
 }
+
+/** @param array<int, int|null> $parents */
+function buildTree(array $parents): array
+{
+	$nodes = [];
+	foreach ($parents as $id => $parentId) {
+		$nodes[$id] = ['id' => $id, 'children' => []];
+	}
+
+	$tree = [];
+	foreach ($parents as $id => $parentId) {
+		if ($parentId !== null && isset($nodes[$parentId])) {
+			$nodes[$parentId]['children'][] = &$nodes[$id];
+			continue;
+		}
+
+		$tree[] = &$nodes[$id];
+	}
+
+	return $tree;
+}
+
+/**
+ * @phpstan-type Node array{id: int, children: list<Node>}
+ * @param Node $node
+ */
+function returnsRecursiveShape(array $node)
+{
+	return $node;
+}

@@ -292,4 +292,18 @@ class CallToFunctionStatementWithoutSideEffectsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testIntlByReferenceWrites(): void
+	{
+		$this->analyse([__DIR__ . '/data/function-call-intl-by-ref.php'], [
+			[
+				'Call to function numfmt_parse() on a separate line has no effect.',
+				14,
+			],
+			[
+				'Call to function intltz_get_canonical_id() on a separate line has no effect.',
+				16,
+			],
+		]);
+	}
+
 }

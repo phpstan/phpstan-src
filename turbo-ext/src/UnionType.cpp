@@ -1952,10 +1952,18 @@ public:
 				receivedForNaked.push(zv::Ref(receivedInnerType));
 			}
 		}
-		if (zend_hash_num_elements(receivedForNaked.table()) == 0) return types;
+		uint32_t forNaked = zend_hash_num_elements(receivedForNaked.table());
+		if (forNaked == 0) return types;
 
-		zv::Val receivedForNakedType = combinatorUnion(receivedForNaked.table());
-		if (UNEXPECTED(receivedForNakedType.isUndef())) return zv::Val();
+		/* an argument no other member takes a part of stays whole: a template type with
+		 * a union bound or a benevolent union is more than the union of its members */
+		zv::Val receivedForNakedType;
+		if (forNaked == zv::ArrRef(receivedParts.raw()).size()) {
+			receivedForNakedType = zv::Val::copyOf(zv::Ref(receivedType.raw()));
+		} else {
+			receivedForNakedType = combinatorUnion(receivedForNaked.table());
+			if (UNEXPECTED(receivedForNakedType.isUndef())) return zv::Val();
+		}
 		for (zv::ArrayEntry entry : zv::ArrRef(ownTypesCopy.raw())) {
 			zv::Val naked = getNakedTemplateType(entry.value().deref().raw());
 			if (UNEXPECTED(naked.isUndef())) return zv::Val();

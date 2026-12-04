@@ -7,7 +7,7 @@ use Nette\Utils\Strings;
 use PhpParser\Node\Name;
 use PHPStan\Analyser\OutOfClassScope;
 use PHPStan\Php\PhpVersion;
-use PHPStan\PhpDocParser\Ast\ConstExpr\ConstExprStringNode;
+use PHPStan\PhpDoc\EscapedConstExprStringNode;
 use PHPStan\PhpDocParser\Ast\Type\ConstTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\Callables\FunctionCallableVariant;
@@ -62,7 +62,6 @@ use function strlen;
 use function strtolower;
 use function strtoupper;
 use function substr;
-use function substr_count;
 
 /** @api */
 #[InstanceofDeprecated(insteadUse: 'Type::getConstantStrings()')]
@@ -654,11 +653,7 @@ class ConstantStringType extends StringType implements ConstantScalarType
 
 	public function toPhpDocNode(): TypeNode
 	{
-		if (substr_count($this->value, "\n") > 0) {
-			return $this->generalize(GeneralizePrecision::moreSpecific())->toPhpDocNode();
-		}
-
-		return new ConstTypeNode(new ConstExprStringNode($this->value, ConstExprStringNode::SINGLE_QUOTED));
+		return new ConstTypeNode(new EscapedConstExprStringNode($this->value));
 	}
 
 	public function toValueSet(): ValueSet

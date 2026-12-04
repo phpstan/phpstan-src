@@ -4347,7 +4347,7 @@ class ConstantArrayType implements Type
 			}
 			$keyPhpDocNode = $keyType->toPhpDocNode();
 			if (!$keyPhpDocNode instanceof ConstTypeNode) {
-				continue;
+				throw new ShouldNotHappenException();
 			}
 			$valueType = $this->valueTypes[$i];
 

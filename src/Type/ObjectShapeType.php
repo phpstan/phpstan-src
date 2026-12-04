@@ -575,7 +575,7 @@ class ObjectShapeType implements Type
 			} else {
 				$keyPhpDocNode = (new ConstantStringType((string) $name))->toPhpDocNode();
 				if (!$keyPhpDocNode instanceof ConstTypeNode) {
-					continue;
+					throw new ShouldNotHappenException();
 				}
 
 				/** @var ConstExprStringNode $keyNode */

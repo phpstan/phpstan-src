@@ -9432,6 +9432,21 @@ $observations['native ' . \PHPStan\Reflection\SideEffects::class] = (new Reflect
 	$observations['akth late-resolvable shape'] = $akthCatching(static fn () => \PHPStan\Type\LateResolvableArrayShapeType::create([], [$akthK, $akthList($akthK)], \PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode::KIND_ARRAY));
 }
 
+// the PHPDoc of strings that need double quotes, as values, array shape keys
+// and object shape property names, and of -INF, which has no literal
+$observations['toPhpDocNode printing'] = (static function (): array {
+	$r = [];
+	foreach (['newline' => "a\nb", 'carriageReturn' => "a\rb", 'commentEnd' => 'a */ b', 'escapes' => "\"\\\t\f\v\e\0\x7F\$a'*\n/", 'singleQuoted' => "\"\\\t\$a'"] as $name => $value) {
+		$string = new \PHPStan\Type\Constant\ConstantStringType($value);
+		$r["string $name"] = (string) $string->toPhpDocNode();
+		$r["array key $name"] = (string) (new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantStringType('a'), $string], [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]))->toPhpDocNode();
+		$r["object property $name"] = (string) (new \PHPStan\Type\ObjectShapeType(['a' => new \PHPStan\Type\IntegerType(), $value => new \PHPStan\Type\StringType()], []))->toPhpDocNode();
+	}
+	$r['float -INF'] = (string) (new \PHPStan\Type\Constant\ConstantFloatType(-INF))->toPhpDocNode();
+	$r['array value -INF'] = (string) (new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantStringType('max')], [new \PHPStan\Type\Constant\ConstantFloatType(-INF)]))->toPhpDocNode();
+	return $r;
+})();
+
 // observations holding bytes that are not UTF-8 (the invalid-UTF-8 subject's
 // descriptions) go out base64-encoded so json_encode() keeps every byte; the
 // non-finite floats (the NAN and infinity subjects' values) as their names

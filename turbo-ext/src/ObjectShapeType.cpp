@@ -729,8 +729,8 @@ public:
 	}
 
 	/* new ObjectShapeNode([...]): an identifier key for a valid identifier,
-	 * else the constant-string node's expression (skipped when that is no
-	 * ConstTypeNode); UNDEF = pending exception */
+	 * else the constant-string node's expression (a ShouldNotHappenException
+	 * when that is no ConstTypeNode); UNDEF = pending exception */
 	zv::Val toPhpDocNode() const
 	{
 		zval *props = properties();
@@ -755,7 +755,10 @@ public:
 				if (UNEXPECTED(keyPhpDocNode.isUndef())) return zv::Val();
 				bool constTypeNode;
 				if (UNEXPECTED(!pt_type_instanceof(keyPhpDocNode.raw(), PT_CLASS_CONST_TYPE_NODE, constTypeNode))) return zv::Val();
-				if (!constTypeNode) continue;
+				if (UNEXPECTED(!constTypeNode)) {
+					pt_throw_should_not_happen();
+					return zv::Val();
+				}
 				zval rv;
 		ZVAL_UNDEF(&rv);
 				ZVAL_UNDEF(&rv);

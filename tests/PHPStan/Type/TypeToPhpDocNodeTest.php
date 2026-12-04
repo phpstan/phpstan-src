@@ -473,6 +473,77 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 			TypeCombinator::union(FloatRangeType::fromInterval(0.0, 1.0), new ConstantFloatType(NAN)),
 			'(NAN | float<0.0, 1.0>)',
 		];
+
+		yield [
+			new ConstantFloatType(-INF),
+			'float<min, min>',
+		];
+
+		yield [
+			new ConstantFloatType(INF),
+			'INF',
+		];
+
+		yield [
+			TypeCombinator::union(new ConstantFloatType(-INF), new NullType()),
+			'(float<min, min> | null)',
+		];
+
+		yield [
+			new ConstantStringType("foo\nbar\nbaz"),
+			'"foo\nbar\nbaz"',
+		];
+
+		yield [
+			new ConstantStringType("foo\rbar"),
+			'"foo\rbar"',
+		];
+
+		yield [
+			new ConstantStringType('foo */ bar'),
+			'"foo *\x2f bar"',
+		];
+
+		yield [
+			new ConstantStringType("\"\\\t\f\v\e\0\x7F\$a'*\n/"),
+			'"\\"\\\\\\t\\f\\v\\e\\x00\\x7f$a\'*\\n/"',
+		];
+
+		yield [
+			new ConstantStringType("\"\\\t\$a'"),
+			"'\"\\\\\t\$a\\''",
+		];
+
+		yield [
+			new ConstantArrayType([
+				new ConstantStringType('a'),
+				new ConstantStringType("foo\nbar"),
+				new ConstantStringType("foo\rbar"),
+				new ConstantStringType('*/'),
+			], [
+				new IntegerType(),
+				new StringType(),
+				new StringType(),
+				new StringType(),
+			]),
+			'array{a: int, "foo\nbar": string, "foo\rbar": string, "*\x2f": string}',
+		];
+
+		yield [
+			new ConstantArrayType([
+				new ConstantIntegerType(0),
+				new ConstantIntegerType(2),
+			], [
+				new ConstantArrayType([new ConstantStringType('max')], [new ConstantFloatType(-INF)]),
+				new StringType(),
+			]),
+			'array{0: array{max: float<min, min>}, 2: string}',
+		];
+
+		yield [
+			new ObjectShapeType(['a' => new IntegerType(), "foo\nbar" => new StringType(), "foo\rbar" => new StringType()], []),
+			'object{a: int, "foo\nbar": string, "foo\rbar": string}',
+		];
 	}
 
 	#[DataProvider('dataToPhpDocNode')]
@@ -515,16 +586,6 @@ class TypeToPhpDocNodeTest extends PHPStanTestCase
 				new NonEmptyArrayType(),
 			]),
 			'non-empty-list{0?: string, 1?: string, 2?: string, 3?: string}',
-		];
-
-		yield [
-			new ConstantStringType("foo\nbar\nbaz"),
-			'(literal-string & lowercase-string & non-falsy-string)',
-		];
-
-		yield [
-			new ConstantStringType("FOO\nBAR\nBAZ"),
-			'(literal-string & non-falsy-string & uppercase-string)',
 		];
 
 		yield [

@@ -335,3 +335,39 @@ function returnsRecursiveShape(array $node)
 {
 	return $node;
 }
+
+function alwaysThrowsWithUnreachableReturn()
+{
+	throw new \RuntimeException('fixme');
+
+	return 'some value';
+}
+
+function alwaysThrowsWithUnreachableBareReturn()
+{
+	throw new \RuntimeException('fixme');
+
+	return;
+}
+
+function returnsIntWithUnreachableBareReturn()
+{
+	return 1;
+
+	return;
+}
+
+function alwaysThrowsWithClosureReturningValue()
+{
+	$f = function () {
+		return 1;
+	};
+	$o = new class {
+		public function foo()
+		{
+			return 1;
+		}
+	};
+
+	throw new \RuntimeException('fixme');
+}

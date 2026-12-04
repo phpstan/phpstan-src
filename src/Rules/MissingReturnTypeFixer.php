@@ -3,12 +3,16 @@
 namespace PHPStan\Rules;
 
 use Generator;
+use PhpParser\Node;
 use PhpParser\Node\ComplexType;
 use PhpParser\Node\Expr\Yield_;
+use PhpParser\Node\FunctionLike;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
+use PhpParser\Node\Stmt\ClassLike;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Function_;
+use PhpParser\Node\Stmt\Return_;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Fixable\PhpDoc\PhpDocEditor;
@@ -52,6 +56,7 @@ use PHPStan\Type\VoidType;
 use function array_splice;
 use function array_values;
 use function count;
+use function is_array;
 use function preg_match;
 use function sprintf;
 use function str_starts_with;
@@ -63,7 +68,8 @@ use function strtolower;
  *
  * What a function returns is described by its return info: the union of the returned values (never when
  * there are none), whether it returns without a value, falling off its end or with a bare return statement,
- * and whether it has a return statement with a value, even one that never returns, like a call to a function returning never.
+ * and whether it has a return statement with a value, even one that never returns, like a call to a function returning never,
+ * or an unreachable one. PHP checks every return statement against the return type.
  * A generator returns the Generator described by its yields.
  *
  * @phpstan-type ReturnInfo array{values: Type, void: bool, returnsValue: bool}
@@ -143,21 +149,31 @@ final class MissingReturnTypeFixer
 	public function getReturnInfo(MethodReturnStatementsNode|FunctionReturnStatementsNode $node): array
 	{
 		$values = [];
-		$void = false;
 		foreach ($node->getReturnStatements() as $returnStatement) {
 			$expr = $returnStatement->getReturnNode()->expr;
 			if ($expr === null) {
-				$void = true;
 				continue;
 			}
 
 			$values[] = $returnStatement->getScope()->getType($expr);
 		}
 
+		// PHP checks the unreachable return statements against the return type too,
+		// a function that always throws cannot declare never when it has return 'value'; after the throw
+		$void = !$node->getStatementResult()->isAlwaysTerminating();
+		$returnsValue = false;
+		foreach (self::findReturns($node->getStatements()) as $return) {
+			if ($return->expr === null) {
+				$void = true;
+			} else {
+				$returnsValue = true;
+			}
+		}
+
 		$returnInfo = [
 			'values' => count($values) === 0 ? new NeverType(true) : TemplateTypeHelper::removeFinalByKeywordOverrides(TypeCombinator::union(...$values)),
-			'void' => $void || !$node->getStatementResult()->isAlwaysTerminating(),
-			'returnsValue' => count($values) > 0,
+			'void' => $void,
+			'returnsValue' => $returnsValue,
 		];
 		if (!$node->isGenerator()) {
 			return $returnInfo;
@@ -199,6 +215,38 @@ final class MissingReturnTypeFixer
 			count($sendTypes) === 0 ? new MixedType(true) : TypeCombinator::intersect(...$sendTypes),
 			$returnInfo,
 		);
+	}
+
+	/**
+	 * The return statements in the statements, reachable or not, without those of the functions and classes declared in them.
+	 *
+	 * @param array<mixed> $nodes
+	 * @return list<Return_>
+	 */
+	private static function findReturns(array $nodes): array
+	{
+		$returns = [];
+		foreach ($nodes as $node) {
+			if (is_array($node)) {
+				$returns = [...$returns, ...self::findReturns($node)];
+				continue;
+			}
+
+			if (!$node instanceof Node || $node instanceof FunctionLike || $node instanceof ClassLike) {
+				continue;
+			}
+
+			if ($node instanceof Return_) {
+				$returns[] = $node;
+				continue;
+			}
+
+			foreach ($node->getSubNodeNames() as $subNodeName) {
+				$returns = [...$returns, ...self::findReturns([$node->{$subNodeName}])];
+			}
+		}
+
+		return $returns;
 	}
 
 	/**

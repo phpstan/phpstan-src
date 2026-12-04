@@ -102,14 +102,17 @@ final class SprintfFunctionDynamicReturnTypeExtension implements DynamicFunction
 				$scope,
 			);
 			if ($constantParts !== null) {
-				// the single byte a %c printed for the dummy value can be '0'
-				$isSingleByte = strlen($constantParts->getValue()) === 1 && $this->canPrintAnyByte($formatUses);
-				if (!$isSingleByte && $constantParts->isNonFalsyString()->yes()) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedIf
+				if ($constantParts->isNonFalsyString()->yes()) { // phpcs:ignore Generic.CodeAnalysis.EmptyStatement.DetectedIf
 					// keep all bool flags as is
 				} elseif ($constantParts->isNonEmptyString()->yes()) {
 					$allPatternsNonFalsy = false;
 				} else {
 					$allPatternsNonEmpty = false;
+					$allPatternsNonFalsy = false;
+				}
+
+				// the single byte a %c printed for the dummy value can be '0'
+				if (strlen($constantParts->getValue()) === 1 && $this->canPrintAnyByte($formatUses)) {
 					$allPatternsNonFalsy = false;
 				}
 			} else {

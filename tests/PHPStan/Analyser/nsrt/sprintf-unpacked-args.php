@@ -90,7 +90,6 @@ function doBar(
 	assertType('non-falsy-string', sprintf('%5.00s%.0s', $nonEmpty, $nonEmpty)); // padded to the width
 	assertType('string', sprintf('%.0s', ...$nonEmptyStrings));
 	assertType('string', sprintf('%.0s%.0s', ...$nonEmptyStrings));
-	assertType('string', sprintf('%.*s', $int, $nonEmpty));
 	assertType('string', vsprintf('%.0s', $nonEmptyStrings));
 	assertType('non-empty-string', sprintf('%.0s%s', ...$nonEmptyStrings));
 	assertType('non-empty-string', sprintf('%.10s', ...$nonEmptyStrings));

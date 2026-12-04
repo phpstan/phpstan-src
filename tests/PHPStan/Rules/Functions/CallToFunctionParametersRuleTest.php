@@ -1027,6 +1027,12 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-5609.php'], []);
 	}
 
+	public function testHeadersKeepNarrowedSuperglobals(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/headers-keep-narrowed-superglobals.php'], []);
+	}
+
 	public static function dataArrayMapMultiple(): array
 	{
 		return [

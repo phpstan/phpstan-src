@@ -627,6 +627,8 @@ PT_MINIT_REGISTRATION(pt_register_side_effects)
 	cls.publicClassConstantString("READS_GLOBAL_MBSTRING", "reads-global.mbstring");
 	cls.publicClassConstantString("WRITES_GLOBAL_SESSION", "writes-global.session");
 	cls.publicClassConstantString("READS_GLOBAL_SESSION", "reads-global.session");
+	cls.publicClassConstantString("WRITES_GLOBAL_HEADERS", "writes-global.headers");
+	cls.publicClassConstantString("READS_GLOBAL_HEADERS", "reads-global.headers");
 	cls.publicClassConstantString("WRITES_GLOBAL_RANDOM", "writes-global.random");
 	cls.publicClassConstantString("WRITES_GLOBAL_ERROR", "writes-global.error");
 	cls.publicClassConstantString("WRITES_GLOBAL_ERROR_JSON", "writes-global.error.json");

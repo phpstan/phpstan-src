@@ -42,7 +42,6 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ParserNodeTypeToPHPStanType;
-use PHPStan\Type\RecursiveType;
 use PHPStan\Type\RecursiveTypeReference;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -324,6 +323,12 @@ final class MissingReturnTypeFixer
 		array $overridingNativeReturnTypes = [],
 	): ?callable
 	{
+		// a recursive type can only be written with the `__recursive<…>` syntax of stubs,
+		// and generalize() would unfold it without end, its values are the type again
+		if (self::hasRecursiveType($phpDocType)) {
+			return null;
+		}
+
 		$generalizedPhpDocType = $this->generalize($phpDocType);
 		if ($parentReturnType === null || $parentReturnType->isSuperTypeOf($generalizedPhpDocType)->yes()) {
 			$phpDocType = $generalizedPhpDocType;
@@ -428,15 +433,6 @@ final class MissingReturnTypeFixer
 	 */
 	private function generalize(Type $type, bool $inArray = false): Type
 	{
-		// a recursive type and its reference answer about their values with the type unfolded,
-		// which contains the recursive type again, only the body is generalized, the reference stays
-		if ($type instanceof RecursiveTypeReference) {
-			return $type;
-		}
-		if ($type instanceof RecursiveType) {
-			return $type->traverse(fn (Type $body): Type => $this->generalize($body, $inArray));
-		}
-
 		$constantArrays = $type->getConstantArrays();
 		if (count($constantArrays) === 1 && $type->isConstantArray()->yes()) {
 			$type = $constantArrays[0];
@@ -496,23 +492,21 @@ final class MissingReturnTypeFixer
 	 * The analysis of the callers would stop at it, while the next round of fixes may infer a more
 	 * precise type once the callees are typed. Only the TSend of a Generator is mixed when nothing
 	 * restricts what can be sent to it.
-	 *
-	 * A recursive type is not written either, its `__recursive<…>` syntax is only for stubs.
 	 */
 	private function canWrite(Type $type): bool
 	{
 		return $this->isWithoutMixed($type)
-			&& !self::hasRecursiveType($type)
 			&& $this->missingTypehintCheck->getIterableTypesWithMissingValueTypehint($type) === []
 			&& $this->missingTypehintCheck->getNonGenericObjectTypesWithGenericClass($type) === []
 			&& $this->missingTypehintCheck->getCallablesWithMissingSignature($type) === [];
 	}
 
+	/** TypeTraverser walks the body of a recursive type and reaches the references to it there. */
 	private static function hasRecursiveType(Type $type): bool
 	{
 		$hasRecursiveType = false;
 		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$hasRecursiveType): Type {
-			if ($type instanceof RecursiveType) {
+			if ($type instanceof RecursiveTypeReference) {
 				$hasRecursiveType = true;
 				return $type;
 			}

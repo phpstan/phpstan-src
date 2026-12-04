@@ -4133,4 +4133,9 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/filesystem-writes-keep-narrowed-superglobals.php'], []);
 	}
 
+	public function testWidenedShapesKeepValues(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/widened-shapes-keep-values.php'], []);
+	}
+
 }

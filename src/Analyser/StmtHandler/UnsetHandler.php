@@ -158,7 +158,11 @@ final class UnsetHandler implements StmtHandler
 		return new InternalStatementResult($scope, hasYield: $hasYield, isAlwaysTerminating: false, exitPoints: [], throwPoints: $throwPoints, impurePoints: $impurePoints, variableFlow: VariableFlow::sequence(...$variableFlows), dependencies: Dependencies::merge(...$dependencies));
 	}
 
-	private function hasDestructionSideEffects(Type $type): bool
+	/**
+	 * @param list<Type> $outerArrays the arrays the type is the value of, the values of
+	 *                                a recursive type are the type again and add nothing
+	 */
+	private function hasDestructionSideEffects(Type $type, array $outerArrays = []): bool
 	{
 		if (!$type->isObject()->no() || !(new ResourceType())->isSuperTypeOf($type)->no()) {
 			return true;
@@ -166,8 +170,15 @@ final class UnsetHandler implements StmtHandler
 		if ($type->isArray()->no()) {
 			return false;
 		}
+		foreach ($outerArrays as $outerArray) {
+			if ($outerArray->equals($type)) {
+				return false;
+			}
+		}
 
-		return $this->hasDestructionSideEffects($type->getIterableValueType());
+		$outerArrays[] = $type;
+
+		return $this->hasDestructionSideEffects($type->getIterableValueType(), $outerArrays);
 	}
 
 }

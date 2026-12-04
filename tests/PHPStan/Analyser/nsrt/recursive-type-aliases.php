@@ -10,6 +10,7 @@ use function PHPStan\Testing\assertType;
  * @phpstan-type Node array{value: int, children: list<Node>}
  * @phpstan-type Even array{next: Odd|null}
  * @phpstan-type Odd array{next: Even}
+ * @phpstan-type Tree array<string, Tree>
  */
 class Foo
 {
@@ -45,6 +46,14 @@ class Foo
 			assertType('array{next: array{next: Even}|null}', $even['next']['next']);
 			assertType('array{next: array{next: array{next: Even}|null}}|null', $even['next']['next']['next']);
 		}
+	}
+
+	/** @param Tree $tree */
+	public function doUnset(array $tree): void
+	{
+		unset($tree['a']);
+		assertType('array<string, array<string, Tree>>', $tree);
+		unset($tree);
 	}
 
 }

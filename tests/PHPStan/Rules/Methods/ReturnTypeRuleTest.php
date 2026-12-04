@@ -1441,6 +1441,11 @@ class ReturnTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testTemplateUnionBoundInUnionParam(): void
+	{
+		$this->analyse([__DIR__ . '/data/template-union-bound-in-union-param.php'], []);
+	}
+
 	public function testBug12674(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-12674.php'], []);

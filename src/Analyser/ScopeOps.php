@@ -33,7 +33,9 @@ use function array_filter;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
+use function array_pop;
 use function array_slice;
+use function array_unshift;
 use function count;
 use function get_class;
 use function in_array;
@@ -51,7 +53,15 @@ use function substr_compare;
 final class ScopeOps
 {
 
+	private const CONDITIONAL_EXPRESSION_GUARDS_LIMIT = 4;
+
+	/** How many holder tables keep their guard index - see getGuardIndex(). */
+	private const GUARD_INDEX_CACHE_LIMIT = 4;
+
 	private const CONTAINS_SUPER_GLOBAL_ATTRIBUTE_NAME = 'containsSuperGlobal';
+
+	/** @var list<array{array<string, ConditionalExpressionHolder[]>, array<string, array<string, array<array-key, true>>>}> */
+	private static array $guardIndexes = [];
 
 	/** Virtual-node key prefixes whose printers include all children verbatim. */
 	// A prefix may be listed only when the printer emits every getSubNodeNames()
@@ -360,6 +370,227 @@ final class ScopeOps
 		}
 
 		return $newConditionalExpressions;
+	}
+
+	/**
+	 * Keeps the holders only one branch of a merge has: each gets guards only
+	 * that branch satisfies as additional conditions, so it applies only to
+	 * the merged paths that came from that branch.
+	 *
+	 * When no single expression tells the branches apart, a set of them can:
+	 * the branch's types of the guards and the target of an other-branch holder
+	 * whose consequent the branch's type of that target contradicts. The
+	 * branch's state of the differing expressions holds under such a set too.
+	 *
+	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
+	 * @param array<string, ConditionalExpressionHolder[]> $branchConditionalExpressions
+	 * @param array<string, ConditionalExpressionHolder[]> $otherConditionalExpressions
+	 * @param array<string, ExpressionTypeHolder> $branchExpressionTypes
+	 * @param array<string, ExpressionTypeHolder> $otherExpressionTypes
+	 * @param array<string, ExpressionTypeHolder> $mergedExpressionTypes
+	 * @param array<string, true> $differingKeys
+	 * @return array<string, ConditionalExpressionHolder[]>
+	 */
+	public static function conjoinBranchGuards(
+		array $conditionalExpressions,
+		array $branchConditionalExpressions,
+		array $otherConditionalExpressions,
+		array $branchExpressionTypes,
+		array $otherExpressionTypes,
+		array $mergedExpressionTypes,
+		array $differingKeys,
+	): array
+	{
+		$hasLiftable = false;
+		foreach ($branchConditionalExpressions as $exprString => $holders) {
+			foreach ($holders as $key => $holder) {
+				if (!isset($conditionalExpressions[$exprString][$key]) && $holder->getTypeHolder()->getExpr() instanceof Variable) {
+					$hasLiftable = true;
+					break 2;
+				}
+			}
+		}
+
+		// a single guard usually tells the branches apart at once; scanning the
+		// other branch's holders for a guard set is the costly step
+		$branchGuards = self::createBranchGuards($branchExpressionTypes, $otherExpressionTypes, $differingKeys);
+		if ($branchGuards === []) {
+			$branchGuards = self::createBranchGuardSet($branchExpressionTypes, $otherConditionalExpressions, $differingKeys);
+			foreach ($branchGuards as $guardSet) {
+				foreach (array_keys($differingKeys) as $exprString) {
+					// the set already narrows its own expressions
+					if (array_key_exists($exprString, $guardSet)) {
+						continue;
+					}
+					if (array_key_exists($exprString, $branchExpressionTypes)) {
+						$typeHolder = $branchExpressionTypes[$exprString];
+					} elseif (array_key_exists($exprString, $mergedExpressionTypes) && self::canBeUndefined($mergedExpressionTypes[$exprString]->getExpr())) {
+						$typeHolder = new ExpressionTypeHolder($mergedExpressionTypes[$exprString]->getExpr(), new ErrorType(), TrinaryLogic::createNo());
+					} else {
+						continue;
+					}
+
+					$holder = new ConditionalExpressionHolder($guardSet, $typeHolder);
+					$conditionalExpressions[$exprString][$holder->getKey()] = $holder;
+				}
+			}
+		}
+		if (!$hasLiftable) {
+			return $conditionalExpressions;
+		}
+
+		foreach ($branchConditionalExpressions as $exprString => $holders) {
+			foreach ($holders as $key => $holder) {
+				// already kept, by the intersection or the rescues before
+				if (isset($conditionalExpressions[$exprString][$key])) {
+					continue;
+				}
+				// holders about other expressions are many and seldom matched with more guards - not worth their cost
+				if (!$holder->getTypeHolder()->getExpr() instanceof Variable) {
+					continue;
+				}
+
+				// a consequent the branch's own state of the target contradicts means the
+				// guards cannot hold in the branch - the holder tells nothing about its paths
+				$typeHolder = $holder->getTypeHolder();
+				if (array_key_exists($exprString, $branchExpressionTypes)) {
+					$branchTargetHolder = $branchExpressionTypes[$exprString];
+					if ($typeHolder->getCertainty()->no()
+						? $branchTargetHolder->getCertainty()->yes()
+						: $typeHolder->getType()->isSuperTypeOf($branchTargetHolder->getType())->no()
+					) {
+						continue;
+					}
+				}
+
+				$guards = $holder->getConditionExpressionTypeHolders();
+				foreach ($guards as $guardHolder) {
+					// matches only in unreachable code, where it would decide what is reported there
+					if ($guardHolder->getType() instanceof NeverType) {
+						continue 2;
+					}
+				}
+
+				foreach ($branchGuards as $guardSet) {
+					// each merge a holder survives this way adds guards - past the limit it is dropped
+					if (count($guards) + count($guardSet) > self::CONDITIONAL_EXPRESSION_GUARDS_LIMIT) {
+						continue;
+					}
+					// a guard on the target narrows it already
+					if (array_key_exists($exprString, $guardSet)) {
+						continue;
+					}
+					foreach (array_keys($guardSet) as $guardExprString) {
+						// a guard replacing the holder's own guard on the same expression would widen it
+						if (array_key_exists($guardExprString, $guards)) {
+							continue 2;
+						}
+					}
+
+					$conjoined = new ConditionalExpressionHolder($guards + $guardSet, $holder->getTypeHolder());
+					$conditionalExpressions[$exprString][$conjoined->getKey()] = $conjoined;
+				}
+			}
+		}
+
+		return $conditionalExpressions;
+	}
+
+	/**
+	 * When no single expression tells the branches apart, a set of them can: the
+	 * branch's types of the guards and the target of an other-branch holder
+	 * whose consequent the branch's type of that target contradicts.
+	 *
+	 * @param array<string, ExpressionTypeHolder> $branchExpressionTypes
+	 * @param array<string, ConditionalExpressionHolder[]> $otherConditionalExpressions
+	 * @param array<string, true> $differingKeys
+	 * @return list<array<string, ExpressionTypeHolder>>
+	 */
+	private static function createBranchGuardSet(array $branchExpressionTypes, array $otherConditionalExpressions, array $differingKeys): array
+	{
+		foreach ($otherConditionalExpressions as $targetExprString => $holders) {
+			$targetExprString = (string) $targetExprString; // @phpstan-ignore cast.useless
+			if (!array_key_exists($targetExprString, $differingKeys) || !array_key_exists($targetExprString, $branchExpressionTypes)) {
+				continue;
+			}
+			$branchTargetType = $branchExpressionTypes[$targetExprString]->getType();
+
+			foreach ($holders as $holder) {
+				$guards = $holder->getConditionExpressionTypeHolders();
+				// the cheap lookups before comparing any types
+				foreach (array_keys($guards) as $guardExprString) {
+					if (!array_key_exists($guardExprString, $differingKeys) || !array_key_exists($guardExprString, $branchExpressionTypes)) {
+						continue 2;
+					}
+				}
+
+				$typeHolder = $holder->getTypeHolder();
+				// the consequent holds on the other branch, so the branch's type of the target must contradict it
+				if (!$typeHolder->getCertainty()->no() && !$typeHolder->getType()->isSuperTypeOf($branchTargetType)->no()) {
+					continue;
+				}
+
+				$guardSet = [];
+				foreach ($guards as $guardExprString => $guardHolder) {
+					// the guards must hold on every other-branch path the set matches, for the consequent to rule them out
+					if (!$guardHolder->getType()->isSuperTypeOf($branchExpressionTypes[$guardExprString]->getType())->yes()) {
+						continue 2;
+					}
+					$guardSet[$guardExprString] = ExpressionTypeHolder::createYes($guardHolder->getExpr(), $branchExpressionTypes[$guardExprString]->getType());
+				}
+				$guardSet[$targetExprString] = ExpressionTypeHolder::createYes($typeHolder->getExpr(), $branchTargetType);
+
+				// one set keeps the holders from multiplying with every merge
+				return [$guardSet];
+			}
+		}
+
+		return [];
+	}
+
+	/**
+	 * An expression with a type the other branch cannot produce, narrowed to
+	 * that type - a variable when there is one, as conditions narrow those.
+	 *
+	 * @param array<string, ExpressionTypeHolder> $branchExpressionTypes
+	 * @param array<string, ExpressionTypeHolder> $otherExpressionTypes
+	 * @param array<string, true> $differingKeys
+	 * @return list<array<string, ExpressionTypeHolder>>
+	 */
+	private static function createBranchGuards(array $branchExpressionTypes, array $otherExpressionTypes, array $differingKeys): array
+	{
+		$variables = [];
+		$others = [];
+		foreach (array_keys($differingKeys) as $exprString) {
+			if (!array_key_exists($exprString, $branchExpressionTypes) || !array_key_exists($exprString, $otherExpressionTypes)) {
+				continue;
+			}
+			$expr = $branchExpressionTypes[$exprString]->getExpr();
+			// no condition narrows it
+			if ($expr instanceof VirtualNode) {
+				continue;
+			}
+			if ($expr instanceof Variable) {
+				$variables[] = $exprString;
+			} else {
+				$others[] = $exprString;
+			}
+		}
+
+		foreach ([...$variables, ...$others] as $exprString) {
+			$otherType = $otherExpressionTypes[$exprString]->getType();
+			$remainder = self::createGuardType($branchExpressionTypes[$exprString]->getType(), $otherType);
+			// createGuardType() keeps the whole branch type when the difference is not
+			// representable - only a remainder the other branch cannot produce tells them apart
+			if (!$otherType->isSuperTypeOf($remainder)->no()) {
+				continue;
+			}
+
+			// one guard keeps the holders from multiplying with every merge
+			return [[$exprString => ExpressionTypeHolder::createYes($branchExpressionTypes[$exprString]->getExpr(), $remainder)]];
+		}
+
+		return [];
 	}
 
 	/**
@@ -882,6 +1113,23 @@ final class ScopeOps
 			$invalidated = true;
 		}
 
+		// With the same shortcut, only a holder with a guard whose key contains the
+		// invalidated key can lose it - found through the distinct guards instead of
+		// through every holder.
+		$suspectHolders = null;
+		if ($canUseKeyPrefilter) {
+			$suspectHolders = [];
+			foreach (self::getGuardIndex($conditionalExpressions) as $guardExprString => $guardedHolders) {
+				$guardExprString = (string) $guardExprString; // @phpstan-ignore cast.useless
+				if (!str_contains($guardExprString, $exprStringToInvalidate) && !self::keyMayHideSubExpressions($guardExprString)) {
+					continue;
+				}
+				foreach ($guardedHolders as $guardedExprString => $holderKeys) {
+					$suspectHolders[$guardedExprString] = ($suspectHolders[$guardedExprString] ?? []) + $holderKeys;
+				}
+			}
+		}
+
 		$newConditionalExpressions = [];
 		foreach ($conditionalExpressions as $conditionalExprString => $holders) {
 			if (count($holders) === 0) {
@@ -899,21 +1147,18 @@ final class ScopeOps
 					continue;
 				}
 			}
+			if ($suspectHolders !== null && !array_key_exists($conditionalExprString, $suspectHolders)) {
+				$newConditionalExpressions[$conditionalExprString] = $holders;
+				continue;
+			}
 			// Lazily materialized: stays null while every holder seen so far is kept (so far
 			// always the first $keptCount ones), so the common no-drop case reuses the
 			// original array instead of rebuilding it holder by holder.
 			$filteredHolders = null;
 			$keptCount = 0;
 			foreach ($holders as $key => $holder) {
-				// The holder's array key (ConditionalExpressionHolder::getKey()) embeds every
-				// condition's expression key verbatim, so when the invalidated key does not
-				// occur in it, none of the conditions can contain the invalidated expression
-				// and the holder can be kept without inspecting its conditions.
-				if (
-					$canUseKeyPrefilter
-					&& !str_contains((string) $key, $exprStringToInvalidate)
-					&& !self::keyMayHideSubExpressions((string) $key)
-				) {
+				// none of the holder's conditions can contain the invalidated expression
+				if ($suspectHolders !== null && !isset($suspectHolders[$conditionalExprString][$key])) {
 					if ($filteredHolders !== null) {
 						$filteredHolders[$key] = $holder;
 					} else {
@@ -1156,10 +1401,14 @@ final class ScopeOps
 	 * MutatingScope::applySpecifiedTypes().
 	 *
 	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
+	 * A holder with several guards also matches when the specification narrows
+	 * some of them and the scope's state already satisfies the rest.
+	 *
 	 * @param array<string, ExpressionTypeHolder> $specifiedExpressions
+	 * @param array<string, ExpressionTypeHolder> $scopeExpressionTypes
 	 * @return array{array<string, ConditionalExpressionHolder[]>, array<string, ExpressionTypeHolder>}
 	 */
-	public static function matchConditionalExpressions(array $conditionalExpressions, array $specifiedExpressions): array
+	public static function matchConditionalExpressions(array $conditionalExpressions, array $specifiedExpressions, array $scopeExpressionTypes): array
 	{
 		$conditions = [];
 		if ($specifiedExpressions === []) {
@@ -1169,40 +1418,67 @@ final class ScopeOps
 			return [$conditions, $specifiedExpressions];
 		}
 		$originallySpecifiedExprStrings = $specifiedExpressions;
-		// After the first round, an unmatched expression can only start matching
-		// once one of its guards gets matched: the rounds after the first only
-		// revisit the expressions guarded by an expression matched since.
-		$guardedBy = null;
-		$candidates = null;
+		// A holder matches only with a guard among the specified expressions, so
+		// only the expressions guarded by a specified one are candidates, and
+		// after the first round only those guarded by an expression matched since.
+		$guardedBy = self::getGuardIndex($conditionalExpressions);
+		$candidates = [];
+		foreach (array_keys($specifiedExpressions) as $specifiedExprString) {
+			$candidates += $guardedBy[$specifiedExprString] ?? [];
+		}
+		$firstRound = true;
 		$matchedInRound = [];
 		$prevSpecifiedCount = -1;
 		while (count($specifiedExpressions) !== $prevSpecifiedCount) {
 			$prevSpecifiedCount = count($specifiedExpressions);
-			if ($candidates !== null) {
+			if (!$firstRound) {
 				$candidates = [];
 				foreach (array_keys($matchedInRound) as $matchedExprString) {
 					$candidates += $guardedBy[$matchedExprString] ?? [];
 				}
-				if ($candidates === []) {
-					break;
-				}
+			}
+			$firstRound = false;
+			if ($candidates === []) {
+				break;
 			}
 			$matchedInRound = [];
+			// in the table's order, as an expression matched earlier in a round
+			// specifies a guard of the ones after it
 			foreach ($conditionalExpressions as $conditionalExprString => $conditionalExpressionHolders) {
 				if (array_key_exists($conditionalExprString, $conditions)) {
 					continue;
 				}
-				if ($candidates !== null && !array_key_exists($conditionalExprString, $candidates)) {
+				if (!array_key_exists($conditionalExprString, $candidates)) {
 					continue;
 				}
 
 				// Pass 1: Prefer exact matches
 				foreach ($conditionalExpressionHolders as $conditionalExpression) {
-					foreach ($conditionalExpression->getConditionExpressionTypeHolders() as $holderExprString => $conditionalTypeHolder) {
-						if (
-							!array_key_exists($holderExprString, $specifiedExpressions)
-							|| !$conditionalTypeHolder->equals($specifiedExpressions[$holderExprString])
-						) {
+					$conditionTypeHolders = $conditionalExpression->getConditionExpressionTypeHolders();
+					// a holder no guard of which this specification narrows matched before, or never will -
+					// inline, as it runs for every holder of the scope on every specification
+					$hasSpecifiedGuard = false;
+					foreach (array_keys($conditionTypeHolders) as $guardExprString) {
+						if (array_key_exists($guardExprString, $specifiedExpressions)) {
+							$hasSpecifiedGuard = true;
+							break;
+						}
+						// a guard the scope does not have is not satisfied by it either
+						if (!array_key_exists($guardExprString, $scopeExpressionTypes)) {
+							break;
+						}
+					}
+					if (!$hasSpecifiedGuard) {
+						continue;
+					}
+					foreach ($conditionTypeHolders as $holderExprString => $conditionalTypeHolder) {
+						if (!array_key_exists($holderExprString, $specifiedExpressions)) {
+							if (!self::isGuardSatisfiedByScope($holderExprString, $conditionalTypeHolder, $scopeExpressionTypes)) {
+								continue 2;
+							}
+							continue;
+						}
+						if (!$conditionalTypeHolder->equals($specifiedExpressions[$holderExprString])) {
 							continue 2;
 						}
 					}
@@ -1220,17 +1496,36 @@ final class ScopeOps
 						continue;
 					}
 					$specifiedExpressions[$conditionalExprString] = array_key_exists($conditionalExprString, $specifiedExpressions)
-						? self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression)
+						? self::addMatchedTypeHolder($specifiedExpressions, $scopeExpressionTypes, $conditionalExprString, $conditionalExpression)
 						: $conditionalExpression->getTypeHolder();
 				}
 
 				// Pass 2: Supertype match. Only runs when Pass 1 found no exact match for this expression.
 				if (!array_key_exists($conditionalExprString, $conditions)) {
 					foreach ($conditionalExpressionHolders as $conditionalExpression) {
-						foreach ($conditionalExpression->getConditionExpressionTypeHolders() as $holderExprString => $conditionalTypeHolder) {
+						$conditionTypeHolders = $conditionalExpression->getConditionExpressionTypeHolders();
+						$hasSpecifiedGuard = false;
+						foreach (array_keys($conditionTypeHolders) as $guardExprString) {
+							if (array_key_exists($guardExprString, $specifiedExpressions)) {
+								$hasSpecifiedGuard = true;
+								break;
+							}
+							if (!array_key_exists($guardExprString, $scopeExpressionTypes)) {
+								break;
+							}
+						}
+						if (!$hasSpecifiedGuard) {
+							continue;
+						}
+						foreach ($conditionTypeHolders as $holderExprString => $conditionalTypeHolder) {
+							if (!array_key_exists($holderExprString, $specifiedExpressions)) {
+								if (!self::isGuardSatisfiedByScope($holderExprString, $conditionalTypeHolder, $scopeExpressionTypes)) {
+									continue 2;
+								}
+								continue;
+							}
 							if (
-								!array_key_exists($holderExprString, $specifiedExpressions)
-								|| !$conditionalTypeHolder->getCertainty()->equals($specifiedExpressions[$holderExprString]->getCertainty())
+								!$conditionalTypeHolder->getCertainty()->equals($specifiedExpressions[$holderExprString]->getCertainty())
 								|| !$conditionalTypeHolder->getType()->isSuperTypeOf($specifiedExpressions[$holderExprString]->getType())->yes()
 							) {
 								continue 2;
@@ -1245,43 +1540,63 @@ final class ScopeOps
 							continue;
 						}
 						$specifiedExpressions[$conditionalExprString] = array_key_exists($conditionalExprString, $specifiedExpressions)
-							? self::addMatchedTypeHolder($specifiedExpressions, $conditionalExprString, $conditionalExpression)
+							? self::addMatchedTypeHolder($specifiedExpressions, $scopeExpressionTypes, $conditionalExprString, $conditionalExpression)
 							: $conditionalExpression->getTypeHolder();
 					}
 				}
 
-				if ($candidates === null || !array_key_exists($conditionalExprString, $conditions)) {
+				if (!array_key_exists($conditionalExprString, $conditions)) {
 					continue;
 				}
 				$matchedInRound[$conditionalExprString] = true;
 				$candidates += $guardedBy[$conditionalExprString] ?? [];
 			}
-
-			if ($candidates !== null) {
-				continue;
-			}
-			if (count($specifiedExpressions) === $prevSpecifiedCount) {
-				break;
-			}
-			// after the first round, index the unmatched expressions by their guards
-			$guardedBy = [];
-			foreach ($conditionalExpressions as $conditionalExprString => $conditionalExpressionHolders) {
-				if (array_key_exists($conditionalExprString, $conditions)) {
-					continue;
-				}
-				foreach ($conditionalExpressionHolders as $conditionalExpression) {
-					foreach (array_keys($conditionalExpression->getConditionExpressionTypeHolders()) as $holderExprString) {
-						$guardedBy[$holderExprString][$conditionalExprString] = true;
-					}
-				}
-			}
-			$candidates = [];
-			foreach (array_keys($conditions) as $matchedExprString) {
-				$matchedInRound[$matchedExprString] = true;
-			}
 		}
 
 		return [$conditions, $specifiedExpressions];
+	}
+
+	/**
+	 * Guard expression => expression it guards => holder key => true.
+	 *
+	 * A scope's holder table is matched and invalidated many times before it
+	 * changes, so the index of the last few tables is kept. `===` finds a table
+	 * that is the same array without comparing its contents.
+	 *
+	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
+	 * @return array<string, array<string, array<array-key, true>>>
+	 */
+	private static function getGuardIndex(array $conditionalExpressions): array
+	{
+		foreach (self::$guardIndexes as [$indexedConditionalExpressions, $guardIndex]) {
+			if ($indexedConditionalExpressions === $conditionalExpressions) {
+				return $guardIndex;
+			}
+		}
+
+		$guardIndex = [];
+		foreach ($conditionalExpressions as $exprString => $holders) {
+			foreach ($holders as $key => $holder) {
+				foreach (array_keys($holder->getConditionExpressionTypeHolders()) as $guardExprString) {
+					$guardIndex[$guardExprString][$exprString][$key] = true;
+				}
+			}
+		}
+
+		array_unshift(self::$guardIndexes, [$conditionalExpressions, $guardIndex]);
+		if (count(self::$guardIndexes) > self::GUARD_INDEX_CACHE_LIMIT) {
+			array_pop(self::$guardIndexes);
+		}
+
+		return $guardIndex;
+	}
+
+	/** @param array<string, ExpressionTypeHolder> $scopeExpressionTypes */
+	private static function isGuardSatisfiedByScope(string $exprString, ExpressionTypeHolder $guardHolder, array $scopeExpressionTypes): bool
+	{
+		return array_key_exists($exprString, $scopeExpressionTypes)
+			&& $scopeExpressionTypes[$exprString]->getCertainty()->yes()
+			&& $guardHolder->getType()->isSuperTypeOf($scopeExpressionTypes[$exprString]->getType())->yes();
 	}
 
 	/**
@@ -1294,13 +1609,15 @@ final class ScopeOps
 	 * never guard are not checked, since their consequents cannot contradict.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $specifiedExpressions
+	 * @param array<string, ExpressionTypeHolder> $scopeExpressionTypes
 	 */
-	private static function addMatchedTypeHolder(array $specifiedExpressions, string $exprString, ConditionalExpressionHolder $conditionalExpression): ExpressionTypeHolder
+	private static function addMatchedTypeHolder(array $specifiedExpressions, array $scopeExpressionTypes, string $exprString, ConditionalExpressionHolder $conditionalExpression): ExpressionTypeHolder
 	{
 		$typeHolder = $conditionalExpression->getTypeHolder();
 		$hasNeverGuard = false;
 		foreach (array_keys($conditionalExpression->getConditionExpressionTypeHolders()) as $guardExprString) {
-			if ($specifiedExpressions[$guardExprString]->getType() instanceof NeverType) {
+			// a guard the specification does not narrow matched through the scope's state
+			if (($specifiedExpressions[$guardExprString] ?? $scopeExpressionTypes[$guardExprString])->getType() instanceof NeverType) {
 				$hasNeverGuard = true;
 				break;
 			}

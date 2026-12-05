@@ -769,7 +769,9 @@ check($mergeResults['php'] === $mergeResults['native'], 'ScopeOps mergeVariableH
 
 // matchConditionalExpressions — a holder whose conditions are all among the
 // specified expressions must resolve, transitively (fixed point); '$c'
-// resolves only after '$b' did, '$unmatched' never does
+// resolves only after '$b' did, '$unmatched' never does; '$d' resolves with
+// its other guard satisfied by the scope, '$e' does not, as the scope only
+// maybe has its other guard
 $matchInputs = static function (string $side): array {
 	$holder = $side === 'php'
 		? static fn ($expr, $type, $certainty) => new \PHPStan\Analyser\ExpressionTypeHolder($expr, $type, $certainty)
@@ -778,24 +780,30 @@ $matchInputs = static function (string $side): array {
 		? static fn ($conditions, $typeHolder) => new \PHPStan\Analyser\ConditionalExpressionHolder($conditions, $typeHolder)
 		: static fn ($conditions, $typeHolder) => new \PHPStanTurbo\ConditionalExpressionHolder($conditions, $typeHolder);
 	$yes = $side === 'php' ? \PHPStan\TrinaryLogic::createYes() : \PHPStanTurbo\TrinaryLogic::createYes();
+	$maybe = $side === 'php' ? \PHPStan\TrinaryLogic::createMaybe() : \PHPStanTurbo\TrinaryLogic::createMaybe();
 
 	$int = new \PHPStanTurbo\IntegerType();
 	$string = new \PHPStanTurbo\StringType();
 	$aExpr = new \PhpParser\Node\Expr\Variable('a');
+	$sExpr = new \PhpParser\Node\Expr\Variable('s');
+	$tExpr = new \PhpParser\Node\Expr\Variable('t');
 
 	return [
 		[
 			'$b' => [$conditional(['$a' => $holder($aExpr, $int, $yes)], $holder(new \PhpParser\Node\Expr\Variable('b'), $string, $yes))],
 			'$c' => [$conditional(['$b' => $holder(new \PhpParser\Node\Expr\Variable('b'), $string, $yes)], $holder(new \PhpParser\Node\Expr\Variable('c'), $int, $yes))],
+			'$d' => [$conditional(['$a' => $holder($aExpr, $int, $yes), '$s' => $holder($sExpr, $string, $yes)], $holder(new \PhpParser\Node\Expr\Variable('d'), $int, $yes))],
+			'$e' => [$conditional(['$a' => $holder($aExpr, $int, $yes), '$t' => $holder($tExpr, $string, $yes)], $holder(new \PhpParser\Node\Expr\Variable('e'), $int, $yes))],
 			'$unmatched' => [$conditional(['$z' => $holder(new \PhpParser\Node\Expr\Variable('z'), $int, $yes)], $holder(new \PhpParser\Node\Expr\Variable('unmatched'), $int, $yes))],
 		],
 		['$a' => $holder($aExpr, $int, $yes)],
+		['$s' => $holder($sExpr, $string, $yes), '$t' => $holder($tExpr, $string, $maybe)],
 	];
 };
 $matchResults = [];
 foreach ($scopeOpsClasses as $side => $scopeOpsClass) {
-	[$conditionalExpressions, $specifiedExpressions] = $matchInputs($side);
-	[$remainingConditions, $specified] = $scopeOpsClass::matchConditionalExpressions($conditionalExpressions, $specifiedExpressions);
+	[$conditionalExpressions, $specifiedExpressions, $scopeExpressionTypes] = $matchInputs($side);
+	[$remainingConditions, $specified] = $scopeOpsClass::matchConditionalExpressions($conditionalExpressions, $specifiedExpressions, $scopeExpressionTypes);
 	$describedConditions = [];
 	foreach ($remainingConditions as $exprString => $conditionalHolders) {
 		$describedConditions[$exprString] = array_map(static fn ($conditionalHolder): string => $conditionalHolder->getKey(), $conditionalHolders);
@@ -809,10 +817,73 @@ foreach ($scopeOpsClasses as $side => $scopeOpsClass) {
 	}
 	$matchResults[$side] = [$describedConditions, $describedSpecified];
 
-	[, $emptySpecified] = $scopeOpsClass::matchConditionalExpressions($conditionalExpressions, []);
+	check(array_key_exists('$d', $remainingConditions) && !array_key_exists('$e', $remainingConditions), "ScopeOps matchConditionalExpressions $side: a guard is satisfied by a certain scope state only");
+	[, $emptySpecified] = $scopeOpsClass::matchConditionalExpressions($conditionalExpressions, [], $scopeExpressionTypes);
 	check($emptySpecified === [], "ScopeOps matchConditionalExpressions $side: empty specified expressions short-circuit");
 }
 check($matchResults['php'] === $matchResults['native'], 'ScopeOps matchConditionalExpressions: fixed point and remaining conditions');
+
+// conjoinBranchGuards — a holder only one branch has survives with a guard
+// only that branch satisfies ('$x' is int there, string in the other); with
+// no such single guard, an other-branch holder the branch contradicts gives a
+// guard set, under which the branch's state of the other differing keys
+// holds ('$u', missing from the branch, is undefined there) - every branch
+// type there is a subtype of the other's, so no single guard exists
+$conjoinInputs = static function (string $side, bool $guardSet): array {
+	$holder = $side === 'php'
+		? static fn ($expr, $type, $certainty) => new \PHPStan\Analyser\ExpressionTypeHolder($expr, $type, $certainty)
+		: static fn ($expr, $type, $certainty) => new \PHPStanTurbo\ExpressionTypeHolder($expr, $type, $certainty);
+	$conditional = $side === 'php'
+		? static fn ($conditions, $typeHolder) => new \PHPStan\Analyser\ConditionalExpressionHolder($conditions, $typeHolder)
+		: static fn ($conditions, $typeHolder) => new \PHPStanTurbo\ConditionalExpressionHolder($conditions, $typeHolder);
+	$yes = $side === 'php' ? \PHPStan\TrinaryLogic::createYes() : \PHPStanTurbo\TrinaryLogic::createYes();
+	$maybe = $side === 'php' ? \PHPStan\TrinaryLogic::createMaybe() : \PHPStanTurbo\TrinaryLogic::createMaybe();
+
+	$int = new \PHPStanTurbo\IntegerType();
+	$string = new \PHPStanTurbo\StringType();
+	$intOrString = new \PHPStanTurbo\UnionType([$int, $string]);
+	$x = new \PhpParser\Node\Expr\Variable('x');
+	$y = new \PhpParser\Node\Expr\Variable('y');
+	$w = new \PhpParser\Node\Expr\Variable('w');
+	$u = new \PhpParser\Node\Expr\Variable('u');
+
+	$branchConditional = ['$y' => [$conditional(['$w' => $holder($w, $int, $yes)], $holder($y, $string, $yes))]];
+	if (!$guardSet) {
+		return [
+			$branchConditional,
+			[],
+			['$x' => $holder($x, $int, $yes), '$w' => $holder($w, $intOrString, $yes)],
+			['$x' => $holder($x, $string, $yes), '$w' => $holder($w, $intOrString, $yes)],
+			['$x' => $holder($x, $intOrString, $yes), '$w' => $holder($w, $intOrString, $yes)],
+			['$x' => true],
+		];
+	}
+
+	return [
+		$branchConditional,
+		['$y' => [$conditional(['$x' => $holder($x, $int, $yes)], $holder($y, $string, $yes))]],
+		['$x' => $holder($x, $int, $yes), '$y' => $holder($y, $int, $yes), '$w' => $holder($w, $int, $yes)],
+		['$x' => $holder($x, $intOrString, $yes), '$y' => $holder($y, $intOrString, $yes), '$w' => $holder($w, $intOrString, $yes), '$u' => $holder($u, $int, $yes)],
+		['$x' => $holder($x, $intOrString, $yes), '$y' => $holder($y, $intOrString, $yes), '$w' => $holder($w, $intOrString, $yes), '$u' => $holder($u, $int, $maybe)],
+		['$x' => true, '$y' => true, '$w' => true, '$u' => true],
+	];
+};
+$conjoinResults = [];
+foreach ($scopeOpsClasses as $side => $scopeOpsClass) {
+	foreach ([false, true] as $guardSet) {
+		[$branchConditional, $otherConditional, $branchTypes, $otherTypes, $mergedTypes, $differing] = $conjoinInputs($side, $guardSet);
+		$conjoined = $scopeOpsClass::conjoinBranchGuards([], $branchConditional, $otherConditional, $branchTypes, $otherTypes, $mergedTypes, $differing);
+		$described = [];
+		foreach ($conjoined as $exprString => $conditionalHolders) {
+			$described[$exprString] = array_keys($conditionalHolders);
+		}
+		$conjoinResults[$side][] = $described;
+	}
+	check(($conjoinResults[$side][0]['$y'] ?? []) === ['$w=int && $x=int => string (Yes)'], "ScopeOps conjoinBranchGuards $side: a one-sided holder gets the branch guard");
+	check(($conjoinResults[$side][1]['$u'] ?? []) === ['$x=int && $y=int => *ERROR* (No)'], "ScopeOps conjoinBranchGuards $side: a guard set makes a variable the branch lacks undefined");
+	check(($conjoinResults[$side][1]['$w'] ?? []) === ['$x=int && $y=int => int (Yes)'], "ScopeOps conjoinBranchGuards $side: the branch state holds under a guard set");
+}
+check($conjoinResults['php'] === $conjoinResults['native'], 'ScopeOps conjoinBranchGuards: kept holders and their guards');
 
 // ---- ScopeContext ----
 // Needs real ClassReflection instances (the PHP twin type-hints them), so a

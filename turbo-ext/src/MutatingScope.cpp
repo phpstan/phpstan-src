@@ -9459,7 +9459,7 @@ public:
 			|| !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) {
 			return zv::Val();
 		}
-		zv::Val matched = pt_scope_ops_match_conditional_expressions(Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()), specifiedExpressions);
+		zv::Val matched = pt_scope_ops_match_conditional_expressions(Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()), specifiedExpressions, Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()));
 		if (UNEXPECTED(matched.isUndef())) return zv::Val();
 		zval *conditions = zend_hash_index_find(Z_ARRVAL_P(matched.raw()), 0);
 		if (UNEXPECTED(conditions == NULL || Z_TYPE_P(conditions) != IS_ARRAY)) {
@@ -9477,31 +9477,20 @@ public:
 			}
 			HashTable *holders = expressions.asArrayTable();
 
-			/* TrinaryLogic::lazyExtremeIdentity(): the operands' value when
-			 * they all agree, Maybe when any differs */
-			zend_long certainty = 0;
-			bool first = true, differs = false;
+			/* TrinaryLogic::lazyMaxMin(): each consequent holds, so they
+			 * combine as a meet - Yes as soon as one is Yes, else the
+			 * operands' minimum */
+			zend_long certainty = PT_TRI_YES;
 			for (auto holderEntry : zv::TableRef(holders)) {
 				zv::Val typeHolder = conditionalTypeHolder(holderEntry.value());
 				if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
 				zend_long value = holderCertainty(typeHolder.ref());
 				if (UNEXPECTED(value < 0)) return zv::Val();
-				if (first) {
-					certainty = value;
-					first = false;
-					continue;
-				}
-				if (certainty != value) {
-					differs = true;
+				if (value == PT_TRI_YES) {
+					certainty = PT_TRI_YES;
 					break;
 				}
-			}
-			if (UNEXPECTED(first)) {
-				pt_throw_should_not_happen();
-				return zv::Val();
-			}
-			if (differs) {
-				certainty = PT_TRI_MAYBE;
+				certainty &= value;
 			}
 
 			if (certainty == PT_TRI_NO) {
@@ -9515,6 +9504,13 @@ public:
 			if (existing == NULL) {
 				zv::Val typeHolder = conditionalTypeHolder((*zv::TableRef(holders).begin()).value());
 				if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
+				/* a variable missing from the scope is undefined, any other
+				 * expression is just not tracked */
+				zv::Val typeHolderExpr = holderExpr(typeHolder.ref());
+				if (UNEXPECTED(typeHolderExpr.isUndef())) return zv::Val();
+				bool isVariable;
+				if (UNEXPECTED(!isInstance(typeHolderExpr.ref(), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+				if (isVariable) continue;
 				if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), typeHolder.raw()))) {
 					return zv::Val();
 				}
@@ -9867,12 +9863,18 @@ public:
 		zv::Val conditionalExpressions = pt_scope_ops_intersect_conditional_expressions(ourConditionalExpressions.table(), theirConditionalExpressions.table());
 		if (UNEXPECTED(conditionalExpressions.isUndef())) return zv::Val();
 		if (preserveVacuousConditionals) {
-			zv::Val preserved = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), theirExpressionTypes.table(), joinsIterations);
+			zv::Val preserved = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), theirExpressionTypes.table(), Z_ARRVAL_P(mergedExpressionTypes.raw()), joinsIterations);
 			if (UNEXPECTED(preserved.isUndef())) return zv::Val();
 			conditionalExpressions = std::move(preserved);
-			zv::Val preservedTheirs = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), theirConditionalExpressions.table(), ourExpressionTypes.table(), joinsIterations);
+			zv::Val preservedTheirs = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), theirConditionalExpressions.table(), ourExpressionTypes.table(), Z_ARRVAL_P(mergedExpressionTypes.raw()), joinsIterations);
 			if (UNEXPECTED(preservedTheirs.isUndef())) return zv::Val();
 			conditionalExpressions = std::move(preservedTheirs);
+			zv::Val conjoined = pt_scope_ops_conjoin_branch_guards(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), theirConditionalExpressions.table(), ourExpressionTypes.table(), theirExpressionTypes.table(), Z_ARRVAL_P(mergedExpressionTypes.raw()), Z_ARRVAL_P(differing.raw()));
+			if (UNEXPECTED(conjoined.isUndef())) return zv::Val();
+			conditionalExpressions = std::move(conjoined);
+			zv::Val conjoinedTheirs = pt_scope_ops_conjoin_branch_guards(Z_ARRVAL_P(conditionalExpressions.raw()), theirConditionalExpressions.table(), ourConditionalExpressions.table(), theirExpressionTypes.table(), ourExpressionTypes.table(), Z_ARRVAL_P(mergedExpressionTypes.raw()), Z_ARRVAL_P(differing.raw()));
+			if (UNEXPECTED(conjoinedTheirs.isUndef())) return zv::Val();
+			conditionalExpressions = std::move(conjoinedTheirs);
 		}
 		zv::Val sameGuard = mergeSameGuardConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), theirConditionalExpressions.table());
 		if (UNEXPECTED(sameGuard.isUndef())) return zv::Val();
@@ -10217,9 +10219,11 @@ public:
 	}
 
 	/* private (twin 4527) — rescues one-sided conditional holders across an
-	 * if-merge; a join of different loop iterations rescues no holder about
-	 * a call */
-	static zv::Val preserveVacuousConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *sourceConditionalExpressions, HashTable *otherExpressionTypes, bool joinsIterations)
+	 * if-merge: one vacuous in the other branch survives as is, one about a
+	 * variable the merge leaves possibly undefined joins the other branch's
+	 * state of it; a join of different loop iterations rescues no holder
+	 * about a call */
+	static zv::Val preserveVacuousConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *sourceConditionalExpressions, HashTable *otherExpressionTypes, HashTable *mergedExpressionTypes, bool joinsIterations)
 	{
 		zv::Arr result = zv::Arr::copyOfTable(currentConditionalExpressions);
 		/* holders share guards: whether the other side rules out a guard
@@ -10248,13 +10252,11 @@ public:
 				}
 				zend_long certainty = holderCertainty(typeHolder.ref());
 				if (UNEXPECTED(certainty < 0)) return zv::Val();
-				if (certainty == PT_TRI_NO) {
-					zv::Val typeHolderExpr = holderExpr(typeHolder.ref());
-					if (UNEXPECTED(typeHolderExpr.isUndef())) return zv::Val();
-					bool isVariable;
-					if (UNEXPECTED(!isInstance(typeHolderExpr.ref(), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
-					if (!isVariable) continue;
-				}
+				zv::Val typeHolderExpr = holderExpr(typeHolder.ref());
+				if (UNEXPECTED(typeHolderExpr.isUndef())) return zv::Val();
+				bool isVariable;
+				if (UNEXPECTED(!isInstance(typeHolderExpr.ref(), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+				if (certainty == PT_TRI_NO && !isVariable) continue;
 
 				zv::Val conditions = conditionalConditions(holder);
 				if (UNEXPECTED(conditions.isUndef())) return zv::Val();
@@ -10265,7 +10267,20 @@ public:
 				bool vacuous = false;
 				for (auto guardEntry : zv::ArrRef(conditions.raw())) {
 					zval *otherHolder = pt_ht_find(otherExpressionTypes, guardEntry.stringKeyOrNull(), guardEntry.indexKey());
-					if (otherHolder == NULL) continue;
+					if (otherHolder == NULL) {
+						/* a guard on a variable the other branch leaves undefined
+						 * needs it defined (guards are certain) - and an
+						 * assignment after the merge drops the holder */
+						zv::Val guardExpr = holderExpr(guardEntry.value());
+						if (UNEXPECTED(guardExpr.isUndef())) return zv::Val();
+						bool undefinable = false;
+						if (guardExpr.ref().isObject() && UNEXPECTED(!isVariableWithStringName(guardExpr.ref().asObject(), undefinable))) return zv::Val();
+						if (undefinable) {
+							vacuous = true;
+							break;
+						}
+						continue;
+					}
 					zv::Val otherType = holderType(zv::Ref(otherHolder));
 					zv::Val guardType = holderType(guardEntry.value());
 					if (UNEXPECTED(otherType.isUndef() || guardType.isUndef())) return zv::Val();
@@ -10296,39 +10311,103 @@ public:
 					continue;
 				}
 
-				if (certainty == PT_TRI_NO) continue;
+				/* A variable the merge leaves possibly undefined gets a holder
+				 * whose consequent joins the other branch's state of it; any
+				 * other holder survives only when the other branch's state
+				 * already satisfies it - see the twin */
+				zval *mergedTargetHolder = pt_ht_find(mergedExpressionTypes, exprKey, exprIndex);
+				bool joins = false;
+				if (isVariable && mergedTargetHolder != NULL) {
+					zend_long mergedCertainty = holderCertainty(zv::Ref(mergedTargetHolder));
+					if (UNEXPECTED(mergedCertainty < 0)) return zv::Val();
+					joins = mergedCertainty != PT_TRI_YES;
+				}
 				zval *otherTargetHolder = pt_ht_find(otherExpressionTypes, exprKey, exprIndex);
-				if (otherTargetHolder == NULL) continue;
-				zend_long otherTargetCertainty = holderCertainty(zv::Ref(otherTargetHolder));
-				if (UNEXPECTED(otherTargetCertainty < 0)) return zv::Val();
-				if (otherTargetCertainty != PT_TRI_YES && otherTargetCertainty != certainty) continue;
-				zv::Val typeHolderType = holderType(typeHolder.ref());
-				zv::Val otherTargetType = holderType(zv::Ref(otherTargetHolder));
-				if (UNEXPECTED(typeHolderType.isUndef() || otherTargetType.isUndef())) return zv::Val();
-				/* an ErrorType consequent or other-branch state would look
-				 * "already satisfied" and hide the underlying error */
-				bool isError;
-				if (UNEXPECTED(!pt_type_instanceof_ce(typeHolderType.raw(), pt_ce_error_type, isError))) return zv::Val();
-				if (!isError) {
-					if (UNEXPECTED(!pt_type_instanceof_ce(otherTargetType.raw(), pt_ce_error_type, isError))) return zv::Val();
+				zv::Val joinedTypeHolder;
+				if (otherTargetHolder != NULL) {
+					zv::Val typeHolderType = holderType(typeHolder.ref());
+					zv::Val otherTargetType = holderType(zv::Ref(otherTargetHolder));
+					if (UNEXPECTED(typeHolderType.isUndef() || otherTargetType.isUndef())) return zv::Val();
+					/* an ErrorType consequent or other-branch state would look
+					 * "already satisfied" and hide the underlying error */
+					bool isError = false;
+					if (certainty != PT_TRI_NO) {
+						if (UNEXPECTED(!pt_type_instanceof_ce(typeHolderType.raw(), pt_ce_error_type, isError))) return zv::Val();
+					}
+					if (!isError) {
+						if (UNEXPECTED(!pt_type_instanceof_ce(otherTargetType.raw(), pt_ce_error_type, isError))) return zv::Val();
+					}
+					if (isError) continue;
+
+					zend_long otherTargetCertainty = holderCertainty(zv::Ref(otherTargetHolder));
+					if (UNEXPECTED(otherTargetCertainty < 0)) return zv::Val();
+					if (!joins) {
+						if (certainty == PT_TRI_NO) continue;
+						if (otherTargetCertainty != PT_TRI_YES && otherTargetCertainty != certainty) continue;
+						if (UNEXPECTED(Z_TYPE_P(typeHolderType.raw()) != IS_OBJECT)) {
+							zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(typeHolderType.raw()));
+							return zv::Val();
+						}
+						bool yes;
+						if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(typeHolderType.raw()), otherTargetType.raw(), yes))) return zv::Val();
+						if (!yes) continue;
+						/* array shapes are unsealed in isSuperTypeOf() - the consequent
+						 * only holds on both paths when the other branch's state adds
+						 * nothing to it */
+						zv::Val united = unionTypes(typeHolderType.raw(), otherTargetType.raw());
+						if (UNEXPECTED(united.isUndef())) return zv::Val();
+						bool unchanged;
+						if (UNEXPECTED(!typeEquals(united.raw(), typeHolderType.raw(), unchanged))) return zv::Val();
+						if (!unchanged) continue;
+						if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+						continue;
+					}
+
+					zval created;
+					if (certainty == PT_TRI_NO) {
+						zv::Val otherTargetExpr = holderExpr(zv::Ref(otherTargetHolder));
+						if (UNEXPECTED(otherTargetExpr.isUndef())) return zv::Val();
+						pt_holder_create(&created, otherTargetExpr.raw(), otherTargetType.raw(), PT_TRI_MAYBE);
+					} else {
+						zv::Val united = unionTypes(typeHolderType.raw(), otherTargetType.raw());
+						if (UNEXPECTED(united.isUndef())) return zv::Val();
+						zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, united.raw());
+						if (UNEXPECTED(widened.isUndef())) return zv::Val();
+						/* TrinaryLogic::and() */
+						pt_holder_create(&created, typeHolderExpr.raw(), widened.raw(), certainty & otherTargetCertainty);
+					}
+					joinedTypeHolder = zv::Val::adopt(created);
+				} else if (!joins) {
+					continue;
+				} else if (certainty == PT_TRI_NO) {
+					/* undefined on both paths */
+					if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+					continue;
+				} else {
+					zv::Val typeHolderType = holderType(typeHolder.ref());
+					if (UNEXPECTED(typeHolderType.isUndef())) return zv::Val();
+					zval created;
+					pt_holder_create(&created, typeHolderExpr.raw(), typeHolderType.raw(), PT_TRI_MAYBE);
+					joinedTypeHolder = zv::Val::adopt(created);
 				}
-				if (isError) continue;
-				if (UNEXPECTED(Z_TYPE_P(typeHolderType.raw()) != IS_OBJECT)) {
-					zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(typeHolderType.raw()));
-					return zv::Val();
+
+				bool same;
+				if (UNEXPECTED(!pt_holder_equals(joinedTypeHolder.raw(), typeHolder.ref().deref().raw(), &same))) return zv::Val();
+				if (same) {
+					if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+					continue;
 				}
-				bool yes;
-				if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(typeHolderType.raw()), otherTargetType.raw(), yes))) return zv::Val();
-				if (!yes) continue;
-				/* array shapes are unsealed in isSuperTypeOf() - the consequent
-				 * only holds on both paths when the other branch's state adds
-				 * nothing to it */
-				zv::Val united = unionTypes(typeHolderType.raw(), otherTargetType.raw());
-				if (UNEXPECTED(united.isUndef())) return zv::Val();
-				bool unchanged;
-				if (UNEXPECTED(!typeEquals(united.raw(), typeHolderType.raw(), unchanged))) return zv::Val();
-				if (!unchanged) continue;
-				if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+				/* the merged state already says as much */
+				zv::Ref mergedHolder = zv::Ref(mergedTargetHolder).deref();
+				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
+				if (UNEXPECTED(!pt_holder_equals(mergedHolder.raw(), joinedTypeHolder.raw(), &same))) return zv::Val();
+				if (same) continue;
+
+				zv::Val joinedHolder = newConditionalExpressionHolder(conditions.ref(), joinedTypeHolder.ref());
+				zend_string *joinedKey = conditionalHolderKey(joinedHolder.ref());
+				if (UNEXPECTED(joinedKey == NULL)) return zv::Val();
+				zv::Str joinedKeyStr = zv::Str::adopt(joinedKey);
+				if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, joinedKeyStr.get(), 0, joinedHolder.ref()))) return zv::Val();
 			}
 		}
 

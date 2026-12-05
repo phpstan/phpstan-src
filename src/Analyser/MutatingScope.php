@@ -4983,10 +4983,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	private function processConditionalExpressionsAfterSpecifying(array $specifiedExpressions): self
 	{
 		$scope = $this;
-		[$conditions] = ScopeOps::matchConditionalExpressions($scope->conditionalExpressions, $specifiedExpressions);
+		[$conditions] = ScopeOps::matchConditionalExpressions($scope->conditionalExpressions, $specifiedExpressions, $scope->expressionTypes);
 
 		foreach ($conditions as $conditionalExprString => $expressions) {
-			$certainty = TrinaryLogic::lazyExtremeIdentity($expressions, static fn (ConditionalExpressionHolder $holder) => $holder->getTypeHolder()->getCertainty());
+			// each consequent holds, so they combine as a meet: one certain about the expression decides
+			$certainty = TrinaryLogic::lazyMaxMin($expressions, static fn (ConditionalExpressionHolder $holder) => $holder->getTypeHolder()->getCertainty());
 			if ($certainty->no()) {
 				unset($scope->expressionTypes[$conditionalExprString]);
 			} else {
@@ -5012,7 +5013,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
 						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
 					);
-				} else {
+				} elseif (!$expressions[0]->getTypeHolder()->getExpr() instanceof Variable) {
+					// a variable missing from the scope is undefined, any other expression is just not tracked
 					$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder();
 				}
 			}
@@ -5233,13 +5235,33 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				$conditionalExpressions,
 				$this->conditionalExpressions,
 				$theirExpressionTypes,
+				$mergedExpressionTypes,
 				$joinsIterations,
 			);
 			$conditionalExpressions = $this->preserveVacuousConditionalExpressions(
 				$conditionalExpressions,
 				$otherScope->conditionalExpressions,
 				$ourExpressionTypes,
+				$mergedExpressionTypes,
 				$joinsIterations,
+			);
+			$conditionalExpressions = ScopeOps::conjoinBranchGuards(
+				$conditionalExpressions,
+				$this->conditionalExpressions,
+				$otherScope->conditionalExpressions,
+				$ourExpressionTypes,
+				$theirExpressionTypes,
+				$mergedExpressionTypes,
+				$differingExpressionKeys,
+			);
+			$conditionalExpressions = ScopeOps::conjoinBranchGuards(
+				$conditionalExpressions,
+				$otherScope->conditionalExpressions,
+				$this->conditionalExpressions,
+				$theirExpressionTypes,
+				$ourExpressionTypes,
+				$mergedExpressionTypes,
+				$differingExpressionKeys,
 			);
 		}
 		$conditionalExpressions = $this->mergeSameGuardConditionalExpressions(
@@ -5462,11 +5484,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/**
 	 * Rescues one-sided conditional holders across an if-merge.
 	 *
-	 * A holder missing from the intersection survives when either some guard's
+	 * A holder missing from the intersection survives when some guard's
 	 * recorded type is impossible in the other branch (the holder is vacuously
-	 * true there), or the other branch's flat state for the holder's target
-	 * already satisfies the holder's consequent (subtype with at-least-as-strong
-	 * certainty) - the consequent then holds on both paths under the guard.
+	 * true there). Otherwise its consequent joins the other branch's flat state
+	 * of its target - a variable the other branch does not define is undefined
+	 * there - and the joined holder holds on both paths under the guards.
 	 *
 	 * A join of different loop iterations rescues no holder about a call: the
 	 * next iteration evaluates the call again, and narrowing that new result
@@ -5475,12 +5497,14 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * @param array<string, ConditionalExpressionHolder[]> $currentConditionalExpressions
 	 * @param array<string, ConditionalExpressionHolder[]> $sourceConditionalExpressions
 	 * @param array<string, ExpressionTypeHolder> $otherExpressionTypes
+	 * @param array<string, ExpressionTypeHolder> $mergedExpressionTypes
 	 * @return array<string, ConditionalExpressionHolder[]>
 	 */
 	private function preserveVacuousConditionalExpressions(
 		array $currentConditionalExpressions,
 		array $sourceConditionalExpressions,
 		array $otherExpressionTypes,
+		array $mergedExpressionTypes,
 		bool $joinsIterations,
 	): array
 	{
@@ -5503,6 +5527,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 				foreach ($holder->getConditionExpressionTypeHolders() as $guardExprString => $guardTypeHolder) {
 					if (!array_key_exists($guardExprString, $otherExpressionTypes)) {
+						// a guard on a variable the other branch leaves undefined needs it defined
+						// (guards are certain) - and an assignment after the merge drops the holder
+						$guardExpr = $guardTypeHolder->getExpr();
+						if ($guardExpr instanceof Variable && is_string($guardExpr->name)) {
+							$currentConditionalExpressions[$exprString][$key] = $holder;
+							continue 2;
+						}
 						continue;
 					}
 
@@ -5515,38 +5546,77 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					}
 				}
 
-				if ($typeHolder->getCertainty()->no() || !array_key_exists($exprString, $otherExpressionTypes)) {
+				// A variable the merge leaves possibly undefined gets a holder whose
+				// consequent joins the other branch's state of it - whichever branch a
+				// merged path came from, the guards matching later imply one of them.
+				// A defined variable or any other expression would only get its type
+				// narrowed by such a holder, which is not worth its cost: its holder
+				// survives only when the other branch's state already satisfies it.
+				$joins = $typeHolder->getExpr() instanceof Variable
+					&& array_key_exists($exprString, $mergedExpressionTypes)
+					&& !$mergedExpressionTypes[$exprString]->getCertainty()->yes();
+				if (array_key_exists($exprString, $otherExpressionTypes)) {
+					$otherTargetHolder = $otherExpressionTypes[$exprString];
+					// An unresolved expression (e.g. an access to an undefined property) is held
+					// as ErrorType. ErrorType is a subtype of everything, so a consequent or an
+					// other-branch state of ErrorType would look "already satisfied" and preserve
+					// a holder that tracks the expression and hides the underlying error. Such a
+					// holder carries no real type relationship, so skip it.
+					if ((!$typeHolder->getCertainty()->no() && $typeHolder->getType() instanceof ErrorType) || $otherTargetHolder->getType() instanceof ErrorType) {
+						continue;
+					}
+
+					if (!$joins) {
+						if ($typeHolder->getCertainty()->no()) {
+							continue;
+						}
+						$otherTargetCertainty = $otherTargetHolder->getCertainty();
+						if (!$otherTargetCertainty->yes() && !$otherTargetCertainty->equals($typeHolder->getCertainty())) {
+							continue;
+						}
+						if (!$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
+							continue;
+						}
+						// Array shapes are unsealed in isSuperTypeOf(): array{a?: int} is a supertype
+						// of array{a?: int, b: int}, yet applying the holder would drop the 'b' key
+						// the other branch tracks. The consequent only holds on both paths when the
+						// other branch's state adds nothing to it.
+						if (!TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType())->equals($typeHolder->getType())) {
+							continue;
+						}
+
+						$currentConditionalExpressions[$exprString][$key] = $holder;
+						continue;
+					}
+
+					$joinedTypeHolder = $typeHolder->getCertainty()->no()
+						? ExpressionTypeHolder::createMaybe($otherTargetHolder->getExpr(), $otherTargetHolder->getType())
+						: new ExpressionTypeHolder(
+							$typeHolder->getExpr(),
+							TypeCombinator::widen(TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType())),
+							$typeHolder->getCertainty()->and($otherTargetHolder->getCertainty()),
+						);
+				} elseif (!$joins) {
+					continue;
+				} elseif ($typeHolder->getCertainty()->no()) {
+					// undefined on both paths
+					$currentConditionalExpressions[$exprString][$key] = $holder;
+					continue;
+				} else {
+					$joinedTypeHolder = ExpressionTypeHolder::createMaybe($typeHolder->getExpr(), $typeHolder->getType());
+				}
+
+				if ($joinedTypeHolder->equals($typeHolder)) {
+					$currentConditionalExpressions[$exprString][$key] = $holder;
+					continue;
+				}
+				// the merged state already says as much
+				if ($mergedExpressionTypes[$exprString]->equals($joinedTypeHolder)) {
 					continue;
 				}
 
-				$otherTargetHolder = $otherExpressionTypes[$exprString];
-				$otherTargetCertainty = $otherTargetHolder->getCertainty();
-				if (!$otherTargetCertainty->yes() && !$otherTargetCertainty->equals($typeHolder->getCertainty())) {
-					continue;
-				}
-
-				// An unresolved expression (e.g. an access to an undefined property) is held
-				// as ErrorType. ErrorType is a subtype of everything, so a consequent or an
-				// other-branch state of ErrorType would look "already satisfied" and preserve
-				// a holder that tracks the expression and hides the underlying error. Such a
-				// holder carries no real type relationship, so skip it.
-				if ($typeHolder->getType() instanceof ErrorType || $otherTargetHolder->getType() instanceof ErrorType) {
-					continue;
-				}
-
-				if (!$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
-					continue;
-				}
-
-				// Array shapes are unsealed in isSuperTypeOf(): array{a?: int} is a supertype
-				// of array{a?: int, b: int}, yet applying the holder would drop the 'b' key
-				// the other branch tracks. The consequent only holds on both paths when the
-				// other branch's state adds nothing to it.
-				if (!TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType())->equals($typeHolder->getType())) {
-					continue;
-				}
-
-				$currentConditionalExpressions[$exprString][$key] = $holder;
+				$joinedHolder = new ConditionalExpressionHolder($holder->getConditionExpressionTypeHolders(), $joinedTypeHolder);
+				$currentConditionalExpressions[$exprString][$joinedHolder->getKey()] = $joinedHolder;
 			}
 		}
 

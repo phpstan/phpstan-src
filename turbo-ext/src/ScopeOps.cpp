@@ -22,6 +22,9 @@ namespace sigs = ptdecl::ScopeOps::sig;
 
 #include <cstring>
 
+/* ScopeOps::CONDITIONAL_EXPRESSION_GUARDS_LIMIT */
+#define PT_SO_CONDITIONAL_EXPRESSION_GUARDS_LIMIT 4
+
 static zend_class_entry *pt_ce_scope_ops;
 
 /* the twin's private COMPOSITIONAL_VIRTUAL_KEY_PREFIXES (the list
@@ -457,6 +460,350 @@ public:
 		*out = info->is_variable
 			&& info->name_offset >= 0
 			&& zv::ObjRef(expr).propAtOffset((uint32_t) info->name_offset).deref().isString();
+		return true;
+	}
+
+	/*
+	 * Mirrors ScopeOps::conjoinBranchGuards(): keeps the holders only one
+	 * branch of a merge has, each with guards only that branch satisfies as
+	 * additional conditions. The input is duplicated only on the first
+	 * holder added.
+	 */
+	static zv::Val conjoinBranchGuards(zv::TableRef conditional, zv::TableRef branchConditional, zv::TableRef otherConditional, zv::TableRef branchTypes, zv::TableRef otherTypes, zv::TableRef mergedTypes, zv::TableRef differingKeys)
+	{
+		zv::Arr result; /* stays UNDEF until the first holder is added */
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		if (UNEXPECTED(variableCe == NULL)) return zv::Val();
+		bool hasLiftable = false;
+		for (auto exprEntry : branchConditional) {
+			zv::Ref holders = exprEntry.value().deref();
+			if (UNEXPECTED(!holders.isArray())) continue;
+			for (auto holderEntry : zv::TableRef(holders.asArrayTable())) {
+				if (hasConditional(conditional.table(), exprEntry.stringKeyOrNull(), exprEntry.indexKey(), holderEntry.stringKeyOrNull(), holderEntry.indexKey())) continue;
+				zv::Ref holder = holderEntry.value().deref();
+				if (UNEXPECTED(!holder.instanceOf(pt_ce_cond_expr_holder))) {
+					zend_type_error("phpstan_turbo: expected ConditionalExpressionHolder");
+					return zv::Val();
+				}
+				zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER).deref();
+				if (UNEXPECTED(!pt_check_holder(typeHolder.raw()))) return zv::Val();
+				if (instanceof_function(holderExpr(typeHolder)->ce, variableCe)) {
+					hasLiftable = true;
+					break;
+				}
+			}
+			if (hasLiftable) break;
+		}
+
+		/* a single guard usually tells the branches apart at once; scanning
+		 * the other branch's holders for a guard set is the costly step */
+		zv::Val branchGuards = createBranchGuards(branchTypes, otherTypes, differingKeys);
+		if (UNEXPECTED(branchGuards.isUndef())) return zv::Val();
+		if (zend_hash_num_elements(Z_ARRVAL_P(branchGuards.raw())) == 0) {
+			branchGuards = createBranchGuardSet(branchTypes, otherConditional, differingKeys);
+			if (UNEXPECTED(branchGuards.isUndef())) return zv::Val();
+			for (auto setEntry : zv::ArrRef(branchGuards.raw())) {
+				zv::Ref guardSet = setEntry.value().deref();
+				for (auto diffEntry : differingKeys) {
+					zend_string *key = diffEntry.stringKeyOrNull();
+					zend_ulong idx = diffEntry.indexKey();
+					/* the set already narrows its own expressions */
+					if (pt_ht_exists(guardSet.asArrayTable(), key, idx)) continue;
+					zv::Val typeHolder;
+					zval *branchSlot = pt_ht_find(branchTypes.table(), key, idx);
+					if (branchSlot != NULL) {
+						typeHolder = zv::Val::copyOf(zv::Ref(branchSlot).deref());
+					} else {
+						zval *mergedSlot = pt_ht_find(mergedTypes.table(), key, idx);
+						if (mergedSlot == NULL) continue;
+						zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
+						if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
+						bool undefinable;
+						if (UNEXPECTED(!canBeUndefined(holderExpr(mergedHolder), &undefinable))) return zv::Val();
+						if (!undefinable) continue;
+						typeHolder = createNoErrorHolder(zv::ObjRef(mergedHolder.asObject()).propAt(PT_ETH_PROP_EXPR).raw());
+						if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
+					}
+					if (UNEXPECTED(!putConditional(result, conditional, key, idx, zv::Arr::copyOfTable(guardSet.asArrayTable()), typeHolder.ref()))) return zv::Val();
+				}
+			}
+		}
+
+		if (!hasLiftable || zend_hash_num_elements(Z_ARRVAL_P(branchGuards.raw())) == 0) {
+			if (!result.isUndef()) return zv::Val(std::move(result));
+			return zv::Arr::copyOfTable(conditional.table());
+		}
+		for (auto exprEntry : branchConditional) {
+			zend_string *exprKey = exprEntry.stringKeyOrNull();
+			zend_ulong exprIdx = exprEntry.indexKey();
+			zv::Ref holders = exprEntry.value().deref();
+			if (UNEXPECTED(!holders.isArray())) continue;
+			for (auto holderEntry : zv::TableRef(holders.asArrayTable())) {
+				/* already kept, by the intersection or the rescues before */
+				if (hasConditional(result.isUndef() ? conditional.table() : result.table(), exprKey, exprIdx, holderEntry.stringKeyOrNull(), holderEntry.indexKey())) continue;
+				zv::Ref holder = holderEntry.value().deref();
+				if (UNEXPECTED(!holder.instanceOf(pt_ce_cond_expr_holder))) {
+					zend_type_error("phpstan_turbo: expected ConditionalExpressionHolder");
+					return zv::Val();
+				}
+				zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER).deref();
+				if (UNEXPECTED(!pt_check_holder(typeHolder.raw()))) return zv::Val();
+				/* holders about other expressions are many and seldom matched
+				 * with more guards - not worth their cost */
+				if (!instanceof_function(holderExpr(typeHolder)->ce, variableCe)) continue;
+
+				/* a consequent the branch's own state of the target contradicts
+				 * means the guards cannot hold in the branch - the holder tells
+				 * nothing about its paths */
+				zval *branchTargetSlot = pt_ht_find(branchTypes.table(), exprKey, exprIdx);
+				if (branchTargetSlot != NULL) {
+					zv::Ref branchTargetHolder = zv::Ref(branchTargetSlot).deref();
+					if (UNEXPECTED(!pt_check_holder(branchTargetHolder.raw()))) return zv::Val();
+					bool contradicts;
+					if (pt_holder_certainty_value(typeHolder.asObject()) == PT_TRI_NO) {
+						contradicts = pt_holder_certainty_value(branchTargetHolder.asObject()) == PT_TRI_YES;
+					} else {
+						zend_long superTypeOf;
+						if (UNEXPECTED(!isSuperTypeOfValue(holderType(typeHolder), holderType(branchTargetHolder), &superTypeOf))) return zv::Val();
+						contradicts = superTypeOf == PT_TRI_NO;
+					}
+					if (contradicts) continue;
+				}
+
+				zv::Ref guards = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS).deref();
+				if (UNEXPECTED(!guards.isArray())) continue;
+				/* matches only in unreachable code, where it would decide what
+				 * is reported there */
+				bool hasNeverGuard = false;
+				for (auto guardEntry : zv::TableRef(guards.asArrayTable())) {
+					zv::Ref guardHolder = guardEntry.value().deref();
+					if (UNEXPECTED(!pt_check_holder(guardHolder.raw()))) return zv::Val();
+					if (zv::Ref(holderType(guardHolder)).instanceOf(pt_ce_never_type)) {
+						hasNeverGuard = true;
+						break;
+					}
+				}
+				if (hasNeverGuard) continue;
+
+				uint32_t guardCount = zend_hash_num_elements(guards.asArrayTable());
+				for (auto setEntry : zv::ArrRef(branchGuards.raw())) {
+					HashTable *guardSet = Z_ARRVAL_P(setEntry.value().deref().raw());
+					/* each merge a holder survives this way adds guards - past
+					 * the limit it is dropped */
+					if (guardCount + zend_hash_num_elements(guardSet) > PT_SO_CONDITIONAL_EXPRESSION_GUARDS_LIMIT) continue;
+					/* a guard on the target narrows it already */
+					if (pt_ht_exists(guardSet, exprKey, exprIdx)) continue;
+					/* a guard replacing the holder's own guard on the same
+					 * expression would widen it */
+					bool sharesGuard = false;
+					for (auto setGuardEntry : zv::TableRef(guardSet)) {
+						if (pt_ht_exists(guards.asArrayTable(), setGuardEntry.stringKeyOrNull(), setGuardEntry.indexKey())) {
+							sharesGuard = true;
+							break;
+						}
+					}
+					if (sharesGuard) continue;
+
+					/* $guards + $guardSet: the keys are disjoint */
+					zv::Arr conjoinedGuards = zv::Arr::adoptTable(zend_array_dup(guards.asArrayTable()));
+					for (auto setGuardEntry : zv::TableRef(guardSet)) {
+						tableAddNewCopy(conjoinedGuards.table(), setGuardEntry.stringKeyOrNull(), setGuardEntry.indexKey(), setGuardEntry.value().deref());
+					}
+					if (UNEXPECTED(!putConditional(result, conditional, exprKey, exprIdx, std::move(conjoinedGuards), typeHolder))) return zv::Val();
+				}
+			}
+		}
+
+		if (!result.isUndef()) return zv::Val(std::move(result));
+		return zv::Arr::copyOfTable(conditional.table());
+	}
+
+	/*
+	 * Mirrors ScopeOps::createBranchGuards(): an expression with a type the
+	 * other branch cannot produce, narrowed to that type - a variable when
+	 * there is one. Returns a list of at most one guard set.
+	 */
+	static zv::Val createBranchGuards(zv::TableRef branchTypes, zv::TableRef otherTypes, zv::TableRef differingKeys)
+	{
+		zend_class_entry *virtualNodeCe = pt_class(PT_CLASS_VIRTUAL_NODE);
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		if (UNEXPECTED(virtualNodeCe == NULL || variableCe == NULL)) return zv::Val();
+
+		/* the variables first, then the other expressions, each in the
+		 * differing keys' order */
+		for (int variablesPass = 1; variablesPass >= 0; variablesPass--) {
+			for (auto diffEntry : differingKeys) {
+				zend_string *key = diffEntry.stringKeyOrNull();
+				zend_ulong idx = diffEntry.indexKey();
+				zval *branchSlot = pt_ht_find(branchTypes.table(), key, idx);
+				if (branchSlot == NULL) continue;
+				zval *otherSlot = pt_ht_find(otherTypes.table(), key, idx);
+				if (otherSlot == NULL) continue;
+				zv::Ref branchHolder = zv::Ref(branchSlot).deref();
+				if (UNEXPECTED(!pt_check_holder(branchHolder.raw()))) return zv::Val();
+				zend_object *expr = holderExpr(branchHolder);
+				/* no condition narrows it */
+				if (instanceof_function(expr->ce, virtualNodeCe)) continue;
+				if (instanceof_function(expr->ce, variableCe) != (variablesPass == 1)) continue;
+
+				zv::Ref otherHolder = zv::Ref(otherSlot).deref();
+				if (UNEXPECTED(!pt_check_holder(otherHolder.raw()))) return zv::Val();
+				zval *otherType = holderType(otherHolder);
+				zv::Val remainder = createGuardType(holderType(branchHolder), otherType);
+				if (UNEXPECTED(remainder.isUndef())) return zv::Val();
+				/* createGuardType() keeps the whole branch type when the
+				 * difference is not representable - only a remainder the other
+				 * branch cannot produce tells them apart */
+				zend_long superTypeOf;
+				if (UNEXPECTED(!isSuperTypeOfValue(otherType, remainder.raw(), &superTypeOf))) return zv::Val();
+				if (superTypeOf != PT_TRI_NO) continue;
+
+				/* one guard keeps the holders from multiplying with every merge */
+				zval guard;
+				pt_holder_create(&guard, zv::ObjRef(branchHolder.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), remainder.raw(), PT_TRI_YES);
+				zv::Arr guardSet = zv::Arr::create(1);
+				pt_ht_add_new(guardSet.table(), key, idx, &guard);
+				zv::Arr sets = zv::Arr::create(1);
+				sets.push(std::move(guardSet));
+				return zv::Val(std::move(sets));
+			}
+		}
+
+		return zv::Val(zv::Arr::create(0));
+	}
+
+	/*
+	 * Mirrors ScopeOps::createBranchGuardSet(): the branch's types of the
+	 * guards and the target of an other-branch holder whose consequent the
+	 * branch's type of that target contradicts. Returns a list of at most one
+	 * guard set.
+	 */
+	static zv::Val createBranchGuardSet(zv::TableRef branchTypes, zv::TableRef otherConditional, zv::TableRef differingKeys)
+	{
+		for (auto targetEntry : otherConditional) {
+			zend_string *targetKey = targetEntry.stringKeyOrNull();
+			zend_ulong targetIdx = targetEntry.indexKey();
+			if (!pt_ht_exists(differingKeys.table(), targetKey, targetIdx)) continue;
+			zval *branchTargetSlot = pt_ht_find(branchTypes.table(), targetKey, targetIdx);
+			if (branchTargetSlot == NULL) continue;
+			zv::Ref branchTargetHolder = zv::Ref(branchTargetSlot).deref();
+			if (UNEXPECTED(!pt_check_holder(branchTargetHolder.raw()))) return zv::Val();
+			zval *branchTargetType = holderType(branchTargetHolder);
+
+			zv::Ref holders = targetEntry.value().deref();
+			if (UNEXPECTED(!holders.isArray())) continue;
+			for (auto holderEntry : zv::TableRef(holders.asArrayTable())) {
+				zv::Ref holder = holderEntry.value().deref();
+				if (UNEXPECTED(!holder.instanceOf(pt_ce_cond_expr_holder))) {
+					zend_type_error("phpstan_turbo: expected ConditionalExpressionHolder");
+					return zv::Val();
+				}
+				zv::Ref guards = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS).deref();
+				if (UNEXPECTED(!guards.isArray())) continue;
+				/* the cheap lookups before comparing any types */
+				bool guardsDiffer = true;
+				for (auto guardEntry : zv::TableRef(guards.asArrayTable())) {
+					if (!pt_ht_exists(differingKeys.table(), guardEntry.stringKeyOrNull(), guardEntry.indexKey())
+						|| !pt_ht_exists(branchTypes.table(), guardEntry.stringKeyOrNull(), guardEntry.indexKey())) {
+						guardsDiffer = false;
+						break;
+					}
+				}
+				if (!guardsDiffer) continue;
+
+				zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER).deref();
+				if (UNEXPECTED(!pt_check_holder(typeHolder.raw()))) return zv::Val();
+				/* the consequent holds on the other branch, so the branch's
+				 * type of the target must contradict it */
+				if (pt_holder_certainty_value(typeHolder.asObject()) != PT_TRI_NO) {
+					zend_long contradicts;
+					if (UNEXPECTED(!isSuperTypeOfValue(holderType(typeHolder), branchTargetType, &contradicts))) return zv::Val();
+					if (contradicts != PT_TRI_NO) continue;
+				}
+
+				zv::Arr guardSet = zv::Arr::create(zend_hash_num_elements(guards.asArrayTable()) + 1);
+				bool guardsHold = true;
+				for (auto guardEntry : zv::TableRef(guards.asArrayTable())) {
+					zv::Ref guardHolder = guardEntry.value().deref();
+					zv::Ref branchGuardHolder = zv::Ref(pt_ht_find(branchTypes.table(), guardEntry.stringKeyOrNull(), guardEntry.indexKey())).deref();
+					if (UNEXPECTED(!pt_check_holder(guardHolder.raw()) || !pt_check_holder(branchGuardHolder.raw()))) return zv::Val();
+					/* the guards must hold on every other-branch path the set
+					 * matches, for the consequent to rule them out */
+					zend_long superTypeOf;
+					if (UNEXPECTED(!isSuperTypeOfValue(holderType(guardHolder), holderType(branchGuardHolder), &superTypeOf))) return zv::Val();
+					if (superTypeOf != PT_TRI_YES) {
+						guardsHold = false;
+						break;
+					}
+					zval guard;
+					pt_holder_create(&guard, zv::ObjRef(guardHolder.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), holderType(branchGuardHolder), PT_TRI_YES);
+					pt_ht_update(guardSet.table(), guardEntry.stringKeyOrNull(), guardEntry.indexKey(), &guard);
+				}
+				if (!guardsHold) continue;
+				zval targetGuard;
+				pt_holder_create(&targetGuard, zv::ObjRef(typeHolder.asObject()).propAt(PT_ETH_PROP_EXPR).raw(), branchTargetType, PT_TRI_YES);
+				pt_ht_update(guardSet.table(), targetKey, targetIdx, &targetGuard);
+
+				/* one set keeps the holders from multiplying with every merge */
+				zv::Arr sets = zv::Arr::create(1);
+				sets.push(std::move(guardSet));
+				return zv::Val(std::move(sets));
+			}
+		}
+
+		return zv::Val(zv::Arr::create(0));
+	}
+
+	/* isset($table[$exprKey][$key]) */
+	static bool hasConditional(HashTable *table, zend_string *exprKey, zend_ulong exprIdx, zend_string *key, zend_ulong keyIdx)
+	{
+		zval *inner = pt_ht_find(table, exprKey, exprIdx);
+		if (inner == NULL) return false;
+		ZVAL_DEREF(inner);
+		if (Z_TYPE_P(inner) != IS_ARRAY) return false;
+		zval *found = pt_ht_find(Z_ARRVAL_P(inner), key, keyIdx);
+		return found != NULL && Z_TYPE_P(found) != IS_NULL;
+	}
+
+	/*
+	 * $holder = new ConditionalExpressionHolder($conditions, $typeHolder);
+	 * $result[$exprKey][$holder->getKey()] = $holder. Duplicates the input
+	 * array into $result on the first call.
+	 */
+	static bool putConditional(zv::Arr &result, zv::TableRef input, zend_string *skey, zend_ulong idx, zv::Arr conditions, zv::Ref typeHolder)
+	{
+		zend_string *cehKeyRaw = pt_ceh_key_build(conditions.table(), typeHolder.raw());
+		if (UNEXPECTED(cehKeyRaw == NULL)) return false;
+		zv::Str cehKey = zv::Str::adopt(cehKeyRaw);
+
+		zval cehRaw;
+		object_init_ex(&cehRaw, pt_ce_cond_expr_holder);
+		zv::Val ceh = zv::Val::adopt(cehRaw);
+		zv::ObjRef cehObj(ceh.ref().asObject());
+		cehObj.propAtWrite(PT_CEH_PROP_CONDS, std::move(conditions));
+		cehObj.propAtWrite(PT_CEH_PROP_TYPEHOLDER, zv::Val::copyOf(typeHolder));
+
+		if (result.isUndef()) {
+			result = zv::Arr::adoptTable(zend_array_dup(input.table()));
+		}
+
+		zval *inner = pt_ht_find(result.table(), skey, idx);
+		if (inner == NULL) {
+			zval newInner;
+			array_init(&newInner);
+			pt_ht_add_new(result.table(), skey, idx, &newInner);
+			inner = pt_ht_find(result.table(), skey, idx);
+		} else {
+			ZVAL_DEREF(inner);
+			if (UNEXPECTED(Z_TYPE_P(inner) != IS_ARRAY)) {
+				zend_throw_error(NULL, "phpstan_turbo: conditional expressions entry is not an array");
+				return false;
+			}
+			SEPARATE_ARRAY(inner);
+		}
+
+		zval cehOut = ceh.take();
+		zend_hash_update(Z_ARRVAL_P(inner), cehKey.get(), &cehOut);
 		return true;
 	}
 
@@ -1289,10 +1636,12 @@ public:
 
 	/*
 	 * Mirrors ScopeOps::matchConditionalExpressions(): the fixed-point loop
-	 * with an exact-match pass and a supertype-match pass per expression.
+	 * with an exact-match pass and a supertype-match pass per expression. A
+	 * holder needs a guard the specification narrows; its other guards may be
+	 * satisfied by the scope's state instead.
 	 * Returns [conditions, specifiedExpressions].
 	 */
-	static zv::Val matchConditionalExpressions(zv::TableRef conditionalExpressions, zv::TableRef specifiedInput)
+	static zv::Val matchConditionalExpressions(zv::TableRef conditionalExpressions, zv::TableRef specifiedInput, zv::TableRef scopeTypes)
 	{
 		zv::Arr conditions = zv::Arr::create(0);
 		zv::Arr specified = zv::Arr::adoptTable(zend_array_dup(specifiedInput.table()));
@@ -1348,12 +1697,19 @@ public:
 					}
 					zv::Ref conditionHolders = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS);
 					if (UNEXPECTED(!conditionHolders.isArray())) continue;
+					/* a holder no guard of which this specification narrows matched before, or never will */
+					if (!hasSpecifiedGuard(conditionHolders, specified)) continue;
 					bool all = true;
 					for (auto conditionEntry : zv::TableRef(conditionHolders.asArrayTable())) {
 						zval *specifiedSlot = pt_ht_find(specified.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey());
 						if (specifiedSlot == NULL) {
-							all = false;
-							break;
+							bool satisfied;
+							if (UNEXPECTED(!isGuardSatisfiedByScope(conditionEntry.stringKeyOrNull(), conditionEntry.indexKey(), conditionEntry.value().deref(), scopeTypes, satisfied))) return zv::Val();
+							if (!satisfied) {
+								all = false;
+								break;
+							}
+							continue;
 						}
 						zv::Ref conditionHolder = conditionEntry.value().deref();
 						zv::Ref specifiedHolder = zv::Ref(specifiedSlot).deref();
@@ -1372,7 +1728,7 @@ public:
 						continue;
 					}
 
-					if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
+					if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, scopeTypes, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
 				}
 
 				/* Pass 2: supertype match, only when Pass 1 found nothing */
@@ -1381,12 +1737,18 @@ public:
 						zv::Ref holder = holderEntry.value().deref();
 						zv::Ref conditionHolders = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS);
 						if (UNEXPECTED(!conditionHolders.isArray())) continue;
+						if (!hasSpecifiedGuard(conditionHolders, specified)) continue;
 						bool all = true;
 						for (auto conditionEntry : zv::TableRef(conditionHolders.asArrayTable())) {
 							zval *specifiedSlot = pt_ht_find(specified.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey());
 							if (specifiedSlot == NULL) {
-								all = false;
-								break;
+								bool satisfied;
+								if (UNEXPECTED(!isGuardSatisfiedByScope(conditionEntry.stringKeyOrNull(), conditionEntry.indexKey(), conditionEntry.value().deref(), scopeTypes, satisfied))) return zv::Val();
+								if (!satisfied) {
+									all = false;
+									break;
+								}
+								continue;
 							}
 							zv::Ref conditionHolder = conditionEntry.value().deref();
 							zv::Ref specifiedHolder = zv::Ref(specifiedSlot).deref();
@@ -1409,7 +1771,7 @@ public:
 						zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER);
 						if (pt_holder_certainty_value(typeHolder.asObject()) == PT_TRI_NO) continue;
 
-						if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
+						if (UNEXPECTED(!recordMatchedCondition(conditions, specified, specifiedInput, scopeTypes, conditionalKey, conditionalIdx, holder, typeHolder))) return zv::Val();
 					}
 				}
 
@@ -1677,7 +2039,7 @@ private:
 		}
 		zv::Ref resultProp = zv::ObjRef(result.ref().asObject()).propAtOffset((uint32_t) resultOffset).deref();
 		if (UNEXPECTED(!resultProp.instanceOf(pt_ce_trinary))) {
-			zend_throw_error(NULL, "phpstan_turbo: IsSuperTypeOfResult::result is not a TrinaryLogic");
+			zend_type_error("phpstan_turbo: isSuperTypeOf() must return %s", ZSTR_VAL(pt_ce_trinary->name));
 			return false;
 		}
 		*out = pt_trinary_value(resultProp.asObject());
@@ -1701,7 +2063,7 @@ private:
 		zv::Val result = pt_type_op(Z_OBJ_P(type), PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
 		if (UNEXPECTED(result.isUndef())) return false;
 		if (UNEXPECTED(!result.ref().instanceOf(pt_ce_trinary))) {
-			zend_throw_error(NULL, "phpstan_turbo: isConstantArray did not return a TrinaryLogic");
+			zend_type_error("phpstan_turbo: isConstantArray() must return %s", ZSTR_VAL(pt_ce_trinary->name));
 			return false;
 		}
 		*out = pt_trinary_value(result.ref().asObject()) == PT_TRI_YES;
@@ -2221,14 +2583,42 @@ private:
 		zend_hash_merge(candidates.table(), Z_ARRVAL_P(targets), NULL, 0);
 	}
 
-	/* whether a guard of the matched holder is specified as never; every
-	 * guard of a matched holder is in the specification */
-	static bool hasNeverGuard(zv::Arr &specified, zv::Ref conditionalExpression)
+	/* the twin's hasSpecifiedGuard(): whether the specification narrows any guard */
+	static bool hasSpecifiedGuard(zv::Ref conditionHolders, zv::Arr &specified)
+	{
+		for (auto conditionEntry : zv::TableRef(conditionHolders.asArrayTable())) {
+			if (pt_ht_exists(specified.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey())) return true;
+		}
+		return false;
+	}
+
+	/* the twin's isGuardSatisfiedByScope(): the scope certainly has the
+	 * expression, with a type the guard's type is a supertype of */
+	static bool isGuardSatisfiedByScope(zend_string *key, zend_ulong idx, zv::Ref guardHolder, zv::TableRef scopeTypes, bool &out)
+	{
+		out = false;
+		zval *scopeSlot = pt_ht_find(scopeTypes.table(), key, idx);
+		if (scopeSlot == NULL) return true;
+		zv::Ref scopeHolder = zv::Ref(scopeSlot).deref();
+		if (UNEXPECTED(!pt_check_holder(scopeHolder.raw()) || !pt_check_holder(guardHolder.raw()))) return false;
+		if (pt_holder_certainty_value(scopeHolder.asObject()) != PT_TRI_YES) return true;
+		zend_long superTypeOf;
+		if (UNEXPECTED(!isSuperTypeOfValue(holderType(guardHolder), holderType(scopeHolder), &superTypeOf))) return false;
+		out = superTypeOf == PT_TRI_YES;
+		return true;
+	}
+
+	/* whether a guard of the matched holder is specified as never; a guard
+	 * the specification does not narrow matched through the scope's state */
+	static bool hasNeverGuard(zv::Arr &specified, zv::TableRef scopeTypes, zv::Ref conditionalExpression)
 	{
 		zv::Ref conditionHolders = zv::ObjRef(conditionalExpression.asObject()).propAt(PT_CEH_PROP_CONDS);
 		if (UNEXPECTED(!conditionHolders.isArray())) return false;
 		for (auto conditionEntry : zv::TableRef(conditionHolders.asArrayTable())) {
 			zval *specifiedSlot = pt_ht_find(specified.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey());
+			if (specifiedSlot == NULL) {
+				specifiedSlot = pt_ht_find(scopeTypes.table(), conditionEntry.stringKeyOrNull(), conditionEntry.indexKey());
+			}
 			if (specifiedSlot == NULL) continue;
 			zv::Ref specifiedHolder = zv::Ref(specifiedSlot).deref();
 			if (!specifiedHolder.instanceOf(pt_ce_expr_type_holder)) continue;
@@ -2237,7 +2627,7 @@ private:
 		return false;
 	}
 
-	static bool recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
+	static bool recordMatchedCondition(zv::Arr &conditions, zv::Arr &specified, zv::TableRef originallySpecified, zv::TableRef scopeTypes, zend_string *condKey, zend_ulong condIdx, zv::Ref conditionalExpression, zv::Ref typeHolder)
 	{
 		zval *group = pt_ht_find(conditions.table(), condKey, condIdx);
 		if (group == NULL) {
@@ -2255,7 +2645,7 @@ private:
 		 * earlier for the expression unless their consequents contradict,
 		 * which only a holder with a guard specified as never can do */
 		zval *previousSlot = pt_ht_find(specified.table(), condKey, condIdx);
-		if (previousSlot != NULL && hasNeverGuard(specified, conditionalExpression)) {
+		if (previousSlot != NULL && hasNeverGuard(specified, scopeTypes, conditionalExpression)) {
 			zv::Ref previous = zv::Ref(previousSlot).deref();
 			if (UNEXPECTED(!pt_check_holder(previous.raw()) || !pt_check_holder(typeHolder.raw()))) return false;
 			zv::Args args{holderType(previous), holderType(typeHolder)};
@@ -2311,6 +2701,10 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 	reg::Class cls("PHPStan\\Analyser\\ScopeOps");
 	ptdecl::ScopeOps::declareClass(cls);
 	ptdecl::ScopeOps::declareProperties(cls);
+	cls.privateClassConstantLong("CONDITIONAL_EXPRESSION_GUARDS_LIMIT", PT_SO_CONDITIONAL_EXPRESSION_GUARDS_LIMIT);
+	/* the native matcher and invalidation scan the holder table directly and
+	 * keep no guard index, so the twin's cache size has no native use */
+	cls.privateClassConstantLong("GUARD_INDEX_CACHE_LIMIT", 4);
 	cls.privateClassConstantString("CONTAINS_SUPER_GLOBAL_ATTRIBUTE_NAME", "containsSuperGlobal");
 	pt_so_compositional_virtual_key_prefixes_list = pt_persistent_string_list(pt_so_compositional_virtual_key_prefixes, sizeof(pt_so_compositional_virtual_key_prefixes) / sizeof(pt_so_compositional_virtual_key_prefixes[0]));
 	cls.privateClassConstantValue("COMPOSITIONAL_VIRTUAL_KEY_PREFIXES", pt_so_compositional_virtual_key_prefixes_constant);
@@ -2410,9 +2804,26 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 	});
 
 	cls.method(sigs::matchConditionalExpressions, [](INTERNAL_FUNCTION_PARAMETERS) {
-		HashTable *conditional, *specified_input;
-		if (!zp::parse<zp::Ht, zp::Ht>(execute_data, conditional, specified_input)) RETURN_THROWS();
-		zv::Val result = ScopeOps::matchConditionalExpressions(zv::TableRef(conditional), zv::TableRef(specified_input));
+		HashTable *conditional, *specified_input, *scope_expression_types;
+		if (!zp::parse<zp::Ht, zp::Ht, zp::Ht>(execute_data, conditional, specified_input, scope_expression_types)) RETURN_THROWS();
+		zv::Val result = ScopeOps::matchConditionalExpressions(zv::TableRef(conditional), zv::TableRef(specified_input), zv::TableRef(scope_expression_types));
+		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
+		result.intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::conjoinBranchGuards, [](INTERNAL_FUNCTION_PARAMETERS) {
+		HashTable *conditional, *branch_conditional, *other_conditional, *branch_types, *other_types, *merged_types, *differing;
+		/* zp::parse covers fewer parameters */
+		ZEND_PARSE_PARAMETERS_START(7, 7)
+			Z_PARAM_ARRAY_HT(conditional)
+			Z_PARAM_ARRAY_HT(branch_conditional)
+			Z_PARAM_ARRAY_HT(other_conditional)
+			Z_PARAM_ARRAY_HT(branch_types)
+			Z_PARAM_ARRAY_HT(other_types)
+			Z_PARAM_ARRAY_HT(merged_types)
+			Z_PARAM_ARRAY_HT(differing)
+		ZEND_PARSE_PARAMETERS_END();
+		zv::Val result = ScopeOps::conjoinBranchGuards(zv::TableRef(conditional), zv::TableRef(branch_conditional), zv::TableRef(other_conditional), zv::TableRef(branch_types), zv::TableRef(other_types), zv::TableRef(merged_types), zv::TableRef(differing));
 		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
 		result.intoReturnValue(return_value);
 	});
@@ -2560,9 +2971,9 @@ zv::Val pt_scope_ops_intertwined_ref_root_variable_name(zend_object *expr)
 	return ScopeOps::getIntertwinedRefRootVariableName(expr);
 }
 
-zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpressions, HashTable *specifiedExpressions)
+zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpressions, HashTable *specifiedExpressions, HashTable *scopeExpressionTypes)
 {
-	return ScopeOps::matchConditionalExpressions(zv::TableRef(conditionalExpressions), zv::TableRef(specifiedExpressions));
+	return ScopeOps::matchConditionalExpressions(zv::TableRef(conditionalExpressions), zv::TableRef(specifiedExpressions), zv::TableRef(scopeExpressionTypes));
 }
 
 zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys)
@@ -2578,6 +2989,11 @@ zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *o
 zv::Val pt_scope_ops_intersect_conditional_expressions(HashTable *ourConditionalExpressions, HashTable *theirConditionalExpressions)
 {
 	return ScopeOps::intersectConditionalExpressions(zv::TableRef(ourConditionalExpressions), zv::TableRef(theirConditionalExpressions));
+}
+
+zv::Val pt_scope_ops_conjoin_branch_guards(HashTable *conditionalExpressions, HashTable *branchConditionalExpressions, HashTable *otherConditionalExpressions, HashTable *branchExpressionTypes, HashTable *otherExpressionTypes, HashTable *mergedExpressionTypes, HashTable *differingKeys)
+{
+	return ScopeOps::conjoinBranchGuards(zv::TableRef(conditionalExpressions), zv::TableRef(branchConditionalExpressions), zv::TableRef(otherConditionalExpressions), zv::TableRef(branchExpressionTypes), zv::TableRef(otherExpressionTypes), zv::TableRef(mergedExpressionTypes), zv::TableRef(differingKeys));
 }
 
 zv::Val pt_scope_ops_create_conditional_expressions(HashTable *conditionalExpressions, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *mergedExpressionTypes, HashTable *differingKeys)

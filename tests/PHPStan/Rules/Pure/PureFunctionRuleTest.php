@@ -745,6 +745,10 @@ class PureFunctionRuleTest extends RuleTestCase
 				'Impure call to function array_multisort() in pure function WeakPurity\\multisortsProperty().',
 				161,
 			],
+			[
+				'Impure call to function array_multisort() in pure function WeakPurity\\multisortsMaybeArrayProperty().',
+				200,
+			],
 		]);
 	}
 

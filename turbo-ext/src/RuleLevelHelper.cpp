@@ -502,12 +502,15 @@ private:
 			return zv::Val::copyOf(zv::Ref(acceptedType));
 		}
 
-		/* $acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null; */
+		/* getAcceptingReturnType(): $acceptingType = TypeCombinator::removeNull($acceptingType);
+		 * return $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null; */
+		zv::Val acceptingTypeWithoutNull = pt_type_combinator_remove_null(acceptingType);
+		if (UNEXPECTED(acceptingTypeWithoutNull.isUndef())) return zv::Val();
 		zv::Val acceptingReturnType = zv::Val::null();
 		bool isParametersAcceptor;
-		if (UNEXPECTED(!pt_type_instanceof(acceptingType, PT_CLASS_PARAMETERS_ACCEPTOR, isParametersAcceptor))) return zv::Val();
+		if (UNEXPECTED(!pt_type_instanceof(acceptingTypeWithoutNull.raw(), PT_CLASS_PARAMETERS_ACCEPTOR, isParametersAcceptor))) return zv::Val();
 		if (isParametersAcceptor) {
-			acceptingReturnType = call0(acceptingType, PT_LC("getreturntype"));
+			acceptingReturnType = call0(acceptingTypeWithoutNull.raw(), PT_LC("getreturntype"));
 			if (UNEXPECTED(acceptingReturnType.isUndef())) return zv::Val();
 		}
 

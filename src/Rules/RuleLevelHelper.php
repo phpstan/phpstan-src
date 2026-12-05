@@ -169,6 +169,13 @@ final class RuleLevelHelper
 		return new GenericObjectType($type->getClassName(), $types, $newSubtractedType, variances: $variances);
 	}
 
+	private function getAcceptingReturnType(Type $acceptingType): ?Type
+	{
+		$acceptingType = TypeCombinator::removeNull($acceptingType);
+
+		return $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
+	}
+
 	/**
 	 * @return array{Type, bool}
 	 */
@@ -181,7 +188,7 @@ final class RuleLevelHelper
 					return $acceptedType;
 				}
 
-				$acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
+				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new CallableType(
 					$acceptedType->getParameters(),
 					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),
@@ -198,7 +205,7 @@ final class RuleLevelHelper
 					return $acceptedType;
 				}
 
-				$acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
+				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new ClosureType(
 					$acceptedType->getParameters(),
 					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),

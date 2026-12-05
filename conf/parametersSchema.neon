@@ -75,6 +75,7 @@ parametersSchema:
 		fixMissingReturnTypes: bool()
 		reportConflictingPurityTags: bool()
 		reportAbstractMethodPurity: bool()
+		reportInvalidInheritDocTag: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

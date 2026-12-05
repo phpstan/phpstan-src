@@ -46,3 +46,4 @@ parameters:
 		recursiveLoopTypes: true
 		reportConflictingPurityTags: true
 		reportAbstractMethodPurity: true
+		reportInvalidInheritDocTag: true

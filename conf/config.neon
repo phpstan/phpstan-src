@@ -78,6 +78,7 @@ parameters:
 		fixMissingReturnTypes: false
 		reportConflictingPurityTags: false
 		reportAbstractMethodPurity: false
+		reportInvalidInheritDocTag: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

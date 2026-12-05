@@ -74,6 +74,7 @@ parametersSchema:
 		recursiveLoopTypes: bool()
 		fixMissingReturnTypes: bool()
 		reportConflictingPurityTags: bool()
+		reportAbstractMethodPurity: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

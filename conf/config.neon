@@ -76,6 +76,7 @@ parameters:
 		checkMixedWitnessTypes: false
 		recursiveLoopTypes: false
 		fixMissingReturnTypes: false
+		reportConflictingPurityTags: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

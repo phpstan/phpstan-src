@@ -73,6 +73,7 @@ parametersSchema:
 		checkMixedWitnessTypes: bool()
 		recursiveLoopTypes: bool()
 		fixMissingReturnTypes: bool()
+		reportConflictingPurityTags: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

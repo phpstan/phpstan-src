@@ -5,6 +5,7 @@ namespace PHPStan\Parallel;
 use Clue\React\NDJson\Decoder;
 use Clue\React\NDJson\Encoder;
 use PHPStan\Analyser\FileAnalyser;
+use PHPStan\Analyser\InfiniteRecursionReport;
 use PHPStan\Analyser\InternalError;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\ValueDependencyCollector;
@@ -248,13 +249,22 @@ final class WorkerRunner
 					}
 				} catch (Throwable $t) {
 					$internalErrorsCount++;
-					$internalErrors[] = new InternalError(
-						$t->getMessage(),
-						sprintf('analysing file %s', $file),
-						InternalError::prepareTrace($t),
-						$t->getTraceAsString(),
-						shouldReportBug: true,
-					);
+					$recursion = InfiniteRecursionReport::fromThrowable($t);
+					$internalErrors[] = $recursion !== null
+						? new InternalError(
+							$recursion->getMessage(),
+							sprintf('analysing file %s', $file),
+							$recursion->getTrace(),
+							$recursion->getTraceAsString(),
+							shouldReportBug: $recursion->shouldReportBug(),
+						)
+						: new InternalError(
+							$t->getMessage(),
+							sprintf('analysing file %s', $file),
+							InternalError::prepareTrace($t),
+							$t->getTraceAsString(),
+							shouldReportBug: true,
+						);
 				}
 			}
 

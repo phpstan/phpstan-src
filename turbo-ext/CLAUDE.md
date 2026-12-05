@@ -315,8 +315,8 @@ Output identity: `--error-format=raw` runs in both modes must diff empty.
 
 ## Shared core: code must not depend on the PHP version's layout
 
-Everything outside `Abi.cpp`, `Shadow.cpp`, `TrustedTypes.cpp` and
-`main.cpp` is compiled once per platform into the shared core and runs on
+Everything outside `Abi.cpp`, `Shadow.cpp`, `TrustedTypes.cpp`,
+`RecursionWatchdog.cpp` and `main.cpp` is compiled once per platform into the shared core and runs on
 every supported PHP ("Shared core" below). In those sources:
 
 - never read a `zend_class_entry` member after `ce_flags` directly — use
@@ -778,7 +778,7 @@ machine code 33 times; the split keeps the same code once per platform.
 
 ### What is version-specific
 
-Four sources are compiled per PHP version into the extension — the
+Five sources are compiled per PHP version into the extension — the
 Makefile's `SHIM_SOURCES`, and the list in `config.w32`:
 
 - `main.cpp` — the module entry (it carries the engine's API number), the
@@ -787,7 +787,10 @@ Makefile's `SHIM_SOURCES`, and the list in `config.w32`:
   of the running engine whose layout, value or signature differs between
   minors, and implements per minor what cannot be expressed as data;
 - `Shadow.cpp`, `TrustedTypes.cpp` — they build `zend_class_entry` /
-  `zend_op_array` structures by hand and walk them.
+  `zend_op_array` structures by hand and walk them;
+- `RecursionWatchdog.cpp` — walks the call frames of a recursion that does
+  not end and throws `InfiniteRecursionError` into it, with a trace it
+  builds itself (`zend_interrupt_function`, raised from a ticker thread).
 
 Everything else is the core, compiled once per platform against any one
 version's headers. That is only correct because it compiles to **identical
@@ -869,7 +872,7 @@ compiles every source against each supported version's headers (thread-safe
 builds included) in the CI build images with clang, and fails on any
 function, data section or relocation that differs from the build against the
 version the cores are compiled against (8.5, `GATE_REFERENCE`) outside the
-four version-specific objects. It is two halves: `fingerprint-linux.sh`
+five version-specific objects. It is two halves: `fingerprint-linux.sh`
 compiles for the versions in `GATE_VERSIONS` and writes a fingerprint per
 version (`gate.py fingerprint`: a hash per function, data section and
 relocation table), and `gate.py compare` compares them. In `phar.yml` the
@@ -919,8 +922,8 @@ Windows legs' tests are their check.
 2. **Check the exports.** A function the new version stops exporting makes
    the core fail to load on it, which the gate cannot see — the build legs
    and `link-split-linux.sh` load it on every version.
-3. **Version-specific sources.** `Abi.cpp`, `Shadow.cpp`, `TrustedTypes.cpp`
-   and `main.cpp` compile against the new headers like any extension: fix
+3. **Version-specific sources.** `Abi.cpp`, `Shadow.cpp`, `TrustedTypes.cpp`,
+   `RecursionWatchdog.cpp` and `main.cpp` compile against the new headers like any extension: fix
    them with `#if PHP_VERSION_ID` as needed.
 4. **CI.** In `.github/workflows/phar.yml`, add the version to the
    `php-version` lists of the thin legs (`turbo-compile`,

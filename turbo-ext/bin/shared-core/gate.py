@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OBJDUMP = os.environ.get('LLVM_OBJDUMP', '/opt/homebrew/opt/llvm/bin/llvm-objdump')
-SHIM_OBJECTS = re.compile(r'^src/(Abi|Shadow|TrustedTypes|main)\.o$')
+SHIM_OBJECTS = re.compile(r'^src/(Abi|Shadow|TrustedTypes|RecursionWatchdog|main)\.o$')
 FINGERPRINT_RE = re.compile(r'^fingerprint-(.+)\.tsv$')
 # sections that are not data: the code is compared function by function,
 # the rest is the object's own bookkeeping

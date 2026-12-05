@@ -275,6 +275,37 @@ jobs:
           php ../../bin/phpstan clear-result-cache
           php ../../bin/phpstan analyse --no-progress
 
+      - name: "Verify a recursion that does not end is reported as an error of its file"
+        # A rule walking the values of a recursive type, like
+        # `@phpstan-type Tree array<string, Tree>`, until they are not arrays
+        # never stops: the values are the type again. PHP keeps the frames of
+        # such a recursion on the heap, so the worker used to die on the memory
+        # limit with a message that names no file and asks for more memory. The
+        # extension's recursion watchdog, or PHP's C stack limit when the
+        # recursion runs through native code, stops it instead, and each file
+        # gets an error naming the rule and the calls that repeat.
+        run: |
+          cd e2e/turbo-infinite-recursion
+          composer install
+          OUTPUT=$(php ../../bin/phpstan analyse --no-progress --error-format=raw --memory-limit=128M 2>&1 || true)
+          echo "$OUTPUT"
+          ../bashunit assert not_contains 'memory limit' "$OUTPUT"
+          ../bashunit assert equals '3' "$(echo "$OUTPUT" | grep -c 'Internal error: Infinite recursion: the call stack')"
+          ../bashunit assert equals '3' "$(echo "$OUTPUT" | grep -c 'It runs in rule TurboInfiniteRecursionE2E\\RecursiveTypePitfallsRule, not in PHPStan.')"
+          ../bashunit assert contains 'while analysing file '"$PWD"'/src/array-depth.php' "$OUTPUT"
+          ../bashunit assert contains 'RecursiveTypePitfallsRule->arrayDepth() called at e2e/turbo-infinite-recursion/rules/RecursiveTypePitfallsRule.php:66' "$OUTPUT"
+          ../bashunit assert contains 'while analysing file '"$PWD"'/src/leaf-count.php' "$OUTPUT"
+          ../bashunit assert contains 'RecursiveTypePitfallsRule->leafCount() called at e2e/turbo-infinite-recursion/rules/RecursiveTypePitfallsRule.php:77' "$OUTPUT"
+          ../bashunit assert contains 'RecursiveTypePitfallsRule->leafCount() called at e2e/turbo-infinite-recursion/rules/RecursiveTypePitfallsRule.php:84' "$OUTPUT"
+          ../bashunit assert contains 'while analysing file '"$PWD"'/src/generalize-strings.php' "$OUTPUT"
+          ../bashunit assert contains 'RecursiveTypePitfallsRule->generalizeStrings() called at e2e/turbo-infinite-recursion/rules/RecursiveTypePitfallsRule.php:101' "$OUTPUT"
+          # the rule itself works on types that end
+          OUTPUT=$(php ../../bin/phpstan analyse --no-progress --error-format=raw src/finite.php src/functions.php 2>&1 || true)
+          echo "$OUTPUT"
+          ../bashunit assert contains 'src/finite.php:12:Array depth: 2' "$OUTPUT"
+          ../bashunit assert contains 'src/finite.php:13:Leaves: 2' "$OUTPUT"
+          ../bashunit assert contains 'src/finite.php:14:Generalized: array<string, array<string, string>>' "$OUTPUT"
+
       - name: "Test"
         # The arena is a per-run POSIX shared-memory object: shm_open() plus an
         # ftruncate() to 256 MB that tmpfs honours sparsely, committing pages on

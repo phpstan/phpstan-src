@@ -20,6 +20,9 @@ final class InternalError implements JsonSerializable
 
 	public const STACK_TRACE_AS_STRING_METADATA_KEY = 'stackTraceAsString';
 
+	/** Absent means true. */
+	public const SHOULD_REPORT_BUG_METADATA_KEY = 'shouldReportBug';
+
 	/**
 	 * @param Trace $trace
 	 */

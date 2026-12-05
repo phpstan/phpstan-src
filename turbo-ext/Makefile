@@ -213,7 +213,7 @@ OBJECTS := $(SOURCES:.cpp=.o)
 # each supported version's headers (bin/shared-core/gate-*.sh proves it), so
 # it is built once per platform into the core. TerminateHandler.cpp goes into
 # both: each links libstdc++ in statically.
-SHIM_SOURCES := src/Abi.cpp src/Shadow.cpp src/TrustedTypes.cpp src/main.cpp
+SHIM_SOURCES := src/Abi.cpp src/Shadow.cpp src/TrustedTypes.cpp src/RecursionWatchdog.cpp src/main.cpp
 SHIM_OBJECTS := $(SHIM_SOURCES:.cpp=.o) src/TerminateHandler.o
 CORE_OBJECTS := $(filter-out $(SHIM_SOURCES:.cpp=.o),$(OBJECTS))
 CORE_LIB := phpstan_turbo_core.so
@@ -255,9 +255,10 @@ objects: $(OBJECTS)
 # a shared object links with undefined symbols allowed (the engine's are
 # resolved at load time), so a helper declared but never defined only
 # surfaces as a jump to NULL at run time — fail the build instead; the
-# extension's may come from the core, which must then export them
+# extension's may come from the core, which must then export them (the
+# engine's zend_* symbols, _zend_* on Mach-O, are left out: zend_interrupt_function contains pt_)
 define pt_check_undefined
-	@undefined=$$(nm -u $(1) | grep -E 'pt_[a-z_]+|phpstanturbo' | awk '{print $$NF}' | while read -r sym; do \
+	@undefined=$$(nm -u $(1) | grep -E 'pt_[a-z_]+|phpstanturbo' | awk '{print $$NF}' | grep -vE '^_?zend_' | while read -r sym; do \
 		if [ -n "$(2)" ] && $(NM_EXPORTS) $(2) 2>/dev/null | awk '$$2 != "U" {print $$3}' | grep -qx "$$sym"; then continue; fi; \
 		echo "$$sym"; done); \
 	if [ -n "$$undefined" ]; then echo "undefined extension symbols in $(1):"; echo "$$undefined"; rm -f $(1); exit 1; fi

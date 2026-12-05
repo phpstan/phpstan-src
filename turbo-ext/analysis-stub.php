@@ -37,4 +37,8 @@ final class Runtime
 	{
 	}
 
+	public static function watchRecursion(string $exceptionClass, int $frameLimit): void
+	{
+	}
+
 }

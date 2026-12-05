@@ -14,6 +14,7 @@
 #include "reg.h"
 #include "Engine.h"
 #include "version.h"
+#include "RecursionWatchdog.h"
 
 /* PHPStanTurbo\Runtime::configure() — cold-path configuration entry point.
  * TurboExtensionEnabler passes the generated class map (derived from the
@@ -167,6 +168,7 @@ static PHP_MINIT_FUNCTION(phpstan_turbo)
 	runtime.method("isShadowing", reg::PublicStatic, 0, {}, runtimeIsShadowing, &returnsBool);
 	runtime.method("enablePharForkGuard", reg::PublicStatic, 1, { reg::stringArg("pharPath") }, runtimeEnablePharForkGuard);
 	runtime.method("trustTypesUnder", reg::PublicStatic, 1, { reg::stringArg("prefix") }, runtimeTrustTypesUnder, &returnsBool);
+	runtime.method("watchRecursion", reg::PublicStatic, 2, { reg::stringArg("exceptionClass"), reg::longArg("frameLimit") }, pt_recursion_watchdog_watch);
 	runtime.register_();
 
 	pt_minit_registrations_run();
@@ -198,6 +200,7 @@ static PHP_RINIT_FUNCTION(phpstan_turbo)
 static PHP_RSHUTDOWN_FUNCTION(phpstan_turbo)
 {
 	if (!pt_core_matches) return SUCCESS;
+	pt_recursion_watchdog_rshutdown();
 	pt_core_rshutdown();
 
 	return SUCCESS;

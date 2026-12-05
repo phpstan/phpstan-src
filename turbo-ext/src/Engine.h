@@ -335,6 +335,11 @@ inline void pt_finally(F &&cleanup)
  * analysable. */
 #define PT_ENGINE_STACK_MARGIN_LIMIT ((size_t) 512 * 1024)
 #define PT_ENGINE_FRESH_STACK_SIZE_LIMIT ((size_t) 16 * 1024 * 1024)
+/* Fresh segments nested in each other, 1 GB of C stack: a recursion deeper
+ * than that does not end, like walking the values of a recursive type until
+ * they are not arrays. It continues on the current segment instead, where
+ * PHP's own stack limit throws its "Maximum call stack size" Error. */
+#define PT_ENGINE_FRESH_STACK_NESTING_LIMIT 64
 
 static zend_always_inline bool pt_engine_stack_low()
 {
@@ -351,6 +356,10 @@ static zend_always_inline bool pt_engine_stack_low()
 /* body(data) on a fresh C stack segment (on the current stack when none can
  * be allocated); a fatal error inside is re-raised on the caller's stack */
 void pt_engine_run_on_fresh_stack(void (*body)(void *), void *data);
+
+/* the fresh segments the current call runs nested in, for the recursion
+ * watchdog of the version-specific library (RecursionWatchdog.cpp) */
+PT_CORE_API uint32_t pt_engine_fresh_stack_depth();
 
 /* fn() — on a fresh C stack segment when the current one runs low */
 template <typename F>

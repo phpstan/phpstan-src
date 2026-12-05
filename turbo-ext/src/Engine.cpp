@@ -479,11 +479,27 @@ bool pt_engine_call_node_callback(zval *callback, zval *node, zval *scope)
 	return !pt_type_call_callable(callback, 2, argv).isUndef();
 }
 
+/* how many fresh segments the current call runs nested in; a bailout out of
+ * one leaves it raised, but a bailout ends the request */
+static uint32_t pt_engine_fresh_stack_nesting = 0;
+
 void pt_engine_run_on_fresh_stack(void (*body)(void *), void *data)
 {
+	if (UNEXPECTED(pt_engine_fresh_stack_nesting >= PT_ENGINE_FRESH_STACK_NESTING_LIMIT)) {
+		body(data);
+		return;
+	}
+
 	/* the fiber context, its switch and the bailout around the body are
 	 * engine internals of each minor (Abi.cpp) */
+	pt_engine_fresh_stack_nesting++;
 	pt_abi.run_on_fresh_stack(body, data);
+	pt_engine_fresh_stack_nesting--;
+}
+
+uint32_t pt_engine_fresh_stack_depth()
+{
+	return pt_engine_fresh_stack_nesting;
 }
 
 /* }}} */

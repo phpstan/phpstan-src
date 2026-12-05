@@ -86,7 +86,6 @@ use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FloatRangeType;
-use PHPStan\Type\FloatType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeHelper;
@@ -6685,8 +6684,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					$gotGreater = $newMax > max($max, $entryFloatMax);
 					$gotSmaller = $newMin < min($min, $entryFloatMin);
 
+					// the ranges hold no NAN, so neither does their widening
 					if ($gotGreater && $gotSmaller) {
-						$resultTypes[] = new FloatType();
+						$resultTypes[] = FloatRangeType::fromInterval(-INF, INF);
 					} elseif ($gotGreater) {
 						$resultTypes[] = FloatRangeType::fromInterval($newMin, INF);
 					} elseif ($gotSmaller) {
@@ -6779,8 +6779,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 			$gotGreater = $newMax > max($max, $entryMax);
 			$gotSmaller = $newMin < min($min, $entryMin);
+			// NAN is set aside above and added back below
 			if ($gotGreater && $gotSmaller) {
-				$result = new FloatType();
+				$result = FloatRangeType::fromInterval(-INF, INF);
 			} elseif ($gotGreater) {
 				$result = FloatRangeType::fromInterval($newMin, INF);
 			} elseif ($gotSmaller) {

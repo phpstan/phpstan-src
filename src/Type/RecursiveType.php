@@ -95,7 +95,9 @@ final class RecursiveType implements CompoundType
 	/**
 	 * A body contains its references only below an array, an iterable, a generic object,
 	 * a shape or a callable, because a union or an intersection of the type with something
-	 * else, like `A = A|int`, would not be anything.
+	 * else, like `A = A|int`, would not be anything. The witness type of mixed is what
+	 * a union with mixed absorbed, like the `array{a: 1}` of `mixed~null+array{a: 1}`,
+	 * so it is not below anything either.
 	 */
 	public static function isGuarded(Type $body, string $id): bool
 	{
@@ -113,7 +115,7 @@ final class RecursiveType implements CompoundType
 				return $type;
 			}
 
-			if ($type instanceof UnionType || $type instanceof IntersectionType || $type instanceof LateResolvableType) {
+			if ($type instanceof UnionType || $type instanceof IntersectionType || $type instanceof LateResolvableType || $type instanceof MixedType) {
 				return $traverse($type);
 			}
 

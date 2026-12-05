@@ -229,6 +229,64 @@ class FalsyObjects
 		return !$xml ? null : $xml;
 	}
 
+	public function countable(?\Countable $c): ?\Countable
+	{
+		// an empty SimpleXMLElement is a Countable
+		return $c ?: null;
+	}
+
+	public function traversable(?\Traversable $t): ?\Traversable
+	{
+		return $t ?: null;
+	}
+
+	public function stringable(?\Stringable $s): ?\Stringable
+	{
+		return $s ?: null;
+	}
+
+	public function arrayAccess(?\ArrayAccess $a): ?\ArrayAccess
+	{
+		return $a ?: null;
+	}
+
+	public function object(?object $o): ?object
+	{
+		return $o ?: null;
+	}
+
+	public function notEmpty(?\SimpleXMLElement $xml): ?\SimpleXMLElement
+	{
+		return !empty($xml) ? $xml : null;
+	}
+
+	public function boolCast(?\SimpleXMLElement $xml): ?\SimpleXMLElement
+	{
+		return (bool) $xml ? $xml : null;
+	}
+
+	public function looseNull(?\SimpleXMLElement $xml): ?\SimpleXMLElement
+	{
+		return $xml == null ? null : $xml;
+	}
+
+	public function gmp(?\GMP $gmp): ?\GMP
+	{
+		// a zero GMP is falsy
+		return $gmp == 0 ? null : $gmp;
+	}
+
+	public function finalClass(?FinalFoo $f): ?FinalFoo
+	{
+		// still reported: a final class cannot be a SimpleXMLElement
+		return $f ?: null;
+	}
+
+}
+
+final class FinalFoo
+{
+
 }
 
 class ConstantCondition

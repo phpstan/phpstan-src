@@ -13,14 +13,15 @@ use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
+use PHPStan\DependencyInjection\Conditional;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\TernaryExpressionNode;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use PHPStan\Type\ObjectWithoutClassType;
-use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\ObjectType;
+use PHPStan\Type\Type;
 use function array_filter;
 use function count;
 use function in_array;
@@ -34,7 +35,10 @@ use function sprintf;
  *
  * @implements Rule<TernaryExpressionNode>
  */
-#[RegisteredRule(level: 4)]
+#[Conditional(
+	attribute: new RegisteredRule(level: 4),
+	if: '%featureToggles.unnecessaryTernary%',
+)]
 final class UnnecessaryTernaryOperatorRule implements Rule
 {
 
@@ -42,8 +46,6 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 		private ConstantConditionRuleHelper $helper,
 		private ConstantConditionInTraitHelper $constantConditionInTraitHelper,
 		private ExprPrinter $exprPrinter,
-		#[AutowiredParameter(ref: '%featureToggles.unnecessaryTernary%')]
-		private bool $unnecessaryTernary,
 		#[AutowiredParameter]
 		private bool $treatPhpDocTypesAsCertain,
 		#[AutowiredParameter(ref: '%tips.treatPhpDocTypesAsCertain%')]
@@ -59,10 +61,6 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 
 	public function processNode(Node $node, Scope&NodeCallbackInvoker&CollectedDataEmitter $scope): array
 	{
-		if (!$this->unnecessaryTernary) {
-			return [];
-		}
-
 		$ternary = $node->getOriginalExpr();
 		$error = $this->check($node, $scope);
 		if ($error === null) {
@@ -161,6 +159,10 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	 */
 	private function isAlwaysResult(Scope $branchScope, Expr $result, Scope $scope, Expr $other, bool $native): bool
 	{
+		if ($this->canBeFalsyObject($native ? $scope->getNativeType($result) : $scope->getType($result))) {
+			return false;
+		}
+
 		// a fresh copy, because the walked node keeps the type it had in its own branch
 		$result = (new NodeTraverser(new CloningVisitor()))->traverse([$result])[0];
 		if (!$result instanceof Expr) {
@@ -195,9 +197,11 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	}
 
 	/**
-	 * Narrowing by truthiness treats every object as truthy, but an empty
-	 * SimpleXMLElement or a zero GMP is falsy. Then the scope of the other
-	 * branch does not hold all values that reach it.
+	 * Narrowing treats every object as truthy and as loosely unequal to null,
+	 * but an empty SimpleXMLElement or a zero GMP is falsy. Then the scope of
+	 * the other branch does not hold all values that reach it. Conditions such
+	 * as `!empty($xml)`, `(bool) $xml` and `$xml == null` are bool, so the
+	 * result is checked too.
 	 */
 	private function isTruthinessNarrowedExactly(Expr $cond, Scope $scope, bool $native): bool
 	{
@@ -214,12 +218,23 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return $this->isTruthinessNarrowedExactly($cond->left, $scope, $native) && $this->isTruthinessNarrowedExactly($cond->right, $scope, $native);
 		}
 
-		$type = $native ? $scope->getNativeType($cond) : $scope->getType($cond);
+		return !$this->canBeFalsyObject($native ? $scope->getNativeType($cond) : $scope->getType($cond));
+	}
+
+	private function canBeFalsyObject(Type $type): bool
+	{
 		if ($type->isObject()->no()) {
-			return true;
+			return false;
 		}
 
-		return TypeCombinator::intersect($type, new ObjectWithoutClassType())->toBoolean()->isTrue()->yes();
+		foreach (['SimpleXMLElement', 'GMP'] as $className) {
+			$falsyObjectType = new ObjectType($className);
+			if (!$type->isSuperTypeOf($falsyObjectType)->no() || !$falsyObjectType->isSuperTypeOf($type)->no()) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private function canFailInOtherBranch(Expr $expr): bool

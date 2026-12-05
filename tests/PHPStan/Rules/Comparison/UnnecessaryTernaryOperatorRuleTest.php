@@ -14,8 +14,6 @@ use PHPUnit\Framework\Attributes\RequiresPhp;
 class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 {
 
-	private bool $unnecessaryTernary = true;
-
 	private bool $treatPhpDocTypesAsCertain = true;
 
 	protected function getRule(): Rule
@@ -26,7 +24,6 @@ class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 				self::getContainer()->getByType(ConstantConditionRuleHelper::class),
 				self::getContainer()->getByType(ConstantConditionInTraitHelper::class),
 				self::getContainer()->getByType(ExprPrinter::class),
-				$this->unnecessaryTernary,
 				$this->treatPhpDocTypesAsCertain,
 				true,
 			),
@@ -122,6 +119,10 @@ class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 				'Ternary operator is unnecessary because it always results in $foo.',
 				206,
 			],
+			[
+				'Short ternary operator ?: is unnecessary because it always results in $f.',
+				282,
+			],
 		]);
 	}
 
@@ -178,14 +179,11 @@ class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 				'Ternary operator is unnecessary because it always results in $foo.',
 				206,
 			],
+			[
+				'Short ternary operator ?: is unnecessary because it always results in $f.',
+				282,
+			],
 		]);
-	}
-
-	#[RequiresPhp('>= 8.1.0')]
-	public function testRuleDisabled(): void
-	{
-		$this->unnecessaryTernary = false;
-		$this->analyse([__DIR__ . '/data/unnecessary-ternary.php'], []);
 	}
 
 }

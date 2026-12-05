@@ -5,14 +5,12 @@ namespace PHPStan\Rules\PhpDoc;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\Node\InClassMethodNode;
-use PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocTextNode;
 use PHPStan\PhpDocParser\Lexer\Lexer;
 use PHPStan\PhpDocParser\Parser\PhpDocParser;
 use PHPStan\PhpDocParser\Parser\TokenIterator;
 use PHPStan\Rules\Methods\ParentMethodHelper;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use function preg_match;
 use function sprintf;
 use function strtolower;
 
@@ -21,8 +19,6 @@ use function strtolower;
  */
 final class InvalidInheritDocTagRule implements Rule
 {
-
-	private const INLINE_INHERIT_DOC_REGEX = '~`[^`]*`(*SKIP)(*FAIL)|(?<![a-zA-Z0-9])\{@inheritDoc\b[^}]*\}~i';
 
 	public function __construct(
 		private Lexer $phpDocLexer,
@@ -55,21 +51,6 @@ final class InvalidInheritDocTagRule implements Rule
 
 			$inheritDocTagName = $tag->name;
 			break;
-		}
-
-		if ($inheritDocTagName === null) {
-			foreach ($phpDocNode->children as $child) {
-				if (!$child instanceof PhpDocTextNode) {
-					continue;
-				}
-
-				if (preg_match(self::INLINE_INHERIT_DOC_REGEX, $child->text, $matches) !== 1) {
-					continue;
-				}
-
-				$inheritDocTagName = $matches[0];
-				break;
-			}
 		}
 
 		if ($inheritDocTagName === null) {

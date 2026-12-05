@@ -182,3 +182,22 @@ function multisortsLocalCopy(array $items, SortOptions $options): int
 
 	return 1;
 }
+
+final class MaybeData
+{
+
+	/** @var list<int>|null */
+	public $items;
+
+}
+
+/**
+ * @phpstan-pure
+ * @param list<int> $items
+ */
+function multisortsMaybeArrayProperty(array $items, MaybeData $data): int
+{
+	array_multisort($items, $data->items);
+
+	return 1;
+}

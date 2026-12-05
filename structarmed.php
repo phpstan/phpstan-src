@@ -112,7 +112,7 @@ return Architecture::define()
         'Fixable'    => ['+Core', 'Autowiring', 'File', 'Node', 'Analyser', 'Rules'],
 
         'Classes' => ['Autowiring'],
-        'Rules'   => ['+Type', 'Collectors', 'Classes', 'DependencyInjection'],
+        'Rules'   => ['+Type', 'Collectors', 'Fixable', 'Classes', 'DependencyInjection'],
 
         'Diagnose' => ['+Php', 'Process', 'Command'],
         'Process'  => ['+Core', 'Autowiring', 'Diagnose', 'Turbo', 'Command'],

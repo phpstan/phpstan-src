@@ -1749,13 +1749,6 @@ public:
 		return zv::Val::adopt(integer);
 	}
 
-	static zv::Val newFloatType()
-	{
-		zval floatType;
-		if (UNEXPECTED(!pt_float_type_new(&floatType))) return zv::Val();
-		return zv::Val::adopt(floatType);
-	}
-
 	static zv::Val newMixedType(bool isExplicitMixed)
 	{
 		zval mixed;
@@ -11227,8 +11220,9 @@ public:
 
 			bool gotGreater = newMax > std::max(max, entryMax);
 			bool gotSmaller = newMin < std::min(min, entryMin);
+			/* NAN is set aside and added back, see the twin */
 			if (gotGreater && gotSmaller) {
-				result = newFloatType();
+				result = pt_float_range_from_interval(-HUGE_VAL, HUGE_VAL);
 			} else if (gotGreater) {
 				result = pt_float_range_from_interval(newMin, HUGE_VAL);
 			} else if (gotSmaller) {
@@ -12141,8 +12135,9 @@ public:
 					bool gotSmaller = newMin < std::min(min, entryFloatMin);
 
 					zv::Val result;
+					/* the ranges hold no NAN, so neither does their widening */
 					if (gotGreater && gotSmaller) {
-						result = newFloatType();
+						result = pt_float_range_from_interval(-HUGE_VAL, HUGE_VAL);
 					} else if (gotGreater) {
 						result = pt_float_range_from_interval(newMin, HUGE_VAL);
 					} else if (gotSmaller) {

@@ -768,6 +768,22 @@ class PureFunctionRuleTest extends RuleTestCase
 				'Impure call to method PureUnlessAllMethodsPure\Replacer::map() in pure function PureUnlessAllMethodsPure\impureCallback().',
 				135,
 			],
+			[
+				'Impure call to method PureUnlessAllMethodsPure\ImpureClassInheritingReplacer::replace() in pure function PureUnlessAllMethodsPure\passingCountInImpureClass().',
+				184,
+			],
+			[
+				'Impure call to method PureUnlessAllMethodsPure\ImpureClassReplacer::replace() in pure function PureUnlessAllMethodsPure\passingCountInImpureClass().',
+				184,
+			],
+			[
+				'Impure call to method PureUnlessAllMethodsPure\ImpureClassInheritingReplacer::map() in pure function PureUnlessAllMethodsPure\impureCallbackInImpureClass().',
+				206,
+			],
+			[
+				'Impure call to method PureUnlessAllMethodsPure\ImpureClassReplacer::map() in pure function PureUnlessAllMethodsPure\impureCallbackInImpureClass().',
+				206,
+			],
 		]);
 	}
 

@@ -316,3 +316,28 @@ class UnionOfConstants
 	}
 
 }
+
+class PhpDocReceiverTarget
+{
+
+	/** @phpstan-pure */
+	public function ok(): bool
+	{
+		return true;
+	}
+
+}
+
+class PhpDocReceiver
+{
+
+	/**
+	 * @param PhpDocReceiverTarget $t
+	 */
+	public function method($t, ?int $i): ?int
+	{
+		// without the PHPDoc type, $t->ok() can be a call on null
+		return $t->ok() === true || $i !== null ? $i : null;
+	}
+
+}

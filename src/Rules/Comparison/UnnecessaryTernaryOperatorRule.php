@@ -25,7 +25,6 @@ use PHPStan\Type\Type;
 use function array_filter;
 use function count;
 use function in_array;
-use function is_float;
 use function is_string;
 use function sprintf;
 
@@ -118,7 +117,7 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 
 		// Without the ternary, the result is evaluated every time, and the
 		// condition and the other branch are not evaluated at all.
-		if (!$this->isPure($node->else, $ternaryNode->getElseResult(), $scope)) {
+		if (!$this->isPure($node->else, $ternaryNode->getElseResult(), $scope, $native)) {
 			return null;
 		}
 
@@ -135,7 +134,7 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 		}
 
 		$ifResult = $ternaryNode->getIfResult();
-		if ($ifResult === null || !$this->isPure($node->cond, $ternaryNode->getCondResult(), $scope) || !$this->isPure($node->if, $ifResult, $scope)) {
+		if ($ifResult === null || !$this->isPure($node->cond, $ternaryNode->getCondResult(), $scope, $native) || !$this->isPure($node->if, $ifResult, $scope, $native)) {
 			return null;
 		}
 
@@ -159,6 +158,19 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	 */
 	private function isAlwaysResult(Scope $branchScope, Expr $result, Scope $scope, Expr $other, bool $native): bool
 	{
+		$otherType = $native ? $scope->getNativeType($other) : $scope->getType($other);
+
+		// a single value: a union of constants such as 1|-1 is a constant value
+		// too, and an enum case is not a constant value
+		if (count($otherType->getFiniteTypes()) !== 1) {
+			return false;
+		}
+
+		// 0.0 === -0.0, so `$f ?: 0.0` turns -0.0 into 0.0
+		if (!$otherType->isFloat()->no()) {
+			return false;
+		}
+
 		if ($this->canBeFalsyObject($native ? $scope->getNativeType($result) : $scope->getType($result))) {
 			return false;
 		}
@@ -169,31 +181,9 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return false;
 		}
 
-		if ($native) {
-			$resultType = $branchScope->getNativeType($result);
-			$otherType = $scope->getNativeType($other);
-		} else {
-			$resultType = $branchScope->getType($result);
-			$otherType = $scope->getType($other);
-		}
+		$resultType = $native ? $branchScope->getNativeType($result) : $branchScope->getType($result);
 
-		// a single value: a union of constants such as 1|-1 is a constant value
-		// too, and an enum case is not a constant value
-		if (count($otherType->getFiniteTypes()) !== 1) {
-			return false;
-		}
-		if (!$resultType->equals($otherType)) {
-			return false;
-		}
-
-		// 0.0 === -0.0, so `$f ?: 0.0` turns -0.0 into 0.0
-		foreach ($otherType->getConstantScalarValues() as $value) {
-			if (is_float($value)) {
-				return false;
-			}
-		}
-
-		return true;
+		return $resultType->equals($otherType);
 	}
 
 	/**
@@ -250,7 +240,17 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	 * Whether evaluating the expression can only produce its value, so that
 	 * dropping it or evaluating it once more does not change anything.
 	 */
-	private function isPure(Expr $expr, ExpressionResult $result, Scope $scope): bool
+	/**
+	 * mixed has every method, but it can also be null.
+	 */
+	private static function hasMethod(Type $receiverType, Node\Identifier|Expr $name): bool
+	{
+		return $name instanceof Node\Identifier
+			&& $receiverType->isObject()->yes()
+			&& $receiverType->hasMethod($name->toString())->yes();
+	}
+
+	private function isPure(Expr $expr, ExpressionResult $result, Scope $scope, bool $native): bool
 	{
 		if (
 			$result->getImpurePoints() !== []
@@ -276,8 +276,8 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			|| $node instanceof Expr\StaticPropertyFetch
 			|| ($node instanceof Expr\Variable && !is_string($node->name))
 			|| $node instanceof Expr\NullsafeMethodCall
-			|| ($node instanceof Expr\MethodCall && (!$node->name instanceof Node\Identifier || !$scope->getType($node->var)->hasMethod($node->name->toString())->yes()))
-			|| ($node instanceof Expr\FuncCall && $node->name instanceof Expr && !$scope->getType($node->name)->isCallable()->yes())
+			|| ($node instanceof Expr\MethodCall && !self::hasMethod($native ? $scope->getNativeType($node->var) : $scope->getType($node->var), $node->name))
+			|| ($node instanceof Expr\FuncCall && $node->name instanceof Expr && !($native ? $scope->getNativeType($node->name) : $scope->getType($node->name))->isCallable()->yes())
 			|| ($node instanceof Node\Arg && ($node->byRef || $node->unpack))) === null;
 	}
 

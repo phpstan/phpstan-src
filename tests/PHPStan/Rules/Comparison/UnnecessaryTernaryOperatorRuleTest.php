@@ -123,6 +123,11 @@ class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 				'Short ternary operator ?: is unnecessary because it always results in $f.',
 				282,
 			],
+			[
+				'Ternary operator is unnecessary because it always results in $i.',
+				340,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
 		]);
 	}
 

@@ -28,7 +28,7 @@ class PureAbstractMethodRuleTest extends RuleTestCase
 				16,
 			],
 			[
-				'Method PureAbstractMethod\Foo::requiredCount() is marked @pure-unless-parameter-passed for parameter $count, but $count is not optional, so method PureAbstractMethod\Foo::requiredCount() is never pure.',
+				'Method PureAbstractMethod\Foo::requiredCount() is marked @pure-unless-parameter-passed for parameter $count, but $count is not optional.',
 				33,
 			],
 			[
@@ -44,7 +44,7 @@ class PureAbstractMethodRuleTest extends RuleTestCase
 				66,
 			],
 			[
-				'Method PureAbstractMethod\Bar::requiredCount() is marked @pure-unless-parameter-passed for parameter $count, but $count is not optional, so method PureAbstractMethod\Bar::requiredCount() is never pure.',
+				'Method PureAbstractMethod\Bar::requiredCount() is marked @pure-unless-parameter-passed for parameter $count, but $count is not optional.',
 				72,
 			],
 		]);

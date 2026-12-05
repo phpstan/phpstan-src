@@ -107,11 +107,10 @@ final class FunctionPurityCheck
 
 			if (!$parameter->isOptional()) {
 				$errors[] = RuleErrorBuilder::message(sprintf(
-					'%s is marked @pure-unless-parameter-passed for parameter $%s, but $%s is not optional, so %s is never pure.',
+					'%s is marked @pure-unless-parameter-passed for parameter $%s, but $%s is not optional.',
 					$functionDescription,
 					$parameter->getName(),
 					$parameter->getName(),
-					lcfirst($functionDescription),
 				))->identifier(sprintf('pure%s.nonOptionalParameterPassed', $identifier))->build();
 			}
 

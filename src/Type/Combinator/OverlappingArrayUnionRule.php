@@ -4,6 +4,7 @@ namespace PHPStan\Type\Combinator;
 
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
+use function array_diff_key;
 use function array_keys;
 use function array_pop;
 use function array_values;
@@ -66,6 +67,25 @@ final class OverlappingArrayUnionRule implements UnionRule
 			$masks[$i] = self::getKindMasks($array);
 		}
 
+		// The empty array, as array{} or array<never, never>, has keys and values
+		// of no kind. No array is told apart from it, so it would connect all of
+		// them, as list<string>|array{foo: string}|array{} would become
+		// array<'foo'|int<0, max>, string>, while it adds no kind to the array
+		// it merges into. Next to no other general array, it is the one the
+		// shapes merge with.
+		$emptyArrays = [];
+		foreach ($masks as $i => [$keyMask, $valueMask]) {
+			if ($keyMask !== 0 || $valueMask !== 0) {
+				continue;
+			}
+			$emptyArrays[$i] = $arrays[$i];
+		}
+		if (array_diff_key($generalArrays, $emptyArrays) === []) {
+			$emptyArrays = [];
+		}
+		$generalArrays = array_diff_key($generalArrays, $emptyArrays);
+		$shapes = array_diff_key($shapes, $emptyArrays);
+
 		// the general arrays connected by not being told apart
 		$groups = [];
 		$unvisited = $generalArrays;
@@ -119,6 +139,11 @@ final class OverlappingArrayUnionRule implements UnionRule
 				continue;
 			}
 			$groups[$reachingGroupIndices[0]][$j] = $shapes[$j];
+		}
+
+		// like a shape, the empty array merges with the only group there is
+		if (count($groups) === 1) {
+			$groups[0] += $emptyArrays;
 		}
 
 		$replaced = [];

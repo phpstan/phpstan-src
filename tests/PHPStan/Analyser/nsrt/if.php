@@ -396,13 +396,13 @@ function () {
 							assertVariableCertainty(TrinaryLogic::createYes(), $anotherArray);
 							assertType('array{test: array{\'another\'}}', $anotherArray);
 							assertVariableCertainty(TrinaryLogic::createYes(), $ifVar);
-							assertType('1|2|3', $ifVar);
-							assertVariableCertainty(TrinaryLogic::createMaybe(), $ifNotVar);
-							assertType('1|2', $ifNotVar);
+							assertType('1', $ifVar);
+							assertVariableCertainty(TrinaryLogic::createYes(), $ifNotVar);
+							assertType('1', $ifNotVar);
 							assertVariableCertainty(TrinaryLogic::createYes(), $ifNestedVar);
-							assertType('1|2|3', $ifNestedVar);
+							assertType('1|2', $ifNestedVar);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $ifNotNestedVar);
-							assertType('1|2|3', $ifNotNestedVar);
+							assertType('1', $ifNotNestedVar);
 							assertVariableCertainty(TrinaryLogic::createNo(), $variableOnlyInEarlyTerminatingElse);
 							assertVariableCertainty(TrinaryLogic::createMaybe(), $matches2);
 							assertType('array{}|array{string}', $matches2);

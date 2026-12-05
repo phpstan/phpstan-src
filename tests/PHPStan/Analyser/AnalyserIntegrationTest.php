@@ -1917,6 +1917,19 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertSame(5, $errors[0]->getLine());
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15959(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-15959.php');
+		$this->assertCount(3, $errors);
+		$this->assertSame('Function Bug15959\\bar() has parameter $data with no value type specified in iterable type array.', $errors[0]->getMessage());
+		$this->assertSame(7, $errors[0]->getLine());
+		$this->assertSame('Function Bug15959\\foo() has parameter $items with no value type specified in iterable type array.', $errors[1]->getMessage());
+		$this->assertSame(12, $errors[1]->getLine());
+		$this->assertSame('Foreach value variable $item is never read.', $errors[2]->getMessage());
+		$this->assertSame(16, $errors[2]->getLine());
+	}
+
 	/**
 	 * @param string[]|null $allAnalysedFiles
 	 * @return list<Error>

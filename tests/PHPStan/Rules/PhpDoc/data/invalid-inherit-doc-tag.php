@@ -68,7 +68,7 @@ class ClassWithoutParent
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function orphanedInheritDoc(): int
 	{
@@ -101,7 +101,7 @@ class ImplementsInterface implements ParentInterface
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function interfaceMethodWithoutPhpDoc(): int
 	{
@@ -109,7 +109,7 @@ class ImplementsInterface implements ParentInterface
 	}
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function interfaceMethodWithPhpDoc(): int
 	{
@@ -173,7 +173,7 @@ class ChildInheritsTransitively extends ParentInheritsFromGrandparent
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function inheritedMethod(): int
 	{
@@ -211,7 +211,7 @@ class UsesTraitWithoutPhpDoc
 	use TraitWithoutPhpDoc;
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function traitMethodWithoutPhpDoc(): int
 	{
@@ -226,7 +226,7 @@ class UsesTraitWithPhpDoc
 	use TraitWithPhpDoc;
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function traitMethodWithPhpDoc(): int
 	{
@@ -249,7 +249,7 @@ class IssueExampleChild extends IssueExampleParent
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function f(): int
 	{
@@ -275,7 +275,7 @@ class ChildOfPrivateParentMethod extends PrivateParentMethod
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function privateMethod(): int
 	{
@@ -288,7 +288,7 @@ trait OrphanedInheritDocTrait
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function orphaned(): int
 	{
@@ -318,7 +318,7 @@ interface ExtendingInterface extends BaseInterface
 {
 
 	/**
-	 * {@inheritdoc}
+	 * @inheritdoc
 	 */
 	public function baseMethod(): int;
 

@@ -5,10 +5,10 @@ S=${SHARED_CORE_WORK_DIR:?set SHARED_CORE_WORK_DIR to a scratch directory}
 N=/opt/homebrew/opt/llvm/bin/llvm-nm
 CORE_FROM=${CORE_FROM:-g-8.4}
 OUT=$S/split; rm -rf $OUT; mkdir -p $OUT
-SHIM_RE='src/(Abi|Shadow|TrustedTypes|main)\.o$'
+SHIM_RE='src/(Abi|Shadow|TrustedTypes|RecursionWatchdog|main)\.o$'
 cd $S/$CORE_FROM
 CORE=$(find src -name '*.o' | grep -v -E "$SHIM_RE" | sort)
-SHIM="src/Abi.o src/Shadow.o src/TrustedTypes.o src/main.o"
+SHIM="src/Abi.o src/Shadow.o src/TrustedTypes.o src/RecursionWatchdog.o src/main.o"
 # the boundary, both directions
 $N -u $SHIM | grep -v ':$' | awk '{print $NF}' | sort -u > $OUT/shim-undef
 $N --defined-only $CORE | grep -E ' [TDBSC] ' | awk '{print $3}' | sort -u > $OUT/core-def

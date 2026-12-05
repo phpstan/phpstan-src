@@ -55,6 +55,7 @@ use function array_values;
 use function count;
 use function dirname;
 use function escapeshellarg;
+use function explode;
 use function filesize;
 use function fopen;
 use function get_class;
@@ -491,7 +492,7 @@ final class AnalyseCommand extends Command
 				sprintf('analysing file %s', $fileSpecificError->getTraitFilePath() ?? $fileSpecificError->getFilePath()),
 				$metadata[InternalError::STACK_TRACE_METADATA_KEY] ?? [],
 				$metadata[InternalError::STACK_TRACE_AS_STRING_METADATA_KEY] ?? null,
-				shouldReportBug: true,
+				shouldReportBug: $metadata[InternalError::SHOULD_REPORT_BUG_METADATA_KEY] ?? true,
 			), !$hasStackTrace];
 		}
 
@@ -832,7 +833,12 @@ final class AnalyseCommand extends Command
 
 	private function getMessageFromInternalError(FileHelper $fileHelper, InternalError $internalError, int $verbosity): string
 	{
-		$message = sprintf('%s while %s', $internalError->getMessage(), $internalError->getContextDescription());
+		// the context belongs to the first line of a message of several
+		$messageLines = explode("\n", $internalError->getMessage(), 2);
+		$message = sprintf('%s while %s', $messageLines[0], $internalError->getContextDescription());
+		if (isset($messageLines[1])) {
+			$message .= "\n" . $messageLines[1];
+		}
 		$hasLarastan = false;
 		$isLaravelLast = false;
 

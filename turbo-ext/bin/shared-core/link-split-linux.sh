@@ -12,13 +12,13 @@ CORE_FROM=${CORE_FROM:-8.4}
 OUT=$S/split-linux
 rm -rf "$OUT"; mkdir -p "$OUT"
 
-SHIM='src/Abi.o src/Shadow.o src/TrustedTypes.o src/main.o src/TerminateHandler.o'
+SHIM='src/Abi.o src/Shadow.o src/TrustedTypes.o src/RecursionWatchdog.o src/main.o src/TerminateHandler.o'
 # the link flags of the Makefile's Linux build; --exclude-libs keeps the
 # statically folded libstdc++ out of both dynamic symbol tables
 FLAGS='-static-libstdc++ -static-libgcc -Wl,--exclude-libs,ALL -Wl,--gc-sections -Wl,-z,relro,-z,now -Wl,-z,noexecstack'
 
 docker run --rm -v "$S/lx-$CORE_FROM:/build" -v "$OUT:/out" -w /build "${GATE_IMAGE:-ghcr.io/phpstan/turbo-build}:gnu-php$CORE_FROM" sh -ec "
-	core=\$(find src -name '*.o' | grep -v -E 'src/(Abi|Shadow|TrustedTypes|main)\.o\$' | sort)
+	core=\$(find src -name '*.o' | grep -v -E 'src/(Abi|Shadow|TrustedTypes|RecursionWatchdog|main)\.o\$' | sort)
 	g++ -shared $FLAGS -Wl,-soname,libphpstan_turbo_core.so -o /out/libphpstan_turbo_core.so \$core
 	echo \"core exports: \$(nm -D --defined-only /out/libphpstan_turbo_core.so | wc -l)\"
 "

@@ -7,7 +7,7 @@
 # way GCC's register allocation does; the property proven is the source's,
 # and the GCC build ships it), then fails on any function, data section or
 # relocation that differs from the reference version's build outside Abi.o,
-# Shadow.o, TrustedTypes.o and main.o.
+# Shadow.o, TrustedTypes.o, RecursionWatchdog.o and main.o.
 #
 # phar.yml's turbo-shared-core-gate runs the same two halves on separate
 # machines: one fingerprint-linux.sh leg per version, then gate.py compare.

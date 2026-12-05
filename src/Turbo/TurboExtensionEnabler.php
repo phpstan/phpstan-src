@@ -37,6 +37,13 @@ use function realpath;
 final class TurboExtensionEnabler
 {
 
+	/**
+	 * Frames of one call stack past which the extension throws
+	 * InfiniteRecursionError into it. The analysis runs with a few hundred;
+	 * a recursion that does not end grows by about 1.5 million a second.
+	 */
+	public const RECURSION_FRAMES_LIMIT = 100_000;
+
 	private static bool $active = false;
 
 	private static bool $expectedVersionResolved = false;
@@ -188,6 +195,10 @@ final class TurboExtensionEnabler
 		Runtime::configure(require $classMapFile);
 
 		Runtime::activateShadowing($twinFiles);
+
+		// a recursion that does not end becomes an error of the file it
+		// analyses instead of the fatal error of an exhausted memory limit
+		Runtime::watchRecursion(InfiniteRecursionError::class, self::RECURSION_FRAMES_LIMIT);
 
 		// When running from a phar, arm the pthread_atfork hooks that keep
 		// phar:// reads safe in pcntl_fork()ed workers — libphar serves them

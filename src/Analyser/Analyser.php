@@ -115,11 +115,13 @@ final class Analyser
 					throw $t;
 				}
 				$internalErrorsCount++;
-				$errors[] = (new Error($t->getMessage(), $file, canBeIgnored: $t))
+				$recursion = InfiniteRecursionReport::fromThrowable($t);
+				$errors[] = (new Error($recursion !== null ? $recursion->getMessage() : $t->getMessage(), $file, canBeIgnored: $t))
 					->withIdentifier('phpstan.internal')
 					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($t),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $t->getTraceAsString(),
+						InternalError::STACK_TRACE_METADATA_KEY => $recursion !== null ? $recursion->getTrace() : InternalError::prepareTrace($t),
+						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $recursion !== null ? $recursion->getTraceAsString() : $t->getTraceAsString(),
+						InternalError::SHOULD_REPORT_BUG_METADATA_KEY => $recursion === null || $recursion->shouldReportBug(),
 					]);
 				$processedFiles = [$file];
 				if ($internalErrorsCount >= $this->internalErrorsCountLimit) {

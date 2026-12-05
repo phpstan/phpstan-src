@@ -16,7 +16,7 @@ ARG_ENABLE("phpstan-turbo", "phpstan turbo extension (yes, core or extension)", 
 
 // The sources compiled against a PHP version's own layout — the Makefile's
 // SHIM_SOURCES; everything else goes into the core.
-var PHPSTAN_TURBO_SHIM_SOURCES = ["Abi.cpp", "Shadow.cpp", "TrustedTypes.cpp", "main.cpp"];
+var PHPSTAN_TURBO_SHIM_SOURCES = ["Abi.cpp", "Shadow.cpp", "TrustedTypes.cpp", "RecursionWatchdog.cpp", "main.cpp"];
 
 // Every .cpp file of a directory under the extension, sorted, as the
 // space-separated list EXTENSION() and ADD_SOURCES() take, each name behind

@@ -38,4 +38,10 @@ class CallMethodsRuleParameterClosureTypeTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15966(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15966.php'], []);
+	}
+
 }

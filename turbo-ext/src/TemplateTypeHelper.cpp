@@ -77,6 +77,33 @@ static zv::Val pt_tth_default_or_bound(zval *type)
 	return true;
 }
 
+/* TemplateTypeHelper::mentionsTemplateNamed(): whether $type references a
+ * template called $name; false = pending exception */
+[[nodiscard]] static bool pt_tth_mentions_template_named(zval *type, zend_string *name, bool &out)
+{
+	zv::Val covariant = pt_type_template_type_variance(PT_TEMPLATE_TYPE_VARIANCE_COVARIANT);
+	if (UNEXPECTED(covariant.isUndef())) return false;
+	zv::Val references = pt_type_call_array(Z_OBJ_P(type), PT_LC("getreferencedtemplatetypes"), 1, covariant.raw());
+	if (UNEXPECTED(references.isUndef())) return false;
+	out = false;
+	for (zv::ArrayEntry entry : zv::ArrRef(references.raw())) {
+		zv::Ref reference = entry.value().deref();
+		if (UNEXPECTED(!reference.isObject())) {
+			zend_type_error("phpstan_turbo: a template type reference must be an object");
+			return false;
+		}
+		zv::Val referenceType, positionVariance;
+		if (UNEXPECTED(!pt_template_type_reference_parts(reference.raw(), referenceType, positionVariance))) return false;
+		zv::Val referenceName = pt_tth_name(referenceType.raw());
+		if (UNEXPECTED(referenceName.isUndef())) return false;
+		if (zend_string_equals(Z_STR_P(referenceName.raw()), name)) {
+			out = true;
+			break;
+		}
+	}
+	return true;
+}
+
 namespace phpstanturbo {
 
 /* Mirrors PHPStan\Type\Generic\TemplateTypeHelper (static methods only). */
@@ -276,6 +303,14 @@ void TemplateTypeHelper::resolveTemplateTypesCallback(zval *state0, zval *state1
 			if (ownName == NULL) continue;
 			zval nameZv;
 			ZVAL_STR(&nameZv, ownName);
+			/* a standin that mentions no template of that name cannot be captured
+			 * by the closure's own declaration, so it is substituted inside it */
+			zv::Val standin = pt_type_call(Z_OBJ_P(standins), PT_LC("gettype"), 1, &nameZv);
+			if (UNEXPECTED(standin.isUndef())) return;
+			if (standin.isNull()) continue;
+			bool mentions;
+			if (UNEXPECTED(!pt_tth_mentions_template_named(standin.raw(), ownName, mentions))) return;
+			if (!mentions) continue;
 			if (UNEXPECTED(!zv::Ref(innerStandins.raw()).isObject())) {
 				zend_type_error("phpstan_turbo: unsetType() must return an object");
 				return;

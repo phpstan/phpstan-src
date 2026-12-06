@@ -36,13 +36,15 @@ inline constexpr char strings[] =
 	"resolveTemplateTypes\0" /* 213 */
 	"references\0" /* 234 */
 	"createResolveTemplateTypesCallback\0" /* 245 */
-	"resolveToDefaults\0" /* 280 */
-	"resolveToBounds\0" /* 298 */
-	"toArgument\0" /* 314 */
-	"removeFinalByKeywordOverrides\0" /* 325 */
-	"templateType\0" /* 355 */
-	"PHPStan\\Type\\Generic\\TemplateType\0" /* 368 */
-	"generalizeInferredTemplateType"; /* 402 */
+	"name\0" /* 280 */
+	"mentionsTemplateNamed\0" /* 285 */
+	"resolveToDefaults\0" /* 307 */
+	"resolveToBounds\0" /* 325 */
+	"toArgument\0" /* 341 */
+	"removeFinalByKeywordOverrides\0" /* 352 */
+	"templateType\0" /* 382 */
+	"PHPStan\\Type\\Generic\\TemplateType\0" /* 395 */
+	"generalizeInferredTemplateType"; /* 429 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* resolveTemplateTypes $type */
 	reg::packed(23, 0, 32), /* resolveTemplateTypes $standins */
@@ -55,6 +57,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(69, 0, 87), /* createResolveTemplateTypesCallback $callSiteVariances */
 	reg::packed(191, MAY_BE_BOOL), /* createResolveTemplateTypesCallback $keepErrorTypes */
 	reg::packed(212, MAY_BE_CALLABLE), /* createResolveTemplateTypesCallback return */
+	reg::packed(0, 0, 5), /* mentionsTemplateNamed $type */
+	reg::packed(280, MAY_BE_STRING), /* mentionsTemplateNamed $name */
+	reg::packed(212, MAY_BE_BOOL), /* mentionsTemplateNamed return */
 	reg::packed(0, 0, 5), /* resolveToDefaults $type */
 	reg::packed(212, 0, 5), /* resolveToDefaults return */
 	reg::packed(0, 0, 5), /* resolveToBounds $type */
@@ -63,7 +68,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(212, 0, 5), /* toArgument return */
 	reg::packed(0, 0, 5), /* removeFinalByKeywordOverrides $type */
 	reg::packed(212, 0, 5), /* removeFinalByKeywordOverrides return */
-	reg::packed(355, 0, 368), /* generalizeInferredTemplateType $templateType */
+	reg::packed(382, 0, 395), /* generalizeInferredTemplateType $templateType */
 	reg::packed(0, 0, 5), /* generalizeInferredTemplateType $type */
 	reg::packed(212, 0, 5), /* generalizeInferredTemplateType return */
 };
@@ -74,11 +79,12 @@ using Sig = reg::Sig<strings, args>;
 namespace sig {
 inline constexpr sigtab::Sig resolveTemplateTypes = { { 213 /* resolveTemplateTypes */, 4, 0, 5, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig createResolveTemplateTypesCallback = { { 245 /* createResolveTemplateTypesCallback */, 4, 6, 4, 10, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveToDefaults = { { 280 /* resolveToDefaults */, 1, 11, 1, 12, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveToBounds = { { 298 /* resolveToBounds */, 1, 13, 1, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig toArgument = { { 314 /* toArgument */, 1, 15, 1, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig removeFinalByKeywordOverrides = { { 325 /* removeFinalByKeywordOverrides */, 1, 17, 1, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig generalizeInferredTemplateType = { { 402 /* generalizeInferredTemplateType */, 2, 19, 2, 21, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig mentionsTemplateNamed = { { 285 /* mentionsTemplateNamed */, 2, 11, 2, 13, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveToDefaults = { { 307 /* resolveToDefaults */, 1, 14, 1, 15, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolveToBounds = { { 325 /* resolveToBounds */, 1, 16, 1, 17, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig toArgument = { { 341 /* toArgument */, 1, 18, 1, 19, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig removeFinalByKeywordOverrides = { { 352 /* removeFinalByKeywordOverrides */, 1, 20, 1, 21, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig generalizeInferredTemplateType = { { 429 /* generalizeInferredTemplateType */, 2, 22, 2, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateTypeHelper

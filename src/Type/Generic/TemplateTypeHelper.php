@@ -60,6 +60,11 @@ final class TemplateTypeHelper
 			if ($type instanceof ParametersAcceptor) {
 				$innerStandins = $standins;
 				foreach (array_keys($type->getTemplateTypeMap()->getTypes()) as $name) {
+					$standin = $standins->getType($name);
+					if ($standin === null || !self::mentionsTemplateNamed($standin, $name)) {
+						continue;
+					}
+
 					$innerStandins = $innerStandins->unsetType($name);
 				}
 				if ($innerStandins !== $standins) {
@@ -129,6 +134,18 @@ final class TemplateTypeHelper
 		};
 
 		return $callback;
+	}
+
+	/** Whether substituting $type inside a callable declaring $name would capture one of its references. */
+	private static function mentionsTemplateNamed(Type $type, string $name): bool
+	{
+		foreach ($type->getReferencedTemplateTypes(TemplateTypeVariance::createCovariant()) as $reference) {
+			if ($reference->getType()->getName() === $name) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	public static function resolveToDefaults(Type $type): Type

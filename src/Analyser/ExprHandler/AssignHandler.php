@@ -2183,6 +2183,15 @@ final class AssignHandler implements ExprHandler
 	 */
 	private function processSureTypesForConditionalExpressionsAfterAssign(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, string $variableName, array $conditionalExpressions, SpecifiedTypes $specifiedTypes, Type $variableType, array $rhsImpurePoints, Expr $assignedExpr, ?ExpressionResult $assignedValueResult): array
 	{
+		// a false isset() narrows the expression for when it is defined - it may be undefined too
+		$possiblyUndefinedExprStrings = [];
+		foreach ($specifiedTypes->getSureTypes() as [$expr]) {
+			if (!$expr instanceof IssetExpr) {
+				continue;
+			}
+			$possiblyUndefinedExprStrings[$this->exprPrinter->printExpr($expr->getExpr())] = true;
+		}
+
 		foreach ($specifiedTypes->getSureTypes() as $exprString => [$expr, $exprType]) {
 			if (!$this->isExprSafeToProjectThroughVariable($expr, $variableName, $rhsImpurePoints, $assignedExpr)) {
 				continue;
@@ -2211,7 +2220,7 @@ final class AssignHandler implements ExprHandler
 				$expr,
 				$exprString,
 				TypeCombinator::intersect($this->currentTypeForConditionalHolder($nodeScopeResolver, $scope, $storage, $expr, $assignedExpr, $assignedValueResult), $exprType),
-				TrinaryLogic::createYes(),
+				array_key_exists($exprString, $possiblyUndefinedExprStrings) ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes(),
 			);
 		}
 

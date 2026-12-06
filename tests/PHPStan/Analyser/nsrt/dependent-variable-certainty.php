@@ -258,7 +258,7 @@ function (): void {
 	}
 };
 
-/*function (): void {
+function (): void {
 	$from = null;
 	$to = null;
 	if (rand(0, 1)) {
@@ -419,7 +419,7 @@ function (bool $b, bool $c, bool $d): void {
 
 	if ($d) {
 		assertVariableCertainty(TrinaryLogic::createYes(), $foo);
-		assertType('\'bla\'|\'ble\'', $foo);
+		assertType('\'ble\'', $foo);
 	} else {
 		assertVariableCertainty(TrinaryLogic::createMaybe(), $foo);
 		assertType('\'bla\'', $foo);
@@ -477,4 +477,4 @@ function (bool $b, bool $c, bool $d): void {
 			assertVariableCertainty(TrinaryLogic::createNo(), $foo);
 		}
 	}
-};*/
+};

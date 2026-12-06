@@ -2512,6 +2512,20 @@ private:
 		AH_VALB(types, sure ? pt_specified_types_get_sure_types(Z_OBJ_P(specifiedTypes)) : pt_specified_types_get_sure_not_types(Z_OBJ_P(specifiedTypes)));
 		if (Z_TYPE_P(types.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(types.raw())) == 0) return true;
 
+		/* the sure types: a false isset() narrows the expression for when it
+		 * is defined - it may be undefined too */
+		zv::Arr possiblyUndefinedExprStrings = zv::Arr::create(0);
+		if (sure) {
+			for (auto entry : zv::TableRef(Z_ARRVAL_P(types.raw()))) {
+				zval *expr = zend_hash_index_find(Z_ARRVAL_P(entry.value().deref().raw()), 0);
+				ZVAL_DEREF(expr);
+				if (!ahIs(expr, PT_CLASS_ISSET_EXPR)) continue;
+				zv::Str innerExprString = zv::Str::adopt(printExpr(prop(slots::exprPrinter), AH_PROP(expr, expr)));
+				AH_OKB(!innerExprString.isNull());
+				possiblyUndefinedExprStrings.set(innerExprString.get(), zv::Val::boolean(true));
+			}
+		}
+
 		for (auto entry : zv::TableRef(Z_ARRVAL_P(types.raw()))) {
 			zval *pair = entry.value().deref().raw();
 			zval *expr = zend_hash_index_find(Z_ARRVAL_P(pair), 0);
@@ -2547,7 +2561,8 @@ private:
 			} else {
 				AH_SETB(holderType, pt_type_combinator_remove(currentType.raw(), exprType));
 			}
-			AH_OKB(addConditionalExpressionHolder(conditionalExpressions, variableName, variableType, expr, exprString.get(), holderType.raw(), PT_TRI_YES));
+			zend_long certainty = zend_symtable_exists(possiblyUndefinedExprStrings.table(), exprString.get()) ? PT_TRI_MAYBE : PT_TRI_YES;
+			AH_OKB(addConditionalExpressionHolder(conditionalExpressions, variableName, variableType, expr, exprString.get(), holderType.raw(), certainty));
 		}
 
 		return true;

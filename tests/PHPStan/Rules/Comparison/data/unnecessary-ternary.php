@@ -341,3 +341,31 @@ class PhpDocReceiver
 	}
 
 }
+
+class UnionReceiver
+{
+
+	public function method(PhpDocReceiverTarget|Foo $t, ?int $i): ?int
+	{
+		// Foo has no ok(), so the call can throw an Error
+		return $t->ok() === true || $i !== null ? $i : null;
+	}
+
+}
+
+class FalsyObjectIntersection
+{
+
+	public function jsonSerializable(?\JsonSerializable $j): ?\JsonSerializable
+	{
+		// a subclass of SimpleXMLElement can implement JsonSerializable
+		return $j ?: null;
+	}
+
+	public function shortGmp(?\GMP $gmp): ?\GMP
+	{
+		// a zero GMP is falsy
+		return $gmp ?: null;
+	}
+
+}

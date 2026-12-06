@@ -22,9 +22,11 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function count;
 use function in_array;
+use function is_float;
 use function is_string;
 use function sprintf;
 
@@ -167,7 +169,8 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 		}
 
 		// 0.0 === -0.0, so `$f ?: 0.0` turns -0.0 into 0.0
-		if (!$otherType->isFloat()->no()) {
+		$otherValues = $otherType->getConstantScalarValues();
+		if (count($otherValues) === 1 && is_float($otherValues[0])) {
 			return false;
 		}
 
@@ -217,14 +220,9 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return false;
 		}
 
-		foreach (['SimpleXMLElement', 'GMP'] as $className) {
-			$falsyObjectType = new ObjectType($className);
-			if (!$type->isSuperTypeOf($falsyObjectType)->no() || !$falsyObjectType->isSuperTypeOf($type)->no()) {
-				return true;
-			}
-		}
+		$falsyObjectType = TypeCombinator::union(new ObjectType('SimpleXMLElement'), new ObjectType('GMP'));
 
-		return false;
+		return TypeCombinator::intersect($type, $falsyObjectType)->getObjectClassNames() !== [];
 	}
 
 	private function canFailInOtherBranch(Expr $expr): bool
@@ -240,16 +238,6 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	 * Whether evaluating the expression can only produce its value, so that
 	 * dropping it or evaluating it once more does not change anything.
 	 */
-	/**
-	 * mixed has every method, but it can also be null.
-	 */
-	private static function hasMethod(Type $receiverType, Node\Identifier|Expr $name): bool
-	{
-		return $name instanceof Node\Identifier
-			&& $receiverType->isObject()->yes()
-			&& $receiverType->hasMethod($name->toString())->yes();
-	}
-
 	private function isPure(Expr $expr, ExpressionResult $result, Scope $scope, bool $native): bool
 	{
 		if (
@@ -279,6 +267,16 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			|| ($node instanceof Expr\MethodCall && !self::hasMethod($native ? $scope->getNativeType($node->var) : $scope->getType($node->var), $node->name))
 			|| ($node instanceof Expr\FuncCall && $node->name instanceof Expr && !($native ? $scope->getNativeType($node->name) : $scope->getType($node->name))->isCallable()->yes())
 			|| ($node instanceof Node\Arg && ($node->byRef || $node->unpack))) === null;
+	}
+
+	/**
+	 * mixed has every method, but it can also be null.
+	 */
+	private static function hasMethod(Type $receiverType, Node\Identifier|Expr $name): bool
+	{
+		return $name instanceof Node\Identifier
+			&& $receiverType->isObject()->yes()
+			&& $receiverType->hasMethod($name->toString())->yes();
 	}
 
 }

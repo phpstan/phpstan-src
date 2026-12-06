@@ -333,6 +333,17 @@ class MissingReadOnlyPropertyAssignRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.1.0')]
+	public function testBug15961(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15961.php'], [
+			[
+				'Access to an uninitialized readonly property Bug15961\UnguardedRead::$connection.',
+				41,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
 	public function testBug13856(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-13856.php'], [

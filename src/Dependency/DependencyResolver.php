@@ -282,6 +282,10 @@ final class DependencyResolver
 	/**
 	 * The class with the classes what it declares refers to, and the same for its parents.
 	 *
+	 * Only what matters wherever the class is used: not the types of its members, @method and
+	 * @property tags included - a file accessing a member depends on them through the handler of
+	 * the access, and a file that does not would load every class they name.
+	 *
 	 * @return array<int, ClassReflection>
 	 */
 	private function buildClassDependencies(string $className): array
@@ -317,23 +321,6 @@ final class DependencyResolver
 			foreach ($classReflection->getTemplateTags() as $templateTag) {
 				$referencedTypes[] = $templateTag->getBound();
 				$referencedTypes[] = $templateTag->getDefault();
-			}
-			foreach ($classReflection->getPropertyTags() as $propertyTag) {
-				if ($propertyTag->isReadable()) {
-					$referencedTypes[] = $propertyTag->getReadableType();
-				}
-				if (!$propertyTag->isWritable()) {
-					continue;
-				}
-
-				$referencedTypes[] = $propertyTag->getWritableType();
-			}
-			foreach ($classReflection->getMethodTags() as $methodTag) {
-				$referencedTypes[] = $methodTag->getReturnType();
-				foreach ($methodTag->getParameters() as $parameter) {
-					$referencedTypes[] = $parameter->getType();
-					$referencedTypes[] = $parameter->getDefaultValue();
-				}
 			}
 			foreach ($classReflection->getExtendsTags() as $extendsTag) {
 				$referencedTypes[] = $extendsTag->getType();

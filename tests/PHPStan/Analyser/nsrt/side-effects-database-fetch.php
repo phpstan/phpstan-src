@@ -100,6 +100,51 @@ class Foo
 		assertType('string|false', $id);
 	}
 
+	public function pgsqlRowOfGivenRow(Result $result): void
+	{
+		if (pg_fetch_array($result, 0) !== false) {
+			assertType('array<int|string, string|null>', pg_fetch_array($result, 0));
+		}
+		if (pg_fetch_assoc($result, 0) !== false) {
+			assertType('array<int|string, string|null>', pg_fetch_assoc($result, 0));
+		}
+		if (pg_fetch_row($result, 0) !== false) {
+			assertType('array<int|string, string|null>', pg_fetch_row($result, 0));
+		}
+		if (pg_fetch_result(row: 0, field: 'id', result: $result) === null) {
+			assertType('null', pg_fetch_result(row: 0, field: 'id', result: $result));
+		}
+	}
+
+	/**
+	 * @param array{}|array{string} $rest
+	 */
+	public function pgsqlUnpackedArguments(Result $result, array $rest): void
+	{
+		// the two-argument form when $rest is empty
+		if (pg_fetch_result($result, 0, ...$rest) === null) {
+			assertType('string|false|null', pg_fetch_result($result, 0, ...$rest));
+		}
+	}
+
+	public function columnCountAfterFetch(PDOStatement $stmt): void
+	{
+		if ($stmt->columnCount() !== 1) {
+			return;
+		}
+
+		assertType('1', $stmt->columnCount());
+		$stmt->fetchColumn();
+		assertType('int<0, max>', $stmt->columnCount());
+	}
+
+	public function mysqliStatementMoreResults(mysqli_stmt $stmt): void
+	{
+		if ($stmt->more_results() === false) {
+			assertType('bool', $stmt->more_results());
+		}
+	}
+
 	public function pgsqlResultOfNextRow(Result $result, ?int $row): void
 	{
 		if (pg_fetch_result($result, null, 'id') === null) {

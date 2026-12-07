@@ -5,6 +5,7 @@ declare(strict_types = 1);
 namespace SideEffectsDatabaseFetchPhp84;
 
 use Odbc\Result;
+use Pdo\Pgsql;
 use function PHPStan\Testing\assertType;
 
 class Foo
@@ -26,6 +27,13 @@ class Foo
 		}
 		if (odbc_next_result($result) === false) {
 			assertType('bool', odbc_next_result($result));
+		}
+	}
+
+	public function pdoPgsqlNotify(Pgsql $pdo): void
+	{
+		if ($pdo->getNotify() === false) {
+			assertType('array|false', $pdo->getNotify());
 		}
 	}
 

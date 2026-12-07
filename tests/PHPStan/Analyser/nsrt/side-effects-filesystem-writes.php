@@ -33,8 +33,25 @@ class Foo
 	}
 
 	/**
+	 * A code generator writes a file and declares the class that
+	 * autoloading finds in it.
+	 */
+	public function generatedClassAfterWrite(string $path): void
+	{
+		if (!class_exists('SideEffectsFilesystemWrites\\Generated')) {
+			file_put_contents($path, '<?php namespace SideEffectsFilesystemWrites; class Generated {}');
+			assertType('bool', class_exists('SideEffectsFilesystemWrites\\Generated'));
+		}
+		if (!function_exists('SideEffectsFilesystemWrites\\generated')) {
+			touch($path);
+			assertType('bool', function_exists('SideEffectsFilesystemWrites\\generated'));
+		}
+	}
+
+	/**
 	 * They change the files and directories the stat readers report on,
-	 * and no other global state.
+	 * and the negative results of existence checks, which autoloading
+	 * may turn into positive ones, but no other global state.
 	 */
 	public function filesystemWritesForgetOnlyFilesystemReads(string $case, string $file, string $source): void
 	{
@@ -63,7 +80,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -75,7 +92,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -87,7 +104,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -99,7 +116,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -111,7 +128,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -123,7 +140,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -135,7 +152,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -147,7 +164,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -159,7 +176,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -171,7 +188,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -183,7 +200,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -195,7 +212,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -207,7 +224,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -219,7 +236,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -231,7 +248,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -243,7 +260,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -255,7 +272,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -267,7 +284,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -279,7 +296,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));
@@ -291,7 +308,7 @@ class Foo
 
 			assertType('string', $_POST['id']);
 			assertType('string', ini_get('x'));
-			assertType('false', function_exists('my_polyfill'));
+			assertType('bool', function_exists('my_polyfill'));
 			assertType('bool', is_file($file));
 			assertType('bool', file_exists($file));
 			assertType('int<0, max>|false', filesize($file));

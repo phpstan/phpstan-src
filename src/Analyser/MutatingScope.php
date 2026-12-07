@@ -566,7 +566,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * Forgets what a call with $sideEffects may have changed in global state:
 	 * every volatile expression when it lists writes-global, and only the
 	 * calls that read the named parts when it lists sub-effects such as
-	 * writes-global.stat-cache, which clearstatcache() lists.
+	 * writes-global.stat-cache, which clearstatcache() lists. Writing the stat
+	 * cache also forgets negative existence checks: the call may write a file
+	 * that declares the missing class or function.
 	 */
 	public function invalidateGlobalStateWrittenBy(SideEffects $sideEffects): self
 	{
@@ -580,7 +582,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		$expressionTypes = $this->expressionTypes;
 		$nativeExpressionTypes = $this->nativeExpressionTypes;
-		if (!VolatileExpressionHelper::invalidateGlobalStateReads($this, $this->services->reflectionProvider, $expressionTypes, $nativeExpressionTypes, $writtenStates)) {
+		$changed = VolatileExpressionHelper::invalidateGlobalStateReads($this, $this->services->reflectionProvider, $expressionTypes, $nativeExpressionTypes, $writtenStates);
+		if (in_array('stat-cache', $writtenStates, true)) {
+			// the file written may declare a class or a function that autoloading then finds
+			$changed = VolatileExpressionHelper::invalidateNegativeExistenceChecks($this, $expressionTypes, $nativeExpressionTypes) || $changed;
+		}
+
+		if (!$changed) {
 			return $this;
 		}
 

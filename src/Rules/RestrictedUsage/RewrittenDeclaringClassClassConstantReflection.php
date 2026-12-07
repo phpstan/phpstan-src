@@ -92,7 +92,7 @@ final class RewrittenDeclaringClassClassConstantReflection implements ClassConst
 
 	public function describe(): string
 	{
-		return sprintf('%s::%s', $this->getDeclaringClass()->getDisplayName(), $this->getName());
+		return sprintf('%s::%s', $this->getDeclaringClass()->getDisplayName(false), $this->getName());
 	}
 
 	public function isBuiltin(): TrinaryLogic

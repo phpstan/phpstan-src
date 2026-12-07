@@ -705,6 +705,18 @@ class InstantiationRuleTest extends RuleTestCase
 				'Constant IntlDateFormatter::GREGORIAN is not allowed for parameter #2 $dateType of class IntlDateFormatter constructor.',
 				18,
 			],
+			[
+				'Constant RegexIterator::USE_KEY is not allowed for parameter #3 $mode of class RegexIterator constructor.',
+				26,
+			],
+			[
+				'Constants MultipleIterator::MIT_KEYS_NUMERIC, MultipleIterator::MIT_KEYS_ASSOC cannot be combined for parameter #1 $flags of class MultipleIterator constructor.',
+				28,
+			],
+			[
+				'Constant RecursiveTreeIterator::PREFIX_LEFT is not allowed for parameter #4 $mode of class RecursiveTreeIterator constructor.',
+				30,
+			],
 		]);
 	}
 

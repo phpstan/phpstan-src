@@ -163,6 +163,10 @@ final class Filler
 
 }
 
+/**
+ * A by-reference parameter of a method is written back, so a property passed
+ * to it is reported as an assignment, next to the call itself.
+ */
 final class ThroughMethods
 {
 
@@ -179,6 +183,29 @@ final class ThroughMethods
 	public function viaStaticMethod(): int
 	{
 		return Filler::fillStatically($this->items);
+	}
+
+}
+
+final class ThroughGlobal
+{
+
+	/**
+	 * The property of an object reached through global is written too, so it is
+	 * reported next to the access, like an assignment to it.
+	 *
+	 * @phpstan-pure
+	 */
+	public function movePointer(): int
+	{
+		global $holder;
+		if (!$holder instanceof Holder) {
+			return 0;
+		}
+
+		next($holder->items);
+
+		return 1;
 	}
 
 }

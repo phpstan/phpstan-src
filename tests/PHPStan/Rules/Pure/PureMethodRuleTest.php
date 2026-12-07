@@ -549,19 +549,27 @@ class PureMethodRuleTest extends RuleTestCase
 			],
 			[
 				'Impure call to method PureByRefPropertyWrites\\Filler::fill() in pure method PureByRefPropertyWrites\\ThroughMethods::viaMethod().',
-				175,
+				179,
 			],
 			[
 				'Impure property assignment in pure method PureByRefPropertyWrites\\ThroughMethods::viaMethod().',
-				175,
+				179,
 			],
 			[
 				'Impure call to method PureByRefPropertyWrites\\Filler::fillStatically() in pure method PureByRefPropertyWrites\\ThroughMethods::viaStaticMethod().',
-				181,
+				185,
 			],
 			[
 				'Impure property assignment in pure method PureByRefPropertyWrites\\ThroughMethods::viaStaticMethod().',
-				181,
+				185,
+			],
+			[
+				'Impure global variable in pure method PureByRefPropertyWrites\\ThroughGlobal::movePointer().',
+				201,
+			],
+			[
+				'Impure call to function next() in pure method PureByRefPropertyWrites\\ThroughGlobal::movePointer().',
+				206,
 			],
 		]);
 	}

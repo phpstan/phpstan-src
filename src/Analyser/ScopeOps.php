@@ -4,6 +4,7 @@ namespace PHPStan\Analyser;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\NullsafePropertyFetch;
@@ -22,6 +23,7 @@ use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParameterReflection;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\NeverType;
@@ -852,6 +854,7 @@ final class ScopeOps
 		array $conditionalExpressions,
 		bool $keepPropertyFetches = false,
 		?array $preservedPropertyNames = null,
+		?Type $writtenArrayKey = null,
 	): ?array
 	{
 		$invalidated = false;
@@ -873,7 +876,7 @@ final class ScopeOps
 			) {
 				continue;
 			}
-			if (!self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $exprTypeHolder->getExpr(), $exprString, $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames)) {
+			if (!self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $exprTypeHolder->getExpr(), $exprString, $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames, $writtenArrayKey)) {
 				continue;
 			}
 
@@ -894,7 +897,7 @@ final class ScopeOps
 				|| self::keyMayHideSubExpressions($conditionalExprString)
 			) {
 				$firstHolder = $holders[array_key_first($holders)]->getTypeHolder();
-				if (self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $firstHolder->getExpr(), self::nodeKey($firstHolder->getExpr(), $exprPrinter), $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames)) {
+				if (self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $firstHolder->getExpr(), self::nodeKey($firstHolder->getExpr(), $exprPrinter), $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames, $writtenArrayKey)) {
 					$invalidated = true;
 					continue;
 				}
@@ -924,7 +927,7 @@ final class ScopeOps
 				$shouldKeep = true;
 				$conditionalTypeHolders = $holder->getConditionExpressionTypeHolders();
 				foreach ($conditionalTypeHolders as $conditionalTypeHolderExprString => $conditionalTypeHolder) {
-					if (self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $conditionalTypeHolder->getExpr(), $conditionalTypeHolderExprString, invalidatingClass: $invalidatingClass, keepPropertyFetches: $keepPropertyFetches, preservedPropertyNames: $preservedPropertyNames)) {
+					if (self::shouldInvalidateExpression($scope, $exprPrinter, $exprStringToInvalidate, $expressionToInvalidate, $conditionalTypeHolder->getExpr(), $conditionalTypeHolderExprString, invalidatingClass: $invalidatingClass, keepPropertyFetches: $keepPropertyFetches, preservedPropertyNames: $preservedPropertyNames, writtenArrayKey: $writtenArrayKey)) {
 						$invalidated = true;
 						$shouldKeep = false;
 						break;
@@ -967,8 +970,28 @@ final class ScopeOps
 	 *
 	 * @param class-string<Expr> $expressionToInvalidateClass
 	 */
-	private static function containsExpressionToInvalidate(Scope $scope, ExprPrinter $exprPrinter, Node $node, string $expressionToInvalidateClass, string $exprStringToInvalidate): bool
+	private static function containsExpressionToInvalidate(Scope $scope, ExprPrinter $exprPrinter, Node $node, string $expressionToInvalidateClass, string $exprStringToInvalidate, ?Type $writtenArrayKey): bool
 	{
+		if (
+			$writtenArrayKey !== null
+			&& $node instanceof ArrayDimFetch
+			&& $node->dim !== null
+			&& $node->var instanceof $expressionToInvalidateClass
+			&& self::nodeKey($node->var, $exprPrinter) === $exprStringToInvalidate
+		) {
+			// an offset the write left alone holds the same value as before
+			$keyType = self::getLiteralArrayKeyType($node->dim);
+			if ($keyType !== null && !$keyType->equals($writtenArrayKey)) {
+				return false;
+			}
+		}
+
+		if ($node instanceof VirtualNode) {
+			// a virtual node can stand for more than the value of its sub-nodes,
+			// like the whole container before an offset's first write
+			$writtenArrayKey = null;
+		}
+
 		if (
 			$exprStringToInvalidate === '$this'
 			&& $node instanceof Name
@@ -990,14 +1013,14 @@ final class ScopeOps
 		foreach ($node->getSubNodeNames() as $subNodeName) {
 			$subNode = $node->$subNodeName;
 			if ($subNode instanceof Node) {
-				if (self::containsExpressionToInvalidate($scope, $exprPrinter, $subNode, $expressionToInvalidateClass, $exprStringToInvalidate)) {
+				if (self::containsExpressionToInvalidate($scope, $exprPrinter, $subNode, $expressionToInvalidateClass, $exprStringToInvalidate, $writtenArrayKey)) {
 					return true;
 				}
 			} elseif (is_array($subNode)) {
 				foreach ($subNode as $subNodeItem) {
 					if (
 						$subNodeItem instanceof Node
-						&& self::containsExpressionToInvalidate($scope, $exprPrinter, $subNodeItem, $expressionToInvalidateClass, $exprStringToInvalidate)
+						&& self::containsExpressionToInvalidate($scope, $exprPrinter, $subNodeItem, $expressionToInvalidateClass, $exprStringToInvalidate, $writtenArrayKey)
 					) {
 						return true;
 					}
@@ -1009,11 +1032,31 @@ final class ScopeOps
 	}
 
 	/**
+	 * The array key a literal offset ends up as, so that offsets addressing the
+	 * same element compare as equal - `$a[1]`, `$a['1']` and `$a[1.5]` all read
+	 * the same one.
+	 */
+	public static function getLiteralArrayKeyType(Expr $expr): ?Type
+	{
+		if (
+			$expr instanceof Node\Scalar\Int_
+			|| $expr instanceof Node\Scalar\String_
+			|| $expr instanceof Node\Scalar\Float_
+		) {
+			return ConstantTypeHelper::getTypeFromValue($expr->value)->toArrayKey();
+		}
+
+		return null;
+	}
+
+	/**
 	 * Mirrors the former MutatingScope::shouldInvalidateExpression().
 	 *
 	 * @param array<string, true>|null $preservedPropertyNames
+	 * @param Type|null $writtenArrayKey The only key of the array in $exprToInvalidate that changed:
+	 *                                   reads of its other literal offsets stay valid.
 	 */
-	public static function shouldInvalidateExpression(MutatingScope $scope, ExprPrinter $exprPrinter, string $exprStringToInvalidate, Expr $exprToInvalidate, Expr $expr, string $exprString, bool $requireMoreCharacters = false, ?ClassReflection $invalidatingClass = null, bool $keepPropertyFetches = false, ?array $preservedPropertyNames = null): bool
+	public static function shouldInvalidateExpression(MutatingScope $scope, ExprPrinter $exprPrinter, string $exprStringToInvalidate, Expr $exprToInvalidate, Expr $expr, string $exprString, bool $requireMoreCharacters = false, ?ClassReflection $invalidatingClass = null, bool $keepPropertyFetches = false, ?array $preservedPropertyNames = null, ?Type $writtenArrayKey = null): bool
 	{
 		if (
 			$expr instanceof IntertwinedVariableByReferenceWithExpr
@@ -1092,7 +1135,7 @@ final class ScopeOps
 			return false;
 		}
 
-		if (!self::containsExpressionToInvalidate($scope, $exprPrinter, $expr, get_class($exprToInvalidate), $exprStringToInvalidate)) {
+		if (!self::containsExpressionToInvalidate($scope, $exprPrinter, $expr, get_class($exprToInvalidate), $exprStringToInvalidate, $writtenArrayKey)) {
 			return false;
 		}
 

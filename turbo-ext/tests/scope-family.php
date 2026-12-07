@@ -265,9 +265,9 @@ final class PhpScope extends MutatingScope
 	 *
 	 * @param list<string> $intertwinedPropagatedFrom
 	 */
-	public function assignVariable(string $variableName, Type $type, Type $nativeType, object $certainty, array $intertwinedPropagatedFrom = []): MutatingScope
+	public function assignVariable(string $variableName, Type $type, Type $nativeType, object $certainty, array $intertwinedPropagatedFrom = [], ?Type $writtenArrayKey = null): MutatingScope
 	{
-		return parent::assignVariable($variableName, $type, $nativeType, $certainty instanceof \PHPStanTurbo\TrinaryLogic ? self::phpTrinary($certainty) : $certainty, $intertwinedPropagatedFrom);
+		return parent::assignVariable($variableName, $type, $nativeType, $certainty instanceof \PHPStanTurbo\TrinaryLogic ? self::phpTrinary($certainty) : $certainty, $intertwinedPropagatedFrom, $writtenArrayKey);
 	}
 
 	public function enterForeachKey(object $originalScope, Node\Expr $iteratee, Type $iterateeType, Type $nativeIterateeType, string $keyName): MutatingScope
@@ -1747,6 +1747,9 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'assignVariable(maybe)' => static fn () => $scope->assignVariable('assignedHere', $int, $string, $maybe),
 				'assignVariable(this)' => static fn () => $scope->assignVariable('this', $int, $int, $yes),
 				'assignVariable(propagated)' => static fn () => $scope->assignVariable('assignedHere', $int, $int, $yes, ['assignedHere', 'other']),
+				// writing $items[1] keeps what is known about $items[0], writing $items[0] forgets it
+				'assignVariable(other literal offset written)' => static fn () => $scope->assignVariable('items', $arrayType, $arrayType, $yes, [], $type(\PHPStan\Type\Constant\ConstantIntegerType::class, 1)),
+				'assignVariable(same literal offset written)' => static fn () => $scope->assignVariable('items', $arrayType, $arrayType, $yes, [], $type(\PHPStan\Type\Constant\ConstantStringType::class, '0')),
 				// TypeUtils::findThisType() tests `instanceof ThisType` against
 				// each side's own class, so the probe's $this type must be that
 				// side's too (the walk's own type is a PHP one on both sides)
@@ -1758,6 +1761,8 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'invalidateExpression(var, keep property fetches)' => static fn () => $scope->invalidateExpression($thisVar, false, null, true),
 				'invalidateExpression(property)' => static fn () => $scope->invalidateExpression($propFetch),
 				'invalidateExpression(property, invalidating class)' => static fn () => $scope->invalidateExpression($propFetch, false, $sfHolderReflection),
+				'invalidateExpression(var, other literal offset written)' => static fn () => $scope->invalidateExpression($iteratee, writtenArrayKey: $type(\PHPStan\Type\Constant\ConstantIntegerType::class, 1)),
+				'invalidateExpression(var, same literal offset written)' => static fn () => $scope->invalidateExpression($iteratee, writtenArrayKey: $type(\PHPStan\Type\Constant\ConstantIntegerType::class, 0)),
 				'invalidateExpression(unknown)' => static fn () => $scope->invalidateExpression(new \PhpParser\Node\Expr\Variable('neverTracked')),
 				'isPrivatePropertyOfDifferentClass(property)' => static fn () => $scope->isPrivatePropertyOfDifferentClass($propFetch, $sfHolderReflection),
 				'isPrivatePropertyOfDifferentClass(static property)' => static fn () => $scope->isPrivatePropertyOfDifferentClass($staticPropFetch, $sfCustomReflection),

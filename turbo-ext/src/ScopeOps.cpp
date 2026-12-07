@@ -19,6 +19,7 @@ namespace sigs = ptdecl::ScopeOps::sig;
 #include "zv.h"
 #include "TypeOps.h"
 #include "TypeTraits.h"
+#include "Engine.h"
 
 #include <cstring>
 
@@ -1072,7 +1073,8 @@ public:
 		zv::TableRef nativeExpressionTypes,
 		zv::TableRef conditionalExpressions,
 		bool keepPropertyFetches,
-		HashTable *preservedPropertyNames)
+		HashTable *preservedPropertyNames,
+		zval *writtenArrayKey)
 	{
 		InvalidationQuery query = {
 			scope,
@@ -1083,6 +1085,7 @@ public:
 			zend_string_equals_literal(exprStringToInvalidate, "$this"),
 			keepPropertyFetches,
 			preservedPropertyNames,
+			writtenArrayKey,
 		};
 
 		/* Mirrors the twin's $canUseKeyPrefilter: outside shouldInvalidate()'s
@@ -1260,7 +1263,7 @@ public:
 	}
 
 	/* Mirrors ScopeOps::shouldInvalidateExpression(). */
-	static bool shouldInvalidateExpression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, bool *failed)
+	static bool shouldInvalidateExpression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, zval *writtenArrayKey, bool *failed)
 	{
 		InvalidationQuery query = {
 			scope,
@@ -1271,8 +1274,38 @@ public:
 			zend_string_equals_literal(exprStringToInvalidate, "$this"),
 			keepPropertyFetches,
 			preservedPropertyNames,
+			writtenArrayKey,
 		};
 		return shouldInvalidate(query, exprString, expr, requireMoreCharacters, failed);
+	}
+
+	/*
+	 * Mirrors ScopeOps::getLiteralArrayKeyType(): the array key a literal
+	 * offset ends up as, so that `$a[1]`, `$a['1']` and `$a[1.5]` compare as
+	 * the same element; null for any other expression, UNDEF = pending
+	 * exception.
+	 */
+	static zv::Val getLiteralArrayKeyType(zend_object *expr)
+	{
+		zend_class_entry *intCe = pt_class(PT_CLASS_SCALAR_INT);
+		zend_class_entry *stringCe = pt_class(PT_CLASS_SCALAR_STRING);
+		zend_class_entry *floatCe = pt_class(PT_CLASS_SCALAR_FLOAT);
+		if (UNEXPECTED(intCe == NULL || stringCe == NULL || floatCe == NULL)) return zv::Val();
+		if (!instanceof_function(expr->ce, intCe) && !instanceof_function(expr->ce, stringCe) && !instanceof_function(expr->ce, floatCe)) {
+			return zv::Val::null();
+		}
+		int32_t valueOffset = pt_instance_prop_offset(expr->ce, "value", sizeof("value") - 1);
+		if (UNEXPECTED(valueOffset < 0)) {
+			zend_throw_error(NULL, "phpstan_turbo: %s has no value property", ZSTR_VAL(expr->ce->name));
+			return zv::Val();
+		}
+		zv::Val type = pt_constant_type_helper_get_type_from_value(zv::ObjRef(expr).propAtOffset((uint32_t) valueOffset).deref().raw());
+		if (UNEXPECTED(type.isUndef())) return zv::Val();
+		if (UNEXPECTED(!type.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function toArrayKey() on %s", zend_zval_value_name(type.raw()));
+			return zv::Val();
+		}
+		return pt_type_op(type.ref().asObject(), PT_OP_TO_ARRAY_KEY, 0, NULL);
 	}
 
 	/* Mirrors ScopeOps::getIntertwinedRefRootVariableName(). */
@@ -1790,6 +1823,7 @@ private:
 		bool isThis;
 		bool keepPropertyFetches;
 		HashTable *preservedPropertyNames; /* may be NULL */
+		zval *writtenArrayKey; /* may be NULL */
 	};
 
 	static bool strContains(zend_string *haystack, const char *needle, size_t len)
@@ -1917,6 +1951,86 @@ private:
 			return false;
 		}
 		return zend_string_equals(nodeKey.get(), ctx->invalidate_str);
+	}
+
+	/*
+	 * containsExpressionToInvalidate() of the twin for a write of the single
+	 * literal key writtenArrayKey: a fetch of another literal offset of the
+	 * invalidated expression reads an element the write left alone, so it is
+	 * skipped with its sub-nodes. Below a VirtualNode the key is forgotten -
+	 * the node can stand for more than its sub-nodes - and the plain walk
+	 * takes over.
+	 */
+	static bool containsSkippingOtherOffsets(zend_object *node, pt_find_ctx *ctx, zval *writtenArrayKey)
+	{
+		zend_class_entry *arrayDimFetchCe = pt_class(PT_CLASS_ARRAY_DIM_FETCH);
+		zend_class_entry *virtualNodeCe = pt_class(PT_CLASS_VIRTUAL_NODE);
+		zend_class_entry *nodeCe = pt_class(PT_CLASS_NODE);
+		if (UNEXPECTED(arrayDimFetchCe == NULL || virtualNodeCe == NULL || nodeCe == NULL)) {
+			ctx->failed = true;
+			return false;
+		}
+
+		if (instanceof_function(node->ce, arrayDimFetchCe)) {
+			int32_t varOffset = pt_instance_prop_offset(node->ce, "var", sizeof("var") - 1);
+			int32_t dimOffset = pt_instance_prop_offset(node->ce, "dim", sizeof("dim") - 1);
+			if (EXPECTED(varOffset >= 0 && dimOffset >= 0)) {
+				zv::Ref var = zv::ObjRef(node).propAtOffset((uint32_t) varOffset).deref();
+				zv::Ref dim = zv::ObjRef(node).propAtOffset((uint32_t) dimOffset).deref();
+				if (dim.isObject() && var.isObject() && instanceof_function(var.asObject()->ce, ctx->target_ce)) {
+					zv::Str varKey = zv::Str::adopt(pt_node_key(var.asObject(), ctx->expr_printer));
+					if (UNEXPECTED(varKey.isNull())) {
+						ctx->failed = true;
+						return false;
+					}
+					if (zend_string_equals(varKey.get(), ctx->invalidate_str)) {
+						zv::Val keyType = getLiteralArrayKeyType(dim.asObject());
+						if (UNEXPECTED(keyType.isUndef())) {
+							ctx->failed = true;
+							return false;
+						}
+						if (!keyType.ref().isNull()) {
+							zv::Val equals = pt_type_op(keyType.ref().asObject(), PT_OP_EQUALS, 1, writtenArrayKey);
+							if (UNEXPECTED(equals.isUndef())) {
+								ctx->failed = true;
+								return false;
+							}
+							if (!zend_is_true(equals.raw())) return false;
+						}
+					}
+				}
+			}
+		}
+
+		if (instanceof_function(node->ce, virtualNodeCe)) {
+			return pt_find_first_recursive(node, invalidationMatcher, ctx) != NULL;
+		}
+
+		if (invalidationMatcher(node, ctx)) return true;
+		if (UNEXPECTED(ctx->failed)) return false;
+
+		pt_node_class_info *info = pt_node_class_info_for_object(node);
+		if (info == NULL || !PT_HAS_SUBNODES(info)) return false;
+		for (uint32_t i = 0; i < info->subnode_count; i++) {
+			zval *val = OBJ_PROP(node, info->subnode_offsets[i]);
+			ZVAL_DEREF(val);
+			if (Z_TYPE_P(val) == IS_OBJECT) {
+				if (instanceof_function(Z_OBJCE_P(val), nodeCe)) {
+					bool found = false;
+					pt_engine_with_stack([&]() { found = containsSkippingOtherOffsets(Z_OBJ_P(val), ctx, writtenArrayKey); });
+					if (found || ctx->failed) return found;
+				}
+			} else if (Z_TYPE_P(val) == IS_ARRAY) {
+				for (auto item : zv::TableRef(Z_ARRVAL_P(val))) {
+					zv::Ref element = item.value().deref();
+					if (!element.isObject() || !instanceof_function(element.asObject()->ce, nodeCe)) continue;
+					bool found = false;
+					pt_engine_with_stack([&]() { found = containsSkippingOtherOffsets(element.asObject(), ctx, writtenArrayKey); });
+					if (found || ctx->failed) return found;
+				}
+			}
+		}
+		return false;
 	}
 
 	/*
@@ -2135,7 +2249,9 @@ private:
 			ctx.class_reflection_fetched = false;
 			ctx.failed = false;
 
-			zend_object *found = pt_find_first_recursive(expr, invalidationMatcher, &ctx);
+			bool found = query.writtenArrayKey != NULL
+				? containsSkippingOtherOffsets(expr, &ctx, query.writtenArrayKey)
+				: pt_find_first_recursive(expr, invalidationMatcher, &ctx) != NULL;
 			if (ctx.class_reflection_fetched) {
 				zval_ptr_dtor(&ctx.class_reflection);
 			}
@@ -2143,7 +2259,7 @@ private:
 				*failed = true;
 				return false;
 			}
-			if (found == NULL) return false;
+			if (!found) return false;
 		}
 
 		/* Post-checks calling back into the scope (rare paths) */
@@ -2355,7 +2471,8 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 		bool require_more_characters;
 		bool keep_property_fetches = false;
 		HashTable *expression_types, *native_expression_types, *conditional_expressions, *preserved_property_names = NULL;
-		ZEND_PARSE_PARAMETERS_START(9, 11)
+		zval *written_array_key = NULL;
+		ZEND_PARSE_PARAMETERS_START(9, 12)
 			Z_PARAM_OBJECT(scope)
 			Z_PARAM_OBJECT(expr_printer)
 			Z_PARAM_STR(invalidate_str)
@@ -2368,9 +2485,10 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_BOOL(keep_property_fetches)
 			Z_PARAM_ARRAY_HT_OR_NULL(preserved_property_names)
+			Z_PARAM_OBJECT_OR_NULL(written_array_key)
 		ZEND_PARSE_PARAMETERS_END();
 		pt_init_strs();
-		zv::Val result = ScopeOps::invalidateExpressionEntries(scope, expr_printer, invalidate_str, expr_to_invalidate, require_more_characters, invalidating_class, zv::TableRef(expression_types), zv::TableRef(native_expression_types), zv::TableRef(conditional_expressions), keep_property_fetches, preserved_property_names);
+		zv::Val result = ScopeOps::invalidateExpressionEntries(scope, expr_printer, invalidate_str, expr_to_invalidate, require_more_characters, invalidating_class, zv::TableRef(expression_types), zv::TableRef(native_expression_types), zv::TableRef(conditional_expressions), keep_property_fetches, preserved_property_names, written_array_key);
 		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
 		result.intoReturnValue(return_value);
 	});
@@ -2381,7 +2499,8 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 		bool require_more_characters = false;
 		bool keep_property_fetches = false;
 		HashTable *preserved_property_names = NULL;
-		ZEND_PARSE_PARAMETERS_START(6, 10)
+		zval *written_array_key = NULL;
+		ZEND_PARSE_PARAMETERS_START(6, 11)
 			Z_PARAM_OBJECT(scope)
 			Z_PARAM_OBJECT(expr_printer)
 			Z_PARAM_STR(invalidate_str)
@@ -2393,12 +2512,21 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 			Z_PARAM_OBJECT_OR_NULL(invalidating_class)
 			Z_PARAM_BOOL(keep_property_fetches)
 			Z_PARAM_ARRAY_HT_OR_NULL(preserved_property_names)
+			Z_PARAM_OBJECT_OR_NULL(written_array_key)
 		ZEND_PARSE_PARAMETERS_END();
 		pt_init_strs();
 		bool failed = false;
-		bool result = ScopeOps::shouldInvalidateExpression(scope, expr_printer, invalidate_str, expr_to_invalidate, Z_OBJ_P(expr), expr_string, require_more_characters, invalidating_class, keep_property_fetches, preserved_property_names, &failed);
+		bool result = ScopeOps::shouldInvalidateExpression(scope, expr_printer, invalidate_str, expr_to_invalidate, Z_OBJ_P(expr), expr_string, require_more_characters, invalidating_class, keep_property_fetches, preserved_property_names, written_array_key, &failed);
 		if (UNEXPECTED(failed)) RETURN_THROWS();
 		RETURN_BOOL(result);
+	});
+
+	cls.method(sigs::getLiteralArrayKeyType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr;
+		if (!zp::parse<zp::Obj>(execute_data, expr)) RETURN_THROWS();
+		zv::Val result = ScopeOps::getLiteralArrayKeyType(Z_OBJ_P(expr));
+		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
+		result.intoReturnValue(return_value);
 	});
 
 	cls.method(sigs::getIntertwinedRefRootVariableName, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -2543,10 +2671,15 @@ zv::Val pt_scope_ops_scope_with(zval *scope, HashTable *expressionTypes, HashTab
 	return ScopeOps::scopeWith(scope, expressionTypes, nativeExpressionTypes, conditionalExpressions, currentlyAssignedExpressions, currentlyAllowedUndefinedExpressions, inFunctionCallsStack, inFirstLevelStatement, afterExtractCall);
 }
 
-zv::Val pt_scope_ops_invalidate_expression_entries(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions, bool keepPropertyFetches, HashTable *preservedPropertyNames)
+zv::Val pt_scope_ops_invalidate_expression_entries(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions, bool keepPropertyFetches, HashTable *preservedPropertyNames, zval *writtenArrayKey)
 {
 	pt_init_strs();
-	return ScopeOps::invalidateExpressionEntries(scope, exprPrinter, exprStringToInvalidate, expressionToInvalidate, requireMoreCharacters, invalidatingClass, zv::TableRef(expressionTypes), zv::TableRef(nativeExpressionTypes), zv::TableRef(conditionalExpressions), keepPropertyFetches, preservedPropertyNames);
+	return ScopeOps::invalidateExpressionEntries(scope, exprPrinter, exprStringToInvalidate, expressionToInvalidate, requireMoreCharacters, invalidatingClass, zv::TableRef(expressionTypes), zv::TableRef(nativeExpressionTypes), zv::TableRef(conditionalExpressions), keepPropertyFetches, preservedPropertyNames, writtenArrayKey);
+}
+
+zv::Val pt_scope_ops_get_literal_array_key_type(zend_object *expr)
+{
+	return ScopeOps::getLiteralArrayKeyType(expr);
 }
 
 zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions)
@@ -2585,10 +2718,10 @@ zv::Val pt_scope_ops_create_conditional_expressions(HashTable *conditionalExpres
 	return ScopeOps::createConditionalExpressions(zv::TableRef(conditionalExpressions), zv::TableRef(ourExpressionTypes), zv::TableRef(theirExpressionTypes), zv::TableRef(mergedExpressionTypes), zv::TableRef(differingKeys));
 }
 
-bool pt_scope_ops_should_invalidate_expression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, bool *failed)
+bool pt_scope_ops_should_invalidate_expression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, bool *failed, zval *writtenArrayKey)
 {
 	pt_init_strs();
-	return ScopeOps::shouldInvalidateExpression(scope, exprPrinter, exprStringToInvalidate, exprToInvalidate, expr, exprString, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, failed);
+	return ScopeOps::shouldInvalidateExpression(scope, exprPrinter, exprStringToInvalidate, exprToInvalidate, expr, exprString, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, writtenArrayKey, failed);
 }
 
 /* }}} */

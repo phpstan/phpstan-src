@@ -1427,11 +1427,11 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 				21,
 			],
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, header?: array{_pointer: \'header[0][id]\'}, startSign?: string, ...}>, transaction?: non-empty-array<array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header: array{_pointer: \'header[0][id]\'}, reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, startSign?: string, ...}>, transaction?: non-empty-array<array{description: string}>}.',
 				37,
 			],
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, header?: array{_pointer: \'header[0][id]\'}, startSign?: string, ...}>, transaction?: non-empty-array<array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header: array{_pointer: \'header[0][id]\'}, reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, startSign?: string, ...}>, transaction?: non-empty-array<array{description: string}>}.',
 				47,
 			],
 		]);
@@ -1451,11 +1451,11 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15870.php'], [
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header: array{_pointer: \'header[0][id]\'}, endBalance?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, number?: string, sequence?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
 				32,
 			],
 			[
-				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header?: array{_pointer: \'header[0][id]\'}, endBalance?: string, number?: string, sequence?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
+				'Offset \'transaction\' might not exist on array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header: array{_pointer: \'header[0][id]\'}, endBalance?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string, number?: string, sequence?: string, ...}>, transaction?: non-empty-array<int, array{description: string}>}.',
 				38,
 			],
 		]);

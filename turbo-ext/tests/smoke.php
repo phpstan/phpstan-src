@@ -702,6 +702,22 @@ foreach ($rootNameCases as $label => $rootNameExpr) {
 	);
 }
 
+// getLiteralArrayKeyType
+$literalKeyCases = [
+	'int' => new \PhpParser\Node\Scalar\Int_(1),
+	'numeric string' => new \PhpParser\Node\Scalar\String_('1'),
+	'string' => new \PhpParser\Node\Scalar\String_('key'),
+	'float' => new \PhpParser\Node\Scalar\Float_(1.5),
+	'variable' => new \PhpParser\Node\Expr\Variable('k'),
+];
+foreach ($literalKeyCases as $label => $literalKeyExpr) {
+	$literalKeyDescriptions = array_map(
+		static fn (string $class): ?string => $class::getLiteralArrayKeyType($literalKeyExpr)?->describe(\PHPStan\Type\VerbosityLevel::precise()),
+		$scopeOpsClasses,
+	);
+	check($literalKeyDescriptions['php'] === $literalKeyDescriptions['native'], "ScopeOps getLiteralArrayKeyType: $label: " . json_encode($literalKeyDescriptions));
+}
+
 // nodeKey
 $exprPrinter = new \PHPStan\Node\Printer\ExprPrinter(new \PHPStan\Node\Printer\Printer());
 $arrayMapClosure = new \PhpParser\Node\Expr\Closure();
@@ -4377,7 +4393,7 @@ $vapRecordingScope = static fn (\PHPStan\Analyser\MutatingScope $scope): \PHPSta
 	/** @var list<array{string, string, string, string}> */
 	public array $assigned = [];
 
-	public function assignVariable(string $variableName, $type, $nativeType, $certainty, array $intertwinedPropagatedFrom = []): self
+	public function assignVariable(string $variableName, $type, $nativeType, $certainty, array $intertwinedPropagatedFrom = [], $writtenArrayKey = null): self
 	{
 		$this->assigned[] = [$variableName, $type->describe(\PHPStan\Type\VerbosityLevel::precise()), $nativeType->describe(\PHPStan\Type\VerbosityLevel::precise()), $certainty->describe(), func_num_args()];
 		return $this;

@@ -3317,11 +3317,16 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	/**
 	 * @param list<string> $intertwinedPropagatedFrom
+	 * @param Type|null $writtenArrayKey The only key of the array in the variable the assignment
+	 *                                   changed, written by `$a['key'] = ...`: what is known about
+	 *                                   its other literal offsets is kept.
 	 */
-	public function assignVariable(string $variableName, Type $type, Type $nativeType, TrinaryLogic $certainty, array $intertwinedPropagatedFrom = []): self
+	public function assignVariable(string $variableName, Type $type, Type $nativeType, TrinaryLogic $certainty, array $intertwinedPropagatedFrom = [], ?Type $writtenArrayKey = null): self
 	{
 		$node = new Variable($variableName);
-		$scope = $this->assignExpression($node, $type, $nativeType);
+		$scope = $writtenArrayKey === null
+			? $this->assignExpression($node, $type, $nativeType)
+			: $this->invalidateExpression($node, writtenArrayKey: $writtenArrayKey)->specifyAssignedExpressionType($node, $type, $nativeType);
 		if ($certainty->no()) {
 			throw new ShouldNotHappenException();
 		} elseif (!$certainty->yes()) {
@@ -3964,10 +3969,12 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * @param array<string, true>|null $preservedPropertyNames Names of properties whose fetches directly
 	 *                                  on the invalidated expression (like '$this->foo') are kept - for a
 	 *                                  called method that cannot write them (PreservedPropertiesResolver).
+	 * @param Type|null $writtenArrayKey The only key of the array in the invalidated expression that
+	 *                                  changed: reads of its other literal offsets are kept.
 	 */
-	public function invalidateExpression(Expr $expressionToInvalidate, bool $requireMoreCharacters = false, ?ClassReflection $invalidatingClass = null, bool $keepPropertyFetches = false, ?array $preservedPropertyNames = null): self
+	public function invalidateExpression(Expr $expressionToInvalidate, bool $requireMoreCharacters = false, ?ClassReflection $invalidatingClass = null, bool $keepPropertyFetches = false, ?array $preservedPropertyNames = null, ?Type $writtenArrayKey = null): self
 	{
-		$scope = $this->invalidateExpressionWithoutAliases($expressionToInvalidate, $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames);
+		$scope = $this->invalidateExpressionWithoutAliases($expressionToInvalidate, $requireMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames, $writtenArrayKey);
 		$edges = $this->getObjectAliasEdges();
 		if (count($edges) === 0) {
 			return $scope;
@@ -3975,7 +3982,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		$targets = $this->findObjectAliasInvalidationTargets($expressionToInvalidate, $requireMoreCharacters, $edges);
 		foreach ($targets as [$target, $targetRequiresMoreCharacters]) {
-			$scope = $scope->invalidateExpressionWithoutAliases($target, $targetRequiresMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames);
+			$scope = $scope->invalidateExpressionWithoutAliases($target, $targetRequiresMoreCharacters, $invalidatingClass, $keepPropertyFetches, $preservedPropertyNames, null);
 		}
 		$targets[] = [$expressionToInvalidate, $requireMoreCharacters];
 
@@ -4336,7 +4343,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/**
 	 * @param array<string, true>|null $preservedPropertyNames
 	 */
-	private function invalidateExpressionWithoutAliases(Expr $expressionToInvalidate, bool $requireMoreCharacters, ?ClassReflection $invalidatingClass, bool $keepPropertyFetches, ?array $preservedPropertyNames): self
+	private function invalidateExpressionWithoutAliases(Expr $expressionToInvalidate, bool $requireMoreCharacters, ?ClassReflection $invalidatingClass, bool $keepPropertyFetches, ?array $preservedPropertyNames, ?Type $writtenArrayKey): self
 	{
 		$exprStringToInvalidate = $this->getNodeKey($expressionToInvalidate);
 
@@ -4352,6 +4359,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$this->conditionalExpressions,
 			$keepPropertyFetches,
 			$preservedPropertyNames,
+			$writtenArrayKey,
 		);
 		if ($result === null) {
 			return $this;

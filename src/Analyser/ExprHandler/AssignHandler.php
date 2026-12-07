@@ -47,6 +47,7 @@ use PHPStan\Analyser\NoopNodeCallback;
 use PHPStan\Analyser\PreparedAssignTarget;
 use PHPStan\Analyser\PropertyHookThrowPointsResolver;
 use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ScopeOps;
 use PHPStan\Analyser\SpecifiedTypes;
 use PHPStan\Analyser\StatementsHandler;
 use PHPStan\Analyser\TypeSpecifierContext;
@@ -1508,12 +1509,22 @@ final class AssignHandler implements ExprHandler
 			if ($varType->isArray()->yes() || !(new ObjectType(ArrayAccess::class))->isSuperTypeOf($varType)->yes()) {
 				if ($var instanceof Variable && is_string($var->name)) {
 					$nodeScopeResolver->callNodeCallback($nodeCallback, new VariableAssignNode($var, new TypeExpr($valueToWrite)), $scopeBeforeAssignEval, $storage);
+					// writing one literal offset of an array leaves the others as they were
+					$writtenArrayKey = null;
+					if (
+						!$isImplicitArrayCreation->yes()
+						&& $varType->isArray()->yes()
+						&& $dimFetchStack[0]->dim !== null
+					) {
+						$writtenArrayKey = ScopeOps::getLiteralArrayKeyType($dimFetchStack[0]->dim);
+					}
 					$scope = $scope->assignVariable(
 						$var->name,
 						$valueToWrite,
 						$nativeValueToWrite,
 						TrinaryLogic::createYes(),
 						[],
+						$writtenArrayKey,
 					);
 					if ($nodeScopeResolver->observingTemplateArgumentFrame($scope) !== null) {
 						// the array's value type may absorb the closures written into it
@@ -3358,32 +3369,14 @@ final class AssignHandler implements ExprHandler
 
 	private function isSameOffset(Expr $a, Expr $b): bool
 	{
-		$aKeyType = $this->getLiteralArrayKeyType($a);
+		$aKeyType = ScopeOps::getLiteralArrayKeyType($a);
 		if ($aKeyType !== null) {
-			$bKeyType = $this->getLiteralArrayKeyType($b);
+			$bKeyType = ScopeOps::getLiteralArrayKeyType($b);
 
 			return $bKeyType !== null && $aKeyType->equals($bKeyType);
 		}
 
 		return $this->isSameVariable($a, $b);
-	}
-
-	/**
-	 * The array key a literal offset ends up as, so that offsets addressing the
-	 * same element compare as equal - `$a[1]`, `$a['1']` and `$a[1.5]` all read
-	 * the same one.
-	 */
-	private function getLiteralArrayKeyType(Expr $expr): ?Type
-	{
-		if (
-			$expr instanceof Node\Scalar\Int_
-			|| $expr instanceof Node\Scalar\String_
-			|| $expr instanceof Node\Scalar\Float_
-		) {
-			return ConstantTypeHelper::getTypeFromValue($expr->value)->toArrayKey();
-		}
-
-		return null;
 	}
 
 	/**

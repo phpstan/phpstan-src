@@ -3326,7 +3326,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$node = new Variable($variableName);
 		$scope = $writtenArrayKey === null
 			? $this->assignExpression($node, $type, $nativeType)
-			: $this->invalidateExpression($node, writtenArrayKey: $writtenArrayKey)->specifyAssignedExpressionType($node, $type, $nativeType);
+			: $this->invalidateExpression($node, false, null, false, null, $writtenArrayKey)->specifyAssignedExpressionType($node, $type, $nativeType);
 		if ($certainty->no()) {
 			throw new ShouldNotHappenException();
 		} elseif (!$certainty->yes()) {

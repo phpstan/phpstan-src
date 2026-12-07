@@ -84,9 +84,11 @@ final class ExpressionTypeHolder
 				$type = $type->changeWitnessType(TypeCombinator::intersect($narrowedFrom->getWitnessType(), $type));
 			}
 
+			// not widened: the narrowings join back into a part of the value the
+			// scope already held, so unlike joined values, they cannot grow
 			return new self(
 				$this->expr,
-				TypeCombinator::widen($type),
+				$type,
 				$this->certainty->and($other->certainty),
 				$narrowedFrom,
 			);

@@ -1448,9 +1448,9 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 				if (UNEXPECTED(changed.isUndef())) return false;
 				type = std::move(changed);
 			}
-			zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, type.raw());
-			if (UNEXPECTED(widened.isUndef())) return false;
-			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), widened.raw(), ac & bc, a_origin);
+			/* not widened: the narrowings join back into a part of the value the
+			 * scope already held, so unlike joined values, they cannot grow */
+			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), type.raw(), ac & bc, a_origin);
 			return true;
 		}
 		if (UNEXPECTED(EG(exception))) return false;

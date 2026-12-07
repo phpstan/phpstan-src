@@ -282,9 +282,9 @@ final class DependencyResolver
 	/**
 	 * The class with the classes what it declares refers to, and the same for its parents.
 	 *
-	 * Only what matters wherever the class is used: not the types of its members, @method and
-	 * @property tags included - a file accessing a member depends on them through the handler of
-	 * the access, and a file that does not would load every class they name.
+	 * Only what matters wherever the class is used, not the types of its members - also those of
+	 * its method and property tags: a file accessing a member depends on them through the handler
+	 * of the access, and a file that does not would load every class they name.
 	 *
 	 * @return array<int, ClassReflection>
 	 */

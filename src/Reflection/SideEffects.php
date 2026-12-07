@@ -70,6 +70,14 @@ final class SideEffects
 	public const READS_GLOBAL_SESSION = 'reads-global.session';
 
 	/**
+	 * The response headers and status code, which headers_list() and
+	 * http_response_code() read and header(), setcookie() and session_start()
+	 * change.
+	 */
+	public const WRITES_GLOBAL_HEADERS = 'writes-global.headers';
+	public const READS_GLOBAL_HEADERS = 'reads-global.headers';
+
+	/**
 	 * The state of the seeded random number generators: the one that
 	 * mt_srand() and srand() seed and mt_rand(), rand(), shuffle(),
 	 * str_shuffle() and array_rand() advance, and the one of GMP that

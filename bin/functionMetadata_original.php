@@ -561,6 +561,8 @@ return [
 	'pcntl_waitid' => ['effects' => [SideEffects::IO_PROCESS, SideEffects::SLEEP, SideEffects::NONDETERMINISTIC]],
 	'pcntl_waitpid' => ['effects' => [SideEffects::IO_PROCESS, SideEffects::SLEEP, SideEffects::NONDETERMINISTIC]],
 	'pfsockopen' => ['effects' => [SideEffects::IO_NETWORK, SideEffects::NONDETERMINISTIC]],
+	// no io.db for pg_fetch_*(): libpq keeps the whole result on the client,
+	// so they read nothing more from the server
 	'pg_fetch_array' => ['effects' => [SideEffects::NONDETERMINISTIC, SideEffects::WRITES_ARGS . '($result)']],
 	'pg_fetch_assoc' => ['effects' => [SideEffects::NONDETERMINISTIC, SideEffects::WRITES_ARGS . '($result)']],
 	'pg_fetch_object' => ['effects' => ['*', SideEffects::NONDETERMINISTIC, SideEffects::WRITES_ARGS . '($result)']],

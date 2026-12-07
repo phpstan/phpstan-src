@@ -88,8 +88,7 @@ class Foo
 	}
 
 	/**
-	 * An explicit row returns the same value on every call, but the effects
-	 * of a function don't depend on its arguments.
+	 * An explicit row returns the same value on every call.
 	 */
 	public function pgsqlResultOfGivenRow(Result $result): void
 	{
@@ -98,7 +97,20 @@ class Foo
 		}
 
 		$id = pg_fetch_result($result, 0, 'id');
-		assertType('string|false|null', $id);
+		assertType('string|false', $id);
+	}
+
+	public function pgsqlResultOfNextRow(Result $result, ?int $row): void
+	{
+		if (pg_fetch_result($result, null, 'id') === null) {
+			assertType('string|false|null', pg_fetch_result($result, null, 'id'));
+		}
+		if (pg_fetch_result($result, $row, 'id') === null) {
+			assertType('string|false|null', pg_fetch_result($result, $row, 'id'));
+		}
+		if (pg_fetch_result($result, 'id') === null) {
+			assertType('string|false|null', pg_fetch_result($result, 'id'));
+		}
 	}
 
 	public function mysqliResults(mysqli $mysqli, mysqli_stmt $stmt): void

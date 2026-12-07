@@ -8,6 +8,7 @@ use mysqli;
 use mysqli_result;
 use mysqli_stmt;
 use PDOStatement;
+use PgSql\Connection;
 use PgSql\Result;
 use function PHPStan\Testing\assertType;
 
@@ -83,6 +84,121 @@ class Foo
 		}
 		if (pg_fetch_row($result) === false) {
 			assertType('array<int|string, string|null>|false', pg_fetch_row($result));
+		}
+	}
+
+	/**
+	 * An explicit row returns the same value on every call, but the effects
+	 * of a function don't depend on its arguments.
+	 */
+	public function pgsqlResultOfGivenRow(Result $result): void
+	{
+		if (pg_fetch_result($result, 0, 'id') === null) {
+			return;
+		}
+
+		$id = pg_fetch_result($result, 0, 'id');
+		assertType('string|false|null', $id);
+	}
+
+	public function mysqliResults(mysqli $mysqli, mysqli_stmt $stmt): void
+	{
+		if ($mysqli->more_results() === false) {
+			assertType('bool', $mysqli->more_results());
+		}
+		if ($mysqli->reap_async_query() === false) {
+			assertType('mysqli_result|false', $mysqli->reap_async_query());
+		}
+		if ($mysqli->store_result() === false) {
+			assertType('mysqli_result|false', $mysqli->store_result());
+		}
+		if ($mysqli->use_result() === false) {
+			assertType('mysqli_result|false', $mysqli->use_result());
+		}
+		if ($stmt->get_result() === false) {
+			assertType('mysqli_result|false', $stmt->get_result());
+		}
+	}
+
+	public function pgsqlConnection(Connection $connection): void
+	{
+		if (pg_get_notify($connection) === false) {
+			assertType('array<int|string, int|string>|false', pg_get_notify($connection));
+		}
+		if (pg_get_result($connection) === false) {
+			assertType('PgSql\\Result|false', pg_get_result($connection));
+		}
+	}
+
+	/**
+	 * @param resource $statement
+	 */
+	public function oci($statement): void
+	{
+		if (oci_fetch($statement) === false) {
+			assertType('bool', oci_fetch($statement));
+		}
+		if (oci_fetch_all($statement, $output) === 0) {
+			assertType('int', oci_fetch_all($statement, $output));
+		}
+		if (oci_fetch_array($statement) === false) {
+			assertType('array|false', oci_fetch_array($statement));
+		}
+		if (oci_fetch_assoc($statement) === false) {
+			assertType('array|false', oci_fetch_assoc($statement));
+		}
+		if (oci_fetch_object($statement) === false) {
+			assertType('stdClass|false', oci_fetch_object($statement));
+		}
+		if (oci_fetch_row($statement) === false) {
+			assertType('array|false', oci_fetch_row($statement));
+		}
+		if (oci_get_implicit_resultset($statement) === false) {
+			assertType('resource|false', oci_get_implicit_resultset($statement));
+		}
+	}
+
+	/**
+	 * @param resource $statement
+	 */
+	public function sqlsrv($statement): void
+	{
+		if (sqlsrv_fetch($statement) === false) {
+			assertType('bool|null', sqlsrv_fetch($statement));
+		}
+		if (sqlsrv_fetch_array($statement) === false) {
+			assertType('array|false|null', sqlsrv_fetch_array($statement));
+		}
+		if (sqlsrv_fetch_object($statement) === false) {
+			assertType('object|false|null', sqlsrv_fetch_object($statement));
+		}
+		if (sqlsrv_next_result($statement) === false) {
+			assertType('bool|null', sqlsrv_next_result($statement));
+		}
+	}
+
+	/**
+	 * @param resource $statement
+	 */
+	public function db2($statement): void
+	{
+		if (db2_fetch_array($statement) === false) {
+			assertType('non-empty-list<mixed>|false', db2_fetch_array($statement));
+		}
+		if (db2_fetch_assoc($statement) === false) {
+			assertType('non-empty-array<string, mixed>|false', db2_fetch_assoc($statement));
+		}
+		if (db2_fetch_both($statement) === false) {
+			assertType('array|false', db2_fetch_both($statement));
+		}
+		if (db2_fetch_object($statement) === false) {
+			assertType('stdClass|false', db2_fetch_object($statement));
+		}
+		if (db2_fetch_row($statement) === false) {
+			assertType('bool', db2_fetch_row($statement));
+		}
+		if (db2_next_result($statement) === false) {
+			assertType('resource|false', db2_next_result($statement));
 		}
 	}
 

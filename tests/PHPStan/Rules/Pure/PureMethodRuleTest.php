@@ -487,6 +487,85 @@ class PureMethodRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testByRefPropertyWrites(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/pure-by-ref-property-writes.php'], [
+			[
+				'Impure call to function next() in pure method PureByRefPropertyWrites\\Writes::wither().',
+				29,
+			],
+			[
+				'Impure call to function next() in pure method PureByRefPropertyWrites\\Writes::newStatic().',
+				38,
+			],
+			[
+				'Impure call to function next() in pure method PureByRefPropertyWrites\\Writes::inStaticMethod().',
+				46,
+			],
+			[
+				'Impure property assignment in pure method PureByRefPropertyWrites\\Writes::sortOffset().',
+				54,
+			],
+			[
+				'Impure property assignment in pure method PureByRefPropertyWrites\\Writes::outParameter().',
+				62,
+			],
+			[
+				'Impure call to function prev() in pure method PureByRefPropertyWrites\\Writes::previous().',
+				70,
+			],
+			[
+				'Impure call to function array_walk() in pure method PureByRefPropertyWrites\\Writes::walkByValue().',
+				78,
+			],
+			[
+				'Impure property assignment in pure method PureByRefPropertyWrites\\Writes::walkByReference().',
+				87,
+			],
+			[
+				'Impure call to function array_walk_recursive() in pure method PureByRefPropertyWrites\\Writes::walkRecursive().',
+				97,
+			],
+			[
+				'Impure call to function mb_convert_variables() in pure method PureByRefPropertyWrites\\Writes::convertEncoding().',
+				106,
+			],
+			[
+				'Impure call to function next() in pure method PureByRefPropertyWrites\\Constructor::__construct().',
+				128,
+			],
+			[
+				'Impure call to function reset() in pure method PureByRefPropertyWrites\\Constructor::__construct().',
+				130,
+			],
+			[
+				'Impure call to function call_user_func() in pure method PureByRefPropertyWrites\\Constructor::__construct().',
+				134,
+			],
+			[
+				'Impure call to function end() in pure method PureByRefPropertyWrites\\Constructor::__construct().',
+				134,
+			],
+			[
+				'Impure call to method PureByRefPropertyWrites\\Filler::fill() in pure method PureByRefPropertyWrites\\ThroughMethods::viaMethod().',
+				175,
+			],
+			[
+				'Impure property assignment in pure method PureByRefPropertyWrites\\ThroughMethods::viaMethod().',
+				175,
+			],
+			[
+				'Impure call to method PureByRefPropertyWrites\\Filler::fillStatically() in pure method PureByRefPropertyWrites\\ThroughMethods::viaStaticMethod().',
+				181,
+			],
+			[
+				'Impure property assignment in pure method PureByRefPropertyWrites\\ThroughMethods::viaStaticMethod().',
+				181,
+			],
+		]);
+	}
+
 	public function testPureUnlessImpureOverride(): void
 	{
 		$this->treatPhpDocTypesAsCertain = true;

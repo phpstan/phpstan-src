@@ -24,7 +24,6 @@ use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
-use PHPStan\Reflection\PassedByReference;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Reflection\SideEffects;
 use PHPStan\Rules\Functions\CallToFunctionStatementWithoutSideEffectsRule;
@@ -383,7 +382,7 @@ final class FunctionPurityCheck
 				$property !== null
 				// array_multisort() takes its arrays by reference, but it accepts
 				// literals too, so its parameters are declared by value
-				&& (!$parameter->passedByReference()->equals(PassedByReference::createNo()) || !$scope->getType($arg->value)->isArray()->no())
+				&& ($parameter->passedByReference()->yes() || !$scope->getType($arg->value)->isArray()->no())
 				&& !isset($assignedProperties[spl_object_id($property)])
 				&& !($isConstructor && !$scope->isInAnonymousFunction() && TypeUtils::findThisType($scope->getType($property->var)) !== null)
 			) {

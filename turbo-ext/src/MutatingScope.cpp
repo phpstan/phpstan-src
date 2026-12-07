@@ -1672,7 +1672,22 @@ public:
 		}
 		zv::Val changed = pt_volatile_expression_helper_invalidate_global_state_reads(thisZval(), reflectionProvider.raw(), tables.expressionTypes.raw(), tables.nativeExpressionTypes.raw(), writtenStates.raw());
 		if (UNEXPECTED(changed.isUndef())) return zv::Val();
-		if (!zend_is_true(changed.raw())) return self_();
+		bool anyChanged = zend_is_true(changed.raw());
+		/* in_array('stat-cache', $writtenStates, true) */
+		bool writesStatCache = false;
+		zval *writtenState;
+		ZEND_HASH_FOREACH_VAL(Z_ARRVAL_P(writtenStates.raw()), writtenState) {
+			if (Z_TYPE_P(writtenState) == IS_STRING && zend_string_equals_literal(Z_STR_P(writtenState), "stat-cache")) {
+				writesStatCache = true;
+				break;
+			}
+		} ZEND_HASH_FOREACH_END();
+		if (writesStatCache) {
+			zv::Val existence = pt_volatile_expression_helper_invalidate_negative_existence_checks(thisZval(), tables.expressionTypes.raw(), tables.nativeExpressionTypes.raw(), NULL, NULL);
+			if (UNEXPECTED(existence.isUndef())) return zv::Val();
+			anyChanged = zend_is_true(existence.raw()) || anyChanged;
+		}
+		if (!anyChanged) return self_();
 		return createWithTables(tables);
 	}
 

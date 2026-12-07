@@ -3350,7 +3350,24 @@ private:
 				AH_VALB(typeExpr, newTypeExpr(valueToWrite.raw()));
 				AH_VALB(assignNode, newVariableAssignNode(var, typeExpr.raw()));
 				AH_OKB(nsrCallNodeCallback(nsr, nodeCallback, assignNode.raw(), scopeBeforeAssignEval.raw(), storage));
-				AH_SETB(scope, pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), varName, valueToWrite.raw(), nativeValueToWrite.raw(), ahTrinary(PT_TRI_YES)));
+				// writing one literal offset of an array leaves the others as they were
+				zv::Val writtenArrayKey = zv::Val::null();
+				if (isImplicitArrayCreation != PT_TRI_YES) {
+					zend_long varIsArray = ahTypeOpTri(varType.raw(), PT_OP_IS_ARRAY, 0, NULL);
+					AH_OKB(varIsArray >= 0);
+					if (varIsArray == PT_TRI_YES) {
+						zval *firstDimFetch = zend_hash_index_find(Z_ARRVAL_P(dimFetchStack), 0);
+						if (UNEXPECTED(firstDimFetch == NULL)) {
+							pt_throw_should_not_happen();
+							return false;
+						}
+						zval *firstDim = AH_PROP(firstDimFetch, dim);
+						if (Z_TYPE_P(firstDim) == IS_OBJECT) {
+							AH_SETB(writtenArrayKey, pt_scope_ops_get_literal_array_key_type(Z_OBJ_P(firstDim)));
+						}
+					}
+				}
+				AH_SETB(scope, pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), varName, valueToWrite.raw(), nativeValueToWrite.raw(), ahTrinary(PT_TRI_YES), writtenArrayKey.ref().isNull() ? NULL : writtenArrayKey.raw()));
 				AH_VALB(observingFrame, pt_node_scope_resolver_observing_template_argument_frame(nsr, scope.raw()));
 				if (!observingFrame.isNull()) {
 					// the array's value type may absorb the closures written into it
@@ -4150,10 +4167,10 @@ private:
 	[[nodiscard]] static bool isSameOffset(zval *a, zval *b, bool &out)
 	{
 		zv::Val aKeyType;
-		AH_OKB(getLiteralArrayKeyType(a, aKeyType));
+		AH_OKB(literalArrayKeyType(a, aKeyType));
 		if (!aKeyType.isNull()) {
 			zv::Val bKeyType;
-			AH_OKB(getLiteralArrayKeyType(b, bKeyType));
+			AH_OKB(literalArrayKeyType(b, bKeyType));
 			if (bKeyType.isNull()) {
 				out = false;
 				return true;
@@ -4166,16 +4183,12 @@ private:
 		return isSameVariable(a, b, out);
 	}
 
-	/* private (twin 2883): the array key a literal offset ends up as, so that
-	 * offsets addressing the same element compare as equal - `$a[1]`,
-	 * `$a['1']` and `$a[1.5]` all read the same one; null for any other
-	 * expression. false = pending exception */
-	[[nodiscard]] static bool getLiteralArrayKeyType(zval *expr, zv::Val &out)
+	/* ScopeOps::getLiteralArrayKeyType($expr); false = pending exception */
+	[[nodiscard]] static bool literalArrayKeyType(zval *expr, zv::Val &out)
 	{
 		out = zv::Val::null();
-		if (!ahIs(expr, PT_CLASS_SCALAR_INT) && !ahIs(expr, PT_CLASS_SCALAR_STRING) && !ahIs(expr, PT_CLASS_SCALAR_FLOAT)) return true;
-		AH_VALB(type, pt_constant_type_helper_get_type_from_value(AH_PROP(expr, value)));
-		AH_SETB(out, ahTypeOp(type.raw(), PT_OP_TO_ARRAY_KEY, 0, NULL));
+		if (Z_TYPE_P(expr) != IS_OBJECT) return true;
+		AH_SETB(out, pt_scope_ops_get_literal_array_key_type(Z_OBJ_P(expr)));
 		return true;
 	}
 

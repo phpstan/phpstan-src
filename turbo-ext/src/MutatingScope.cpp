@@ -5154,7 +5154,7 @@ public:
 	zv::Val thisAssignVariable(zval *args)
 	{
 		return thisCall(PT_LC("assignvariable"), msAssignVariable, 5, args, [&]() {
-			return assignVariable(Z_STR(args[0]), &args[1], &args[2], &args[3], &args[4]);
+			return assignVariable(Z_STR(args[0]), &args[1], &args[2], &args[3], &args[4], NULL);
 		});
 	}
 
@@ -5175,15 +5175,17 @@ public:
 		return thisCall(PT_LC("applyspecifiedtypes"), msApplySpecifiedTypes, 1, specifiedTypes, [&]() { return applySpecifiedTypes(specifiedTypes); });
 	}
 
-	zv::Val thisInvalidateExpression(zval *expr, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches)
+	zv::Val thisInvalidateExpression(zval *expr, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *writtenArrayKey = NULL)
 	{
-		zval args[4];
+		zval args[6];
 		ZVAL_COPY_VALUE(&args[0], expr);
 		ZVAL_BOOL(&args[1], requireMoreCharacters);
 		optionalArg(&args[2], invalidatingClass);
 		ZVAL_BOOL(&args[3], keepPropertyFetches);
-		return thisCall(PT_LC("invalidateexpression"), msInvalidateExpression, 4, args, [&]() {
-			return invalidateExpression(expr, requireMoreCharacters, invalidatingClass, keepPropertyFetches, NULL);
+		ZVAL_NULL(&args[4]);
+		optionalArg(&args[5], writtenArrayKey);
+		return thisCall(PT_LC("invalidateexpression"), msInvalidateExpression, writtenArrayKey == NULL ? 4 : 6, args, [&]() {
+			return invalidateExpression(expr, requireMoreCharacters, invalidatingClass, keepPropertyFetches, NULL, writtenArrayKey);
 		});
 	}
 
@@ -6612,11 +6614,20 @@ public:
 	}
 
 	/* (twin 3267) */
-	zv::Val assignVariable(zend_string *variableName, zval *type, zval *nativeType, zval *certainty, zval *intertwinedPropagatedFrom)
+	zv::Val assignVariable(zend_string *variableName, zval *type, zval *nativeType, zval *certainty, zval *intertwinedPropagatedFrom, zval *writtenArrayKey)
 	{
 		zv::Val node = newVariable(ZSTR_VAL(variableName), ZSTR_LEN(variableName));
 		if (UNEXPECTED(node.isUndef())) return zv::Val();
-		zv::Val scope = thisAssignExpression(node.raw(), type, nativeType);
+		zv::Val scope;
+		if (writtenArrayKey == NULL) {
+			scope = thisAssignExpression(node.raw(), type, nativeType);
+		} else {
+			zv::Val invalidated = thisInvalidateExpression(node.raw(), false, NULL, false, writtenArrayKey);
+			if (UNEXPECTED(invalidated.isUndef())) return zv::Val();
+			zend_object *invalidatedObject = requireObject(invalidated, "specifyAssignedExpressionType");
+			if (UNEXPECTED(invalidatedObject == NULL)) return zv::Val();
+			scope = otherSpecifyAssignedExpressionType(invalidatedObject, Z_OBJ_P(node.raw()), type, nativeType);
+		}
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		zend_long certaintyValue = pt_type_trinary_value(certainty);
 		if (UNEXPECTED(certaintyValue < 0)) return zv::Val();
@@ -7512,9 +7523,9 @@ public:
 	}
 
 	/* (twin invalidateExpression()) */
-	zv::Val invalidateExpression(zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames)
+	zv::Val invalidateExpression(zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames, zval *writtenArrayKey)
 	{
-		zv::Val scope = invalidateExpressionWithoutAliases(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames);
+		zv::Val scope = invalidateExpressionWithoutAliases(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, writtenArrayKey);
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		std::vector<ObjectAliasEdge> edges;
 		if (UNEXPECTED(!getObjectAliasEdges(edges))) return zv::Val();
@@ -7525,7 +7536,7 @@ public:
 		for (ObjectAliasTarget &target : targets) {
 			zend_object *scopeObject = requireScope(scope, "invalidateExpressionWithoutAliases");
 			if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-			scope = MutatingScope(scopeObject).invalidateExpressionWithoutAliases(target.expr.raw(), target.requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames);
+			scope = MutatingScope(scopeObject).invalidateExpressionWithoutAliases(target.expr.raw(), target.requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, NULL);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 		targets.push_back(ObjectAliasTarget{zv::Val::copyOf(zv::Ref(expressionToInvalidate)), requireMoreCharacters});
@@ -8123,7 +8134,7 @@ public:
 	/* }}} */
 
 	/* private (twin invalidateExpressionWithoutAliases()) */
-	zv::Val invalidateExpressionWithoutAliases(zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames)
+	zv::Val invalidateExpressionWithoutAliases(zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames, zval *writtenArrayKey)
 	{
 		zv::Val exprString = thisGetNodeKey(expressionToInvalidate);
 		if (UNEXPECTED(exprString.isUndef())) return zv::Val();
@@ -8145,7 +8156,8 @@ public:
 			Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()),
 			Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()),
 			keepPropertyFetches,
-			preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) == IS_ARRAY ? Z_ARRVAL_P(preservedPropertyNames) : NULL);
+			preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) == IS_ARRAY ? Z_ARRVAL_P(preservedPropertyNames) : NULL,
+			writtenArrayKey);
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
 		if (result.ref().isNull()) return self_();
 		zval *expressionTypes = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 0);
@@ -13945,10 +13957,10 @@ static void ZEND_FASTCALL msEnterArrowFunctionWithoutReflection(INTERNAL_FUNCTIO
 static void ZEND_FASTCALL msAssignVariable(INTERNAL_FUNCTION_PARAMETERS)
 {
 	zend_string *variableName;
-	zval *type, *nativeType, *certainty, *intertwinedPropagatedFrom = NULL;
-	if (!zp::parse<zp::Str, zp::Obj, zp::Obj, zp::Obj, zp::Opt<zp::Arr>>(execute_data, variableName, type, nativeType, certainty, intertwinedPropagatedFrom)) RETURN_THROWS();
+	zval *type, *nativeType, *certainty, *intertwinedPropagatedFrom = NULL, *writtenArrayKey = NULL;
+	if (!zp::parse<zp::Str, zp::Obj, zp::Obj, zp::Obj, zp::Opt<zp::Arr>, zp::Opt<zp::TypeObjOrNull>>(execute_data, variableName, type, nativeType, certainty, intertwinedPropagatedFrom, writtenArrayKey)) RETURN_THROWS();
 	PT_MS_ARRAY_ZVAL(intertwinedPropagatedFrom);
-	PT_RETURN_VAL(PT_THIS.assignVariable(variableName, type, nativeType, certainty, intertwinedPropagatedFrom));
+	PT_RETURN_VAL(PT_THIS.assignVariable(variableName, type, nativeType, certainty, intertwinedPropagatedFrom, writtenArrayKey));
 }
 
 static void ZEND_FASTCALL msAssignExpression(INTERNAL_FUNCTION_PARAMETERS)
@@ -13980,19 +13992,20 @@ static void ZEND_FASTCALL msSpecifyExpressionType(INTERNAL_FUNCTION_PARAMETERS)
 
 static void ZEND_FASTCALL msInvalidateExpression(INTERNAL_FUNCTION_PARAMETERS)
 {
-	zval *expressionToInvalidate, *invalidatingClass = NULL, *preservedPropertyNames = NULL;
+	zval *expressionToInvalidate, *invalidatingClass = NULL, *preservedPropertyNames = NULL, *writtenArrayKey = NULL;
 	bool requireMoreCharacters = false, keepPropertyFetches = false;
 	zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 	if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
-	ZEND_PARSE_PARAMETERS_START(1, 5)
+	ZEND_PARSE_PARAMETERS_START(1, 6)
 		Z_PARAM_OBJECT_OF_CLASS(expressionToInvalidate, exprCe)
 		Z_PARAM_OPTIONAL
 		Z_PARAM_BOOL(requireMoreCharacters)
 		Z_PARAM_OBJECT_OR_NULL(invalidatingClass)
 		Z_PARAM_BOOL(keepPropertyFetches)
 		Z_PARAM_ARRAY_OR_NULL(preservedPropertyNames)
+		Z_PARAM_OBJECT_OR_NULL(writtenArrayKey)
 	ZEND_PARSE_PARAMETERS_END();
-	PT_RETURN_VAL(PT_THIS.invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames));
+	PT_RETURN_VAL(PT_THIS.invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, writtenArrayKey));
 }
 
 static void ZEND_FASTCALL msAssignObjectAlias(INTERNAL_FUNCTION_PARAMETERS)
@@ -14627,12 +14640,18 @@ bool pt_mutating_scope_can_any_variable_exist(zend_object *scope, bool &out)
 	return msCallBoolResult(scope, PT_LC("cananyvariableexist"), 0, NULL, out);
 }
 
-zv::Val pt_mutating_scope_assign_variable(zend_object *scope, zend_string *variableName, zval *type, zval *nativeType, zval *certainty)
+zv::Val pt_mutating_scope_assign_variable(zend_object *scope, zend_string *variableName, zval *type, zval *nativeType, zval *certainty, zval *writtenArrayKey)
 {
 	if (PT_MS_INHERITS(scope, "assignvariable")) {
 		zval intertwinedPropagatedFrom;
 		ZVAL_EMPTY_ARRAY(&intertwinedPropagatedFrom);
-		return MutatingScope(scope).assignVariable(variableName, type, nativeType, certainty, &intertwinedPropagatedFrom);
+		return MutatingScope(scope).assignVariable(variableName, type, nativeType, certainty, &intertwinedPropagatedFrom, writtenArrayKey);
+	}
+	if (writtenArrayKey != NULL) {
+		zval emptyArray;
+		ZVAL_EMPTY_ARRAY(&emptyArray);
+		zv::Args argv{variableName, type, nativeType, certainty, &emptyArray, writtenArrayKey};
+		return pt_type_call(scope, PT_LC("assignvariable"), 6, argv);
 	}
 	zv::Args argv{variableName, type, nativeType, certainty};
 	return pt_type_call(scope, PT_LC("assignvariable"), 4, argv);
@@ -14663,7 +14682,7 @@ zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expres
 {
 	if (invalidatingClass != NULL && Z_TYPE_P(invalidatingClass) == IS_NULL) invalidatingClass = NULL;
 	if (preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) != IS_ARRAY) preservedPropertyNames = NULL;
-	if (PT_MS_INHERITS(scope, "invalidateexpression")) return MutatingScope(scope).invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames);
+	if (PT_MS_INHERITS(scope, "invalidateexpression")) return MutatingScope(scope).invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, NULL);
 	if (!requireMoreCharacters && invalidatingClass == NULL && !keepPropertyFetches && preservedPropertyNames == NULL) return pt_type_call(scope, PT_LC("invalidateexpression"), 1, expressionToInvalidate);
 	if (preservedPropertyNames != NULL) {
 		zval argv5[5];
@@ -15612,6 +15631,7 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 		reg::obj("nativeType", type),
 		reg::obj("certainty", trinaryLogic),
 		reg::withDefault(reg::arrayArg("intertwinedPropagatedFrom"), "[]"),
+		reg::withDefault(reg::obj("writtenArrayKey", type, true), "null"),
 	}, msAssignVariable, &returnsSelf);
 
 	cls.method(sigs::getStateType, msGetStateType);
@@ -15633,6 +15653,7 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 		reg::withDefault(reg::obj("invalidatingClass", classReflection, true), "null"),
 		reg::withDefault(reg::boolArg("keepPropertyFetches"), "false"),
 		reg::withDefault(reg::arrayArg("preservedPropertyNames", true), "null"),
+		reg::withDefault(reg::obj("writtenArrayKey", type, true), "null"),
 	}, msInvalidateExpression, &returnsSelf);
 
 	cls.method(sigs::assignObjectAlias, msAssignObjectAlias);

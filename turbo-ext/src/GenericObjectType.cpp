@@ -403,6 +403,34 @@ public:
 
 			bool validPosition;
 			if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(thisVariance.raw()), PT_LC("validposition"), 1, ancestorVariance.raw(), validPosition))) return zv::Val();
+			if (!validPosition) {
+				/* a star projection stands for one of the type arguments up to its bound: a covariant
+				 * position or template reads it as that bound, and the `mixed` that accepts
+				 * any type argument accepts it too */
+				bool ancestorBivariant;
+				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(ancestorVariance.raw()), PT_LC("bivariant"), 0, NULL, ancestorBivariant))) return zv::Val();
+				if (ancestorBivariant) {
+					bool readsBound;
+					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(thisVariance.raw()), PT_LC("covariant"), 0, NULL, readsBound))) return zv::Val();
+					if (!readsBound && invariant) {
+						zv::Val templateVariance = pt_type_call(templateType.asObject(), PT_LC("getvariance"), 0, NULL);
+						if (UNEXPECTED(templateVariance.isUndef())) return zv::Val();
+						if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(templateVariance.raw()), PT_LC("covariant"), 0, NULL, readsBound))) return zv::Val();
+					}
+					if (readsBound) {
+						zv::Val boundResult = pt_type_op(Z_OBJ_P(thisType), PT_OP_IS_SUPER_TYPE_OF, 1, ancestorType);
+						if (UNEXPECTED(boundResult.isUndef())) return zv::Val();
+						zend_long boundTrinary = pt_type_result_trinary(boundResult.raw());
+						if (UNEXPECTED(boundTrinary < 0)) return zv::Val();
+						validPosition = boundTrinary == PT_TRI_YES;
+					}
+					if (!validPosition && invariant && !strictVariance && zv::Ref(thisType).instanceOf(pt_ce_mixed_type)) {
+						bool thisTemplate;
+						if (UNEXPECTED(!pt_type_instanceof(thisType, PT_CLASS_TEMPLATE_TYPE, thisTemplate))) return zv::Val();
+						validPosition = !thisTemplate;
+					}
+				}
+			}
 			zv::Val positionResult = pt_type_is_super_type_of_result(validPosition ? PT_TRI_YES : PT_TRI_NO);
 			if (UNEXPECTED(positionResult.isUndef())) return zv::Val();
 			results.push(std::move(positionResult));

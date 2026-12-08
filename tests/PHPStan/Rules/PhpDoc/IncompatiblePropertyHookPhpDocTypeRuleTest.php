@@ -45,6 +45,7 @@ class IncompatiblePropertyHookPhpDocTypeRuleTest extends RuleTestCase
 						true,
 					),
 				),
+				true,
 			),
 		);
 	}
@@ -84,6 +85,10 @@ class IncompatiblePropertyHookPhpDocTypeRuleTest extends RuleTestCase
 			[
 				'PHPDoc tag @param for parameter $value template of callable<\stdClass of mixed>(T): T cannot have existing class \stdClass as its name.',
 				61,
+			],
+			[
+				'PHPDoc tag @pure-unless-callable-is-impure references unknown parameter: $callback',
+				68,
 			],
 		]);
 	}

@@ -96,9 +96,11 @@ public:
 	 * $staticVariableTypes = [], private readonly array
 	 * $staticVariableConditionalExpressions = [], private readonly bool
 	 * $resolvesTemplateArguments = true, private readonly array
-	 * $sentResolutions = []); NULL for null / []. false =
-	 * pending exception (a repeated construction modifies readonly properties) */
-	[[nodiscard]] bool construct(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes, zval *staticVariableConditionalExpressions, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL) const
+	 * $sentResolutions = [], private readonly array $initialTypes
+	 * = [], private readonly array $widenedTemplateArguments = []); NULL for
+	 * null / []. false = pending exception (a repeated construction modifies
+	 * readonly properties) */
+	[[nodiscard]] bool construct(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes, zval *staticVariableConditionalExpressions, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL) const
 	{
 		if (UNEXPECTED(Z_TYPE_P(OBJ_PROP_NUM(self, slots::parent)) != IS_UNDEF)) {
 			zend_throw_error(NULL, "Cannot modify readonly property %s::$parent", ZSTR_VAL(self->ce->name));
@@ -169,7 +171,45 @@ public:
 			ZVAL_EMPTY_ARRAY(&value);
 			pt_write_slot(self, slots::sentResolutions, &value);
 		}
+		if (initialTypes != NULL) {
+			pt_write_slot(self, slots::initialTypes, initialTypes);
+		} else {
+			ZVAL_EMPTY_ARRAY(&value);
+			pt_write_slot(self, slots::initialTypes, &value);
+		}
+		if (widenedTemplateArguments != NULL) {
+			pt_write_slot(self, slots::widenedTemplateArguments, widenedTemplateArguments);
+		} else {
+			ZVAL_EMPTY_ARRAY(&value);
+			pt_write_slot(self, slots::widenedTemplateArguments, &value);
+		}
 		return true;
+	}
+
+	/* Mirrors observedInitialType(): this frame's initial type for the key,
+	 * or PHP null. UNDEF = pending exception */
+	zv::Val observedInitialType(zval *site, zend_string *templateName) const
+	{
+		zval *initialTypes = pt_typed_slot(self, slots::initialTypes, self->ce, "initialTypes");
+		if (UNEXPECTED(initialTypes == NULL)) return zv::Val();
+		if (zend_hash_num_elements(Z_ARRVAL_P(initialTypes)) == 0) return zv::Val::null();
+		smart_str key = {};
+		smart_str_append_long(&key, (zend_long) Z_OBJ_HANDLE_P(site));
+		smart_str_appendc(&key, '#');
+		smart_str_append(&key, templateName);
+		smart_str_0(&key);
+		zv::Str keyStr = zv::Str::adopt(key.s);
+		zval *found = zend_symtable_find(Z_ARRVAL_P(initialTypes), keyStr.get());
+		if (found == NULL || Z_TYPE_P(found) == IS_NULL) return zv::Val::null();
+		return zv::Val::copyOf(zv::Ref(found));
+	}
+
+	/* Mirrors getWidenedTemplateArguments(): the slot */
+	zv::Val getWidenedTemplateArguments() const
+	{
+		zval *widened = pt_typed_slot(self, slots::widenedTemplateArguments, self->ce, "widenedTemplateArguments");
+		if (UNEXPECTED(widened == NULL)) return zv::Val();
+		return zv::Val::copyOf(zv::Ref(widened));
 	}
 
 	/* Mirrors resolvesTemplateArguments(); false = pending exception */
@@ -240,7 +280,9 @@ public:
 			staticVariableTypes,
 			conditionalExpressions,
 			resolvesSlot(),
-			OBJ_PROP_NUM(self, slots::sentResolutions)
+			OBJ_PROP_NUM(self, slots::sentResolutions),
+			OBJ_PROP_NUM(self, slots::initialTypes),
+			OBJ_PROP_NUM(self, slots::widenedTemplateArguments)
 		);
 	}
 
@@ -363,12 +405,12 @@ public:
 	zval *closureSignatureStmts() const { return OBJ_PROP_NUM(self, slots::closureSignatureStmts); }
 
 	/* new self(...); UNDEF = pending exception */
-	static zv::Val create(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes = NULL, zval *staticVariableConditionalExpressions = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL)
+	static zv::Val create(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, zval *staticVariableTypes = NULL, zval *staticVariableConditionalExpressions = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_template_argument_frame) != SUCCESS)) return zv::Val();
 		zv::Val frame = zv::Val::adopt(object);
-		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(frame.raw())).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments, sentResolutions))) return zv::Val();
+		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(frame.raw())).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments, sentResolutions, initialTypes, widenedTemplateArguments))) return zv::Val();
 		return frame;
 	}
 
@@ -451,6 +493,12 @@ public:
 		if (UNEXPECTED(resolved.isUndef())) return zv::Val();
 		if (Z_TYPE_P(resolved.raw()) != IS_NULL) return resolved;
 
+		return resolveUnconstrainedBySelf(site, templateType);
+	}
+
+	/* resolveUnconstrained($site, $template, fn ($site, $templateName) => $this->resolve($site, $templateName)) */
+	zv::Val resolveUnconstrainedBySelf(zval *site, zval *templateType) const
+	{
 		zval selfZv;
 		ZVAL_OBJ(&selfZv, self);
 		zv::Val resolver = pt_type_native_callback(resolveCallback, &selfZv, NULL);
@@ -750,9 +798,24 @@ bool pt_template_argument_frame_is_settled_closure_site(zval *frame, zval *site,
 	return true;
 }
 
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, bool resolvesTemplateArguments, zval *sentResolutions)
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions, zval *siteStatementIndexes, zval *closureSignatureBody, zval *closureSignatureStmts, zval *settledClosureSites, bool observingClosures, zval *byRefSites, bool resolvesTemplateArguments, zval *sentResolutions, zval *initialTypes, zval *widenedTemplateArguments)
 {
-	return TemplateArgumentFrame::create(parent != NULL && Z_TYPE_P(parent) == IS_NULL ? NULL : parent, resolutions != NULL && Z_TYPE_P(resolutions) == IS_NULL ? NULL : resolutions, siteStatementIndexes, closureSignatureBody != NULL && Z_TYPE_P(closureSignatureBody) == IS_NULL ? NULL : closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, NULL, NULL, resolvesTemplateArguments, sentResolutions);
+	return TemplateArgumentFrame::create(parent != NULL && Z_TYPE_P(parent) == IS_NULL ? NULL : parent, resolutions != NULL && Z_TYPE_P(resolutions) == IS_NULL ? NULL : resolutions, siteStatementIndexes, closureSignatureBody != NULL && Z_TYPE_P(closureSignatureBody) == IS_NULL ? NULL : closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, NULL, NULL, resolvesTemplateArguments, sentResolutions, initialTypes, widenedTemplateArguments);
+}
+
+zv::Val pt_template_argument_frame_observed_initial_type(zval *frame, zval *site, zend_string *templateName)
+{
+	if (EXPECTED(Z_OBJCE_P(frame) == pt_ce_template_argument_frame)) return TemplateArgumentFrame(Z_OBJ_P(frame)).observedInitialType(site, templateName);
+	zval nameZv;
+	ZVAL_STR(&nameZv, templateName);
+	zv::Args argv{site, &nameZv};
+	return pt_type_call(Z_OBJ_P(frame), PT_LC("observedinitialtype"), 2, argv);
+}
+
+zv::Val pt_template_argument_frame_get_widened_template_arguments(zval *frame)
+{
+	if (EXPECTED(Z_OBJCE_P(frame) == pt_ce_template_argument_frame)) return TemplateArgumentFrame(Z_OBJ_P(frame)).getWidenedTemplateArguments();
+	return pt_type_call(Z_OBJ_P(frame), PT_LC("getwidenedtemplatearguments"), 0, NULL);
 }
 
 bool pt_template_argument_frame_resolves_template_arguments(zval *frame, bool &out)
@@ -830,6 +893,13 @@ zv::Val pt_template_argument_frame_substitute_resolutions(zval *frame, zval *typ
 	return pt_type_call(Z_OBJ_P(frame), PT_LC("substituteresolutions"), 1, type);
 }
 
+zv::Val pt_template_argument_frame_resolve_unconstrained(zval *frame, zval *site, zval *templateType)
+{
+	if (EXPECTED(Z_OBJCE_P(frame) == pt_ce_template_argument_frame)) return TemplateArgumentFrame(Z_OBJ_P(frame)).resolveUnconstrainedBySelf(site, templateType);
+	zend_throw_error(NULL, "resolveUnconstrained() of a %s", ZSTR_VAL(Z_OBJCE_P(frame)->name));
+	return zv::Val();
+}
+
 zv::Val pt_template_argument_frame_resolution_cache_key_suffix(zval *frame)
 {
 	if (EXPECTED(Z_OBJCE_P(frame) == pt_ce_template_argument_frame)) return TemplateArgumentFrame(Z_OBJ_P(frame)).getResolutionCacheKeySuffix();
@@ -868,10 +938,10 @@ PT_MINIT_REGISTRATION(pt_register_template_argument_frame)
 	});
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *parent, *resolutions = NULL, *siteStatementIndexes = NULL, *closureSignatureBody = NULL, *closureSignatureStmts = NULL, *settledClosureSites = NULL, *byRefSites = NULL, *staticVariableTypes = NULL, *staticVariableConditionalExpressions = NULL, *sentResolutions = NULL;
+		zval *parent, *resolutions = NULL, *siteStatementIndexes = NULL, *closureSignatureBody = NULL, *closureSignatureStmts = NULL, *settledClosureSites = NULL, *byRefSites = NULL, *staticVariableTypes = NULL, *staticVariableConditionalExpressions = NULL, *sentResolutions = NULL, *initialTypes = NULL, *widenedTemplateArguments = NULL;
 		bool observingClosures = false;
 		bool resolvesTemplateArguments = true;
-		ZEND_PARSE_PARAMETERS_START(1, 12)
+		ZEND_PARSE_PARAMETERS_START(1, 14)
 			Z_PARAM_OBJECT_OR_NULL(parent)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_ARRAY_OR_NULL(resolutions)
@@ -885,9 +955,20 @@ PT_MINIT_REGISTRATION(pt_register_template_argument_frame)
 			Z_PARAM_ARRAY(staticVariableConditionalExpressions)
 			Z_PARAM_BOOL(resolvesTemplateArguments)
 			Z_PARAM_ARRAY(sentResolutions)
+			Z_PARAM_ARRAY(initialTypes)
+			Z_PARAM_ARRAY(widenedTemplateArguments)
 		ZEND_PARSE_PARAMETERS_END();
-		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(ZEND_THIS)).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments, sentResolutions))) RETURN_THROWS();
+		if (UNEXPECTED(!TemplateArgumentFrame(Z_OBJ_P(ZEND_THIS)).construct(parent, resolutions, siteStatementIndexes, closureSignatureBody, closureSignatureStmts, settledClosureSites, observingClosures, byRefSites, staticVariableTypes, staticVariableConditionalExpressions, resolvesTemplateArguments, sentResolutions, initialTypes, widenedTemplateArguments))) RETURN_THROWS();
 	});
+
+	cls.method(sigs::observedInitialType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *site;
+		zend_string *templateName;
+		if (!zp::parse<zp::Obj, zp::Str>(execute_data, site, templateName)) RETURN_THROWS();
+		PT_RETURN_VAL(TemplateArgumentFrame(Z_OBJ_P(ZEND_THIS)).observedInitialType(site, templateName));
+	});
+
+	cls.method<&TemplateArgumentFrame::getWidenedTemplateArguments>(sigs::getWidenedTemplateArguments);
 
 	cls.method(sigs::withObservedClosures, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *closureResolutions, *closureSiteStatementIndexes, *settledClosureSites, *byRefSites = NULL;

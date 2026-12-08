@@ -44,12 +44,14 @@ inline constexpr char strings[] =
 	"settleClosureSites\0" /* 328 */
 	"siteIndexes\0" /* 347 */
 	"collectByRefSites\0" /* 359 */
-	"hasChangedTemplateArgument\0" /* 377 */
-	"settledClosureSites\0" /* 404 */
-	"collectSiteStatementIndexes\0" /* 424 */
-	"tokenPosition\0" /* 452 */
-	"positions\0" /* 466 */
-	"locateStatement"; /* 476 */
+	"widenedKeys\0" /* 377 */
+	"collectWidenedTemplateArguments\0" /* 389 */
+	"hasChangedTemplateArgument\0" /* 421 */
+	"settledClosureSites\0" /* 448 */
+	"collectSiteStatementIndexes\0" /* 468 */
+	"tokenPosition\0" /* 496 */
+	"positions\0" /* 510 */
+	"locateStatement"; /* 520 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 12), /* resolve $constraints */
 	reg::packed(66, MAY_BE_NULL, 73), /* resolve $parent */
@@ -72,14 +74,18 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(303, MAY_BE_ARRAY), /* collectByRefSites $observations */
 	reg::packed(347, MAY_BE_ARRAY), /* collectByRefSites $siteIndexes */
 	reg::packed(216, MAY_BE_ARRAY), /* collectByRefSites return */
+	reg::packed(303, MAY_BE_ARRAY), /* collectWidenedTemplateArguments $observations */
+	reg::packed(377, MAY_BE_ARRAY), /* collectWidenedTemplateArguments $widenedKeys */
+	reg::packed(347, MAY_BE_ARRAY), /* collectWidenedTemplateArguments $siteIndexes */
+	reg::packed(216, MAY_BE_ARRAY), /* collectWidenedTemplateArguments return */
 	reg::packed(303, MAY_BE_ARRAY), /* hasChangedTemplateArgument $observations */
 	reg::packed(316, MAY_BE_ARRAY), /* hasChangedTemplateArgument $resolutions */
 	reg::packed(216, MAY_BE_BOOL), /* hasChangedTemplateArgument return */
 	reg::packed(347, MAY_BE_ARRAY), /* collectSiteStatementIndexes $siteIndexes */
-	reg::packed(404, MAY_BE_ARRAY), /* collectSiteStatementIndexes $settledClosureSites */
+	reg::packed(448, MAY_BE_ARRAY), /* collectSiteStatementIndexes $settledClosureSites */
 	reg::packed(216, MAY_BE_ARRAY), /* collectSiteStatementIndexes return */
-	reg::packed(452, MAY_BE_LONG), /* locateStatement $tokenPosition */
-	reg::packed(466, MAY_BE_ARRAY), /* locateStatement $positions */
+	reg::packed(496, MAY_BE_LONG), /* locateStatement $tokenPosition */
+	reg::packed(510, MAY_BE_ARRAY), /* locateStatement $positions */
 	reg::packed(216, MAY_BE_LONG), /* locateStatement return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -92,9 +98,10 @@ inline constexpr sigtab::Sig resolveObservedClosures = { { 231 /* resolveObserve
 inline constexpr sigtab::Sig collectObservations = { { 283 /* collectObservations */, 4, 10, 4, 14, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig settleClosureSites = { { 328 /* settleClosureSites */, 2, 15, 2, 17, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig collectByRefSites = { { 359 /* collectByRefSites */, 2, 18, 2, 20, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasChangedTemplateArgument = { { 377 /* hasChangedTemplateArgument */, 2, 21, 2, 23, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectSiteStatementIndexes = { { 424 /* collectSiteStatementIndexes */, 2, 24, 2, 26, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig locateStatement = { { 476 /* locateStatement */, 2, 27, 2, 29, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectWidenedTemplateArguments = { { 389 /* collectWidenedTemplateArguments */, 3, 21, 3, 24, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasChangedTemplateArgument = { { 421 /* hasChangedTemplateArgument */, 2, 25, 2, 27, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectSiteStatementIndexes = { { 468 /* collectSiteStatementIndexes */, 2, 28, 2, 30, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig locateStatement = { { 520 /* locateStatement */, 2, 31, 2, 33, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateArgumentResolver

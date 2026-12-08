@@ -52,6 +52,8 @@ zend_class_entry *pt_ce_statements_handler = nullptr;
 #define PT_SH_STATIC_WALK_WALKED 0
 #define PT_SH_STATIC_WALK_CARRIED 1
 #define PT_SH_STATIC_WALK_REST 2
+/* the twin's WIDENED_TEMPLATE_ARGUMENT_VARIABLE */
+#define PT_SH_WIDENED_TEMPLATE_ARGUMENT_VARIABLE "templateArgument"
 
 namespace {
 
@@ -1847,6 +1849,14 @@ private:
 			frame = pt_template_argument_frame_new(parentFrame.raw(), noResolutions.raw(), NULL, parentNode, stmts, NULL, false, NULL, false);
 		}
 		if (UNEXPECTED(frame.isUndef())) return zv::Val();
+		{
+			zv::Val widened = pt_template_argument_frame_get_widened_template_arguments(frame.raw());
+			if (UNEXPECTED(widened.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(widened.raw())) > 0) {
+				frame = reobserveWidenedTemplateArguments(nodeScopeResolver, parentNode, stmts, std::move(widened), frame.raw(), parentFrame.raw(), entries.raw(), storage, observationContext.raw(), statementStartTokenPositions.raw(), staticVariableTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw());
+				if (UNEXPECTED(frame.isUndef())) return zv::Val();
+			}
+		}
 		if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())) > 0) {
 			/* inferred while observing: the sites they carry are resolved now */
 			zv::Arr substitutedTypes = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())));
@@ -3047,6 +3057,158 @@ private:
 		return zv::Val(std::move(generalized));
 	}
 
+	/* the private reobserveWidenedTemplateArguments(); $widened is the
+	 * resolved frame's getWidenedTemplateArguments(); UNDEF = pending
+	 * exception */
+	zv::Val reobserveWidenedTemplateArguments(zval *nodeScopeResolver, zval *parentNode, zval *stmts, zv::Val widened, zval *frameArg, zval *parentFrame, zval *entries, zval *storageArg, zval *context, zval *statementStartTokenPositions, zval *staticVariableTypes, zval *staticStatementIndexes, zval *staticVariableConditionalExpressions)
+	{
+		HashTable *stmtsTable = Z_ARRVAL_P(stmts);
+		zend_long stmtCount = zend_hash_num_elements(stmtsTable);
+		zval *firstEntry = entryAt(entries, 0);
+		if (UNEXPECTED(firstEntry == NULL)) return zv::Val();
+		zv::Val bodyScope = zv::Val::copyOf(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(entryState(firstEntry)), stateSlots::scope)));
+		// the walks with the inferred static variable types start where those do
+		zend_long start = stmtCount;
+		for (auto entry : zv::ArrRef(staticStatementIndexes)) {
+			zend_long index = (zend_long) entry.indexKey();
+			if (index < start) start = index;
+		}
+		zv::Val frame = zv::Val::copyOf(zv::Ref(frameArg));
+		zv::Arr initialTypes = zv::Arr::empty();
+		zv::Arr variableNames = zv::Arr::create(1);
+		variableNames.push(zv::Val::string(PT_LC(PT_SH_WIDENED_TEMPLATE_ARGUMENT_VARIABLE)));
+		zend_long count = 0;
+		bool giveUp;
+		do {
+			giveUp = count >= PT_SH_LOOP_SCOPE_ITERATIONS_LIMIT;
+			for (auto entry : zv::ArrRef(widened.raw())) {
+				zend_string *key = entry.stringKeyOrNull();
+				HashTable *item = Z_ARRVAL_P(entry.value().deref().raw());
+				zval *site = zend_hash_index_find(item, 0);
+				zval *templateType = zend_hash_index_find(item, 1);
+				zval *index = zend_hash_index_find(item, 2);
+				if (UNEXPECTED(site == NULL || templateType == NULL || index == NULL)) continue;
+				if (zval_get_long(index) < start) start = zval_get_long(index);
+				zv::Val templateName = pt_type_call(Z_OBJ_P(templateType), PT_LC("getname"), 0, NULL);
+				if (UNEXPECTED(templateName.isUndef())) return zv::Val();
+				if (UNEXPECTED(Z_TYPE_P(templateName.raw()) != IS_STRING)) {
+					zend_type_error("PHPStan\\Analyser\\Generics\\TemplateArgumentFrame::resolve(): Argument #2 ($templateName) must be of type string, %s given", zend_zval_value_name(templateName.raw()));
+					return zv::Val();
+				}
+				zv::Val resolution = pt_template_argument_frame_resolve(frame.raw(), site, Z_STR_P(templateName.raw()));
+				if (UNEXPECTED(resolution.isUndef())) return zv::Val();
+				zv::Val initialType;
+				if (giveUp || resolution.isNull()) {
+					// the limit is only a safety net - an argument still widening
+					// after it is not a fixpoint
+					initialType = pt_template_argument_frame_resolve_unconstrained(frame.raw(), site, templateType);
+					if (UNEXPECTED(initialType.isUndef())) return zv::Val();
+				} else {
+					zval *previous = key != NULL ? zend_symtable_find(initialTypes.table(), key) : zend_hash_index_find(initialTypes.table(), entry.indexKey());
+					if (previous == NULL) {
+						initialType = std::move(resolution);
+					} else {
+						initialType = joinWidenedTemplateArgument(bodyScope.raw(), variableNames.raw(), previous, resolution.raw());
+						if (UNEXPECTED(initialType.isUndef())) return zv::Val();
+					}
+				}
+				initialTypes.separate();
+				zval value = initialType.take();
+				if (key != NULL) {
+					zend_symtable_update(initialTypes.table(), key, &value);
+				} else {
+					zend_hash_index_update(initialTypes.table(), entry.indexKey(), &value);
+				}
+			}
+
+			zv::Val observingFrame = pt_template_argument_frame_new(parentFrame, NULL, NULL, parentNode, stmts, NULL, false, NULL, true, NULL, initialTypes.raw());
+			if (UNEXPECTED(observingFrame.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes)) > 0) {
+				observingFrame = pt_template_argument_frame_with_static_variable_types(observingFrame.raw(), staticVariableTypes, staticStatementIndexes, staticVariableConditionalExpressions);
+				if (UNEXPECTED(observingFrame.isUndef())) return zv::Val();
+			}
+			zval *startEntry = entryAt(entries, start);
+			if (UNEXPECTED(startEntry == NULL)) return zv::Val();
+			zv::Val state = resumeWalkState(entryState(startEntry));
+			if (UNEXPECTED(state.isUndef())) return zv::Val();
+			{
+				zval *clonedScope = OBJ_PROP_NUM(Z_OBJ_P(state.raw()), stateSlots::scope);
+				zv::Val reframed = pt_mutating_scope_with_template_argument_frame(Z_OBJ_P(clonedScope), observingFrame.raw());
+				if (UNEXPECTED(reframed.isUndef())) return zv::Val();
+				zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(state.raw()), stateSlots::scope)).assign(std::move(reframed));
+			}
+			zv::Val walkStorage = pt_expression_result_storage_duplicate(storageArg);
+			if (UNEXPECTED(walkStorage.isUndef())) return zv::Val();
+			zv::Val nodeCallback = pt_type_new(PT_CLASS_NOOP_NODE_CALLBACK, 0, NULL);
+			if (UNEXPECTED(nodeCallback.isUndef())) return zv::Val();
+			zv::Val suspendedGatherers = pt_node_scope_resolver_suspend_node_gatherers(nodeScopeResolver);
+			if (UNEXPECTED(suspendedGatherers.isUndef())) return zv::Val();
+			zv::Val pushedScope = zv::Val::copyOf(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(state.raw()), stateSlots::scope)));
+			if (UNEXPECTED(!pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(pushedScope.raw()), walkStorage.raw()))) {
+				(void) pt_node_scope_resolver_restore_node_gatherers(nodeScopeResolver, suspendedGatherers.raw());
+				return zv::Val();
+			}
+			for (zend_long i = start; i < stmtCount; i++) {
+				zval *stmt = zend_hash_index_find(stmtsTable, (zend_ulong) i);
+				if (UNEXPECTED(stmt == NULL)) {
+					zend_throw_error(NULL, "phpstan_turbo: the function-like body's statements are not a list");
+					break;
+				}
+				ZVAL_DEREF(stmt);
+				bool isLabel;
+				if (UNEXPECTED(!isInstance(stmt, PT_CLASS_LABEL_STMT, isLabel))) break;
+				if (isLabel) {
+					state = cloneObject(state.raw());
+					if (UNEXPECTED(state.isUndef())) break;
+				}
+				if (UNEXPECTED(!processStatementStep(nodeScopeResolver, parentNode, stmts, i, stmt, state.raw(), walkStorage.raw(), nodeCallback.raw(), context, true))) break;
+			}
+			pt_finally([&]() {
+				(void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(pushedScope.raw()));
+				(void) pt_node_scope_resolver_restore_node_gatherers(nodeScopeResolver, suspendedGatherers.raw());
+			});
+			if (UNEXPECTED(EG(exception))) return zv::Val();
+
+			zval *stateScope = OBJ_PROP_NUM(Z_OBJ_P(state.raw()), stateSlots::scope);
+			zv::Val constraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(stateScope));
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			if (constraints.isNull()) {
+				constraints = templateArgumentConstraintsCreateEmpty();
+				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			}
+			frame = templateArgumentResolverResolve(OBJ_PROP_NUM(self, slots::templateArgumentResolver), constraints.raw(), parentFrame, statementStartTokenPositions, parentNode, stmts);
+			if (UNEXPECTED(frame.isUndef())) return zv::Val();
+			count++;
+			widened = pt_template_argument_frame_get_widened_template_arguments(frame.raw());
+			if (UNEXPECTED(widened.isUndef())) return zv::Val();
+		} while (zend_hash_num_elements(Z_ARRVAL_P(widened.raw())) > 0 && !giveUp);
+
+		return frame;
+	}
+
+	/* reobserveWidenedTemplateArguments()'s join of the previous override
+	 * with the walk's resolution, through joinStaticVariableTypes() under
+	 * the WIDENED_TEMPLATE_ARGUMENT_VARIABLE name; UNDEF = pending exception */
+	static zv::Val joinWidenedTemplateArgument(zval *bodyScope, zval *variableNames, zval *previous, zval *resolution)
+	{
+		zend_string *name = Z_STR_P(zend_hash_index_find(Z_ARRVAL_P(variableNames), 0));
+		zv::Arr previousPair = zv::Arr::create(2);
+		previousPair.push(zv::Ref(previous));
+		previousPair.push(zv::Ref(previous));
+		zv::Arr types = zv::Arr::create(1);
+		types.set(name, zv::Val(std::move(previousPair)));
+		zv::Arr resolutionPair = zv::Arr::create(2);
+		resolutionPair.push(zv::Ref(resolution));
+		resolutionPair.push(zv::Ref(resolution));
+		zv::Arr walkTypes = zv::Arr::create(1);
+		walkTypes.set(name, zv::Val(std::move(resolutionPair)));
+		zv::Val joined = joinStaticVariableTypes(bodyScope, variableNames, types.raw(), walkTypes.raw(), true);
+		if (UNEXPECTED(joined.isUndef())) return zv::Val();
+		zval *pair = zend_hash_find(Z_ARRVAL_P(joined.raw()), name);
+		if (UNEXPECTED(pair == NULL)) return zv::Val();
+		return zv::Val::copyOf(zv::Ref(zend_hash_index_find(Z_ARRVAL_P(pair), 0)));
+	}
+
 	/* the private observeClosureSignatures() */
 	zv::Val observeClosureSignatures(zval *nodeScopeResolver, zval *parentNode, zval *stmts, zval *frame, zval *entries, zval *storageArg, zval *context, zval *statementStartTokenPositions)
 	{
@@ -3758,6 +3920,7 @@ PT_MINIT_REGISTRATION(pt_register_statements_handler)
 {
 	reg::Class cls("PHPStan\\Analyser\\StatementsHandler");
 	ptdecl::StatementsHandler::declareClass(cls);
+	cls.privateClassConstantString("WIDENED_TEMPLATE_ARGUMENT_VARIABLE", PT_SH_WIDENED_TEMPLATE_ARGUMENT_VARIABLE);
 	cls.privateClassConstantLong("STATIC_WALK_WALKED", PT_SH_STATIC_WALK_WALKED);
 	cls.privateClassConstantLong("STATIC_WALK_CARRIED", PT_SH_STATIC_WALK_CARRIED);
 	cls.privateClassConstantLong("STATIC_WALK_REST", PT_SH_STATIC_WALK_REST);

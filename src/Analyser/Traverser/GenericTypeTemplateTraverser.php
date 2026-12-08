@@ -71,7 +71,7 @@ final class GenericTypeTemplateTraverser implements TypeTraverserCallable
 					return $initialType;
 				}
 
-				return new UnresolvedTemplateArgumentType($this->site, $type, $initialType);
+				return new UnresolvedTemplateArgumentType($this->site, $type, $this->frame->observedInitialType($this->site, $type->getName()) ?? $initialType);
 			}
 
 			return $this->frame->resolve($this->site, $type->getName()) ?? $initialType ?? $this->frame->resolveOrUnconstrained($this->site, $type);

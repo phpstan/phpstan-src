@@ -34,6 +34,7 @@ pt_method_site pt_tar_get_start_token_pos_site;
 pt_method_site pt_tar_stats_increment_site;
 pt_method_site pt_tar_solve_site;
 pt_method_site pt_tar_get_sent_resolutions_site;
+pt_method_site pt_tar_get_widened_keys_site;
 
 /* the interned array keys of an observation */
 zend_string *pt_tar_marker = nullptr;
@@ -131,8 +132,11 @@ public:
 		State state{zv::Arr::create(0), zv::Arr::create(0), zv::Arr::create(0), zv::Arr::create(0), statementStartTokenPositions, false};
 		if (UNEXPECTED(!pt_template_argument_constraints_facts(constraints, &fact, &state))) return zv::Val();
 		zv::Val sentResolutions;
-		zv::Val resolutions = solve(state.observations.raw(), parent, &sentResolutions);
+		zv::Val widenedKeys;
+		zv::Val resolutions = solve(state.observations.raw(), parent, &sentResolutions, &widenedKeys);
 		if (UNEXPECTED(resolutions.isUndef())) return zv::Val();
+		zv::Val widenedTemplateArguments = collectWidenedTemplateArguments(state.observations.raw(), widenedKeys.raw(), state.siteIndexes.raw());
+		if (UNEXPECTED(widenedTemplateArguments.isUndef())) return zv::Val();
 		zv::Val settledClosureSites = settleClosureSites(state.observations.raw(), resolutions.raw());
 		if (UNEXPECTED(settledClosureSites.isUndef())) return zv::Val();
 
@@ -168,7 +172,7 @@ public:
 				if (UNEXPECTED(!statsEnabled(enabled))) return zv::Val();
 				if (enabled && UNEXPECTED(!statsIncrement(PT_LC("closureObservationPasses"), 1))) return zv::Val();
 
-				return pt_template_argument_frame_new(parent, templateResolutionsHolder.raw(), templateSiteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, NULL, true, NULL, true, sentResolutions.raw());
+				return pt_template_argument_frame_new(parent, templateResolutionsHolder.raw(), templateSiteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, NULL, true, NULL, true, sentResolutions.raw(), NULL, widenedTemplateArguments.raw());
 			}
 		}
 
@@ -176,7 +180,7 @@ public:
 		zv::Val siteStatementIndexes = collectSiteStatementIndexes(state.siteIndexes.raw(), settledClosureSites.raw());
 		zv::Val byRefSites = collectByRefSites(state.observations.raw(), state.siteIndexes.raw());
 		if (UNEXPECTED(byRefSites.isUndef())) return zv::Val();
-		return pt_template_argument_frame_new(parent, resolutions.raw(), siteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, settledClosureSites.raw(), false, byRefSites.raw(), true, sentResolutions.raw());
+		return pt_template_argument_frame_new(parent, resolutions.raw(), siteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, settledClosureSites.raw(), false, byRefSites.raw(), true, sentResolutions.raw(), NULL, widenedTemplateArguments.raw());
 	}
 
 	/* Mirrors resolveObservedClosures(). */
@@ -231,13 +235,14 @@ public:
 private:
 	/* (new TemplateArgumentSolver($observations, $parent))->solve() - [] for
 	 * no observations whatever the parent; $solver->getSentResolutions() into
-	 * `sentResolutions` when given */
-	static zv::Val solve(zval *observations, zval *parent, zv::Val *sentResolutions = NULL)
+	 * `sentResolutions` and getWidenedKeys() into `widenedKeys` when given */
+	static zv::Val solve(zval *observations, zval *parent, zv::Val *sentResolutions = NULL, zv::Val *widenedKeys = NULL)
 	{
 		zv::Val resolutions;
 		if (zend_hash_num_elements(Z_ARRVAL_P(observations)) == 0) {
 			resolutions = zv::Val(zv::Arr::empty());
 			if (sentResolutions != NULL) *sentResolutions = zv::Val(zv::Arr::empty());
+			if (widenedKeys != NULL) *widenedKeys = zv::Val(zv::Arr::empty());
 		} else {
 			zval nullParent;
 			ZVAL_NULL(&nullParent);
@@ -249,6 +254,10 @@ private:
 			if (sentResolutions != NULL) {
 				*sentResolutions = pt_call_method_cached(pt_tar_get_sent_resolutions_site, Z_OBJ_P(solver.raw()), PT_LC("getsentresolutions"), 0, NULL);
 				if (UNEXPECTED(sentResolutions->isUndef())) return zv::Val();
+			}
+			if (widenedKeys != NULL) {
+				*widenedKeys = pt_call_method_cached(pt_tar_get_widened_keys_site, Z_OBJ_P(solver.raw()), PT_LC("getwidenedkeys"), 0, NULL);
+				if (UNEXPECTED(widenedKeys->isUndef())) return zv::Val();
 			}
 		}
 		if (UNEXPECTED(Z_TYPE_P(resolutions.raw()) != IS_ARRAY)) {
@@ -385,6 +394,45 @@ private:
 		bool enabled;
 		if (UNEXPECTED(!statsEnabled(enabled))) return false;
 		return !enabled || statsIncrement(PT_LC("closureSitesSettled"), settledCount);
+	}
+
+	/* Mirrors collectWidenedTemplateArguments(): $key => [the site, its
+	 * template, its statement index] of every widened key whose site the
+	 * body creates */
+	static zv::Val collectWidenedTemplateArguments(zval *observations, zval *widenedKeys, zval *siteIndexes)
+	{
+		zv::Arr widened = zv::Arr::empty();
+		if (UNEXPECTED(Z_TYPE_P(widenedKeys) != IS_ARRAY)) {
+			zend_type_error("PHPStan\\Analyser\\Generics\\TemplateArgumentSolver::getWidenedKeys(): Return value must be of type array, %s returned", zend_zval_value_name(widenedKeys));
+			return zv::Val();
+		}
+		for (auto entry : zv::ArrRef(widenedKeys)) {
+			zend_string *key = entry.stringKeyOrNull();
+			zval *observation = key != NULL ? zend_symtable_find(Z_ARRVAL_P(observations), key) : zend_hash_index_find(Z_ARRVAL_P(observations), entry.indexKey());
+			if (observation == NULL) continue;
+			ZVAL_DEREF(observation);
+			if (Z_TYPE_P(observation) == IS_NULL) continue;
+			zval *marker = observationMarker(observation);
+			if (UNEXPECTED(marker == NULL)) continue;
+			zv::Val site = markerSite(marker);
+			if (UNEXPECTED(site.isUndef())) return zv::Val();
+			zval *statementIndex = zend_hash_index_find(Z_ARRVAL_P(siteIndexes), Z_OBJ_HANDLE_P(site.raw()));
+			if (statementIndex == NULL || Z_TYPE_P(statementIndex) == IS_NULL) continue;
+			zv::Val templateType = pt_type_call(Z_OBJ_P(marker), PT_LC("gettemplate"), 0, NULL);
+			if (UNEXPECTED(templateType.isUndef())) return zv::Val();
+			zv::Arr item = zv::Arr::create(3);
+			item.push(std::move(site));
+			item.push(std::move(templateType));
+			item.push(zv::Ref(statementIndex));
+			widened.separate();
+			zval value = item.take();
+			if (key != NULL) {
+				zend_symtable_update(widened.table(), key, &value);
+			} else {
+				zend_hash_index_update(widened.table(), entry.indexKey(), &value);
+			}
+		}
+		return zv::Val(std::move(widened));
 	}
 
 	/* Mirrors hasChangedTemplateArgument(); false = pending exception */

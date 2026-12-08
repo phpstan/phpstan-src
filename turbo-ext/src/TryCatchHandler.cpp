@@ -176,6 +176,7 @@ public:
 	/* Mirrors processStmt(). */
 	zv::Val processStmt(zval *nodeScopeResolver, zval *stmt, zval *scope, zval *storage, zval *nodeCallback, zval *context) const
 	{
+		(void) self;
 		zv::Arr dependencies = zv::Arr::empty();
 		zv::Arr catchFlows = zv::Arr::empty();
 		zv::Val finallyFlow = zv::Val::null();

@@ -4150,4 +4150,34 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/widened-shapes-keep-values.php'], []);
 	}
 
+	public function testGenericStarProjectionArgument(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-star-projection-argument.php'], [
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxInt expects GenericStarProjectionArgument\\Box<int>, GenericStarProjectionArgument\\Box<*> given.',
+				52,
+			],
+		]);
+	}
+
+	public function testGenericStarProjectionArgumentCheckExplicitMixed(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/generic-star-projection-argument.php'], [
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxMixed expects GenericStarProjectionArgument\\Box<mixed>, GenericStarProjectionArgument\\Box<int> given.',
+				49,
+				'Template type T on class GenericStarProjectionArgument\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxMixed expects GenericStarProjectionArgument\\Box<mixed>, GenericStarProjectionArgument\\Box<*> given.',
+				50,
+			],
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxInt expects GenericStarProjectionArgument\\Box<int>, GenericStarProjectionArgument\\Box<*> given.',
+				52,
+			],
+		]);
+	}
+
 }

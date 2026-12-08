@@ -515,6 +515,12 @@ final class TemplateArgumentObserver
 	 * is split like Hack splits (#1 | #2) <: int: every marker in it gets the
 	 * declared argument as an upper bound. Something flowing into the union does
 	 * not split, so a contravariant send reaches only a lone marker.
+	 *
+	 * In an invariant position every marker gets the declared argument as an
+	 * invariant send instead: Box<A|B> sent to Box<X|Y> is solved by A = B = X|Y
+	 * whenever X|Y accepts what each of them was inferred as, like a lone marker
+	 * is - an upper bound would leave each at its inferred type, and their union
+	 * then differs from X|Y.
 	 */
 	private function observeArgumentSend(TemplateArgumentConstraints $constraints, Type $declaredArgument, Type $argument, TemplateTypeVariance $variance, bool $isCallArgument): TemplateArgumentConstraints
 	{
@@ -525,16 +531,16 @@ final class TemplateArgumentObserver
 			return $this->observeSend($constraints, $declaredArgument, $argument, $isCallArgument);
 		}
 
-		$upperBound = $variance->invariant() || $variance->covariant() ? TemplateTypeVariance::createCovariant() : null;
+		$memberVariance = $variance->invariant() || $variance->covariant() ? $variance : null;
 		foreach ($argument->getTypes() as $member) {
 			if (!$member instanceof UnresolvedTemplateArgumentType || $member->isClosureSignature()) {
 				$constraints = $this->observeSend($constraints, $declaredArgument, $member, $isCallArgument);
 				continue;
 			}
-			if ($upperBound === null) {
+			if ($memberVariance === null) {
 				continue;
 			}
-			$constraints = $this->observeMarkerSend($constraints, $declaredArgument, $member, $upperBound, $isCallArgument);
+			$constraints = $this->observeMarkerSend($constraints, $declaredArgument, $member, $memberVariance, $isCallArgument);
 		}
 
 		return $constraints;

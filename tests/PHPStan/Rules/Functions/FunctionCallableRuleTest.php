@@ -49,7 +49,6 @@ class FunctionCallableRuleTest extends RuleTestCase
 				checkArgumentsPassedByReference: true,
 				checkExtraArguments: true,
 				checkMissingTypehints: true,
-				checkTemplateTypeBounds: false,
 			) : self::getContainer()->getByType(FunctionCallParametersCheck::class),
 			true,
 			true,

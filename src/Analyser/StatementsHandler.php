@@ -888,6 +888,10 @@ final class StatementsHandler
 			? $this->templateArgumentResolver->resolve($constraints, $parentFrame, $statementStartTokenPositions, $parentNode, $stmts)
 			: new TemplateArgumentFrame($parentFrame, [], closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: false);
 		if ($staticVariableTypes !== []) {
+			// inferred while observing: the sites they carry are resolved now
+			foreach ($staticVariableTypes as $id => [$var, $type, $nativeType]) {
+				$staticVariableTypes[$id] = [$var, $frame->substituteResolutions($type), $frame->substituteResolutions($nativeType)];
+			}
 			$frame = $frame->withStaticVariableTypes($staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
 		}
 		if (

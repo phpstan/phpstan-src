@@ -178,6 +178,9 @@ final class FunctionHandler implements StmtHandler
 		// declaring the function defines it in global state, so a negative
 		// function_exists() narrowing that may refer to that function must be forgotten
 		$scope = $scope->invalidateExistenceCheckExpressions(['function_exists'], $functionReflection->getName());
+		// a function declared in a body the enclosing body observes was walked
+		// once: like a closure's, its template arguments are resolved there
+		$scope = $scope->addTemplateArgumentConstraints($internalStatementResult->getScope()->getTemplateArgumentConstraints());
 
 		return new InternalStatementResult($scope, hasYield: false, isAlwaysTerminating: false, exitPoints: [], throwPoints: [], impurePoints: [], dependencies: Dependencies::merge(...$dependencies));
 	}

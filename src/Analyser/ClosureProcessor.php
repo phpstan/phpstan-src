@@ -257,7 +257,10 @@ final class ClosureProcessor
 				$closureScope,
 				$walkStorage,
 				self::createClosureTypeGatherer($closureScope, $impurePoints, $invalidateExpressions, $returnStatements, $yieldStatements, $executionEnds),
-				StatementContext::createTopLevel(),
+				// while the enclosing body observes, the body's template arguments
+				// stay unresolved in the closure type, like those of an arrow
+				// function: where the returned value goes decides them
+				StatementContext::createTopLevel($scope->getCurrentTemplateArgumentFrame()?->isObservingClosures() !== true),
 			);
 		} finally {
 			$closureScope->popExpressionResultStorage();

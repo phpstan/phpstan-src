@@ -10,6 +10,7 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ResolvedFunctionVariant;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\UnresolvedTemplateArgumentType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use function array_keys;
@@ -68,6 +69,7 @@ final class TemplateArgumentFrame
 	 * @param array<int, array{Expr\Closure, int, bool}> $byRefSites spl_object_id() of the closure node => the node, its statement index, whether every invocation was seen
 	 * @param array<int, array{Expr\Variable, Type, Type}> $staticVariableTypes spl_object_id() of a `static` variable node => the node, its phpdoc and native type - see StaticVariableInference
 	 * @param array<int, array{Node\Stmt\Static_, array<string, ConditionalExpressionHolder[]>}> $staticVariableConditionalExpressions spl_object_id() of the last statement of a run of `static` statements => the statement, the conditional expressions between the run's variables - see StaticVariableInference::getRuns()
+	 * @param array<string, Type> $sentResolutions the resolutions decided by where the values are sent - see resolveSent()
 	 */
 	public function __construct(
 		private readonly ?self $parent,
@@ -81,6 +83,7 @@ final class TemplateArgumentFrame
 		private readonly array $staticVariableTypes = [],
 		private readonly array $staticVariableConditionalExpressions = [],
 		private readonly bool $resolvesTemplateArguments = true,
+		private readonly array $sentResolutions = [],
 	)
 	{
 	}
@@ -145,6 +148,7 @@ final class TemplateArgumentFrame
 			$staticVariableTypes,
 			$conditionalExpressions,
 			$this->resolvesTemplateArguments,
+			$this->sentResolutions,
 		);
 	}
 
@@ -205,6 +209,7 @@ final class TemplateArgumentFrame
 			staticVariableTypes: $this->staticVariableTypes,
 			staticVariableConditionalExpressions: $this->staticVariableConditionalExpressions,
 			resolvesTemplateArguments: $this->resolvesTemplateArguments,
+			sentResolutions: $this->sentResolutions,
 		);
 	}
 
@@ -344,6 +349,42 @@ final class TemplateArgumentFrame
 		}
 
 		return null;
+	}
+
+	/**
+	 * The resolution of the site's template argument when where its values are
+	 * sent decided it, or null. A body nested in this frame's body (a closure's)
+	 * resolves the sites written in it once more, with the types it is walked
+	 * with, but sees only the sends in its own body; this one also saw where
+	 * the values it returns go.
+	 */
+	public function resolveSent(Expr $site, string $templateName): ?Type
+	{
+		$key = self::key($site, $templateName);
+		if (isset($this->sentResolutions[$key])) {
+			return $this->sentResolutions[$key];
+		}
+
+		return $this->parent?->resolveSent($site, $templateName);
+	}
+
+	/**
+	 * Replaces the markers of the template arguments this frame and its parents
+	 * resolved by their resolutions, in a type inferred while observing.
+	 */
+	public function substituteResolutions(Type $type): Type
+	{
+		if (!$type->hasUnresolvedTemplateArgumentType()) {
+			return $type;
+		}
+
+		return TypeTraverser::map($type, function (Type $type, callable $traverse): Type {
+			if ($type instanceof UnresolvedTemplateArgumentType && !$type->isClosureSignature()) {
+				return $this->resolve($type->getSite(), $type->getTemplateName()) ?? $type;
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	/**

@@ -33,6 +33,7 @@ namespace {
 pt_method_site pt_tar_get_start_token_pos_site;
 pt_method_site pt_tar_stats_increment_site;
 pt_method_site pt_tar_solve_site;
+pt_method_site pt_tar_get_sent_resolutions_site;
 
 /* the interned array keys of an observation */
 zend_string *pt_tar_marker = nullptr;
@@ -129,7 +130,8 @@ public:
 	{
 		State state{zv::Arr::create(0), zv::Arr::create(0), zv::Arr::create(0), zv::Arr::create(0), statementStartTokenPositions, false};
 		if (UNEXPECTED(!pt_template_argument_constraints_facts(constraints, &fact, &state))) return zv::Val();
-		zv::Val resolutions = solve(state.observations.raw(), parent);
+		zv::Val sentResolutions;
+		zv::Val resolutions = solve(state.observations.raw(), parent, &sentResolutions);
 		if (UNEXPECTED(resolutions.isUndef())) return zv::Val();
 		zv::Val settledClosureSites = settleClosureSites(state.observations.raw(), resolutions.raw());
 		if (UNEXPECTED(settledClosureSites.isUndef())) return zv::Val();
@@ -166,7 +168,7 @@ public:
 				if (UNEXPECTED(!statsEnabled(enabled))) return zv::Val();
 				if (enabled && UNEXPECTED(!statsIncrement(PT_LC("closureObservationPasses"), 1))) return zv::Val();
 
-				return pt_template_argument_frame_new(parent, templateResolutionsHolder.raw(), templateSiteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, NULL, true);
+				return pt_template_argument_frame_new(parent, templateResolutionsHolder.raw(), templateSiteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, NULL, true, NULL, true, sentResolutions.raw());
 			}
 		}
 
@@ -174,7 +176,7 @@ public:
 		zv::Val siteStatementIndexes = collectSiteStatementIndexes(state.siteIndexes.raw(), settledClosureSites.raw());
 		zv::Val byRefSites = collectByRefSites(state.observations.raw(), state.siteIndexes.raw());
 		if (UNEXPECTED(byRefSites.isUndef())) return zv::Val();
-		return pt_template_argument_frame_new(parent, resolutions.raw(), siteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, settledClosureSites.raw(), false, byRefSites.raw());
+		return pt_template_argument_frame_new(parent, resolutions.raw(), siteStatementIndexes.raw(), closureSignatureBody, closureSignatureStmts, settledClosureSites.raw(), false, byRefSites.raw(), true, sentResolutions.raw());
 	}
 
 	/* Mirrors resolveObservedClosures(). */
@@ -228,12 +230,14 @@ public:
 
 private:
 	/* (new TemplateArgumentSolver($observations, $parent))->solve() - [] for
-	 * no observations whatever the parent */
-	static zv::Val solve(zval *observations, zval *parent)
+	 * no observations whatever the parent; $solver->getSentResolutions() into
+	 * `sentResolutions` when given */
+	static zv::Val solve(zval *observations, zval *parent, zv::Val *sentResolutions = NULL)
 	{
 		zv::Val resolutions;
 		if (zend_hash_num_elements(Z_ARRVAL_P(observations)) == 0) {
 			resolutions = zv::Val(zv::Arr::empty());
+			if (sentResolutions != NULL) *sentResolutions = zv::Val(zv::Arr::empty());
 		} else {
 			zval nullParent;
 			ZVAL_NULL(&nullParent);
@@ -242,6 +246,10 @@ private:
 			if (UNEXPECTED(solver.isUndef())) return zv::Val();
 			resolutions = pt_call_method_cached(pt_tar_solve_site, Z_OBJ_P(solver.raw()), PT_LC("solve"), 0, NULL);
 			if (UNEXPECTED(resolutions.isUndef())) return zv::Val();
+			if (sentResolutions != NULL) {
+				*sentResolutions = pt_call_method_cached(pt_tar_get_sent_resolutions_site, Z_OBJ_P(solver.raw()), PT_LC("getsentresolutions"), 0, NULL);
+				if (UNEXPECTED(sentResolutions->isUndef())) return zv::Val();
+			}
 		}
 		if (UNEXPECTED(Z_TYPE_P(resolutions.raw()) != IS_ARRAY)) {
 			zend_type_error("PHPStan\\Analyser\\Generics\\TemplateArgumentFrame::__construct(): Argument #2 ($resolutions) must be of type ?array, %s given", zend_zval_value_name(resolutions.raw()));

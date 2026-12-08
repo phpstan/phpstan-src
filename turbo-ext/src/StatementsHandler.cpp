@@ -1884,7 +1884,29 @@ private:
 		}
 		if (UNEXPECTED(frame.isUndef())) return zv::Val();
 		if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())) > 0) {
-			frame = pt_template_argument_frame_with_static_variable_types(frame.raw(), staticVariableTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw());
+			/* inferred while observing: the sites they carry are resolved now */
+			zv::Arr substitutedTypes = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())));
+			for (auto entry : zv::ArrRef(staticVariableTypes.raw())) {
+				zval *types = entry.value().deref().raw();
+				zval *var = Z_TYPE_P(types) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(types), 0) : NULL;
+				zval *type = var != NULL ? zend_hash_index_find(Z_ARRVAL_P(types), 1) : NULL;
+				zval *nativeType = type != NULL ? zend_hash_index_find(Z_ARRVAL_P(types), 2) : NULL;
+				if (UNEXPECTED(nativeType == NULL)) {
+					zend_throw_error(NULL, "StatementsHandler: malformed static variable types");
+					return zv::Val();
+				}
+				zv::Val substitutedType = pt_template_argument_frame_substitute_resolutions(frame.raw(), type);
+				if (UNEXPECTED(substitutedType.isUndef())) return zv::Val();
+				zv::Val substitutedNativeType = pt_template_argument_frame_substitute_resolutions(frame.raw(), nativeType);
+				if (UNEXPECTED(substitutedNativeType.isUndef())) return zv::Val();
+				zv::Arr substituted = zv::Arr::create(3);
+				substituted.push(zv::Ref(var));
+				substituted.push(std::move(substitutedType));
+				substituted.push(std::move(substitutedNativeType));
+				zval substitutedZv = substituted.take();
+				zend_hash_index_update(substitutedTypes.table(), entry.indexKey(), &substitutedZv);
+			}
+			frame = pt_template_argument_frame_with_static_variable_types(frame.raw(), substitutedTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw());
 			if (UNEXPECTED(frame.isUndef())) return zv::Val();
 		}
 		if (staticWalk.ref().isArray()) {

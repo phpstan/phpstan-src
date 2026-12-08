@@ -14,6 +14,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use function array_filter;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_keys;
 use function array_merge;
@@ -46,10 +47,28 @@ final class TemplateArgumentSolver
 		}
 		foreach ($this->representatives as $key => $representative) {
 			$this->resolutions[$key] = $this->resolveKey($representative);
+			if (!isset($this->sent[$representative])) {
+				continue;
+			}
+			$this->sent[$key] = true;
 		}
 
 		return $this->resolutions;
 	}
+
+	/**
+	 * The resolutions solve() decided by where the values are sent - see
+	 * TemplateArgumentFrame::resolveSent().
+	 *
+	 * @return array<string, Type>
+	 */
+	public function getSentResolutions(): array
+	{
+		return array_intersect_key($this->resolutions, $this->sent);
+	}
+
+	/** @var array<string, true> */
+	private array $sent = [];
 
 	/** @var array<string, string> */
 	private array $representatives = [];
@@ -149,7 +168,7 @@ final class TemplateArgumentSolver
 
 		$this->resolving[$key] = true;
 		try {
-			return $this->resolutions[$key] = $this->resolveObservation($observation);
+			return $this->resolutions[$key] = $this->resolveObservation($key, $observation);
 		} finally {
 			unset($this->resolving[$key]);
 		}
@@ -198,10 +217,18 @@ final class TemplateArgumentSolver
 	 *     unconstrainingSend: bool,
 	 * } $observation
 	 */
-	private function resolveObservation(array $observation): Type
+	private function resolveObservation(string $key, array $observation): Type
 	{
-		if (ClosureSignatureInference::isClosureSignatureMarker($observation['marker'])) {
+		$marker = $observation['marker'];
+		if (ClosureSignatureInference::isClosureSignatureMarker($marker)) {
 			return $this->resolveClosureSignatureObservation($observation);
+		}
+
+		// a site in a closure body: the enclosing body also saw where the values
+		// the closure returns go
+		$parentSent = $this->parent?->resolveSent($marker->getSite(), $marker->getTemplateName());
+		if ($parentSent !== null) {
+			$observation['sends'][] = [$parentSent, TemplateTypeVariance::createInvariant()];
 		}
 
 		$initial = $observation['initial'] !== null ? $this->substituteResolutions($observation['initial']) : null;
@@ -209,7 +236,8 @@ final class TemplateArgumentSolver
 		$lowerBounds = [];
 		foreach ($observation['lowerBounds'] as $lowerBound) {
 			$inferred = $template->inferTemplateTypes($this->substituteResolutions($lowerBound))->getType($template->getName());
-			if ($inferred === null) {
+			// like a never initial: it adds nothing, and would hide the upper bounds
+			if ($inferred === null || $inferred instanceof NeverType) {
 				continue;
 			}
 			$lowerBounds[] = $inferred;
@@ -257,6 +285,7 @@ final class TemplateArgumentSolver
 				if (TemplateArgumentStats::$enabled) {
 					TemplateArgumentStats::increment('resolvedBySend');
 				}
+				$this->sent[$key] = true;
 				return $sent;
 			}
 
@@ -277,6 +306,7 @@ final class TemplateArgumentSolver
 				if (TemplateArgumentStats::$enabled) {
 					TemplateArgumentStats::increment('resolvedBySend');
 				}
+				$this->sent[$key] = true;
 				return $covariantFallback;
 			}
 		}

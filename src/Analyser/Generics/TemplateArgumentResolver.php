@@ -36,7 +36,8 @@ final class TemplateArgumentResolver
 	{
 		$closureSiteIds = [];
 		[$observations, $siteIndexes] = $this->collectObservations($constraints, $statementStartTokenPositions, false, $closureSiteIds);
-		$resolutions = (new TemplateArgumentSolver($observations, $parent))->solve();
+		$solver = new TemplateArgumentSolver($observations, $parent);
+		$resolutions = $solver->solve();
 		$settledClosureSites = $this->settleClosureSites($observations, $resolutions);
 
 		if (count($settledClosureSites) < count($closureSiteIds) && $this->hasChangedTemplateArgument($observations, $resolutions)) {
@@ -58,14 +59,14 @@ final class TemplateArgumentResolver
 				TemplateArgumentStats::increment('closureObservationPasses');
 			}
 
-			return new TemplateArgumentFrame($parent, array_diff_key($resolutions, $closureKeys), $templateSiteStatementIndexes, $closureSignatureBody, $closureSignatureStmts, observingClosures: true);
+			return new TemplateArgumentFrame($parent, array_diff_key($resolutions, $closureKeys), $templateSiteStatementIndexes, $closureSignatureBody, $closureSignatureStmts, observingClosures: true, sentResolutions: $solver->getSentResolutions());
 		}
 
 		if (TemplateArgumentStats::$enabled && count($settledClosureSites) > 0) {
 			TemplateArgumentStats::increment('closureSitesSettled', count($settledClosureSites));
 		}
 
-		return new TemplateArgumentFrame($parent, $resolutions, $this->collectSiteStatementIndexes($siteIndexes, $settledClosureSites), $closureSignatureBody, $closureSignatureStmts, $settledClosureSites, byRefSites: $this->collectByRefSites($observations, $siteIndexes));
+		return new TemplateArgumentFrame($parent, $resolutions, $this->collectSiteStatementIndexes($siteIndexes, $settledClosureSites), $closureSignatureBody, $closureSignatureStmts, $settledClosureSites, byRefSites: $this->collectByRefSites($observations, $siteIndexes), sentResolutions: $solver->getSentResolutions());
 	}
 
 	/**

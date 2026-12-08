@@ -210,9 +210,7 @@ final class TemplateArgumentObserver
 
 	private function observeClosureSendToCallable(TemplateArgumentConstraints $constraints, Type $declared, ClosureType $actual): TemplateArgumentConstraints
 	{
-		if ($declared instanceof UnionType && !$declared instanceof TemplateType) {
-			$declared = TypeCombinator::union(...array_filter($declared->getTypes(), static fn (Type $member): bool => !$member->isCallable()->no()));
-		}
+		$declared = self::callableMembers($declared);
 		if ($declared instanceof MixedType || !$declared->isCallable()->yes()) {
 			return $this->escapeClosures($constraints, $actual);
 		}
@@ -269,6 +267,16 @@ final class TemplateArgumentObserver
 		}
 
 		return $constraints;
+	}
+
+	/** The members of a union target that can be callable: `?callable(): T` is a callable target. */
+	private static function callableMembers(Type $declared): Type
+	{
+		if (!$declared instanceof UnionType || $declared instanceof TemplateType) {
+			return $declared;
+		}
+
+		return TypeCombinator::union(...array_filter($declared->getTypes(), static fn (Type $member): bool => !$member->isCallable()->no()));
 	}
 
 	/**
@@ -592,6 +600,39 @@ final class TemplateArgumentObserver
 	{
 		$constraints = $this->observeSend($constraints, $parameterType, $argumentType, true);
 		$constraints = $this->observeLowerBound($constraints, $parameterType, $argumentType);
+
+		return $this->observeClosureReturn($constraints, $parameterType, $argumentType);
+	}
+
+	/**
+	 * A closure passed to a callable parameter with a signature: what it
+	 * returns is passed to the parameter's return type, like an argument -
+	 * `fn () => new Box(1)` passed to `callable(): Box<T>` is `new Box(1)`
+	 * passed to `Box<T>`.
+	 */
+	private function observeClosureReturn(TemplateArgumentConstraints $constraints, Type $parameterType, Type $argumentType): TemplateArgumentConstraints
+	{
+		if (!$argumentType instanceof ClosureType) {
+			return $constraints;
+		}
+		$returnedType = $argumentType->getReturnType();
+		if ($returnedType instanceof UnresolvedTemplateArgumentType && $returnedType->isClosureSignature()) {
+			$returnedType = $returnedType->getInitialType();
+		}
+		if ($returnedType === null || !$this->containsMarker($returnedType, true)) {
+			return $constraints;
+		}
+		$parameterType = self::callableMembers($parameterType);
+		if ($parameterType instanceof MixedType || !$parameterType->isCallable()->yes()) {
+			return $constraints;
+		}
+		foreach ($parameterType->getCallableParametersAcceptors(new OutOfClassScope()) as $acceptor) {
+			if (count($acceptor->getParameters()) === 0 && $acceptor->isVariadic()) {
+				// callable, Closure: the return type is not described
+				continue;
+			}
+			$constraints = $this->observeArgument($constraints, $acceptor->getReturnType(), $returnedType);
+		}
 
 		return $constraints;
 	}

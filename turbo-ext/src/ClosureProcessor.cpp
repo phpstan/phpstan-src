@@ -510,9 +510,14 @@ public:
 				}
 			} else {
 				zval *stmts = ptclosure::prop(ptclosure::stmtsSite, expr, PT_LC("stmts"));
-				if (EXPECTED(stmts != NULL)) {
+				/* while the enclosing body observes, the body's template arguments
+				 * stay unresolved in the closure type, like those of an arrow
+				 * function: where the returned value goes decides them */
+				zv::Val frame = pt_mutating_scope_get_current_template_argument_frame(Z_OBJ_P(scope));
+				bool observingClosures = false;
+				if (EXPECTED(stmts != NULL && !frame.isUndef()) && (frame.isNull() || EXPECTED(pt_template_argument_frame_is_observing_closures(frame.raw(), observingClosures)))) {
 					zv::Val stmtsHold = zv::Val::copyOf(zv::Ref(stmts));
-					zv::Val context = pt_statement_context_create_top_level();
+					zv::Val context = pt_statement_context_create_top_level(!observingClosures);
 					if (EXPECTED(!context.isUndef())) {
 						walkResult = pt_node_scope_resolver_process_stmt_nodes_internal(nodeScopeResolver.raw(), expr, stmtsHold.raw(), functionScope.raw(), walkStorage.raw(), callback.raw(), context.raw());
 					}

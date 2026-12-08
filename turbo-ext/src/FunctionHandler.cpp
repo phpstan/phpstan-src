@@ -202,7 +202,8 @@ public:
 		zv::Val bodyStorage = pt_expression_result_storage_duplicate(storage);
 		if (UNEXPECTED(bodyStorage.isUndef())) return zv::Val();
 		if (UNEXPECTED(!pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(scope), bodyStorage.raw()))) return zv::Val();
-		bool walked = walkBody(nodeScopeResolver, stmt, functionScope.raw(), bodyStorage.raw(), nodeCallback, context, functionReflection.raw(), gatheredReturnStatements.raw(), gatheredReturnStatementsAfterFinally.raw(), gatheredYieldStatements.raw(), executionEnds.raw(), functionImpurePoints.raw(), dependencies);
+		zv::Val bodyConstraints;
+		bool walked = walkBody(nodeScopeResolver, stmt, functionScope.raw(), bodyStorage.raw(), nodeCallback, context, functionReflection.raw(), gatheredReturnStatements.raw(), gatheredReturnStatementsAfterFinally.raw(), gatheredYieldStatements.raw(), executionEnds.raw(), functionImpurePoints.raw(), dependencies, bodyConstraints);
 		pt_finally([&]() { (void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(scope)); });
 		if (UNEXPECTED(!walked || EG(exception) != NULL)) return zv::Val();
 
@@ -213,6 +214,10 @@ public:
 		zv::Val functionName = getFunctionName(functionReflection.raw());
 		if (UNEXPECTED(functionName.isUndef())) return zv::Val();
 		zv::Val finalScope = pt_mutating_scope_invalidate_existence_check_expressions(Z_OBJ_P(scope), functionNames.raw(), functionName.raw());
+		if (UNEXPECTED(finalScope.isUndef())) return zv::Val();
+		// a function declared in a body the enclosing body observes was walked
+		// once: like a closure's, its template arguments are resolved there
+		finalScope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(finalScope.raw()), bodyConstraints.raw());
 		if (UNEXPECTED(finalScope.isUndef())) return zv::Val();
 
 		zv::Val mergedDependencies = pt_dependencies_merge_list(dependencies.table());
@@ -233,9 +238,10 @@ private:
 
 	/* the outer try block: the gatherer frame pushed around the body walk,
 	 * then the FunctionReturnStatementsNode and the liveness node emitted;
-	 * what the body depends on goes to `dependencies`; false = pending
+	 * what the body depends on goes to `dependencies`, the template argument
+	 * constraints its exit scope holds to `bodyConstraints`; false = pending
 	 * exception */
-	[[nodiscard]] static bool walkBody(zval *nodeScopeResolver, zval *stmt, zval *functionScope, zval *bodyStorage, zval *nodeCallback, zval *context, zval *functionReflection, zval *gatheredReturnStatements, zval *gatheredReturnStatementsAfterFinally, zval *gatheredYieldStatements, zval *executionEnds, zval *functionImpurePoints, zv::Arr &dependencies)
+	[[nodiscard]] static bool walkBody(zval *nodeScopeResolver, zval *stmt, zval *functionScope, zval *bodyStorage, zval *nodeCallback, zval *context, zval *functionReflection, zval *gatheredReturnStatements, zval *gatheredReturnStatementsAfterFinally, zval *gatheredYieldStatements, zval *executionEnds, zval *functionImpurePoints, zv::Arr &dependencies, zv::Val &bodyConstraints)
 	{
 		zval captures[6];
 		ZVAL_COPY_VALUE(&captures[0], functionScope);
@@ -259,9 +265,14 @@ private:
 					if (EXPECTED(!internalStatementResult.isUndef())) {
 						zv::Val dependencyHold;
 						zval *bodyDependencies = pt_internal_statement_result_dependencies(internalStatementResult.raw(), dependencyHold);
-						if (EXPECTED(bodyDependencies != NULL)) {
+						zv::Val scopeHold;
+						zval *bodyScope = pt_internal_statement_result_scope(internalStatementResult.raw(), scopeHold);
+						if (EXPECTED(bodyDependencies != NULL && bodyScope != NULL)) {
 							collect(dependencies, bodyDependencies);
-							statementResult = pt_internal_statement_result_to_public(internalStatementResult.raw());
+							bodyConstraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(bodyScope));
+							if (EXPECTED(!bodyConstraints.isUndef())) {
+								statementResult = pt_internal_statement_result_to_public(internalStatementResult.raw());
+							}
 						}
 					}
 				}

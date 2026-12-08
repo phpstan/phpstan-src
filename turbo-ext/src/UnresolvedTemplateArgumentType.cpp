@@ -133,10 +133,9 @@ public:
 	}
 
 	/* unwrapBare(): a marker's delegate unwrapped again; an object type, or
-	 * one without template or late-resolvable types and no bare marker
-	 * in it, as is; else TypeTraverser::map() replacing the bare markers
-	 * by their unwrapped delegates and keeping objects; UNDEF = pending
-	 * exception */
+	 * one without a marker in it, as is; else TypeTraverser::map()
+	 * replacing the bare markers by their unwrapped delegates and keeping
+	 * objects; UNDEF = pending exception */
 	static zv::Val unwrapBare(zval *type)
 	{
 		if (instanceof_function(Z_OBJCE_P(type), pt_ce_unresolved_template_argument_type)) {
@@ -147,13 +146,12 @@ public:
 		zend_long isObject = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isobject"), 0, NULL);
 		if (UNEXPECTED(isObject < 0)) return zv::Val();
 		if (isObject == PT_TRI_YES) return zv::Val::copyOf(zv::Ref(type));
-		zv::Val has = pt_type_op(Z_OBJ_P(type), PT_OP_HAS_TEMPLATE_OR_LATE_RESOLVABLE_TYPE, 0, NULL);
-		if (UNEXPECTED(has.isUndef())) return zv::Val();
-		if (!zend_is_true(has.raw())) {
-			bool containsBare;
-			if (UNEXPECTED(!containsBareMarkerShallow(type, containsBare))) return zv::Val();
-			if (!containsBare) return zv::Val::copyOf(zv::Ref(type));
-		}
+		/* asks the structure, not the values: the iterable value type of an
+		 * object needs its class's ancestors, and this runs while they are
+		 * being resolved */
+		int hasMarker = pt_type_call_is_true(Z_OBJ_P(type), PT_LC("hasunresolvedtemplateargumenttype"), 0, NULL);
+		if (UNEXPECTED(hasMarker < 0)) return zv::Val();
+		if (hasMarker == 0) return zv::Val::copyOf(zv::Ref(type));
 		zv::Val callback = pt_type_native_callback(unwrapBareCallback, NULL, NULL);
 		if (UNEXPECTED(callback.isUndef())) return zv::Val();
 		return pt_type_traverser_map_of(type, callback.raw());
@@ -359,48 +357,6 @@ private:
 			ZVAL_COPY_VALUE(&args[1], phpVersion);
 		}
 		return pt_type_call(Z_OBJ_P(otherType), lcname, len, phpVersion != NULL ? 2 : 1, args);
-	}
-
-	/* a bare marker among a union's members, or as the value or key type
-	 * of a non-object iterable; false = pending exception */
-	[[nodiscard]] static bool containsBareMarkerShallow(zval *type, bool &out)
-	{
-		if (instanceof_function(Z_OBJCE_P(type), pt_ce_union_type)) {
-			zv::Val members = pt_union_type_get_types(Z_OBJ_P(type));
-			if (UNEXPECTED(members.isUndef())) return false;
-			if (UNEXPECTED(!zv::Ref(members.raw()).isArray())) {
-				zend_type_error("phpstan_turbo: getTypes() must return an array");
-				return false;
-			}
-			for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
-				if (entry.value().deref().instanceOf(pt_ce_unresolved_template_argument_type)) {
-					out = true;
-					return true;
-				}
-			}
-		}
-		zend_long isIterable = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isiterable"), 0, NULL);
-		if (UNEXPECTED(isIterable < 0)) return false;
-		if (isIterable != PT_TRI_YES) {
-			out = false;
-			return true;
-		}
-		zend_long isObject = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isobject"), 0, NULL);
-		if (UNEXPECTED(isObject < 0)) return false;
-		if (isObject == PT_TRI_YES) {
-			out = false;
-			return true;
-		}
-		zv::Val valueType = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
-		if (UNEXPECTED(valueType.isUndef())) return false;
-		if (zv::Ref(valueType.raw()).instanceOf(pt_ce_unresolved_template_argument_type)) {
-			out = true;
-			return true;
-		}
-		zv::Val keyType = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-		if (UNEXPECTED(keyType.isUndef())) return false;
-		out = zv::Ref(keyType.raw()).instanceOf(pt_ce_unresolved_template_argument_type);
-		return true;
 	}
 
 	/* unwrapBare()'s `static function (Type $type, callable $traverse)`: a

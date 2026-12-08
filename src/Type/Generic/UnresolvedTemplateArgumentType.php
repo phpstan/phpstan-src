@@ -27,7 +27,6 @@ use PHPStan\Type\Traits\OperatorTypeTrait;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
 use PHPStan\Type\TypeTraverser;
-use PHPStan\Type\UnionType;
 use PHPStan\Type\ValueSet;
 use PHPStan\Type\VerbosityLevel;
 use function spl_object_id;
@@ -133,7 +132,9 @@ final class UnresolvedTemplateArgumentType implements CompoundType
 		if ($type instanceof self) {
 			return self::unwrapBare($type->getDelegate());
 		}
-		if ($type->isObject()->yes() || !$type->hasTemplateOrLateResolvableType() && !self::containsBareMarkerShallow($type)) {
+		// asks the structure, not the values: the iterable value type of an object
+		// needs its class's ancestors, and this runs while they are being resolved
+		if ($type->isObject()->yes() || !$type->hasUnresolvedTemplateArgumentType()) {
 			return $type;
 		}
 
@@ -147,20 +148,6 @@ final class UnresolvedTemplateArgumentType implements CompoundType
 
 			return $traverse($type);
 		});
-	}
-
-	private static function containsBareMarkerShallow(Type $type): bool
-	{
-		if ($type instanceof UnionType) {
-			foreach ($type->getTypes() as $member) {
-				if ($member instanceof self) {
-					return true;
-				}
-			}
-		}
-
-		return $type->isIterable()->yes() && !$type->isObject()->yes()
-			&& ($type->getIterableValueType() instanceof self || $type->getIterableKeyType() instanceof self);
 	}
 
 	public function equals(Type $type): bool

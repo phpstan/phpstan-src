@@ -69,6 +69,9 @@ use function sprintf;
 final class StatementsHandler
 {
 
+	/** The variable a widened template argument is generalized as, like a loop's. */
+	private const WIDENED_TEMPLATE_ARGUMENT_VARIABLE = 'templateArgument';
+
 	/** The last walk inferring the `static` variables walked a statement: [kind, recording from, recording to] */
 	private const STATIC_WALK_WALKED = 0;
 
@@ -887,6 +890,9 @@ final class StatementsHandler
 		$frame = $this->unresolvedTemplateArguments
 			? $this->templateArgumentResolver->resolve($constraints, $parentFrame, $statementStartTokenPositions, $parentNode, $stmts)
 			: new TemplateArgumentFrame($parentFrame, [], closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: false);
+		if ($frame->getWidenedTemplateArguments() !== []) {
+			$frame = $this->reobserveWidenedTemplateArguments($nodeScopeResolver, $parentNode, $stmts, $frame, $parentFrame, $entries, $storage, $observationContext, $statementStartTokenPositions, $staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
+		}
 		if ($staticVariableTypes !== []) {
 			// inferred while observing: the sites they carry are resolved now
 			foreach ($staticVariableTypes as $id => [$var, $type, $nativeType]) {
@@ -1750,6 +1756,105 @@ final class StatementsHandler
 		}
 
 		return $this->templateArgumentResolver->resolveObservedClosures($state->scope->getTemplateArgumentConstraints() ?? TemplateArgumentConstraints::createEmpty(), $frame, $statementStartTokenPositions);
+	}
+
+	/**
+	 * A template argument resolved to more than the observation pass read out
+	 * of its object (see TemplateArgumentSolver::getWidenedKeys()) may have been
+	 * resolved from values derived from stale reads: on `new Box(0)`,
+	 * `$box->set($box->get() + 1)` puts 1 in while every read returned 0, and
+	 * the second pass, reading 0|1, would put 1|2 in. The resolution holds only
+	 * when the body puts nothing more into the object once the reads return it.
+	 * So the body is observed again from the first such site on, the site's
+	 * argument starting from its resolution, until nothing more is put in -
+	 * like a loop's variables: joined with what each walk put in, generalized
+	 * (the observation pass was the first walk), and at the iteration limit
+	 * what an unconstrained argument resolves to. The resolved frame of the
+	 * last walk is the body's.
+	 *
+	 * Every statement from that site on is walked again: a marker equals every
+	 * marker of its site whatever it starts from, so comparing the scopes
+	 * with the recorded ones cannot tell which statements read the argument.
+	 *
+	 * @param Node\Stmt[] $stmts
+	 * @param array<int, array{StatementListWalkState, int}> $entries
+	 * @param list<int> $statementStartTokenPositions
+	 * @param array<int, array{Expr\Variable, Type, Type}> $staticVariableTypes
+	 * @param array<int, true> $staticStatementIndexes
+	 * @param array<int, array{Node\Stmt\Static_, array<string, ConditionalExpressionHolder[]>}> $staticVariableConditionalExpressions
+	 */
+	private function reobserveWidenedTemplateArguments(
+		NodeScopeResolver $nodeScopeResolver,
+		Node $parentNode,
+		array $stmts,
+		TemplateArgumentFrame $frame,
+		?TemplateArgumentFrame $parentFrame,
+		array $entries,
+		ExpressionResultStorage $storage,
+		StatementContext $context,
+		array $statementStartTokenPositions,
+		array $staticVariableTypes,
+		array $staticStatementIndexes,
+		array $staticVariableConditionalExpressions,
+	): TemplateArgumentFrame
+	{
+		$stmtCount = count($stmts);
+		$bodyScope = $entries[0][0]->scope;
+		// the walks with the inferred static variable types start where those do
+		$start = $stmtCount;
+		foreach (array_keys($staticStatementIndexes) as $index) {
+			$start = min($start, $index);
+		}
+		/** @var array<string, Type> $initialTypes */
+		$initialTypes = [];
+		$widened = $frame->getWidenedTemplateArguments();
+		$count = 0;
+		do {
+			$giveUp = $count >= NodeScopeResolver::LOOP_SCOPE_ITERATIONS;
+			foreach ($widened as $key => [$site, $template, $index]) {
+				$start = min($start, $index);
+				$resolution = $frame->resolve($site, $template->getName());
+				if ($giveUp || $resolution === null) {
+					// the limit is only a safety net - an argument still widening
+					// after it is not a fixpoint
+					$resolvedFrame = $frame;
+					$initialTypes[$key] = TemplateArgumentFrame::resolveUnconstrained($site, $template, static fn (Expr $site, string $templateName): ?Type => $resolvedFrame->resolve($site, $templateName));
+					continue;
+				}
+				$previous = $initialTypes[$key] ?? null;
+				$initialTypes[$key] = $previous === null ? $resolution : $this->joinStaticVariableTypes($bodyScope, [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$previous, $previous]], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$resolution, $resolution]], true)[self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE][0];
+			}
+
+			$observingFrame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, initialTypes: $initialTypes);
+			if ($staticVariableTypes !== []) {
+				$observingFrame = $observingFrame->withStaticVariableTypes($staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
+			}
+			$state = $this->resumeWalkState($entries[$start][0]);
+			$state->scope = $state->scope->withTemplateArgumentFrame($observingFrame);
+			$walkStorage = $storage->duplicate();
+			$nodeCallback = new NoopNodeCallback();
+			$suspendedGatherers = $nodeScopeResolver->suspendNodeGatherers();
+			$pushedScope = $state->scope;
+			$pushedScope->pushExpressionResultStorage($walkStorage);
+			try {
+				for ($i = $start; $i < $stmtCount; $i++) {
+					$stmt = $stmts[$i];
+					if ($stmt instanceof Node\Stmt\Label) {
+						$state = clone $state;
+					}
+					$this->processStatementStep($nodeScopeResolver, $parentNode, $stmts, $i, $stmt, $state, $walkStorage, $nodeCallback, $context, true);
+				}
+			} finally {
+				$pushedScope->popExpressionResultStorage();
+				$nodeScopeResolver->restoreNodeGatherers($suspendedGatherers);
+			}
+
+			$frame = $this->templateArgumentResolver->resolve($state->scope->getTemplateArgumentConstraints() ?? TemplateArgumentConstraints::createEmpty(), $parentFrame, $statementStartTokenPositions, $parentNode, $stmts);
+			$count++;
+			$widened = $frame->getWidenedTemplateArguments();
+		} while ($widened !== [] && !$giveUp);
+
+		return $frame;
 	}
 
 	/** The scope with the facts the observation pass collected from $recordedEntry to $recordedExit. */

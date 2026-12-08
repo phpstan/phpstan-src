@@ -70,6 +70,8 @@ final class TemplateArgumentFrame
 	 * @param array<int, array{Expr\Variable, Type, Type}> $staticVariableTypes spl_object_id() of a `static` variable node => the node, its phpdoc and native type - see StaticVariableInference
 	 * @param array<int, array{Node\Stmt\Static_, array<string, ConditionalExpressionHolder[]>}> $staticVariableConditionalExpressions spl_object_id() of the last statement of a run of `static` statements => the statement, the conditional expressions between the run's variables - see StaticVariableInference::getRuns()
 	 * @param array<string, Type> $sentResolutions the resolutions decided by where the values are sent - see resolveSent()
+	 * @param array<string, Type> $initialTypes while observing: the types the body's sites start their template arguments from instead of what they are inferred from - see observedInitialType()
+	 * @param array<string, array{Expr, TemplateType, int}> $widenedTemplateArguments resolved: the template arguments of the body's sites resolved to more than what was read out of their objects - the site, its template and its statement index, see getWidenedTemplateArguments()
 	 */
 	public function __construct(
 		private readonly ?self $parent,
@@ -84,6 +86,8 @@ final class TemplateArgumentFrame
 		private readonly array $staticVariableConditionalExpressions = [],
 		private readonly bool $resolvesTemplateArguments = true,
 		private readonly array $sentResolutions = [],
+		private readonly array $initialTypes = [],
+		private readonly array $widenedTemplateArguments = [],
 	)
 	{
 	}
@@ -149,7 +153,37 @@ final class TemplateArgumentFrame
 			$conditionalExpressions,
 			$this->resolvesTemplateArguments,
 			$this->sentResolutions,
+			$this->initialTypes,
+			$this->widenedTemplateArguments,
 		);
+	}
+
+	/**
+	 * The type the site's template argument starts from while observing,
+	 * instead of what it is inferred from: what it resolved to in an earlier
+	 * walk, when that was more than was read out of the object (see
+	 * StatementsHandler::reobserveWidenedTemplateArguments()). Null for the
+	 * inferred type.
+	 */
+	public function observedInitialType(Expr $site, string $templateName): ?Type
+	{
+		if ($this->initialTypes === []) {
+			return null;
+		}
+
+		return $this->initialTypes[self::key($site, $templateName)] ?? null;
+	}
+
+	/**
+	 * The template arguments of the body's own sites the resolutions put more
+	 * into than the observation pass read out of their objects, by key - see
+	 * TemplateArgumentSolver::getWidenedKeys().
+	 *
+	 * @return array<string, array{Expr, TemplateType, int}> the site, its template and the index of its statement
+	 */
+	public function getWidenedTemplateArguments(): array
+	{
+		return $this->widenedTemplateArguments;
 	}
 
 	/**

@@ -819,7 +819,7 @@ final class NewHandler implements ExprHandler
 				return $type;
 			}
 			if ($synthetic || ($allowUnresolved && $frame->isObserving())) {
-				return new UnresolvedTemplateArgumentType($site, $type, null);
+				return new UnresolvedTemplateArgumentType($site, $type, $frame->observedInitialType($site, $name));
 			}
 
 			return $frame->resolveOrUnconstrained($site, $type);
@@ -832,7 +832,10 @@ final class NewHandler implements ExprHandler
 			return $type->getInitialType() ?? $template->getDefault() ?? $template->getBound();
 		}
 		if ($allowUnresolved && $frame->isObserving()) {
-			return $type->withSite($site, $template);
+			$initialType = $frame->observedInitialType($site, $template->getName());
+			$marker = $type->withSite($site, $template);
+
+			return $initialType !== null ? $marker->withInitialType($initialType) : $marker;
 		}
 
 		return $frame->resolve($site, $template->getName()) ?? $type->getInitialType() ?? $frame->resolveOrUnconstrained($site, $template);

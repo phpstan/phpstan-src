@@ -406,7 +406,7 @@ final class ResolvedFunctionVariantWithOriginal implements ResolvedFunctionVaria
 			if ($onlyCovariant && !$inferred instanceof NeverType) {
 				return $inferred;
 			}
-			return new UnresolvedTemplateArgumentType($site, $template, $inferred);
+			return new UnresolvedTemplateArgumentType($site, $template, $frame->observedInitialType($site, $template->getName()) ?? $inferred);
 		}
 
 		return $frame->resolve($site, $template->getName()) ?? $inferred;

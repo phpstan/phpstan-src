@@ -2198,7 +2198,11 @@ zv::Val pt_template_argument_frame_return_type_of_call(zval *acceptor, zval *sco
 /* new TemplateArgumentFrame($parent, $resolutions, $siteStatementIndexes)
  * ($parent / $resolutions NULL or IS_NULL for null, $siteStatementIndexes
  * NULL for []) */
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL);
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL);
+/* $frame->observedInitialType($site, $templateName) (the type or PHP null) /
+ * ->getWidenedTemplateArguments(); UNDEF = pending exception */
+zv::Val pt_template_argument_frame_observed_initial_type(zval *frame, zval *site, zend_string *templateName);
+zv::Val pt_template_argument_frame_get_widened_template_arguments(zval *frame);
 /* $frame->resolvesTemplateArguments(); false = pending exception */
 [[nodiscard]] bool pt_template_argument_frame_resolves_template_arguments(zval *frame, bool &out);
 /* $frame->withObservedClosures($closureResolutions, $closureSiteStatementIndexes, $settledClosureSites); UNDEF = pending exception */
@@ -2236,6 +2240,9 @@ zv::Val pt_template_argument_frame_get_closure_signature_stmts(zval *frame);
  * ->getResolutionCacheKeySuffix() */
 zv::Val pt_template_argument_frame_resolve(zval *frame, zval *site, zend_string *templateName);
 zv::Val pt_template_argument_frame_resolve_or_unconstrained(zval *frame, zval *site, zval *templateType);
+/* TemplateArgumentFrame::resolveUnconstrained($site, $template, the frame's
+ * resolve()); UNDEF = pending exception */
+zv::Val pt_template_argument_frame_resolve_unconstrained(zval *frame, zval *site, zval *templateType);
 zv::Val pt_template_argument_frame_resolution_cache_key_suffix(zval *frame);
 /* $frame->substituteResolutions($type); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_substitute_resolutions(zval *frame, zval *type);

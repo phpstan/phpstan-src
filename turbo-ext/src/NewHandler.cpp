@@ -196,6 +196,14 @@ zv::Val unresolvedWithSite(zval *unresolved, zval *site, zval *templateType)
 	return pt_call_method_cached(pt_nh_unresolved_with_site_site, Z_OBJ_P(unresolved), PT_LC("withsite"), 2, argv);
 }
 
+/* $unresolved->withInitialType($initialType) */
+pt_method_site pt_nh_unresolved_with_initial_type_site;
+
+zv::Val unresolvedWithInitialType(zval *unresolved, zval *initialType)
+{
+	return pt_call_method_cached(pt_nh_unresolved_with_initial_type_site, Z_OBJ_P(unresolved), PT_LC("withinitialtype"), 1, initialType);
+}
+
 /* }}} */
 
 /* {{{ the PhpParser nodes' properties */
@@ -1308,7 +1316,16 @@ public:
 		if (allowUnresolved) {
 			bool observing;
 			if (UNEXPECTED(!pt_template_argument_frame_is_observing(frame, observing))) return zv::Val();
-			if (observing) return unresolvedWithSite(type, site, templateType);
+			if (observing) {
+				zv::Val name = templateGetName(templateType);
+				if (UNEXPECTED(name.isUndef())) return zv::Val();
+				if (UNEXPECTED(!requireString(name.raw(), "PHPStan\\Analyser\\Generics\\TemplateArgumentFrame::observedInitialType", "templateName"))) return zv::Val();
+				zv::Val initialType = pt_template_argument_frame_observed_initial_type(frame, site, Z_STR_P(name.raw()));
+				if (UNEXPECTED(initialType.isUndef())) return zv::Val();
+				zv::Val marker = unresolvedWithSite(type, site, templateType);
+				if (UNEXPECTED(marker.isUndef()) || initialType.isNull()) return marker;
+				return unresolvedWithInitialType(marker.raw(), initialType.raw());
+			}
 		}
 
 		zv::Val templateName = templateGetName(templateType);
@@ -1797,8 +1814,14 @@ private:
 			if (UNEXPECTED(!pt_template_argument_frame_is_observing(frame, unresolved))) return;
 		}
 		if (unresolved) {
+			if (UNEXPECTED(Z_TYPE(argv[0]) != IS_STRING)) {
+				zend_type_error("PHPStan\\Analyser\\Generics\\TemplateArgumentFrame::observedInitialType(): Argument #2 ($templateName) must be of type string, %s given", zend_zval_value_name(&argv[0]));
+				return;
+			}
+			zv::Val initialType = pt_template_argument_frame_observed_initial_type(frame, site, Z_STR(argv[0]));
+			if (UNEXPECTED(initialType.isUndef())) return;
 			zval marker;
-			if (UNEXPECTED(!pt_unresolved_template_argument_type_new(&marker, site, type, NULL))) return;
+			if (UNEXPECTED(!pt_unresolved_template_argument_type_new(&marker, site, type, initialType.isNull() ? NULL : initialType.raw()))) return;
 			ZVAL_COPY_VALUE(return_value, &marker);
 			return;
 		}

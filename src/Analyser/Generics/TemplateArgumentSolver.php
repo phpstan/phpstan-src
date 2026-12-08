@@ -38,10 +38,40 @@ final class TemplateArgumentSolver
 	{
 	}
 
+	/**
+	 * What reading the argument out of its object (Foo<T>::get(): T) returned
+	 * during the observation pass, by representative: the inferred initial
+	 * types. A site without one (a generic call's own template linked to its
+	 * argument's) reads what the sites it is linked to read; when none of them
+	 * has one, every read returned the default or the bound.
+	 *
+	 * @var array<string, Type>
+	 */
+	private array $reads = [];
+
+	/**
+	 * The representatives whose resolution came from their lower bounds and
+	 * is wider than what was read out of their objects - see getWidenedKeys().
+	 *
+	 * @var array<string, true>
+	 */
+	private array $widened = [];
+
 	/** @return array<string, Type> */
 	public function solve(): array
 	{
+		$reads = [];
+		foreach ($this->observations as $key => $observation) {
+			if ($observation['initial'] === null) {
+				continue;
+			}
+			$reads[$key] = UnresolvedTemplateArgumentType::unwrapBare($observation['initial']);
+		}
 		$this->mergeEqualArguments();
+		foreach ($reads as $key => $read) {
+			$representative = $this->representative($key);
+			$this->reads[$representative] = isset($this->reads[$representative]) ? TypeCombinator::union($this->reads[$representative], $read) : $read;
+		}
 		foreach (array_keys($this->observations) as $key) {
 			$this->resolveKey($key);
 		}
@@ -69,6 +99,28 @@ final class TemplateArgumentSolver
 
 	/** @var array<string, true> */
 	private array $sent = [];
+
+	/**
+	 * The keys solve() resolved to more than the observation pass read out of
+	 * their objects: a value derived from such a read and put back
+	 * ($box->set($box->get() + 1)) was derived from a stale read, so the
+	 * resolution holds only when the body puts nothing more into the object
+	 * once the reads return it (see StatementsHandler::reobserveWidenedTemplateArguments()).
+	 *
+	 * @return array<string, true>
+	 */
+	public function getWidenedKeys(): array
+	{
+		$keys = [];
+		foreach (array_keys($this->resolutions) as $key) {
+			if (!isset($this->widened[$this->representative($key)])) {
+				continue;
+			}
+			$keys[$key] = true;
+		}
+
+		return $keys;
+	}
 
 	/** @var array<string, string> */
 	private array $representatives = [];
@@ -337,7 +389,12 @@ final class TemplateArgumentSolver
 		if (TemplateArgumentStats::$enabled) {
 			TemplateArgumentStats::increment(count($lowerBounds) > 0 ? 'resolvedWithLowerBounds' : 'resolvedToInitial');
 		}
-		return TypeCombinator::union(...$parts);
+		$resolved = TypeCombinator::union(...$parts);
+		if (isset($this->reads[$key]) && !$this->substituteResolutions($this->reads[$key])->isSuperTypeOf($resolved)->yes()) {
+			$this->widened[$key] = true;
+		}
+
+		return $resolved;
 	}
 
 	/**

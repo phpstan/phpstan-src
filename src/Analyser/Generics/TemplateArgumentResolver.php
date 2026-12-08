@@ -6,12 +6,14 @@ use PhpParser\Node;
 use PhpParser\Node\Expr\Closure;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\UnresolvedTemplateArgumentType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_diff_key;
+use function array_keys;
 use function count;
 use function spl_object_id;
 
@@ -38,6 +40,7 @@ final class TemplateArgumentResolver
 		[$observations, $siteIndexes] = $this->collectObservations($constraints, $statementStartTokenPositions, false, $closureSiteIds);
 		$solver = new TemplateArgumentSolver($observations, $parent);
 		$resolutions = $solver->solve();
+		$widenedTemplateArguments = $this->collectWidenedTemplateArguments($observations, $solver->getWidenedKeys(), $siteIndexes);
 		$settledClosureSites = $this->settleClosureSites($observations, $resolutions);
 
 		if (count($settledClosureSites) < count($closureSiteIds) && $this->hasChangedTemplateArgument($observations, $resolutions)) {
@@ -59,14 +62,14 @@ final class TemplateArgumentResolver
 				TemplateArgumentStats::increment('closureObservationPasses');
 			}
 
-			return new TemplateArgumentFrame($parent, array_diff_key($resolutions, $closureKeys), $templateSiteStatementIndexes, $closureSignatureBody, $closureSignatureStmts, observingClosures: true, sentResolutions: $solver->getSentResolutions());
+			return new TemplateArgumentFrame($parent, array_diff_key($resolutions, $closureKeys), $templateSiteStatementIndexes, $closureSignatureBody, $closureSignatureStmts, observingClosures: true, sentResolutions: $solver->getSentResolutions(), widenedTemplateArguments: $widenedTemplateArguments);
 		}
 
 		if (TemplateArgumentStats::$enabled && count($settledClosureSites) > 0) {
 			TemplateArgumentStats::increment('closureSitesSettled', count($settledClosureSites));
 		}
 
-		return new TemplateArgumentFrame($parent, $resolutions, $this->collectSiteStatementIndexes($siteIndexes, $settledClosureSites), $closureSignatureBody, $closureSignatureStmts, $settledClosureSites, byRefSites: $this->collectByRefSites($observations, $siteIndexes), sentResolutions: $solver->getSentResolutions());
+		return new TemplateArgumentFrame($parent, $resolutions, $this->collectSiteStatementIndexes($siteIndexes, $settledClosureSites), $closureSignatureBody, $closureSignatureStmts, $settledClosureSites, byRefSites: $this->collectByRefSites($observations, $siteIndexes), sentResolutions: $solver->getSentResolutions(), widenedTemplateArguments: $widenedTemplateArguments);
 	}
 
 	/**
@@ -224,6 +227,35 @@ final class TemplateArgumentResolver
 		}
 
 		return $byRefSites;
+	}
+
+	/**
+	 * The widened template arguments of the sites the body creates - a
+	 * site of an enclosing body is observed again by that body.
+	 *
+	 * @param array<string, array{marker: UnresolvedTemplateArgumentType, initial: Type|null, sends: list<array{Type, TemplateTypeVariance}>, lowerBounds: list<Type>, unconstrainingSend: bool}> $observations
+	 * @param array<string, true> $widenedKeys
+	 * @param array<int, int> $siteIndexes
+	 * @return array<string, array{Node\Expr, TemplateType, int}>
+	 */
+	private function collectWidenedTemplateArguments(array $observations, array $widenedKeys, array $siteIndexes): array
+	{
+		$widened = [];
+		foreach (array_keys($widenedKeys) as $key) {
+			$observation = $observations[$key] ?? null;
+			if ($observation === null) {
+				continue;
+			}
+			$marker = $observation['marker'];
+			$site = $marker->getSite();
+			$index = $siteIndexes[spl_object_id($site)] ?? null;
+			if ($index === null) {
+				continue;
+			}
+			$widened[$key] = [$site, $marker->getTemplate(), $index];
+		}
+
+		return $widened;
 	}
 
 	/**

@@ -358,8 +358,16 @@ public:
 			if (observing) {
 				if (Z_TYPE_P(inferred) == IS_OBJECT && instanceof_function(Z_OBJCE_P(inferred), pt_ce_unresolved_template_argument_type)) return zv::Val::copyOf(zv::Ref(inferred));
 				if (onlyCovariant && !(Z_TYPE_P(inferred) == IS_OBJECT && instanceof_function(Z_OBJCE_P(inferred), pt_ce_never_type))) return zv::Val::copyOf(zv::Ref(inferred));
+				zv::Val name = templateName(templateType);
+				if (UNEXPECTED(name.isUndef())) return zv::Val();
+				if (UNEXPECTED(Z_TYPE_P(name.raw()) != IS_STRING)) {
+					zend_type_error("phpstan_turbo: getName() must return string");
+					return zv::Val();
+				}
+				zv::Val initialType = pt_template_argument_frame_observed_initial_type(frame, site, Z_STR_P(name.raw()));
+				if (UNEXPECTED(initialType.isUndef())) return zv::Val();
 				zv::Val unresolved;
-				if (UNEXPECTED(!pt_unresolved_template_argument_type_new(unresolved.raw(), site, templateType, inferred))) return zv::Val();
+				if (UNEXPECTED(!pt_unresolved_template_argument_type_new(unresolved.raw(), site, templateType, initialType.isNull() ? inferred : initialType.raw()))) return zv::Val();
 				return unresolved;
 			}
 		}

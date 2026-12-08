@@ -167,6 +167,7 @@ class Php8SignatureMapProviderTest extends PHPStanTestCase
 			$phpVersion,
 			self::getContainer()->getByType(InitializerExprTypeResolver::class),
 			self::getContainer()->getByType(ReflectionProviderProvider::class),
+			self::getContainer()->getByType(Php8StubsMapFactory::class),
 		);
 	}
 

@@ -61,9 +61,10 @@ final class Php8SignatureMapProvider implements SignatureMapProvider
 		private PhpVersion $phpVersion,
 		private InitializerExprTypeResolver $initializerExprTypeResolver,
 		private ReflectionProviderProvider $reflectionProviderProvider,
+		Php8StubsMapFactory $php8StubsMapFactory,
 	)
 	{
-		$this->map = new Php8StubsMap($phpVersion->getVersionId());
+		$this->map = $php8StubsMapFactory->create($phpVersion->getVersionId());
 	}
 
 	public function hasMethodSignature(string $className, string $methodName): bool

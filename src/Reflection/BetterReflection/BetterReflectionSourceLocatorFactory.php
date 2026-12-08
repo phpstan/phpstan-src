@@ -36,6 +36,7 @@ use PHPStan\Reflection\BetterReflection\SourceLocator\SkipBundledPolyfillSourceL
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipClassAliasSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipPolyfillSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\UnconditionalBuiltinSourceLocator;
+use PHPStan\Reflection\SignatureMap\UnconditionalBuiltinProvider;
 use function array_merge;
 use function array_unique;
 use function count;
@@ -73,6 +74,7 @@ final class BetterReflectionSourceLocatorFactory
 		private OptimizedPsrAutoloaderLocatorFactory $optimizedPsrAutoloaderLocatorFactory,
 		private FileNodesFetcher $fileNodesFetcher,
 		private BootstrapAutoloaderExceptionReporter $bootstrapAutoloaderExceptionReporter,
+		private UnconditionalBuiltinProvider $unconditionalBuiltinProvider,
 		#[AutowiredParameter]
 		private array $scanFiles,
 		#[AutowiredParameter]
@@ -115,7 +117,7 @@ final class BetterReflectionSourceLocatorFactory
 				$this->phpstormStubsSourceStubber,
 				$this->extensionVersionProvider,
 			));
-			$locators[] = new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->phpVersion);
+			$locators[] = new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->unconditionalBuiltinProvider, $this->phpVersion);
 			$locators[] = $this->skipBundledPolyfills(new AutoloadFunctionsSourceLocator(
 				new AutoloadSourceLocator($this->fileNodesFetcher, false),
 				new ReflectionClassSourceLocator(

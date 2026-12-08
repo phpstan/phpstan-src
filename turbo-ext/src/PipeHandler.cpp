@@ -7,10 +7,10 @@
  * handler entry (Engine.h). The twin's closures are native closures capturing
  * what the PHP closures capture: the first-class callable's stored result's
  * typeCallback ($callableNodeResult), the result's typeCallback
- * ($callResult) and specifyTypesCallback ($this, $expr).
+ * ($callResult) and specifyTypesCallback ($callResult, $expr).
  *
  * NodeScopeResolver, ExpressionResult, ExpressionContext, SpecifiedTypes,
- * VariableFlow(Builder), DefaultNarrowingHelper and the php-parser call
+ * VariableFlow(Builder) and the php-parser call
  * nodes' isFirstClassCallable() are called through their direct entries; the
  * nodes' getAttributes() / getAttribute() with a default through cached
  * sites.
@@ -79,15 +79,13 @@ class PipeHandler
 {
 public:
 	static constexpr const char *closureName = "PHPStan\\Analyser\\ExprHandler\\PipeHandler::{closure}";
-	static constexpr uint32_t defaultNarrowingHelperSlot = slots::defaultNarrowingHelper;
 
 	explicit PipeHandler(zend_object *self) : self(self) {}
 
 	/* the constructor body: the promoted properties */
-	void construct(zval *expressionResultFactory, zval *defaultNarrowingHelper) const
+	void construct(zval *expressionResultFactory) const
 	{
 		pt_write_slot(self, slots::expressionResultFactory, expressionResultFactory);
-		pt_write_slot(self, slots::defaultNarrowingHelper, defaultNarrowingHelper);
 	}
 
 	/* Mirrors supports(); false = pending exception */
@@ -237,7 +235,8 @@ public:
 
 		// the pipe evaluates to its rewritten call - read that child's result
 		zv::Val typeCallback = pt_native_closure(&ptse::childTypeBody<PipeHandler>, callResult.raw());
-		zv::Val specifyTypesCallback = pt_native_closure(&ptse::specifyDefaultTypesBody<PipeHandler>, self, expr);
+		// and narrows what that call narrows
+		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, callResult.raw(), expr);
 		zv::Val dependenciesHold;
 		zval *dependencies = pt_expression_result_dependencies(callResult.raw(), dependenciesHold);
 		if (UNEXPECTED(dependencies == NULL)) return zv::Val();
@@ -254,6 +253,26 @@ public:
 
 private:
 	zend_object *self;
+
+	/* static fn (TypeSpecifierContext $context, bool $nativeTypesPromoted):
+	 * SpecifiedTypes => $callResult->getSpecifiedTypes($context,
+	 * $nativeTypesPromoted)->setRootExpr($expr) — captures: $callResult, $expr */
+	static void specifyTypesCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+	{
+		if (UNEXPECTED(!ptse::requireArgs(argc, 2, closureName))) return;
+		zv::Val types;
+		pt_engine_with_stack([&]() {
+			zv::Val specified = pt_expression_result_get_specified_types(&captures[0], &argv[0], zend_is_true(&argv[1]));
+			if (UNEXPECTED(specified.isUndef())) return;
+			if (UNEXPECTED(Z_TYPE_P(specified.raw()) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function setRootExpr() on %s", zend_zval_value_name(specified.raw()));
+				return;
+			}
+			types = pt_specified_types_set_root_expr(Z_OBJ_P(specified.raw()), &captures[1]);
+		});
+		if (UNEXPECTED(types.isUndef())) return;
+		types.intoReturnValue(return_value);
+	}
 
 	/* [new Arg($expr->left, attributes: $argAttributes)] */
 	static zv::Val argList(zval *left, zval *argAttributes)
@@ -288,9 +307,9 @@ PT_MINIT_REGISTRATION(pt_register_pipe_handler)
 	/* the real parameter class names: the DI container autowires the
 	 * service by reflecting the constructor */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *expressionResultFactory, *defaultNarrowingHelper;
-		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, expressionResultFactory, defaultNarrowingHelper)) RETURN_THROWS();
-		PipeHandler(Z_OBJ_P(ZEND_THIS)).construct(expressionResultFactory, defaultNarrowingHelper);
+		zval *expressionResultFactory;
+		if (!zp::parse<zp::Obj>(execute_data, expressionResultFactory)) RETURN_THROWS();
+		PipeHandler(Z_OBJ_P(ZEND_THIS)).construct(expressionResultFactory);
 	});
 
 	cls.method(sigs::supports, [](INTERNAL_FUNCTION_PARAMETERS) {

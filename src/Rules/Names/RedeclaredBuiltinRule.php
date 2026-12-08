@@ -94,7 +94,7 @@ final class RedeclaredBuiltinRule implements MultipleNodeTypesRule
 		}
 
 		foreach ($this->getExistenceChecks($type, $node->namespacedName) as $existenceCheck) {
-			if ($scope->getType($existenceCheck)->isFalse()->yes()) {
+			if ($scope->getType($existenceCheck)->toBoolean()->isFalse()->yes()) {
 				return [];
 			}
 		}

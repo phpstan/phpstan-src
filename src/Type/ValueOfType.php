@@ -55,12 +55,27 @@ final class ValueOfType implements CompoundType, LateResolvableType
 	{
 		if ($this->type->isEnum()->yes()) {
 			$enumCases = $this->type->getEnumCases();
-			if (
-				$enumCases === []
-				&& $this->type instanceof TemplateType
-				&& (new ObjectType('BackedEnum'))->isSuperTypeOf($this->type->getBound())->yes()
-			) {
-				return new UnionType([new IntegerType(), new StringType()]);
+			if ($enumCases === []) {
+				$backedEnumType = new ObjectType('BackedEnum');
+				if (
+					$this->type instanceof TemplateType
+					&& $backedEnumType->isSuperTypeOf($this->type->getBound())->yes()
+				) {
+					return new UnionType([new IntegerType(), new StringType()]);
+				}
+
+				$objectReflections = $this->type->getObjectClassReflections();
+				if (count($objectReflections) === 1) {
+					// an interface extending BackedEnum (or BackedEnum itself) can only ever be
+					// implemented by backed enums, whose backing values are integers or strings;
+					// a concrete enum is excluded as its empty case list means it has no values
+					if (
+						!$objectReflections[0]->isEnum()
+						&& $backedEnumType->isSuperTypeOf($this->type)->yes()
+					) {
+						return new UnionType([new IntegerType(), new StringType()]);
+					}
+				}
 			}
 
 			$valueTypes = [];

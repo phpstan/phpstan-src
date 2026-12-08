@@ -10,3 +10,7 @@ enum FooEnum
 	case BAZ;
 
 }
+
+interface BackedEnumInterface extends \BackedEnum
+{
+}

@@ -109,8 +109,8 @@ public:
 
 	/* for an enum type the union of its cases' backing value types (never
 	 * without any, int|string for a template type bound to a BackedEnum
-	 * without cases), the iterable value type otherwise; UNDEF = pending
-	 * exception */
+	 * or a non-enum object type extending BackedEnum without cases), the
+	 * iterable value type otherwise; UNDEF = pending exception */
 	zv::Val getResult() const
 	{
 		zval *t = type();
@@ -132,6 +132,31 @@ public:
 					zend_long backedEnumBound = boundIsBackedEnum(t);
 					if (UNEXPECTED(backedEnumBound < 0)) return zv::Val();
 					if (backedEnumBound == 1) return intOrString();
+				}
+				/* an interface extending BackedEnum (or BackedEnum itself) can
+				 * only ever be implemented by backed enums, whose backing values
+				 * are integers or strings; a concrete enum is excluded as its
+				 * empty case list means it has no values */
+				zv::Val objectReflections = pt_type_call(Z_OBJ_P(t), PT_LC("getobjectclassreflections"), 0, NULL);
+				if (UNEXPECTED(objectReflections.isUndef())) return zv::Val();
+				if (UNEXPECTED(!zv::Ref(objectReflections.raw()).isArray())) {
+					zend_type_error("phpstan_turbo: getObjectClassReflections() must return an array");
+					return zv::Val();
+				}
+				zv::ArrRef reflectionsArr(objectReflections.raw());
+				if (reflectionsArr.size() == 1) {
+					zv::Ref typeReflection = reflectionsArr.findIndex(0);
+					if (UNEXPECTED(!typeReflection.isObject())) {
+						zend_type_error("phpstan_turbo: getObjectClassReflections() must return a list of ClassReflection");
+						return zv::Val();
+					}
+					bool reflectionIsEnum;
+					if (UNEXPECTED(!pt_class_reflection_is_enum(Z_OBJ_P(typeReflection.raw()), reflectionIsEnum))) return zv::Val();
+					if (!reflectionIsEnum) {
+						zend_long backedEnumSuper = backedEnumIsSuperTypeOf(t);
+						if (UNEXPECTED(backedEnumSuper < 0)) return zv::Val();
+						if (backedEnumSuper == 1) return intOrString();
+					}
 				}
 			}
 			zv::Arr valueTypes = zv::Arr::create(zend_hash_num_elements(cases));
@@ -196,9 +221,9 @@ private:
 		return pt_type_call(Z_OBJ_P(t), lcname, len, argc, argv);
 	}
 
-	/* (new ObjectType('BackedEnum'))->isSuperTypeOf($templateType->getBound())->yes();
+	/* (new ObjectType('BackedEnum'))->isSuperTypeOf($type)->yes();
 	 * -1 = pending exception */
-	[[nodiscard]] static zend_long boundIsBackedEnum(zval *templateType)
+	[[nodiscard]] static zend_long backedEnumIsSuperTypeOf(zval *type)
 	{
 		zend_string *className = zend_string_init(PT_LC("BackedEnum"), 0);
 		zval backedEnumRaw;
@@ -206,17 +231,24 @@ private:
 		zend_string_release(className);
 		if (UNEXPECTED(!created)) return -1;
 		zv::Val backedEnum = zv::Val::adopt(backedEnumRaw);
+		zv::Val result = pt_type_op(Z_OBJ_P(backedEnum.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, type);
+		if (UNEXPECTED(result.isUndef())) return -1;
+		zend_long value = pt_type_result_trinary(result.raw());
+		if (UNEXPECTED(value < 0)) return -1;
+		return value == PT_TRI_YES ? 1 : 0;
+	}
+
+	/* (new ObjectType('BackedEnum'))->isSuperTypeOf($templateType->getBound())->yes();
+	 * -1 = pending exception */
+	[[nodiscard]] static zend_long boundIsBackedEnum(zval *templateType)
+	{
 		zv::Val bound = pt_type_call(Z_OBJ_P(templateType), PT_LC("getbound"), 0, NULL);
 		if (UNEXPECTED(bound.isUndef())) return -1;
 		if (UNEXPECTED(!zv::Ref(bound.raw()).isObject())) {
 			zend_type_error("phpstan_turbo: getBound() must return %s", ptcls::type);
 			return -1;
 		}
-		zv::Val result = pt_type_op(Z_OBJ_P(backedEnum.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, bound.raw());
-		if (UNEXPECTED(result.isUndef())) return -1;
-		zend_long value = pt_type_result_trinary(result.raw());
-		if (UNEXPECTED(value < 0)) return -1;
-		return value == PT_TRI_YES ? 1 : 0;
+		return backedEnumIsSuperTypeOf(bound.raw());
 	}
 
 	/* new UnionType([new IntegerType(), new StringType()]) */

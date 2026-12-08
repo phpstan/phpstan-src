@@ -5179,6 +5179,8 @@ $lateSubjects = static fn (): array => [
 	'valueOfShape' => new \PHPStan\Type\ValueOfType($lateShape),
 	'valueOfEnum' => new \PHPStan\Type\ValueOfType(new \PHPStan\Type\ObjectType($objectEnum)),
 	'valueOfBackedEnum' => new \PHPStan\Type\ValueOfType(new \PHPStan\Type\ObjectType($objectBackedEnum)),
+	'valueOfBackedEnumInterface' => new \PHPStan\Type\ValueOfType(new \PHPStan\Type\ObjectType(\ObjectTypeEnums\BackedEnumInterface::class)),
+	'valueOfBackedEnumItself' => new \PHPStan\Type\ValueOfType(new \PHPStan\Type\ObjectType(\BackedEnum::class)),
 	'valueOfEnumCase' => new \PHPStan\Type\ValueOfType(new \PHPStan\Type\Enum\EnumCaseObjectType($objectBackedEnum, 'CASE_ONE')),
 	'valueOfTBackedEnum' => new \PHPStan\Type\ValueOfType($lateTBackedEnum),
 	'valueOfTEnum' => new \PHPStan\Type\ValueOfType($lateTEnum),

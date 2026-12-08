@@ -859,11 +859,7 @@ public:
 		bool invariant, covariant = false;
 		if (UNEXPECTED(!varianceIs(variance, PT_TEMPLATE_TYPE_VARIANCE_INVARIANT, invariant))) return zv::Val();
 		if (!invariant && UNEXPECTED(!varianceIs(variance, PT_TEMPLATE_TYPE_VARIANCE_COVARIANT, covariant))) return zv::Val();
-		zval *upperBound = NULL;
-		if (invariant || covariant) {
-			upperBound = pt_template_type_variance_singleton(PT_TEMPLATE_TYPE_VARIANCE_COVARIANT);
-			if (UNEXPECTED(upperBound == NULL)) return zv::Val();
-		}
+		zval *memberVariance = invariant || covariant ? variance : NULL;
 		zv::Val types = pt_type_op(Z_OBJ_P(argument), PT_OP_GET_TYPES, 0, NULL);
 		if (UNEXPECTED(types.isUndef())) return zv::Val();
 		for (auto entry : zv::ArrRef(types.raw())) {
@@ -876,8 +872,8 @@ public:
 				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 				continue;
 			}
-			if (upperBound == NULL) continue;
-			constraints = observeMarkerSend(std::move(constraints), declaredArgument, member, upperBound, isCallArgument);
+			if (memberVariance == NULL) continue;
+			constraints = observeMarkerSend(std::move(constraints), declaredArgument, member, memberVariance, isCallArgument);
 			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 		}
 

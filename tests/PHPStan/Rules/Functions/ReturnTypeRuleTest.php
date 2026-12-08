@@ -677,6 +677,19 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15946.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0')]
+	public function testBug15977(): void
+	{
+		$this->checkExplicitMixed = false;
+		$this->checkNullables = true;
+		$this->analyse([__DIR__ . '/data/bug-15977.php'], [
+			[
+				'Function Bug15977\\notAccepted() should return Bug15977\\Box<int|string> but returns Bug15977\\Box<1.5|int|string>.',
+				64,
+			],
+		]);
+	}
+
 	public function testTemplateUnionBoundInUnionParam(): void
 	{
 		$this->checkExplicitMixed = false;

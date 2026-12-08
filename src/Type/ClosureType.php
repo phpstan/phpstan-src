@@ -330,6 +330,11 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			$pairs[] = [$parameter->getType(), $other->parameters[$i]->getType()];
 		}
 		foreach ($pairs as [$ours, $theirs]) {
+			// the same type: skips the walk of a signature that grows with
+			// each invocation (see closure-variable-invocations.php)
+			if ($ours === $theirs) {
+				continue;
+			}
 			if (!$ours->hasUnresolvedTemplateArgumentType() && !$theirs->hasUnresolvedTemplateArgumentType()) {
 				continue;
 			}

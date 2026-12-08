@@ -491,6 +491,12 @@ public:
 	 * does not equal the other; false with an exception pending */
 	[[nodiscard]] static bool unresolvedPairEqual(zval *ours, zval *theirs, bool &out)
 	{
+		/* the same type: skips the walk of a signature that grows with each
+		 * invocation */
+		if (Z_OBJ_P(ours) == Z_OBJ_P(theirs)) {
+			out = true;
+			return true;
+		}
 		int hasMarker = pt_type_has_unresolved_template_argument(ours);
 		if (hasMarker == 0) hasMarker = pt_type_has_unresolved_template_argument(theirs);
 		if (UNEXPECTED(hasMarker < 0)) return false;

@@ -502,4 +502,10 @@ class PureMethodRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testPureUnlessNonCallable(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/pure-unless-non-callable.php'], []);
+	}
+
 }

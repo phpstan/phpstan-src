@@ -136,6 +136,7 @@ final class ClosureHandler implements ExprHandler
 			$type->isStaticClosure(),
 			$byRefUseExitTypes,
 			$type->getOrigin(),
+			$type->getThisMarker(),
 		);
 	}
 

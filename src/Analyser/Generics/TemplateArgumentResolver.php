@@ -168,7 +168,8 @@ final class TemplateArgumentResolver
 		$settledClosureSites = [];
 		foreach ($observations as $key => $observation) {
 			$marker = $observation['marker'];
-			if (!ClosureSignatureInference::isClosureSignatureMarker($marker)) {
+			// the scope matters only next to a `$this` the closure is bound to
+			if (!ClosureSignatureInference::isClosureSignatureMarker($marker) || ClosureSignatureInference::isThisScopeMarker($marker)) {
 				continue;
 			}
 			$id = spl_object_id($marker->getSite());

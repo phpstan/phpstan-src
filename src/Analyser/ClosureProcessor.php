@@ -37,6 +37,7 @@ use PHPStan\Type\ClosureType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
+use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
@@ -139,6 +140,22 @@ final class ClosureProcessor
 	}
 
 	/**
+	 * The scope the function is created in, with the `$this` and the class
+	 * scope it runs with where it is bound (see
+	 * ClosureSignatureInference::getBodyThis()).
+	 */
+	private function enterBoundThis(MutatingScope $scope, Expr\Closure|Expr\ArrowFunction $expr): MutatingScope
+	{
+		$bodyThis = $this->closureSignatureInference->getBodyThis($scope, $expr);
+		if ($bodyThis === null) {
+			return $scope;
+		}
+
+		return $scope->assignVariable('this', $bodyThis[0], new ObjectWithoutClassType(), TrinaryLogic::createYes())
+			->withClosureBindScopeClasses($bodyThis[1]);
+	}
+
+	/**
 	 * Guards the walks of getClosureType(): a closure whose body asks for its
 	 * own type (use (&$self)) is answered with its signature from the second
 	 * nested walk on.
@@ -204,7 +221,7 @@ final class ClosureProcessor
 		$cappedBefore = self::$cappedClosureTypeWalks;
 		$walkStorage = new ExpressionResultStorage();
 		if ($expr instanceof Expr\ArrowFunction) {
-			$arrowScope = self::enterWhereInvoked($scope->enterArrowFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
+			$arrowScope = self::enterWhereInvoked($this->enterBoundThis($scope, $expr)->enterArrowFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
 			$arrowScope->pushExpressionResultStorage($walkStorage);
 			try {
 				$exprResult = $nodeScopeResolver->processExprNode(
@@ -242,7 +259,7 @@ final class ClosureProcessor
 			return $type;
 		}
 
-		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
+		$closureScope = self::enterWhereInvoked($this->enterBoundThis($scope, $expr)->enterAnonymousFunctionWithoutReflection($expr, $parameterTypes->parameters, $parameterTypes->nativeParameters), $expr);
 		foreach ($byRefUseTypes as $name => $byRefUseType) {
 			$closureScope = $closureScope->assignVariable($name, $byRefUseType, $byRefUseType, TrinaryLogic::createYes());
 		}
@@ -460,7 +477,7 @@ final class ClosureProcessor
 		}
 		$bodyNodeCallback = $byRefMode === 'local' ? new NoopNodeCallback() : $nodeCallback;
 
-		$closureScope = self::enterWhereInvoked($scope->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
+		$closureScope = self::enterWhereInvoked($this->enterBoundThis($scope, $expr)->enterAnonymousFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
 		$closureScope = $closureScope->processClosureScope($byRefEntrySource, null, $byRefUses);
 		$closureType = $closureScope->getAnonymousFunctionReflection();
 		if (!$closureType instanceof ClosureType) {
@@ -1108,7 +1125,7 @@ final class ClosureProcessor
 		$callableParameters = $parameterTypes->parameters;
 		$nativeCallableParameters = $parameterTypes->nativeParameters;
 		[$expectedReturnType, $nativeExpectedReturnType] = $this->contextualClosureParameterResolver->resolveExpectedReturnTypes($scope, $expr, $passedToType, $nativePassedToType);
-		$arrowFunctionScope = self::enterWhereInvoked($scope->enterArrowFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
+		$arrowFunctionScope = self::enterWhereInvoked($this->enterBoundThis($scope, $expr)->enterArrowFunction($expr, $callableParameters, $nativeCallableParameters), $expr);
 		if ($arrowFunctionScope->getAnonymousFunctionReflection() === null) {
 			throw new ShouldNotHappenException();
 		}

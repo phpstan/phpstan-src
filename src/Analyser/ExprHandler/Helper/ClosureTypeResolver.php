@@ -774,6 +774,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			mustUseReturnValue: $mustUseReturnValue,
 			isStatic: TrinaryLogic::createFromBoolean($expr->static),
 			byRefUseTypes: $contextFree ? $this->closureSignatureInference->getByRefUseMarkers($scope, $expr) : [],
+			thisMarker: $contextFree ? $this->closureSignatureInference->getThisMarker($scope, $expr) : null,
 		);
 	}
 
@@ -856,6 +857,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			mustUseReturnValue: $mustUseReturnValue,
 			isStatic: TrinaryLogic::createFromBoolean($expr->static),
 			byRefUseTypes: $contextFree ? $this->closureSignatureInference->getByRefUseMarkers($scope, $expr) : [],
+			thisMarker: $contextFree ? $this->closureSignatureInference->getThisMarker($scope, $expr) : null,
 		);
 	}
 

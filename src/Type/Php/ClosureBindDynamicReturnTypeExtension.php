@@ -4,6 +4,7 @@ namespace PHPStan\Type\Php;
 
 use Closure;
 use PhpParser\Node\Expr\StaticCall;
+use PHPStan\Analyser\Generics\ClosureSignatureInference;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
@@ -35,7 +36,8 @@ final class ClosureBindDynamicReturnTypeExtension implements DynamicStaticMethod
 			return null;
 		}
 
-		$closureType = $scope->getType($args[0]->value);
+		// the returned closure runs with the `$this` it is bound to here
+		$closureType = ClosureSignatureInference::withoutThisMarkers($scope->getType($args[0]->value));
 		if (!($closureType instanceof ClosureType)) {
 			return null;
 		}

@@ -1129,7 +1129,7 @@ extern zend_class_entry *pt_ce_closure_type;
  * exception */
 [[nodiscard]] bool pt_iterable_type_new(zval *out, zval *keyType, zval *itemType);
 bool pt_callable_type_new(zval *out, zval *parameters = NULL, zval *returnType = NULL, bool variadic = true, zval *templateTypeMap = NULL, zval *resolvedTemplateTypeMap = NULL, zval *templateTags = NULL, zval *isPure = NULL, zval *assertions = NULL);
-bool pt_closure_type_new(zval *out, zval *parameters = NULL, zval *returnType = NULL, bool variadic = true, zval *templateTypeMap = NULL, zval *resolvedTemplateTypeMap = NULL, zval *callSiteVarianceMap = NULL, zval *templateTags = NULL, zval *throwPoints = NULL, zval *impurePoints = NULL, zval *invalidateExpressions = NULL, zval *usedVariables = NULL, zval *acceptsNamedArguments = NULL, zval *mustUseReturnValue = NULL, zval *assertions = NULL, zval *isStatic = NULL, zval *byRefUseTypes = NULL, zval *origin = NULL);
+bool pt_closure_type_new(zval *out, zval *parameters = NULL, zval *returnType = NULL, bool variadic = true, zval *templateTypeMap = NULL, zval *resolvedTemplateTypeMap = NULL, zval *callSiteVarianceMap = NULL, zval *templateTags = NULL, zval *throwPoints = NULL, zval *impurePoints = NULL, zval *invalidateExpressions = NULL, zval *usedVariables = NULL, zval *acceptsNamedArguments = NULL, zval *mustUseReturnValue = NULL, zval *assertions = NULL, zval *isStatic = NULL, zval *byRefUseTypes = NULL, zval *origin = NULL, zval *thisMarker = NULL);
 
 /* merged from the parallel port branch */
 /* the array-shape type (ConstantArrayType.cpp) */
@@ -3417,6 +3417,16 @@ zv::Val pt_closure_signature_inference_collect_capture_escapes(zval *type);
 zv::Val pt_closure_signature_inference_collect_invocation(zval *scope, zval *call, zval *closureType, bool observing);
 zv::Val pt_closure_signature_inference_collect_by_ref_entry_types(zval *scope);
 zv::Val pt_closure_signature_inference_get_arrow_function_outer_variables(zval *expr);
+/* getThisMarker($scope, $expr) / getBodyThis($scope, $expr) /
+ * collectClosureThis($closureType, $thisType, $scopeType) (NULL for null) /
+ * withoutThisMarkers($type); UNDEF = pending exception */
+zv::Val pt_closure_signature_inference_get_this_marker(zval *inference, zval *scope, zval *expr);
+zv::Val pt_closure_signature_inference_get_body_this(zval *inference, zval *scope, zval *expr);
+zv::Val pt_closure_signature_inference_collect_closure_this(zval *closureType, zval *thisType, zval *scopeType);
+zv::Val pt_closure_signature_inference_without_this_markers(zval *type);
+/* isThisMarker($marker) / isThisScopeMarker($marker); false = pending exception */
+[[nodiscard]] bool pt_closure_signature_inference_is_this_marker(zval *marker, bool &out);
+[[nodiscard]] bool pt_closure_signature_inference_is_this_scope_marker(zval *marker, bool &out);
 /* ClosureSignatureInference's static collectEscapes($type) /
  * collectInvokedCallee($calleeType) / collectAbsorbed($input, $result) /
  * collectAbsorbedInUnion($types) (UNDEF = pending exception) and
@@ -3449,9 +3459,14 @@ zv::Val pt_closure_origin_for_function(zval *functionName);
 zv::Val pt_closure_origin_for_method(zval *calledOnType, zval *methodName, bool isStaticCall);
 /* $closureType->getByRefUseTypes(); UNDEF = pending exception */
 zv::Val pt_closure_type_get_by_ref_use_types(zval *closureType);
+/* $closureType->getThisMarker(); UNDEF = pending exception */
+zv::Val pt_closure_type_get_this_marker(zval *closureType);
 /* the ClosureType with every argument of $closureType except $byRefUseTypes
  * (a ClosureType instance); UNDEF = pending exception */
 zv::Val pt_closure_type_with_by_ref_use_types(zval *closureType, zval *byRefUseTypes);
+/* the ClosureType with every argument of $closureType except $thisMarker,
+ * which is null; UNDEF = pending exception */
+zv::Val pt_closure_type_without_this_marker(zval *closureType);
 /* $closureType->hasUnresolvedTemplateArgumentType(); false = pending
  * exception */
 [[nodiscard]] bool pt_closure_type_has_unresolved_template_argument(zval *closureType, bool &out);

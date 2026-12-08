@@ -36,6 +36,10 @@ zend_string *pt_csi_invocation_template_name = nullptr;
 zend_string *pt_csi_by_ref_uses_attribute = nullptr;
 zend_string *pt_csi_arrow_function_outer_variables_attribute = nullptr;
 zend_string *pt_csi_rebound_variables_attribute = nullptr;
+zend_string *pt_csi_this_template_name = nullptr;
+zend_string *pt_csi_this_scope_template_name = nullptr;
+zend_string *pt_csi_uses_this_attribute = nullptr;
+zend_string *pt_csi_this_variable_name = nullptr;
 constexpr char pt_csi_by_ref_template_prefix = '&';
 constexpr char pt_csi_entry_template_prefix = '~';
 
@@ -77,6 +81,10 @@ pt_property_site pt_csi_rebound_item_by_ref_site;
 pt_property_site pt_csi_rebound_item_value_site;
 pt_property_site pt_csi_rebound_static_var_site;
 pt_property_site pt_csi_rebound_variable_name_site;
+pt_property_site pt_csi_this_variable_name_site;
+pt_property_site pt_csi_this_static_site;
+pt_property_site pt_csi_this_uses_site;
+pt_property_site pt_csi_this_use_by_ref_site;
 
 /* $value instanceof <class-map class>; false = pending exception */
 [[nodiscard]] bool isA(zval *value, int classIdx, bool &out)
@@ -487,6 +495,69 @@ zv::Val getAssignedClosures(zval *body, zval *stmts)
 	ZVAL_BOOL(&value, returnsContextTyped);
 	if (UNEXPECTED(!pt_engine_node_set_attribute(Z_OBJ_P(expr), ZSTR_VAL(pt_csi_returns_context_typed_attribute), ZSTR_LEN(pt_csi_returns_context_typed_attribute), &value))) return false;
 	out = returnsContextTyped;
+	return true;
+}
+
+/* Mirrors the private static usesThis(); false = pending exception */
+[[nodiscard]] bool usesThis(zval *expr, bool &out)
+{
+	zv::Val cached = pt_engine_node_get_attribute(Z_OBJ_P(expr), ZSTR_VAL(pt_csi_uses_this_attribute), ZSTR_LEN(pt_csi_uses_this_attribute));
+	if (UNEXPECTED(cached.isUndef())) return false;
+	if (Z_TYPE_P(cached.raw()) == IS_TRUE || Z_TYPE_P(cached.raw()) == IS_FALSE) {
+		out = Z_TYPE_P(cached.raw()) == IS_TRUE;
+		return true;
+	}
+
+	bool isClosure;
+	if (UNEXPECTED(!isA(expr, PT_CLASS_CLOSURE_EXPR, isClosure))) return false;
+	zv::Arr stack = zv::Arr::create(0);
+	if (isClosure) {
+		zval *stmts = read(pt_csi_stmts_site, expr, PT_LC("stmts"));
+		if (UNEXPECTED(stmts == NULL)) return false;
+		if (Z_TYPE_P(stmts) == IS_ARRAY) {
+			for (auto entry : zv::ArrRef(stmts)) {
+				stack.push(zv::Val::copyOf(entry.value().deref()));
+			}
+		}
+	} else {
+		zval *body = read(pt_csi_arrow_expr_site, expr, PT_LC("expr"));
+		if (UNEXPECTED(body == NULL)) return false;
+		stack.push(zv::Val::copyOf(zv::Ref(body)));
+	}
+	bool found = false;
+	for (;;) {
+		zv::Val node = popNode(stack);
+		if (node.isUndef()) break;
+		zval *n = node.raw();
+		bool is;
+		if (UNEXPECTED(!isA(n, PT_CLASS_VARIABLE, is))) return false;
+		if (is) {
+			zval *name = read(pt_csi_this_variable_name_site, n, PT_LC("name"));
+			if (UNEXPECTED(name == NULL)) return false;
+			if (Z_TYPE_P(name) == IS_STRING && zend_string_equals(Z_STR_P(name), pt_csi_this_variable_name)) {
+				found = true;
+				break;
+			}
+		}
+		if (UNEXPECTED(!isA(n, PT_CLASS_FUNCTION_STMT, is))) return false;
+		if (is) continue;
+		if (UNEXPECTED(!isA(n, PT_CLASS_CLASS_LIKE_STMT, is))) return false;
+		if (is) continue;
+		bool isFunction;
+		if (UNEXPECTED(!isA(n, PT_CLASS_CLOSURE_EXPR, isFunction))) return false;
+		if (!isFunction && UNEXPECTED(!isA(n, PT_CLASS_ARROW_FUNCTION, isFunction))) return false;
+		if (isFunction) {
+			zval *isStatic = read(pt_csi_this_static_site, n, PT_LC("static"));
+			if (UNEXPECTED(isStatic == NULL)) return false;
+			if (zend_is_true(isStatic)) continue;
+		}
+		if (UNEXPECTED(!pushSubNodes(n, stack))) return false;
+	}
+
+	zval value;
+	ZVAL_BOOL(&value, found);
+	if (UNEXPECTED(!pt_engine_node_set_attribute(Z_OBJ_P(expr), ZSTR_VAL(pt_csi_uses_this_attribute), ZSTR_LEN(pt_csi_uses_this_attribute), &value))) return false;
+	out = found;
 	return true;
 }
 
@@ -1035,6 +1106,9 @@ void collectMarkersBody(zval *markers, zval *state1, uint32_t argc, zval *argv, 
 				if (UNEXPECTED(!addMarker(markers, marker))) return;
 			}
 		}
+		zv::Val thisMarker = pt_closure_type_get_this_marker(type);
+		if (UNEXPECTED(thisMarker.isUndef())) return;
+		if (thisMarker.ref().isObject() && UNEXPECTED(!addMarker(markers, thisMarker.raw()))) return;
 	}
 	if (Z_OBJCE_P(type) == pt_ce_unresolved_template_argument_type) {
 		bool closureMarker;
@@ -1098,6 +1172,203 @@ public:
 		zval *site = pt_unresolved_template_argument_type_site(marker);
 		if (UNEXPECTED(site == NULL)) return false;
 		return isA(site, PT_CLASS_CLOSURE_EXPR, out);
+	}
+
+	/* $marker->getTemplateName() === $name && isClosureSignatureMarker($marker);
+	 * false = pending exception */
+	[[nodiscard]] static bool isNamedClosureMarker(zval *marker, zend_string *name, bool &out)
+	{
+		out = false;
+		zv::Val templateName = pt_unresolved_template_argument_type_get_template_name(marker);
+		if (UNEXPECTED(templateName.isUndef())) return false;
+		if (!templateName.ref().isString() || !zend_string_equals(Z_STR_P(templateName.raw()), name)) return true;
+		return isClosureSignatureMarker(marker, out);
+	}
+
+	/* Mirrors isThisMarker() */
+	[[nodiscard]] static bool isThisMarker(zval *marker, bool &out)
+	{
+		return isNamedClosureMarker(marker, pt_csi_this_template_name, out);
+	}
+
+	/* Mirrors isThisScopeMarker() */
+	[[nodiscard]] static bool isThisScopeMarker(zval *marker, bool &out)
+	{
+		return isNamedClosureMarker(marker, pt_csi_this_scope_template_name, out);
+	}
+
+	/* Mirrors getThisMarker(): the marker or PHP null */
+	zv::Val getThisMarker(zval *scope, zval *expr) const
+	{
+		zval *isStatic = read(pt_csi_this_static_site, expr, PT_LC("static"));
+		if (UNEXPECTED(isStatic == NULL)) return zv::Val();
+		if (zend_is_true(isStatic)) return zv::Val::null();
+		bool uses;
+		if (UNEXPECTED(!usesThis(expr, uses))) return zv::Val();
+		if (!uses) return zv::Val::null();
+		bool isClosure;
+		if (UNEXPECTED(!isA(expr, PT_CLASS_CLOSURE_EXPR, isClosure))) return zv::Val();
+		if (isClosure) {
+			zval *closureUses = read(pt_csi_this_uses_site, expr, PT_LC("uses"));
+			if (UNEXPECTED(closureUses == NULL)) return zv::Val();
+			if (Z_TYPE_P(closureUses) == IS_ARRAY) {
+				for (auto entry : zv::ArrRef(closureUses)) {
+					zval *byRef = read(pt_csi_this_use_by_ref_site, entry.value().deref().raw(), PT_LC("byRef"));
+					if (UNEXPECTED(byRef == NULL)) return zv::Val();
+					if (zend_is_true(byRef)) return zv::Val::null();
+				}
+			}
+		}
+		zv::Val frame;
+		if (UNEXPECTED(!getFrame(scope, frame))) return zv::Val();
+		if (frame.isNull()) return zv::Val::null();
+		bool keepsMarkers;
+		if (UNEXPECTED(!pt_template_argument_frame_is_observing_closures(frame.raw(), keepsMarkers))) return zv::Val();
+		if (!keepsMarkers && UNEXPECTED(!pt_template_argument_frame_is_settled_closure_site(frame.raw(), expr, keepsMarkers))) return zv::Val();
+		if (!keepsMarkers) return zv::Val::null();
+
+		zv::Val has = pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), pt_csi_this_variable_name);
+		if (UNEXPECTED(has.isUndef())) return zv::Val();
+		zv::Val initial;
+		if (pt_type_trinary_value(has.raw()) == PT_TRI_YES) {
+			initial = pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), pt_csi_this_variable_name);
+			if (UNEXPECTED(initial.isUndef())) return zv::Val();
+		}
+		return anonymousMarker(expr, pt_csi_this_template_name, PT_TEMPLATE_TYPE_VARIANCE_COVARIANT, initial.isUndef() ? NULL : initial.raw());
+	}
+
+	/* Mirrors getBodyThis(): [$thisType, $scopeClasses] or PHP null */
+	zv::Val getBodyThis(zval *scope, zval *expr) const
+	{
+		zval *isStatic = read(pt_csi_this_static_site, expr, PT_LC("static"));
+		if (UNEXPECTED(isStatic == NULL)) return zv::Val();
+		if (zend_is_true(isStatic)) return zv::Val::null();
+		zv::Val frame;
+		if (UNEXPECTED(!getFrame(scope, frame))) return zv::Val();
+		if (frame.isNull()) return zv::Val::null();
+		bool skip;
+		if (UNEXPECTED(!pt_template_argument_frame_is_observing_closures(frame.raw(), skip))) return zv::Val();
+		if (!skip && UNEXPECTED(!pt_template_argument_frame_is_settled_closure_site(frame.raw(), expr, skip))) return zv::Val();
+		if (skip) return zv::Val::null();
+		zv::Val thisType = pt_template_argument_frame_resolve(frame.raw(), expr, pt_csi_this_template_name);
+		if (UNEXPECTED(thisType.isUndef())) return zv::Val();
+		if (thisType.isNull()) return zv::Val::null();
+		zv::Val has = pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), pt_csi_this_variable_name);
+		if (UNEXPECTED(has.isUndef())) return zv::Val();
+		zv::Val creationThisType;
+		if (pt_type_trinary_value(has.raw()) == PT_TRI_YES) {
+			creationThisType = pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), pt_csi_this_variable_name);
+		} else {
+			creationThisType = pt_type_new_mixed_type();
+		}
+		if (UNEXPECTED(creationThisType.isUndef())) return zv::Val();
+		zv::Val equal = pt_type_op(Z_OBJ_P(thisType.raw()), PT_OP_EQUALS, 1, creationThisType.raw());
+		if (UNEXPECTED(equal.isUndef())) return zv::Val();
+		if (Z_TYPE_P(equal.raw()) == IS_TRUE) return zv::Val::null();
+
+		zv::Val scopeType = pt_template_argument_frame_resolve(frame.raw(), expr, pt_csi_this_scope_template_name);
+		if (UNEXPECTED(scopeType.isUndef())) return zv::Val();
+		zv::Val scopeClasses = zv::Val(zv::Arr::empty());
+		if (!scopeType.isNull()) {
+			scopeClasses = pt_type_call(Z_OBJ_P(scopeType.raw()), PT_LC("getobjectclassnames"), 0, NULL);
+			if (UNEXPECTED(scopeClasses.isUndef())) return zv::Val();
+		}
+		if (!scopeClasses.ref().isArray() || zend_hash_num_elements(Z_ARRVAL_P(scopeClasses.raw())) == 0) {
+			// bound without a scope: the closure keeps the one it was created in
+			zv::Val classReflection = pt_mutating_scope_get_class_reflection(Z_OBJ_P(scope));
+			if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+			zv::Arr classes = zv::Arr::create(1);
+			if (classReflection.ref().isObject()) {
+				zv::Val name = pt_class_reflection_get_name(Z_OBJ_P(classReflection.raw()));
+				if (UNEXPECTED(name.isUndef())) return zv::Val();
+				classes.push(std::move(name));
+			} else {
+				classes.push(zv::Val::string(PT_LC("static")));
+			}
+			scopeClasses = zv::Val(std::move(classes));
+		}
+		zv::Arr result = zv::Arr::create(2);
+		result.push(std::move(thisType));
+		result.push(std::move(scopeClasses));
+		return zv::Val(std::move(result));
+	}
+
+	/* Mirrors collectClosureThis() */
+	static zv::Val collectClosureThis(zval *closureType, zval *thisType, zval *scopeType)
+	{
+		zv::Val constraints = pt_template_argument_constraints_create_empty();
+		if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+		zv::Val members;
+		if (instanceof_function(Z_OBJCE_P(closureType), pt_ce_union_type)) {
+			members = pt_union_type_get_types(Z_OBJ_P(closureType));
+			if (UNEXPECTED(members.isUndef())) return zv::Val();
+		} else {
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Val::copyOf(zv::Ref(closureType)));
+			members = zv::Val(std::move(single));
+		}
+		bool thisIsObject = false;
+		if (thisType != NULL) {
+			zv::Val isObject = pt_type_call(Z_OBJ_P(thisType), PT_LC("isobject"), 0, NULL);
+			if (UNEXPECTED(isObject.isUndef())) return zv::Val();
+			thisIsObject = pt_type_trinary_value(isObject.raw()) == PT_TRI_YES;
+		}
+		for (auto entry : zv::ArrRef(members.raw())) {
+			zval *member = entry.value().deref().raw();
+			if (Z_TYPE_P(member) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(member), pt_ce_closure_type)) continue;
+			zv::Val marker = pt_closure_type_get_this_marker(member);
+			if (UNEXPECTED(marker.isUndef())) return zv::Val();
+			if (!marker.ref().isObject()) continue;
+			if (!thisIsObject) {
+				constraints = pt_template_argument_constraints_with_unconstraining_send(constraints.raw(), marker.raw());
+				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+				continue;
+			}
+			constraints = pt_template_argument_constraints_with_lower_bound(constraints.raw(), marker.raw(), thisType);
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			if (scopeType == NULL) continue;
+			zval *site = pt_unresolved_template_argument_type_site(marker.raw());
+			if (UNEXPECTED(site == NULL)) return zv::Val();
+			zv::Val scopeMarker = anonymousMarker(site, pt_csi_this_scope_template_name, PT_TEMPLATE_TYPE_VARIANCE_COVARIANT, NULL);
+			if (UNEXPECTED(scopeMarker.isUndef())) return zv::Val();
+			constraints = pt_template_argument_constraints_with_lower_bound(constraints.raw(), scopeMarker.raw(), scopeType);
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+		}
+		return constraints;
+	}
+
+	/* Mirrors withoutThisMarkers() */
+	static zv::Val withoutThisMarkers(zval *type)
+	{
+		if (instanceof_function(Z_OBJCE_P(type), pt_ce_union_type)) {
+			zv::Val members = pt_union_type_get_types(Z_OBJ_P(type));
+			if (UNEXPECTED(members.isUndef())) return zv::Val();
+			zv::Arr withoutMarkers = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(members.raw())));
+			bool changed = false;
+			for (auto entry : zv::ArrRef(members.raw())) {
+				zval *member = entry.value().deref().raw();
+				zv::Val withoutMarker = withoutThisMarkers(member);
+				if (UNEXPECTED(withoutMarker.isUndef())) return zv::Val();
+				changed = changed || Z_OBJ_P(withoutMarker.raw()) != Z_OBJ_P(member);
+				withoutMarkers.push(std::move(withoutMarker));
+			}
+			if (!changed) return zv::Val::copyOf(zv::Ref(type));
+			zv::Val withoutMarkersHold(std::move(withoutMarkers));
+			uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(withoutMarkersHold.raw()));
+			zval *argv = (zval *) safe_emalloc(count, sizeof(zval), 0);
+			uint32_t i = 0;
+			for (auto entry : zv::ArrRef(withoutMarkersHold.raw())) {
+				ZVAL_COPY_VALUE(&argv[i++], entry.value().raw());
+			}
+			zv::Val result = pt_type_combinator_union(count, argv);
+			efree(argv);
+			return result;
+		}
+		if (!instanceof_function(Z_OBJCE_P(type), pt_ce_closure_type)) return zv::Val::copyOf(zv::Ref(type));
+		zv::Val marker = pt_closure_type_get_this_marker(type);
+		if (UNEXPECTED(marker.isUndef())) return zv::Val();
+		if (!marker.ref().isObject()) return zv::Val::copyOf(zv::Ref(type));
+		return pt_closure_type_without_this_marker(type);
 	}
 
 	/* Mirrors getByRefUseMarkers() */
@@ -1278,6 +1549,13 @@ public:
 				constraints = pt_template_argument_constraints_merge(constraints.raw(), escapes.raw());
 				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 				continue;
+			}
+			// invoked, it runs with the `$this` it was created with
+			zv::Val thisMarker = pt_closure_type_get_this_marker(member);
+			if (UNEXPECTED(thisMarker.isUndef())) return zv::Val();
+			if (thisMarker.ref().isObject()) {
+				constraints = pt_template_argument_constraints_with_unconstraining_send(constraints.raw(), thisMarker.raw());
+				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 			}
 			zv::Val returnType = pt_type_call(Z_OBJ_P(member), PT_LC("getreturntype"), 0, NULL);
 			if (UNEXPECTED(returnType.isUndef())) return zv::Val();
@@ -1722,6 +2000,12 @@ public:
 					if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 				}
 			}
+			zv::Val thisMarker = pt_closure_type_get_this_marker(closureType);
+			if (UNEXPECTED(thisMarker.isUndef())) return zv::Val();
+			if (thisMarker.ref().isObject()) {
+				constraints = pt_template_argument_constraints_with_site(constraints.raw(), thisMarker.raw());
+				if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			}
 		}
 
 		return constraints;
@@ -2045,6 +2329,40 @@ zv::Val pt_closure_signature_inference_get_arrow_function_outer_variables(zval *
 	return ClosureSignatureInference::getArrowFunctionOuterVariables(expr);
 }
 
+zv::Val pt_closure_signature_inference_get_this_marker(zval *inference, zval *scope, zval *expr)
+{
+	if (isNative(inference)) return ClosureSignatureInference(Z_OBJ_P(inference)).getThisMarker(scope, expr);
+	zv::Args argv{scope, expr};
+	return pt_type_call(Z_OBJ_P(inference), PT_LC("getthismarker"), 2, argv);
+}
+
+zv::Val pt_closure_signature_inference_get_body_this(zval *inference, zval *scope, zval *expr)
+{
+	if (isNative(inference)) return ClosureSignatureInference(Z_OBJ_P(inference)).getBodyThis(scope, expr);
+	zv::Args argv{scope, expr};
+	return pt_type_call(Z_OBJ_P(inference), PT_LC("getbodythis"), 2, argv);
+}
+
+zv::Val pt_closure_signature_inference_collect_closure_this(zval *closureType, zval *thisType, zval *scopeType)
+{
+	return ClosureSignatureInference::collectClosureThis(closureType, thisType, scopeType);
+}
+
+zv::Val pt_closure_signature_inference_without_this_markers(zval *type)
+{
+	return ClosureSignatureInference::withoutThisMarkers(type);
+}
+
+bool pt_closure_signature_inference_is_this_marker(zval *marker, bool &out)
+{
+	return ClosureSignatureInference::isThisMarker(marker, out);
+}
+
+bool pt_closure_signature_inference_is_this_scope_marker(zval *marker, bool &out)
+{
+	return ClosureSignatureInference::isThisScopeMarker(marker, out);
+}
+
 /* }}} */
 
 /* {{{ engine ABI glue: parameter parsing + registration */
@@ -2062,6 +2380,10 @@ PT_MINIT_REGISTRATION(pt_register_closure_signature_inference)
 	pt_csi_by_ref_uses_attribute = zend_string_init_interned(PT_LC("closureSignatureByRefUses"), 1);
 	pt_csi_arrow_function_outer_variables_attribute = zend_string_init_interned(PT_LC("closureSignatureArrowFunctionOuterVariables"), 1);
 	pt_csi_rebound_variables_attribute = zend_string_init_interned(PT_LC("closureSignatureReboundVariables"), 1);
+	pt_csi_this_template_name = zend_string_init_interned(PT_LC("@this"), 1);
+	pt_csi_this_scope_template_name = zend_string_init_interned(PT_LC("@thisScope"), 1);
+	pt_csi_uses_this_attribute = zend_string_init_interned(PT_LC("closureSignatureUsesThis"), 1);
+	pt_csi_this_variable_name = zend_string_init_interned(PT_LC("this"), 1);
 
 	reg::Class cls("PHPStan\\Analyser\\Generics\\ClosureSignatureInference");
 	ptdecl::ClosureSignatureInference::declareClass(cls);
@@ -2076,6 +2398,9 @@ PT_MINIT_REGISTRATION(pt_register_closure_signature_inference)
 	cls.privateClassConstantString("ASSIGNED_CLOSURES_ATTRIBUTE", "closureSignatureAssignedClosures");
 	cls.privateClassConstantString("REBOUND_VARIABLES_ATTRIBUTE", "closureSignatureReboundVariables");
 	cls.privateClassConstantString("ASSIGNED_TO_BY_REF_USE_ATTRIBUTE", "closureSignatureAssignedToByRefUse");
+	cls.privateClassConstantString("THIS_TEMPLATE_NAME", "@this");
+	cls.privateClassConstantString("THIS_SCOPE_TEMPLATE_NAME", "@thisScope");
+	cls.privateClassConstantString("USES_THIS_ATTRIBUTE", "closureSignatureUsesThis");
 
 	/* the real parameter types: the DI container autowires the service by
 	 * reflecting the constructor */
@@ -2115,6 +2440,54 @@ PT_MINIT_REGISTRATION(pt_register_closure_signature_inference)
 		bool out;
 		if (UNEXPECTED(!ClosureSignatureInference::isByRefMarker(marker, out))) RETURN_THROWS();
 		RETURN_BOOL(out);
+	});
+
+	cls.method(sigs::isThisMarker, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *marker;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(marker, pt_ce_unresolved_template_argument_type)
+		ZEND_PARSE_PARAMETERS_END();
+		bool out;
+		if (UNEXPECTED(!ClosureSignatureInference::isThisMarker(marker, out))) RETURN_THROWS();
+		RETURN_BOOL(out);
+	});
+
+	cls.method(sigs::isThisScopeMarker, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *marker;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(marker, pt_ce_unresolved_template_argument_type)
+		ZEND_PARSE_PARAMETERS_END();
+		bool out;
+		if (UNEXPECTED(!ClosureSignatureInference::isThisScopeMarker(marker, out))) RETURN_THROWS();
+		RETURN_BOOL(out);
+	});
+
+	cls.method(sigs::getThisMarker, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *expr;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, scope, expr)) RETURN_THROWS();
+		PT_RETURN_VAL(ClosureSignatureInference(Z_OBJ_P(ZEND_THIS)).getThisMarker(scope, expr));
+	});
+
+	cls.method(sigs::getBodyThis, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *expr;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, scope, expr)) RETURN_THROWS();
+		PT_RETURN_VAL(ClosureSignatureInference(Z_OBJ_P(ZEND_THIS)).getBodyThis(scope, expr));
+	});
+
+	cls.method(sigs::collectClosureThis, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *closureType, *thisType, *scopeType;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
+			Z_PARAM_OBJECT(closureType)
+			Z_PARAM_OBJECT_OR_NULL(thisType)
+			Z_PARAM_OBJECT_OR_NULL(scopeType)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(ClosureSignatureInference::collectClosureThis(closureType, thisType, scopeType));
+	});
+
+	cls.method(sigs::withoutThisMarkers, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type;
+		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
+		PT_RETURN_VAL(ClosureSignatureInference::withoutThisMarkers(type));
 	});
 
 	cls.method(sigs::getByRefUseMarkers, [](INTERNAL_FUNCTION_PARAMETERS) {

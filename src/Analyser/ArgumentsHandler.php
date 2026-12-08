@@ -18,6 +18,7 @@ use PHPStan\Analyser\ExprHandler\AssignHandler;
 use PHPStan\Analyser\ExprHandler\ClosureHandler;
 use PHPStan\Analyser\ExprHandler\Helper\ClosureParameterResolver;
 use PHPStan\Analyser\ExprHandler\Helper\ClosureTypeResolver;
+use PHPStan\Analyser\Generics\ClosureSignatureInference;
 use PHPStan\Analyser\Generics\TemplateArgumentObserver;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
@@ -192,6 +193,8 @@ final class ArgumentsHandler
 		$isAlwaysTerminating = false;
 		/** @var list<array{InvalidateExprNode[], string[]}> $deferredInvalidateExpressions */
 		$deferredInvalidateExpressions = [];
+		// the arguments whose closures run with the `$this` the call binds them to
+		$thisBoundArgs = [];
 		/** @var ProcessClosureResult[] $deferredByRefClosureResults */
 		$deferredByRefClosureResults = [];
 
@@ -717,6 +720,23 @@ final class ArgumentsHandler
 						));
 					}
 				}
+				if ($templateArgumentFrame !== null && !$originalArg->unpack) {
+					$argKey = $originalArg->name !== null ? $originalArg->name->toString() : $i;
+					if ($i === 0 && $closureBindScopeFactory !== null) {
+						// Closure::bind(): the call handler binds it once the
+						// other arguments are known
+						$thisBoundArgs[$argKey] = true;
+					} elseif (
+						$parameter instanceof ExtendedParameterReflection
+						&& $this->templateArgumentObserver->carriesClosureSignatureMarkers([$gatheredArgTypeByIndex[$i]])
+					) {
+						$closureThisType = $this->resolveClosureThisType($callLike, $calleeReflection, $parameter, $scope);
+						if ($closureThisType !== null) {
+							$thisBoundArgs[$argKey] = true;
+							$scope = $scope->addTemplateArgumentConstraints(ClosureSignatureInference::collectClosureThis($gatheredArgTypeByIndex[$i], $closureThisType, $closureThisType));
+						}
+					}
+				}
 			}
 
 			if ($assignByReference && $lookForUnset) {
@@ -765,11 +785,18 @@ final class ArgumentsHandler
 			if ($this->templateArgumentObserver->carriesClosureSignatureMarkers($gatheredTypes)) {
 				// the acceptor the closures are sent to: generic-resolved and with
 				// the intrinsic overrides (array_map's callback) applied
+				$closureArgumentTypes = $gatheredTypes;
+				foreach (array_keys($thisBoundArgs) as $argKey) {
+					if (!isset($closureArgumentTypes[$argKey])) {
+						continue;
+					}
+					$closureArgumentTypes[$argKey] = ClosureSignatureInference::withoutThisMarkers($closureArgumentTypes[$argKey]);
+				}
 				$scope = $scope->addTemplateArgumentConstraints($this->templateArgumentObserver->collectClosureArguments(
 					$typeDrivenAcceptorSelection
 						? $resolvedAcceptor
 						: $this->selectArgsMetadataAcceptor($nodeScopeResolver, $args, $gatheredTypes, $parametersAcceptors, $namedArgumentsVariants, $gatheredHasName, $gatheredUnpack, $scope),
-					$gatheredTypes,
+					$closureArgumentTypes,
 					($calleeReflection instanceof FunctionReflection || $calleeReflection instanceof ExtendedMethodReflection) && $calleeReflection->isPure()->yes(),
 				));
 			}

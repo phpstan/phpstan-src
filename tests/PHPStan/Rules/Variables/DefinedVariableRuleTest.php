@@ -566,4 +566,24 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug1348(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/bug-1348.php'], [
+			[
+				'Undefined variable: $this',
+				29,
+			],
+			[
+				'Undefined variable: $this',
+				40,
+			],
+			[
+				'Undefined variable: $this',
+				42,
+			],
+		]);
+	}
+
 }

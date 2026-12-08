@@ -35,82 +35,91 @@ inline constexpr char strings[] =
 	"isClosureSignatureMarker\0" /* 80 */
 	"isReturnMarker\0" /* 105 */
 	"isByRefMarker\0" /* 120 */
-	"scope\0" /* 134 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 140 */
-	"expr\0" /* 171 */
-	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 176 */
-	"getByRefUseMarkers\0" /* 238 */
-	"PhpParser\\Node\\Expr\\Closure\0" /* 257 */
-	"getByRefSiteMode\0" /* 285 */
-	"name\0" /* 302 */
+	"isThisMarker\0" /* 134 */
+	"isThisScopeMarker\0" /* 147 */
+	"scope\0" /* 165 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 171 */
+	"expr\0" /* 202 */
+	"PhpParser\\Node\\Expr\\Closure|PhpParser\\Node\\Expr\\ArrowFunction\0" /* 207 */
+	"getThisMarker\0" /* 269 */
+	"getBodyThis\0" /* 283 */
+	"closureType\0" /* 295 */
 	"PHPStan\\Type\\Type\0" /* 307 */
-	"getByRefSeed\0" /* 325 */
-	"storage\0" /* 338 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 346 */
-	"findCreationScope\0" /* 387 */
-	"type\0" /* 405 */
-	"PHPStan\\Analyser\\Generics\\TemplateArgumentConstraints\0" /* 410 */
-	"collectCaptureEscapes\0" /* 464 */
-	"collectEscapes\0" /* 486 */
-	"calleeType\0" /* 501 */
-	"collectInvokedCallee\0" /* 512 */
-	"input\0" /* 533 */
-	"result\0" /* 539 */
-	"collectAbsorbed\0" /* 546 */
-	"inputs\0" /* 562 */
-	"collectAbsorbedInto\0" /* 569 */
-	"types\0" /* 589 */
-	"collectAbsorbedInUnion\0" /* 595 */
-	"hasMarkers\0" /* 618 */
-	"collectMarkers\0" /* 629 */
-	"call\0" /* 644 */
-	"PhpParser\\Node\\Expr\0" /* 649 */
-	"closureType\0" /* 669 */
-	"PHPStan\\Type\\ClosureType\0" /* 681 */
-	"observing\0" /* 706 */
-	"collectInvocation\0" /* 716 */
-	"collectByRefEntryTypes\0" /* 734 */
-	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 757 */
-	"getArrowFunctionOuterVariables\0" /* 791 */
-	"byRefUseNames\0" /* 822 */
-	"stmts\0" /* 836 */
-	"names\0" /* 842 */
-	"checkYield\0" /* 848 */
-	"true\0" /* 859 */
-	"bodyYieldsOrInvokes\0" /* 864 */
-	"body\0" /* 884 */
-	"PhpParser\\Node\0" /* 889 */
-	"getReboundVariableNames\0" /* 904 */
-	"node\0" /* 928 */
-	"collectVariableName\0" /* 933 */
-	"target\0" /* 953 */
-	"collectByRefItemNames\0" /* 960 */
-	"parameterName\0" /* 982 */
-	"parameterTemplateName\0" /* 996 */
-	"PHPStan\\Analyser\\Generics\\TemplateArgumentFrame\0" /* 1018 */
-	"getFrame\0" /* 1066 */
-	"analysesClosureInvocations\0" /* 1075 */
-	"isObserving\0" /* 1102 */
-	"declaredParameters\0" /* 1114 */
-	"getSignatureParameters\0" /* 1133 */
-	"getBodyParameters\0" /* 1156 */
-	"returnType\0" /* 1174 */
-	"getSignatureReturnType\0" /* 1185 */
-	"getExpectedReturnType\0" /* 1208 */
-	"collectSites\0" /* 1230 */
-	"parameter\0" /* 1243 */
-	"PHPStan\\Reflection\\Native\\NativeParameterReflection\0" /* 1253 */
-	"createParameterMarker\0" /* 1305 */
-	"returnsContextTypedExpression\0" /* 1327 */
-	"functionLike\0" /* 1357 */
-	"isClosedBody\0" /* 1370 */
-	"scanClosedBody\0" /* 1383 */
-	"infersInvocationReturnType\0" /* 1398 */
-	"findAssignedClosures\0" /* 1425 */
-	"getAssignedClosures\0" /* 1446 */
-	"isAssignedToByRefUse\0" /* 1466 */
-	"collectTargetNames\0" /* 1487 */
-	"isContextTyped"; /* 1506 */
+	"thisType\0" /* 325 */
+	"scopeType\0" /* 334 */
+	"PHPStan\\Analyser\\Generics\\TemplateArgumentConstraints\0" /* 344 */
+	"collectClosureThis\0" /* 398 */
+	"type\0" /* 417 */
+	"withoutThisMarkers\0" /* 422 */
+	"getByRefUseMarkers\0" /* 441 */
+	"PhpParser\\Node\\Expr\\Closure\0" /* 460 */
+	"getByRefSiteMode\0" /* 488 */
+	"name\0" /* 505 */
+	"getByRefSeed\0" /* 510 */
+	"storage\0" /* 523 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 531 */
+	"findCreationScope\0" /* 572 */
+	"collectCaptureEscapes\0" /* 590 */
+	"collectEscapes\0" /* 612 */
+	"calleeType\0" /* 627 */
+	"collectInvokedCallee\0" /* 638 */
+	"input\0" /* 659 */
+	"result\0" /* 665 */
+	"collectAbsorbed\0" /* 672 */
+	"inputs\0" /* 688 */
+	"collectAbsorbedInto\0" /* 695 */
+	"types\0" /* 715 */
+	"collectAbsorbedInUnion\0" /* 721 */
+	"hasMarkers\0" /* 744 */
+	"collectMarkers\0" /* 755 */
+	"call\0" /* 770 */
+	"PhpParser\\Node\\Expr\0" /* 775 */
+	"PHPStan\\Type\\ClosureType\0" /* 795 */
+	"observing\0" /* 820 */
+	"collectInvocation\0" /* 830 */
+	"collectByRefEntryTypes\0" /* 848 */
+	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 871 */
+	"getArrowFunctionOuterVariables\0" /* 905 */
+	"byRefUseNames\0" /* 936 */
+	"stmts\0" /* 950 */
+	"names\0" /* 956 */
+	"checkYield\0" /* 962 */
+	"true\0" /* 973 */
+	"bodyYieldsOrInvokes\0" /* 978 */
+	"body\0" /* 998 */
+	"PhpParser\\Node\0" /* 1003 */
+	"getReboundVariableNames\0" /* 1018 */
+	"node\0" /* 1042 */
+	"collectVariableName\0" /* 1047 */
+	"target\0" /* 1067 */
+	"collectByRefItemNames\0" /* 1074 */
+	"parameterName\0" /* 1096 */
+	"parameterTemplateName\0" /* 1110 */
+	"PHPStan\\Analyser\\Generics\\TemplateArgumentFrame\0" /* 1132 */
+	"getFrame\0" /* 1180 */
+	"analysesClosureInvocations\0" /* 1189 */
+	"isObserving\0" /* 1216 */
+	"declaredParameters\0" /* 1228 */
+	"getSignatureParameters\0" /* 1247 */
+	"getBodyParameters\0" /* 1270 */
+	"returnType\0" /* 1288 */
+	"getSignatureReturnType\0" /* 1299 */
+	"getExpectedReturnType\0" /* 1322 */
+	"collectSites\0" /* 1344 */
+	"parameter\0" /* 1357 */
+	"PHPStan\\Reflection\\Native\\NativeParameterReflection\0" /* 1367 */
+	"createParameterMarker\0" /* 1419 */
+	"usesThis\0" /* 1441 */
+	"returnsContextTypedExpression\0" /* 1450 */
+	"functionLike\0" /* 1480 */
+	"isClosedBody\0" /* 1493 */
+	"scanClosedBody\0" /* 1506 */
+	"infersInvocationReturnType\0" /* 1521 */
+	"findAssignedClosures\0" /* 1548 */
+	"getAssignedClosures\0" /* 1569 */
+	"isAssignedToByRefUse\0" /* 1589 */
+	"collectTargetNames\0" /* 1610 */
+	"isContextTyped"; /* 1629 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_BOOL), /* __construct $enabled */
 	reg::packed(20, 0, 27), /* isClosureSignatureMarker $marker */
@@ -119,114 +128,132 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(79, MAY_BE_BOOL), /* isReturnMarker return */
 	reg::packed(20, 0, 27), /* isByRefMarker $marker */
 	reg::packed(79, MAY_BE_BOOL), /* isByRefMarker return */
-	reg::packed(134, 0, 140), /* getByRefUseMarkers $scope */
-	reg::packed(171, 0, 176), /* getByRefUseMarkers $expr */
+	reg::packed(20, 0, 27), /* isThisMarker $marker */
+	reg::packed(79, MAY_BE_BOOL), /* isThisMarker return */
+	reg::packed(20, 0, 27), /* isThisScopeMarker $marker */
+	reg::packed(79, MAY_BE_BOOL), /* isThisScopeMarker return */
+	reg::packed(165, 0, 171), /* getThisMarker $scope */
+	reg::packed(202, 0, 207), /* getThisMarker $expr */
+	reg::packed(79, MAY_BE_NULL, 27), /* getThisMarker return */
+	reg::packed(165, 0, 171), /* getBodyThis $scope */
+	reg::packed(202, 0, 207), /* getBodyThis $expr */
+	reg::packed(79, MAY_BE_NULL | MAY_BE_ARRAY), /* getBodyThis return */
+	reg::packed(295, 0, 307), /* collectClosureThis $closureType */
+	reg::packed(325, MAY_BE_NULL, 307), /* collectClosureThis $thisType */
+	reg::packed(334, MAY_BE_NULL, 307), /* collectClosureThis $scopeType */
+	reg::packed(79, 0, 344), /* collectClosureThis return */
+	reg::packed(417, 0, 307), /* withoutThisMarkers $type */
+	reg::packed(79, 0, 307), /* withoutThisMarkers return */
+	reg::packed(165, 0, 171), /* getByRefUseMarkers $scope */
+	reg::packed(202, 0, 207), /* getByRefUseMarkers $expr */
 	reg::packed(79, MAY_BE_ARRAY), /* getByRefUseMarkers return */
-	reg::packed(134, 0, 140), /* getByRefSiteMode $scope */
-	reg::packed(171, 0, 257), /* getByRefSiteMode $expr */
+	reg::packed(165, 0, 171), /* getByRefSiteMode $scope */
+	reg::packed(202, 0, 460), /* getByRefSiteMode $expr */
 	reg::packed(79, MAY_BE_NULL | MAY_BE_STRING), /* getByRefSiteMode return */
-	reg::packed(134, 0, 140), /* getByRefSeed $scope */
-	reg::packed(171, 0, 257), /* getByRefSeed $expr */
-	reg::packed(302, MAY_BE_STRING), /* getByRefSeed $name */
+	reg::packed(165, 0, 171), /* getByRefSeed $scope */
+	reg::packed(202, 0, 460), /* getByRefSeed $expr */
+	reg::packed(505, MAY_BE_STRING), /* getByRefSeed $name */
 	reg::packed(79, MAY_BE_NULL, 307), /* getByRefSeed return */
-	reg::packed(134, 0, 140), /* findCreationScope $scope */
-	reg::packed(338, 0, 346), /* findCreationScope $storage */
-	reg::packed(171, 0, 257), /* findCreationScope $expr */
-	reg::packed(79, MAY_BE_NULL, 140), /* findCreationScope return */
-	reg::packed(405, 0, 307), /* collectCaptureEscapes $type */
-	reg::packed(79, 0, 410), /* collectCaptureEscapes return */
-	reg::packed(405, 0, 307), /* collectEscapes $type */
-	reg::packed(79, 0, 410), /* collectEscapes return */
-	reg::packed(501, 0, 307), /* collectInvokedCallee $calleeType */
-	reg::packed(79, 0, 410), /* collectInvokedCallee return */
-	reg::packed(533, 0, 307), /* collectAbsorbed $input */
-	reg::packed(539, 0, 307), /* collectAbsorbed $result */
-	reg::packed(79, 0, 410), /* collectAbsorbed return */
-	reg::packed(562, MAY_BE_ARRAY), /* collectAbsorbedInto $inputs */
-	reg::packed(539, 0, 307), /* collectAbsorbedInto $result */
-	reg::packed(79, 0, 410), /* collectAbsorbedInto return */
-	reg::packed(589, MAY_BE_ARRAY), /* collectAbsorbedInUnion $types */
-	reg::packed(79, 0, 410), /* collectAbsorbedInUnion return */
-	reg::packed(405, 0, 307), /* hasMarkers $type */
+	reg::packed(165, 0, 171), /* findCreationScope $scope */
+	reg::packed(523, 0, 531), /* findCreationScope $storage */
+	reg::packed(202, 0, 460), /* findCreationScope $expr */
+	reg::packed(79, MAY_BE_NULL, 171), /* findCreationScope return */
+	reg::packed(417, 0, 307), /* collectCaptureEscapes $type */
+	reg::packed(79, 0, 344), /* collectCaptureEscapes return */
+	reg::packed(417, 0, 307), /* collectEscapes $type */
+	reg::packed(79, 0, 344), /* collectEscapes return */
+	reg::packed(627, 0, 307), /* collectInvokedCallee $calleeType */
+	reg::packed(79, 0, 344), /* collectInvokedCallee return */
+	reg::packed(659, 0, 307), /* collectAbsorbed $input */
+	reg::packed(665, 0, 307), /* collectAbsorbed $result */
+	reg::packed(79, 0, 344), /* collectAbsorbed return */
+	reg::packed(688, MAY_BE_ARRAY), /* collectAbsorbedInto $inputs */
+	reg::packed(665, 0, 307), /* collectAbsorbedInto $result */
+	reg::packed(79, 0, 344), /* collectAbsorbedInto return */
+	reg::packed(715, MAY_BE_ARRAY), /* collectAbsorbedInUnion $types */
+	reg::packed(79, 0, 344), /* collectAbsorbedInUnion return */
+	reg::packed(417, 0, 307), /* hasMarkers $type */
 	reg::packed(79, MAY_BE_BOOL), /* hasMarkers return */
-	reg::packed(405, 0, 307), /* collectMarkers $type */
+	reg::packed(417, 0, 307), /* collectMarkers $type */
 	reg::packed(79, MAY_BE_ARRAY), /* collectMarkers return */
-	reg::packed(134, 0, 140), /* collectInvocation $scope */
-	reg::packed(644, 0, 649), /* collectInvocation $call */
-	reg::packed(669, 0, 681), /* collectInvocation $closureType */
-	reg::packed(706, MAY_BE_BOOL), /* collectInvocation $observing */
-	reg::packed(79, 0, 410), /* collectInvocation return */
-	reg::packed(134, 0, 140), /* collectByRefEntryTypes $scope */
+	reg::packed(165, 0, 171), /* collectInvocation $scope */
+	reg::packed(770, 0, 775), /* collectInvocation $call */
+	reg::packed(295, 0, 795), /* collectInvocation $closureType */
+	reg::packed(820, MAY_BE_BOOL), /* collectInvocation $observing */
+	reg::packed(79, 0, 344), /* collectInvocation return */
+	reg::packed(165, 0, 171), /* collectByRefEntryTypes $scope */
 	reg::packed(79, MAY_BE_ARRAY), /* collectByRefEntryTypes return */
-	reg::packed(171, 0, 757), /* getArrowFunctionOuterVariables $expr */
+	reg::packed(202, 0, 871), /* getArrowFunctionOuterVariables $expr */
 	reg::packed(79, MAY_BE_ARRAY), /* getArrowFunctionOuterVariables return */
-	reg::packed(171, 0, 257), /* byRefUseNames $expr */
+	reg::packed(202, 0, 460), /* byRefUseNames $expr */
 	reg::packed(79, MAY_BE_ARRAY), /* byRefUseNames return */
-	reg::packed(836, MAY_BE_ARRAY), /* bodyYieldsOrInvokes $stmts */
-	reg::packed(842, MAY_BE_ARRAY), /* bodyYieldsOrInvokes $names */
-	reg::packed(848, MAY_BE_BOOL, reg::NoString, false, false, 859), /* bodyYieldsOrInvokes $checkYield */
+	reg::packed(950, MAY_BE_ARRAY), /* bodyYieldsOrInvokes $stmts */
+	reg::packed(956, MAY_BE_ARRAY), /* bodyYieldsOrInvokes $names */
+	reg::packed(962, MAY_BE_BOOL, reg::NoString, false, false, 973), /* bodyYieldsOrInvokes $checkYield */
 	reg::packed(79, MAY_BE_BOOL), /* bodyYieldsOrInvokes return */
-	reg::packed(884, 0, 889), /* getReboundVariableNames $body */
-	reg::packed(836, MAY_BE_ARRAY), /* getReboundVariableNames $stmts */
+	reg::packed(998, 0, 1003), /* getReboundVariableNames $body */
+	reg::packed(950, MAY_BE_ARRAY), /* getReboundVariableNames $stmts */
 	reg::packed(79, MAY_BE_ARRAY), /* getReboundVariableNames return */
-	reg::packed(928, 0, 889), /* collectVariableName $node */
-	reg::packed(842, MAY_BE_ARRAY, reg::NoString, true, false), /* collectVariableName $names */
+	reg::packed(1042, 0, 1003), /* collectVariableName $node */
+	reg::packed(956, MAY_BE_ARRAY, reg::NoString, true, false), /* collectVariableName $names */
 	reg::packed(79, MAY_BE_VOID), /* collectVariableName return */
-	reg::packed(953, 0, 649), /* collectByRefItemNames $target */
-	reg::packed(842, MAY_BE_ARRAY, reg::NoString, true, false), /* collectByRefItemNames $names */
+	reg::packed(1067, 0, 775), /* collectByRefItemNames $target */
+	reg::packed(956, MAY_BE_ARRAY, reg::NoString, true, false), /* collectByRefItemNames $names */
 	reg::packed(79, MAY_BE_VOID), /* collectByRefItemNames return */
-	reg::packed(982, MAY_BE_STRING), /* parameterTemplateName $parameterName */
+	reg::packed(1096, MAY_BE_STRING), /* parameterTemplateName $parameterName */
 	reg::packed(79, MAY_BE_STRING), /* parameterTemplateName return */
-	reg::packed(134, 0, 140), /* getFrame $scope */
-	reg::packed(79, MAY_BE_NULL, 1018), /* getFrame return */
-	reg::packed(134, 0, 140), /* analysesClosureInvocations $scope */
+	reg::packed(165, 0, 171), /* getFrame $scope */
+	reg::packed(79, MAY_BE_NULL, 1132), /* getFrame return */
+	reg::packed(165, 0, 171), /* analysesClosureInvocations $scope */
 	reg::packed(79, MAY_BE_BOOL), /* analysesClosureInvocations return */
-	reg::packed(134, 0, 140), /* isObserving $scope */
+	reg::packed(165, 0, 171), /* isObserving $scope */
 	reg::packed(79, MAY_BE_BOOL), /* isObserving return */
-	reg::packed(134, 0, 140), /* getSignatureParameters $scope */
-	reg::packed(171, 0, 176), /* getSignatureParameters $expr */
-	reg::packed(1114, MAY_BE_ARRAY), /* getSignatureParameters $declaredParameters */
+	reg::packed(165, 0, 171), /* getSignatureParameters $scope */
+	reg::packed(202, 0, 207), /* getSignatureParameters $expr */
+	reg::packed(1228, MAY_BE_ARRAY), /* getSignatureParameters $declaredParameters */
 	reg::packed(79, MAY_BE_ARRAY), /* getSignatureParameters return */
-	reg::packed(134, 0, 140), /* getBodyParameters $scope */
-	reg::packed(171, 0, 176), /* getBodyParameters $expr */
+	reg::packed(165, 0, 171), /* getBodyParameters $scope */
+	reg::packed(202, 0, 207), /* getBodyParameters $expr */
 	reg::packed(79, MAY_BE_NULL | MAY_BE_ARRAY), /* getBodyParameters return */
-	reg::packed(134, 0, 140), /* getSignatureReturnType $scope */
-	reg::packed(171, 0, 176), /* getSignatureReturnType $expr */
-	reg::packed(1174, 0, 307), /* getSignatureReturnType $returnType */
+	reg::packed(165, 0, 171), /* getSignatureReturnType $scope */
+	reg::packed(202, 0, 207), /* getSignatureReturnType $expr */
+	reg::packed(1288, 0, 307), /* getSignatureReturnType $returnType */
 	reg::packed(79, 0, 307), /* getSignatureReturnType return */
-	reg::packed(134, 0, 140), /* getExpectedReturnType $scope */
-	reg::packed(171, 0, 176), /* getExpectedReturnType $expr */
+	reg::packed(165, 0, 171), /* getExpectedReturnType $scope */
+	reg::packed(202, 0, 207), /* getExpectedReturnType $expr */
 	reg::packed(79, MAY_BE_NULL, 307), /* getExpectedReturnType return */
-	reg::packed(134, 0, 140), /* collectSites $scope */
-	reg::packed(669, 0, 307), /* collectSites $closureType */
-	reg::packed(79, 0, 410), /* collectSites return */
-	reg::packed(171, 0, 176), /* createParameterMarker $expr */
-	reg::packed(1243, 0, 1253), /* createParameterMarker $parameter */
+	reg::packed(165, 0, 171), /* collectSites $scope */
+	reg::packed(295, 0, 307), /* collectSites $closureType */
+	reg::packed(79, 0, 344), /* collectSites return */
+	reg::packed(202, 0, 207), /* createParameterMarker $expr */
+	reg::packed(1357, 0, 1367), /* createParameterMarker $parameter */
 	reg::packed(79, 0, 27), /* createParameterMarker return */
-	reg::packed(171, 0, 176), /* returnsContextTypedExpression $expr */
+	reg::packed(202, 0, 207), /* usesThis $expr */
+	reg::packed(79, MAY_BE_BOOL), /* usesThis return */
+	reg::packed(202, 0, 207), /* returnsContextTypedExpression $expr */
 	reg::packed(79, MAY_BE_BOOL), /* returnsContextTypedExpression return */
-	reg::packed(1357, 0, 889), /* isClosedBody $functionLike */
-	reg::packed(836, MAY_BE_ARRAY), /* isClosedBody $stmts */
+	reg::packed(1480, 0, 1003), /* isClosedBody $functionLike */
+	reg::packed(950, MAY_BE_ARRAY), /* isClosedBody $stmts */
 	reg::packed(79, MAY_BE_BOOL), /* isClosedBody return */
-	reg::packed(1357, 0, 889), /* scanClosedBody $functionLike */
-	reg::packed(836, MAY_BE_ARRAY), /* scanClosedBody $stmts */
+	reg::packed(1480, 0, 1003), /* scanClosedBody $functionLike */
+	reg::packed(950, MAY_BE_ARRAY), /* scanClosedBody $stmts */
 	reg::packed(79, MAY_BE_BOOL), /* scanClosedBody return */
-	reg::packed(134, 0, 140), /* infersInvocationReturnType $scope */
-	reg::packed(669, 0, 681), /* infersInvocationReturnType $closureType */
+	reg::packed(165, 0, 171), /* infersInvocationReturnType $scope */
+	reg::packed(295, 0, 795), /* infersInvocationReturnType $closureType */
 	reg::packed(79, MAY_BE_BOOL), /* infersInvocationReturnType return */
-	reg::packed(134, 0, 140), /* findAssignedClosures $scope */
-	reg::packed(302, MAY_BE_STRING), /* findAssignedClosures $name */
+	reg::packed(165, 0, 171), /* findAssignedClosures $scope */
+	reg::packed(505, MAY_BE_STRING), /* findAssignedClosures $name */
 	reg::packed(79, MAY_BE_ARRAY), /* findAssignedClosures return */
-	reg::packed(884, 0, 889), /* getAssignedClosures $body */
-	reg::packed(836, MAY_BE_ARRAY), /* getAssignedClosures $stmts */
+	reg::packed(998, 0, 1003), /* getAssignedClosures $body */
+	reg::packed(950, MAY_BE_ARRAY), /* getAssignedClosures $stmts */
 	reg::packed(79, MAY_BE_ARRAY), /* getAssignedClosures return */
-	reg::packed(171, 0, 257), /* isAssignedToByRefUse $expr */
-	reg::packed(836, MAY_BE_ARRAY), /* isAssignedToByRefUse $stmts */
+	reg::packed(202, 0, 460), /* isAssignedToByRefUse $expr */
+	reg::packed(950, MAY_BE_ARRAY), /* isAssignedToByRefUse $stmts */
 	reg::packed(79, MAY_BE_BOOL), /* isAssignedToByRefUse return */
-	reg::packed(953, 0, 649), /* collectTargetNames $target */
-	reg::packed(842, MAY_BE_ARRAY, reg::NoString, true, false), /* collectTargetNames $names */
+	reg::packed(1067, 0, 775), /* collectTargetNames $target */
+	reg::packed(956, MAY_BE_ARRAY, reg::NoString, true, false), /* collectTargetNames $names */
 	reg::packed(79, MAY_BE_VOID), /* collectTargetNames return */
-	reg::packed(171, 0, 649), /* isContextTyped $expr */
+	reg::packed(202, 0, 775), /* isContextTyped $expr */
 	reg::packed(79, MAY_BE_BOOL), /* isContextTyped return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -238,45 +265,52 @@ inline constexpr sigtab::Sig __construct = { { 8 /* __construct */, 1, 0, 1, reg
 inline constexpr sigtab::Sig isClosureSignatureMarker = { { 80 /* isClosureSignatureMarker */, 1, 1, 1, 2, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isReturnMarker = { { 105 /* isReturnMarker */, 1, 3, 1, 4, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isByRefMarker = { { 120 /* isByRefMarker */, 1, 5, 1, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getByRefUseMarkers = { { 238 /* getByRefUseMarkers */, 2, 7, 2, 9, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getByRefSiteMode = { { 285 /* getByRefSiteMode */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getByRefSeed = { { 325 /* getByRefSeed */, 3, 13, 3, 16, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findCreationScope = { { 387 /* findCreationScope */, 3, 17, 3, 20, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectCaptureEscapes = { { 464 /* collectCaptureEscapes */, 1, 21, 1, 22, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectEscapes = { { 486 /* collectEscapes */, 1, 23, 1, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectInvokedCallee = { { 512 /* collectInvokedCallee */, 1, 25, 1, 26, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectAbsorbed = { { 546 /* collectAbsorbed */, 2, 27, 2, 29, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectAbsorbedInto = { { 569 /* collectAbsorbedInto */, 2, 30, 2, 32, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectAbsorbedInUnion = { { 595 /* collectAbsorbedInUnion */, 1, 33, 1, 34, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig hasMarkers = { { 618 /* hasMarkers */, 1, 35, 1, 36, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectMarkers = { { 629 /* collectMarkers */, 1, 37, 1, 38, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectInvocation = { { 716 /* collectInvocation */, 4, 39, 4, 43, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectByRefEntryTypes = { { 734 /* collectByRefEntryTypes */, 1, 44, 1, 45, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getArrowFunctionOuterVariables = { { 791 /* getArrowFunctionOuterVariables */, 1, 46, 1, 47, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig byRefUseNames = { { 822 /* byRefUseNames */, 1, 48, 1, 49, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig bodyYieldsOrInvokes = { { 864 /* bodyYieldsOrInvokes */, 2, 50, 3, 53, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getReboundVariableNames = { { 904 /* getReboundVariableNames */, 2, 54, 2, 56, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectVariableName = { { 933 /* collectVariableName */, 2, 57, 2, 59, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectByRefItemNames = { { 960 /* collectByRefItemNames */, 2, 60, 2, 62, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig parameterTemplateName = { { 996 /* parameterTemplateName */, 1, 63, 1, 64, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getFrame = { { 1066 /* getFrame */, 1, 65, 1, 66, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig analysesClosureInvocations = { { 1075 /* analysesClosureInvocations */, 1, 67, 1, 68, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isObserving = { { 1102 /* isObserving */, 1, 69, 1, 70, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSignatureParameters = { { 1133 /* getSignatureParameters */, 3, 71, 3, 74, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getBodyParameters = { { 1156 /* getBodyParameters */, 2, 75, 2, 77, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSignatureReturnType = { { 1185 /* getSignatureReturnType */, 3, 78, 3, 81, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getExpectedReturnType = { { 1208 /* getExpectedReturnType */, 2, 82, 2, 84, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig collectSites = { { 1230 /* collectSites */, 2, 85, 2, 87, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createParameterMarker = { { 1305 /* createParameterMarker */, 2, 88, 2, 90, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig returnsContextTypedExpression = { { 1327 /* returnsContextTypedExpression */, 1, 91, 1, 92, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isClosedBody = { { 1370 /* isClosedBody */, 2, 93, 2, 95, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig scanClosedBody = { { 1383 /* scanClosedBody */, 2, 96, 2, 98, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig infersInvocationReturnType = { { 1398 /* infersInvocationReturnType */, 2, 99, 2, 101, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findAssignedClosures = { { 1425 /* findAssignedClosures */, 2, 102, 2, 104, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAssignedClosures = { { 1446 /* getAssignedClosures */, 2, 105, 2, 107, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isAssignedToByRefUse = { { 1466 /* isAssignedToByRefUse */, 2, 108, 2, 110, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig collectTargetNames = { { 1487 /* collectTargetNames */, 2, 111, 2, 113, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isContextTyped = { { 1506 /* isContextTyped */, 1, 114, 1, 115, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isThisMarker = { { 134 /* isThisMarker */, 1, 7, 1, 8, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isThisScopeMarker = { { 147 /* isThisScopeMarker */, 1, 9, 1, 10, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getThisMarker = { { 269 /* getThisMarker */, 2, 11, 2, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getBodyThis = { { 283 /* getBodyThis */, 2, 14, 2, 16, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig collectClosureThis = { { 398 /* collectClosureThis */, 3, 17, 3, 20, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withoutThisMarkers = { { 422 /* withoutThisMarkers */, 1, 21, 1, 22, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getByRefUseMarkers = { { 441 /* getByRefUseMarkers */, 2, 23, 2, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getByRefSiteMode = { { 488 /* getByRefSiteMode */, 2, 26, 2, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getByRefSeed = { { 510 /* getByRefSeed */, 3, 29, 3, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findCreationScope = { { 572 /* findCreationScope */, 3, 33, 3, 36, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectCaptureEscapes = { { 590 /* collectCaptureEscapes */, 1, 37, 1, 38, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectEscapes = { { 612 /* collectEscapes */, 1, 39, 1, 40, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectInvokedCallee = { { 638 /* collectInvokedCallee */, 1, 41, 1, 42, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectAbsorbed = { { 672 /* collectAbsorbed */, 2, 43, 2, 45, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectAbsorbedInto = { { 695 /* collectAbsorbedInto */, 2, 46, 2, 48, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectAbsorbedInUnion = { { 721 /* collectAbsorbedInUnion */, 1, 49, 1, 50, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig hasMarkers = { { 744 /* hasMarkers */, 1, 51, 1, 52, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectMarkers = { { 755 /* collectMarkers */, 1, 53, 1, 54, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectInvocation = { { 830 /* collectInvocation */, 4, 55, 4, 59, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectByRefEntryTypes = { { 848 /* collectByRefEntryTypes */, 1, 60, 1, 61, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getArrowFunctionOuterVariables = { { 905 /* getArrowFunctionOuterVariables */, 1, 62, 1, 63, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig byRefUseNames = { { 936 /* byRefUseNames */, 1, 64, 1, 65, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig bodyYieldsOrInvokes = { { 978 /* bodyYieldsOrInvokes */, 2, 66, 3, 69, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getReboundVariableNames = { { 1018 /* getReboundVariableNames */, 2, 70, 2, 72, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectVariableName = { { 1047 /* collectVariableName */, 2, 73, 2, 75, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectByRefItemNames = { { 1074 /* collectByRefItemNames */, 2, 76, 2, 78, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig parameterTemplateName = { { 1110 /* parameterTemplateName */, 1, 79, 1, 80, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getFrame = { { 1180 /* getFrame */, 1, 81, 1, 82, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig analysesClosureInvocations = { { 1189 /* analysesClosureInvocations */, 1, 83, 1, 84, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isObserving = { { 1216 /* isObserving */, 1, 85, 1, 86, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSignatureParameters = { { 1247 /* getSignatureParameters */, 3, 87, 3, 90, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getBodyParameters = { { 1270 /* getBodyParameters */, 2, 91, 2, 93, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSignatureReturnType = { { 1299 /* getSignatureReturnType */, 3, 94, 3, 97, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getExpectedReturnType = { { 1322 /* getExpectedReturnType */, 2, 98, 2, 100, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig collectSites = { { 1344 /* collectSites */, 2, 101, 2, 103, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createParameterMarker = { { 1419 /* createParameterMarker */, 2, 104, 2, 106, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig usesThis = { { 1441 /* usesThis */, 1, 107, 1, 108, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig returnsContextTypedExpression = { { 1450 /* returnsContextTypedExpression */, 1, 109, 1, 110, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isClosedBody = { { 1493 /* isClosedBody */, 2, 111, 2, 113, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig scanClosedBody = { { 1506 /* scanClosedBody */, 2, 114, 2, 116, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig infersInvocationReturnType = { { 1521 /* infersInvocationReturnType */, 2, 117, 2, 119, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findAssignedClosures = { { 1548 /* findAssignedClosures */, 2, 120, 2, 122, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAssignedClosures = { { 1569 /* getAssignedClosures */, 2, 123, 2, 125, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isAssignedToByRefUse = { { 1589 /* isAssignedToByRefUse */, 2, 126, 2, 128, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig collectTargetNames = { { 1610 /* collectTargetNames */, 2, 129, 2, 131, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isContextTyped = { { 1629 /* isContextTyped */, 1, 132, 1, 133, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ClosureSignatureInference

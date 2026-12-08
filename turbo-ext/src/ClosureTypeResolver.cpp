@@ -799,6 +799,7 @@ private:
 		zv::Val usesHold = zv::Val::copyOf(zv::Ref(uses));
 		zv::Arr usedVariables = zv::Arr::empty();
 		bool hasByRefUse = false;
+		zv::Arr allInvalidateExpressions = zv::Arr::copyOfTable(Z_ARRVAL_P(invalidateExpressions));
 		if (EXPECTED(Z_TYPE_P(usesHold.raw()) == IS_ARRAY)) {
 			for (zv::ArrayEntry entry : zv::ArrRef(usesHold.raw())) {
 				zval *var = ptclosure::prop(ptclosure::useVarSite, entry.value().deref().raw(), PT_LC("var"));
@@ -809,15 +810,22 @@ private:
 				usedVariables.push(zv::Ref(name));
 			}
 			for (zv::ArrayEntry entry : zv::ArrRef(usesHold.raw())) {
-				zval *byRef = ptclosure::prop(ptclosure::useByRefSite, entry.value().deref().raw(), PT_LC("byRef"));
+				zval *use = entry.value().deref().raw();
+				zval *byRef = ptclosure::prop(ptclosure::useByRefSite, use, PT_LC("byRef"));
 				if (UNEXPECTED(byRef == NULL)) return zv::Val();
 				if (!zend_is_true(byRef)) continue;
 				hasByRefUse = true;
-				break;
+				// a call may write the variable: forget what is known about
+				// expressions reading it, such as count() of it or a comparison verdict
+				zval *var = ptclosure::prop(ptclosure::useVarSite, use, PT_LC("var"));
+				if (UNEXPECTED(var == NULL)) return zv::Val();
+				zv::Val invalidateExprNode = pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, var);
+				if (UNEXPECTED(invalidateExprNode.isUndef())) return zv::Val();
+				allInvalidateExpressions.push(zv::Ref(invalidateExprNode.raw()));
 			}
 		}
 
-		return assembleClosureType(scope, expr, parameters, isVariadic, returnType.raw(), throwPoints, impurePoints, hasByRefUse, invalidateExpressions, usedVariables.raw(), cacheKey, contextFree);
+		return assembleClosureType(scope, expr, parameters, isVariadic, returnType.raw(), throwPoints, impurePoints, hasByRefUse, allInvalidateExpressions.raw(), usedVariables.raw(), cacheKey, contextFree);
 	}
 
 	/* the key and value types of a Yield_ / YieldFrom node read on readScope;

@@ -24,6 +24,9 @@ use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NonexistentParentClassType;
@@ -33,7 +36,9 @@ use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use function array_map;
 use function array_merge;
+use function array_values;
 use function strtolower;
 
 /**
@@ -89,6 +94,7 @@ final class InstanceofHandler implements ExprHandler
 		$isInTrait = $beforeScope->isInTrait();
 		$nameClassType = null;
 		$nameNarrowType = null;
+		$nameStarProjectedType = null;
 		if ($expr->class instanceof Name) {
 			if (strtolower($expr->class->toString()) === 'static' && $beforeScope->isInClass()) {
 				$nameClassType = new StaticType($beforeScope->getClassReflection());
@@ -113,6 +119,7 @@ final class InstanceofHandler implements ExprHandler
 				}
 			} else {
 				$nameNarrowType = new ObjectType($className);
+				$nameStarProjectedType = self::createStarProjectedType($className);
 			}
 		}
 
@@ -170,14 +177,16 @@ final class InstanceofHandler implements ExprHandler
 
 				return new BooleanType();
 			},
-			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope): SpecifiedTypes {
+			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope, $nameStarProjectedType): SpecifiedTypes {
 				$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 				$exprNode = $expr->expr;
 				if ($expr->class instanceof Name) {
 					if ($nameNarrowType === null) {
 						throw new ShouldNotHappenException();
 					}
-					return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $nameNarrowType, $context)->setRootExpr($expr);
+					// a failed check rules out every object of the class, whatever its type arguments
+					$narrowType = $context->true() && $nameStarProjectedType !== null ? $nameStarProjectedType : $nameNarrowType;
+					return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $narrowType, $context)->setRootExpr($expr);
 				}
 
 				// this branch is only reached when $expr->class is an Expr,
@@ -211,6 +220,43 @@ final class InstanceofHandler implements ExprHandler
 				return (new SpecifiedTypes([], []))->setRootExpr($expr);
 			},
 			dependencies: $dependencies,
+		);
+	}
+
+	/**
+	 * An object of a generic class can hold any type arguments, so a successful check
+	 * narrows it to the class with star projections, like Foo<*>: reading gives the
+	 * bounds, writing accepts nothing. The class alone stands for its bounds, which
+	 * would accept any of them. Null when that changes nothing: the class is not generic,
+	 * or only reads its templates.
+	 */
+	private static function createStarProjectedType(string $className): ?Type
+	{
+		$classReflection = (new ObjectType($className))->getClassReflection();
+		if ($classReflection === null || !$classReflection->isGeneric()) {
+			return null;
+		}
+
+		$templateTypes = array_values($classReflection->getTemplateTypeMap()->getTypes());
+		$bounds = [];
+		$isWritable = false;
+		foreach ($templateTypes as $templateType) {
+			if (!$templateType instanceof TemplateType) {
+				return null;
+			}
+
+			$bounds[] = $templateType->getBound();
+			$isWritable = $isWritable || !$templateType->getVariance()->covariant();
+		}
+
+		if (!$isWritable) {
+			return null;
+		}
+
+		return new GenericObjectType(
+			$classReflection->getName(),
+			$bounds,
+			variances: array_map(static fn (): TemplateTypeVariance => TemplateTypeVariance::createBivariant(), $templateTypes),
 		);
 	}
 

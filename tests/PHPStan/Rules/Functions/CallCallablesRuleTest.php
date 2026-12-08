@@ -293,6 +293,10 @@ class CallCallablesRuleTest extends RuleTestCase
 				47,
 			],
 			[
+				'Callable (Closure(): int)|(Closure(int, int): int) invoked with 0 parameters, 2 required.',
+				49,
+			],
+			[
 				'Callable (Closure(): int)|(Closure(int, int): int) invoked with 1 parameter, 2 required.',
 				50,
 			],
@@ -367,17 +371,32 @@ class CallCallablesRuleTest extends RuleTestCase
 
 	public function testBug6633(): void
 	{
-		$this->analyse([__DIR__ . '/data/bug-6633.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-6633.php'], [
+			[
+				'Parameter #1 $data of callable (Closure(Bug6633\\Rule\\CreateServiceRedisData): Bug6633\\Rule\\ServiceRedis)|(Closure(Bug6633\\Rule\\CreateServiceSolrData): Bug6633\\Rule\\ServiceSolr) expects Bug6633\\Rule\\CreateServiceRedisData&Bug6633\\Rule\\CreateServiceSolrData, Bug6633\\Rule\\CreateServiceRedisData|Bug6633\\Rule\\CreateServiceSolrData given.',
+				70,
+			],
+		]);
 	}
 
 	public function testBug3818b(): void
 	{
-		$this->analyse([__DIR__ . '/data/bug-3818b.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-3818b.php'], [
+			[
+				'Parameter #1 $a|b of callable (Closure(Bug3818b\\A): void)|(Closure(Bug3818b\\B): void) expects never, Bug3818b\\A|Bug3818b\\B given.',
+				19,
+			],
+		]);
 	}
 
 	public function testBug9594(): void
 	{
-		$this->analyse([__DIR__ . '/data/bug-9594.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-9594.php'], [
+			[
+				'Parameter #1 $value of callable (Closure(int): non-falsy-string)|(Closure(string): non-falsy-string) expects int&string, int|string given.',
+				22,
+			],
+		]);
 	}
 
 	public function testBug9614(): void
@@ -650,6 +669,32 @@ class CallCallablesRuleTest extends RuleTestCase
 	{
 		$this->checkExplicitMixed = true;
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15889.php'], []);
+	}
+
+	public function testUnionOfCallablesParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-of-callables-parameter.php'], [
+			[
+				'Parameter #1 of callable (callable(UnionOfCallablesParameter\\A): void)|(callable(UnionOfCallablesParameter\\B): void) expects never, UnionOfCallablesParameter\\A given.',
+				18,
+			],
+			[
+				'Parameter #1 of callable (callable(UnionOfCallablesParameter\\A): void)|(callable(UnionOfCallablesParameter\\B): void) expects never, UnionOfCallablesParameter\\B given.',
+				19,
+			],
+			[
+				'Parameter #1 of callable callable(UnionOfCallablesParameter\\A): void expects UnionOfCallablesParameter\\A, UnionOfCallablesParameter\\B given.',
+				22,
+			],
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesParameter\\A): void)|(Closure(UnionOfCallablesParameter\\B): void) expects never, UnionOfCallablesParameter\\A given.',
+				24,
+			],
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesParameter\\A): void)|(Closure(UnionOfCallablesParameter\\B): void) expects never, UnionOfCallablesParameter\\B given.',
+				25,
+			],
+		]);
 	}
 
 }

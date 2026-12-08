@@ -50,21 +50,24 @@ inline constexpr char strings[] =
 	"acceptors\0" /* 453 */
 	"PHPStan\\Reflection\\ExtendedParametersAcceptor\0" /* 463 */
 	"combineAcceptors\0" /* 509 */
-	"wrapAcceptor\0" /* 526 */
-	"parameter\0" /* 539 */
-	"PHPStan\\Reflection\\ParameterReflection\0" /* 549 */
-	"PHPStan\\Reflection\\ExtendedParameterReflection\0" /* 588 */
-	"wrapParameter\0" /* 635 */
-	"curlOpt\0" /* 649 */
-	"PHPStan\\Type\\Type\0" /* 657 */
-	"getCurlOptValueType\0" /* 675 */
-	"original\0" /* 695 */
-	"type\0" /* 704 */
-	"nativeType\0" /* 709 */
-	"PHPStan\\Reflection\\Php\\ExtendedDummyParameter\0" /* 720 */
-	"overrideParameterType\0" /* 766 */
-	"parameters\0" /* 788 */
-	"overrideAcceptorParameters"; /* 799 */
+	"combineUnionMemberAcceptors\0" /* 526 */
+	"forEveryAcceptor\0" /* 554 */
+	"combine\0" /* 571 */
+	"wrapAcceptor\0" /* 579 */
+	"parameter\0" /* 592 */
+	"PHPStan\\Reflection\\ParameterReflection\0" /* 602 */
+	"PHPStan\\Reflection\\ExtendedParameterReflection\0" /* 641 */
+	"wrapParameter\0" /* 688 */
+	"curlOpt\0" /* 702 */
+	"PHPStan\\Type\\Type\0" /* 710 */
+	"getCurlOptValueType\0" /* 728 */
+	"original\0" /* 748 */
+	"type\0" /* 757 */
+	"nativeType\0" /* 762 */
+	"PHPStan\\Reflection\\Php\\ExtendedDummyParameter\0" /* 773 */
+	"overrideParameterType\0" /* 819 */
+	"parameters\0" /* 841 */
+	"overrideAcceptorParameters"; /* 852 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 6), /* selectFromArgs $scope */
 	reg::packed(29, MAY_BE_ARRAY), /* selectFromArgs $args */
@@ -97,18 +100,23 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(82, 0, 83), /* combineVariantsForNormalization return */
 	reg::packed(453, MAY_BE_ARRAY), /* combineAcceptors $acceptors */
 	reg::packed(82, 0, 463), /* combineAcceptors return */
+	reg::packed(453, MAY_BE_ARRAY), /* combineUnionMemberAcceptors $acceptors */
+	reg::packed(82, 0, 463), /* combineUnionMemberAcceptors return */
+	reg::packed(453, MAY_BE_ARRAY), /* combine $acceptors */
+	reg::packed(554, MAY_BE_BOOL), /* combine $forEveryAcceptor */
+	reg::packed(82, 0, 463), /* combine return */
 	reg::packed(285, 0, 83), /* wrapAcceptor $acceptor */
 	reg::packed(82, 0, 463), /* wrapAcceptor return */
-	reg::packed(539, 0, 549), /* wrapParameter $parameter */
-	reg::packed(82, 0, 588), /* wrapParameter return */
-	reg::packed(649, MAY_BE_LONG), /* getCurlOptValueType $curlOpt */
-	reg::packed(82, MAY_BE_NULL, 657), /* getCurlOptValueType return */
-	reg::packed(695, 0, 549), /* overrideParameterType $original */
-	reg::packed(704, 0, 657), /* overrideParameterType $type */
-	reg::packed(709, 0, 657), /* overrideParameterType $nativeType */
-	reg::packed(82, 0, 720), /* overrideParameterType return */
+	reg::packed(592, 0, 602), /* wrapParameter $parameter */
+	reg::packed(82, 0, 641), /* wrapParameter return */
+	reg::packed(702, MAY_BE_LONG), /* getCurlOptValueType $curlOpt */
+	reg::packed(82, MAY_BE_NULL, 710), /* getCurlOptValueType return */
+	reg::packed(748, 0, 602), /* overrideParameterType $original */
+	reg::packed(757, 0, 710), /* overrideParameterType $type */
+	reg::packed(762, 0, 710), /* overrideParameterType $nativeType */
+	reg::packed(82, 0, 773), /* overrideParameterType return */
 	reg::packed(285, 0, 83), /* overrideAcceptorParameters $acceptor */
-	reg::packed(788, MAY_BE_ARRAY), /* overrideAcceptorParameters $parameters */
+	reg::packed(841, MAY_BE_ARRAY), /* overrideAcceptorParameters $parameters */
 	reg::packed(82, 0, 83), /* overrideAcceptorParameters return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -124,11 +132,13 @@ inline constexpr sigtab::Sig hasAcceptorTemplateOrLateResolvableParameterType = 
 inline constexpr sigtab::Sig selectFromTypes = { { 396 /* selectFromTypes */, 3, 21, 3, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig combineVariantsForNormalization = { { 421 /* combineVariantsForNormalization */, 3, 25, 3, 28, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig combineAcceptors = { { 509 /* combineAcceptors */, 1, 29, 1, 30, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig wrapAcceptor = { { 526 /* wrapAcceptor */, 1, 31, 1, 32, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig wrapParameter = { { 635 /* wrapParameter */, 1, 33, 1, 34, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getCurlOptValueType = { { 675 /* getCurlOptValueType */, 1, 35, 1, 36, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig overrideParameterType = { { 766 /* overrideParameterType */, 3, 37, 3, 40, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig overrideAcceptorParameters = { { 799 /* overrideAcceptorParameters */, 2, 41, 2, 43, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig combineUnionMemberAcceptors = { { 526 /* combineUnionMemberAcceptors */, 1, 31, 1, 32, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig combine = { { 571 /* combine */, 2, 33, 2, 35, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig wrapAcceptor = { { 579 /* wrapAcceptor */, 1, 36, 1, 37, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig wrapParameter = { { 688 /* wrapParameter */, 1, 38, 1, 39, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getCurlOptValueType = { { 728 /* getCurlOptValueType */, 1, 40, 1, 41, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig overrideParameterType = { { 819 /* overrideParameterType */, 3, 42, 3, 45, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig overrideAcceptorParameters = { { 852 /* overrideAcceptorParameters */, 2, 46, 2, 48, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ParametersAcceptorSelector

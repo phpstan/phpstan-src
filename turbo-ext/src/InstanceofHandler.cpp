@@ -276,12 +276,13 @@ public:
 		if (UNEXPECTED(!pt_mutating_scope_is_in_trait(Z_OBJ_P(beforeScope), isInTrait))) return zv::Val();
 		zv::Val nameClassType = zv::Val::null();
 		zv::Val nameNarrowType = zv::Val::null();
+		zv::Val nameStarProjectedType = zv::Val::null();
 		classNode = exprClass(expr);
 		if (UNEXPECTED(classNode == NULL)) return zv::Val();
 		classIsName = isInstanceOf(classNode, PT_CLASS_NAME);
 		if (UNEXPECTED(classIsName < 0)) return zv::Val();
 		if (classIsName) {
-			if (UNEXPECTED(!resolveNameTypes(beforeScope, classNode, nameClassType, nameNarrowType))) return zv::Val();
+			if (UNEXPECTED(!resolveNameTypes(beforeScope, classNode, nameClassType, nameNarrowType, nameStarProjectedType))) return zv::Val();
 		}
 
 		zv::Val variableFlow;
@@ -302,7 +303,7 @@ public:
 		ZVAL_NULL(&null);
 		zval *classResultCapture = classResult.isUndef() ? &null : classResult.raw();
 		zv::Val typeCallback = pt_native_closure(&typeCallbackBody, expr, exprResult.raw(), classResultCapture, isInTrait, nameClassType.raw());
-		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, exprResult.raw(), classResultCapture, nameNarrowType.raw(), beforeScope);
+		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, exprResult.raw(), classResultCapture, nameNarrowType.raw(), beforeScope, nameStarProjectedType.raw());
 
 		pt_expression_result_args args(scope.raw(), beforeScope, expr, hasYield, isAlwaysTerminating, throwPoints.raw(), impurePoints.raw(), typeCallback.raw(), specifyTypesCallback.raw());
 		args.withVariableFlow(variableFlow.raw());
@@ -321,7 +322,7 @@ private:
 
 	/* the Name branch of processExpr(): $nameClassType and $nameNarrowType;
 	 * false = pending exception */
-	[[nodiscard]] static bool resolveNameTypes(zval *beforeScope, zval *classNode, zv::Val &nameClassType, zv::Val &nameNarrowType)
+	[[nodiscard]] static bool resolveNameTypes(zval *beforeScope, zval *classNode, zv::Val &nameClassType, zv::Val &nameNarrowType, zv::Val &nameStarProjectedType)
 	{
 		zval *className = nameString(classNode);
 		if (UNEXPECTED(className == NULL)) return false;
@@ -393,7 +394,60 @@ private:
 			return true;
 		}
 		nameNarrowType = newObjectType(className);
-		return !nameNarrowType.isUndef();
+		if (UNEXPECTED(nameNarrowType.isUndef())) return false;
+		nameStarProjectedType = createStarProjectedType(nameNarrowType.raw());
+		return !nameStarProjectedType.isUndef();
+	}
+
+	/* createStarProjectedType($className) over the new ObjectType($className):
+	 * the class with star projections, like Foo<*>, with the bounds as its
+	 * arguments; null when the class is not generic or all its templates are
+	 * covariant */
+	static zv::Val createStarProjectedType(zval *objectType)
+	{
+		zv::Val classReflection = pt_type_call(Z_OBJ_P(objectType), PT_LC("getclassreflection"), 0, NULL);
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		if (!classReflection.ref().isObject()) return zv::Val::null();
+		bool isGeneric = false;
+		if (UNEXPECTED(!pt_class_reflection_is_generic(Z_OBJ_P(classReflection.raw()), isGeneric))) return zv::Val();
+		if (!isGeneric) return zv::Val::null();
+
+		zv::Val templateTypeMap = pt_class_reflection_get_template_type_map(Z_OBJ_P(classReflection.raw()));
+		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
+		zv::Val templateTypes = pt_template_type_map_get_types(templateTypeMap.raw());
+		if (UNEXPECTED(templateTypes.isUndef())) return zv::Val();
+		zval *bivariant = pt_template_type_variance_singleton(PT_TEMPLATE_TYPE_VARIANCE_BIVARIANT);
+		if (UNEXPECTED(bivariant == NULL)) return zv::Val();
+		zend_class_entry *templateTypeCe = pt_class(PT_CLASS_TEMPLATE_TYPE);
+		if (UNEXPECTED(templateTypeCe == NULL)) return zv::Val();
+		uint32_t count = zend_hash_num_elements(Z_ARRVAL_P(templateTypes.raw()));
+		zv::Arr types = zv::Arr::create(count);
+		zv::Arr variances = zv::Arr::create(count);
+		bool isWritable = false;
+		for (zv::ArrayEntry entry : zv::ArrRef(templateTypes.raw())) {
+			zval *templateType = entry.value().deref().raw();
+			if (Z_TYPE_P(templateType) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(templateType), templateTypeCe)) return zv::Val::null();
+			zv::Val bound = pt_type_call(Z_OBJ_P(templateType), PT_LC("getbound"), 0, NULL);
+			if (UNEXPECTED(bound.isUndef())) return zv::Val();
+			types.push(std::move(bound));
+			variances.push(zv::Ref(bivariant));
+			if (isWritable) continue;
+			zv::Val variance = pt_type_call(Z_OBJ_P(templateType), PT_LC("getvariance"), 0, NULL);
+			if (UNEXPECTED(variance.isUndef())) return zv::Val();
+			zend_long varianceValue = 0;
+			if (UNEXPECTED(!pt_template_type_variance_value_of(variance.raw(), varianceValue))) return zv::Val();
+			isWritable = varianceValue != PT_TEMPLATE_TYPE_VARIANCE_COVARIANT;
+		}
+		if (!isWritable) return zv::Val::null();
+		zv::Val name = pt_class_reflection_get_name(Z_OBJ_P(classReflection.raw()));
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		if (UNEXPECTED(Z_TYPE_P(name.raw()) != IS_STRING)) {
+			zend_type_error("PHPStan\\Reflection\\ClassReflection::getName(): Return value must be of type string, %s returned", zend_zval_value_name(name.raw()));
+			return zv::Val();
+		}
+		zval out;
+		if (UNEXPECTED(!pt_generic_object_type_new(&out, Z_STR_P(name.raw()), types.raw(), NULL, NULL, variances.raw()))) return zv::Val();
+		return zv::Val::adopt(out);
 	}
 
 	/* $beforeScope->getClassReflection()->getParentClass() */
@@ -471,9 +525,10 @@ private:
 	}
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use
-	 * ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope):
-	 * SpecifiedTypes — captures: $this, $expr, $exprResult, $classResult,
-	 * $nameNarrowType, $beforeScope */
+	 * ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope,
+	 * $nameStarProjectedType): SpecifiedTypes — captures: $this, $expr,
+	 * $exprResult, $classResult, $nameNarrowType, $beforeScope,
+	 * $nameStarProjectedType */
 	static zv::Val specifyTypes(zval *captures, zval *context, bool nativeTypesPromoted)
 	{
 		zval *defaultNarrowingHelper = OBJ_PROP_NUM(Z_OBJ(captures[0]), slots::defaultNarrowingHelper);
@@ -482,6 +537,7 @@ private:
 		zval *classResult = &captures[3];
 		zval *nameNarrowType = &captures[4];
 		zval *beforeScope = &captures[5];
+		zval *nameStarProjectedType = &captures[6];
 
 		zv::Val promotedScope;
 		zval *s = beforeScope;
@@ -501,7 +557,14 @@ private:
 				pt_throw_should_not_happen();
 				return zv::Val();
 			}
-			zv::Val subjectTypes = pt_default_narrowing_helper_create_subject_types(defaultNarrowingHelper, s, exprNode, exprResult, nameNarrowType, context);
+			// a failed check rules out every object of the class, whatever its type arguments
+			zval *narrowType = nameNarrowType;
+			if (Z_TYPE_P(nameStarProjectedType) != IS_NULL) {
+				bool isTrueContext = false;
+				if (UNEXPECTED(!contextFlag(context, pt_type_specifier_context_true, "true", isTrueContext))) return zv::Val();
+				if (isTrueContext) narrowType = nameStarProjectedType;
+			}
+			zv::Val subjectTypes = pt_default_narrowing_helper_create_subject_types(defaultNarrowingHelper, s, exprNode, exprResult, narrowType, context);
 			return setRootExpr(subjectTypes, expr);
 		}
 

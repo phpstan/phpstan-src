@@ -507,7 +507,7 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->checkExplicitMixed = false;
 		$this->analyse([__DIR__ . '/data/bug-13190.php'], [
 			[
-				'Function Bug13190\inbox() should return Bug13190\Box<T> but returns (Bug13190\Box&T)|Bug13190\Box<T>.',
+				'Function Bug13190\inbox() should return Bug13190\Box<T> but returns (Bug13190\Box<*>&T)|Bug13190\Box<T>.',
 				51,
 			],
 			[

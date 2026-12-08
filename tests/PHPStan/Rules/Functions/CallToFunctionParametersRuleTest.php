@@ -4150,4 +4150,34 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/widened-shapes-keep-values.php'], []);
 	}
 
+	public function testBug3136(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-3136.php'], []);
+	}
+
+	public function testUnionArgumentGenericParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-argument-generic-parameter.php'], [
+			[
+				'Parameter #1 $box of function UnionArgumentGenericParameter\takeWide expects UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A|UnionArgumentGenericParameter\B>, UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A>|UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\B> given.',
+				84,
+				'Template type T on class UnionArgumentGenericParameter\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $value of function UnionArgumentGenericParameter\put expects never, UnionArgumentGenericParameter\A given.',
+				85,
+			],
+			[
+				'Parameter #1 $first of function UnionArgumentGenericParameter\sameType expects UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A|UnionArgumentGenericParameter\B>, UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A>|UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\B> given.',
+				86,
+				'Template type T on class UnionArgumentGenericParameter\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $second of function UnionArgumentGenericParameter\sameType expects UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A|UnionArgumentGenericParameter\B>, UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\A>|UnionArgumentGenericParameter\Box<UnionArgumentGenericParameter\B> given.',
+				86,
+				'Template type T on class UnionArgumentGenericParameter\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+		]);
+	}
+
 }

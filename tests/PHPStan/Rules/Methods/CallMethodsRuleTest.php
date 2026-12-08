@@ -2877,7 +2877,12 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-7593.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-7593.php'], [
+			[
+				'Parameter #1 $item of method Bug7593\\Collection<Bug7593\\Foo>::add() expects never, Bug7593\\Bar|Bug7593\\Foo given.',
+				31,
+			],
+		]);
 	}
 
 	public function testBug6946(): void
@@ -2886,7 +2891,12 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-6946.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-6946.php'], [
+			[
+				'Parameter #1 $a of method Bug6964\\Foo<Bug6964\\C>::apply() expects never, Bug6964\\B|Bug6964\\C given.',
+				43,
+			],
+		]);
 	}
 
 	public function testBug5754(): void
@@ -2895,7 +2905,12 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-5754.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-5754.php'], [
+			[
+				'Parameter #1 $name of method Bug5754\\SqsContext::declareQueue() expects never, Bug5754\\SnsQsQueue|Bug5754\\SqsQueue given.',
+				68,
+			],
+		]);
 	}
 
 	public function testBug7600(): void
@@ -2904,7 +2919,12 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-7600.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-7600.php'], [
+			[
+				'Parameter #1 $item of method Bug7600\\Collection<int>::remove() expects never, int|string given.',
+				27,
+			],
+		]);
 	}
 
 	#[RequiresPhp('>= 8.2.0')]
@@ -4817,6 +4837,35 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = $checkNullables;
 		$this->checkUnionTypes = $checkUnionTypes;
 		$this->analyse([__DIR__ . '/data/bug-15964.php'], $expectedErrors);
+	}
+
+	public function testUnionReceiverGenericParameter(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/union-receiver-generic-parameter.php'], [
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects never, UnionReceiverGenericParameter\\A given.',
+				38,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects never, UnionReceiverGenericParameter\\B given.',
+				39,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\AorB>::set() expects UnionReceiverGenericParameter\\A, UnionReceiverGenericParameter\\B given.',
+				42,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects never, UnionReceiverGenericParameter\\B given.',
+				51,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<*>::set() expects never, UnionReceiverGenericParameter\\B given.',
+				58,
+			],
+		]);
 	}
 
 }

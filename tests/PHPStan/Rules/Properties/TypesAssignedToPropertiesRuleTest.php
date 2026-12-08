@@ -1373,4 +1373,26 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionReceiverGenericProperty(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-receiver-generic-property.php'], [
+			[
+				'Property UnionReceiverGenericProperty\\Box<UnionReceiverGenericProperty\\A>::$value (never) does not accept UnionReceiverGenericProperty\\A.',
+				32,
+			],
+			[
+				'Property UnionReceiverGenericProperty\\Box<UnionReceiverGenericProperty\\A>::$value (never) does not accept UnionReceiverGenericProperty\\B.',
+				33,
+			],
+			[
+				'Property UnionReceiverGenericProperty\\Box<UnionReceiverGenericProperty\\AorB>::$value (UnionReceiverGenericProperty\\A) does not accept UnionReceiverGenericProperty\\B.',
+				36,
+			],
+			[
+				'Property UnionReceiverGenericProperty\\Box<*>::$value (never) does not accept UnionReceiverGenericProperty\\B.',
+				42,
+			],
+		]);
+	}
+
 }

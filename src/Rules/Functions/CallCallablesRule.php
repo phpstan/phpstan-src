@@ -9,8 +9,10 @@ use PHPStan\Analyser\NullsafeOperatorHelper;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
+use PHPStan\Internal\CombinationsHelper;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Reflection\Callables\CallableParametersAcceptor;
 use PHPStan\Reflection\InaccessibleMethod;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
@@ -19,12 +21,16 @@ use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
+use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\ClosureOrigin;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
+use function array_map;
 use function array_merge;
 use function count;
 use function in_array;
@@ -89,7 +95,7 @@ final class CallCallablesRule implements Rule
 			];
 		}
 
-		$parametersAcceptors = $type->getCallableParametersAcceptors($scope);
+		$parametersAcceptors = $this->getParametersAcceptors($type, $scope);
 		$messages = [];
 
 		$acceptsNamedArguments = TrinaryLogic::createYes();
@@ -166,6 +172,47 @@ final class CallCallablesRule implements Rule
 				$namedArgumentsVariants !== null ? $parametersAcceptors : [],
 			),
 		);
+	}
+
+	/**
+	 * The call has to suit every member of a union that can be called. Closures created
+	 * from one overloaded callee are a single closure: any of their variants is enough.
+	 *
+	 * @return list<CallableParametersAcceptor>
+	 */
+	private function getParametersAcceptors(Type $type, Scope $scope): array
+	{
+		if (!$type instanceof UnionType || $type instanceof BenevolentUnionType) {
+			return $type->getCallableParametersAcceptors($scope);
+		}
+
+		$callableTypes = [];
+		$acceptors = [];
+		foreach ($type->getTypes() as $innerType) {
+			if ($innerType->isCallable()->no()) {
+				continue;
+			}
+
+			$callableTypes[] = $innerType;
+			$acceptors[] = $innerType->getCallableParametersAcceptors($scope);
+		}
+
+		$groups = array_map(static fn (array $group): array => array_merge(...$group), ClosureOrigin::groupOverloadResults($callableTypes, $acceptors));
+		if (count($groups) <= 1) {
+			return $type->getCallableParametersAcceptors($scope);
+		}
+
+		$result = [];
+		foreach (CombinationsHelper::combinations($groups) as $combination) {
+			$combined = ParametersAcceptorSelector::combineUnionMemberAcceptors($combination);
+			if (!$combined instanceof CallableParametersAcceptor) {
+				throw new ShouldNotHappenException();
+			}
+
+			$result[] = $combined;
+		}
+
+		return $result;
 	}
 
 	/**

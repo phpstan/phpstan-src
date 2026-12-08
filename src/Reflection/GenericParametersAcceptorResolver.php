@@ -3,12 +3,14 @@
 namespace PHPStan\Reflection;
 
 use PHPStan\Analyser\OutOfClassScope;
+use PHPStan\Internal\CombinationsHelper;
 use PHPStan\PhpDoc\Tag\TemplateTag;
 use PHPStan\Reflection\Callables\CallableParametersAcceptor;
 use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\Php\ExtendedDummyParameter;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\CallableAssertionsHelper;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
@@ -33,12 +35,16 @@ use function array_keys;
 use function array_last;
 use function array_map;
 use function array_merge;
+use function array_values;
 use function count;
 use function is_int;
 
 #[ReferencedByTurboExtension(key: 'genericParametersAcceptorResolver')]
 final class GenericParametersAcceptorResolver
 {
+
+	/** How many combinations of union arguments' members a call is checked with, see resolveUnionArgumentsPerMember(). */
+	private const UNION_ARGUMENT_COMBINATIONS_LIMIT = 16;
 
 	/**
 	 * The parameter with the templates that the sibling argument types
@@ -189,6 +195,117 @@ final class GenericParametersAcceptorResolver
 	 * @param array<int|string, Type> $argTypes
 	 */
 	public static function resolve(array $argTypes, ParametersAcceptor $parametersAcceptor): ExtendedParametersAcceptor
+	{
+		$resolved = self::resolveFromArgTypes($argTypes, $parametersAcceptor);
+		if (
+			$parametersAcceptor->getTemplateTypeMap()->isEmpty()
+			|| $parametersAcceptor instanceof CallableParametersAcceptor
+		) {
+			return $resolved;
+		}
+
+		return self::resolveUnionArgumentsPerMember($argTypes, $parametersAcceptor, $resolved) ?? $resolved;
+	}
+
+	/**
+	 * A union argument that a generic parameter does not accept with the template types
+	 * inferred from the whole union, like Container<A>|Container<B> for Container<T>, is
+	 * accepted when each of its members is accepted with the template types inferred from
+	 * that member: the call is checked once per member. The parameter then takes the union
+	 * of the parameter types inferred for the members, the other parameters have to accept
+	 * their arguments for every member, and the call returns what it returns for any of them.
+	 *
+	 * @param array<int|string, Type> $argTypes
+	 */
+	private static function resolveUnionArgumentsPerMember(array $argTypes, ParametersAcceptor $parametersAcceptor, ExtendedParametersAcceptor $resolved): ?ExtendedParametersAcceptor
+	{
+		$resolvedParameters = $resolved->getParameters();
+		$members = [];
+		$combinationsCount = 1;
+		foreach ($argTypes as $i => $argType) {
+			if (
+				!is_int($i)
+				|| !isset($resolvedParameters[$i])
+				|| $resolvedParameters[$i]->isVariadic()
+				|| !$argType instanceof UnionType
+				|| $argType instanceof BenevolentUnionType
+				|| $resolvedParameters[$i]->getType()->isSuperTypeOf($argType)->yes()
+			) {
+				continue;
+			}
+
+			$members[$i] = $argType->getTypes();
+			$combinationsCount *= count($members[$i]);
+		}
+
+		if ($members === [] || $combinationsCount > self::UNION_ARGUMENT_COMBINATIONS_LIMIT) {
+			return null;
+		}
+
+		$splitPositions = array_keys($members);
+		$memberAcceptors = [];
+		foreach (CombinationsHelper::combinations(array_values($members)) as $combination) {
+			$memberArgTypes = $argTypes;
+			foreach ($splitPositions as $k => $i) {
+				$memberArgTypes[$i] = $combination[$k];
+			}
+
+			$memberAcceptor = self::resolveFromArgTypes($memberArgTypes, $parametersAcceptor);
+			$memberParameters = $memberAcceptor->getParameters();
+			foreach ($splitPositions as $i) {
+				if (!$memberParameters[$i]->getType()->isSuperTypeOf($memberArgTypes[$i])->yes()) {
+					return null;
+				}
+			}
+
+			$memberAcceptors[] = $memberAcceptor;
+		}
+
+		// the other parameters have to suit every member, see ParametersAcceptorSelector::combineUnionMemberAcceptors()
+		$combined = ParametersAcceptorSelector::combineUnionMemberAcceptors($memberAcceptors);
+		$parameters = [];
+		foreach ($combined->getParameters() as $i => $parameter) {
+			if (!isset($members[$i])) {
+				$parameters[] = $parameter;
+				continue;
+			}
+
+			$type = TypeCombinator::union(...array_map(static fn (ExtendedParametersAcceptor $acceptor): Type => $acceptor->getParameters()[$i]->getType(), $memberAcceptors));
+			$parameters[] = new ExtendedDummyParameter(
+				$parameter->getName(),
+				$type,
+				$parameter->isOptional(),
+				$parameter->passedByReference(),
+				$parameter->isVariadic(),
+				$parameter->getDefaultValue(),
+				$parameter->getNativeType(),
+				$type,
+				$parameter->getOutType(),
+				$parameter->isImmediatelyInvokedCallable(),
+				$parameter->getClosureThisType(),
+				$parameter->getAttributes(),
+				$parameter->getAllowedConstants(),
+				$parameter->isPureUnlessCallableIsImpureParameter(),
+				$parameter->isPureUnlessParameterPassedParameter(),
+			);
+		}
+
+		return new ExtendedFunctionVariant(
+			$resolved->getTemplateTypeMap(),
+			$resolved->getResolvedTemplateTypeMap(),
+			$parameters,
+			$combined->isVariadic(),
+			$combined->getReturnType(),
+			$combined->getPhpDocReturnType(),
+			$resolved->getNativeReturnType(),
+			$resolved->getCallSiteVarianceMap(),
+		);
+	}
+
+	/**
+	 * @param array<int|string, Type> $argTypes
+	 */
+	private static function resolveFromArgTypes(array $argTypes, ParametersAcceptor $parametersAcceptor): ExtendedParametersAcceptor
 	{
 		$typeMap = TemplateTypeMap::createEmpty();
 		$passedArgs = [];

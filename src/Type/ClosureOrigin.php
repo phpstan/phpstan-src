@@ -159,12 +159,16 @@ final class ClosureOrigin
 	}
 
 	/**
+	 * Groups the answers of a union's members per closure the union can hold, see
+	 * combineOverloadAcceptsResults(): members other than closures of one callee
+	 * get a group each.
+	 *
 	 * @template TResult
 	 * @param list<Type> $types
-	 * @param list<TResult> $results
+	 * @param list<TResult> $results the answer for each of $types
 	 * @return list<non-empty-list<TResult>>
 	 */
-	private static function groupOverloadResults(array $types, array $results): array
+	public static function groupOverloadResults(array $types, array $results): array
 	{
 		$origins = [];
 		$groups = [];

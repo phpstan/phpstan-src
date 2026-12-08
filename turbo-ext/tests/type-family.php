@@ -7605,7 +7605,8 @@ $observations['native ' . \PHPStan\Analyser\ArgumentsNormalizer::class] = (new R
 // ---- ParametersAcceptorSelector ----
 // selectFromTypes() over single and multiple variants (arity filtering, the
 // unpack shortcut, the mixed-parameter maybe, the winning certainty and the
-// combination of ties / of all acceptable ones), combineAcceptors() over
+// combination of ties / of all acceptable ones), combineAcceptors() and
+// combineUnionMemberAcceptors() over
 // plain, extended and callable acceptors (names, optionality, defaults,
 // by-reference modes, native / phpdoc / out / closure-this types, attributes,
 // allowed constants and the variadic cut-off), combineVariantsForNormalization()
@@ -7669,6 +7670,9 @@ $observations['native ' . \PHPStan\Reflection\ParametersAcceptorSelector::class]
 		$r["combineAcceptors $setName"] = $error(static function () use (&$r, $setName, $acceptors, $viewAcceptor): void {
 			$r["combineAcceptors $setName result"] = $viewAcceptor(\PHPStan\Reflection\ParametersAcceptorSelector::combineAcceptors($acceptors));
 		});
+		$r["combineUnionMemberAcceptors $setName"] = $error(static function () use (&$r, $setName, $acceptors, $viewAcceptor): void {
+			$r["combineUnionMemberAcceptors $setName result"] = $viewAcceptor(\PHPStan\Reflection\ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors));
+		});
 		foreach ([false, true] as $unpack) {
 			foreach ($typeSets as $typesName => $types) {
 				$key = "selectFromTypes $setName $typesName " . ($unpack ? 'unpack' : 'plain');
@@ -7692,6 +7696,7 @@ $observations['native ' . \PHPStan\Reflection\ParametersAcceptorSelector::class]
 		}
 	}
 	$r['combineAcceptors empty'] = $error(static fn () => \PHPStan\Reflection\ParametersAcceptorSelector::combineAcceptors([]));
+	$r['combineUnionMemberAcceptors empty'] = $error(static fn () => \PHPStan\Reflection\ParametersAcceptorSelector::combineUnionMemberAcceptors([]));
 	$r['selectFromTypes empty'] = $error(static fn () => \PHPStan\Reflection\ParametersAcceptorSelector::selectFromTypes([], [], false));
 	foreach ($r as $key => $value) {
 		$observations["parameters acceptor selector $key"] = $value;

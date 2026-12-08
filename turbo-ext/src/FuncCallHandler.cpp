@@ -575,7 +575,7 @@ public:
 		}
 		zv::Arr closureTypes = zv::Arr::empty();
 		bool hasOtherMember = false;
-		zv::Arr fixpointTypes = zv::Arr::empty();
+		zv::Arr exitTypes = zv::Arr::empty();
 		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
 			zval *member = entry.value().deref().raw();
 			if (Z_TYPE_P(member) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(member), pt_ce_closure_type)) {
@@ -602,19 +602,19 @@ public:
 			if (site == NULL) {
 				hasOtherMember = true;
 				if (!isMarker && byRefUseTypes.ref().isArray()) {
-					for (zv::ArrayEntry fixpoint : zv::ArrRef(byRefUseTypes.raw())) {
-						zend_string *name = fixpoint.stringKeyOrNull();
+					for (zv::ArrayEntry exitEntry : zv::ArrRef(byRefUseTypes.raw())) {
+						zend_string *name = exitEntry.stringKeyOrNull();
 						if (name == NULL) continue;
-						zval *fixpointType = fixpoint.value().deref().raw();
-						zval *known = fixpointTypes.arrRef().find(name).raw();
+						zval *exitType = exitEntry.value().deref().raw();
+						zval *known = exitTypes.arrRef().find(name).raw();
 						if (known == NULL) {
-							fixpointTypes.set(name, zv::Val::copyOf(zv::Ref(fixpointType)));
+							exitTypes.set(name, zv::Val::copyOf(zv::Ref(exitType)));
 							continue;
 						}
-						zv::Args unionArgs{known, fixpointType};
+						zv::Args unionArgs{known, exitType};
 						zv::Val combined = pt_type_combinator_union(2, unionArgs);
 						if (UNEXPECTED(combined.isUndef())) return zv::Val();
-						fixpointTypes.set(name, std::move(combined));
+						exitTypes.set(name, std::move(combined));
 					}
 				}
 				continue;
@@ -625,16 +625,16 @@ public:
 			closureTypes.push(std::move(pair));
 		}
 		// an invocation that is not followed leaves the by-ref variables
-		// somewhere in the fixpoint of the closure's invocations, wherever
-		// they were narrowed to before it
-		for (zv::ArrayEntry fixpoint : zv::ArrRef(fixpointTypes.raw())) {
-			zend_string *name = fixpoint.stringKey();
+		// somewhere in what the closure's invocations leave them as,
+		// wherever they were narrowed to before it
+		for (zv::ArrayEntry exitEntry : zv::ArrRef(exitTypes.raw())) {
+			zend_string *name = exitEntry.stringKey();
 			zv::Val has = pt_mutating_scope_has_variable_type(Z_OBJ_P(scope.raw()), name);
 			if (UNEXPECTED(has.isUndef())) return zv::Val();
 			if (pt_type_trinary_value(has.raw()) != PT_TRI_YES) continue;
 			zv::Val current = pt_mutating_scope_get_variable_type(Z_OBJ_P(scope.raw()), name);
 			if (UNEXPECTED(current.isUndef())) return zv::Val();
-			zv::Args unionArgs{current.raw(), fixpoint.value().deref().raw()};
+			zv::Args unionArgs{current.raw(), exitEntry.value().deref().raw()};
 			zv::Val type = pt_type_combinator_union(2, unionArgs);
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), name, type.raw(), type.raw(), pt_trinary_singleton(PT_TRI_YES));

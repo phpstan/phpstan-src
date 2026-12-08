@@ -645,6 +645,11 @@ final class ClosureProcessor
 		), $closureReturnStatementsNodeScope, $storage);
 		$nodeScopeResolver->callNodeCallback($bodyNodeCallback, VariableLivenessResolver::resolve($expr, $statementResult->getVariableFlow()), $closureReturnStatementsNodeScope, $storage);
 
+		$exitScope = $statementResult->getScope();
+		foreach ($statementResult->getExitPoints() as $exitPoint) {
+			$exitScope = $exitScope->mergeWith($exitPoint->getScope());
+		}
+
 		return new ProcessClosureResult(
 			$scope->addTemplateArgumentConstraints($statementResult->getScope()->getTemplateArgumentConstraints()),
 			$statementResult->getThrowPoints(),
@@ -659,6 +664,7 @@ final class ClosureProcessor
 			$byRefUses,
 			// a local site's body is walked for its rules in the deferred walk, see processDeferredByRefClosureBody()
 			Dependencies::merge($parametersDependencies, $byRefMode === 'local' ? null : $statementResult->getDependencies()),
+			$exitScope,
 		);
 	}
 

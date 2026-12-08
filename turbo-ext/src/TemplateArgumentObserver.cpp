@@ -1309,7 +1309,7 @@ void containsClosureSignatureMarkerBody(zval *contains, zval *state1, uint32_t a
 			ZVAL_TRUE(contains);
 		}
 	} else if (instanceof_function(Z_OBJCE_P(type), pt_ce_closure_type)) {
-		// by-ref uses carry either markers or the creation-time fixpoint types
+		// by-ref uses carry either markers or the types an invocation leaves them with
 		zv::Val byRefUseTypes = pt_closure_type_get_by_ref_use_types(type);
 		if (UNEXPECTED(byRefUseTypes.isUndef())) return;
 		if (byRefUseTypes.ref().isArray()) {

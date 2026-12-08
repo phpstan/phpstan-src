@@ -1824,11 +1824,29 @@ private:
 			if (UNEXPECTED(dependencies.isUndef())) return zv::Val();
 			return pt_process_closure_result_new(resultScope.raw(), resultThrowPoints, resultImpurePoints, w.list(PT_CP_INVALIDATE_EXPRESSIONS), w.list(PT_CP_RETURN_STATEMENTS_WITH_SCOPE), w.list(PT_CP_YIELD_STATEMENTS_WITH_SCOPE), w.list(PT_CP_EXECUTION_ENDS), resultClosureTypeImpurePoints.raw(), NULL, NULL, dependencies.raw());
 		}
+		zv::Val exitScope;
+		{
+			zv::Val scopeHold, exitPointsHold;
+			zval *statementScope = pt_internal_statement_result_scope(statementResult, scopeHold);
+			if (UNEXPECTED(statementScope == NULL)) return zv::Val();
+			exitScope = zv::Val::copyOf(zv::Ref(statementScope));
+			zval *exitPoints = pt_internal_statement_result_exit_points(statementResult, exitPointsHold);
+			if (UNEXPECTED(exitPoints == NULL)) return zv::Val();
+			zv::Val exitPointsIterated = zv::Val::copyOf(zv::Ref(exitPoints));
+			for (zv::ArrayEntry entry : zv::ArrRef(exitPointsIterated.raw())) {
+				zv::Val exitPointScopeHold;
+				zval *exitPointScope = pt_internal_statement_exit_point_scope(entry.value().deref().raw(), exitPointScopeHold);
+				if (UNEXPECTED(exitPointScope == NULL)) return zv::Val();
+				zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(exitScope.raw()), exitPointScope);
+				if (UNEXPECTED(merged.isUndef())) return zv::Val();
+				exitScope = std::move(merged);
+			}
+		}
 		// a local site's body is walked for its rules in the deferred walk, see processDeferredByRefClosureBody()
 		zv::Val dependencies = pt_dependencies_merge({w.parametersDependencies.raw(), w.byRefLocal ? NULL : bodyDependencies});
 		if (UNEXPECTED(dependencies.isUndef())) return zv::Val();
 		// nothing runs at creation - an undefined by-ref variable is defined as null
-		return pt_process_closure_result_new(resultScope.raw(), resultThrowPoints, resultImpurePoints, w.list(PT_CP_INVALIDATE_EXPRESSIONS), w.list(PT_CP_RETURN_STATEMENTS_WITH_SCOPE), w.list(PT_CP_YIELD_STATEMENTS_WITH_SCOPE), w.list(PT_CP_EXECUTION_ENDS), resultClosureTypeImpurePoints.raw(), w.byRefLocal ? w.scope.raw() : w.closureResultScope.raw(), w.byRefUses.raw(), dependencies.raw());
+		return pt_process_closure_result_new(resultScope.raw(), resultThrowPoints, resultImpurePoints, w.list(PT_CP_INVALIDATE_EXPRESSIONS), w.list(PT_CP_RETURN_STATEMENTS_WITH_SCOPE), w.list(PT_CP_YIELD_STATEMENTS_WITH_SCOPE), w.list(PT_CP_EXECUTION_ENDS), resultClosureTypeImpurePoints.raw(), w.byRefLocal ? w.scope.raw() : w.closureResultScope.raw(), w.byRefUses.raw(), dependencies.raw(), exitScope.raw());
 	}
 };
 

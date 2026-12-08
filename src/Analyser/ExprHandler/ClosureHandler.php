@@ -23,6 +23,7 @@ use PHPStan\Dependency\DependencyTypes;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ClosureType;
+use PHPStan\Type\Type;
 use function is_string;
 
 /**
@@ -79,14 +80,13 @@ final class ClosureHandler implements ExprHandler
 			$context->getPassedToType(),
 			$context->getNativePassedToType(),
 		);
-		$resultScope = $processClosureResult->applyByRefUseScope($processClosureResult->getScope());
 		if (!$this->closureSignatureInference->analysesClosureInvocations($scope)) {
-			$type = self::withByRefUseFixpointTypes($type, $expr, $resultScope);
+			$type = self::withByRefUseExitTypes($type, $processClosureResult->getByRefUseExitTypes());
 		}
 		$nativeType = $type;
 
 		return $this->expressionResultFactory->create(
-			$resultScope->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
+			$processClosureResult->applyByRefUseScope($processClosureResult->getScope())->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
 			beforeScope: $scope,
 			expr: $expr,
 			variableFlow: self::getVariableFlow($expr),
@@ -105,20 +105,16 @@ final class ClosureHandler implements ExprHandler
 	/**
 	 * A closure created where its invocations are not analysed (see
 	 * ClosureSignatureInference::analysesClosureInvocations()) keeps its by-ref
-	 * variables at the fixpoint of any number of invocations from its creation -
-	 * the types they leave the creation with. An invocation widens them back to
-	 * it, undoing what was narrowed since (FuncCallHandler::processByRefInvocations()).
+	 * variables at the fixpoint of any number of invocations from its creation.
+	 * Its type carries what an invocation leaves them as, so that the call
+	 * widens them back, undoing what was narrowed since
+	 * (FuncCallHandler::processByRefInvocations()).
+	 *
+	 * @param array<string, Type> $byRefUseExitTypes
 	 */
-	private static function withByRefUseFixpointTypes(ClosureType $type, Closure $expr, MutatingScope $resultScope): ClosureType
+	private static function withByRefUseExitTypes(ClosureType $type, array $byRefUseExitTypes): ClosureType
 	{
-		$fixpointTypes = [];
-		foreach ($expr->uses as $use) {
-			if (!$use->byRef || !is_string($use->var->name)) {
-				continue;
-			}
-			$fixpointTypes[$use->var->name] = $resultScope->getVariableType($use->var->name);
-		}
-		if ($fixpointTypes === []) {
+		if ($byRefUseExitTypes === []) {
 			return $type;
 		}
 
@@ -138,7 +134,7 @@ final class ClosureHandler implements ExprHandler
 			$type->mustUseReturnValue(),
 			$type->getAsserts(),
 			$type->isStaticClosure(),
-			$fixpointTypes,
+			$byRefUseExitTypes,
 			$type->getOrigin(),
 		);
 	}

@@ -509,11 +509,18 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			$usedVariables[] = $use->var->name;
 		}
 
+		$hasByRefUse = false;
 		foreach ($expr->uses as $use) {
 			if (!$use->byRef) {
 				continue;
 			}
 
+			$hasByRefUse = true;
+			// a call may write the variable: forget what is known about
+			// expressions reading it, such as count() of it or a comparison verdict
+			$invalidateExpressions[] = new InvalidateExprNode($use->var);
+		}
+		if ($hasByRefUse) {
 			$impurePoints[] = new ImpurePoint(
 				$scope,
 				$expr,
@@ -521,7 +528,6 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 				'call to a Closure with by-ref use',
 				true,
 			);
-			break;
 		}
 
 		return $this->assembleClosureType($scope, $expr, $parameters, $isVariadic, $returnType, $throwPoints, $impurePoints, $invalidateExpressions, $usedVariables, $cacheKey, $contextFree);

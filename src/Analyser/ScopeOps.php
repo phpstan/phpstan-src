@@ -1135,6 +1135,17 @@ final class ScopeOps
 			return false;
 		}
 
+		if ($writtenArrayKey !== null) {
+			$offsetRoot = $expr;
+			while ($offsetRoot instanceof ArrayDimFetch) {
+				$offsetRoot = $offsetRoot->var;
+			}
+			if ($offsetRoot !== $expr && self::nodeKey($offsetRoot, $exprPrinter) === $exprStringToInvalidate) {
+				// an element of the written array is answered by its new type - remembering it too only grows the scope
+				$writtenArrayKey = null;
+			}
+		}
+
 		if (!self::containsExpressionToInvalidate($scope, $exprPrinter, $expr, get_class($exprToInvalidate), $exprStringToInvalidate, $writtenArrayKey)) {
 			return false;
 		}

@@ -43,7 +43,7 @@ function parse(string $name, $messages, $lines, $parts, $t): void
 					}
 				}
 			}
-			assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{header: array{_pointer: 'header[0][id]'}, reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string}>, transaction?: non-empty-array<array{description: string}>}", $data);
+			assertType("array{header: array{array{name: string}}, message: non-empty-array<int<0, max>, array{reference?: string, account?: string, number?: string, sequence?: string, endCurrency?: string, endBalance?: string, header?: array{_pointer: 'header[0][id]'}, startSign?: string, startDate?: string, startCurrency?: string, startBalance?: string}>, transaction?: non-empty-array<array{description: string}>}", $data);
 			foreach ($data['transaction'] as $transaction) {
 			}
 		}

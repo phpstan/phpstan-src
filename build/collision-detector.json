@@ -36,6 +36,10 @@
 		"../tests/PHPStan/Rules/Methods/data/partial-function-application-method-arguments.php",
 		"../tests/PHPStan/Rules/Functions/data/partial-function-application-callbacks.php",
 		"../tests/PHPStan/Analyser/nsrt/partial-function-application-replay.php",
-		"../tests/PHPStan/Rules/Classes/data/instantiation-partial-function-application.php"
+		"../tests/PHPStan/Rules/Classes/data/instantiation-partial-function-application.php",
+		"../tests/PHPStan/Analyser/nsrt/partial-function-application-pipe.php",
+		"../tests/PHPStan/Analyser/nsrt/pipe-operator-narrowing.php",
+		"../tests/PHPStan/Rules/Functions/data/bug-15976.php",
+		"../tests/PHPStan/Rules/Operators/data/pipe-operator-partial-function-application.php"
     ]
 }

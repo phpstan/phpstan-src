@@ -4776,4 +4776,38 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	/**
+	 * @return iterable<array{bool, bool, list<array{string, int, string}>}>
+	 */
+	public static function dataBug15964(): iterable
+	{
+		$wideRange = [
+			'Parameter #1 $pair of method Bug15964\\Consumer::takeRange() expects array{Bug15964\\Foo, int<1, 2>}|array{Bug15964\\Foo|null, 3}, array{Bug15964\\Foo, int<1, 4>} given.',
+			82,
+			"• Type #1 from the union: Offset 1 (int<1, 2>) does not accept type int<1, 4>.\n• Type #2 from the union: Offset 1 (3) does not accept type int<1, 4>.",
+		];
+		$nullableBool = [
+			'Parameter #1 $pair of method Bug15964\\Consumer::takeBool() expects array{Bug15964\\Foo, true}|array{Bug15964\\Foo|null, false}, array{Bug15964\\Foo|null, bool} given.',
+			83,
+			"• Type #1 from the union: Offset 1 (true) does not accept type bool.\n• Type #2 from the union: Offset 1 (false) does not accept type bool.",
+		];
+
+		yield [false, false, []];
+		yield [false, true, [$wideRange]];
+		yield [true, true, [$wideRange, $nullableBool]];
+	}
+
+	/**
+	 * @param list<array{string, int, string}> $expectedErrors
+	 */
+	#[RequiresPhp('>= 8.1.0')]
+	#[DataProvider('dataBug15964')]
+	public function testBug15964(bool $checkNullables, bool $checkUnionTypes, array $expectedErrors): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = $checkNullables;
+		$this->checkUnionTypes = $checkUnionTypes;
+		$this->analyse([__DIR__ . '/data/bug-15964.php'], $expectedErrors);
+	}
+
 }

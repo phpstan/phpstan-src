@@ -44,11 +44,12 @@ final class RecursiveType implements CompoundType
 	use DelegatingTypeTrait;
 
 	/**
-	 * The comparisons being computed, by the operation and this type: the other types.
-	 * They are matched by equals(), because code between two levels of the same
-	 * comparison often builds the other type anew, like a union of what is left.
+	 * The comparisons being computed, by the operation and the id of this type: this type
+	 * and the other one. Both are matched by equals(), because code between two levels of
+	 * the same comparison often builds them anew, like a union of what is left, or a walk
+	 * through the body that rebuilds the recursive types it passes.
 	 *
-	 * @var array<string, list<array{Type, int}>>
+	 * @var array<string, list<array{self, Type, int}>>
 	 */
 	private static array $assumptions = [];
 
@@ -60,9 +61,10 @@ final class RecursiveType implements CompoundType
 	/**
 	 * The comparisons finished during the outermost one, so that the paths through
 	 * a type that meet the same pair again do not compute it again, which would take
-	 * time exponential in how often the types nest each other.
+	 * time exponential in how often the types nest each other. The compared types are
+	 * kept with the result, so that their object ids are not reused until it is forgotten.
 	 *
-	 * @var array<string, mixed>
+	 * @var array<string, array{mixed, self, Type}>
 	 */
 	private static array $finished = [];
 
@@ -73,6 +75,12 @@ final class RecursiveType implements CompoundType
 	 * @var list<self>
 	 */
 	private static array $describing = [];
+
+	/**
+	 * How many constructors are binding the references in their bodies. The comparisons
+	 * they make answer from the bodies passed in, so they are not remembered as finished.
+	 */
+	private static int $binding = 0;
 
 	/** How many create() calls the current one is in, for the ids of their references. */
 	private static int $creating = 0;
@@ -87,8 +95,14 @@ final class RecursiveType implements CompoundType
 		private ?string $name,
 	)
 	{
-		// the bound references answer like this type while the body is rebuilt with them
-		$this->body = self::bindReferences($body, $id, $this);
+		// the bound references answer like this type while the body is rebuilt with them,
+		// from the body passed in, so what that unfolds and compares is not kept
+		self::$binding++;
+		try {
+			$this->body = self::bindReferences($body, $id, $this);
+		} finally {
+			self::$binding--;
+		}
 		$this->unfolded = null;
 	}
 
@@ -419,12 +433,17 @@ final class RecursiveType implements CompoundType
 	{
 		$key = sprintf('%s:%d:%d', $operation, spl_object_id($this), spl_object_id($other));
 		if (array_key_exists($key, self::$finished)) {
-			return self::$finished[$key];
+			return self::$finished[$key][0];
 		}
 
-		$assumptionsKey = sprintf('%s:%d', $operation, spl_object_id($this));
-		foreach (self::$assumptions[$assumptionsKey] ?? [] as [$assumedOther, $assumedDepth]) {
+		$assumptionsKey = sprintf('%s:%s', $operation, $this->id);
+		foreach (self::$assumptions[$assumptionsKey] ?? [] as [$assumedType, $assumedOther, $assumedDepth]) {
 			if ($assumedOther !== $other && !$assumedOther->equals($other)) {
+				continue;
+			}
+			// equals() matches this type by identity: asking equals() would start the comparison
+			// it is in again, and it ends anyway, at the references in the bodies
+			if ($assumedType !== $this && ($operation === 'equals' || !$assumedType->equals($this))) {
 				continue;
 			}
 
@@ -438,13 +457,13 @@ final class RecursiveType implements CompoundType
 		$depth = ++self::$depth;
 		$shallowestAssumptionUsedOutside = self::$shallowestAssumptionUsed;
 		self::$shallowestAssumptionUsed = PHP_INT_MAX;
-		self::$assumptions[$assumptionsKey][] = [$other, $depth];
+		self::$assumptions[$assumptionsKey][] = [$this, $other, $depth];
 		try {
 			$result = $compute();
 			// a result that relied on an assumption made further out holds only
 			// if that assumption does, which is not known until it finishes
-			if (self::$shallowestAssumptionUsed >= $depth) {
-				self::$finished[$key] = $result;
+			if (self::$shallowestAssumptionUsed >= $depth && self::$binding === 0) {
+				self::$finished[$key] = [$result, $this, $other];
 			}
 
 			return $result;

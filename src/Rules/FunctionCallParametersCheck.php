@@ -13,6 +13,8 @@ use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Reflection\ConstantReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -495,7 +497,12 @@ final class FunctionCallParametersCheck
 						&& $scope instanceof DependencyTracker
 					) {
 						// the closure body was analysed with the type from a parameter closure type extension, see ArgumentsHandler
-						$closureParameterType = $this->parameterClosureTypeHelper->getParameterType($funcCall, $calleeReflection, $parameter, $scope);
+						$closureParameterType = $this->parameterClosureTypeHelper->getParameterType(
+							$isPartialApplication ? self::createStandInCall($funcCall, $argumentsWithParameters) : $funcCall,
+							$calleeReflection,
+							$parameter,
+							$scope,
+						);
 						if ($closureParameterType !== null) {
 							$closureAccepts = $this->ruleLevelHelper->accepts($closureParameterType, $argumentValueType, $isStrictTypes);
 							if ($closureAccepts->result) {
@@ -867,6 +874,53 @@ final class FunctionCallParametersCheck
 
 		// a conditional type for a parameter needs the arguments to resolve
 		return $parameterType->hasTemplateOrLateResolvableType() ? null : $parameterType;
+	}
+
+	/**
+	 * Extensions read the arguments of a call, so instead of a partial application they get
+	 * the call its closure makes when called with the widest arguments: each `?` becomes
+	 * an argument of its parameter's type and `...` leaves the rest out.
+	 *
+	 * @param array<int, array{Expr|Node\ArgPlaceholder, Type|null, bool, string|null, int, ParameterReflection|null, ParameterReflection|null}> $argumentsWithParameters
+	 */
+	private static function createStandInCall(
+		Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\StaticCall|Node\Expr\New_ $call,
+		array $argumentsWithParameters,
+	): Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\StaticCall|Node\Expr\New_
+	{
+		$args = [];
+		foreach ($call->getRawArgs() as $arg) {
+			if ($arg instanceof Node\VariadicPlaceholder) {
+				break;
+			}
+			if ($arg instanceof Node\Arg) {
+				$args[] = $arg;
+				continue;
+			}
+			$parameterType = new MixedType();
+			foreach ($argumentsWithParameters as [0 => $argumentValue, 5 => $parameter]) {
+				if ($argumentValue !== $arg || $parameter === null) {
+					continue;
+				}
+				$parameterType = TemplateTypeHelper::resolveToBounds($parameter->getType());
+				break;
+			}
+			$args[] = new Node\Arg(new TypeExpr($parameterType), name: $arg->name, attributes: $arg->getAttributes());
+		}
+
+		$attributes = $call->getAttributes();
+		unset($attributes[ExprPrinter::ATTRIBUTE_CACHE_KEY]);
+		if ($call instanceof Node\Expr\FuncCall) {
+			return new Node\Expr\FuncCall($call->name, $args, $attributes);
+		}
+		if ($call instanceof Node\Expr\MethodCall) {
+			return new Node\Expr\MethodCall($call->var, $call->name, $args, $attributes);
+		}
+		if ($call instanceof Node\Expr\StaticCall) {
+			return new Node\Expr\StaticCall($call->class, $call->name, $args, $attributes);
+		}
+
+		return new Node\Expr\New_($call->class, $args, $attributes);
 	}
 
 	/**

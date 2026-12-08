@@ -1,0 +1,26 @@
+<?php
+
+namespace PureUnlessStubParameterNames;
+
+/**
+ * @param callable(): int $cb
+ * @pure-unless-callable-is-impure $cb
+ */
+function apply(callable $cb): int {}
+
+/**
+ * @param-out int $total
+ * @pure-unless-parameter-passed $total
+ */
+function replace(string $subject, int &$total = 0): string {}
+
+class Mapper
+{
+
+	/**
+	 * @param callable(): int $cb
+	 * @pure-unless-callable-is-impure $cb
+	 */
+	public function map(callable $cb): int {}
+
+}

@@ -210,7 +210,9 @@ final class TemplateArgumentObserver
 
 	private function observeClosureSendToCallable(TemplateArgumentConstraints $constraints, Type $declared, ClosureType $actual): TemplateArgumentConstraints
 	{
-		$declared = self::callableMembers($declared);
+		if ($declared instanceof UnionType && !$declared instanceof TemplateType) {
+			$declared = TypeCombinator::union(...array_filter($declared->getTypes(), static fn (Type $member): bool => !$member->isCallable()->no()));
+		}
 		if ($declared instanceof MixedType || !$declared->isCallable()->yes()) {
 			return $this->escapeClosures($constraints, $actual);
 		}
@@ -267,16 +269,6 @@ final class TemplateArgumentObserver
 		}
 
 		return $constraints;
-	}
-
-	/** The members of a union target that can be callable: `?callable(): T` is a callable target. */
-	private static function callableMembers(Type $declared): Type
-	{
-		if (!$declared instanceof UnionType || $declared instanceof TemplateType) {
-			return $declared;
-		}
-
-		return TypeCombinator::union(...array_filter($declared->getTypes(), static fn (Type $member): bool => !$member->isCallable()->no()));
 	}
 
 	/**
@@ -622,13 +614,14 @@ final class TemplateArgumentObserver
 		if ($returnedType === null || !$this->containsMarker($returnedType, true)) {
 			return $constraints;
 		}
-		$parameterType = self::callableMembers($parameterType);
-		if ($parameterType instanceof MixedType || !$parameterType->isCallable()->yes()) {
+		if ($parameterType->isCallable()->no()) {
 			return $constraints;
 		}
+		// the acceptors of a union's callable members: `string|callable(): Box<T>`
+		// relates the closure to `callable(): Box<T>`
 		foreach ($parameterType->getCallableParametersAcceptors(new OutOfClassScope()) as $acceptor) {
 			if (count($acceptor->getParameters()) === 0 && $acceptor->isVariadic()) {
-				// callable, Closure: the return type is not described
+				// callable, Closure, or what may be callable: the return type is not described
 				continue;
 			}
 			$constraints = $this->observeArgument($constraints, $acceptor->getReturnType(), $returnedType);

@@ -359,40 +359,34 @@ public:
 		return escapeClosures(std::move(constraints), actual);
 	}
 
-	/* Mirrors callableMembers(). */
-	static zv::Val callableMembers(zval *declaredArg)
+	/* Mirrors observeClosureSendToCallable(). */
+	static zv::Val observeClosureSendToCallable(zv::Val constraints, zval *declaredArg, zval *actual)
 	{
 		zv::Val declared = zv::Val::copyOf(zv::Ref(declaredArg));
 		bool declaredTemplate;
 		if (UNEXPECTED(!isTemplateType(declared.raw(), declaredTemplate))) return zv::Val();
-		if (!isInstance(declared.raw(), pt_ce_union_type) || declaredTemplate) return declared;
-		zv::Val types = pt_type_op(Z_OBJ_P(declared.raw()), PT_OP_GET_TYPES, 0, NULL);
-		if (UNEXPECTED(types.isUndef())) return zv::Val();
-		zv::Arr kept = zv::Arr::create(0);
-		for (auto entry : zv::ArrRef(types.raw())) {
-			zval *member = entry.value().deref().raw();
-			zend_long callable = pt_type_call_trinary(Z_OBJ_P(member), PT_LC("iscallable"), 0, NULL);
-			if (UNEXPECTED(callable < 0)) return zv::Val();
-			if (callable == PT_TRI_NO) continue;
-			kept.push(zv::Val::copyOf(zv::Ref(member)));
+		if (isInstance(declared.raw(), pt_ce_union_type) && !declaredTemplate) {
+			zv::Val types = pt_type_op(Z_OBJ_P(declared.raw()), PT_OP_GET_TYPES, 0, NULL);
+			if (UNEXPECTED(types.isUndef())) return zv::Val();
+			zv::Arr kept = zv::Arr::create(0);
+			for (auto entry : zv::ArrRef(types.raw())) {
+				zval *member = entry.value().deref().raw();
+				zend_long callable = pt_type_call_trinary(Z_OBJ_P(member), PT_LC("iscallable"), 0, NULL);
+				if (UNEXPECTED(callable < 0)) return zv::Val();
+				if (callable == PT_TRI_NO) continue;
+				kept.push(zv::Val::copyOf(zv::Ref(member)));
+			}
+			HashTable *keptTable = kept.table();
+			uint32_t keptCount = zend_hash_num_elements(keptTable);
+			zval *keptArgv = keptCount > 0 ? (zval *) safe_emalloc(keptCount, sizeof(zval), 0) : NULL;
+			uint32_t k = 0;
+			for (auto entry : zv::ArrRef(kept.raw())) {
+				ZVAL_COPY_VALUE(&keptArgv[k++], entry.value().raw());
+			}
+			declared = pt_type_combinator_union(keptCount, keptArgv);
+			if (keptArgv != NULL) efree(keptArgv);
+			if (UNEXPECTED(declared.isUndef())) return zv::Val();
 		}
-		HashTable *keptTable = kept.table();
-		uint32_t keptCount = zend_hash_num_elements(keptTable);
-		zval *keptArgv = keptCount > 0 ? (zval *) safe_emalloc(keptCount, sizeof(zval), 0) : NULL;
-		uint32_t k = 0;
-		for (auto entry : zv::ArrRef(kept.raw())) {
-			ZVAL_COPY_VALUE(&keptArgv[k++], entry.value().raw());
-		}
-		declared = pt_type_combinator_union(keptCount, keptArgv);
-		if (keptArgv != NULL) efree(keptArgv);
-		return declared;
-	}
-
-	/* Mirrors observeClosureSendToCallable(). */
-	static zv::Val observeClosureSendToCallable(zv::Val constraints, zval *declaredArg, zval *actual)
-	{
-		zv::Val declared = callableMembers(declaredArg);
-		if (UNEXPECTED(declared.isUndef())) return zv::Val();
 		bool declaredMixed = isInstance(declared.raw(), pt_ce_mixed_type);
 		bool declaredCallable = false;
 		if (!declaredMixed && UNEXPECTED(!trinaryYes(declared.raw(), PT_LC("iscallable"), declaredCallable))) return zv::Val();
@@ -954,7 +948,7 @@ public:
 	}
 
 	/* Mirrors observeClosureReturn(). */
-	static zv::Val observeClosureReturn(zv::Val constraints, zval *parameterTypeArg, zval *argumentType)
+	static zv::Val observeClosureReturn(zv::Val constraints, zval *parameterType, zval *argumentType)
 	{
 		if (!isInstance(argumentType, pt_ce_closure_type)) return constraints;
 		zv::Val returnedType = pt_type_call(Z_OBJ_P(argumentType), PT_LC("getreturntype"), 0, NULL);
@@ -971,15 +965,13 @@ public:
 		bool contains;
 		if (UNEXPECTED(!containsMarker(returnedType.raw(), contains, true))) return zv::Val();
 		if (!contains) return constraints;
-		zv::Val parameterType = callableMembers(parameterTypeArg);
-		if (UNEXPECTED(parameterType.isUndef())) return zv::Val();
-		if (isInstance(parameterType.raw(), pt_ce_mixed_type)) return constraints;
-		bool callable;
-		if (UNEXPECTED(!trinaryYes(parameterType.raw(), PT_LC("iscallable"), callable))) return zv::Val();
-		if (!callable) return constraints;
+		zend_long callable = pt_type_call_trinary(Z_OBJ_P(parameterType), PT_LC("iscallable"), 0, NULL);
+		if (UNEXPECTED(callable < 0)) return zv::Val();
+		if (callable == PT_TRI_NO) return constraints;
+		/* the acceptors of a union's callable members */
 		zv::Val outOfClassScope = pt_type_new(PT_CLASS_OUT_OF_CLASS_SCOPE, 0, NULL);
 		if (UNEXPECTED(outOfClassScope.isUndef())) return zv::Val();
-		zv::Val acceptors = pt_type_call(Z_OBJ_P(parameterType.raw()), PT_LC("getcallableparametersacceptors"), 1, outOfClassScope.raw());
+		zv::Val acceptors = pt_type_call(Z_OBJ_P(parameterType), PT_LC("getcallableparametersacceptors"), 1, outOfClassScope.raw());
 		if (UNEXPECTED(acceptors.isUndef())) return zv::Val();
 		for (auto acceptorEntry : zv::ArrRef(acceptors.raw())) {
 			zv::Val acceptor = zv::Val::copyOf(acceptorEntry.value().deref());
@@ -988,7 +980,7 @@ public:
 			bool acceptorVariadic;
 			if (UNEXPECTED(!pt_parameters_acceptor_bool(acceptor.raw(), PT_PA_IS_VARIADIC, acceptorVariadic))) return zv::Val();
 			if (countOf(targetParameters.raw()) == 0 && acceptorVariadic) {
-				/* callable, Closure: the return type is not described */
+				/* callable, Closure, or what may be callable: the return type is not described */
 				continue;
 			}
 			zv::Val targetReturnType = pt_parameters_acceptor_call(acceptor.raw(), PT_PA_GET_RETURN_TYPE);

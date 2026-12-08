@@ -78,6 +78,7 @@ parameters:
 		fixMissingReturnTypes: false
 		reportConflictingPurityTags: false
 		reportAbstractMethodPurity: false
+		reportUnknownPureUnlessParameter: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

@@ -16,7 +16,7 @@ final class VariableControlFlow extends VariableFlow
 	/**
 	 * @param VariableFlow::* $kind
 	 * @param list<VariableFlow|null> $children
-	 * @param list<array{Type, VariableFlow|null}> $catches
+	 * @param list<array{Type|null, VariableFlow|null}> $catches
 	 * @param list<array{VariableFlow|null, VariableFlow|null, bool}> $cases
 	 * @param list<VariableWrite> $bindings
 	 * @param list<VariableWrite> $ownWrites

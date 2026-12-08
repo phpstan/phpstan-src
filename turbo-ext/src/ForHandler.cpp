@@ -543,8 +543,15 @@ public:
 			zval *bodyFlow = pt_internal_statement_result_variable_flow(result, bodyFlowHold);
 			if (UNEXPECTED(bodyFlow == NULL)) return zv::Val();
 			// the body may run or not whatever the condition says: a write in
-			// it does not make an earlier write dead, and a usage in it counts
-			loopFlow = pt_variable_flow_loop(condition.raw(), bodyFlow, update.raw(), false, true);
+			// it does not make an earlier write dead, and a usage in it counts;
+			// so does a usage in an update a body that never reaches its end skips
+			zv::Val optionalBodyFlow;
+			if (backEdgeDead) {
+				zv::Args branches{bodyFlow, zv::null};
+				optionalBodyFlow = pt_variable_flow_choice(2, branches);
+				if (UNEXPECTED(optionalBodyFlow.isUndef())) return zv::Val();
+			}
+			loopFlow = pt_variable_flow_loop(condition.raw(), backEdgeDead ? optionalBodyFlow.raw() : bodyFlow, update.raw(), false, true);
 			if (UNEXPECTED(loopFlow.isUndef())) return zv::Val();
 		}
 		zv::Val initSequence = pt_variable_flow_sequence_list(initFlow.table());

@@ -167,3 +167,47 @@ function switchTermination(bool $condition): void
 	}
 	assertType('TemplateArgumentConstraintFlow\Box<int>', $box);
 }
+
+function deadBranches(bool $condition): void
+{
+	$if = new Box();
+	if (false) {
+		consume($if);
+	}
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $if);
+
+	$elseif = new Box();
+	if ($condition) {
+	} elseif (false) {
+		consume($elseif);
+	}
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $elseif);
+
+	$elseifCondition = new Box();
+	if (true) {
+	} elseif (consume($elseifCondition)) {
+	}
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $elseifCondition);
+
+	$else = new Box();
+	if ($condition) {
+	} elseif (true) {
+	} else {
+		consume($else);
+	}
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $else);
+
+	$catch = new Box();
+	try {
+		$condition = !$condition;
+	} catch (\Exception $e) {
+		consume($catch);
+	}
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $catch);
+
+	$doWhile = new Box();
+	do {
+		break;
+	} while (consume($doWhile));
+	assertType('TemplateArgumentConstraintFlow\Box<int>', $doWhile);
+}

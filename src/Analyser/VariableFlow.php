@@ -187,7 +187,12 @@ abstract class VariableFlow
 		return new VariableControlFlow(self::LOOP_STATEMENT, [$flow], stmt: $stmt, bindings: $bindings, ownWrites: $ownWrites);
 	}
 
-	/** @param list<array{Type, self|null}> $catches */
+	/**
+	 * A catch without a type is one no throw point reaches: its usages count
+	 * as if it were entered from anywhere in the try block.
+	 *
+	 * @param list<array{Type|null, self|null}> $catches
+	 */
 	public static function tryCatch(?self $body, array $catches, ?self $finally): self
 	{
 		return new VariableControlFlow(self::TRY_CATCH, [$body, $finally], catches: $catches);

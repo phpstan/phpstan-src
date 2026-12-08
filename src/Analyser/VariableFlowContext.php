@@ -12,7 +12,7 @@ final class VariableFlowContext
 	 * @param array<string, true> $return
 	 * @param list<array<string, true>> $breaks
 	 * @param list<array<string, true>> $continues
-	 * @param list<array{Type, array<string, true>}> $catches
+	 * @param list<array{Type|null, array<string, true>}> $catches
 	 * @param array<string, true> $uncaught
 	 */
 	public function __construct(

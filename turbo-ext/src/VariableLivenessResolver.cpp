@@ -430,7 +430,7 @@ struct Context
 	zv::Val return_;
 	std::vector<zv::Val> breaks;
 	std::vector<zv::Val> continues;
-	std::vector<std::pair<zval *, zv::Val>> catches; /* [Type (borrowed from the flow), destination] */
+	std::vector<std::pair<zval *, zv::Val>> catches; /* [Type or null (borrowed from the flow), destination] */
 	zv::Val uncaught;
 
 	Context() : return_(emptyArray()), uncaught(emptyArray()) {}
@@ -510,7 +510,10 @@ struct Context
 		if (!covers(return_, subcontext.return_) || !covers(uncaught, subcontext.uncaught)) return false;
 		if (!coversAll(breaks, subcontext.breaks) || !coversAll(continues, subcontext.continues)) return false;
 		for (size_t i = 0; i < catches.size(); i++) {
-			if (Z_OBJ_P(catches[i].first) != Z_OBJ_P(subcontext.catches[i].first) || !covers(catches[i].second, subcontext.catches[i].second)) {
+			zval *type = catches[i].first;
+			zval *subtype = subcontext.catches[i].first;
+			bool sameType = Z_TYPE_P(type) == IS_OBJECT ? Z_TYPE_P(subtype) == IS_OBJECT && Z_OBJ_P(type) == Z_OBJ_P(subtype) : Z_TYPE_P(subtype) != IS_OBJECT;
+			if (!sameType || !covers(catches[i].second, subcontext.catches[i].second)) {
 				return false;
 			}
 		}
@@ -1196,6 +1199,7 @@ private:
 					throwable = zv::Val::adopt(out);
 				}
 				for (const auto &entry : context.catches) {
+					if (Z_TYPE_P(entry.first) != IS_OBJECT) continue;
 					zend_long accepts = isSuperTypeOf(entry.first, throwable.raw());
 					if (UNEXPECTED(accepts < 0)) return zv::Val();
 					if (accepts != PT_TRI_YES) continue;
@@ -1204,6 +1208,10 @@ private:
 				}
 			}
 			for (const auto &entry : context.catches) {
+				if (Z_TYPE_P(entry.first) != IS_OBJECT) {
+					names = unionOf(names, entry.second);
+					continue;
+				}
 				zend_long accepts = isSuperTypeOf(entry.first, type);
 				if (UNEXPECTED(accepts < 0)) return zv::Val();
 				bool destinationReached = accepts != PT_TRI_NO;
@@ -1255,6 +1263,8 @@ private:
 			zval *catches = slot(flow, slots.controlCatches, "catches");
 			if (UNEXPECTED(catches == NULL)) return zv::Val();
 			std::vector<std::pair<zval *, zv::Val>> allCatches;
+			zval *nullType = &EG(uninitialized_zval);
+			zv::Val deadCatches = emptyArray();
 			if (Z_TYPE_P(catches) == IS_ARRAY) {
 				for (auto entry : zv::TableRef(Z_ARRVAL_P(catches))) {
 					zv::Ref catchEntry = entry.value().deref();
@@ -1265,8 +1275,19 @@ private:
 					ZVAL_DEREF(catchType);
 					zv::Val live = liveBefore(catchFlow, shareArray(normal), catchContext);
 					if (UNEXPECTED(live.isUndef())) return zv::Val();
+					if (Z_TYPE_P(catchType) == IS_NULL) {
+						deadCatches = unionOf(deadCatches, live);
+						continue;
+					}
 					allCatches.emplace_back(catchType, std::move(live));
 				}
+			}
+			bool hasDeadCatches = countOf(deadCatches) > 0;
+			if (hasDeadCatches) {
+				// a catch no throw point reaches counts as entered from anywhere in
+				// the try block: from its start, its end, and every throw in it
+				allCatches.insert(allCatches.begin(), std::make_pair(nullType, shareArray(deadCatches)));
+				normal = unionOf(normal, deadCatches);
 			}
 			for (auto &entry : outerCatches) {
 				allCatches.emplace_back(entry.first, std::move(entry.second));
@@ -1277,7 +1298,9 @@ private:
 			bodyContext.continues = std::move(continues);
 			bodyContext.catches = std::move(allCatches);
 			bodyContext.uncaught = shareArray(catchContext.uncaught);
-			return liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, std::move(normal), bodyContext);
+			zv::Val bodyLive = liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, std::move(normal), bodyContext);
+			if (UNEXPECTED(bodyLive.isUndef()) || !hasDeadCatches) return bodyLive;
+			return unionOf(bodyLive, deadCatches);
 		}
 		if (kind == PT_VLR_READ_ALL) {
 			readNames = unionOf(readNames, mentionedNames);

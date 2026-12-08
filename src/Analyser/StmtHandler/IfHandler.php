@@ -64,6 +64,9 @@ final class IfHandler implements StmtHandler
 		$impurePoints = $condResult->getImpurePoints();
 		$endStatements = [];
 		$finalScope = null;
+		// a branch the condition's type rules out is still walked; what its
+		// usages and returns constrain template arguments with counts
+		$deadBranchScopes = [];
 		$alwaysTerminating = true;
 		$hasYield = $condResult->hasYield();
 		$branchScopeStatementResult = $nodeScopeResolver->processStmtNodesInternal($stmt, $stmt->stmts, $condResult->getTruthyScope(), $storage, $nodeCallback, $context);
@@ -84,6 +87,8 @@ final class IfHandler implements StmtHandler
 				$endStatements[] = new InternalEndStatementResult($stmt, $branchScopeStatementResult);
 			}
 			$hasYield = $branchScopeStatementResult->hasYield() || $hasYield;
+		} else {
+			$deadBranchScopes[] = $branchScopeStatementResult->getScope();
 		}
 
 		$scope = $condResult->getFalseyScope();
@@ -119,6 +124,8 @@ final class IfHandler implements StmtHandler
 					$endStatements[] = new InternalEndStatementResult($elseif, $branchScopeStatementResult);
 				}
 				$hasYield = $hasYield || $branchScopeStatementResult->hasYield();
+			} else {
+				$deadBranchScopes[] = $branchScopeStatementResult->getScope();
 			}
 
 			if (
@@ -156,11 +163,16 @@ final class IfHandler implements StmtHandler
 					$endStatements[] = new InternalEndStatementResult($stmt->else, $branchScopeStatementResult);
 				}
 				$hasYield = $hasYield || $branchScopeStatementResult->hasYield();
+			} else {
+				$deadBranchScopes[] = $branchScopeStatementResult->getScope();
 			}
 		}
 
 		if ($finalScope === null) {
 			$finalScope = $scope;
+		}
+		foreach ($deadBranchScopes as $deadBranchScope) {
+			$finalScope = $finalScope->addTemplateArgumentConstraints($deadBranchScope->getTemplateArgumentConstraints());
 		}
 
 		if ($stmt->else === null && !$ifAlwaysTrue && !$lastElseIfConditionIsTrue) {

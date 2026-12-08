@@ -2,14 +2,13 @@
  * PHPStanTurbo\TryCatchHandler — native implementation of
  * PHPStan\Analyser\StmtHandler\TryCatchHandler.
  *
- * A DI service (#[AutowiredService]): the constructor keeps the twin's
- * arginfo so Nette autowires it. processStmt() is registered as the class's
- * statement-handler entry (Engine.h).
+ * A DI service (#[AutowiredService]) without a constructor. processStmt()
+ * is registered as the class's statement-handler entry (Engine.h).
  *
  * The try, catch and finally blocks are walked through NodeScopeResolver's
  * direct entries; InternalThrowPoint, InternalStatementExitPoint,
  * MutatingScope, the Type kernel (TypeCombinator, ObjectType,
- * isSuperTypeOf()), StatementsHandler, VariableFlow, VariableFlowBuilder
+ * isSuperTypeOf()), VariableFlow, VariableFlowBuilder
  * and the statement results through theirs. The twin's per-catch
  * `$matchingCatchTypes` flags are a flat vector of bools; the
  * `new ObjectType(Throwable|Exception|Error::class)` probes are created
@@ -19,7 +18,6 @@
 #include "support.h"
 #include "generated/TryCatchHandler.h"
 
-namespace slots = ptdecl::TryCatchHandler::slot;
 namespace sigs = ptdecl::TryCatchHandler::sig;
 #include "zv.h"
 #include "TypeTraits.h"
@@ -166,12 +164,6 @@ class TryCatchHandler
 {
 public:
 	explicit TryCatchHandler(zend_object *self) : self(self) {}
-
-	/* the constructor body: the promoted property */
-	void construct(zval *statementsHandler)
-	{
-		zv::ObjRef(self).propAtWrite(slots::statementsHandler, zv::Val::copyOf(zv::Ref(statementsHandler)));
-	}
 
 	/* Mirrors supports(); false = pending exception */
 	[[nodiscard]] bool supports(zval *stmt, bool &out) const
@@ -446,17 +438,9 @@ public:
 			}
 
 			if (zend_hash_num_elements(matchingThrowPoints.table()) == 0) {
-				zval *statementsHandler = OBJ_PROP_NUM(self, slots::statementsHandler);
-				zv::Val mentionFlow = pt_statements_handler_get_variable_mention_flow(statementsHandler, catchNode);
-				if (UNEXPECTED(mentionFlow.isUndef())) return zv::Val();
-				zv::Arr catchFlow = zv::Arr::create(2);
-				catchFlow.push(zv::Ref(originalCatchType.raw()));
-				catchFlow.push(std::move(mentionFlow));
-				catchFlows.push(zv::Val(std::move(catchFlow)));
-
 				// the catch block is not reachable, but rules still need to see its statements;
-				// it is entered from where the try block can throw anything, and the result
-				// of the walk does not flow anywhere
+				// it is entered from where the try block can throw anything; its usages count
+				// for template arguments and variables, its scope does not flow anywhere
 				zend_string *deadVariableName = NULL;
 				{
 					zval *catchVar = ptsh::readNodeProperty(pt_tch_catch_var_site, catchNode, PT_LC("var"));
@@ -504,6 +488,34 @@ public:
 				zv::Val deadCatchResult = pt_node_scope_resolver_process_stmt_nodes_internal(nodeScopeResolver, catchNode, deadCatchStmtsHold.raw(), deadCatchScope.raw(), storage, nodeCallback, context);
 				if (UNEXPECTED(deadCatchResult.isUndef())) return zv::Val();
 				if (UNEXPECTED(!pushStatementDependencies(dependencies, deadCatchResult.raw()))) return zv::Val();
+				zv::Val deadCatchResultScope;
+				{
+					zv::Val hold;
+					zval *resultScope = pt_internal_statement_result_scope(deadCatchResult.raw(), hold);
+					if (UNEXPECTED(resultScope == NULL)) return zv::Val();
+					deadCatchResultScope = zv::Val::copyOf(zv::Ref(resultScope));
+				}
+				blockScopes.push(zv::Val::copyOf(deadCatchResultScope.ref()));
+				{
+					zv::Val writeFlow = zv::Val::null();
+					zval *catchVar = ptsh::readNodeProperty(pt_tch_catch_var_site, catchNode, PT_LC("var"));
+					if (UNEXPECTED(catchVar == NULL)) return zv::Val();
+					if (Z_TYPE_P(catchVar) != IS_NULL) {
+						zv::Val catchVarNow = zv::Val::copyOf(zv::Ref(catchVar));
+						writeFlow = pt_variable_flow_builder_target_write(catchVarNow.raw(), ptlh::PT_LH_WRITE_KIND_CATCH, deadCatchResultScope.raw(), storage, NULL);
+						if (UNEXPECTED(writeFlow.isUndef())) return zv::Val();
+					}
+					zv::Val bodyFlowHold;
+					zval *bodyFlow = pt_internal_statement_result_variable_flow(deadCatchResult.raw(), bodyFlowHold);
+					if (UNEXPECTED(bodyFlow == NULL)) return zv::Val();
+					zv::Args flows{writeFlow.raw(), bodyFlow};
+					zv::Val sequence = pt_variable_flow_sequence(2, flows);
+					if (UNEXPECTED(sequence.isUndef())) return zv::Val();
+					zv::Arr catchFlow = zv::Arr::create(2);
+					catchFlow.push(zv::Val::null());
+					catchFlow.push(std::move(sequence));
+					catchFlows.push(zv::Val(std::move(catchFlow)));
+				}
 				continue;
 			}
 
@@ -936,14 +948,6 @@ PT_MINIT_REGISTRATION(pt_register_try_catch_handler)
 	reg::Class cls("PHPStan\\Analyser\\StmtHandler\\TryCatchHandler");
 	ptdecl::TryCatchHandler::declareClass(cls);
 	ptdecl::TryCatchHandler::declareProperties(cls);
-
-	/* the real parameter class name: the DI container autowires the
-	 * service by reflecting the constructor */
-	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *statementsHandler;
-		if (!zp::parse<zp::Obj>(execute_data, statementsHandler)) RETURN_THROWS();
-		TryCatchHandler(Z_OBJ_P(ZEND_THIS)).construct(statementsHandler);
-	});
 
 	cls.method<&TryCatchHandler::supports, zp::Obj>(sigs::supports);
 

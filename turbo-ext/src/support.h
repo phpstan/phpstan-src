@@ -2465,9 +2465,8 @@ zv::Val pt_node_scope_resolver_observing_template_argument_frame(zval *nodeScope
  * (what the statements depend on: a Dependencies or null) /
  * doProcessStmtNodes(...) / processStmtVarAnnotation(...) ($defaultExpr
  * NULL for null) / getOverridingThrowPoints($statement, $scope) (a list or
- * null) / emitVarTagChangedNode(...) / getVariableMentionFlow($stmt): the
- * native body for the native class, the method otherwise; UNDEF / false =
- * pending exception */
+ * null) / emitVarTagChangedNode(...): the native body for the native
+ * class, the method otherwise; UNDEF / false = pending exception */
 zv::Val pt_statements_handler_process_nodes_with_storage(zval *handler, zval *nodeScopeResolver, zval *nodes, zval *scope, zval *storage, zval *nodeCallback);
 /* $statementsHandler->getVarTagDependencies($stmt, $scope): a Dependencies or
  * null, UNDEF = pending exception */
@@ -2481,7 +2480,6 @@ zv::Val pt_statements_handler_process_loop_final_stmt_nodes(zval *handler, zval 
 zv::Val pt_statements_handler_process_stmt_var_annotation(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *defaultExpr, zval *nodeCallback);
 zv::Val pt_statements_handler_get_overriding_throw_points(zval *handler, zval *statement, zval *scope);
 zv::Val pt_statements_handler_emit_var_tag_changed_node(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *defaultExpr, zval *nodeCallback);
-zv::Val pt_statements_handler_get_variable_mention_flow(zval *handler, zval *stmt);
 
 /* StatementListWalkState.cpp — new StatementListWalkState($scope) /
  * $state->toResult(); UNDEF = pending exception */

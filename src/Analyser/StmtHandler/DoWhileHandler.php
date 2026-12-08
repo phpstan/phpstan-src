@@ -236,6 +236,12 @@ final class DoWhileHandler implements StmtHandler
 			$finalScope = $breakScope;
 		}
 
+		if ($backEdgeDead) {
+			// the condition is walked also when the body never reaches it; what
+			// its usages constrain template arguments with counts
+			$finalScope = $finalScope->addTemplateArgumentConstraints($condResult->getScope()->getTemplateArgumentConstraints());
+		}
+
 		return new InternalStatementResult(
 			$finalScope,
 			hasYield: $bodyScopeResult->hasYield() || $hasYield,
@@ -243,8 +249,9 @@ final class DoWhileHandler implements StmtHandler
 			exitPoints: $bodyScopeResult->getExitPointsForOuterLoop(),
 			throwPoints: array_merge($throwPoints, $bodyScopeResult->getThrowPoints()),
 			impurePoints: array_merge($impurePoints, $bodyScopeResult->getImpurePoints()),
-			// the body runs once, then may repeat or not whatever the condition says
-			variableFlow: VariableFlow::loop(null, $bodyScopeResult->getVariableFlow(), $condResult->getVariableFlow(), true, true),
+			// the body runs once, then may repeat or not whatever the condition says;
+			// a usage in a condition a body that never reaches its end skips counts
+			variableFlow: VariableFlow::loop(null, $backEdgeDead ? VariableFlow::choice($bodyScopeResult->getVariableFlow(), null) : $bodyScopeResult->getVariableFlow(), $condResult->getVariableFlow(), true, true),
 			dependencies: Dependencies::merge($bodyScopeResult->getDependencies(), $condResult->getDependencies()),
 		);
 	}

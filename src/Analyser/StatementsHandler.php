@@ -1873,22 +1873,6 @@ final class StatementsHandler
 		$state->dependencies = array_merge($state->dependencies, array_slice($lists->dependencies, $fromDependencies, $addedDependencies));
 	}
 
-	public function getVariableMentionFlow(Node\Stmt $stmt): ?VariableFlow
-	{
-		$names = [];
-		$mentionsEverything = false;
-		$this->collectMentionedVariables($stmt, $names, $mentionsEverything);
-		if ($mentionsEverything) {
-			return VariableFlow::all(VariableFlow::MENTION_ALL);
-		}
-
-		$flows = [];
-		foreach (array_keys($names) as $name) {
-			$flows[] = VariableFlow::mention($name);
-		}
-		return VariableFlow::sequence(...$flows);
-	}
-
 	/**
 	 * Whether the statement mentions a variable whose state differs between
 	 * $scope and $recordedScope, or a guard of a conditional expression only one

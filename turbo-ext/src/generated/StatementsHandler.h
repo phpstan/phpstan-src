@@ -160,24 +160,22 @@ inline constexpr char strings[] =
 	"from\0" /* 2436 */
 	"to\0" /* 2441 */
 	"appendRecordedStatementResults\0" /* 2444 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 2475 */
-	"getVariableMentionFlow\0" /* 2505 */
-	"recordedScope\0" /* 2528 */
-	"differingRoots\0" /* 2542 */
-	"statementMentionsDifferingState\0" /* 2557 */
-	"statementMentionsAnyVariable\0" /* 2589 */
-	"node\0" /* 2618 */
-	"mentionsEverything\0" /* 2623 */
-	"collectMentionedVariables\0" /* 2642 */
-	"getVarTagDependencies\0" /* 2668 */
-	"statement\0" /* 2690 */
-	"getOverridingThrowPoints\0" /* 2700 */
-	"defaultExpr\0" /* 2725 */
-	"PhpParser\\Node\\Expr\0" /* 2737 */
-	"processStmtVarAnnotation\0" /* 2757 */
-	"PHPStan\\PhpDoc\\Tag\\VarTag\0" /* 2782 */
-	"findSingleVariableLessVarTag\0" /* 2808 */
-	"emitVarTagChangedNode"; /* 2837 */
+	"recordedScope\0" /* 2475 */
+	"differingRoots\0" /* 2489 */
+	"statementMentionsDifferingState\0" /* 2504 */
+	"statementMentionsAnyVariable\0" /* 2536 */
+	"node\0" /* 2565 */
+	"mentionsEverything\0" /* 2570 */
+	"collectMentionedVariables\0" /* 2589 */
+	"getVarTagDependencies\0" /* 2615 */
+	"statement\0" /* 2637 */
+	"getOverridingThrowPoints\0" /* 2647 */
+	"defaultExpr\0" /* 2672 */
+	"PhpParser\\Node\\Expr\0" /* 2684 */
+	"processStmtVarAnnotation\0" /* 2704 */
+	"PHPStan\\PhpDoc\\Tag\\VarTag\0" /* 2729 */
+	"findSingleVariableLessVarTag\0" /* 2755 */
+	"emitVarTagChangedNode"; /* 2784 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 15), /* __construct $fileTypeMapper */
 	reg::packed(43, 0, 68), /* __construct $templateArgumentObserver */
@@ -381,42 +379,40 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2436, 0, 1193), /* appendRecordedStatementResults $from */
 	reg::packed(2441, 0, 1193), /* appendRecordedStatementResults $to */
 	reg::packed(531, MAY_BE_VOID), /* appendRecordedStatementResults return */
-	reg::packed(891, 0, 833), /* getVariableMentionFlow $stmt */
-	reg::packed(531, MAY_BE_NULL, 2475), /* getVariableMentionFlow return */
 	reg::packed(891, 0, 833), /* statementMentionsDifferingState $stmt */
 	reg::packed(416, 0, 422), /* statementMentionsDifferingState $scope */
-	reg::packed(2528, 0, 422), /* statementMentionsDifferingState $recordedScope */
-	reg::packed(2542, MAY_BE_ARRAY), /* statementMentionsDifferingState $differingRoots */
+	reg::packed(2475, 0, 422), /* statementMentionsDifferingState $recordedScope */
+	reg::packed(2489, MAY_BE_ARRAY), /* statementMentionsDifferingState $differingRoots */
 	reg::packed(1163, MAY_BE_BOOL), /* statementMentionsDifferingState $withByRefClosureHolders */
 	reg::packed(531, MAY_BE_BOOL), /* statementMentionsDifferingState return */
 	reg::packed(891, 0, 833), /* statementMentionsAnyVariable $stmt */
 	reg::packed(1149, MAY_BE_ARRAY), /* statementMentionsAnyVariable $variableNames */
 	reg::packed(531, MAY_BE_BOOL), /* statementMentionsAnyVariable return */
-	reg::packed(2618, 0, 599), /* collectMentionedVariables $node */
+	reg::packed(2565, 0, 599), /* collectMentionedVariables $node */
 	reg::packed(1818, MAY_BE_ARRAY, reg::NoString, true, false), /* collectMentionedVariables $names */
-	reg::packed(2623, MAY_BE_BOOL, reg::NoString, true, false), /* collectMentionedVariables $mentionsEverything */
+	reg::packed(2570, MAY_BE_BOOL, reg::NoString, true, false), /* collectMentionedVariables $mentionsEverything */
 	reg::packed(531, MAY_BE_VOID), /* collectMentionedVariables return */
 	reg::packed(891, 0, 833), /* getVarTagDependencies $stmt */
 	reg::packed(416, 0, 422), /* getVarTagDependencies $scope */
 	reg::packed(531, MAY_BE_NULL, 532), /* getVarTagDependencies return */
-	reg::packed(2690, 0, 833), /* getOverridingThrowPoints $statement */
+	reg::packed(2637, 0, 833), /* getOverridingThrowPoints $statement */
 	reg::packed(416, 0, 422), /* getOverridingThrowPoints $scope */
 	reg::packed(531, MAY_BE_NULL | MAY_BE_ARRAY), /* getOverridingThrowPoints return */
 	reg::packed(357, 0, 375), /* processStmtVarAnnotation $nodeScopeResolver */
 	reg::packed(416, 0, 422), /* processStmtVarAnnotation $scope */
 	reg::packed(624, 0, 477), /* processStmtVarAnnotation $storage */
 	reg::packed(891, 0, 833), /* processStmtVarAnnotation $stmt */
-	reg::packed(2725, MAY_BE_NULL, 2737), /* processStmtVarAnnotation $defaultExpr */
+	reg::packed(2672, MAY_BE_NULL, 2684), /* processStmtVarAnnotation $defaultExpr */
 	reg::packed(518, MAY_BE_CALLABLE), /* processStmtVarAnnotation $nodeCallback */
 	reg::packed(531, 0, 422), /* processStmtVarAnnotation return */
 	reg::packed(416, 0, 422), /* findSingleVariableLessVarTag $scope */
 	reg::packed(891, 0, 833), /* findSingleVariableLessVarTag $stmt */
-	reg::packed(531, MAY_BE_NULL, 2782), /* findSingleVariableLessVarTag return */
+	reg::packed(531, MAY_BE_NULL, 2729), /* findSingleVariableLessVarTag return */
 	reg::packed(357, 0, 375), /* emitVarTagChangedNode $nodeScopeResolver */
 	reg::packed(416, 0, 422), /* emitVarTagChangedNode $scope */
 	reg::packed(624, 0, 477), /* emitVarTagChangedNode $storage */
 	reg::packed(891, 0, 833), /* emitVarTagChangedNode $stmt */
-	reg::packed(2725, 0, 2737), /* emitVarTagChangedNode $defaultExpr */
+	reg::packed(2672, 0, 2684), /* emitVarTagChangedNode $defaultExpr */
 	reg::packed(518, MAY_BE_CALLABLE), /* emitVarTagChangedNode $nodeCallback */
 	reg::packed(531, 0, 1648), /* emitVarTagChangedNode return */
 };
@@ -461,15 +457,14 @@ inline constexpr sigtab::Sig snapshotWalkState = { { 2373 /* snapshotWalkState *
 inline constexpr sigtab::Sig resumeWalkState = { { 2397 /* resumeWalkState */, 1, 194, 1, 195, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig getWalkStateListCounts = { { 2413 /* getWalkStateListCounts */, 1, 196, 1, 197, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig appendRecordedStatementResults = { { 2444 /* appendRecordedStatementResults */, 3, 198, 3, 201, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getVariableMentionFlow = { { 2505 /* getVariableMentionFlow */, 1, 202, 1, 203, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig statementMentionsDifferingState = { { 2557 /* statementMentionsDifferingState */, 5, 204, 5, 209, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig statementMentionsAnyVariable = { { 2589 /* statementMentionsAnyVariable */, 2, 210, 2, 212, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectMentionedVariables = { { 2642 /* collectMentionedVariables */, 3, 213, 3, 216, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getVarTagDependencies = { { 2668 /* getVarTagDependencies */, 2, 217, 2, 219, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getOverridingThrowPoints = { { 2700 /* getOverridingThrowPoints */, 2, 220, 2, 222, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processStmtVarAnnotation = { { 2757 /* processStmtVarAnnotation */, 6, 223, 6, 229, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2808 /* findSingleVariableLessVarTag */, 2, 230, 2, 232, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2837 /* emitVarTagChangedNode */, 6, 233, 6, 239, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig statementMentionsDifferingState = { { 2504 /* statementMentionsDifferingState */, 5, 202, 5, 207, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig statementMentionsAnyVariable = { { 2536 /* statementMentionsAnyVariable */, 2, 208, 2, 210, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectMentionedVariables = { { 2589 /* collectMentionedVariables */, 3, 211, 3, 214, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getVarTagDependencies = { { 2615 /* getVarTagDependencies */, 2, 215, 2, 217, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getOverridingThrowPoints = { { 2647 /* getOverridingThrowPoints */, 2, 218, 2, 220, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processStmtVarAnnotation = { { 2704 /* processStmtVarAnnotation */, 6, 221, 6, 227, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2755 /* findSingleVariableLessVarTag */, 2, 228, 2, 230, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2784 /* emitVarTagChangedNode */, 6, 231, 6, 237, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::StatementsHandler

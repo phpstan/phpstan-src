@@ -98,6 +98,16 @@ struct ConditionType
 	return true;
 }
 
+/* $deadBranchScopes[] = $branchResult->getScope(); false = pending exception */
+[[nodiscard]] bool pushBranchScope(zv::Arr &deadBranchScopes, zval *branchResult)
+{
+	zv::Val hold;
+	zval *branchScope = pt_internal_statement_result_scope(branchResult, hold);
+	if (UNEXPECTED(branchScope == NULL)) return false;
+	deadBranchScopes.push(zv::Ref(branchScope));
+	return true;
+}
+
 /* $flowBranches[] = [$conditionFlow, $branchFlow] */
 void pushFlowBranch(zv::Arr &flowBranches, zv::Val conditionFlow, zval *branchFlow)
 {
@@ -165,6 +175,9 @@ public:
 		}
 		zv::Arr endStatements = zv::Arr::empty();
 		zv::Val finalScope = zv::Val::null();
+		// a branch the condition's type rules out is still walked; what its
+		// usages and returns constrain template arguments with counts
+		zv::Arr deadBranchScopes = zv::Arr::empty();
 		bool alwaysTerminating = true;
 		bool hasYield;
 		if (UNEXPECTED(!pt_expression_result_has_yield(condResult.raw(), hasYield))) return zv::Val();
@@ -200,6 +213,8 @@ public:
 				bool branchHasYield;
 				if (UNEXPECTED(!pt_internal_statement_result_has_yield(branchResult.raw(), branchHasYield))) return zv::Val();
 				hasYield = branchHasYield || hasYield;
+			} else if (UNEXPECTED(!pushBranchScope(deadBranchScopes, branchResult.raw()))) {
+				return zv::Val();
 			}
 		}
 
@@ -258,6 +273,8 @@ public:
 				pushFlowBranch(flowBranches, std::move(conditionFlow), branchFlow);
 				if (!ifAlwaysTrue && !lastElseIfConditionIsTrue && elseIfConditionType.isTrue != PT_TRI_NO) {
 					if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseif, pt_ih_elseif_stmts_site, hasYield))) return zv::Val();
+				} else if (UNEXPECTED(!pushBranchScope(deadBranchScopes, branchResult.raw()))) {
+					return zv::Val();
 				}
 
 				if (elseIfConditionType.isTrue == PT_TRI_YES) {
@@ -309,11 +326,20 @@ public:
 				if (UNEXPECTED(elseNode == NULL)) return zv::Val();
 				elseHold = zv::Val::copyOf(zv::Ref(elseNode));
 				if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseHold.raw(), pt_ih_else_stmts_site, hasYield))) return zv::Val();
+			} else if (UNEXPECTED(!pushBranchScope(deadBranchScopes, branchResult.raw()))) {
+				return zv::Val();
 			}
 		}
 
 		if (finalScope.isNull()) {
 			finalScope = zv::Val::copyOf(zv::Ref(scopeValue.raw()));
+		}
+		for (auto entry : deadBranchScopes.arrRef()) {
+			zv::Val constraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(entry.value().raw()));
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			zv::Val joined = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(finalScope.raw()), constraints.raw());
+			if (UNEXPECTED(joined.isUndef())) return zv::Val();
+			finalScope = std::move(joined);
 		}
 
 		elseNode = ptsh::readNodeProperty(pt_ih_else_site, stmt, PT_LC("else"));

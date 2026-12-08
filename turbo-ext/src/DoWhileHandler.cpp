@@ -359,6 +359,19 @@ public:
 			finalScope = std::move(breakScope);
 		}
 
+		if (backEdgeDead) {
+			// the condition is walked also when the body never reaches it; what
+			// its usages constrain template arguments with counts
+			zv::Val hold;
+			zval *condScope = pt_expression_result_scope(condResult.raw(), hold);
+			if (UNEXPECTED(condScope == NULL)) return zv::Val();
+			zv::Val constraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(condScope));
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+			zv::Val joined = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(finalScope.raw()), constraints.raw());
+			if (UNEXPECTED(joined.isUndef())) return zv::Val();
+			finalScope = std::move(joined);
+		}
+
 		bool resultHasYield;
 		if (UNEXPECTED(!pt_internal_statement_result_has_yield(result, resultHasYield))) return zv::Val();
 		zv::Val exitPoints = pt_internal_statement_result_exit_points_for_outer_loop(result);
@@ -380,8 +393,15 @@ public:
 			if (UNEXPECTED(bodyFlow == NULL)) return zv::Val();
 			zv::Val condFlow = pt_expression_result_variable_flow(condResult.raw());
 			if (UNEXPECTED(condFlow.isUndef())) return zv::Val();
-			// the body runs once, then may repeat or not whatever the condition says
-			variableFlow = pt_variable_flow_loop(NULL, bodyFlow, condFlow.raw(), true, true);
+			// the body runs once, then may repeat or not whatever the condition says;
+			// a usage in a condition a body that never reaches its end skips counts
+			zv::Val optionalBodyFlow;
+			if (backEdgeDead) {
+				zv::Args branches{bodyFlow, zv::null};
+				optionalBodyFlow = pt_variable_flow_choice(2, branches);
+				if (UNEXPECTED(optionalBodyFlow.isUndef())) return zv::Val();
+			}
+			variableFlow = pt_variable_flow_loop(NULL, backEdgeDead ? optionalBodyFlow.raw() : bodyFlow, condFlow.raw(), true, true);
 			if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
 		}
 

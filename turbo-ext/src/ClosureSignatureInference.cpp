@@ -1479,6 +1479,15 @@ public:
 		return zv::Val(std::move(list));
 	}
 
+	/* Mirrors analysesClosureInvocations(); false = pending exception */
+	[[nodiscard]] bool analysesClosureInvocations(zval *scope, bool &out) const
+	{
+		zv::Val frame;
+		if (UNEXPECTED(!getFrame(scope, frame))) return false;
+		out = !frame.isNull();
+		return true;
+	}
+
 	/* Mirrors isObserving(); false = pending exception */
 	[[nodiscard]] bool isObserving(zval *scope, bool &out) const
 	{
@@ -1888,6 +1897,15 @@ zv::Val pt_closure_signature_inference_get_expected_return_type(zval *inference,
 	return pt_type_call(Z_OBJ_P(inference), PT_LC("getexpectedreturntype"), 2, argv);
 }
 
+bool pt_closure_signature_inference_analyses_closure_invocations(zval *inference, zval *scope, bool &out)
+{
+	if (isNative(inference)) return ClosureSignatureInference(Z_OBJ_P(inference)).analysesClosureInvocations(scope, out);
+	zv::Val result = pt_type_call(Z_OBJ_P(inference), PT_LC("analysesclosureinvocations"), 1, scope);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
+}
+
 bool pt_closure_signature_inference_is_observing(zval *inference, zval *scope, bool &out)
 {
 	if (isNative(inference)) return ClosureSignatureInference(Z_OBJ_P(inference)).isObserving(scope, out);
@@ -2195,6 +2213,14 @@ PT_MINIT_REGISTRATION(pt_register_closure_signature_inference)
 		zval *expr;
 		if (!zp::parse<zp::Obj>(execute_data, expr)) RETURN_THROWS();
 		PT_RETURN_VAL(ClosureSignatureInference::getArrowFunctionOuterVariables(expr));
+	});
+
+	cls.method(sigs::analysesClosureInvocations, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		bool out;
+		if (UNEXPECTED(!ClosureSignatureInference(Z_OBJ_P(ZEND_THIS)).analysesClosureInvocations(scope, out))) RETURN_THROWS();
+		RETURN_BOOL(out);
 	});
 
 	cls.method(sigs::isObserving, [](INTERNAL_FUNCTION_PARAMETERS) {

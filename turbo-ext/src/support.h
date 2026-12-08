@@ -3426,6 +3426,8 @@ zv::Val pt_closure_signature_inference_collect_absorbed_in_union(zval *types);
 zv::Val pt_closure_signature_inference_add_absorbed_in_union(zval *scope, zval *types);
 /* the same for two types */
 zv::Val pt_closure_signature_inference_add_absorbed_in_union_of_two(zval *scope, zval *first, zval *second);
+/* $closureSignatureInference->analysesClosureInvocations($scope); false = pending exception */
+[[nodiscard]] bool pt_closure_signature_inference_analyses_closure_invocations(zval *inference, zval *scope, bool &out);
 /* $closureSignatureInference->isObserving($scope); false = pending exception */
 [[nodiscard]] bool pt_closure_signature_inference_is_observing(zval *inference, zval *scope, bool &out);
 [[nodiscard]] bool pt_contextual_closure_parameter_resolver_resolve_expected_return_types(zval *resolver, zval *scope, zval *expr, zval *passedToType, zval *nativePassedToType, zv::Val &expected, zv::Val &nativeExpected);
@@ -3440,6 +3442,9 @@ zv::Val pt_closure_origin_for_function(zval *functionName);
 zv::Val pt_closure_origin_for_method(zval *calledOnType, zval *methodName, bool isStaticCall);
 /* $closureType->getByRefUseTypes(); UNDEF = pending exception */
 zv::Val pt_closure_type_get_by_ref_use_types(zval *closureType);
+/* the ClosureType with every argument of $closureType except $byRefUseTypes
+ * (a ClosureType instance); UNDEF = pending exception */
+zv::Val pt_closure_type_with_by_ref_use_types(zval *closureType, zval *byRefUseTypes);
 /* $closureType->hasUnresolvedTemplateArgumentType(); false = pending
  * exception */
 [[nodiscard]] bool pt_closure_type_has_unresolved_template_argument(zval *closureType, bool &out);

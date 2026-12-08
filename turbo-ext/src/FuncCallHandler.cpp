@@ -575,6 +575,7 @@ public:
 		}
 		zv::Arr closureTypes = zv::Arr::empty();
 		bool hasOtherMember = false;
+		zv::Arr fixpointTypes = zv::Arr::empty();
 		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
 			zval *member = entry.value().deref().raw();
 			if (Z_TYPE_P(member) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(member), pt_ce_closure_type)) {
@@ -591,7 +592,8 @@ public:
 				}
 			}
 			zval *site = NULL;
-			if (marker != NULL && Z_TYPE_P(marker) == IS_OBJECT && Z_OBJCE_P(marker) == pt_ce_unresolved_template_argument_type) {
+			bool isMarker = marker != NULL && Z_TYPE_P(marker) == IS_OBJECT && Z_OBJCE_P(marker) == pt_ce_unresolved_template_argument_type;
+			if (isMarker) {
 				site = pt_unresolved_template_argument_type_site(marker);
 				if (UNEXPECTED(site == NULL)) return zv::Val();
 				if (!isA(site, PT_CLASS_CLOSURE_EXPR)) site = NULL;
@@ -599,12 +601,45 @@ public:
 			}
 			if (site == NULL) {
 				hasOtherMember = true;
+				if (!isMarker && byRefUseTypes.ref().isArray()) {
+					for (zv::ArrayEntry fixpoint : zv::ArrRef(byRefUseTypes.raw())) {
+						zend_string *name = fixpoint.stringKeyOrNull();
+						if (name == NULL) continue;
+						zval *fixpointType = fixpoint.value().deref().raw();
+						zval *known = fixpointTypes.arrRef().find(name).raw();
+						if (known == NULL) {
+							fixpointTypes.set(name, zv::Val::copyOf(zv::Ref(fixpointType)));
+							continue;
+						}
+						zv::Args unionArgs{known, fixpointType};
+						zv::Val combined = pt_type_combinator_union(2, unionArgs);
+						if (UNEXPECTED(combined.isUndef())) return zv::Val();
+						fixpointTypes.set(name, std::move(combined));
+					}
+				}
 				continue;
 			}
 			zv::Arr pair = zv::Arr::create(2);
 			pair.push(zv::Ref(member));
 			pair.push(zv::Ref(site));
 			closureTypes.push(std::move(pair));
+		}
+		// an invocation that is not followed leaves the by-ref variables
+		// somewhere in the fixpoint of the closure's invocations, wherever
+		// they were narrowed to before it
+		for (zv::ArrayEntry fixpoint : zv::ArrRef(fixpointTypes.raw())) {
+			zend_string *name = fixpoint.stringKey();
+			zv::Val has = pt_mutating_scope_has_variable_type(Z_OBJ_P(scope.raw()), name);
+			if (UNEXPECTED(has.isUndef())) return zv::Val();
+			if (pt_type_trinary_value(has.raw()) != PT_TRI_YES) continue;
+			zv::Val current = pt_mutating_scope_get_variable_type(Z_OBJ_P(scope.raw()), name);
+			if (UNEXPECTED(current.isUndef())) return zv::Val();
+			zv::Args unionArgs{current.raw(), fixpoint.value().deref().raw()};
+			zv::Val type = pt_type_combinator_union(2, unionArgs);
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), name, type.raw(), type.raw(), pt_trinary_singleton(PT_TRI_YES));
+			if (UNEXPECTED(assigned.isUndef())) return zv::Val();
+			scope = std::move(assigned);
 		}
 		zv::Arr result = zv::Arr::create(3);
 		if (zend_hash_num_elements(closureTypes.table()) == 0) {

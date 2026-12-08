@@ -19,6 +19,20 @@ class Foo
 		assertType("1|'a'", $x);
 	}
 
+	public function narrowedBeforeInvocation(int $id): void
+	{
+		$ids = [];
+		$add = function () use (&$ids, $id): void {
+			$ids[] = $id;
+		};
+		assertType('list<int>', $ids);
+		if ($ids === []) {
+			assertType('array{}', $ids);
+			$add();
+			assertType('list<int>', $ids);
+		}
+	}
+
 	public function neverInvoked(): void
 	{
 		$i = 0;

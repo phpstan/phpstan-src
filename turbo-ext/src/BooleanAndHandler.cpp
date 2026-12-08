@@ -55,6 +55,18 @@ public:
 		return true;
 	}
 
+	/* $result->get(Native)Type()->toBoolean()->isTrue()->yes(); false =
+	 * pending exception */
+	[[nodiscard]] static bool isAlwaysTrue(zval *result, bool native, int &out)
+	{
+		zv::Val type = native ? pt_expression_result_get_native_type(result) : pt_expression_result_get_type(result);
+		if (UNEXPECTED(type.isUndef())) return false;
+		ptoh::BooleanOf booleanType;
+		if (UNEXPECTED(!booleanType.init(type.raw()))) return false;
+		out = booleanType.isTrue();
+		return out >= 0;
+	}
+
 	/* Mirrors processExpr(). */
 	zv::Val processExpr(zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scope, zval *storage, zval *nodeCallback, zval *context) const
 	{
@@ -78,6 +90,15 @@ public:
 		if (UNEXPECTED(!ptoh::isExplicitNever(rightExprType.raw(), explicitNever))) return zv::Val();
 		zv::Val hold;
 		zv::Val leftMergedWithRightScope;
+		bool leftAlwaysTrue = false;
+		if (!explicitNever) {
+			int leftTrue;
+			if (UNEXPECTED(!isAlwaysTrue(leftResult.raw(), false, leftTrue))) return zv::Val();
+			if (leftTrue) {
+				if (UNEXPECTED(!isAlwaysTrue(leftResult.raw(), true, leftTrue))) return zv::Val();
+			}
+			leftAlwaysTrue = leftTrue != 0;
+		}
 		if (explicitNever) {
 			zv::Val leftFalseyScope = pt_expression_result_get_falsey_scope(leftResult.raw());
 			if (UNEXPECTED(leftFalseyScope.isUndef())) return zv::Val();
@@ -86,6 +107,11 @@ public:
 			zv::Val constraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(rightScope));
 			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 			leftMergedWithRightScope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(leftFalseyScope.raw()), constraints.raw());
+		} else if (leftAlwaysTrue) {
+			// the right side always runs - for the native types too, as they share the scope
+			zval *rightScope = pt_expression_result_scope(rightResult.raw(), hold);
+			if (UNEXPECTED(rightScope == NULL)) return zv::Val();
+			leftMergedWithRightScope = zv::Val::copyOf(zv::Ref(rightScope));
 		} else {
 			zval *leftScope = pt_expression_result_scope(leftResult.raw(), hold);
 			if (UNEXPECTED(leftScope == NULL)) return zv::Val();

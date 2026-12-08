@@ -121,8 +121,8 @@ function test(A $a, $v, $as, mixed $m, Generic $g, ?stdClass $n): void
 	assertType('stdClass', $a->throwOnFailure($v));
 	assertType('stdClass', throwOnFailure($v));
 	assertType('stdClass', $a->negated($v));
-	assertType("'str'|stdClass|false", $a->boundByTwoParameters($v, 'str'));
-	assertType('stdClass|false', $a->boundByAnotherParameter($v, []));
+	assertType("'str'|stdClass", $a->boundByTwoParameters($v, 'str'));
+	assertType('stdClass', $a->boundByAnotherParameter($v, []));
 	assertType('stdClass', $a->nullable($n));
 	assertType('array|null', $a->validateArray($as));
 	assertType('stdClass|null', $g->classTemplate($n));

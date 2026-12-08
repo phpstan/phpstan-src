@@ -55,6 +55,9 @@ final class BooleanAndHandler implements ExprHandler
 		$rightExprType = $rightResult->getType();
 		if ($rightExprType instanceof NeverType && $rightExprType->isExplicit()) {
 			$leftMergedWithRightScope = $leftResult->getFalseyScope()->addTemplateArgumentConstraints($rightResult->getScope()->getTemplateArgumentConstraints());
+		} elseif ($leftResult->getType()->toBoolean()->isTrue()->yes() && $leftResult->getNativeType()->toBoolean()->isTrue()->yes()) {
+			// the right side always runs - for the native types too, as they share the scope
+			$leftMergedWithRightScope = $rightResult->getScope();
 		} else {
 			$leftMergedWithRightScope = $leftResult->getScope()->mergeWith($rightResult->getScope());
 		}

@@ -91,7 +91,7 @@ class ForeachFoo
 
 			assertType('non-empty-array<string, 1|2|3>', $this->property);
 
-			assertType('0|1|2|3', $i);
+			assertType('1|2|3', $i);
 		}
 
 		$emptyForeachKey = null;
@@ -209,7 +209,7 @@ class ForeachFoo2
 
 			assertType('non-empty-array<string, 1|2|3>', $this->property);
 
-			assertType('int<0, max>', $i);
+			assertType('int<1, max>', $i);
 		}
 
 		$emptyForeachKey = null;

@@ -217,7 +217,10 @@ final class NewHandler implements ExprHandler
 			// the not-yet-stored New_ node, which would re-enter this handler.
 			$objectClasses = $classResult->getType()->getObjectTypeOrClassStringObjectType()->getObjectClassNames();
 			if (count($objectClasses) === 1) {
-				$objectExprResult = $nodeScopeResolver->processExprNode($stmt, new New_(new Name($objectClasses[0]), attributes: [TemplateArgumentFrame::SYNTHETIC_SITE_ATTRIBUTE => true]), $scope, $storage, new NoopNodeCallback(), $context->enterDeep()->withoutTemplateArgumentResolution());
+				// walked for its throw points only, as its own statement - the
+				// argument-less call must not narrow like the real one
+				$objectExpr = new New_(new Name($objectClasses[0]), attributes: [TemplateArgumentFrame::SYNTHETIC_SITE_ATTRIBUTE => true]);
+				$objectExprResult = $nodeScopeResolver->processExprNode(new Stmt\Expression($objectExpr), $objectExpr, $scope, $storage, new NoopNodeCallback(), $context->enterDeep()->withoutTemplateArgumentResolution());
 				$className = $objectClasses[0];
 				$additionalThrowPoints = $objectExprResult->getThrowPoints();
 			} else {

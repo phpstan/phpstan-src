@@ -247,7 +247,10 @@ final class StaticCallHandler implements ExprHandler
 				$objectClasses = $classResult->getType()->getObjectTypeOrClassStringObjectType()->getObjectClassNames();
 			}
 			if (count($objectClasses) === 1) {
-				$objectExprResult = $nodeScopeResolver->processExprNode($stmt, new StaticCall(new Name($objectClasses[0]), $expr->name, []), $scope, $storage, new NoopNodeCallback(), $context->enterDeep()->withoutTemplateArgumentResolution());
+				// walked for its throw points only, as its own statement - the
+				// argument-less call must not narrow like the real one
+				$objectExpr = new StaticCall(new Name($objectClasses[0]), $expr->name, []);
+				$objectExprResult = $nodeScopeResolver->processExprNode(new Stmt\Expression($objectExpr), $objectExpr, $scope, $storage, new NoopNodeCallback(), $context->enterDeep()->withoutTemplateArgumentResolution());
 				$additionalThrowPoints = $objectExprResult->getThrowPoints();
 			} else {
 				$additionalThrowPoints = [InternalThrowPoint::createImplicit($scope, $expr)];

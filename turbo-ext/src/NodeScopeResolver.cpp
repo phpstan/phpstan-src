@@ -162,6 +162,32 @@ pt_property_site pt_nsr_stmt_name_site;
 pt_property_site pt_nsr_hook_fetch_var_site;
 pt_property_site pt_nsr_hook_fetch_name_site;
 pt_property_site pt_nsr_hook_this_name_site;
+pt_property_site pt_nsr_expression_stmt_expr_site;
+
+/* whether any of the SpecifiedTypes' sure, sure-not, alternative types,
+ * deferred augments, new conditional expression holders or holder recipes is
+ * non-empty; false = pending exception */
+[[nodiscard]] bool specifiedTypesNarrow(zend_object *specifiedTypes, bool &out)
+{
+	zv::Val (*const getters[])(zend_object *) = {
+		pt_specified_types_get_sure_types,
+		pt_specified_types_get_sure_not_types,
+		pt_specified_types_get_alternative_types,
+		pt_specified_types_get_deferred_augments,
+		pt_specified_types_get_new_conditional_expression_holders,
+		pt_specified_types_get_conditional_expression_holder_recipes,
+	};
+	for (auto getter : getters) {
+		zv::Val entries = getter(specifiedTypes);
+		if (UNEXPECTED(entries.isUndef())) return false;
+		if (Z_TYPE_P(entries.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(entries.raw())) > 0) {
+			out = true;
+			return true;
+		}
+	}
+	out = false;
+	return true;
+}
 
 /* $container->getByType($className) */
 zv::Val containerGetByType(zval *container, const char *className, size_t len)
@@ -2015,6 +2041,37 @@ private:
 		if (UNEXPECTED(helper == NULL)) return zv::Val();
 		expressionResult = pt_non_nullability_helper_apply_pending_ensure(helper, expr, expressionResult.raw());
 		if (UNEXPECTED(expressionResult.isUndef())) return zv::Val();
+		// a call narrows unconditionally once it returns (assert(), @phpstan-assert)
+		// wherever it appears - the expression statement applies it to its own expression
+		if (isCallLike) {
+			bool isStatementExpr;
+			if (UNEXPECTED(!isInstance(Z_OBJ_P(stmt), PT_CLASS_EXPRESSION_STMT, isStatementExpr))) return zv::Val();
+			if (isStatementExpr) {
+				zval *statementExpr = nodeProperty(pt_nsr_expression_stmt_expr_site, Z_OBJ_P(stmt), PT_LC("expr"));
+				if (UNEXPECTED(statementExpr == NULL)) return zv::Val();
+				isStatementExpr = Z_TYPE_P(statementExpr) == IS_OBJECT && Z_OBJ_P(statementExpr) == exprObject;
+			}
+			if (!isStatementExpr) {
+				zv::Val afterCallScope = expressionResultScope(expressionResult.raw());
+				if (UNEXPECTED(afterCallScope.isUndef())) return zv::Val();
+				zend_object *nullContext = pt_type_specifier_context_create_null();
+				if (UNEXPECTED(nullContext == NULL)) return zv::Val();
+				zval nullContextValue;
+				ZVAL_OBJ(&nullContextValue, nullContext);
+				zv::Val specifiedTypes = pt_expression_result_get_specified_types_for_scope(expressionResult.raw(), afterCallScope.raw(), &nullContextValue);
+				if (UNEXPECTED(specifiedTypes.isUndef())) return zv::Val();
+				// most calls narrow nothing - keep their scope, a new one would
+				// defeat the identity checks of stored results and loop convergence
+				bool narrows;
+				if (UNEXPECTED(!specifiedTypesNarrow(Z_OBJ_P(specifiedTypes.raw()), narrows))) return zv::Val();
+				if (narrows) {
+					zv::Val narrowedScope = pt_mutating_scope_apply_specified_types(Z_OBJ_P(afterCallScope.raw()), specifiedTypes.raw());
+					if (UNEXPECTED(narrowedScope.isUndef())) return zv::Val();
+					expressionResult = pt_expression_result_with_scope(expressionResult.raw(), narrowedScope.raw());
+					if (UNEXPECTED(expressionResult.isUndef())) return zv::Val();
+				}
+			}
+		}
 		if (UNEXPECTED(!thisStoreExpressionResult(storage, expr, expressionResult.raw()))) return zv::Val();
 
 		zv::Val frame = pt_mutating_scope_get_current_template_argument_frame(Z_OBJ_P(scope));

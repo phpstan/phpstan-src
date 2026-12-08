@@ -697,4 +697,22 @@ class CallCallablesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug12448(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12448.php'], [
+			[
+				'Parameter #1 $ai|bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI&Bug12448\\BI, Bug12448\\AI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:22 given.',
+				22,
+			],
+			[
+				'Parameter #1 $ai|bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI&Bug12448\\BI, Bug12448\\BI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:25 given.',
+				25,
+			],
+			[
+				'Parameter #1 $ai|bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI&Bug12448\\BI, Bug12448\\CI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:28 given.',
+				28,
+			],
+		]);
+	}
+
 }

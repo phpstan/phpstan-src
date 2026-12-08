@@ -4868,4 +4868,44 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug12448(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-12448.php'], [
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\AI>::consume() expects Bug12448Consumer\\AI&Bug12448Consumer\\BI, Bug12448Consumer\\AI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:40 given.',
+				40,
+			],
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\AI>::consume() expects Bug12448Consumer\\AI&Bug12448Consumer\\BI, Bug12448Consumer\\BI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:43 given.',
+				43,
+			],
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\AI>::consume() expects Bug12448Consumer\\AI&Bug12448Consumer\\BI, Bug12448Consumer\\CI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:46 given.',
+				46,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug9664(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-9664.php'], [
+			[
+				'Parameter #1 $foo of method Bug9664\\Entity1::setFoo() expects string, null given.',
+				19,
+			],
+			[
+				'Parameter #1 $foo of method Bug9664\\Entity1::setFoo() expects string, null given.',
+				24,
+			],
+		]);
+	}
+
 }

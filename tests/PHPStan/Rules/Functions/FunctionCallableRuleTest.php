@@ -314,7 +314,13 @@ class FunctionCallableRuleTest extends RuleTestCase
 	public function testBug15976(): void
 	{
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-15976.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-15976.php'], [
+			[
+				'Parameter #2 $callback of function array_find expects callable(mixed, int|string=): mixed, Closure(string): true given.',
+				21,
+				'Type string of parameter #1 $item of passed callable needs to be same or wider than parameter type mixed of accepting callable.',
+			],
+		]);
 	}
 
 	public function testConditionallyExecutedCode(): void

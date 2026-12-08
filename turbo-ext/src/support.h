@@ -3499,7 +3499,9 @@ extern zend_class_entry *pt_ce_arrow_function_handler;
  * NULL or IS_NULL for null, $byRefUses NULL for []); the slot readers are in
  * AnalyserValues.h. $result->applyByRefUseScope($scope): the native body for
  * the shadowing class, the method otherwise. UNDEF = pending exception */
-zv::Val pt_process_closure_result_new(zval *scope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, zval *gatheredReturnStatements, zval *gatheredYieldStatements, zval *executionEnds, zval *closureTypeImpurePoints, zval *byRefClosureResultScope = NULL, zval *byRefUses = NULL, zval *dependencies = NULL);
+zv::Val pt_process_closure_result_new(zval *scope, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, zval *gatheredReturnStatements, zval *gatheredYieldStatements, zval *executionEnds, zval *closureTypeImpurePoints, zval *byRefClosureResultScope = NULL, zval *byRefUses = NULL, zval *dependencies = NULL, zval *byRefClosureExitScope = NULL);
+/* $result->getByRefUseExitTypes(); UNDEF = pending exception */
+zv::Val pt_process_closure_result_get_by_ref_use_exit_types(zval *result);
 zv::Val pt_process_closure_result_apply_by_ref_use_scope(zval *result, zval *scope);
 zv::Val pt_process_arrow_function_result_new(zval *expressionResult, zval *arrowFunctionScope, zval *closureTypeThrowPoints, zval *closureTypeImpurePoints, zval *invalidateExpressions);
 /* $closureProcessor->processClosureNode(...) / ->processArrowFunctionNode(...) /

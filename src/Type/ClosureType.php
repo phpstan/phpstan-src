@@ -111,7 +111,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 	 * @param ?SimpleImpurePoint[] $impurePoints
 	 * @param InvalidateExprNode[] $invalidateExpressions
 	 * @param string[] $usedVariables
-	 * @param array<string, Type> $byRefUseTypes per by-ref use of a closure whose effects apply where it is invoked, the marker of its site (see ClosureSignatureInference); for a closure whose invocations are not followed, the fixpoint of any number of them from its creation, which an invocation widens the variable to
+	 * @param array<string, Type> $byRefUseTypes per by-ref use of a closure whose effects apply where it is invoked, the marker of its site (see ClosureSignatureInference); for a closure whose invocations are not analysed, the type an invocation leaves the variable with, which a call widens it to
 	 * @param ClosureOrigin|null $origin the callee of a first-class callable or a partial function application, whose call a call of the closure replays
 	 */
 	public function __construct(

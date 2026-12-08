@@ -153,7 +153,7 @@ final class TemplateArgumentObserver
 	{
 		$contains = false;
 		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains): Type {
-			// by-ref uses carry either markers or the creation-time fixpoint types
+			// by-ref uses carry either markers or the types an invocation leaves them with
 			$byRefUseTypes = $type instanceof ClosureType ? $type->getByRefUseTypes() : [];
 			if (
 				($type instanceof UnresolvedTemplateArgumentType && ClosureSignatureInference::isClosureSignatureMarker($type))

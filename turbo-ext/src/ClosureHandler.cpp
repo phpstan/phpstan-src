@@ -96,6 +96,17 @@ public:
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 		}
 
+		{
+			bool analysed;
+			if (UNEXPECTED(!pt_closure_signature_inference_analyses_closure_invocations(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, analysed))) return zv::Val();
+			if (!analysed) {
+				zv::Val exitTypes = pt_process_closure_result_get_by_ref_use_exit_types(processClosureResult.raw());
+				if (UNEXPECTED(exitTypes.isUndef())) return zv::Val();
+				type = withByRefUseExitTypes(std::move(type), exitTypes.raw());
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+			}
+		}
+
 		zv::Val resultScope;
 		{
 			zv::Val scopeHold;
@@ -104,12 +115,6 @@ public:
 			zv::Val closureScopeHold = zv::Val::copyOf(zv::Ref(closureScope));
 			resultScope = pt_process_closure_result_apply_by_ref_use_scope(processClosureResult.raw(), closureScopeHold.raw());
 			if (UNEXPECTED(resultScope.isUndef())) return zv::Val();
-			bool analysed;
-			if (UNEXPECTED(!pt_closure_signature_inference_analyses_closure_invocations(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, analysed))) return zv::Val();
-			if (!analysed) {
-				type = withByRefUseFixpointTypes(std::move(type), expr, resultScope.raw());
-				if (UNEXPECTED(type.isUndef())) return zv::Val();
-			}
 			zv::Val sites = ptclosure::inferenceCollectSites(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, type.raw());
 			if (UNEXPECTED(sites.isUndef())) return zv::Val();
 			resultScope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(resultScope.raw()), sites.raw());
@@ -140,31 +145,12 @@ public:
 		return ClosureHandler(handler).processExpr(nodeScopeResolver, stmt, expr, scope, storage, nodeCallback, context);
 	}
 
-	/* Mirrors withByRefUseFixpointTypes(); UNDEF = pending exception */
-	static zv::Val withByRefUseFixpointTypes(zv::Val type, zval *expr, zval *resultScope)
+	/* Mirrors withByRefUseExitTypes(); UNDEF = pending exception */
+	static zv::Val withByRefUseExitTypes(zv::Val type, zval *byRefUseExitTypes)
 	{
-		zval *uses = ptclosure::prop(ptclosure::usesSite, expr, PT_LC("uses"));
-		if (UNEXPECTED(uses == NULL)) return zv::Val();
-		if (Z_TYPE_P(uses) != IS_ARRAY) return type;
-		zv::Val usesHold = zv::Val::copyOf(zv::Ref(uses));
-		zv::Arr fixpointTypes = zv::Arr::empty();
-		for (zv::ArrayEntry entry : zv::ArrRef(usesHold.raw())) {
-			zval *use = entry.value().deref().raw();
-			zval *byRef = ptclosure::prop(ptclosure::useByRefSite, use, PT_LC("byRef"));
-			if (UNEXPECTED(byRef == NULL)) return zv::Val();
-			if (!zend_is_true(byRef)) continue;
-			zval *var = ptclosure::prop(ptclosure::useVarSite, use, PT_LC("var"));
-			if (UNEXPECTED(var == NULL)) return zv::Val();
-			zval *name = ptclosure::prop(ptclosure::variableNameSite, var, PT_LC("name"));
-			if (UNEXPECTED(name == NULL)) return zv::Val();
-			if (Z_TYPE_P(name) != IS_STRING) continue;
-			zv::Val variableType = pt_mutating_scope_get_variable_type(Z_OBJ_P(resultScope), Z_STR_P(name));
-			if (UNEXPECTED(variableType.isUndef())) return zv::Val();
-			fixpointTypes.set(Z_STR_P(name), std::move(variableType));
-		}
-		if (zend_hash_num_elements(fixpointTypes.table()) == 0) return type;
+		if (Z_TYPE_P(byRefUseExitTypes) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(byRefUseExitTypes)) == 0) return type;
 
-		return pt_closure_type_with_by_ref_use_types(type.raw(), fixpointTypes.raw());
+		return pt_closure_type_with_by_ref_use_types(type.raw(), byRefUseExitTypes);
 	}
 
 	/* Mirrors getVariableFlow(): the sequence of the uses' reads / escapes, or null */

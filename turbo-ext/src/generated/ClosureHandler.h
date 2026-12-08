@@ -66,11 +66,11 @@ inline constexpr char strings[] =
 	"processExpr\0" /* 653 */
 	"type\0" /* 665 */
 	"PHPStan\\Type\\ClosureType\0" /* 670 */
-	"PhpParser\\Node\\Expr\\Closure\0" /* 695 */
-	"resultScope\0" /* 723 */
-	"withByRefUseFixpointTypes\0" /* 735 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 761 */
-	"getVariableFlow"; /* 791 */
+	"byRefUseExitTypes\0" /* 695 */
+	"withByRefUseExitTypes\0" /* 713 */
+	"PhpParser\\Node\\Expr\\Closure\0" /* 735 */
+	"PHPStan\\Analyser\\VariableFlow\0" /* 763 */
+	"getVariableFlow"; /* 793 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 20), /* __construct $closureTypeResolver */
 	reg::packed(76, 0, 100), /* __construct $expressionResultFactory */
@@ -87,12 +87,11 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(563, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
 	reg::packed(576, 0, 584), /* processExpr $context */
 	reg::packed(389, 0, 619), /* processExpr return */
-	reg::packed(665, 0, 670), /* withByRefUseFixpointTypes $type */
-	reg::packed(364, 0, 695), /* withByRefUseFixpointTypes $expr */
-	reg::packed(723, 0, 483), /* withByRefUseFixpointTypes $resultScope */
-	reg::packed(389, 0, 670), /* withByRefUseFixpointTypes return */
-	reg::packed(364, 0, 695), /* getVariableFlow $expr */
-	reg::packed(389, MAY_BE_NULL, 761), /* getVariableFlow return */
+	reg::packed(665, 0, 670), /* withByRefUseExitTypes $type */
+	reg::packed(695, MAY_BE_ARRAY), /* withByRefUseExitTypes $byRefUseExitTypes */
+	reg::packed(389, 0, 670), /* withByRefUseExitTypes return */
+	reg::packed(364, 0, 735), /* getVariableFlow $expr */
+	reg::packed(389, MAY_BE_NULL, 763), /* getVariableFlow return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -102,8 +101,8 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 352 /* __construct */, 5, 0, 5, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 390 /* supports */, 1, 5, 1, 6, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 653 /* processExpr */, 7, 7, 7, 14, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withByRefUseFixpointTypes = { { 735 /* withByRefUseFixpointTypes */, 3, 15, 3, 18, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getVariableFlow = { { 791 /* getVariableFlow */, 1, 19, 1, 20, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withByRefUseExitTypes = { { 713 /* withByRefUseExitTypes */, 2, 15, 2, 17, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getVariableFlow = { { 793 /* getVariableFlow */, 1, 18, 1, 19, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ClosureHandler

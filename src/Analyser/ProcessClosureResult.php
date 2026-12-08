@@ -10,6 +10,9 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\Node\ExecutionEndNode;
 use PHPStan\Node\InvalidateExprNode;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\NullType;
+use PHPStan\Type\Type;
+use function is_string;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/ProcessClosureResult.cpp')]
 final class ProcessClosureResult
@@ -24,6 +27,7 @@ final class ProcessClosureResult
 	 * @param list<ExecutionEndNode> $executionEnds
 	 * @param ImpurePoint[] $closureTypeImpurePoints already merged in getClosureType() order (property-assign impure points first, then statement result impure points)
 	 * @param ClosureUse[] $byRefUses
+	 * @param MutatingScope|null $byRefClosureExitScope the closure's own scope after one walk of its body entered at $byRefClosureResultScope
 	 */
 	public function __construct(
 		private MutatingScope $scope,
@@ -37,6 +41,7 @@ final class ProcessClosureResult
 		private ?MutatingScope $byRefClosureResultScope = null,
 		private array $byRefUses = [],
 		private ?Dependencies $dependencies = null,
+		private ?MutatingScope $byRefClosureExitScope = null,
 	)
 	{
 	}
@@ -61,6 +66,30 @@ final class ProcessClosureResult
 		}
 
 		return $scope->processClosureScope($this->byRefClosureResultScope, null, $this->byRefUses);
+	}
+
+	/**
+	 * The by-ref variables as an invocation of the closure leaves them, from
+	 * any state the closure keeps them in.
+	 *
+	 * @return array<string, Type>
+	 */
+	public function getByRefUseExitTypes(): array
+	{
+		if ($this->byRefClosureExitScope === null) {
+			return [];
+		}
+
+		$types = [];
+		foreach ($this->byRefUses as $use) {
+			if (!is_string($use->var->name)) {
+				continue;
+			}
+			$name = $use->var->name;
+			$types[$name] = $this->byRefClosureExitScope->hasVariableType($name)->yes() ? $this->byRefClosureExitScope->getVariableType($name) : new NullType();
+		}
+
+		return $types;
 	}
 
 	/**

@@ -18,6 +18,7 @@ use PHPStan\Reflection\BetterReflection\SourceLocator\FileNodesFetcher;
 use PHPStan\Reflection\BetterReflection\SourceLocator\OptimizedSingleFileSourceLocatorRepository;
 use PHPStan\Reflection\BetterReflection\SourceLocator\PhpVersionBlacklistSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipPolyfillSourceLocator;
+use PHPStan\Reflection\BetterReflection\SourceLocator\UnconditionalBuiltinSourceLocator;
 use ReflectionClass;
 use function dirname;
 use function hash;
@@ -93,11 +94,15 @@ final class TestCaseSourceLocatorFactory
 			self::$composerSourceLocatorsCache[$cacheKey] = [new SkipPolyfillSourceLocator(new AggregateSourceLocator($composerLocators), $this->phpVersion)];
 		}
 
-		$locators = self::$composerSourceLocatorsCache[$cacheKey] ?? [];
 		$astLocator = new Locator($this->phpParser);
 		$astPhp8Locator = new Locator($this->php8Parser);
+		$phpInternalSourceLocator = new PhpInternalSourceLocator($astPhp8Locator, $this->phpstormStubsSourceStubber);
 
-		$locators[] = new PhpInternalSourceLocator($astPhp8Locator, $this->phpstormStubsSourceStubber);
+		$locators = [
+			new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->phpVersion),
+			...self::$composerSourceLocatorsCache[$cacheKey] ?? [],
+		];
+		$locators[] = $phpInternalSourceLocator;
 		$locators[] = new AutoloadSourceLocator($this->fileNodesFetcher, true);
 		$locators[] = new PhpVersionBlacklistSourceLocator(new PhpInternalSourceLocator($astLocator, $this->reflectionSourceStubber), $this->phpstormStubsSourceStubber);
 		$locators[] = new PhpVersionBlacklistSourceLocator(new EvaledCodeSourceLocator($astLocator, $this->reflectionSourceStubber), $this->phpstormStubsSourceStubber);

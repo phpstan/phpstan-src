@@ -1,0 +1,5 @@
+parameters:
+	level: 9
+	phpVersion: 80500
+	paths:
+		- src

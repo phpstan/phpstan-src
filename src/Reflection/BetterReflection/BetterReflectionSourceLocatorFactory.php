@@ -35,6 +35,7 @@ use PHPStan\Reflection\BetterReflection\SourceLocator\RewriteClassAliasSourceLoc
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipBundledPolyfillSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipClassAliasSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipPolyfillSourceLocator;
+use PHPStan\Reflection\BetterReflection\SourceLocator\UnconditionalBuiltinSourceLocator;
 use function array_merge;
 use function array_unique;
 use function count;
@@ -106,6 +107,15 @@ final class BetterReflectionSourceLocatorFactory
 			}
 
 			$astLocator = new Locator($this->parser);
+			$astPhp8Locator = new Locator($this->php8Parser);
+			$phpInternalSourceLocator = new SkipClassAliasSourceLocator(new CachedPhpInternalSourceLocator(
+				new PhpInternalSourceLocator($astPhp8Locator, $this->phpstormStubsSourceStubber),
+				$this->cache,
+				$this->phpVersion,
+				$this->phpstormStubsSourceStubber,
+				$this->extensionVersionProvider,
+			));
+			$locators[] = new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->phpVersion);
 			$locators[] = $this->skipBundledPolyfills(new AutoloadFunctionsSourceLocator(
 				new AutoloadSourceLocator($this->fileNodesFetcher, false),
 				new ReflectionClassSourceLocator(
@@ -165,8 +175,6 @@ final class BetterReflectionSourceLocatorFactory
 				$batch->scan();
 			}
 
-			$astPhp8Locator = new Locator($this->php8Parser);
-
 			if (count($composerLocators) > 0) {
 				$fileLocators[] = new SkipPolyfillSourceLocator(new AggregateSourceLocator($composerLocators), $this->phpVersion);
 			}
@@ -189,13 +197,7 @@ final class BetterReflectionSourceLocatorFactory
 			}
 
 			$locators[] = new RewriteClassAliasSourceLocator(new AggregateSourceLocator($fileLocators));
-			$locators[] = new SkipClassAliasSourceLocator(new CachedPhpInternalSourceLocator(
-				new PhpInternalSourceLocator($astPhp8Locator, $this->phpstormStubsSourceStubber),
-				$this->cache,
-				$this->phpVersion,
-				$this->phpstormStubsSourceStubber,
-				$this->extensionVersionProvider,
-			));
+			$locators[] = $phpInternalSourceLocator;
 
 			$locators[] = $this->skipBundledPolyfills(new AutoloadSourceLocator($this->fileNodesFetcher, true));
 			$locators[] = new PhpVersionBlacklistSourceLocator(new PhpInternalSourceLocator($astLocator, $this->reflectionSourceStubber), $this->phpstormStubsSourceStubber);

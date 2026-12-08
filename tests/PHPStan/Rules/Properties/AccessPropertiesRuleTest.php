@@ -1337,7 +1337,7 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		$this->checkDynamicProperties = false;
 		$this->analyse([__DIR__ . '/data/closure-this-where-bound.php'], [
 			[
-				'Access to private property ClosureThisWhereBound\\Foo::$secret.',
+				'Access to private property ClosureThisWhereBoundProperties\\Foo::$secret.',
 				30,
 			],
 		]);

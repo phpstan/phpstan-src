@@ -196,7 +196,8 @@ final class ClosureSignatureInference
 			return null;
 		}
 
-		$scopeClasses = $frame->resolve($expr, self::THIS_SCOPE_TEMPLATE_NAME)?->getObjectClassNames() ?? [];
+		$scopeType = $frame->resolve($expr, self::THIS_SCOPE_TEMPLATE_NAME);
+		$scopeClasses = $scopeType !== null ? $scopeType->getObjectClassNames() : [];
 		if ($scopeClasses === []) {
 			// bound without a scope: the closure keeps the one it was created in
 			$classReflection = $scope->getClassReflection();

@@ -63,10 +63,38 @@ function unwrapBox(callable $f): Box
 	return $f();
 }
 
+/**
+ * @template U
+ * @param (callable(): Box<U>)|null $f
+ * @return Box<U>
+ */
+function unwrapNullableBox(?callable $f): Box
+{
+	return $f();
+}
+
+/**
+ * @template U
+ * @param (callable(): Box<U>)|string $f
+ * @return Box<U>
+ */
+function unwrapBoxOrString(callable|string $f): Box
+{
+	return $f();
+}
+
 function closureReturnsToCallableReturn(): void
 {
 	assertType('Bug15415\Box<array{1}>', unwrapBox(fn (): Box => new Box([1])));
 	assertType('Bug15415\Box<array{1}>', unwrapBox(function (): Box {
+		return new Box([1]);
+	}));
+	assertType('Bug15415\Box<array{1}>', unwrapNullableBox(fn (): Box => new Box([1])));
+	assertType('Bug15415\Box<array{1}>', unwrapNullableBox(function (): Box {
+		return new Box([1]);
+	}));
+	assertType('Bug15415\Box<array{1}>', unwrapBoxOrString(fn (): Box => new Box([1])));
+	assertType('Bug15415\Box<array{1}>', unwrapBoxOrString(function (): Box {
 		return new Box([1]);
 	}));
 }

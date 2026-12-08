@@ -49,35 +49,34 @@ inline constexpr char strings[] =
 	"observeClosureSend\0" /* 398 */
 	"PHPStan\\Type\\ClosureType\0" /* 417 */
 	"observeClosureSendToCallable\0" /* 442 */
-	"callableMembers\0" /* 471 */
-	"closureType\0" /* 487 */
-	"escapeByRefUses\0" /* 499 */
-	"escapeClosures\0" /* 515 */
-	"collectArgument\0" /* 530 */
-	"site\0" /* 546 */
-	"PhpParser\\Node\\Expr\0" /* 551 */
-	"classTemplates\0" /* 571 */
-	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 586 */
-	"null\0" /* 623 */
-	"collectCall\0" /* 628 */
-	"templates\0" /* 640 */
-	"replaceInferableTemplates\0" /* 650 */
-	"isCallArgument\0" /* 676 */
-	"observeSend\0" /* 691 */
-	"declaredArgument\0" /* 703 */
-	"argument\0" /* 720 */
-	"variance\0" /* 729 */
-	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 738 */
-	"observeArgumentSend\0" /* 780 */
-	"marker\0" /* 800 */
-	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 807 */
-	"observeMarkerSend\0" /* 859 */
-	"isInertSendTarget\0" /* 877 */
-	"observeArgument\0" /* 895 */
-	"observeClosureReturn\0" /* 911 */
-	"observeLowerBound\0" /* 932 */
-	"isUninformativeSendTarget\0" /* 950 */
-	"hasOnlyInferableTemplates"; /* 976 */
+	"closureType\0" /* 471 */
+	"escapeByRefUses\0" /* 483 */
+	"escapeClosures\0" /* 499 */
+	"collectArgument\0" /* 514 */
+	"site\0" /* 530 */
+	"PhpParser\\Node\\Expr\0" /* 535 */
+	"classTemplates\0" /* 555 */
+	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 570 */
+	"null\0" /* 607 */
+	"collectCall\0" /* 612 */
+	"templates\0" /* 624 */
+	"replaceInferableTemplates\0" /* 634 */
+	"isCallArgument\0" /* 660 */
+	"observeSend\0" /* 675 */
+	"declaredArgument\0" /* 687 */
+	"argument\0" /* 704 */
+	"variance\0" /* 713 */
+	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 722 */
+	"observeArgumentSend\0" /* 764 */
+	"marker\0" /* 784 */
+	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 791 */
+	"observeMarkerSend\0" /* 843 */
+	"isInertSendTarget\0" /* 861 */
+	"observeArgument\0" /* 879 */
+	"observeClosureReturn\0" /* 895 */
+	"observeLowerBound\0" /* 916 */
+	"isUninformativeSendTarget\0" /* 934 */
+	"hasOnlyInferableTemplates"; /* 960 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* collectSites $type */
 	reg::packed(23, 0, 24), /* collectSites return */
@@ -108,10 +107,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(134, 0, 5), /* observeClosureSendToCallable $declared */
 	reg::packed(143, 0, 417), /* observeClosureSendToCallable $actual */
 	reg::packed(23, 0, 24), /* observeClosureSendToCallable return */
-	reg::packed(134, 0, 5), /* callableMembers $declared */
-	reg::packed(23, 0, 5), /* callableMembers return */
 	reg::packed(386, 0, 24), /* escapeByRefUses $constraints */
-	reg::packed(487, 0, 417), /* escapeByRefUses $closureType */
+	reg::packed(471, 0, 417), /* escapeByRefUses $closureType */
 	reg::packed(23, 0, 24), /* escapeByRefUses return */
 	reg::packed(386, 0, 24), /* escapeClosures $constraints */
 	reg::packed(0, 0, 5), /* escapeClosures $type */
@@ -120,35 +117,35 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(176, 0, 5), /* collectArgument $argumentType */
 	reg::packed(273, MAY_BE_BOOL, reg::NoString, false, false, 113), /* collectArgument $isPure */
 	reg::packed(23, 0, 24), /* collectArgument return */
-	reg::packed(546, 0, 551), /* collectCall $site */
+	reg::packed(530, 0, 535), /* collectCall $site */
 	reg::packed(212, 0, 221), /* collectCall $acceptor */
 	reg::packed(259, MAY_BE_ARRAY), /* collectCall $argumentTypes */
-	reg::packed(571, MAY_BE_NULL, 586, false, false, 623), /* collectCall $classTemplates */
+	reg::packed(555, MAY_BE_NULL, 570, false, false, 607), /* collectCall $classTemplates */
 	reg::packed(23, 0, 24), /* collectCall return */
 	reg::packed(0, 0, 5), /* replaceInferableTemplates $type */
-	reg::packed(546, 0, 551), /* replaceInferableTemplates $site */
-	reg::packed(640, 0, 586), /* replaceInferableTemplates $templates */
+	reg::packed(530, 0, 535), /* replaceInferableTemplates $site */
+	reg::packed(624, 0, 570), /* replaceInferableTemplates $templates */
 	reg::packed(386, 0, 24, true, false), /* replaceInferableTemplates $constraints */
 	reg::packed(23, 0, 5), /* replaceInferableTemplates return */
 	reg::packed(386, 0, 24), /* observeSend $constraints */
 	reg::packed(134, 0, 5), /* observeSend $declared */
 	reg::packed(143, 0, 5), /* observeSend $actual */
-	reg::packed(676, MAY_BE_BOOL, reg::NoString, false, false, 113), /* observeSend $isCallArgument */
+	reg::packed(660, MAY_BE_BOOL, reg::NoString, false, false, 113), /* observeSend $isCallArgument */
 	reg::packed(23, 0, 24), /* observeSend return */
 	reg::packed(386, 0, 24), /* observeArgumentSend $constraints */
-	reg::packed(703, 0, 5), /* observeArgumentSend $declaredArgument */
-	reg::packed(720, 0, 5), /* observeArgumentSend $argument */
-	reg::packed(729, 0, 738), /* observeArgumentSend $variance */
-	reg::packed(676, MAY_BE_BOOL), /* observeArgumentSend $isCallArgument */
+	reg::packed(687, 0, 5), /* observeArgumentSend $declaredArgument */
+	reg::packed(704, 0, 5), /* observeArgumentSend $argument */
+	reg::packed(713, 0, 722), /* observeArgumentSend $variance */
+	reg::packed(660, MAY_BE_BOOL), /* observeArgumentSend $isCallArgument */
 	reg::packed(23, 0, 24), /* observeArgumentSend return */
 	reg::packed(386, 0, 24), /* observeMarkerSend $constraints */
-	reg::packed(703, 0, 5), /* observeMarkerSend $declaredArgument */
-	reg::packed(800, 0, 807), /* observeMarkerSend $marker */
-	reg::packed(729, 0, 738), /* observeMarkerSend $variance */
-	reg::packed(676, MAY_BE_BOOL), /* observeMarkerSend $isCallArgument */
+	reg::packed(687, 0, 5), /* observeMarkerSend $declaredArgument */
+	reg::packed(784, 0, 791), /* observeMarkerSend $marker */
+	reg::packed(713, 0, 722), /* observeMarkerSend $variance */
+	reg::packed(660, MAY_BE_BOOL), /* observeMarkerSend $isCallArgument */
 	reg::packed(23, 0, 24), /* observeMarkerSend return */
 	reg::packed(134, 0, 5), /* isInertSendTarget $declared */
-	reg::packed(676, MAY_BE_BOOL), /* isInertSendTarget $isCallArgument */
+	reg::packed(660, MAY_BE_BOOL), /* isInertSendTarget $isCallArgument */
 	reg::packed(23, MAY_BE_BOOL), /* isInertSendTarget return */
 	reg::packed(386, 0, 24), /* observeArgument $constraints */
 	reg::packed(162, 0, 5), /* observeArgument $parameterType */
@@ -162,7 +159,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(162, 0, 5), /* observeLowerBound $parameterType */
 	reg::packed(176, 0, 5), /* observeLowerBound $argumentType */
 	reg::packed(23, 0, 24), /* observeLowerBound return */
-	reg::packed(703, 0, 5), /* isUninformativeSendTarget $declaredArgument */
+	reg::packed(687, 0, 5), /* isUninformativeSendTarget $declaredArgument */
 	reg::packed(23, MAY_BE_BOOL), /* isUninformativeSendTarget return */
 	reg::packed(0, 0, 5), /* hasOnlyInferableTemplates $type */
 	reg::packed(23, MAY_BE_BOOL), /* hasOnlyInferableTemplates return */
@@ -182,21 +179,20 @@ inline constexpr sigtab::Sig carriesClosureSignatureMarkers = { { 324 /* carries
 inline constexpr sigtab::Sig containsClosureSignatureMarker = { { 355 /* containsClosureSignatureMarker */, 1, 19, 1, 20, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig observeClosureSend = { { 398 /* observeClosureSend */, 3, 21, 3, 24, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig observeClosureSendToCallable = { { 442 /* observeClosureSendToCallable */, 3, 25, 3, 28, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig callableMembers = { { 471 /* callableMembers */, 1, 29, 1, 30, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig escapeByRefUses = { { 499 /* escapeByRefUses */, 2, 31, 2, 33, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig escapeClosures = { { 515 /* escapeClosures */, 2, 34, 2, 36, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectArgument = { { 530 /* collectArgument */, 2, 37, 3, 40, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig collectCall = { { 628 /* collectCall */, 3, 41, 4, 45, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig replaceInferableTemplates = { { 650 /* replaceInferableTemplates */, 4, 46, 4, 50, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeSend = { { 691 /* observeSend */, 3, 51, 4, 55, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeArgumentSend = { { 780 /* observeArgumentSend */, 5, 56, 5, 61, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeMarkerSend = { { 859 /* observeMarkerSend */, 5, 62, 5, 67, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isInertSendTarget = { { 877 /* isInertSendTarget */, 2, 68, 2, 70, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig observeArgument = { { 895 /* observeArgument */, 3, 71, 3, 74, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeClosureReturn = { { 911 /* observeClosureReturn */, 3, 75, 3, 78, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeLowerBound = { { 932 /* observeLowerBound */, 3, 79, 3, 82, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isUninformativeSendTarget = { { 950 /* isUninformativeSendTarget */, 1, 83, 1, 84, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig hasOnlyInferableTemplates = { { 976 /* hasOnlyInferableTemplates */, 1, 85, 1, 86, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig escapeByRefUses = { { 483 /* escapeByRefUses */, 2, 29, 2, 31, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig escapeClosures = { { 499 /* escapeClosures */, 2, 32, 2, 34, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectArgument = { { 514 /* collectArgument */, 2, 35, 3, 38, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig collectCall = { { 612 /* collectCall */, 3, 39, 4, 43, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig replaceInferableTemplates = { { 634 /* replaceInferableTemplates */, 4, 44, 4, 48, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeSend = { { 675 /* observeSend */, 3, 49, 4, 53, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeArgumentSend = { { 764 /* observeArgumentSend */, 5, 54, 5, 59, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeMarkerSend = { { 843 /* observeMarkerSend */, 5, 60, 5, 65, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isInertSendTarget = { { 861 /* isInertSendTarget */, 2, 66, 2, 68, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig observeArgument = { { 879 /* observeArgument */, 3, 69, 3, 72, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeClosureReturn = { { 895 /* observeClosureReturn */, 3, 73, 3, 76, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeLowerBound = { { 916 /* observeLowerBound */, 3, 77, 3, 80, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isUninformativeSendTarget = { { 934 /* isUninformativeSendTarget */, 1, 81, 1, 82, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig hasOnlyInferableTemplates = { { 960 /* hasOnlyInferableTemplates */, 1, 83, 1, 84, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateArgumentObserver

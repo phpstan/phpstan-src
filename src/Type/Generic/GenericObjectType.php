@@ -20,6 +20,7 @@ use PHPStan\Type\ErrorType;
 use PHPStan\Type\InstanceofDeprecated;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IsSuperTypeOfResult;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\RecursionGuard;
 use PHPStan\Type\Type;
@@ -207,7 +208,19 @@ class GenericObjectType extends ObjectType
 				$results[] = $templateType->isValidVariance($this->types[$i], $ancestor->types[$i], $strictVariance);
 			}
 
-			$results[] = IsSuperTypeOfResult::createFromBoolean($thisVariance->validPosition($ancestorVariance));
+			$results[] = IsSuperTypeOfResult::createFromBoolean(
+				$thisVariance->validPosition($ancestorVariance)
+				// a star projection stands for one of the type arguments up to its bound: a covariant
+				// position or template reads it as that bound, and the `mixed` that accepts
+				// any type argument accepts it too
+				|| ($ancestorVariance->bivariant() && (
+					(
+						($thisVariance->covariant() || ($thisVariance->invariant() && $templateType->getVariance()->covariant()))
+						&& $this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes()
+					)
+					|| ($thisVariance->invariant() && !$strictVariance && $this->types[$i] instanceof MixedType && !$this->types[$i] instanceof TemplateType)
+				)),
+			);
 		}
 
 		if (count($results) === 0) {

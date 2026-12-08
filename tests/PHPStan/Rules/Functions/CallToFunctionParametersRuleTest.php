@@ -4180,4 +4180,52 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug10897(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10897.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug10897CheckExplicitMixed(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-10897.php'], [
+			[
+				'Parameter #1 $generator of function Bug10897Rule\\rewindable expects Generator<mixed, Bug10897Rule\\ToString, mixed, mixed>, Generator<mixed, Bug10897Rule\\ToString, *, *> given.',
+				41,
+			],
+		]);
+	}
+
+	public function testGenericStarProjectionArgument(): void
+	{
+		$this->analyse([__DIR__ . '/data/generic-star-projection-argument.php'], [
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxInt expects GenericStarProjectionArgument\\Box<int>, GenericStarProjectionArgument\\Box<*> given.',
+				52,
+			],
+		]);
+	}
+
+	public function testGenericStarProjectionArgumentCheckExplicitMixed(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/generic-star-projection-argument.php'], [
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxMixed expects GenericStarProjectionArgument\\Box<mixed>, GenericStarProjectionArgument\\Box<int> given.',
+				49,
+				'Template type T on class GenericStarProjectionArgument\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxMixed expects GenericStarProjectionArgument\\Box<mixed>, GenericStarProjectionArgument\\Box<*> given.',
+				50,
+			],
+			[
+				'Parameter #1 $box of function GenericStarProjectionArgument\\takeBoxInt expects GenericStarProjectionArgument\\Box<int>, GenericStarProjectionArgument\\Box<*> given.',
+				52,
+			],
+		]);
+	}
+
 }

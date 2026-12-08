@@ -425,7 +425,7 @@ final class VariableLivenessResolver
 			}
 			if ($flow->canContainAnyThrowable) {
 				foreach ($context->catches as [$catchType, $destination]) {
-					if (!$catchType->isSuperTypeOf(new ObjectType(Throwable::class))->yes()) {
+					if ($catchType === null || !$catchType->isSuperTypeOf(new ObjectType(Throwable::class))->yes()) {
 						continue;
 					}
 					$names += $destination;
@@ -433,6 +433,10 @@ final class VariableLivenessResolver
 				}
 			}
 			foreach ($context->catches as [$catchType, $destination]) {
+				if ($catchType === null) {
+					$names += $destination;
+					continue;
+				}
 				$accepts = $catchType->isSuperTypeOf($flow->type);
 				if (!$accepts->no() || !$flow->type->isSuperTypeOf($catchType)->no()) {
 					$names += $destination;
@@ -460,10 +464,22 @@ final class VariableLivenessResolver
 			}
 			$catchContext = new VariableFlowContext($this->liveBefore($finally, $context->return, $context), $breaks, $continues, $outerCatches, $this->liveBefore($finally, $context->uncaught, $context));
 			$catches = [];
+			$deadCatches = [];
 			foreach ($flow->catches as [$type, $catch]) {
-				$catches[] = [$type, $this->liveBefore($catch, $normal, $catchContext)];
+				$destination = $this->liveBefore($catch, $normal, $catchContext);
+				if ($type === null) {
+					$deadCatches += $destination;
+					continue;
+				}
+				$catches[] = [$type, $destination];
 			}
-			return $this->liveBefore($flow->children[0], $normal, new VariableFlowContext($catchContext->return, $breaks, $continues, [...$catches, ...$outerCatches], $catchContext->uncaught));
+			if ($deadCatches === []) {
+				return $this->liveBefore($flow->children[0], $normal, new VariableFlowContext($catchContext->return, $breaks, $continues, [...$catches, ...$outerCatches], $catchContext->uncaught));
+			}
+
+			// a catch no throw point reaches counts as entered from anywhere in
+			// the try block: from its start, its end, and every throw in it
+			return $this->liveBefore($flow->children[0], $normal + $deadCatches, new VariableFlowContext($catchContext->return, $breaks, $continues, [[null, $deadCatches], ...$catches, ...$outerCatches], $catchContext->uncaught)) + $deadCatches;
 		}
 		if ($flow->kind === VariableFlow::READ_ALL) {
 			$this->readNames += $this->mentionedNames;

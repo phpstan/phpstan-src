@@ -40,24 +40,8 @@ class UnusedVariableRuleTest extends RuleTestCase
 				24,
 			],
 			[
-				'Value assigned to variable $before is never read before being overwritten.',
-				32,
-			],
-			[
-				'Value assigned to variable $before is never read before being overwritten.',
-				43,
-			],
-			[
 				'Value assigned to variable $before is never read.',
 				82,
-			],
-			[
-				'Variable $before is never read.',
-				93,
-			],
-			[
-				'Variable $before is never read.',
-				95,
 			],
 		]);
 	}

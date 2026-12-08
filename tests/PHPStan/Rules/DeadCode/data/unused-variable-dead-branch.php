@@ -97,3 +97,53 @@ function absint($maybeint): int
 
 	return $value;
 }
+
+class OtherException extends \Exception
+{
+}
+
+/** @throws OtherException */
+function throwsOther(): void
+{
+}
+
+function readInDeadCatch(): void
+{
+	$x = 1;
+	try {
+		throwsOther();
+	} catch (\LogicException $e) {
+		sink($x);
+	} catch (OtherException $e) {
+	}
+}
+
+function readInDeadCatchAfterReturn(): int
+{
+	try {
+		$x = 1;
+		throwsOther();
+		return 1;
+	} catch (\LogicException $e) {
+		sink($x);
+	} catch (OtherException $e) {
+	}
+
+	return 0;
+}
+
+function readInUnreachedDoWhileCondition(): void
+{
+	$x = 1;
+	do {
+		break;
+	} while ($x > 0);
+}
+
+function readInUnreachedForUpdate(): void
+{
+	$x = 1;
+	for ($i = 0; $i < 10; $i += $x) {
+		break;
+	}
+}

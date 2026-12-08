@@ -16,7 +16,6 @@ use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\NoopNodeCallback;
 use PHPStan\Analyser\StatementContext;
-use PHPStan\Analyser\StatementsHandler;
 use PHPStan\Analyser\StmtHandler;
 use PHPStan\Analyser\VariableFlow;
 use PHPStan\Analyser\VariableFlowBuilder;
@@ -48,12 +47,6 @@ use function is_string;
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/TryCatchHandler.cpp')]
 final class TryCatchHandler implements StmtHandler
 {
-
-	public function __construct(
-		private StatementsHandler $statementsHandler,
-	)
-	{
-	}
 
 	public function supports(Stmt $stmt): bool
 	{
@@ -219,11 +212,9 @@ final class TryCatchHandler implements StmtHandler
 			}
 
 			if (count($matchingThrowPoints) === 0) {
-				$catchFlows[] = [$originalCatchType, $this->statementsHandler->getVariableMentionFlow($catchNode)];
-
 				// the catch block is not reachable, but rules still need to see its statements;
-				// it is entered from where the try block can throw anything, and the result
-				// of the walk does not flow anywhere
+				// it is entered from where the try block can throw anything; its usages count
+				// for template arguments and variables, its scope does not flow anywhere
 				$deadCatchScope = null;
 				foreach ($branchScopeResult->getThrowPoints() as $throwPoint) {
 					$deadCatchScope = $deadCatchScope === null ? $throwPoint->getScope() : $deadCatchScope->mergeWith($throwPoint->getScope());
@@ -231,6 +222,8 @@ final class TryCatchHandler implements StmtHandler
 				$deadCatchScope = ($deadCatchScope ?? $scope->mergeWith($branchScope))->enterCatchType($catchType instanceof NeverType ? $originalCatchType : $catchType, $catchNode->var !== null && is_string($catchNode->var->name) ? $catchNode->var->name : null);
 				$deadCatchResult = $nodeScopeResolver->processStmtNodesInternal($catchNode, $catchNode->stmts, $deadCatchScope, $storage, $nodeCallback, $context);
 				$dependencies[] = $deadCatchResult->getDependencies();
+				$blockScopes[] = $deadCatchResult->getScope();
+				$catchFlows[] = [null, VariableFlow::sequence($catchNode->var !== null ? VariableFlowBuilder::targetWrite($catchNode->var, VariableWrite::KIND_CATCH, $deadCatchResult->getScope(), $storage) : null, $deadCatchResult->getVariableFlow())];
 				continue;
 			}
 

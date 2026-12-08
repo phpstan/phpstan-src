@@ -965,42 +965,6 @@ public:
 		return ok ? std::move(names) : zv::Val();
 	}
 
-	/* Mirrors getVariableMentionFlow(). */
-	zv::Val getVariableMentionFlow(zval *stmt)
-	{
-		zv::Arr names = zv::Arr::empty();
-		bool mentionsEverything = false;
-		if (UNEXPECTED(!collectMentionedVariables(stmt, names, mentionsEverything))) return zv::Val();
-		if (mentionsEverything) return pt_variable_flow_all_mention_all();
-
-		uint32_t count = zend_hash_num_elements(names.table());
-		zval *flows = (zval *) safe_emalloc(count > 0 ? count : 1, sizeof(zval), 0);
-		uint32_t built = 0;
-		bool failed = false;
-		for (auto entry : zv::TableRef(names.table())) {
-			zv::Val flow;
-			if (entry.hasStringKey()) {
-				flow = pt_variable_flow_mention(entry.stringKey());
-			} else {
-				zend_type_error("PHPStan\\Analyser\\VariableFlow::mention(): Argument #1 ($name) must be of type string, int given");
-			}
-			if (UNEXPECTED(flow.isUndef())) {
-				failed = true;
-				break;
-			}
-			flows[built++] = flow.take();
-		}
-		zv::Val result;
-		if (!failed) {
-			result = pt_variable_flow_sequence(built, flows);
-		}
-		for (uint32_t i = 0; i < built; i++) {
-			zval_ptr_dtor(&flows[i]);
-		}
-		efree(flows);
-		return result;
-	}
-
 	/* Mirrors getVarTagDependencies(): the classes the @var tags in the
 	 * PHPDocs of the statement reference */
 	zv::Val getVarTagDependencies(zval *stmt, zval *scope)
@@ -3784,12 +3748,6 @@ zv::Val pt_statements_handler_emit_var_tag_changed_node(zval *handler, zval *nod
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("emitvartagchangednode"), 6, argv);
 }
 
-zv::Val pt_statements_handler_get_variable_mention_flow(zval *handler, zval *stmt)
-{
-	if (isNativeHandler(handler)) return StatementsHandler(Z_OBJ_P(handler)).getVariableMentionFlow(stmt);
-	return pt_type_call(Z_OBJ_P(handler), PT_LC("getvariablementionflow"), 1, stmt);
-}
-
 /* }}} */
 
 /* {{{ engine ABI glue: parameter parsing + registration */
@@ -3881,14 +3839,6 @@ PT_MINIT_REGISTRATION(pt_register_statements_handler)
 			Z_PARAM_ARRAY(lastPass)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(StatementsHandler(Z_OBJ_P(ZEND_THIS)).processLoopFinalStmtNodes(nodeScopeResolver, parentNode, stmts, scope, storage, nodeCallback, context, lastPass));
-	});
-
-	cls.method(sigs::getVariableMentionFlow, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *stmt;
-		ZEND_PARSE_PARAMETERS_START(1, 1)
-			Z_PARAM_OBJECT(stmt)
-		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(StatementsHandler(Z_OBJ_P(ZEND_THIS)).getVariableMentionFlow(stmt));
 	});
 
 	cls.method(sigs::getVarTagDependencies, [](INTERNAL_FUNCTION_PARAMETERS) {

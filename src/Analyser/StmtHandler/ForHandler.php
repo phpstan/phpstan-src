@@ -410,8 +410,9 @@ final class ForHandler implements StmtHandler
 		$condition = VariableFlow::sequence(...$conditionFlow);
 		$update = VariableFlow::sequence(...$updateFlow);
 		// the body may run or not whatever the condition says: a write in it
-		// does not make an earlier write dead, and a usage in it counts
-		$loop = VariableFlow::loop($condition, $finalScopeResult->getVariableFlow(), $update, false, true);
+		// does not make an earlier write dead, and a usage in it counts; so
+		// does a usage in an update a body that never reaches its end skips
+		$loop = VariableFlow::loop($condition, $backEdgeDead ? VariableFlow::choice($finalScopeResult->getVariableFlow(), null) : $finalScopeResult->getVariableFlow(), $update, false, true);
 		$initWrites = VariableFlowBuilder::writes(VariableFlow::sequence(...$initFlow));
 		$bindings = [];
 		foreach ($initWrites as $write) {

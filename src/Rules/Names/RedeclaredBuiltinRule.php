@@ -21,7 +21,7 @@ use PHPStan\DependencyInjection\Conditional;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\SignatureMap\UnconditionalBuiltinProvider;
-use PHPStan\Rules\Rule;
+use PHPStan\Rules\MultipleNodeTypesRule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\IntegerRangeType;
 use function array_unique;
@@ -32,13 +32,13 @@ use function sprintf;
  * analysed PHP versions has. A declaration only reachable on PHP versions without the built-in,
  * or guarded by a function_exists() or class_exists() check, is fine.
  *
- * @implements Rule<Node\Stmt>
+ * @implements MultipleNodeTypesRule<Node\Stmt>
  */
 #[Conditional(
 	attribute: new RegisteredRule(level: 0),
 	if: '%featureToggles.reportRedeclaredBuiltins%',
 )]
-final class RedeclaredBuiltinRule implements Rule
+final class RedeclaredBuiltinRule implements MultipleNodeTypesRule
 {
 
 	public function __construct(
@@ -47,6 +47,11 @@ final class RedeclaredBuiltinRule implements Rule
 		private bool $checkWholePhpVersionRange,
 	)
 	{
+	}
+
+	public function getNodeTypes(): array
+	{
+		return [Function_::class, ClassLike::class];
 	}
 
 	public function getNodeType(): string

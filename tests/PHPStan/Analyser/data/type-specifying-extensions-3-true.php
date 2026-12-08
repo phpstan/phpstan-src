@@ -8,6 +8,6 @@ $foo = null;
 $bar = null;
 
 if ((new \PHPStan\Tests\AssertionClass())->assertString($foo) && \PHPStan\Tests\AssertionClass::assertInt($bar)) {
-	assertType('string|null', $foo);
-	assertType('int|null', $bar);
+	assertType('string', $foo);
+	assertType('int', $bar);
 }

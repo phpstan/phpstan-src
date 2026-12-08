@@ -546,7 +546,11 @@ public:
 				if (UNEXPECTED(deepContext.isUndef())) return zv::Val();
 				zv::Val syntheticContext = pt_expression_context_without_template_argument_resolution(deepContext.raw());
 				if (UNEXPECTED(syntheticContext.isUndef())) return zv::Val();
-				zv::Val objectExprResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, syntheticCall.raw(), currentScope.raw(), storage, noopNodeCallback.raw(), syntheticContext.raw());
+				// walked for its throw points only, as its own statement - the
+				// argument-less call must not narrow like the real one
+				zv::Val syntheticStmt = pt_type_new(PT_CLASS_EXPRESSION_STMT, 1, syntheticCall.raw());
+				if (UNEXPECTED(syntheticStmt.isUndef())) return zv::Val();
+				zv::Val objectExprResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, syntheticStmt.raw(), syntheticCall.raw(), currentScope.raw(), storage, noopNodeCallback.raw(), syntheticContext.raw());
 				if (UNEXPECTED(objectExprResult.isUndef())) return zv::Val();
 				borrowed = pt_expression_result_throw_points(objectExprResult.raw(), hold);
 				if (UNEXPECTED(borrowed == NULL)) return zv::Val();

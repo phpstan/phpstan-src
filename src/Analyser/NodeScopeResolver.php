@@ -860,6 +860,24 @@ class NodeScopeResolver
 			// of its walk (an untracked call) is deviced now, from the type
 			// the walk produced
 			$expressionResult = $this->getNonNullabilityHelper()->applyPendingEnsure($expr, $expressionResult);
+			// a call narrows unconditionally once it returns (assert(), @phpstan-assert)
+			// wherever it appears - the expression statement applies it to its own expression
+			if ($expr instanceof Expr\CallLike && !($stmt instanceof Node\Stmt\Expression && $stmt->expr === $expr)) {
+				$afterCallScope = $expressionResult->getScope();
+				$specifiedTypes = $expressionResult->getSpecifiedTypesForScope($afterCallScope, TypeSpecifierContext::createNull());
+				// most calls narrow nothing - keep their scope, a new one would
+				// defeat the identity checks of stored results and loop convergence
+				if (
+					$specifiedTypes->getSureTypes() !== []
+					|| $specifiedTypes->getSureNotTypes() !== []
+					|| $specifiedTypes->getAlternativeTypes() !== []
+					|| $specifiedTypes->getDeferredAugments() !== []
+					|| $specifiedTypes->getNewConditionalExpressionHolders() !== []
+					|| $specifiedTypes->getConditionalExpressionHolderRecipes() !== []
+				) {
+					$expressionResult = $expressionResult->withScope($afterCallScope->applySpecifiedTypes($specifiedTypes));
+				}
+			}
 			$this->storeExpressionResult($storage, $expr, $expressionResult);
 			// Force potential producers before collecting the body's constraints.
 			// Type reads only construct markers; they never register sites as a side effect.

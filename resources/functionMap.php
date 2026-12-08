@@ -299,7 +299,7 @@ return [
 'asin' => ['float', 'number'=>'float'],
 'asinh' => ['float', 'number'=>'float'],
 'asort' => ['bool', '&rw_array_arg'=>'array', 'sort_flags='=>'int'],
-'assert' => ['bool', 'assertion'=>'string|bool', 'description='=>'string|Throwable|null'],
+'assert' => ['true', 'assertion'=>'string|bool', 'description='=>'string|Throwable|null'],
 'assert_options' => ['mixed', 'what'=>'int', 'value='=>'mixed'],
 'ast\get_kind_name' => ['string', 'kind'=>'int'],
 'ast\get_metadata' => ['array<int,ast\Metadata>'],

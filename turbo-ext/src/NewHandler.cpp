@@ -554,7 +554,11 @@ public:
 				if (UNEXPECTED(deepContext.isUndef())) return zv::Val();
 				zv::Val syntheticContext = pt_expression_context_without_template_argument_resolution(deepContext.raw());
 				if (UNEXPECTED(syntheticContext.isUndef())) return zv::Val();
-				zv::Val objectExprResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, syntheticNew.raw(), currentScope.raw(), storage, noopNodeCallback.raw(), syntheticContext.raw());
+				// walked for its throw points only, as its own statement - the
+				// argument-less call must not narrow like the real one
+				zv::Val syntheticStmt = pt_type_new(PT_CLASS_EXPRESSION_STMT, 1, syntheticNew.raw());
+				if (UNEXPECTED(syntheticStmt.isUndef())) return zv::Val();
+				zv::Val objectExprResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, syntheticStmt.raw(), syntheticNew.raw(), currentScope.raw(), storage, noopNodeCallback.raw(), syntheticContext.raw());
 				if (UNEXPECTED(objectExprResult.isUndef())) return zv::Val();
 				objectClass = firstOf(objectClasses.raw(), &null);
 				if (UNEXPECTED(objectClass == NULL)) return zv::Val();

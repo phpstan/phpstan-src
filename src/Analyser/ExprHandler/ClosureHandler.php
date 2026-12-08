@@ -22,6 +22,7 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\ClosureType;
 use function is_string;
 
 /**
@@ -78,10 +79,14 @@ final class ClosureHandler implements ExprHandler
 			$context->getPassedToType(),
 			$context->getNativePassedToType(),
 		);
+		$resultScope = $processClosureResult->applyByRefUseScope($processClosureResult->getScope());
+		if (!$this->closureSignatureInference->analysesClosureInvocations($scope)) {
+			$type = self::withByRefUseFixpointTypes($type, $expr, $resultScope);
+		}
 		$nativeType = $type;
 
 		return $this->expressionResultFactory->create(
-			$processClosureResult->applyByRefUseScope($processClosureResult->getScope())->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
+			$resultScope->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
 			beforeScope: $scope,
 			expr: $expr,
 			variableFlow: self::getVariableFlow($expr),
@@ -94,6 +99,47 @@ final class ClosureHandler implements ExprHandler
 			nativeType: $nativeType,
 			typeCallback: null,
 			dependencies: Dependencies::merge($processClosureResult->getDependencies(), Dependencies::create($scope->getFile(), DependencyTypes::ofClosureType($type, $scope, $expr))),
+		);
+	}
+
+	/**
+	 * A closure created where its invocations are not analysed (see
+	 * ClosureSignatureInference::analysesClosureInvocations()) keeps its by-ref
+	 * variables at the fixpoint of any number of invocations from its creation -
+	 * the types they leave the creation with. An invocation widens them back to
+	 * it, undoing what was narrowed since (FuncCallHandler::processByRefInvocations()).
+	 */
+	private static function withByRefUseFixpointTypes(ClosureType $type, Closure $expr, MutatingScope $resultScope): ClosureType
+	{
+		$fixpointTypes = [];
+		foreach ($expr->uses as $use) {
+			if (!$use->byRef || !is_string($use->var->name)) {
+				continue;
+			}
+			$fixpointTypes[$use->var->name] = $resultScope->getVariableType($use->var->name);
+		}
+		if ($fixpointTypes === []) {
+			return $type;
+		}
+
+		return new ClosureType(
+			$type->getParameters(),
+			$type->getReturnType(),
+			$type->isVariadic(),
+			$type->getTemplateTypeMap(),
+			$type->getResolvedTemplateTypeMap(),
+			$type->getCallSiteVarianceMap(),
+			$type->getTemplateTags(),
+			$type->getThrowPoints(),
+			$type->getImpurePoints(),
+			$type->getInvalidateExpressions(),
+			$type->getUsedVariables(),
+			$type->acceptsNamedArguments(),
+			$type->mustUseReturnValue(),
+			$type->getAsserts(),
+			$type->isStaticClosure(),
+			$fixpointTypes,
+			$type->getOrigin(),
 		);
 	}
 

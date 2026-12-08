@@ -753,6 +753,18 @@ final class ClosureSignatureInference
 	}
 
 	/**
+	 * Whether the closures created here are inferred under a frame: their
+	 * by-ref uses get markers, or the frame knows why they cannot - such as a
+	 * variable bound to another reference after the creation
+	 * (getByRefUseMarkers()). Without one, a closure's by-ref uses stay the
+	 * creation-time fixpoint.
+	 */
+	public function analysesClosureInvocations(MutatingScope $scope): bool
+	{
+		return $this->getFrame($scope) !== null;
+	}
+
+	/**
 	 * Whether the closures written where nothing types them get markers now -
 	 * the observation pass of a body whose variables no outside code reaches.
 	 */

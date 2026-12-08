@@ -1309,11 +1309,18 @@ void containsClosureSignatureMarkerBody(zval *contains, zval *state1, uint32_t a
 			ZVAL_TRUE(contains);
 		}
 	} else if (instanceof_function(Z_OBJCE_P(type), pt_ce_closure_type)) {
-		zv::Val markers = pt_closure_type_get_by_ref_use_types(type);
-		if (UNEXPECTED(markers.isUndef())) return;
-		if (markers.ref().isArray() && zend_hash_num_elements(Z_ARRVAL_P(markers.raw())) > 0) {
-			zval_ptr_dtor(contains);
-			ZVAL_TRUE(contains);
+		// by-ref uses carry either markers or the creation-time fixpoint types
+		zv::Val byRefUseTypes = pt_closure_type_get_by_ref_use_types(type);
+		if (UNEXPECTED(byRefUseTypes.isUndef())) return;
+		if (byRefUseTypes.ref().isArray()) {
+			for (zv::ArrayEntry first : zv::ArrRef(byRefUseTypes.raw())) {
+				zval *marker = first.value().deref().raw();
+				if (Z_TYPE_P(marker) == IS_OBJECT && Z_OBJCE_P(marker) == pt_ce_unresolved_template_argument_type) {
+					zval_ptr_dtor(contains);
+					ZVAL_TRUE(contains);
+				}
+				break;
+			}
 		}
 	}
 	if (Z_TYPE_P(contains) == IS_TRUE) {

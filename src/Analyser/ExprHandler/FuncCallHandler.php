@@ -632,6 +632,7 @@ final class FuncCallHandler implements ExprHandler
 		$members = $calleeType instanceof UnionType ? $calleeType->getTypes() : [$calleeType];
 		$closureTypes = [];
 		$hasOtherMember = false;
+		$fixpointTypes = [];
 		foreach ($members as $member) {
 			if (!$member instanceof ClosureType) {
 				$hasOtherMember = true;
@@ -641,9 +642,24 @@ final class FuncCallHandler implements ExprHandler
 			$marker = $byRefUseTypes[array_key_first($byRefUseTypes) ?? ''] ?? null;
 			if (!$marker instanceof UnresolvedTemplateArgumentType || !$marker->getSite() instanceof Expr\Closure) {
 				$hasOtherMember = true;
+				if (!$marker instanceof UnresolvedTemplateArgumentType) {
+					foreach ($byRefUseTypes as $name => $fixpointType) {
+						$fixpointTypes[$name] = isset($fixpointTypes[$name]) ? TypeCombinator::union($fixpointTypes[$name], $fixpointType) : $fixpointType;
+					}
+				}
 				continue;
 			}
 			$closureTypes[] = [$member, $marker->getSite()];
+		}
+		// an invocation that is not followed leaves the by-ref variables
+		// somewhere in the fixpoint of the closure's invocations, wherever
+		// they were narrowed to before it
+		foreach ($fixpointTypes as $name => $fixpointType) {
+			if (!$scope->hasVariableType($name)->yes()) {
+				continue;
+			}
+			$type = TypeCombinator::union($scope->getVariableType($name), $fixpointType);
+			$scope = $scope->assignVariable($name, $type, $type, TrinaryLogic::createYes());
 		}
 		if ($closureTypes === []) {
 			return [$scope, [], []];

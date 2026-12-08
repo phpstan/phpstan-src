@@ -21,6 +21,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use function array_filter;
+use function array_key_first;
 use function array_merge;
 use function count;
 use function is_string;
@@ -152,9 +153,11 @@ final class TemplateArgumentObserver
 	{
 		$contains = false;
 		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains): Type {
+			// by-ref uses carry either markers or the creation-time fixpoint types
+			$byRefUseTypes = $type instanceof ClosureType ? $type->getByRefUseTypes() : [];
 			if (
 				($type instanceof UnresolvedTemplateArgumentType && ClosureSignatureInference::isClosureSignatureMarker($type))
-				|| ($type instanceof ClosureType && $type->getByRefUseTypes() !== [])
+				|| ($byRefUseTypes[array_key_first($byRefUseTypes) ?? ''] ?? null) instanceof UnresolvedTemplateArgumentType
 			) {
 				$contains = true;
 			}

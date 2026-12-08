@@ -914,6 +914,18 @@ private:
 		return true;
 	}
 
+public:
+	/* new ClosureType(...) with every argument this one's except
+	 * $byRefUseTypes; UNDEF = pending exception */
+	zv::Val withByRefUseTypes(zval *byRefUseTypes) const
+	{
+		ClosureTypeArguments a;
+		if (UNEXPECTED(!ownArguments(a))) return zv::Val();
+		a.byRefUseTypes = byRefUseTypes;
+		return create(a);
+	}
+
+private:
 	/* the own slots as the constructor's arguments, for the twin's
 	 * `new self($..., $this->templateTypeMap, ...)` copies (borrowed);
 	 * false with an Error pending on an uninitialized slot */
@@ -974,6 +986,11 @@ zv::Val pt_closure_type_get_by_ref_use_types(zval *closureType)
 		return zv::Val::copyOf(zv::Ref(byRefUseTypes));
 	}
 	return pt_type_call(Z_OBJ_P(closureType), PT_LC("getbyrefusetypes"), 0, NULL);
+}
+
+zv::Val pt_closure_type_with_by_ref_use_types(zval *closureType, zval *byRefUseTypes)
+{
+	return ClosureType(Z_OBJ_P(closureType)).withByRefUseTypes(byRefUseTypes);
 }
 
 bool pt_closure_type_has_unresolved_template_argument(zval *closureType, bool &out)

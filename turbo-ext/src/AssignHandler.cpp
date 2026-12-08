@@ -1091,7 +1091,7 @@ public:
 	void construct(zval *argv)
 	{
 		zv::ObjRef object(self);
-		for (uint32_t i = 0; i < 20; i++) {
+		for (uint32_t i = 0; i < 21; i++) {
 			object.propAtWrite(i, zv::Val::copyOf(zv::Ref(&argv[i])));
 		}
 	}
@@ -3387,6 +3387,10 @@ private:
 			} else if (ahIs(var, PT_CLASS_PROPERTY_FETCH) || ahIs(var, PT_CLASS_STATIC_PROPERTY_FETCH)) {
 				AH_OKB(emitPropertyAssignAndInitialize(nsr, nodeCallback, storage, var, assignedPropertyExpr, isAssignOp, scopeBeforeAssignEval.raw(), scope));
 			}
+			zval *forgetTargetResult = ahRequire(AH_TARGET(target, offsetSetTargetResult));
+			AH_OKB(forgetTargetResult != NULL);
+			AH_VALB(receiverType, ahTypeOnScope(forgetTargetResult, scope.raw()));
+			AH_SETB(scope, forgetWhatOffsetSetWrites(nsr, scope.raw(), storage, nodeCallback, var, receiverType.raw(), zend_hash_num_elements(Z_ARRVAL_P(dimFetchStack)) == 1));
 		}
 
 		{
@@ -3467,6 +3471,59 @@ private:
 			AH_SETB(scope, pt_mutating_scope_assign_initialized_property(Z_OBJ_P(scope.raw()), receiverType.raw(), Z_STR_P(propertyName)));
 		}
 		return true;
+	}
+
+	/* A write through ArrayAccess calls offsetSet() on the object: forget what
+	 * that call forgets when it is written out (forgetWhatOffsetSetWrites) */
+	zv::Val forgetWhatOffsetSetWrites(zval *nsr, zval *scope, zval *storage, zval *nodeCallback, zval *root, zval *receiverType, bool receiverIsRoot)
+	{
+		if (!receiverIsRoot) {
+			/* the container may be an array the root changes in place */
+			zend_long receiverIsArray = ahTypeOpTri(receiverType, PT_OP_IS_ARRAY, 0, NULL);
+			AH_OK(receiverIsArray >= 0);
+			if (receiverIsArray != PT_TRI_NO) {
+				AH_VAL(invalidateNode, pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, root));
+				AH_OK(nsrCallNodeCallback(nsr, nodeCallback, invalidateNode.raw(), scope, storage));
+				return pt_mutating_scope_invalidate_expression(Z_OBJ_P(scope), root, true);
+			}
+		}
+
+		zv::Val methodName = zv::Val::string(PT_LC("offsetSet"));
+		AH_VAL(methodReflection, pt_mutating_scope_get_method_reflection(Z_OBJ_P(scope), receiverType, Z_STR_P(methodName.raw())));
+		if (methodReflection.isNull()) {
+			AH_VAL(invalidateNode, pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, root));
+			AH_OK(nsrCallNodeCallback(nsr, nodeCallback, invalidateNode.raw(), scope, storage));
+			AH_VAL(invalidatedScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(scope), root, true));
+			return pt_mutating_scope_invalidate_volatile_expressions(Z_OBJ_P(invalidatedScope.raw()), false);
+		}
+
+		zv::Val currentScope = zv::Val::copyOf(zv::Ref(scope));
+		zend_long writesReceiver = pt_method_reflection_writes_receiver(methodReflection.raw());
+		AH_OK(writesReceiver >= 0);
+		AH_VAL(declaringClass, pt_extended_method_reflection_call(methodReflection.raw(), PT_MR_GET_DECLARING_CLASS));
+		if (
+			writesReceiver == PT_TRI_YES
+			|| (Z_TYPE_P(prop(slots::rememberPossiblyImpureFunctionValues)) != IS_TRUE && writesReceiver == PT_TRI_MAYBE)
+		) {
+			// a closure that writes through ArrayAccess makes its caller forget the object
+			AH_VAL(invalidateNode, pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, root));
+			AH_OK(nsrCallNodeCallback(nsr, nodeCallback, invalidateNode.raw(), currentScope.raw(), storage));
+			AH_SET(currentScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(currentScope.raw()), root, true, receiverIsRoot ? declaringClass.raw() : NULL));
+		}
+
+		bool builtin = false;
+		AH_OK(pt_class_reflection_is_builtin(Z_OBJ_P(declaringClass.raw()), builtin));
+		if (builtin) {
+			AH_VAL(sideEffects, pt_method_reflection_side_effects(methodReflection.raw()));
+			return pt_mutating_scope_invalidate_global_state_written_by(Z_OBJ_P(currentScope.raw()), sideEffects.raw());
+		}
+		zend_long hasSideEffects = pt_extended_method_reflection_trinary(methodReflection.raw(), PT_MR_HAS_SIDE_EFFECTS);
+		AH_OK(hasSideEffects >= 0);
+		if (hasSideEffects != PT_TRI_NO) {
+			return pt_mutating_scope_invalidate_volatile_expressions(Z_OBJ_P(currentScope.raw()), hasSideEffects == PT_TRI_YES);
+		}
+
+		return currentScope;
 	}
 
 	/* (twin 1824) $keyType NULL for null */
@@ -5352,19 +5409,21 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *argv;
 		uint32_t argc;
-		ZEND_PARSE_PARAMETERS_START(20, 20)
+		ZEND_PARSE_PARAMETERS_START(21, 21)
 			Z_PARAM_VARIADIC('+', argv, argc)
 		ZEND_PARSE_PARAMETERS_END();
-		for (uint32_t i = 0; i < argc - 1; i++) {
+		for (uint32_t i = 0; i < argc - 2; i++) {
 			if (UNEXPECTED(Z_TYPE(argv[i]) != IS_OBJECT)) {
 				zend_argument_type_error(i + 1, "must be of type object, %s given", zend_zval_value_name(&argv[i]));
 				RETURN_THROWS();
 			}
 		}
-		/* the trailing bool $checkWholePhpVersionRange */
-		if (UNEXPECTED(Z_TYPE(argv[argc - 1]) != IS_TRUE && Z_TYPE(argv[argc - 1]) != IS_FALSE)) {
-			zend_argument_type_error(argc, "must be of type bool, %s given", zend_zval_value_name(&argv[argc - 1]));
-			RETURN_THROWS();
+		/* the trailing bools $checkWholePhpVersionRange and $rememberPossiblyImpureFunctionValues */
+		for (uint32_t i = argc - 2; i < argc; i++) {
+			if (UNEXPECTED(Z_TYPE(argv[i]) != IS_TRUE && Z_TYPE(argv[i]) != IS_FALSE)) {
+				zend_argument_type_error(i + 1, "must be of type bool, %s given", zend_zval_value_name(&argv[i]));
+				RETURN_THROWS();
+			}
 		}
 		AssignHandler(Z_OBJ_P(ZEND_THIS)).construct(argv);
 	});

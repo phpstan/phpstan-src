@@ -66,12 +66,14 @@ use PHPStan\Node\Expr\OriginalForeachKeyExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\Expr\SetOffsetValueTypeExpr;
 use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Node\InvalidateExprNode;
 use PHPStan\Node\IssetExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Node\Variable\VariableWrite;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Node\VirtualNode;
+use PHPStan\Reflection\SideEffects;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
@@ -169,6 +171,8 @@ final class AssignHandler implements ExprHandler
 		private ArrayUnpackingHelper $arrayUnpackingHelper,
 		#[AutowiredParameter(ref: '%featureToggles.checkWholePhpVersionRange%')]
 		private bool $checkWholePhpVersionRange,
+		#[AutowiredParameter]
+		private bool $rememberPossiblyImpureFunctionValues,
 	)
 	{
 	}
@@ -1554,6 +1558,15 @@ final class AssignHandler implements ExprHandler
 						$scope = $scope->assignInitializedProperty($nodeScopeResolver->readStoredResult($var->var, $storage)->getTypeOnScope($scope, $scope->nativeTypesPromoted), $var->name->toString());
 					}
 				}
+				$scope = $this->forgetWhatOffsetSetWrites(
+					$nodeScopeResolver,
+					$scope,
+					$storage,
+					$nodeCallback,
+					$var,
+					$target->getOffsetSetTargetResult()->getTypeOnScope($scope, $scope->nativeTypesPromoted),
+					count($dimFetchStack) === 1,
+				);
 			}
 
 			if (
@@ -1922,6 +1935,54 @@ final class AssignHandler implements ExprHandler
 			specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 			dependencies: Dependencies::merge(...$writeDependencies),
 		);
+	}
+
+	/**
+	 * A write through ArrayAccess (`$storage[$key] = $value`) calls offsetSet()
+	 * on the object: forget what that call forgets when it is written out,
+	 * the reads of every offset included. When the object is not
+	 * the root of the chain ($root[$a][$b] = ...), everything remembered below
+	 * the root is forgotten. When the written container may be an array, the
+	 * root may change without an offsetSet() call: ArrayObject writes a nested
+	 * element in place, and so does a class whose offsetGet() returns by reference.
+	 *
+	 * @param callable(Node $node, Scope $scope): void $nodeCallback
+	 */
+	private function forgetWhatOffsetSetWrites(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, callable $nodeCallback, Expr $root, Type $receiverType, bool $receiverIsRoot): MutatingScope
+	{
+		if (!$receiverIsRoot && !$receiverType->isArray()->no()) {
+			$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($root), $scope, $storage);
+
+			return $scope->invalidateExpression($root, true);
+		}
+
+		$methodReflection = $scope->getMethodReflection($receiverType, 'offsetSet');
+		if ($methodReflection === null) {
+			$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($root), $scope, $storage);
+
+			return $scope->invalidateExpression($root, true)->invalidateVolatileExpressions(false);
+		}
+
+		$sideEffects = $methodReflection->getSideEffects();
+		$writesReceiver = $sideEffects->has(SideEffects::WRITES_THIS)->or($sideEffects->has(SideEffects::WRITES_GLOBAL));
+		if ($writesReceiver->yes() || (!$this->rememberPossiblyImpureFunctionValues && $writesReceiver->maybe())) {
+			// a closure that writes through ArrayAccess makes its caller forget the object
+			$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($root), $scope, $storage);
+			$scope = $scope->invalidateExpression(
+				$root,
+				true,
+				$receiverIsRoot ? $methodReflection->getDeclaringClass() : null,
+			);
+		}
+
+		if ($methodReflection->getDeclaringClass()->isBuiltin()) {
+			return $scope->invalidateGlobalStateWrittenBy($sideEffects);
+		}
+		if (!$methodReflection->hasSideEffects()->no()) {
+			return $scope->invalidateVolatileExpressions($methodReflection->hasSideEffects()->yes());
+		}
+
+		return $scope;
 	}
 
 	/**

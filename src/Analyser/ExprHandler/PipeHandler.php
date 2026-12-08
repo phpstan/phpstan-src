@@ -3,6 +3,7 @@
 namespace PHPStan\Analyser\ExprHandler;
 
 use PhpParser\Node\Arg;
+use PhpParser\Node\ArgPlaceholder;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Pipe;
 use PhpParser\Node\Expr\FuncCall;
@@ -25,6 +26,7 @@ use PHPStan\Node\FunctionCallableNode;
 use PHPStan\Node\MethodCallableNode;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\StaticMethodCallableNode;
+use PHPStan\Parser\PipeTransformerVisitor;
 use PHPStan\Parser\ReversePipeTransformerVisitor;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
@@ -55,24 +57,31 @@ final class PipeHandler implements ExprHandler
 		unset($rightAttributes[ExprPrinter::ATTRIBUTE_CACHE_KEY]);
 		$argAttributes = $expr->getAttribute(ReversePipeTransformerVisitor::ARG_ATTRIBUTES_NAME, []);
 
+		// PHP calls a partial application with one placeholder directly, with the piped
+		// value in place of the placeholder (PipeTransformerVisitor), `f(...)` included
+		$pipedArgPosition = $expr->getAttribute(PipeTransformerVisitor::PIPED_ARG_POSITION_ATTRIBUTE_NAME);
+		$right = $expr->right;
 		$firstClassCallableNode = null;
-		if ($expr->right instanceof FuncCall && $expr->right->isFirstClassCallable()) {
-			$callExpr = new FuncCall($expr->right->name, [
-				new Arg($expr->left, attributes: $argAttributes),
-			], $rightAttributes);
-			$firstClassCallableNode = new FunctionCallableNode($expr->right->name, $expr->right);
-		} elseif ($expr->right instanceof MethodCall && $expr->right->isFirstClassCallable()) {
-			$callExpr = new MethodCall($expr->right->var, $expr->right->name, [
-				new Arg($expr->left, attributes: $argAttributes),
-			], $rightAttributes);
-			$firstClassCallableNode = new MethodCallableNode($expr->right->var, $expr->right->name, $expr->right);
-		} elseif ($expr->right instanceof StaticCall && $expr->right->isFirstClassCallable()) {
-			$callExpr = new StaticCall($expr->right->class, $expr->right->name, [
-				new Arg($expr->left, attributes: $argAttributes),
-			], $rightAttributes);
-			$firstClassCallableNode = new StaticMethodCallableNode($expr->right->class, $expr->right->name, $expr->right);
+		if ($pipedArgPosition !== null && ($right instanceof FuncCall || $right instanceof MethodCall || $right instanceof StaticCall)) {
+			$args = [];
+			foreach ($right->getRawArgs() as $i => $arg) {
+				if ($i === $pipedArgPosition) {
+					$arg = new Arg($expr->left, attributes: $argAttributes, name: $arg instanceof ArgPlaceholder ? $arg->name : null);
+				}
+				$args[] = $arg;
+			}
+			if ($right instanceof FuncCall) {
+				$callExpr = new FuncCall($right->name, $args, $rightAttributes);
+				$firstClassCallableNode = new FunctionCallableNode($right->name, $right);
+			} elseif ($right instanceof MethodCall) {
+				$callExpr = new MethodCall($right->var, $right->name, $args, $rightAttributes);
+				$firstClassCallableNode = new MethodCallableNode($right->var, $right->name, $right);
+			} else {
+				$callExpr = new StaticCall($right->class, $right->name, $args, $rightAttributes);
+				$firstClassCallableNode = new StaticMethodCallableNode($right->class, $right->name, $right);
+			}
 		} else {
-			$callExpr = new FuncCall($expr->right, [
+			$callExpr = new FuncCall($right, [
 				new Arg($expr->left, attributes: $argAttributes),
 			], $rightAttributes);
 		}

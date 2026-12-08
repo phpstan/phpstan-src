@@ -3,6 +3,10 @@
 namespace PHPStan\Rules\Functions;
 
 use PHPStan\Rules\FunctionCallParametersCheck;
+use PHPStan\Rules\NullsafeCheck;
+use PHPStan\Rules\ParameterClosureTypeHelper;
+use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
+use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Testing\RuleTestCase;
@@ -15,23 +19,38 @@ use const PHP_VERSION_ID;
 class FunctionCallableRuleTest extends RuleTestCase
 {
 
+	private bool $checkExplicitMixed = false;
+
 	protected function getRule(): Rule
 	{
 		$reflectionProvider = self::createReflectionProvider();
+		$ruleLevelHelper = new RuleLevelHelper(
+			$reflectionProvider,
+			checkNullables: true,
+			checkThisOnly: false,
+			checkUnionTypes: true,
+			checkExplicitMixed: $this->checkExplicitMixed,
+			checkImplicitMixed: false,
+			checkBenevolentUnionTypes: false,
+			discoveringSymbolsTip: true,
+		);
 
 		return new FunctionCallableRule(
 			$reflectionProvider,
-			new RuleLevelHelper(
+			$ruleLevelHelper,
+			$this->checkExplicitMixed ? new FunctionCallParametersCheck(
+				$ruleLevelHelper,
+				new NullsafeCheck(),
+				new UnresolvableTypeHelper(),
+				new PropertyReflectionFinder(),
 				$reflectionProvider,
-				checkNullables: true,
-				checkThisOnly: false,
-				checkUnionTypes: true,
-				checkExplicitMixed: false,
-				checkImplicitMixed: false,
-				checkBenevolentUnionTypes: false,
-				discoveringSymbolsTip: true,
-			),
-			self::getContainer()->getByType(FunctionCallParametersCheck::class),
+				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
+				checkArgumentTypes: true,
+				checkArgumentsPassedByReference: true,
+				checkExtraArguments: true,
+				checkMissingTypehints: true,
+				checkTemplateTypeBounds: false,
+			) : self::getContainer()->getByType(FunctionCallParametersCheck::class),
 			true,
 			true,
 		);
@@ -289,6 +308,13 @@ class FunctionCallableRuleTest extends RuleTestCase
 				109,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.6.0')]
+	public function testBug15976(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-15976.php'], []);
 	}
 
 	public function testConditionallyExecutedCode(): void

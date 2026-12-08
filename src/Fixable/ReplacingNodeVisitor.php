@@ -16,7 +16,7 @@ use function is_array;
 use function spl_object_id;
 
 /**
- * Applies the NodeFixes of one error to the nodes of one file. Runs after CloningVisitor in the same traversal.
+ * Applies the NodeFixes of one error to the nodes of one file. Runs after PathCloningVisitor in the same traversal.
  *
  * Nodes are matched by their class and position in the file, not by identity, so a rule can take them
  * from any parse of the same file contents. A CollectedDataNode rule parses files itself,
@@ -50,7 +50,7 @@ final class ReplacingNodeVisitor extends NodeVisitorAbstract
 	}
 
 	/**
-	 * CloningVisitor has just cloned $node, its subnodes are still the original nodes.
+	 * PathCloningVisitor has just cloned $node, its subnodes are still the original nodes.
 	 */
 	#[Override]
 	public function enterNode(Node $node): ?Node
@@ -124,7 +124,7 @@ final class ReplacingNodeVisitor extends NodeVisitorAbstract
 	}
 
 	/**
-	 * The nodes returned by the fixes, the rest of the file is cloned unchanged.
+	 * The nodes returned by the fixes, the rest of the file is unchanged.
 	 *
 	 * @return list<Node>
 	 */

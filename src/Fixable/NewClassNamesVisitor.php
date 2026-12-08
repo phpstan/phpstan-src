@@ -97,7 +97,7 @@ final class NewClassNamesVisitor extends NodeVisitorAbstract
 
 	/**
 	 * Whether there is something to write in $newNodes, the nodes returned by fixes.
-	 * The rest of the file is cloned unchanged, so the visitor would not change it.
+	 * The rest of the file is unchanged, so the visitor would not change it.
 	 * Traversing the whole file is skipped when this returns false,
 	 * which matters in files with many fixable errors.
 	 *

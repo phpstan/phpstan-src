@@ -464,12 +464,6 @@ parameters:
 			path: src/Reflection/BetterReflection/SourceLocator/SkipClassAliasSourceLocator.php
 
 		-
-			rawMessage: Creating new PHPStan\Php8StubsMap is not covered by backward compatibility promise. The class might change in a minor PHPStan version.
-			identifier: phpstanApi.constructor
-			count: 1
-			path: src/Reflection/BetterReflection/SourceLocator/UnconditionalBuiltinSourceLocator.php
-
-		-
 			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
 			identifier: phpstanApi.instanceofType
 			count: 3
@@ -509,7 +503,7 @@ parameters:
 			rawMessage: Creating new PHPStan\Php8StubsMap is not covered by backward compatibility promise. The class might change in a minor PHPStan version.
 			identifier: phpstanApi.constructor
 			count: 1
-			path: src/Reflection/SignatureMap/Php8SignatureMapProvider.php
+			path: src/Reflection/SignatureMap/Php8StubsMapFactory.php
 
 		-
 			rawMessage: 'Doing instanceof PHPStan\Type\Constant\ConstantBooleanType is error-prone and deprecated. Use Type::isTrue() or Type::isFalse() instead.'

@@ -19,6 +19,7 @@ use PHPStan\Reflection\BetterReflection\SourceLocator\OptimizedSingleFileSourceL
 use PHPStan\Reflection\BetterReflection\SourceLocator\PhpVersionBlacklistSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\SkipPolyfillSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\UnconditionalBuiltinSourceLocator;
+use PHPStan\Reflection\SignatureMap\UnconditionalBuiltinProvider;
 use ReflectionClass;
 use function dirname;
 use function hash;
@@ -46,6 +47,7 @@ final class TestCaseSourceLocatorFactory
 		private PhpStormStubsSourceStubber $phpstormStubsSourceStubber,
 		private ReflectionSourceStubber $reflectionSourceStubber,
 		private PhpVersion $phpVersion,
+		private UnconditionalBuiltinProvider $unconditionalBuiltinProvider,
 		private array $fileExtensions,
 		private ?array $excludePaths,
 	)
@@ -99,7 +101,7 @@ final class TestCaseSourceLocatorFactory
 		$phpInternalSourceLocator = new PhpInternalSourceLocator($astPhp8Locator, $this->phpstormStubsSourceStubber);
 
 		$locators = [
-			new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->phpVersion),
+			new UnconditionalBuiltinSourceLocator($phpInternalSourceLocator, $this->unconditionalBuiltinProvider, $this->phpVersion),
 			...self::$composerSourceLocatorsCache[$cacheKey] ?? [],
 		];
 		$locators[] = $phpInternalSourceLocator;

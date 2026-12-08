@@ -4005,6 +4005,13 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.6.0')]
+	public function testBug15976(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-15976.php'], []);
+	}
+
 	public function testBug15934(): void
 	{
 		$this->checkMixedWitnessTypes = true;

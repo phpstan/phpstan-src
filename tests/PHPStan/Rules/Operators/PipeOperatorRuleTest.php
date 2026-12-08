@@ -6,6 +6,7 @@ use PHPStan\Rules\Rule as TRule;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use const PHP_VERSION_ID;
 
 /**
  * @extends RuleTestCase<PipeOperatorRule>
@@ -53,6 +54,26 @@ class PipeOperatorRuleTest extends RuleTestCase
 				17,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.5.0')]
+	public function testPartialFunctionApplication(): void
+	{
+		$errors = [];
+		if (PHP_VERSION_ID < 80600) {
+			$errors = [
+				[
+					'Partial function application is supported only on PHP 8.6 and later.',
+					7,
+				],
+				[
+					'Partial function application is supported only on PHP 8.6 and later.',
+					8,
+				],
+			];
+		}
+
+		$this->analyse([__DIR__ . '/data/pipe-operator-partial-function-application.php'], $errors);
 	}
 
 }

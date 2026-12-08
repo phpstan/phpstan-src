@@ -10,10 +10,9 @@
  * ($callResult) and specifyTypesCallback ($callResult, $expr).
  *
  * NodeScopeResolver, ExpressionResult, ExpressionContext, SpecifiedTypes,
- * VariableFlow(Builder) and the php-parser call
- * nodes' isFirstClassCallable() are called through their direct entries; the
- * nodes' getAttributes() / getAttribute() with a default through cached
- * sites.
+ * VariableFlow(Builder) and the php-parser call nodes' getRawArgs() are
+ * called through their direct entries; the nodes' getAttributes() /
+ * getAttribute() with a default through cached sites.
  */
 
 #include "support.h"
@@ -34,6 +33,7 @@ NodeProp pt_pph_method_call_var = PT_NODE_PROP(PT_CLASS_METHOD_CALL, "var");
 NodeProp pt_pph_method_call_name = PT_NODE_PROP(PT_CLASS_METHOD_CALL, "name");
 NodeProp pt_pph_static_call_class = PT_NODE_PROP(PT_CLASS_STATIC_CALL, "class");
 NodeProp pt_pph_static_call_name = PT_NODE_PROP(PT_CLASS_STATIC_CALL, "name");
+NodeProp pt_pph_arg_placeholder_name = PT_NODE_PROP(PT_CLASS_ARG_PLACEHOLDER, "name");
 
 pt_method_site pt_pph_get_attributes_site;
 pt_method_site pt_pph_get_attribute_site;
@@ -42,6 +42,7 @@ pt_method_site pt_pph_get_attribute_site;
 zend_string *pt_pph_virtual_pipe_operator_call = nullptr;
 zend_string *pt_pph_printer_cache_key = nullptr;
 zend_string *pt_pph_arg_attributes = nullptr;
+zend_string *pt_pph_piped_arg_position = nullptr;
 
 /* $node->getAttributes() */
 zv::Val nodeAttributes(zval *node)
@@ -58,15 +59,21 @@ zv::Val argAttributesOf(zval *node)
 	return pt_call_method_cached(pt_pph_get_attribute_site, Z_OBJ_P(node), PT_LC("getattribute"), 2, argv);
 }
 
-/* $node instanceof <class> && $node->isFirstClassCallable(); -1 = pending
- * exception */
-int isFirstClassCallableOf(zval *node, int classIdx)
+/* $node->getAttribute(PipeTransformerVisitor::PIPED_ARG_POSITION_ATTRIBUTE_NAME) */
+zv::Val pipedArgPositionOf(zval *node)
 {
-	int is = ptoh::isInstance(node, classIdx);
-	if (is <= 0) return is;
-	bool firstClassCallable;
-	if (UNEXPECTED(!pt_call_like_is_first_class_callable(Z_OBJ_P(node), firstClassCallable))) return -1;
-	return firstClassCallable ? 1 : 0;
+	zval null;
+	ZVAL_NULL(&null);
+	zv::Args argv{pt_pph_piped_arg_position, &null};
+	return pt_call_method_cached(pt_pph_get_attribute_site, Z_OBJ_P(node), PT_LC("getattribute"), 2, argv);
+}
+
+/* $pipedArgPosition !== null && $node instanceof <class>; -1 = pending
+ * exception */
+int isPipedCallOf(zval *node, zval *pipedArgPosition, int classIdx)
+{
+	if (Z_TYPE_P(pipedArgPosition) == IS_NULL) return 0;
+	return ptoh::isInstance(node, classIdx);
 }
 
 } // namespace
@@ -122,16 +129,21 @@ public:
 		zv::Val argAttributes = argAttributesOf(expr);
 		if (UNEXPECTED(argAttributes.isUndef())) return zv::Val();
 
+		// PHP calls a partial application with one placeholder directly, with the piped
+		// value in place of the placeholder (PipeTransformerVisitor), `f(...)` included
+		zv::Val pipedArgPosition = pipedArgPositionOf(expr);
+		if (UNEXPECTED(pipedArgPosition.isUndef())) return zv::Val();
+
 		zval *left = ptoh::binaryOpLeft(expr);
 		if (UNEXPECTED(left == NULL)) return zv::Val();
 		zv::Val callExpr;
 		zv::Val firstClassCallableNode = zv::Val::null();
-		int isFuncCall = isFirstClassCallableOf(right, PT_CLASS_FUNC_CALL);
+		int isFuncCall = isPipedCallOf(right, pipedArgPosition.raw(), PT_CLASS_FUNC_CALL);
 		if (UNEXPECTED(isFuncCall < 0)) return zv::Val();
 		if (isFuncCall) {
 			zval *name = ptoh::operand(pt_pph_func_call_name, right);
 			if (UNEXPECTED(name == NULL)) return zv::Val();
-			zv::Val args = argList(left, argAttributes.raw());
+			zv::Val args = pipedArgs(right, left, argAttributes.raw(), pipedArgPosition.raw());
 			if (UNEXPECTED(args.isUndef())) return zv::Val();
 			zv::Args callArgs{name, args.raw(), rightAttributes.raw()};
 			callExpr = pt_type_new(PT_CLASS_FUNC_CALL, 3, callArgs);
@@ -140,14 +152,14 @@ public:
 			firstClassCallableNode = pt_type_new(PT_CLASS_FUNCTION_CALLABLE_NODE, 2, nodeArgs);
 			if (UNEXPECTED(firstClassCallableNode.isUndef())) return zv::Val();
 		} else {
-			int isMethodCall = isFirstClassCallableOf(right, PT_CLASS_METHOD_CALL);
+			int isMethodCall = isPipedCallOf(right, pipedArgPosition.raw(), PT_CLASS_METHOD_CALL);
 			if (UNEXPECTED(isMethodCall < 0)) return zv::Val();
 			if (isMethodCall) {
 				zval *var = ptoh::operand(pt_pph_method_call_var, right);
 				if (UNEXPECTED(var == NULL)) return zv::Val();
 				zval *name = ptoh::operand(pt_pph_method_call_name, right);
 				if (UNEXPECTED(name == NULL)) return zv::Val();
-				zv::Val args = argList(left, argAttributes.raw());
+				zv::Val args = pipedArgs(right, left, argAttributes.raw(), pipedArgPosition.raw());
 				if (UNEXPECTED(args.isUndef())) return zv::Val();
 				zv::Args callArgs{var, name, args.raw(), rightAttributes.raw()};
 				callExpr = pt_type_new(PT_CLASS_METHOD_CALL, 4, callArgs);
@@ -160,14 +172,14 @@ public:
 				firstClassCallableNode = pt_type_new(PT_CLASS_METHOD_CALLABLE_NODE, 3, nodeArgs);
 				if (UNEXPECTED(firstClassCallableNode.isUndef())) return zv::Val();
 			} else {
-				int isStaticCall = isFirstClassCallableOf(right, PT_CLASS_STATIC_CALL);
+				int isStaticCall = isPipedCallOf(right, pipedArgPosition.raw(), PT_CLASS_STATIC_CALL);
 				if (UNEXPECTED(isStaticCall < 0)) return zv::Val();
 				if (isStaticCall) {
 					zval *class_ = ptoh::operand(pt_pph_static_call_class, right);
 					if (UNEXPECTED(class_ == NULL)) return zv::Val();
 					zval *name = ptoh::operand(pt_pph_static_call_name, right);
 					if (UNEXPECTED(name == NULL)) return zv::Val();
-					zv::Val args = argList(left, argAttributes.raw());
+					zv::Val args = pipedArgs(right, left, argAttributes.raw(), pipedArgPosition.raw());
 					if (UNEXPECTED(args.isUndef())) return zv::Val();
 					zv::Args callArgs{class_, name, args.raw(), rightAttributes.raw()};
 					callExpr = pt_type_new(PT_CLASS_STATIC_CALL, 4, callArgs);
@@ -274,6 +286,42 @@ private:
 		types.intoReturnValue(return_value);
 	}
 
+	/* $args = $right->getRawArgs(); $args[$pipedArgPosition] = new Arg($expr->left,
+	 * attributes: $argAttributes, name: $placeholder instanceof ArgPlaceholder ?
+	 * $placeholder->name : null) */
+	static zv::Val pipedArgs(zval *right, zval *left, zval *argAttributes, zval *pipedArgPosition)
+	{
+		if (UNEXPECTED(Z_TYPE_P(pipedArgPosition) != IS_LONG)) {
+			zend_type_error("Cannot access offset of type %s on array", zend_zval_value_name(pipedArgPosition));
+			return zv::Val();
+		}
+		zend_ulong position = (zend_ulong) Z_LVAL_P(pipedArgPosition);
+		zv::Val rawArgsHold;
+		zval *rawArgs = pt_call_like_raw_args(Z_OBJ_P(right), rawArgsHold);
+		if (UNEXPECTED(rawArgs == NULL)) return zv::Val();
+		zval null;
+		ZVAL_NULL(&null);
+		zval *name = &null;
+		zval *placeholder = zend_hash_index_find(Z_ARRVAL_P(rawArgs), position);
+		if (placeholder != NULL) {
+			ZVAL_DEREF(placeholder);
+			int isArgPlaceholder = ptoh::isInstance(placeholder, PT_CLASS_ARG_PLACEHOLDER);
+			if (UNEXPECTED(isArgPlaceholder < 0)) return zv::Val();
+			if (isArgPlaceholder) {
+				zval *placeholderName = pt_pph_arg_placeholder_name.of(Z_OBJ_P(placeholder));
+				if (placeholderName != NULL) name = placeholderName;
+			}
+		}
+		zv::Args argArgs{left, false, false, argAttributes, name};
+		zv::Val arg = pt_type_new(PT_CLASS_ARG, 5, argArgs);
+		if (UNEXPECTED(arg.isUndef())) return zv::Val();
+		zv::Arr args = zv::Arr::copyOfTable(Z_ARRVAL_P(rawArgs));
+		args.separate();
+		zval argValue = arg.take();
+		zend_hash_index_update(args.table(), position, &argValue);
+		return zv::Val(std::move(args));
+	}
+
 	/* [new Arg($expr->left, attributes: $argAttributes)] */
 	static zv::Val argList(zval *left, zval *argAttributes)
 	{
@@ -299,6 +347,7 @@ PT_MINIT_REGISTRATION(pt_register_pipe_handler)
 	pt_pph_virtual_pipe_operator_call = zend_string_init_interned(PT_LC("virtualPipeOperatorCall"), 1);
 	pt_pph_printer_cache_key = zend_string_init_interned(PT_LC("phpstan_cache_printer"), 1);
 	pt_pph_arg_attributes = zend_string_init_interned(PT_LC("argAttributes"), 1);
+	pt_pph_piped_arg_position = zend_string_init_interned(PT_LC("pipedArgPosition"), 1);
 
 	reg::Class cls("PHPStan\\Analyser\\ExprHandler\\PipeHandler");
 	ptdecl::PipeHandler::declareClass(cls);

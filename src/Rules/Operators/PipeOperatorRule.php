@@ -5,6 +5,7 @@ namespace PHPStan\Rules\Operators;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
+use PHPStan\Parser\PipeTransformerVisitor;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
@@ -30,6 +31,22 @@ final class PipeOperatorRule implements Rule
 
 	public function processNode(Node $node, Scope $scope): array
 	{
+		if (
+			$node->right instanceof Node\Expr\CallLike
+			&& !$node->right->isFirstClassCallable()
+			&& $node->hasAttribute(PipeTransformerVisitor::PIPED_ARG_POSITION_ATTRIBUTE_NAME)
+			&& !$scope->getPhpVersion()->supportsPartialFunctionApplication()->yes()
+		) {
+			// PipeHandler analyses the call PHP makes instead of the partial application,
+			// so FunctionCallableRule and the others do not see it
+			return [
+				RuleErrorBuilder::message('Partial function application is supported only on PHP 8.6 and later.')
+					->nonIgnorable()
+					->identifier('callable.notSupported')
+					->build(),
+			];
+		}
+
 		$rightType = $this->ruleLevelHelper->findTypeToCheck(
 			$scope,
 			$node->right,

@@ -58,6 +58,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeAlias;
 use PHPStan\Type\TypehintHelper;
 use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use ReflectionClass as CoreReflectionClass;
 use ReflectionException;
@@ -269,12 +270,13 @@ final class ClassReflection
 			$extendedType = $extendsTag->getType();
 
 			if ($this->isGeneric()) {
-				$extendedType = TemplateTypeHelper::resolveTemplateTypes(
+				// `Base<template-type<T, Box, 'T'>>` with T known is the type it names
+				$extendedType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
 					$extendedType,
 					$this->getActiveTemplateTypeMapForAncestorResolution(),
 					$this->getCallSiteVarianceMap(),
 					TemplateTypeVariance::createStatic(),
-				);
+				), false);
 			}
 
 			// a generic parent is a new reflection, remembered so that walking up a generic
@@ -1262,13 +1264,14 @@ final class ClassReflection
 				$implementsTag = $implementsTags[$immediateInterface->getName()];
 				$implementedType = $implementsTag->getType();
 				if ($this->isGeneric()) {
-					$implementedType = TemplateTypeHelper::resolveTemplateTypes(
+					// `Box<template-type<TBox, Box, 'T'>>` with TBox known is the type it names
+					$implementedType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
 						$implementedType,
 						$this->getActiveTemplateTypeMapForAncestorResolution(),
 						$this->getCallSiteVarianceMap(),
 						TemplateTypeVariance::createStatic(),
 						true,
-					);
+					), false);
 				}
 
 				if (

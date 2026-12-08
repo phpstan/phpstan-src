@@ -641,10 +641,10 @@ public:
 		return pt_type_call(v.asObject(), PT_LC("getclassreflection"), 0, NULL);
 	}
 
-	/* TemplateTypeHelper::resolveTemplateTypes($type,
+	/* TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes($type,
 	 * $this->getActiveTemplateTypeMapForAncestorResolution(),
 	 * $this->getCallSiteVarianceMap(), TemplateTypeVariance::createStatic(),
-	 * $keepErrorTypes) */
+	 * $keepErrorTypes), false) */
 	zv::Val resolveAncestorTemplateTypes(zv::Ref type, bool keepErrorTypes)
 	{
 		zv::Val standins = getActiveTemplateTypeMapForAncestorResolution();
@@ -653,7 +653,9 @@ public:
 		if (UNEXPECTED(callSiteVariances.isUndef())) return zv::Val();
 		zv::Val staticVariance = templateTypeVarianceStatic();
 		if (UNEXPECTED(staticVariance.isUndef())) return zv::Val();
-		return pt_type_template_type_helper_resolve_template_types(type.raw(), standins.raw(), callSiteVariances.raw(), staticVariance.raw(), keepErrorTypes);
+		zv::Val resolved = pt_type_template_type_helper_resolve_template_types(type.raw(), standins.raw(), callSiteVariances.raw(), staticVariance.raw(), keepErrorTypes);
+		if (UNEXPECTED(resolved.isUndef())) return zv::Val();
+		return pt_type_utils_resolve_late_resolvable_types_ex(resolved.raw(), false);
 	}
 
 	/* }}} */

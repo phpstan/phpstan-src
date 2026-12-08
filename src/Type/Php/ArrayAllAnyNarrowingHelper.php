@@ -2,19 +2,41 @@
 
 namespace PHPStan\Type\Php;
 
+use PhpParser\Node;
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\Assign;
+use PhpParser\Node\Expr\AssignOp;
+use PhpParser\Node\Expr\AssignRef;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\PostDec;
+use PhpParser\Node\Expr\PostInc;
+use PhpParser\Node\Expr\PreDec;
+use PhpParser\Node\Expr\PreInc;
+use PhpParser\Node\Expr\Variable;
+use PhpParser\Node\Name;
+use PhpParser\NodeFinder;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\SpecifiedTypes;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
+use PHPStan\Type\FloatType;
+use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\IntegerType;
+use PHPStan\Type\IntersectionType;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
+use PHPStan\Type\UnionType;
 use function count;
 use function in_array;
+use function is_string;
 
 /**
  * Builds the narrowed array type for `array_all` (truthy) and `array_any`
@@ -33,6 +55,7 @@ final class ArrayAllAnyNarrowingHelper
 
 	public function __construct(
 		private ArrayPredicateCallbackResolver $predicateCallbackResolver,
+		private ReflectionProvider $reflectionProvider,
 	)
 	{
 	}
@@ -42,9 +65,15 @@ final class ArrayAllAnyNarrowingHelper
 	 *                     (array_all), false by the predicate being falsey
 	 *                     (array_any).
 	 */
-	public function narrowArrayType(MutatingScope $scope, Type $arrayType, ArrayCallbackPredicate $predicate, bool $truthy): ?Type
+	public function narrowArrayType(MutatingScope $scope, Type $arrayType, Type $callbackType, ArrayCallbackPredicate $predicate, bool $truthy): ?Type
 	{
-		if ($predicate->getExpr() === null) {
+		$expr = $predicate->getExpr();
+		if ($expr === null || $this->writesToPredicateVariables($scope, $predicate, $expr)) {
+			return null;
+		}
+
+		// the narrowed array would replace the template type
+		if ($this->isTemplate($arrayType)) {
 			return null;
 		}
 
@@ -58,12 +87,12 @@ final class ArrayAllAnyNarrowingHelper
 			$constantArrays = $array->getConstantArrays();
 			if (count($constantArrays) > 0) {
 				foreach ($constantArrays as $constantArray) {
-					$results[] = $this->narrowConstantArray($scope, $constantArray, $predicate, $truthy);
+					$results[] = $this->narrowConstantArray($scope, $constantArray, $callbackType, $predicate, $truthy);
 				}
 				continue;
 			}
 
-			[$newKey, $newValue, $rejected] = $this->narrowElement($scope, $array->getIterableKeyType(), $array->getIterableValueType(), $predicate, $truthy);
+			[$newKey, $newValue, $rejected] = $this->narrowElement($scope, $array->getIterableKeyType(), $array->getIterableValueType(), $callbackType, $predicate, $truthy);
 			if ($rejected) {
 				$results[] = new ConstantArrayType([], []);
 				continue;
@@ -72,7 +101,20 @@ final class ArrayAllAnyNarrowingHelper
 			$results[] = new ArrayType($newKey, $newValue);
 		}
 
-		return TypeCombinator::union(...$results);
+		$narrowedType = TypeCombinator::union(...$results);
+
+		// The scope intersects the narrowed type with the argument's type. In a union
+		// that can lose the empty array, which satisfies the result for any predicate:
+		// array<string> and array<int> have no common type. Do not narrow then.
+		$emptyArray = new ConstantArrayType([], []);
+		if (
+			!$arrayType->isSuperTypeOf($emptyArray)->no()
+			&& TypeCombinator::intersect($arrayType, $narrowedType)->isSuperTypeOf($emptyArray)->no()
+		) {
+			return null;
+		}
+
+		return $narrowedType;
 	}
 
 	/**
@@ -92,7 +134,7 @@ final class ArrayAllAnyNarrowingHelper
 		return $specifiedTypes->setRootExpr($node);
 	}
 
-	private function narrowConstantArray(MutatingScope $scope, ConstantArrayType $constantArray, ArrayCallbackPredicate $predicate, bool $truthy): Type
+	private function narrowConstantArray(MutatingScope $scope, ConstantArrayType $constantArray, Type $callbackType, ArrayCallbackPredicate $predicate, bool $truthy): Type
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();
 		if ($constantArray->isKeyOrderKnown()) {
@@ -104,7 +146,7 @@ final class ArrayAllAnyNarrowingHelper
 			$itemType = $constantArray->getValueTypes()[$i];
 			$optional = in_array($i, $optionalKeys, true);
 
-			[, $newValue, $rejected] = $this->narrowElement($scope, $keyType, $itemType, $predicate, $truthy);
+			[, $newValue, $rejected] = $this->narrowElement($scope, $keyType, $itemType, $callbackType, $predicate, $truthy);
 			if ($rejected) {
 				if ($optional) {
 					// The predicate rejects this element, so satisfying the
@@ -123,7 +165,7 @@ final class ArrayAllAnyNarrowingHelper
 		if ($constantArray->isUnsealed()->yes()) {
 			$unsealedTypes = $constantArray->getUnsealedTypes();
 			if ($unsealedTypes !== null) {
-				[$newKey, $newValue, $rejected] = $this->narrowElement($scope, $unsealedTypes[0], $unsealedTypes[1], $predicate, $truthy);
+				[$newKey, $newValue, $rejected] = $this->narrowElement($scope, $unsealedTypes[0], $unsealedTypes[1], $callbackType, $predicate, $truthy);
 				if (!$rejected) {
 					$builder->makeUnsealed($newKey, $newValue);
 				}
@@ -137,8 +179,15 @@ final class ArrayAllAnyNarrowingHelper
 	 * @return array{Type, Type, bool} the narrowed key and value, plus whether
 	 *                                 the element cannot satisfy the predicate.
 	 */
-	private function narrowElement(MutatingScope $scope, Type $keyType, Type $itemType, ArrayCallbackPredicate $predicate, bool $truthy): array
+	private function narrowElement(MutatingScope $scope, Type $keyType, Type $itemType, Type $callbackType, ArrayCallbackPredicate $predicate, bool $truthy): array
 	{
+		if (
+			$this->isCoerced($scope, $callbackType, 0, $itemType)
+			|| ($predicate->getKeyVar() !== null && $this->isCoerced($scope, $callbackType, 1, $keyType))
+		) {
+			return [$keyType, $itemType, false];
+		}
+
 		[$scope, $itemVarName, $keyVarName] = $this->predicateCallbackResolver->assignPredicateVariables($scope, $predicate, $itemType, $keyType);
 
 		$expr = $predicate->getExpr();
@@ -159,6 +208,114 @@ final class ArrayAllAnyNarrowingHelper
 		$rejected = $newKey instanceof NeverType || $newValue instanceof NeverType;
 
 		return [$newKey, $newValue, $rejected];
+	}
+
+	/**
+	 * An internal function calls its callback in coercive typing mode even with
+	 * strict_types, so a parameter accepting scalars may receive a converted
+	 * value and the predicate then says nothing about the element.
+	 */
+	private function isCoerced(MutatingScope $scope, Type $callbackType, int $position, Type $elementType): bool
+	{
+		if (!$callbackType->isCallable()->yes()) {
+			return false;
+		}
+
+		$scalarType = TypeCombinator::union(new IntegerType(), new FloatType(), new StringType(), new BooleanType());
+		foreach ($callbackType->getCallableParametersAcceptors($scope) as $acceptor) {
+			$parameter = $acceptor->getParameters()[$position] ?? null;
+			if ($parameter === null) {
+				continue;
+			}
+
+			$parameterType = $parameter->getType();
+			if (!$parameterType->isSuperTypeOf($elementType)->yes() && !$scalarType->isSuperTypeOf($parameterType)->no()) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * A predicate assigning to its parameter, or passing it to a function by
+	 * reference, does not test the element.
+	 */
+	private function writesToPredicateVariables(MutatingScope $scope, ArrayCallbackPredicate $predicate, Expr $expr): bool
+	{
+		$names = [];
+		foreach ([$predicate->getItemVar(), $predicate->getKeyVar()] as $variable) {
+			if ($variable === null || !is_string($variable->name)) {
+				continue;
+			}
+
+			$names[] = $variable->name;
+		}
+
+		$nodeFinder = new NodeFinder();
+
+		return $nodeFinder->findFirst($expr, function (Node $node) use ($scope, $names, $nodeFinder): bool {
+			$writtenExprs = [];
+			if ($node instanceof Assign || $node instanceof AssignOp || $node instanceof PreInc || $node instanceof PreDec || $node instanceof PostInc || $node instanceof PostDec) {
+				$writtenExprs[] = $node->var;
+			} elseif ($node instanceof AssignRef) {
+				$writtenExprs[] = $node->var;
+				$writtenExprs[] = $node->expr;
+			} elseif ($node instanceof FuncCall && $node->name instanceof Name && !$node->isFirstClassCallable()) {
+				$writtenExprs = $this->getArgumentsPassedByReference($scope, $node, $node->name);
+			}
+
+			return $nodeFinder->findFirst(
+				$writtenExprs,
+				static fn (Node $written): bool => $written instanceof Variable && in_array($written->name, $names, true),
+			) !== null;
+		}) !== null;
+	}
+
+	/**
+	 * @return list<Expr>
+	 */
+	private function getArgumentsPassedByReference(MutatingScope $scope, FuncCall $funcCall, Name $name): array
+	{
+		if (!$this->reflectionProvider->hasFunction($name, $scope)) {
+			return [];
+		}
+
+		$arguments = [];
+		foreach ($this->reflectionProvider->getFunction($name, $scope)->getVariants() as $variant) {
+			$parameters = $variant->getParameters();
+			foreach ($funcCall->getArgs() as $i => $arg) {
+				$parameter = $parameters[$i] ?? null;
+				if ($parameter === null && $variant->isVariadic() && count($parameters) > 0) {
+					$parameter = $parameters[count($parameters) - 1];
+				}
+				if ($parameter === null || $parameter->passedByReference()->no()) {
+					continue;
+				}
+
+				$arguments[] = $arg->value;
+			}
+		}
+
+		return $arguments;
+	}
+
+	private function isTemplate(Type $type): bool
+	{
+		$isTemplate = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$isTemplate): Type {
+			if ($type instanceof TemplateType) {
+				$isTemplate = true;
+				return $type;
+			}
+			if ($type instanceof UnionType || $type instanceof IntersectionType) {
+				return $traverse($type);
+			}
+
+			return $type;
+		});
+
+		return $isTemplate;
 	}
 
 }

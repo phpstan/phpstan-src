@@ -190,6 +190,23 @@ class Foo {
 		}
 	}
 
+	/**
+	 * @param array<int>|non-empty-array<string> $union
+	 * @param list<int> $list
+	 * @param list<string> $strings
+	 */
+	public function testNoElementNarrowing(array $union, array $list, array $strings) {
+		if (!array_any($union, fn ($value) => is_int($value))) {
+			assertType("array<int>|non-empty-array<string>", $union);
+		}
+		if (!array_any($list, fn (float $value) => is_int($value))) {
+			assertType("list<int>", $list);
+		}
+		if (!array_any($strings, fn ($value) => ($value = trim($value)) !== '')) {
+			assertType("list<string>", $strings);
+		}
+	}
+
 }
 
 /**

@@ -79,7 +79,7 @@ final class ArrayAllFunctionTypeSpecifyingExtension implements FunctionTypeSpeci
 			return new SpecifiedTypes();
 		}
 
-		$narrowedType = $this->narrowingHelper->narrowArrayType($scope, $arrayType, $predicates[0], true);
+		$narrowedType = $this->narrowingHelper->narrowArrayType($scope, $arrayType, $scope->getType($callbackArg), $predicates[0], true);
 		if ($narrowedType === null) {
 			return new SpecifiedTypes();
 		}

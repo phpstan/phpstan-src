@@ -36,10 +36,15 @@ use function substr;
 final class ArrayPredicateCallbackResolver
 {
 
+	/** Stand for the element in a call of a callable, must not clash with the variables of the analysed code. */
+	private const ITEM_PLACEHOLDER = '__phpstanArrayCallbackItem';
+
+	private const KEY_PLACEHOLDER = '__phpstanArrayCallbackKey';
+
 	/**
 	 * Returns the normalized predicates, or null when the callback form cannot
-	 * be analysed (a variable holding a closure, a by-ref/variadic parameter, a
-	 * dynamic name, etc.).
+	 * be analysed (a variable holding a closure, a variadic parameter, a dynamic
+	 * name, etc.).
 	 *
 	 * @return list<ArrayCallbackPredicate>|null
 	 */
@@ -157,7 +162,8 @@ final class ArrayPredicateCallbackResolver
 	/**
 	 * Returns the variable at the given parameter position, null when the
 	 * callback declares no such parameter, or false when the parameter cannot be
-	 * used for narrowing (by-ref, variadic or non-variable/dynamic name).
+	 * used for narrowing (variadic, which holds the arguments rather than the
+	 * element, or non-variable/dynamic name).
 	 *
 	 * @param Param[] $params
 	 */
@@ -168,7 +174,7 @@ final class ArrayPredicateCallbackResolver
 		}
 
 		$param = $params[$position];
-		if ($param->byRef || $param->variadic || !$param->var instanceof Variable || !is_string($param->var->name)) {
+		if ($param->variadic || !$param->var instanceof Variable || !is_string($param->var->name)) {
 			return false;
 		}
 
@@ -183,8 +189,8 @@ final class ArrayPredicateCallbackResolver
 		$itemPosition = $mapping->getItemPosition();
 		$keyPosition = $mapping->getKeyPosition();
 
-		$itemVar = $itemPosition !== null ? new Variable('item') : null;
-		$keyVar = $keyPosition !== null ? new Variable('key') : null;
+		$itemVar = $itemPosition !== null ? new Variable(self::ITEM_PLACEHOLDER) : null;
+		$keyVar = $keyPosition !== null ? new Variable(self::KEY_PLACEHOLDER) : null;
 
 		$args = [];
 		if ($itemVar !== null) {

@@ -320,13 +320,18 @@ class Foo {
 	}
 
 	/**
-	 * A by-ref callback parameter disables narrowing (the callback may rewrite
-	 * elements).
+	 * A by-ref parameter that the predicate does not write to narrows like a
+	 * by-value one, a variadic one holds the arguments and not the element.
 	 *
 	 * @param array<mixed> $array
 	 */
-	public function testByRefParameter($array) {
+	public function testByRefAndVariadicParameter($array) {
 		if (array_all($array, function (&$value) { return is_int($value); })) {
+			assertType("array<int>", $array);
+		}
+		assertType("array<int>", array_filter($array, function (&$value) { return is_int($value); }));
+		assertType("array<mixed>", array_filter($array, fn (...$value) => is_int($value)));
+		if (array_all($array, fn (...$value) => is_int($value))) {
 			assertType("array<mixed>", $array);
 		}
 	}
@@ -358,6 +363,116 @@ class Foo {
 		}
 	}
 
+	/**
+	 * Narrowing a union must not lose the empty array, which satisfies
+	 * array_all() whatever the predicate says.
+	 *
+	 * @param array<string>|non-empty-array<int> $array
+	 */
+	public function testUnionKeepsEmptyArray(array $array) {
+		if (array_all($array, fn ($value) => is_int($value))) {
+			assertType("non-empty-array<int>|array<string>", $array);
+		}
+	}
+
+	/**
+	 * An internal function calls the callback in coercive typing mode, so a
+	 * parameter may receive something else than the element.
+	 *
+	 * @param list<int> $list
+	 * @param array<mixed> $mixed
+	 * @param array<object> $objects
+	 */
+	public function testCoercedParameter(array $list, array $mixed, array $objects) {
+		$ints = [1, 2];
+		if (array_all($ints, fn (float $value) => is_float($value))) {
+			assertType("array{1, 2}", $ints);
+		}
+		if (array_all($list, fn (float $value) => is_float($value))) {
+			assertType("list<int>", $list);
+		}
+		if (array_all($mixed, fn (int $value) => $value > 0)) {
+			assertType("array<mixed>", $mixed);
+		}
+		if (array_all($mixed, 'ArrayAll\isPositive')) {
+			assertType("array<mixed>", $mixed);
+		}
+		if (array_all($objects, fn (\DateTimeInterface $value) => $value instanceof \DateTime)) {
+			assertType("array<DateTime>", $objects);
+		}
+	}
+
+	/**
+	 * A predicate writing to its parameter tests something else than the
+	 * element.
+	 *
+	 * @param list<string> $strings
+	 * @param list<int> $ints
+	 * @param list<array<int>> $arrays
+	 */
+	public function testPredicateWritingToParameter(array $strings, array $ints, array $arrays) {
+		if (array_all($strings, fn ($value) => ($value = trim($value)) === '')) {
+			assertType("list<string>", $strings);
+		}
+		if (array_all($ints, fn ($value) => ++$value === 1)) {
+			assertType("list<int>", $ints);
+		}
+		if (array_all($arrays, fn ($value) => array_shift($value) === null)) {
+			assertType("list<array<int>>", $arrays);
+		}
+		if (array_all($strings, fn ($value) => preg_match('/a/', $value, $matches) === 1 && $value !== '')) {
+			assertType("list<non-empty-string>", $strings);
+		}
+	}
+
+	/**
+	 * @param array<mixed> $mixed
+	 * @param list<string> $strings
+	 * @param array<int, mixed> $intKeys
+	 */
+	public function testOtherWritesAndCoercedKey(array $mixed, array $strings, array $intKeys) {
+		if (array_all($mixed, fn ($value) => settype($value, 'int') && is_int($value))) {
+			assertType("array<mixed>", $mixed);
+		}
+		if (array_all($mixed, fn ($value) => sscanf('1', '%d', $value) === 1 && is_int($value))) {
+			assertType("array<mixed>", $mixed);
+		}
+		if (array_all($strings, fn ($value) => ($value .= 'a') === 'a')) {
+			assertType("list<string>", $strings);
+		}
+		if (array_all($mixed, fn ($value) => is_int($other = &$value) && is_int($value))) {
+			assertType("array<mixed>", $mixed);
+		}
+		if (array_all($intKeys, fn ($value, string $key) => $key === '1')) {
+			assertType("array<int, mixed>", $intKeys);
+		}
+	}
+
+	/**
+	 * The variables standing for the element must not clash with the ones
+	 * holding the callable.
+	 *
+	 * @param array<Other|int> $array
+	 */
+	public function testPlaceholderNames(array $array, IntChecker $item, IntChecker $key) {
+		if (array_all($array, $item->check(...))) {
+			assertType("array<int>", $array);
+		}
+		if (array_all($array, $key->check(...))) {
+			assertType("array<int>", $array);
+		}
+	}
+
+	/**
+	 * @template T of array<int|string>
+	 * @param T $array
+	 */
+	public function testTemplateArray(array $array) {
+		if (array_all($array, fn ($value) => is_int($value))) {
+			assertType("T of array<int|string> (method ArrayAll\Foo::testTemplateArray(), argument)", $array);
+		}
+	}
+
 }
 
 /**
@@ -365,6 +480,37 @@ class Foo {
  */
 function isIntValue(mixed $value, int|string $key): bool {
 	return is_int($value);
+}
+
+/**
+ * @phpstan-assert-if-true int<1, max> $value
+ */
+function isPositive(int $value): bool {
+	return $value > 0;
+}
+
+class Other
+{
+
+	/**
+	 * @phpstan-assert-if-true Other $value
+	 */
+	public function check(mixed $value): bool {
+		return $value instanceof self;
+	}
+
+}
+
+class IntChecker
+{
+
+	/**
+	 * @phpstan-assert-if-true int $value
+	 */
+	public function check(mixed $value): bool {
+		return is_int($value);
+	}
+
 }
 
 }

@@ -487,13 +487,14 @@ public:
 		return true;
 	}
 
-	/* true unless one of the two is an unresolved template argument that
+	/* true unless one of the two carries an unresolved template argument and
 	 * does not equal the other; false with an exception pending */
 	[[nodiscard]] static bool unresolvedPairEqual(zval *ours, zval *theirs, bool &out)
 	{
-		bool oursIsMarker = Z_TYPE_P(ours) == IS_OBJECT && instanceof_function(Z_OBJCE_P(ours), pt_ce_unresolved_template_argument_type);
-		bool theirsIsMarker = Z_TYPE_P(theirs) == IS_OBJECT && instanceof_function(Z_OBJCE_P(theirs), pt_ce_unresolved_template_argument_type);
-		if (!oursIsMarker && !theirsIsMarker) {
+		int hasMarker = pt_type_has_unresolved_template_argument(ours);
+		if (hasMarker == 0) hasMarker = pt_type_has_unresolved_template_argument(theirs);
+		if (UNEXPECTED(hasMarker < 0)) return false;
+		if (hasMarker == 0) {
 			out = true;
 			return true;
 		}

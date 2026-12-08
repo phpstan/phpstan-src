@@ -316,8 +316,9 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 
 	/**
 	 * An unresolved template argument describes as its delegate, but a closure
-	 * whose signature is still being inferred is not the same closure as one
-	 * with the delegate types (see ClosureSignatureInference).
+	 * whose signature is still being inferred (see ClosureSignatureInference),
+	 * or that returns an object whose template arguments are, is not the same
+	 * closure as one with the delegate types.
 	 */
 	private function hasEqualUnresolvedSignature(self $other): bool
 	{
@@ -329,7 +330,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			$pairs[] = [$parameter->getType(), $other->parameters[$i]->getType()];
 		}
 		foreach ($pairs as [$ours, $theirs]) {
-			if (!$ours instanceof UnresolvedTemplateArgumentType && !$theirs instanceof UnresolvedTemplateArgumentType) {
+			if (!$ours->hasUnresolvedTemplateArgumentType() && !$theirs->hasUnresolvedTemplateArgumentType()) {
 				continue;
 			}
 			if (!$ours->equals($theirs)) {

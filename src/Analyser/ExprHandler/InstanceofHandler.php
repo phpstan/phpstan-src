@@ -36,6 +36,10 @@ use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use PHPStan\Type\UnionType;
+use Traversable;
+use function array_key_exists;
+use function array_keys;
 use function array_map;
 use function array_merge;
 use function array_values;
@@ -185,7 +189,9 @@ final class InstanceofHandler implements ExprHandler
 						throw new ShouldNotHappenException();
 					}
 					// a failed check rules out every object of the class, whatever its type arguments
-					$narrowType = $context->true() && $nameStarProjectedType !== null ? $nameStarProjectedType : $nameNarrowType;
+					$narrowType = $context->true() && $nameStarProjectedType !== null
+						? self::inferTypeArguments($nameStarProjectedType, $exprResult->getTypeOnScope($s, $nativeTypesPromoted))
+						: $nameNarrowType;
 					return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $narrowType, $context)->setRootExpr($expr);
 				}
 
@@ -230,7 +236,7 @@ final class InstanceofHandler implements ExprHandler
 	 * would accept any of them. Null when that changes nothing: the class is not generic,
 	 * or only reads its templates.
 	 */
-	private static function createStarProjectedType(string $className): ?Type
+	private static function createStarProjectedType(string $className): ?GenericObjectType
 	{
 		$classReflection = (new ObjectType($className))->getClassReflection();
 		if ($classReflection === null || !$classReflection->isGeneric()) {
@@ -258,6 +264,60 @@ final class InstanceofHandler implements ExprHandler
 			$bounds,
 			variances: array_map(static fn (): TemplateTypeVariance => TemplateTypeVariance::createBivariant(), $templateTypes),
 		);
+	}
+
+	/**
+	 * The star projected class with the type arguments that the subject's known
+	 * supertypes determine, like CacheableQuery<T> from Query<T>; stars remain only
+	 * for the rest. Each member of a union subject is narrowed on its own, so that
+	 * Query<A>|Query<B> gives CacheableQuery<A>|CacheableQuery<B>.
+	 */
+	private static function inferTypeArguments(GenericObjectType $starProjectedType, Type $subjectType): Type
+	{
+		$classReflection = $starProjectedType->getClassReflection();
+		if ($classReflection === null) {
+			return $starProjectedType;
+		}
+
+		$templateNames = array_keys($classReflection->getTemplateTypeMap()->getTypes());
+		$narrowedTypes = [];
+		foreach ($subjectType instanceof UnionType ? $subjectType->getTypes() : [$subjectType] as $memberType) {
+			if ($memberType->isObject()->no()) {
+				continue;
+			}
+
+			$knownClassReflections = $memberType->getObjectClassReflections();
+			if ($knownClassReflections === [] && $memberType->isIterable()->yes()) {
+				// the objects among iterable<K, V> are Traversable<K, V>
+				$knownClassReflections = (new GenericObjectType(Traversable::class, [$memberType->getIterableKeyType(), $memberType->getIterableValueType()]))->getObjectClassReflections();
+			}
+
+			$typeMap = [];
+			foreach ($knownClassReflections as $knownClassReflection) {
+				foreach ($classReflection->inferTemplateTypesFromAncestor($knownClassReflection) as $name => $type) {
+					$typeMap[$name] = array_key_exists($name, $typeMap) ? TypeCombinator::union($typeMap[$name], $type) : $type;
+				}
+			}
+
+			$types = $starProjectedType->getTypes();
+			$variances = $starProjectedType->getVariances();
+			foreach ($templateNames as $i => $name) {
+				if (!array_key_exists($name, $typeMap)) {
+					continue;
+				}
+
+				$types[$i] = $typeMap[$name];
+				$variances[$i] = TemplateTypeVariance::createInvariant();
+			}
+
+			$narrowedTypes[] = new GenericObjectType($classReflection->getName(), $types, variances: $variances);
+		}
+
+		if ($narrowedTypes === []) {
+			return $starProjectedType;
+		}
+
+		return TypeCombinator::union(...$narrowedTypes);
 	}
 
 }

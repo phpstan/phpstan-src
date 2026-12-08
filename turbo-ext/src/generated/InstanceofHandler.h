@@ -53,8 +53,12 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 414 */
 	"processExpr\0" /* 448 */
 	"className\0" /* 460 */
-	"PHPStan\\Type\\Type\0" /* 470 */
-	"createStarProjectedType"; /* 488 */
+	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 470 */
+	"createStarProjectedType\0" /* 509 */
+	"starProjectedType\0" /* 533 */
+	"subjectType\0" /* 551 */
+	"PHPStan\\Type\\Type\0" /* 563 */
+	"inferTypeArguments"; /* 581 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 24), /* __construct $expressionResultFactory */
 	reg::packed(65, 0, 88), /* __construct $defaultNarrowingHelper */
@@ -70,6 +74,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(184, 0, 414), /* processExpr return */
 	reg::packed(460, MAY_BE_STRING), /* createStarProjectedType $className */
 	reg::packed(184, MAY_BE_NULL, 470), /* createStarProjectedType return */
+	reg::packed(533, 0, 470), /* inferTypeArguments $starProjectedType */
+	reg::packed(551, 0, 563), /* inferTypeArguments $subjectType */
+	reg::packed(184, 0, 563), /* inferTypeArguments return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -79,7 +86,8 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 147 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 185 /* supports */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 448 /* processExpr */, 7, 4, 7, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createStarProjectedType = { { 488 /* createStarProjectedType */, 1, 12, 1, 13, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createStarProjectedType = { { 509 /* createStarProjectedType */, 1, 12, 1, 13, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig inferTypeArguments = { { 581 /* inferTypeArguments */, 2, 14, 2, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::InstanceofHandler

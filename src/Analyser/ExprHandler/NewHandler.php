@@ -75,7 +75,6 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use Throwable;
-use function array_key_exists;
 use function array_keys;
 use function array_map;
 use function array_merge;
@@ -720,41 +719,14 @@ final class NewHandler implements ExprHandler
 			if (count($newParentTypeClassReflections) !== 1) {
 				return $unresolvedArguments();
 			}
-			$newParentTypeClassReflection = $newParentTypeClassReflections[0];
-
-			$ancestorClassReflection = $ancestorClassReflections[0];
-			$ancestorMapping = [];
-			foreach ($ancestorClassReflection->getActiveTemplateTypeMap()->getTypes() as $typeName => $templateType) {
-				if (!$templateType instanceof TemplateType) {
-					continue;
-				}
-
-				$ancestorMapping[$typeName] = $templateType;
-			}
-
-			$resolvedTypeMap = [];
-			foreach ($newParentTypeClassReflection->getActiveTemplateTypeMap()->getTypes() as $typeName => $type) {
-				if (!array_key_exists($typeName, $ancestorMapping)) {
-					continue;
-				}
-
-				$ancestorType = $ancestorMapping[$typeName];
-				if ($type instanceof UnresolvedTemplateArgumentType) {
-					// inferred by the parent constructor under the synthetic node:
-					// this node is the site, the child's template the argument
-					$type = $this->rekeyParentTemplateArgument($type, $node, $ancestorType, $frame, $allowUnresolved);
-				}
-				if (!$ancestorType->getBound()->isSuperTypeOf($type)->yes()) {
-					continue;
-				}
-
-				if (!array_key_exists($ancestorType->getName(), $resolvedTypeMap)) {
-					$resolvedTypeMap[$ancestorType->getName()] = $type;
-					continue;
-				}
-
-				$resolvedTypeMap[$ancestorType->getName()] = TypeCombinator::union($resolvedTypeMap[$ancestorType->getName()], $type);
-			}
+			$resolvedTypeMap = $classReflection->inferTemplateTypesFromAncestor(
+				$newParentTypeClassReflections[0],
+				// inferred by the parent constructor under the synthetic node:
+				// this node is the site, the child's template the argument
+				fn (Type $type, TemplateType $templateType): Type => $type instanceof UnresolvedTemplateArgumentType
+					? $this->rekeyParentTemplateArgument($type, $node, $templateType, $frame, $allowUnresolved)
+					: $type,
+			);
 
 			if ($isStatic) {
 				return new GenericStaticType(

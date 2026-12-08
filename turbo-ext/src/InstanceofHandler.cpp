@@ -450,6 +450,134 @@ private:
 		return zv::Val::adopt(out);
 	}
 
+	/* inferTypeArguments($starProjectedType, $subjectType): the star projected
+	 * class with the type arguments the subject's known supertypes determine,
+	 * each union member on its own */
+	static zv::Val inferTypeArguments(zval *starProjectedType, zval *subjectType)
+	{
+		zv::Val classReflection = pt_type_call(Z_OBJ_P(starProjectedType), PT_LC("getclassreflection"), 0, NULL);
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		if (!classReflection.ref().isObject()) return zv::Val::copyOf(zv::Ref(starProjectedType));
+		zend_object *classReflectionObj = Z_OBJ_P(classReflection.raw());
+
+		zv::Val templateTypeMap = pt_class_reflection_get_template_type_map(classReflectionObj);
+		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
+		zv::Val templateTypes = pt_template_type_map_get_types(templateTypeMap.raw());
+		if (UNEXPECTED(templateTypes.isUndef())) return zv::Val();
+		zv::Val starTypes = pt_type_call(Z_OBJ_P(starProjectedType), PT_LC("gettypes"), 0, NULL);
+		if (UNEXPECTED(starTypes.isUndef())) return zv::Val();
+		zv::Val starVariances = pt_type_call(Z_OBJ_P(starProjectedType), PT_LC("getvariances"), 0, NULL);
+		if (UNEXPECTED(starVariances.isUndef())) return zv::Val();
+		zval *invariant = pt_template_type_variance_singleton(PT_TEMPLATE_TYPE_VARIANCE_INVARIANT);
+		if (UNEXPECTED(invariant == NULL)) return zv::Val();
+		zv::Val name = pt_class_reflection_get_name(classReflectionObj);
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		if (UNEXPECTED(Z_TYPE_P(name.raw()) != IS_STRING)) {
+			zend_type_error("PHPStan\\Reflection\\ClassReflection::getName(): Return value must be of type string, %s returned", zend_zval_value_name(name.raw()));
+			return zv::Val();
+		}
+
+		zv::Val members;
+		if (zv::Ref(subjectType).instanceOf(pt_ce_union_type)) {
+			members = pt_type_op(Z_OBJ_P(subjectType), PT_OP_GET_TYPES, 0, NULL);
+			if (UNEXPECTED(members.isUndef())) return zv::Val();
+		} else {
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Val::copyOf(zv::Ref(subjectType)));
+			members = zv::Val(std::move(single));
+		}
+
+		zv::Arr narrowedTypes = zv::Arr::empty();
+		for (auto member : zv::ArrRef(members.raw())) {
+			zval *memberType = member.value().deref().raw();
+			if (UNEXPECTED(Z_TYPE_P(memberType) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function isObject() on %s", zend_zval_value_name(memberType));
+				return zv::Val();
+			}
+			zv::Val isObject = pt_type_call(Z_OBJ_P(memberType), PT_LC("isobject"), 0, NULL);
+			if (UNEXPECTED(isObject.isUndef())) return zv::Val();
+			if (pt_trinary_value(Z_OBJ_P(isObject.raw())) == PT_TRI_NO) continue;
+
+			zv::Val knownClassReflections = pt_type_op(Z_OBJ_P(memberType), PT_OP_GET_OBJECT_CLASS_REFLECTIONS, 0, NULL);
+			if (UNEXPECTED(knownClassReflections.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(knownClassReflections.raw())) == 0) {
+				zv::Val isIterable = pt_type_call(Z_OBJ_P(memberType), PT_LC("isiterable"), 0, NULL);
+				if (UNEXPECTED(isIterable.isUndef())) return zv::Val();
+				if (pt_trinary_value(Z_OBJ_P(isIterable.raw())) == PT_TRI_YES) {
+					// the objects among iterable<K, V> are Traversable<K, V>
+					zv::Val keyType = pt_type_op(Z_OBJ_P(memberType), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
+					if (UNEXPECTED(keyType.isUndef())) return zv::Val();
+					zv::Val valueType = pt_type_op(Z_OBJ_P(memberType), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
+					if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+					zv::Arr traversableTypes = zv::Arr::create(2);
+					traversableTypes.push(std::move(keyType));
+					traversableTypes.push(std::move(valueType));
+					zend_string *traversableName = zend_string_init(PT_LC("Traversable"), 0);
+					zval traversable;
+					bool ok = pt_generic_object_type_new(&traversable, traversableName, traversableTypes.raw());
+					zend_string_release(traversableName);
+					if (UNEXPECTED(!ok)) return zv::Val();
+					zv::Val traversableType = zv::Val::adopt(traversable);
+					knownClassReflections = pt_type_op(Z_OBJ_P(traversableType.raw()), PT_OP_GET_OBJECT_CLASS_REFLECTIONS, 0, NULL);
+					if (UNEXPECTED(knownClassReflections.isUndef())) return zv::Val();
+				}
+			}
+
+			zv::Arr typeMap = zv::Arr::empty();
+			for (auto known : zv::ArrRef(knownClassReflections.raw())) {
+				zv::Val inferred = pt_class_reflection_infer_template_types_from_ancestor(classReflectionObj, known.value().deref().raw(), NULL, NULL);
+				if (UNEXPECTED(inferred.isUndef())) return zv::Val();
+				for (auto entry : zv::ArrRef(inferred.raw())) {
+					zend_string *key = entry.stringKeyOrNull();
+					if (key == NULL) continue;
+					zval *existing = zend_hash_find(typeMap.table(), key);
+					if (existing == NULL) {
+						typeMap.set(key, zv::Val::copyOf(entry.value().deref()));
+						continue;
+					}
+					zv::Args unionArgv{existing, entry.value().deref().raw()};
+					zv::Val united = pt_type_combinator_union(2, unionArgv);
+					if (UNEXPECTED(united.isUndef())) return zv::Val();
+					typeMap.set(key, std::move(united));
+				}
+			}
+
+			zv::Arr types = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(starTypes.raw())));
+			zv::Arr variances = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(starVariances.raw())));
+			for (auto entry : zv::ArrRef(starTypes.raw())) types.push(zv::Val::copyOf(entry.value().deref()));
+			for (auto entry : zv::ArrRef(starVariances.raw())) variances.push(zv::Val::copyOf(entry.value().deref()));
+			zend_long i = 0;
+			for (auto entry : zv::ArrRef(templateTypes.raw())) {
+				zend_string *templateName = entry.stringKeyOrNull();
+				zval *inferredType = templateName != NULL ? zend_hash_find(typeMap.table(), templateName) : NULL;
+				if (inferredType != NULL) {
+					zval typeCopy;
+					ZVAL_COPY(&typeCopy, inferredType);
+					zend_hash_index_update(types.table(), i, &typeCopy);
+					zval varianceCopy;
+					ZVAL_COPY(&varianceCopy, invariant);
+					zend_hash_index_update(variances.table(), i, &varianceCopy);
+				}
+				i++;
+			}
+
+			zval narrowed;
+			if (UNEXPECTED(!pt_generic_object_type_new(&narrowed, Z_STR_P(name.raw()), types.raw(), NULL, NULL, variances.raw()))) return zv::Val();
+			narrowedTypes.push(zv::Val::adopt(narrowed));
+		}
+
+		uint32_t n = zend_hash_num_elements(narrowedTypes.table());
+		if (n == 0) return zv::Val::copyOf(zv::Ref(starProjectedType));
+		zval *argv = (zval *) safe_emalloc(n, sizeof(zval), 0);
+		uint32_t k = 0;
+		for (auto entry : zv::ArrRef(narrowedTypes.raw())) {
+			ZVAL_COPY_VALUE(&argv[k++], entry.value().raw());
+		}
+		zv::Val result = pt_type_combinator_union(n, argv);
+		efree(argv);
+		return result;
+	}
+
 	/* $beforeScope->getClassReflection()->getParentClass() */
 	static zv::Val parentClassOf(zval *beforeScope)
 	{
@@ -559,10 +687,17 @@ private:
 			}
 			// a failed check rules out every object of the class, whatever its type arguments
 			zval *narrowType = nameNarrowType;
+			zv::Val inferredNarrowType;
 			if (Z_TYPE_P(nameStarProjectedType) != IS_NULL) {
 				bool isTrueContext = false;
 				if (UNEXPECTED(!contextFlag(context, pt_type_specifier_context_true, "true", isTrueContext))) return zv::Val();
-				if (isTrueContext) narrowType = nameStarProjectedType;
+				if (isTrueContext) {
+					zv::Val subjectType = pt_expression_result_get_type_on_scope(exprResult, s, nativeTypesPromoted);
+					if (UNEXPECTED(subjectType.isUndef())) return zv::Val();
+					inferredNarrowType = inferTypeArguments(nameStarProjectedType, subjectType.raw());
+					if (UNEXPECTED(inferredNarrowType.isUndef())) return zv::Val();
+					narrowType = inferredNarrowType.raw();
+				}
 			}
 			zv::Val subjectTypes = pt_default_narrowing_helper_create_subject_types(defaultNarrowingHelper, s, exprNode, exprResult, narrowType, context);
 			return setRootExpr(subjectTypes, expr);

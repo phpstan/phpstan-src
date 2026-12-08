@@ -4137,6 +4137,34 @@ $compoundOthers = static fn (string $union, string $benevolent, string $intersec
 }
 
 
+// ---- ClassReflection::inferTemplateTypesFromAncestor() ----
+// The class's ancestor is looked up through a GenericObjectType of the class,
+// whose ancestors come back from the PHP twins of the reflection classes in
+// smoke.php's prefixed section — so the cases live here.
+{
+	$int = new \PHPStan\Type\IntegerType();
+	$string = new \PHPStan\Type\StringType();
+	$inferAncestors = [
+		'Traversable<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\Traversable::class, [$int, $string]))->getClassReflection(),
+		'IteratorAggregate<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\IteratorAggregate::class, [$int, $string]))->getClassReflection(),
+		'ArrayAccess<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\ArrayAccess::class, [$int, $string]))->getClassReflection(),
+		'ArrayObject<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\ArrayObject::class, [$int, $string]))->getClassReflection(),
+		'Iterator' => (new \PHPStan\Type\ObjectType(\Iterator::class))->getClassReflection(),
+		'stdClass' => $stringReflectionProvider->getClass(\stdClass::class),
+	];
+	$describeTypeMap = static fn (array $types): array => array_map(static fn (\PHPStan\Type\Type $type): string => $type->describe(\PHPStan\Type\VerbosityLevel::precise()), $types);
+	foreach ([\ArrayObject::class, \ArrayIterator::class, \Generator::class, \Iterator::class, \stdClass::class] as $inferClassName) {
+		$inferClass = $stringReflectionProvider->getClass($inferClassName);
+		foreach ($inferAncestors as $label => $inferAncestor) {
+			$observations["inferTemplateTypesFromAncestor $inferClassName from $label"] = $describeTypeMap($inferClass->inferTemplateTypesFromAncestor($inferAncestor));
+		}
+	}
+	$observations['inferTemplateTypesFromAncestor ArrayObject from ArrayAccess<int, string>, mapped'] = $describeTypeMap($stringReflectionProvider->getClass(\ArrayObject::class)->inferTemplateTypesFromAncestor(
+		$inferAncestors['ArrayAccess<int, string>'],
+		static fn (\PHPStan\Type\Type $type, \PHPStan\Type\Generic\TemplateType $templateType): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::union($type, new \PHPStan\Type\Constant\ConstantStringType($templateType->getName())),
+	));
+}
+
 // ---- VerbosityLevel::getRecommendedLevelByType() over generics ----
 // The invariant-template traversal of the recommended level: a generic
 // subject's describe() reaches the PHP TypeProjectionHelper with the level

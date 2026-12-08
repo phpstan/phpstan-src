@@ -2983,6 +2983,11 @@ zv::Val pt_class_reflection_get_template_type_map(zend_object *classReflection);
 zv::Val pt_class_reflection_get_active_template_type_map(zend_object *classReflection);
 zv::Val pt_class_reflection_type_map_to_list(zend_object *classReflection, zval *typeMap);
 zv::Val pt_class_reflection_with_types(zend_object *classReflection, zval *types);
+/* ->inferTemplateTypesFromAncestor($resolvedAncestor, $mapArgument) with
+ * $mapArgument as a C function over (context, type, templateType), NULL for
+ * none; UNDEF = pending exception */
+using pt_ancestor_argument_mapper = zv::Val (*)(void *context, zval *type, zval *templateType);
+zv::Val pt_class_reflection_infer_template_types_from_ancestor(zend_object *classReflection, zval *resolvedAncestor, pt_ancestor_argument_mapper mapArgument, void *context);
 
 /* TemplateTypeMap.cpp — $map->getTypes() / ->getType($name) (the type or
  * null) / ->resolveToBounds() / ->map($cb): the native body for the

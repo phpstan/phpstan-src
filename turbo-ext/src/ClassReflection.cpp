@@ -3844,6 +3844,93 @@ public:
 		return zv::Val(std::move(list));
 	}
 
+	/* array<string, Type>; mapArgument NULL = no $mapArgument */
+	zv::Val inferTemplateTypesFromAncestor(zv::Ref resolvedAncestor, pt_ancestor_argument_mapper mapArgument, void *context)
+	{
+		zv::Val name = getName();
+		if (UNEXPECTED(name.isUndef())) return zv::Val();
+		if (UNEXPECTED(!name.ref().isString())) {
+			zend_type_error("PHPStan\\Reflection\\ClassReflection::getName(): Return value must be of type string, %s returned", zend_zval_value_name(name.raw()));
+			return zv::Val();
+		}
+		zv::Val templateTypeMap = getTemplateTypeMap();
+		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
+		zv::Val selfTypes = typeMapToList(templateTypeMap.ref());
+		if (UNEXPECTED(selfTypes.isUndef())) return zv::Val();
+		zval selfTypeZv;
+		if (UNEXPECTED(!pt_generic_object_type_new(&selfTypeZv, Z_STR_P(name.raw()), selfTypes.raw()))) return zv::Val();
+		zv::Val selfType = zv::Val::adopt(selfTypeZv);
+		zv::Val ancestorName = callOn(resolvedAncestor, PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(ancestorName.isUndef())) return zv::Val();
+		zv::Val ancestorType = pt_type_op(Z_OBJ_P(selfType.raw()), PT_OP_GET_ANCESTOR_WITH_CLASS_NAME, 1, ancestorName.raw());
+		if (UNEXPECTED(ancestorType.isUndef())) return zv::Val();
+		if (ancestorType.isNull()) return zv::Val(zv::Arr::empty());
+		zv::Val ancestorClassReflections = callOn(ancestorType.ref(), PT_LC("getobjectclassreflections"), 0, NULL);
+		if (UNEXPECTED(ancestorClassReflections.isUndef())) return zv::Val();
+		if (countOf(ancestorClassReflections.ref()) != 1) return zv::Val(zv::Arr::empty());
+
+		zv::Arr ancestorMapping = zv::Arr::empty();
+		for (auto ancestorClassReflection : zv::ArrRef(ancestorClassReflections.raw())) {
+			zv::Val activeTemplateTypeMap = callOn(ancestorClassReflection.value(), PT_LC("getactivetemplatetypemap"), 0, NULL);
+			if (UNEXPECTED(activeTemplateTypeMap.isUndef())) return zv::Val();
+			zv::Val activeTypes = pt_template_type_map_get_types(activeTemplateTypeMap.raw());
+			if (UNEXPECTED(activeTypes.isUndef())) return zv::Val();
+			for (auto entry : zv::ArrRef(activeTypes.raw())) {
+				bool isTemplate;
+				if (UNEXPECTED(!pt_type_instanceof(entry.value().deref().raw(), PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
+				if (!isTemplate || entry.stringKeyOrNull() == NULL) continue;
+				ancestorMapping.set(entry.stringKeyOrNull(), zv::Val::copyOf(entry.value().deref()));
+			}
+		}
+
+		zv::Arr resolvedTypeMap = zv::Arr::empty();
+		zv::Val resolvedActiveTemplateTypeMap = callOn(resolvedAncestor, PT_LC("getactivetemplatetypemap"), 0, NULL);
+		if (UNEXPECTED(resolvedActiveTemplateTypeMap.isUndef())) return zv::Val();
+		zv::Val resolvedTypes = pt_template_type_map_get_types(resolvedActiveTemplateTypeMap.raw());
+		if (UNEXPECTED(resolvedTypes.isUndef())) return zv::Val();
+		for (auto entry : zv::ArrRef(resolvedTypes.raw())) {
+			if (entry.stringKeyOrNull() == NULL) continue;
+			zval *templateType = zend_hash_find(ancestorMapping.table(), entry.stringKeyOrNull());
+			if (templateType == NULL) continue;
+
+			zv::Val type = zv::Val::copyOf(entry.value().deref());
+			if (mapArgument != NULL) {
+				type = mapArgument(context, type.raw(), templateType);
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+			}
+			zv::Val bound = callOn(zv::Ref(templateType), PT_LC("getbound"), 0, NULL);
+			if (UNEXPECTED(bound.isUndef())) return zv::Val();
+			if (UNEXPECTED(!bound.ref().isObject())) {
+				zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(bound.raw()));
+				return zv::Val();
+			}
+			zv::Val isSuperType = pt_type_op(Z_OBJ_P(bound.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, type.raw());
+			if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
+			zend_long isSuperTypeValue = pt_type_result_trinary(isSuperType.raw());
+			if (UNEXPECTED(isSuperTypeValue < 0)) return zv::Val();
+			if (isSuperTypeValue != PT_TRI_YES) continue;
+
+			zv::Val templateName = callOn(zv::Ref(templateType), PT_LC("getname"), 0, NULL);
+			if (UNEXPECTED(templateName.isUndef())) return zv::Val();
+			if (UNEXPECTED(!templateName.ref().isString())) {
+				zend_type_error("array_key_exists(): Argument #1 ($key) must be a valid array offset type");
+				return zv::Val();
+			}
+			zval *existing = zend_symtable_find(resolvedTypeMap.table(), Z_STR_P(templateName.raw()));
+			if (existing == NULL) {
+				resolvedTypeMap.set(Z_STR_P(templateName.raw()), std::move(type));
+				continue;
+			}
+
+			zv::Args unionArgv{existing, type.raw()};
+			zv::Val united = pt_type_combinator_union(2, unionArgv);
+			if (UNEXPECTED(united.isUndef())) return zv::Val();
+			resolvedTypeMap.set(Z_STR_P(templateName.raw()), std::move(united));
+		}
+
+		return zv::Val(std::move(resolvedTypeMap));
+	}
+
 	/* list<TemplateTypeVariance> */
 	zv::Val varianceMapToList(zv::Ref varianceMap)
 	{
@@ -4635,6 +4722,17 @@ zv::Val pt_class_reflection_type_map_to_list(zend_object *classReflection, zval 
 	return pt_type_call(classReflection, PT_LC("typemaptolist"), 1, typeMap);
 }
 
+zv::Val pt_class_reflection_infer_template_types_from_ancestor(zend_object *classReflection, zval *resolvedAncestor, pt_ancestor_argument_mapper mapArgument, void *context)
+{
+	if (EXPECTED(classReflection->ce == pt_ce_class_reflection && Z_TYPE_P(resolvedAncestor) == IS_OBJECT)) return ClassReflection(classReflection).inferTemplateTypesFromAncestor(zv::Ref(resolvedAncestor), mapArgument, context);
+	if (mapArgument != NULL) {
+		// the class is final: only a ClassReflection of the shadowing class reaches a mapper
+		pt_throw_should_not_happen();
+		return zv::Val();
+	}
+	return pt_type_call(classReflection, PT_LC("infertemplatetypesfromancestor"), 1, resolvedAncestor);
+}
+
 zv::Val pt_class_reflection_with_types(zend_object *classReflection, zval *types)
 {
 	if (EXPECTED(classReflection->ce == pt_ce_class_reflection && Z_TYPE_P(types) == IS_ARRAY)) return ClassReflection(classReflection).withTypes(zv::Ref(types));
@@ -5100,6 +5198,21 @@ PT_MINIT_REGISTRATION(pt_register_class_reflection)
 		zval *typeMap;
 		if (!zp::parse<zp::Obj>(execute_data, typeMap)) RETURN_THROWS();
 		PT_RETURN_VAL(PT_THIS.typeMapToList(zv::Ref(typeMap)));
+	});
+
+	cls.method(sigs::inferTemplateTypesFromAncestor, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *resolvedAncestor;
+		zval *mapArgument = NULL;
+		if (!zp::parse<zp::Obj, zp::Opt<zp::Zval>>(execute_data, resolvedAncestor, mapArgument)) RETURN_THROWS();
+		if (mapArgument == NULL || Z_TYPE_P(mapArgument) == IS_NULL) {
+			PT_RETURN_VAL(PT_THIS.inferTemplateTypesFromAncestor(zv::Ref(resolvedAncestor), NULL, NULL));
+		}
+		// $mapArgument($type, $templateType)
+		pt_ancestor_argument_mapper callMapArgument = [](void *callable, zval *type, zval *templateType) -> zv::Val {
+			zv::Args argv{type, templateType};
+			return pt_type_call_callable(static_cast<zval *>(callable), 2, argv);
+		};
+		PT_RETURN_VAL(PT_THIS.inferTemplateTypesFromAncestor(zv::Ref(resolvedAncestor), callMapArgument, mapArgument));
 	});
 
 	cls.method(sigs::varianceMapToList, [](INTERNAL_FUNCTION_PARAMETERS) {

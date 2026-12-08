@@ -56,6 +56,7 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeAlias;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypehintHelper;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
@@ -2001,6 +2002,61 @@ final class ClassReflection
 		}
 
 		return $list;
+	}
+
+	/**
+	 * This class's template arguments that a resolved ancestor determines, read back
+	 * through the templates the class passes to it: with C<U> extending P<U>, P<int>
+	 * determines U = int. $mapArgument transforms each argument of the ancestor first.
+	 * An argument outside the template's bound determines nothing, and a template the
+	 * ancestor receives in several positions gets the union of their arguments.
+	 *
+	 * @param (callable(Type, TemplateType): Type)|null $mapArgument
+	 * @return array<string, Type>
+	 */
+	public function inferTemplateTypesFromAncestor(self $resolvedAncestor, ?callable $mapArgument = null): array
+	{
+		$ancestorType = (new GenericObjectType($this->getName(), $this->typeMapToList($this->getTemplateTypeMap())))->getAncestorWithClassName($resolvedAncestor->getName());
+		if ($ancestorType === null) {
+			return [];
+		}
+		$ancestorClassReflections = $ancestorType->getObjectClassReflections();
+		if (count($ancestorClassReflections) !== 1) {
+			return [];
+		}
+
+		$ancestorMapping = [];
+		foreach ($ancestorClassReflections[0]->getActiveTemplateTypeMap()->getTypes() as $typeName => $templateType) {
+			if (!$templateType instanceof TemplateType) {
+				continue;
+			}
+
+			$ancestorMapping[$typeName] = $templateType;
+		}
+
+		$resolvedTypeMap = [];
+		foreach ($resolvedAncestor->getActiveTemplateTypeMap()->getTypes() as $typeName => $type) {
+			if (!array_key_exists($typeName, $ancestorMapping)) {
+				continue;
+			}
+
+			$templateType = $ancestorMapping[$typeName];
+			if ($mapArgument !== null) {
+				$type = $mapArgument($type, $templateType);
+			}
+			if (!$templateType->getBound()->isSuperTypeOf($type)->yes()) {
+				continue;
+			}
+
+			if (!array_key_exists($templateType->getName(), $resolvedTypeMap)) {
+				$resolvedTypeMap[$templateType->getName()] = $type;
+				continue;
+			}
+
+			$resolvedTypeMap[$templateType->getName()] = TypeCombinator::union($resolvedTypeMap[$templateType->getName()], $type);
+		}
+
+		return $resolvedTypeMap;
 	}
 
 	/** @return list<TemplateTypeVariance> */

@@ -2249,8 +2249,35 @@ private:
 			ctx.class_reflection_fetched = false;
 			ctx.failed = false;
 
-			bool found = query.writtenArrayKey != NULL
-				? containsSkippingOtherOffsets(expr, &ctx, query.writtenArrayKey)
+			/* an element of the written array is answered by its new type -
+			 * remembering it too only grows the scope */
+			zval *writtenArrayKey = query.writtenArrayKey;
+			if (writtenArrayKey != NULL) {
+				zend_class_entry *arrayDimFetchCe = pt_class(PT_CLASS_ARRAY_DIM_FETCH);
+				if (UNEXPECTED(arrayDimFetchCe == NULL)) {
+					*failed = true;
+					return false;
+				}
+				zend_object *offsetRoot = expr;
+				while (instanceof_function(offsetRoot->ce, arrayDimFetchCe)) {
+					int32_t varOffset = pt_instance_prop_offset(offsetRoot->ce, "var", sizeof("var") - 1);
+					if (UNEXPECTED(varOffset < 0)) break;
+					zv::Ref var = zv::ObjRef(offsetRoot).propAtOffset((uint32_t) varOffset).deref();
+					if (!var.isObject()) break;
+					offsetRoot = var.asObject();
+				}
+				if (offsetRoot != expr && !instanceof_function(offsetRoot->ce, arrayDimFetchCe)) {
+					zv::Str rootKey = zv::Str::adopt(pt_node_key(offsetRoot, query.exprPrinter));
+					if (UNEXPECTED(rootKey.isNull())) {
+						*failed = true;
+						return false;
+					}
+					if (zend_string_equals(rootKey.get(), query.exprStringToInvalidate)) writtenArrayKey = NULL;
+				}
+			}
+
+			bool found = writtenArrayKey != NULL
+				? containsSkippingOtherOffsets(expr, &ctx, writtenArrayKey)
 				: pt_find_first_recursive(expr, invalidationMatcher, &ctx) != NULL;
 			if (ctx.class_reflection_fetched) {
 				zval_ptr_dtor(&ctx.class_reflection);

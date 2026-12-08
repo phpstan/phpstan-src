@@ -231,7 +231,7 @@ final class PhpDocNodeResolver
 		foreach (['@extends', '@phan-extends', '@phan-inherits', '@template-extends', '@phpstan-extends'] as $tagName) {
 			foreach ($phpDocNode->getExtendsTagValues($tagName) as $tagValue) {
 				$resolved[$nameScope->resolveStringName((string) $tagValue->type->type)] = new ExtendsTag(
-					$this->typeNodeResolver->resolve($tagValue->type, $nameScope),
+					$this->typeNodeResolver->resolveAncestorTagType($tagValue->type, $nameScope),
 				);
 			}
 		}
@@ -249,7 +249,7 @@ final class PhpDocNodeResolver
 		foreach (['@implements', '@template-implements', '@phpstan-implements'] as $tagName) {
 			foreach ($phpDocNode->getImplementsTagValues($tagName) as $tagValue) {
 				$resolved[$nameScope->resolveStringName((string) $tagValue->type->type)] = new ImplementsTag(
-					$this->typeNodeResolver->resolve($tagValue->type, $nameScope),
+					$this->typeNodeResolver->resolveAncestorTagType($tagValue->type, $nameScope),
 				);
 			}
 		}

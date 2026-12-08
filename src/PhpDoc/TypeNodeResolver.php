@@ -160,6 +160,15 @@ final class TypeNodeResolver
 	private array $genericTypeResolvingStack = [];
 
 	/**
+	 * The classes whose values `Foo|Bar[]` does not ask about: those asked already and those
+	 * whose @extends or @implements tags are resolved. How they iterate can depend on the
+	 * PHPDoc being resolved, like the @implements tags of Foo, so asking them would not end.
+	 *
+	 * @var array<string, true>
+	 */
+	private array $iterableValueTypeResolvingStack = [];
+
+	/**
 	 * How many `__recursive<…>` the node being resolved is in. The references in an
 	 * alias or another declaration resolved meanwhile do not see them.
 	 */
@@ -194,6 +203,25 @@ final class TypeNodeResolver
 		} finally {
 			$this->recursiveTypeDepth = $recursiveTypeDepth;
 			$this->valueDependencyCollector->leaveDeclaration();
+		}
+	}
+
+	/**
+	 * Resolves the type of an @extends or @implements tag. How the class of the name scope
+	 * iterates is not known until its ancestors are, so the type does not ask it.
+	 */
+	public function resolveAncestorTagType(TypeNode $typeNode, NameScope $nameScope): Type
+	{
+		$className = $nameScope->getClassName();
+		if ($className === null || isset($this->iterableValueTypeResolvingStack[$className])) {
+			return $this->resolve($typeNode, $nameScope);
+		}
+
+		$this->iterableValueTypeResolvingStack[$className] = true;
+		try {
+			return $this->resolve($typeNode, $nameScope);
+		} finally {
+			unset($this->iterableValueTypeResolvingStack[$className]);
 		}
 	}
 
@@ -751,7 +779,32 @@ final class TypeNodeResolver
 			$addArray = true;
 
 			foreach ($otherTypeTypes as &$type) {
-				if (!$type->isIterable()->yes() || !$type->getIterableValueType()->isSuperTypeOf($arrayTypeType)->yes()) {
+				if (!$type->isIterable()->yes()) {
+					continue;
+				}
+
+				// a class whose values are not known yet, like A in `A|int[]` in the @implements tag of A,
+				// is not a collection of Bar
+				$classNames = $type->getObjectClassNames();
+				foreach ($classNames as $className) {
+					if (isset($this->iterableValueTypeResolvingStack[$className])) {
+						continue 2;
+					}
+				}
+
+				foreach ($classNames as $className) {
+					$this->iterableValueTypeResolvingStack[$className] = true;
+				}
+
+				try {
+					$valueType = $type->getIterableValueType();
+				} finally {
+					foreach ($classNames as $className) {
+						unset($this->iterableValueTypeResolvingStack[$className]);
+					}
+				}
+
+				if (!$valueType->isSuperTypeOf($arrayTypeType)->yes()) {
 					continue;
 				}
 

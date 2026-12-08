@@ -686,6 +686,7 @@ final class GenericParametersAcceptorResolver
 				$type->isStaticClosure(),
 				$type->getByRefUseTypes(),
 				$type->getOrigin(),
+				$type->getThisMarker(),
 			);
 		}
 

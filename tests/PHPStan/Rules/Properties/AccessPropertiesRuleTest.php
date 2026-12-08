@@ -1330,4 +1330,17 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-9946.php'], []);
 	}
 
+	public function testClosureThisWhereBound(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/closure-this-where-bound.php'], [
+			[
+				'Access to private property ClosureThisWhereBound\\Foo::$secret.',
+				30,
+			],
+		]);
+	}
+
 }

@@ -296,6 +296,10 @@ private:
 			bool closureMarker;
 			if (UNEXPECTED(!pt_unresolved_template_argument_type_is_closure_signature(marker, closureMarker))) return zv::Val();
 			if (!closureMarker) continue;
+			// the scope matters only next to a `$this` the closure is bound to
+			bool thisScopeMarker;
+			if (UNEXPECTED(!pt_closure_signature_inference_is_this_scope_marker(marker, thisScopeMarker))) return zv::Val();
+			if (thisScopeMarker) continue;
 			zv::Val site = markerSite(marker);
 			if (UNEXPECTED(site.isUndef())) return zv::Val();
 			zend_ulong id = Z_OBJ_HANDLE_P(site.raw());

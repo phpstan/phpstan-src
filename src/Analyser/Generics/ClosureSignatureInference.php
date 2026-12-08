@@ -67,6 +67,17 @@ final class ClosureSignatureInference
 	public const RETURN_TEMPLATE_NAME = '@return';
 
 	/**
+	 * The object a closure runs with as `$this`: its lower bounds are the
+	 * objects it is bound to by Closure::bind() or by a parameter's
+	 * closure-this tag. Any other use runs it with the `$this` it was
+	 * created with.
+	 */
+	private const THIS_TEMPLATE_NAME = '@this';
+
+	/** The class scope the closure is bound to, next to its `$this`. */
+	private const THIS_SCOPE_TEMPLATE_NAME = '@thisScope';
+
+	/**
 	 * A by-ref use `&$x` of a closure whose effects apply where it is invoked:
 	 * its marker's lower bounds are the types of `$x` at the invocations.
 	 */
@@ -94,6 +105,8 @@ final class ClosureSignatureInference
 
 	private const ASSIGNED_TO_BY_REF_USE_ATTRIBUTE = 'closureSignatureAssignedToByRefUse';
 
+	private const USES_THIS_ATTRIBUTE = 'closureSignatureUsesThis';
+
 	public function __construct(
 		#[AutowiredParameter(ref: '%featureToggles.closureSignaturesFromUsages%')]
 		private bool $enabled,
@@ -116,6 +129,159 @@ final class ClosureSignatureInference
 	public static function isByRefMarker(UnresolvedTemplateArgumentType $marker): bool
 	{
 		return str_starts_with($marker->getTemplateName(), self::BY_REF_TEMPLATE_PREFIX) && $marker->getSite() instanceof Closure;
+	}
+
+	public static function isThisMarker(UnresolvedTemplateArgumentType $marker): bool
+	{
+		return $marker->getTemplateName() === self::THIS_TEMPLATE_NAME && self::isClosureSignatureMarker($marker);
+	}
+
+	public static function isThisScopeMarker(UnresolvedTemplateArgumentType $marker): bool
+	{
+		return $marker->getTemplateName() === self::THIS_SCOPE_TEMPLATE_NAME && self::isClosureSignatureMarker($marker);
+	}
+
+	/**
+	 * The marker of the object a closure written where nothing types it runs
+	 * with as `$this` - while observing, and in the second pass for a site the
+	 * observation settled. Null for a closure whose body does not use `$this`,
+	 * a static one, and one with by-ref uses, whose invocations are followed
+	 * with the `$this` it was created with.
+	 */
+	public function getThisMarker(MutatingScope $scope, Closure|ArrowFunction $expr): ?UnresolvedTemplateArgumentType
+	{
+		if ($expr->static || !self::usesThis($expr)) {
+			return null;
+		}
+		if ($expr instanceof Closure) {
+			foreach ($expr->uses as $use) {
+				if ($use->byRef) {
+					return null;
+				}
+			}
+		}
+		$frame = $this->getFrame($scope);
+		if ($frame === null || (!$frame->isObservingClosures() && !$frame->isSettledClosureSite($expr))) {
+			return null;
+		}
+
+		return new UnresolvedTemplateArgumentType(
+			$expr,
+			TemplateTypeFactory::create(TemplateTypeScope::createWithAnonymousFunction(), self::THIS_TEMPLATE_NAME, null, TemplateTypeVariance::createCovariant()),
+			$scope->hasVariableType('this')->yes() ? $scope->getVariableType('this') : null,
+		);
+	}
+
+	/**
+	 * The `$this` and the class scope the second pass walks the closure's body
+	 * with - null when it runs with the `$this` it was created with.
+	 *
+	 * @return array{Type, list<non-empty-string>}|null
+	 */
+	public function getBodyThis(MutatingScope $scope, Closure|ArrowFunction $expr): ?array
+	{
+		if ($expr->static) {
+			return null;
+		}
+		$frame = $this->getFrame($scope);
+		if ($frame === null || $frame->isObservingClosures() || $frame->isSettledClosureSite($expr)) {
+			return null;
+		}
+		$thisType = $frame->resolve($expr, self::THIS_TEMPLATE_NAME);
+		if ($thisType === null) {
+			return null;
+		}
+		$creationThisType = $scope->hasVariableType('this')->yes() ? $scope->getVariableType('this') : new MixedType();
+		if ($thisType->equals($creationThisType)) {
+			return null;
+		}
+
+		$scopeClasses = $frame->resolve($expr, self::THIS_SCOPE_TEMPLATE_NAME)?->getObjectClassNames() ?? [];
+		if ($scopeClasses === []) {
+			// bound without a scope: the closure keeps the one it was created in
+			$classReflection = $scope->getClassReflection();
+			$scopeClasses = $classReflection !== null ? [$classReflection->getName()] : ['static'];
+		}
+
+		return [$thisType, $scopeClasses];
+	}
+
+	/**
+	 * The closures in $closureType are bound to $thisType, with the class scope
+	 * of $scopeType (null: the one they were created in). A $thisType that is
+	 * not known to be an object leaves them the `$this` they were created with.
+	 */
+	public static function collectClosureThis(Type $closureType, ?Type $thisType, ?Type $scopeType): TemplateArgumentConstraints
+	{
+		$constraints = TemplateArgumentConstraints::createEmpty();
+		foreach ($closureType instanceof UnionType ? $closureType->getTypes() : [$closureType] as $member) {
+			if (!$member instanceof ClosureType) {
+				continue;
+			}
+			$marker = $member->getThisMarker();
+			if ($marker === null) {
+				continue;
+			}
+			if ($thisType === null || !$thisType->isObject()->yes()) {
+				$constraints = $constraints->withUnconstrainingSend($marker);
+				continue;
+			}
+			$constraints = $constraints->withLowerBound($marker, $thisType);
+			if ($scopeType === null) {
+				continue;
+			}
+			$constraints = $constraints->withLowerBound(new UnresolvedTemplateArgumentType(
+				$marker->getSite(),
+				TemplateTypeFactory::create(TemplateTypeScope::createWithAnonymousFunction(), self::THIS_SCOPE_TEMPLATE_NAME, null, TemplateTypeVariance::createCovariant()),
+				null,
+			), $scopeType);
+		}
+
+		return $constraints;
+	}
+
+	/**
+	 * $type with the closures it holds bound already: Closure::bind() returns
+	 * a new closure, whose invocations run it with the `$this` it was bound
+	 * to, and a parameter with @param-closure-this binds it before it invokes
+	 * it.
+	 */
+	public static function withoutThisMarkers(Type $type): Type
+	{
+		if ($type instanceof UnionType) {
+			$members = [];
+			$changed = false;
+			foreach ($type->getTypes() as $member) {
+				$withoutMarker = self::withoutThisMarkers($member);
+				$changed = $changed || $withoutMarker !== $member;
+				$members[] = $withoutMarker;
+			}
+
+			return $changed ? TypeCombinator::union(...$members) : $type;
+		}
+		if (!$type instanceof ClosureType || $type->getThisMarker() === null) {
+			return $type;
+		}
+
+		return new ClosureType(
+			$type->getParameters(),
+			$type->getReturnType(),
+			$type->isVariadic(),
+			$type->getTemplateTypeMap(),
+			$type->getResolvedTemplateTypeMap(),
+			$type->getCallSiteVarianceMap(),
+			$type->getTemplateTags(),
+			$type->getThrowPoints(),
+			$type->getImpurePoints(),
+			$type->getInvalidateExpressions(),
+			$type->getUsedVariables(),
+			$type->acceptsNamedArguments(),
+			$type->mustUseReturnValue(),
+			$type->getAsserts(),
+			$type->isStaticClosure(),
+			$type->getByRefUseTypes(),
+			$type->getOrigin(),
+		);
 	}
 
 	/**
@@ -271,7 +437,8 @@ final class ClosureSignatureInference
 	/**
 	 * The callee of a call: a closure written where nothing types it learns its
 	 * arguments through the call's parameters, but the value it returns goes
-	 * where nothing follows it. A closure carried by any other callee - the
+	 * where nothing follows it, and it runs with the `$this` it was created
+	 * with. A closure carried by any other callee - the
 	 * object of an array callable - is invoked as nothing describes.
 	 */
 	public static function collectInvokedCallee(Type $calleeType): TemplateArgumentConstraints
@@ -281,6 +448,11 @@ final class ClosureSignatureInference
 			if (!$member instanceof ClosureType) {
 				$constraints = $constraints->merge(self::collectEscapes($member));
 				continue;
+			}
+			// invoked, it runs with the `$this` it was created with
+			$thisMarker = $member->getThisMarker();
+			if ($thisMarker !== null) {
+				$constraints = $constraints->withUnconstrainingSend($thisMarker);
 			}
 			$returnType = $member->getReturnType();
 			if (!$returnType instanceof UnresolvedTemplateArgumentType || !self::isReturnMarker($returnType)) {
@@ -369,7 +541,8 @@ final class ClosureSignatureInference
 
 	/**
 	 * The markers of the closures written where nothing types them in $type -
-	 * of their parameters, returns and by-ref uses - keyed by site and name.
+	 * of their parameters, returns, by-ref uses and `$this` - keyed by site
+	 * and name.
 	 *
 	 * @return array<string, UnresolvedTemplateArgumentType>
 	 */
@@ -383,6 +556,10 @@ final class ClosureSignatureInference
 						continue;
 					}
 					$markers[spl_object_id($marker->getSite()) . '#' . $marker->getTemplateName()] = $marker;
+				}
+				$thisMarker = $type->getThisMarker();
+				if ($thisMarker !== null) {
+					$markers[spl_object_id($thisMarker->getSite()) . '#' . $thisMarker->getTemplateName()] = $thisMarker;
 				}
 			}
 			if ($type instanceof UnresolvedTemplateArgumentType) {
@@ -948,6 +1125,10 @@ final class ClosureSignatureInference
 				}
 				$constraints = $constraints->withSite($marker);
 			}
+			$thisMarker = $closureType->getThisMarker();
+			if ($thisMarker !== null) {
+				$constraints = $constraints->withSite($thisMarker);
+			}
 		}
 
 		return $constraints;
@@ -960,6 +1141,51 @@ final class ClosureSignatureInference
 			TemplateTypeFactory::create(TemplateTypeScope::createWithAnonymousFunction(), self::parameterTemplateName($parameter->getName()), null, TemplateTypeVariance::createContravariant()),
 			$parameter->getType(),
 		);
+	}
+
+	/**
+	 * Whether the body reads `$this` - itself, or through the closures and
+	 * arrow functions written in it, which capture it.
+	 */
+	private static function usesThis(Closure|ArrowFunction $expr): bool
+	{
+		$cached = $expr->getAttribute(self::USES_THIS_ATTRIBUTE);
+		if (is_bool($cached)) {
+			return $cached;
+		}
+
+		$usesThis = false;
+		$stack = $expr instanceof Closure ? $expr->stmts : [$expr->expr];
+		while (count($stack) > 0) {
+			$node = array_pop($stack);
+			if ($node instanceof Expr\Variable && $node->name === 'this') {
+				$usesThis = true;
+				break;
+			}
+			if (
+				$node instanceof Node\Stmt\Function_
+				|| $node instanceof Node\Stmt\ClassLike
+				|| (($node instanceof Closure || $node instanceof ArrowFunction) && $node->static)
+			) {
+				continue;
+			}
+			foreach ($node->getSubNodeNames() as $subNodeName) {
+				$subNode = $node->$subNodeName;
+				if ($subNode instanceof Node) {
+					$stack[] = $subNode;
+				} elseif (is_array($subNode)) {
+					foreach ($subNode as $item) {
+						if (!$item instanceof Node) {
+							continue;
+						}
+						$stack[] = $item;
+					}
+				}
+			}
+		}
+		$expr->setAttribute(self::USES_THIS_ATTRIBUTE, $usesThis);
+
+		return $usesThis;
 	}
 
 	private static function returnsContextTypedExpression(Closure|ArrowFunction $expr): bool

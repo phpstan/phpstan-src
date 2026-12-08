@@ -393,9 +393,16 @@ public:
 		if (declaredMixed || !declaredCallable) {
 			return escapeClosures(std::move(constraints), actual);
 		}
-		// whoever is given the closure invokes it when it chooses
+		// whoever is given the closure invokes it when it chooses, with the
+		// `$this` it was created with
 		constraints = escapeByRefUses(std::move(constraints), actual);
 		if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+		zv::Val thisMarker = pt_closure_type_get_this_marker(actual);
+		if (UNEXPECTED(thisMarker.isUndef())) return zv::Val();
+		if (thisMarker.ref().isObject()) {
+			constraints = pt_template_argument_constraints_with_unconstraining_send(constraints.raw(), thisMarker.raw());
+			if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+		}
 
 		zv::Val closureParameters = pt_type_call(Z_OBJ_P(actual), PT_LC("getparameters"), 0, NULL);
 		if (UNEXPECTED(closureParameters.isUndef())) return zv::Val();
@@ -1362,6 +1369,14 @@ void containsClosureSignatureMarkerBody(zval *contains, zval *state1, uint32_t a
 					ZVAL_TRUE(contains);
 				}
 				break;
+			}
+		}
+		if (Z_TYPE_P(contains) != IS_TRUE) {
+			zv::Val thisMarker = pt_closure_type_get_this_marker(type);
+			if (UNEXPECTED(thisMarker.isUndef())) return;
+			if (thisMarker.ref().isObject()) {
+				zval_ptr_dtor(contains);
+				ZVAL_TRUE(contains);
 			}
 		}
 	}

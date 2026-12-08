@@ -74,57 +74,58 @@ inline constexpr char strings[] =
 	"markCallbackArgument\0" /* 914 */
 	"functionScope\0" /* 935 */
 	"enterWhereInvoked\0" /* 949 */
-	"null\0" /* 967 */
-	"passedToType\0" /* 972 */
-	"PHPStan\\Type\\Type\0" /* 985 */
-	"byRefUseTypes\0" /* 1003 */
-	"[]\0" /* 1017 */
-	"PHPStan\\Type\\ClosureType\0" /* 1020 */
-	"getClosureType\0" /* 1045 */
-	"impurePoints\0" /* 1060 */
-	"invalidateExpressions\0" /* 1073 */
-	"returnStatements\0" /* 1095 */
-	"yieldStatements\0" /* 1112 */
-	"executionEnds\0" /* 1128 */
-	"createClosureTypeGatherer\0" /* 1142 */
-	"PhpParser\\Node\\Expr\\Closure\0" /* 1168 */
-	"context\0" /* 1196 */
-	"PHPStan\\Analyser\\ExpressionContext\0" /* 1204 */
-	"nativePassedToType\0" /* 1239 */
-	"PHPStan\\Analyser\\ProcessClosureResult\0" /* 1258 */
-	"processClosureNode\0" /* 1296 */
-	"processClosureNodeInternal\0" /* 1315 */
-	"call\0" /* 1342 */
-	"PhpParser\\Node\\Expr\0" /* 1347 */
-	"argumentTypes\0" /* 1367 */
-	"creationScope\0" /* 1381 */
-	"untilFixpoint\0" /* 1395 */
-	"processByRefInvocation\0" /* 1409 */
-	"entryScope\0" /* 1432 */
-	"enter\0" /* 1443 */
-	"byRefUses\0" /* 1449 */
-	"walkByRefInvocation\0" /* 1459 */
-	"byRefEntryTypes\0" /* 1479 */
-	"processDeferredByRefClosureBody\0" /* 1495 */
-	"callableParameters\0" /* 1527 */
-	"enterWithCapturedUses\0" /* 1546 */
-	"rightSideExpr\0" /* 1568 */
-	"variableName\0" /* 1582 */
-	"resolveAssignedClosureType\0" /* 1595 */
-	"getByRefUseNames\0" /* 1622 */
-	"source\0" /* 1639 */
-	"assignByRefUses\0" /* 1646 */
-	"closureScope\0" /* 1662 */
-	"gatheredReturnStatementsWithScope\0" /* 1675 */
-	"gatheredYieldStatementsWithScope\0" /* 1709 */
-	"throwPoints\0" /* 1742 */
-	"refineClosureNodeScope\0" /* 1754 */
-	"invalidatedExpressions\0" /* 1777 */
-	"uses\0" /* 1800 */
-	"processImmediatelyCalledCallable\0" /* 1805 */
-	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 1838 */
-	"PHPStan\\Analyser\\ProcessArrowFunctionResult\0" /* 1872 */
-	"processArrowFunctionNode"; /* 1916 */
+	"enterBoundThis\0" /* 967 */
+	"null\0" /* 982 */
+	"passedToType\0" /* 987 */
+	"PHPStan\\Type\\Type\0" /* 1000 */
+	"byRefUseTypes\0" /* 1018 */
+	"[]\0" /* 1032 */
+	"PHPStan\\Type\\ClosureType\0" /* 1035 */
+	"getClosureType\0" /* 1060 */
+	"impurePoints\0" /* 1075 */
+	"invalidateExpressions\0" /* 1088 */
+	"returnStatements\0" /* 1110 */
+	"yieldStatements\0" /* 1127 */
+	"executionEnds\0" /* 1143 */
+	"createClosureTypeGatherer\0" /* 1157 */
+	"PhpParser\\Node\\Expr\\Closure\0" /* 1183 */
+	"context\0" /* 1211 */
+	"PHPStan\\Analyser\\ExpressionContext\0" /* 1219 */
+	"nativePassedToType\0" /* 1254 */
+	"PHPStan\\Analyser\\ProcessClosureResult\0" /* 1273 */
+	"processClosureNode\0" /* 1311 */
+	"processClosureNodeInternal\0" /* 1330 */
+	"call\0" /* 1357 */
+	"PhpParser\\Node\\Expr\0" /* 1362 */
+	"argumentTypes\0" /* 1382 */
+	"creationScope\0" /* 1396 */
+	"untilFixpoint\0" /* 1410 */
+	"processByRefInvocation\0" /* 1424 */
+	"entryScope\0" /* 1447 */
+	"enter\0" /* 1458 */
+	"byRefUses\0" /* 1464 */
+	"walkByRefInvocation\0" /* 1474 */
+	"byRefEntryTypes\0" /* 1494 */
+	"processDeferredByRefClosureBody\0" /* 1510 */
+	"callableParameters\0" /* 1542 */
+	"enterWithCapturedUses\0" /* 1561 */
+	"rightSideExpr\0" /* 1583 */
+	"variableName\0" /* 1597 */
+	"resolveAssignedClosureType\0" /* 1610 */
+	"getByRefUseNames\0" /* 1637 */
+	"source\0" /* 1654 */
+	"assignByRefUses\0" /* 1661 */
+	"closureScope\0" /* 1677 */
+	"gatheredReturnStatementsWithScope\0" /* 1690 */
+	"gatheredYieldStatementsWithScope\0" /* 1724 */
+	"throwPoints\0" /* 1757 */
+	"refineClosureNodeScope\0" /* 1769 */
+	"invalidatedExpressions\0" /* 1792 */
+	"uses\0" /* 1815 */
+	"processImmediatelyCalledCallable\0" /* 1820 */
+	"PhpParser\\Node\\Expr\\ArrowFunction\0" /* 1853 */
+	"PHPStan\\Analyser\\ProcessArrowFunctionResult\0" /* 1887 */
+	"processArrowFunctionNode"; /* 1931 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 10), /* __construct $container */
 	reg::packed(48, 0, 72), /* __construct $expressionResultFactory */
@@ -147,105 +148,108 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(935, 0, 739), /* enterWhereInvoked $functionScope */
 	reg::packed(666, 0, 671), /* enterWhereInvoked $expr */
 	reg::packed(471, 0, 739), /* enterWhereInvoked return */
+	reg::packed(733, 0, 739), /* enterBoundThis $scope */
+	reg::packed(666, 0, 671), /* enterBoundThis $expr */
+	reg::packed(471, 0, 739), /* enterBoundThis return */
 	reg::packed(733, 0, 739), /* getClosureType $scope */
 	reg::packed(666, 0, 671), /* getClosureType $expr */
-	reg::packed(770, MAY_BE_NULL, 778, false, false, 967), /* getClosureType $storage */
-	reg::packed(972, MAY_BE_NULL, 985, false, false, 967), /* getClosureType $passedToType */
-	reg::packed(1003, MAY_BE_ARRAY, reg::NoString, false, false, 1017), /* getClosureType $byRefUseTypes */
-	reg::packed(471, 0, 1020), /* getClosureType return */
+	reg::packed(770, MAY_BE_NULL, 778, false, false, 982), /* getClosureType $storage */
+	reg::packed(987, MAY_BE_NULL, 1000, false, false, 982), /* getClosureType $passedToType */
+	reg::packed(1018, MAY_BE_ARRAY, reg::NoString, false, false, 1032), /* getClosureType $byRefUseTypes */
+	reg::packed(471, 0, 1035), /* getClosureType return */
 	reg::packed(935, 0, 739), /* createClosureTypeGatherer $functionScope */
-	reg::packed(1060, MAY_BE_ARRAY, reg::NoString, true, false), /* createClosureTypeGatherer $impurePoints */
-	reg::packed(1073, MAY_BE_ARRAY, reg::NoString, true, false), /* createClosureTypeGatherer $invalidateExpressions */
-	reg::packed(1095, MAY_BE_ARRAY, reg::NoString, true, false, 1017), /* createClosureTypeGatherer $returnStatements */
-	reg::packed(1112, MAY_BE_ARRAY, reg::NoString, true, false, 1017), /* createClosureTypeGatherer $yieldStatements */
-	reg::packed(1128, MAY_BE_ARRAY, reg::NoString, true, false, 1017), /* createClosureTypeGatherer $executionEnds */
+	reg::packed(1075, MAY_BE_ARRAY, reg::NoString, true, false), /* createClosureTypeGatherer $impurePoints */
+	reg::packed(1088, MAY_BE_ARRAY, reg::NoString, true, false), /* createClosureTypeGatherer $invalidateExpressions */
+	reg::packed(1110, MAY_BE_ARRAY, reg::NoString, true, false, 1032), /* createClosureTypeGatherer $returnStatements */
+	reg::packed(1127, MAY_BE_ARRAY, reg::NoString, true, false, 1032), /* createClosureTypeGatherer $yieldStatements */
+	reg::packed(1143, MAY_BE_ARRAY, reg::NoString, true, false, 1032), /* createClosureTypeGatherer $executionEnds */
 	reg::packed(471, MAY_BE_CALLABLE), /* createClosureTypeGatherer return */
 	reg::packed(588, 0, 606), /* processClosureNode $nodeScopeResolver */
 	reg::packed(641, 0, 646), /* processClosureNode $stmt */
-	reg::packed(666, 0, 1168), /* processClosureNode $expr */
+	reg::packed(666, 0, 1183), /* processClosureNode $expr */
 	reg::packed(733, 0, 739), /* processClosureNode $scope */
 	reg::packed(770, 0, 778), /* processClosureNode $storage */
 	reg::packed(819, MAY_BE_CALLABLE), /* processClosureNode $nodeCallback */
-	reg::packed(1196, 0, 1204), /* processClosureNode $context */
-	reg::packed(972, MAY_BE_NULL, 985), /* processClosureNode $passedToType */
-	reg::packed(1239, MAY_BE_NULL, 985, false, false, 967), /* processClosureNode $nativePassedToType */
-	reg::packed(471, 0, 1258), /* processClosureNode return */
+	reg::packed(1211, 0, 1219), /* processClosureNode $context */
+	reg::packed(987, MAY_BE_NULL, 1000), /* processClosureNode $passedToType */
+	reg::packed(1254, MAY_BE_NULL, 1000, false, false, 982), /* processClosureNode $nativePassedToType */
+	reg::packed(471, 0, 1273), /* processClosureNode return */
 	reg::packed(588, 0, 606), /* processClosureNodeInternal $nodeScopeResolver */
 	reg::packed(641, 0, 646), /* processClosureNodeInternal $stmt */
-	reg::packed(666, 0, 1168), /* processClosureNodeInternal $expr */
+	reg::packed(666, 0, 1183), /* processClosureNodeInternal $expr */
 	reg::packed(733, 0, 739), /* processClosureNodeInternal $scope */
 	reg::packed(770, 0, 778), /* processClosureNodeInternal $storage */
 	reg::packed(819, MAY_BE_CALLABLE), /* processClosureNodeInternal $nodeCallback */
-	reg::packed(1196, 0, 1204), /* processClosureNodeInternal $context */
-	reg::packed(972, MAY_BE_NULL, 985), /* processClosureNodeInternal $passedToType */
-	reg::packed(1239, MAY_BE_NULL, 985, false, false, 967), /* processClosureNodeInternal $nativePassedToType */
-	reg::packed(471, 0, 1258), /* processClosureNodeInternal return */
+	reg::packed(1211, 0, 1219), /* processClosureNodeInternal $context */
+	reg::packed(987, MAY_BE_NULL, 1000), /* processClosureNodeInternal $passedToType */
+	reg::packed(1254, MAY_BE_NULL, 1000, false, false, 982), /* processClosureNodeInternal $nativePassedToType */
+	reg::packed(471, 0, 1273), /* processClosureNodeInternal return */
 	reg::packed(588, 0, 606), /* processByRefInvocation $nodeScopeResolver */
-	reg::packed(666, 0, 1168), /* processByRefInvocation $expr */
-	reg::packed(1342, 0, 1347), /* processByRefInvocation $call */
+	reg::packed(666, 0, 1183), /* processByRefInvocation $expr */
+	reg::packed(1357, 0, 1362), /* processByRefInvocation $call */
 	reg::packed(733, 0, 739), /* processByRefInvocation $scope */
 	reg::packed(770, 0, 778), /* processByRefInvocation $storage */
-	reg::packed(1367, MAY_BE_ARRAY), /* processByRefInvocation $argumentTypes */
-	reg::packed(1381, 0, 739), /* processByRefInvocation $creationScope */
-	reg::packed(1395, MAY_BE_BOOL), /* processByRefInvocation $untilFixpoint */
+	reg::packed(1382, MAY_BE_ARRAY), /* processByRefInvocation $argumentTypes */
+	reg::packed(1396, 0, 739), /* processByRefInvocation $creationScope */
+	reg::packed(1410, MAY_BE_BOOL), /* processByRefInvocation $untilFixpoint */
 	reg::packed(471, MAY_BE_ARRAY), /* processByRefInvocation return */
 	reg::packed(588, 0, 606), /* walkByRefInvocation $nodeScopeResolver */
-	reg::packed(666, 0, 1168), /* walkByRefInvocation $expr */
+	reg::packed(666, 0, 1183), /* walkByRefInvocation $expr */
 	reg::packed(733, 0, 739), /* walkByRefInvocation $scope */
 	reg::packed(770, 0, 778), /* walkByRefInvocation $storage */
-	reg::packed(1432, 0, 739), /* walkByRefInvocation $entryScope */
-	reg::packed(1443, MAY_BE_CALLABLE), /* walkByRefInvocation $enter */
-	reg::packed(1449, MAY_BE_ARRAY), /* walkByRefInvocation $byRefUses */
-	reg::packed(1395, MAY_BE_BOOL), /* walkByRefInvocation $untilFixpoint */
+	reg::packed(1447, 0, 739), /* walkByRefInvocation $entryScope */
+	reg::packed(1458, MAY_BE_CALLABLE), /* walkByRefInvocation $enter */
+	reg::packed(1464, MAY_BE_ARRAY), /* walkByRefInvocation $byRefUses */
+	reg::packed(1410, MAY_BE_BOOL), /* walkByRefInvocation $untilFixpoint */
 	reg::packed(471, MAY_BE_ARRAY), /* walkByRefInvocation return */
 	reg::packed(588, 0, 606), /* processDeferredByRefClosureBody $nodeScopeResolver */
-	reg::packed(666, 0, 1168), /* processDeferredByRefClosureBody $expr */
+	reg::packed(666, 0, 1183), /* processDeferredByRefClosureBody $expr */
 	reg::packed(733, 0, 739), /* processDeferredByRefClosureBody $scope */
 	reg::packed(770, 0, 778), /* processDeferredByRefClosureBody $storage */
 	reg::packed(819, MAY_BE_CALLABLE), /* processDeferredByRefClosureBody $nodeCallback */
-	reg::packed(1479, MAY_BE_ARRAY), /* processDeferredByRefClosureBody $byRefEntryTypes */
+	reg::packed(1494, MAY_BE_ARRAY), /* processDeferredByRefClosureBody $byRefEntryTypes */
 	reg::packed(471, MAY_BE_NULL, 832), /* processDeferredByRefClosureBody return */
 	reg::packed(733, 0, 739), /* enterWithCapturedUses $scope */
-	reg::packed(666, 0, 1168), /* enterWithCapturedUses $expr */
-	reg::packed(1527, MAY_BE_ARRAY), /* enterWithCapturedUses $callableParameters */
-	reg::packed(1381, 0, 739), /* enterWithCapturedUses $creationScope */
+	reg::packed(666, 0, 1183), /* enterWithCapturedUses $expr */
+	reg::packed(1542, MAY_BE_ARRAY), /* enterWithCapturedUses $callableParameters */
+	reg::packed(1396, 0, 739), /* enterWithCapturedUses $creationScope */
 	reg::packed(471, 0, 739), /* enterWithCapturedUses return */
-	reg::packed(1568, 0, 1347), /* resolveAssignedClosureType $rightSideExpr */
-	reg::packed(666, 0, 1168), /* resolveAssignedClosureType $expr */
+	reg::packed(1583, 0, 1362), /* resolveAssignedClosureType $rightSideExpr */
+	reg::packed(666, 0, 1183), /* resolveAssignedClosureType $expr */
 	reg::packed(733, 0, 739), /* resolveAssignedClosureType $scope */
-	reg::packed(1582, MAY_BE_STRING), /* resolveAssignedClosureType $variableName */
-	reg::packed(471, 0, 985), /* resolveAssignedClosureType return */
-	reg::packed(1449, MAY_BE_ARRAY), /* getByRefUseNames $byRefUses */
+	reg::packed(1597, MAY_BE_STRING), /* resolveAssignedClosureType $variableName */
+	reg::packed(471, 0, 1000), /* resolveAssignedClosureType return */
+	reg::packed(1464, MAY_BE_ARRAY), /* getByRefUseNames $byRefUses */
 	reg::packed(471, MAY_BE_ARRAY), /* getByRefUseNames return */
 	reg::packed(733, 0, 739), /* assignByRefUses $scope */
-	reg::packed(1639, 0, 739), /* assignByRefUses $source */
-	reg::packed(1449, MAY_BE_ARRAY), /* assignByRefUses $byRefUses */
+	reg::packed(1654, 0, 739), /* assignByRefUses $source */
+	reg::packed(1464, MAY_BE_ARRAY), /* assignByRefUses $byRefUses */
 	reg::packed(471, 0, 739), /* assignByRefUses return */
-	reg::packed(1662, 0, 739), /* refineClosureNodeScope $closureScope */
+	reg::packed(1677, 0, 739), /* refineClosureNodeScope $closureScope */
 	reg::packed(733, 0, 739), /* refineClosureNodeScope $scope */
-	reg::packed(666, 0, 1168), /* refineClosureNodeScope $expr */
-	reg::packed(1675, MAY_BE_ARRAY), /* refineClosureNodeScope $gatheredReturnStatementsWithScope */
-	reg::packed(1709, MAY_BE_ARRAY), /* refineClosureNodeScope $gatheredYieldStatementsWithScope */
-	reg::packed(1128, MAY_BE_ARRAY), /* refineClosureNodeScope $executionEnds */
-	reg::packed(1742, MAY_BE_ARRAY), /* refineClosureNodeScope $throwPoints */
-	reg::packed(1060, MAY_BE_ARRAY), /* refineClosureNodeScope $impurePoints */
-	reg::packed(1073, MAY_BE_ARRAY), /* refineClosureNodeScope $invalidateExpressions */
+	reg::packed(666, 0, 1183), /* refineClosureNodeScope $expr */
+	reg::packed(1690, MAY_BE_ARRAY), /* refineClosureNodeScope $gatheredReturnStatementsWithScope */
+	reg::packed(1724, MAY_BE_ARRAY), /* refineClosureNodeScope $gatheredYieldStatementsWithScope */
+	reg::packed(1143, MAY_BE_ARRAY), /* refineClosureNodeScope $executionEnds */
+	reg::packed(1757, MAY_BE_ARRAY), /* refineClosureNodeScope $throwPoints */
+	reg::packed(1075, MAY_BE_ARRAY), /* refineClosureNodeScope $impurePoints */
+	reg::packed(1088, MAY_BE_ARRAY), /* refineClosureNodeScope $invalidateExpressions */
 	reg::packed(770, 0, 778), /* refineClosureNodeScope $storage */
 	reg::packed(471, 0, 739), /* refineClosureNodeScope return */
 	reg::packed(733, 0, 739), /* processImmediatelyCalledCallable $scope */
-	reg::packed(1777, MAY_BE_ARRAY), /* processImmediatelyCalledCallable $invalidatedExpressions */
-	reg::packed(1800, MAY_BE_ARRAY), /* processImmediatelyCalledCallable $uses */
+	reg::packed(1792, MAY_BE_ARRAY), /* processImmediatelyCalledCallable $invalidatedExpressions */
+	reg::packed(1815, MAY_BE_ARRAY), /* processImmediatelyCalledCallable $uses */
 	reg::packed(471, 0, 739), /* processImmediatelyCalledCallable return */
 	reg::packed(588, 0, 606), /* processArrowFunctionNode $nodeScopeResolver */
 	reg::packed(641, 0, 646), /* processArrowFunctionNode $stmt */
-	reg::packed(666, 0, 1838), /* processArrowFunctionNode $expr */
+	reg::packed(666, 0, 1853), /* processArrowFunctionNode $expr */
 	reg::packed(733, 0, 739), /* processArrowFunctionNode $scope */
 	reg::packed(770, 0, 778), /* processArrowFunctionNode $storage */
 	reg::packed(819, MAY_BE_CALLABLE), /* processArrowFunctionNode $nodeCallback */
-	reg::packed(972, MAY_BE_NULL, 985), /* processArrowFunctionNode $passedToType */
-	reg::packed(1239, MAY_BE_NULL, 985, false, false, 967), /* processArrowFunctionNode $nativePassedToType */
-	reg::packed(1196, MAY_BE_NULL, 1204, false, false, 967), /* processArrowFunctionNode $context */
-	reg::packed(471, 0, 1872), /* processArrowFunctionNode return */
+	reg::packed(987, MAY_BE_NULL, 1000), /* processArrowFunctionNode $passedToType */
+	reg::packed(1254, MAY_BE_NULL, 1000, false, false, 982), /* processArrowFunctionNode $nativePassedToType */
+	reg::packed(1211, MAY_BE_NULL, 1219, false, false, 982), /* processArrowFunctionNode $context */
+	reg::packed(471, 0, 1887), /* processArrowFunctionNode return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -258,20 +262,21 @@ inline constexpr sigtab::Sig getAttributesHandler = { { 567 /* getAttributesHand
 inline constexpr sigtab::Sig processAttributeGroupsAndParams = { { 864 /* processAttributeGroupsAndParams */, 6, 8, 6, 14, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig markCallbackArgument = { { 914 /* markCallbackArgument */, 2, 15, 2, 17, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig enterWhereInvoked = { { 949 /* enterWhereInvoked */, 2, 18, 2, 20, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getClosureType = { { 1045 /* getClosureType */, 2, 21, 5, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createClosureTypeGatherer = { { 1142 /* createClosureTypeGatherer */, 3, 27, 6, 33, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig processClosureNode = { { 1296 /* processClosureNode */, 8, 34, 9, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processClosureNodeInternal = { { 1315 /* processClosureNodeInternal */, 8, 44, 9, 53, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processByRefInvocation = { { 1409 /* processByRefInvocation */, 8, 54, 8, 62, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig walkByRefInvocation = { { 1459 /* walkByRefInvocation */, 8, 63, 8, 71, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processDeferredByRefClosureBody = { { 1495 /* processDeferredByRefClosureBody */, 6, 72, 6, 78, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig enterWithCapturedUses = { { 1546 /* enterWithCapturedUses */, 4, 79, 4, 83, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveAssignedClosureType = { { 1595 /* resolveAssignedClosureType */, 4, 84, 4, 88, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getByRefUseNames = { { 1622 /* getByRefUseNames */, 1, 89, 1, 90, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig assignByRefUses = { { 1646 /* assignByRefUses */, 3, 91, 3, 94, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig refineClosureNodeScope = { { 1754 /* refineClosureNodeScope */, 10, 95, 10, 105, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processImmediatelyCalledCallable = { { 1805 /* processImmediatelyCalledCallable */, 3, 106, 3, 109, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processArrowFunctionNode = { { 1916 /* processArrowFunctionNode */, 7, 110, 9, 119, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig enterBoundThis = { { 967 /* enterBoundThis */, 2, 21, 2, 23, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getClosureType = { { 1060 /* getClosureType */, 2, 24, 5, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createClosureTypeGatherer = { { 1157 /* createClosureTypeGatherer */, 3, 30, 6, 36, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig processClosureNode = { { 1311 /* processClosureNode */, 8, 37, 9, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processClosureNodeInternal = { { 1330 /* processClosureNodeInternal */, 8, 47, 9, 56, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processByRefInvocation = { { 1424 /* processByRefInvocation */, 8, 57, 8, 65, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig walkByRefInvocation = { { 1474 /* walkByRefInvocation */, 8, 66, 8, 74, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processDeferredByRefClosureBody = { { 1510 /* processDeferredByRefClosureBody */, 6, 75, 6, 81, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig enterWithCapturedUses = { { 1561 /* enterWithCapturedUses */, 4, 82, 4, 86, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveAssignedClosureType = { { 1610 /* resolveAssignedClosureType */, 4, 87, 4, 91, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getByRefUseNames = { { 1637 /* getByRefUseNames */, 1, 92, 1, 93, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig assignByRefUses = { { 1661 /* assignByRefUses */, 3, 94, 3, 97, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig refineClosureNodeScope = { { 1769 /* refineClosureNodeScope */, 10, 98, 10, 108, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processImmediatelyCalledCallable = { { 1820 /* processImmediatelyCalledCallable */, 3, 109, 3, 112, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processArrowFunctionNode = { { 1931 /* processArrowFunctionNode */, 7, 113, 9, 122, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ClosureProcessor

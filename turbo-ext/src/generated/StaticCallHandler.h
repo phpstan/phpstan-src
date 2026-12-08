@@ -118,7 +118,8 @@ inline constexpr char strings[] =
 	"PhpParser\\Node\\Name\0" /* 1688 */
 	"methodName\0" /* 1708 */
 	"PHPStan\\Type\\TypeWithClassName\0" /* 1719 */
-	"resolveTypeByNameWithLateStaticBinding"; /* 1750 */
+	"resolveTypeByNameWithLateStaticBinding\0" /* 1750 */
+	"resolveClosureBindThis"; /* 1789 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 27), /* __construct $methodCallReturnTypeHelper */
 	reg::packed(90, 0, 113), /* __construct $methodThrowPointHelper */
@@ -175,6 +176,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1682, 0, 1688), /* resolveTypeByNameWithLateStaticBinding $class */
 	reg::packed(1708, MAY_BE_STRING), /* resolveTypeByNameWithLateStaticBinding $methodName */
 	reg::packed(891, 0, 1719), /* resolveTypeByNameWithLateStaticBinding return */
+	reg::packed(866, 0, 1203), /* resolveClosureBindThis $expr */
+	reg::packed(979, 0, 985), /* resolveClosureBindThis $scope */
+	reg::packed(1016, 0, 1024), /* resolveClosureBindThis $storage */
+	reg::packed(891, MAY_BE_ARRAY), /* resolveClosureBindThis return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -189,6 +194,7 @@ inline constexpr sigtab::Sig specifyTypes = { { 1619 /* specifyTypes */, 8, 30, 
 inline constexpr sigtab::Sig defaultStaticCallNarrowing = { { 1632 /* defaultStaticCallNarrowing */, 5, 40, 5, 45, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig isStaticCallNarrowable = { { 1659 /* isStaticCallNarrowable */, 4, 46, 4, 50, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig resolveTypeByNameWithLateStaticBinding = { { 1750 /* resolveTypeByNameWithLateStaticBinding */, 3, 51, 3, 54, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveClosureBindThis = { { 1789 /* resolveClosureBindThis */, 3, 55, 3, 58, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::StaticCallHandler

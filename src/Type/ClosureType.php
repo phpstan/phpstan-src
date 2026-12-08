@@ -113,6 +113,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 	 * @param string[] $usedVariables
 	 * @param array<string, Type> $byRefUseTypes per by-ref use of a closure whose effects apply where it is invoked, the marker of its site (see ClosureSignatureInference); for a closure whose invocations are not analysed, the type an invocation leaves the variable with, which a call widens it to
 	 * @param ClosureOrigin|null $origin the callee of a first-class callable or a partial function application, whose call a call of the closure replays
+	 * @param UnresolvedTemplateArgumentType|null $thisMarker the marker of the object a closure written where nothing types it gets as `$this` where it is bound (see ClosureSignatureInference)
 	 */
 	public function __construct(
 		?array $parameters = null,
@@ -132,6 +133,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 		?TrinaryLogic $isStatic = null,
 		private array $byRefUseTypes = [],
 		private ?ClosureOrigin $origin = null,
+		private ?UnresolvedTemplateArgumentType $thisMarker = null,
 	)
 	{
 		if ($acceptsNamedArguments === null) {
@@ -350,8 +352,11 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 				return false;
 			}
 		}
+		if ($this->thisMarker === null || $other->thisMarker === null) {
+			return $this->thisMarker === $other->thisMarker;
+		}
 
-		return true;
+		return $this->thisMarker->equals($other->thisMarker);
 	}
 
 	public function describe(VerbosityLevel $level): string
@@ -609,6 +614,11 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 	public function getOrigin(): ?ClosureOrigin
 	{
 		return $this->origin;
+	}
+
+	public function getThisMarker(): ?UnresolvedTemplateArgumentType
+	{
+		return $this->thisMarker;
 	}
 
 	/**
@@ -892,6 +902,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			$this->isStatic,
 			$this->byRefUseTypes,
 			$this->origin?->traverse($mapped),
+			$this->thisMarker,
 		);
 
 		// an unchanged callable keeps its identity, like the unions holding it
@@ -950,6 +961,7 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 			$this->isStatic,
 			$this->byRefUseTypes,
 			$this->origin,
+			$this->thisMarker,
 		);
 	}
 

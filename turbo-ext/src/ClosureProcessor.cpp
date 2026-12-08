@@ -431,6 +431,22 @@ public:
 		writeSlot(slots::closureSignatureInference, closureSignatureInference);
 	}
 
+	/* Mirrors the private enterBoundThis() (the scope borrowed; the result
+	 * owned) */
+	zv::Val enterBoundThis(zval *scope, zval *expr) const
+	{
+		zv::Val bodyThis = pt_closure_signature_inference_get_body_this(slot(slots::closureSignatureInference), scope, expr);
+		if (UNEXPECTED(bodyThis.isUndef())) return zv::Val();
+		if (bodyThis.isNull()) return zv::Val::copyOf(zv::Ref(scope));
+		zval *thisType = zend_hash_index_find(Z_ARRVAL_P(bodyThis.raw()), 0);
+		zval *scopeClasses = zend_hash_index_find(Z_ARRVAL_P(bodyThis.raw()), 1);
+		zv::Val nativeThisType = pt_type_new_object_without_class_type();
+		if (UNEXPECTED(nativeThisType.isUndef())) return zv::Val();
+		zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(scope), pt_cp_this, thisType, nativeThisType.raw(), pt_trinary_singleton(PT_TRI_YES));
+		if (UNEXPECTED(assigned.isUndef())) return zv::Val();
+		return pt_mutating_scope_with_closure_bind_scope_classes(Z_OBJ_P(assigned.raw()), scopeClasses);
+	}
+
 	/* Mirrors getClosureType() ($storage, $passedToType NULL for null,
 	 * $byRefUseTypes NULL for []) */
 	zv::Val getClosureType(zval *scope, zval *expr, zval *storage, zval *passedToTypeArg, zval *byRefUseTypes) const
@@ -466,9 +482,11 @@ public:
 		zv::Val walkStorage = pt_expression_result_storage_new();
 		if (UNEXPECTED(walkStorage.isUndef())) return zv::Val();
 
+		zv::Val boundScope = enterBoundThis(scope, expr);
+		if (UNEXPECTED(boundScope.isUndef())) return zv::Val();
 		zv::Val functionScope = isArrowFunction
-			? pt_mutating_scope_enter_arrow_function_without_reflection(Z_OBJ_P(scope), expr, parameters.raw(), nativeParameters.raw())
-			: pt_mutating_scope_enter_anonymous_function_without_reflection(Z_OBJ_P(scope), expr, parameters.raw(), nativeParameters.raw());
+			? pt_mutating_scope_enter_arrow_function_without_reflection(Z_OBJ_P(boundScope.raw()), expr, parameters.raw(), nativeParameters.raw())
+			: pt_mutating_scope_enter_anonymous_function_without_reflection(Z_OBJ_P(boundScope.raw()), expr, parameters.raw(), nativeParameters.raw());
 		functionScope = enterWhereInvoked(std::move(functionScope), expr);
 		if (UNEXPECTED(functionScope.isUndef())) return zv::Val();
 		if (UNEXPECTED(!functionScope.ref().isObject())) {
@@ -975,7 +993,9 @@ public:
 		if (UNEXPECTED(!pt_closure_parameter_resolver_resolve(slot(slots::closureParameterResolver), scopeArg, expr, storage, callArgsHold.raw(), passedToType, nativePassedToType, callableParameters, nativeCallableParameters))) return zv::Val();
 		zv::Val expectedReturnType, nativeExpectedReturnType;
 		if (UNEXPECTED(!pt_contextual_closure_parameter_resolver_resolve_expected_return_types(slot(slots::contextualClosureParameterResolver), scopeArg, expr, passedToType, nativePassedToType, expectedReturnType, nativeExpectedReturnType))) return zv::Val();
-		zv::Val arrowFunctionScope = enterWhereInvoked(pt_mutating_scope_enter_arrow_function(Z_OBJ_P(scopeArg), expr, callableParameters.raw(), nativeCallableParameters.raw()), expr);
+		zv::Val boundScope = enterBoundThis(scopeArg, expr);
+		if (UNEXPECTED(boundScope.isUndef())) return zv::Val();
+		zv::Val arrowFunctionScope = enterWhereInvoked(pt_mutating_scope_enter_arrow_function(Z_OBJ_P(boundScope.raw()), expr, callableParameters.raw(), nativeCallableParameters.raw()), expr);
 		if (UNEXPECTED(arrowFunctionScope.isUndef())) return zv::Val();
 		if (UNEXPECTED(!arrowFunctionScope.ref().isObject())) {
 			zend_throw_error(NULL, "Call to a member function getAnonymousFunctionReflection() on %s", zend_zval_value_name(arrowFunctionScope.raw()));
@@ -1383,7 +1403,9 @@ private:
 			if (UNEXPECTED(w.bodyNodeCallback.isUndef())) return false;
 		}
 
-		zv::Val closureScope = enterWhereInvoked(pt_mutating_scope_enter_anonymous_function(Z_OBJ_P(w.scope.raw()), w.expr, w.callableParameters.raw(), w.nativeCallableParameters.raw()), w.expr);
+		zv::Val boundScope = enterBoundThis(w.scope.raw(), w.expr);
+		if (UNEXPECTED(boundScope.isUndef())) return false;
+		zv::Val closureScope = enterWhereInvoked(pt_mutating_scope_enter_anonymous_function(Z_OBJ_P(boundScope.raw()), w.expr, w.callableParameters.raw(), w.nativeCallableParameters.raw()), w.expr);
 		if (UNEXPECTED(closureScope.isUndef())) return false;
 		if (UNEXPECTED(!closureScope.ref().isObject())) {
 			zend_throw_error(NULL, "Call to a member function processClosureScope() on %s", zend_zval_value_name(closureScope.raw()));

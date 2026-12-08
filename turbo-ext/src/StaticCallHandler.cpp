@@ -607,6 +607,12 @@ public:
 		borrowed = pt_args_result_scope(argsResult.raw(), hold);
 		if (UNEXPECTED(borrowed == NULL)) return zv::Val();
 		currentScope = zv::Val::copyOf(zv::Ref(borrowed));
+		if (!closureBindScopeFactory.isNull()) {
+			// a closure written where nothing types it runs with the `$this`
+			// it is bound to here (see ClosureSignatureInference)
+			currentScope = constrainBoundClosureThis(nodeScopeResolver, expr, std::move(currentScope), storage);
+			if (UNEXPECTED(currentScope.isUndef())) return zv::Val();
+		}
 		{
 			zv::Args argv{nodeScopeResolver, stmt, expr, normalizedExpr.raw(), currentScope.raw(), storage, currentContext.raw()};
 			if (UNEXPECTED(!processDroppedArgs(OBJ_PROP_NUM(self, slots::argumentsHandler), argv))) return zv::Val();
@@ -1370,34 +1376,105 @@ private:
 			zend_type_error("PHPStan\\Analyser\\ExprHandler\\StaticCallHandler::{closure}(): Argument #1 ($boundScope) must be of type PHPStan\\Analyser\\MutatingScope, %s given", zend_zval_value_name(boundScope));
 			return;
 		}
-		zval *expr = &captures[0];
-		zval *storage = &captures[1];
+		zv::Val thisType, nativeThisType, scopeClasses;
+		if (UNEXPECTED(!resolveClosureBindThis(&captures[0], boundScope, &captures[1], thisType, nativeThisType, scopeClasses))) return;
+		zv::Val bound = pt_mutating_scope_enter_closure_bind(Z_OBJ_P(boundScope), thisType.raw(), nativeThisType.raw(), scopeClasses.raw());
+		if (UNEXPECTED(bound.isUndef())) return;
+		bound.intoReturnValue(return_value);
+	}
 
-		zv::Val thisType = zv::Val::null();
-		zv::Val nativeThisType = zv::Val::null();
+	/* the Closure::bind() block after processArgs(): while the frame observes,
+	 * the bound `$this` and scope of a closure argument that is not written
+	 * inline (the scope owned in and out; UNDEF = pending exception) */
+	static zv::Val constrainBoundClosureThis(zval *nodeScopeResolver, zval *expr, zv::Val scope, zval *storage)
+	{
 		zval *args = exprArgs(expr);
-		if (UNEXPECTED(args == NULL)) return;
+		if (UNEXPECTED(args == NULL)) return zv::Val();
+		zval *firstArg = argAt(args, 0);
+		if (firstArg == NULL) return scope;
+		zval *value = argValue(firstArg);
+		if (UNEXPECTED(value == NULL)) return zv::Val();
+		if (Z_TYPE_P(value) == IS_OBJECT) {
+			zend_class_entry *closureCe = pt_class(PT_CLASS_CLOSURE_EXPR);
+			if (UNEXPECTED(closureCe == NULL)) return zv::Val();
+			if (instanceof_function(Z_OBJCE_P(value), closureCe)) return scope;
+			zend_class_entry *arrowCe = pt_class(PT_CLASS_ARROW_FUNCTION);
+			if (UNEXPECTED(arrowCe == NULL)) return zv::Val();
+			if (instanceof_function(Z_OBJCE_P(value), arrowCe)) return scope;
+		}
+		zv::Val frame = pt_node_scope_resolver_observing_template_argument_frame(nodeScopeResolver, scope.raw());
+		if (UNEXPECTED(frame.isUndef())) return zv::Val();
+		if (frame.isNull()) return scope;
+		zv::Val closureArgResult = pt_expression_result_storage_find(storage, value);
+		if (UNEXPECTED(closureArgResult.isUndef())) return zv::Val();
+		if (closureArgResult.isNull()) return scope;
+		zv::Val thisType, nativeThisType, scopeClasses;
+		if (UNEXPECTED(!resolveClosureBindThis(expr, scope.raw(), storage, thisType, nativeThisType, scopeClasses))) return zv::Val();
+		zv::Arr scopeTypes = zv::Arr::create(0);
+		bool isStaticOnly = false;
+		if (Z_TYPE_P(scopeClasses.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(scopeClasses.raw())) == 1) {
+			zval *only = zend_hash_index_find(Z_ARRVAL_P(scopeClasses.raw()), 0);
+			isStaticOnly = only != NULL && Z_TYPE_P(only) == IS_STRING && zend_string_equals_literal(Z_STR_P(only), "static");
+		}
+		if (!isStaticOnly && Z_TYPE_P(scopeClasses.raw()) == IS_ARRAY) {
+			for (zv::ArrayEntry entry : zv::ArrRef(scopeClasses.raw())) {
+				zval *scopeClass = entry.value().deref().raw();
+				if (UNEXPECTED(Z_TYPE_P(scopeClass) != IS_STRING)) {
+					zend_type_error("PHPStan\\Type\\ObjectType::__construct(): Argument #1 ($className) must be of type string, %s given", zend_zval_value_name(scopeClass));
+					return zv::Val();
+				}
+				zval objectType;
+				if (UNEXPECTED(!pt_object_type_new(&objectType, Z_STR_P(scopeClass)))) return zv::Val();
+				scopeTypes.push(zv::Val::adopt(objectType));
+			}
+		}
+		zv::Val scopeType = zv::Val::null();
+		HashTable *scopeTypesTable = scopeTypes.table();
+		if (zend_hash_num_elements(scopeTypesTable) > 0) {
+			scopeType = pt_type_combinator_union(zend_hash_num_elements(scopeTypesTable), scopeTypesTable->arPacked);
+			if (UNEXPECTED(scopeType.isUndef())) return zv::Val();
+		}
+		zv::Val closureType = pt_expression_result_get_type(closureArgResult.raw());
+		if (UNEXPECTED(closureType.isUndef())) return zv::Val();
+		zv::Val constraints = pt_closure_signature_inference_collect_closure_this(closureType.raw(), thisType.isNull() ? NULL : thisType.raw(), scopeType.isNull() ? NULL : scopeType.raw());
+		if (UNEXPECTED(constraints.isUndef())) return zv::Val();
+		if (UNEXPECTED(!scope.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function addTemplateArgumentConstraints() on %s", zend_zval_value_name(scope.raw()));
+			return zv::Val();
+		}
+		return pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(scope.raw()), constraints.raw());
+	}
+
+public:
+	/* Mirrors the private resolveClosureBindThis(): the `$this`, its native
+	 * type and the class scope Closure::bind() binds its closure to;
+	 * false = pending exception */
+	[[nodiscard]] static bool resolveClosureBindThis(zval *expr, zval *scope, zval *storage, zv::Val &thisType, zv::Val &nativeThisType, zv::Val &scopeClasses)
+	{
+		thisType = zv::Val::null();
+		nativeThisType = zv::Val::null();
+		zval *args = exprArgs(expr);
+		if (UNEXPECTED(args == NULL)) return false;
 		zval *secondArg = argAt(args, 1);
 		if (secondArg != NULL) {
 			zval *value = argValue(secondArg);
-			if (UNEXPECTED(value == NULL)) return;
-			zv::Val argType = readArgType(boundScope, storage, value, false);
-			if (UNEXPECTED(argType.isUndef())) return;
+			if (UNEXPECTED(value == NULL)) return false;
+			zv::Val argType = readArgType(scope, storage, value, false);
+			if (UNEXPECTED(argType.isUndef())) return false;
 			zend_long isNull = pt_type_op_trinary(Z_OBJ_P(argType.raw()), PT_OP_IS_NULL, 0, NULL);
-			if (UNEXPECTED(isNull < 0)) return;
+			if (UNEXPECTED(isNull < 0)) return false;
 			if (isNull != PT_TRI_YES) {
 				thisType = std::move(argType);
 			}
 
-			zv::Val nativeArgType = readArgType(boundScope, storage, value, true);
-			if (UNEXPECTED(nativeArgType.isUndef())) return;
+			zv::Val nativeArgType = readArgType(scope, storage, value, true);
+			if (UNEXPECTED(nativeArgType.isUndef())) return false;
 			isNull = pt_type_op_trinary(Z_OBJ_P(nativeArgType.raw()), PT_OP_IS_NULL, 0, NULL);
-			if (UNEXPECTED(isNull < 0)) return;
+			if (UNEXPECTED(isNull < 0)) return false;
 			if (isNull != PT_TRI_YES) {
 				nativeThisType = std::move(nativeArgType);
 			}
 		}
-		zv::Val scopeClasses;
 		{
 			zv::Arr list = zv::Arr::create(1);
 			zval staticName;
@@ -1408,14 +1485,14 @@ private:
 		zval *thirdArg = argAt(args, 2);
 		if (thirdArg != NULL) {
 			zval *value = argValue(thirdArg);
-			if (UNEXPECTED(value == NULL)) return;
-			zv::Val argValueType = readArgType(boundScope, storage, value, false);
-			if (UNEXPECTED(argValueType.isUndef())) return;
+			if (UNEXPECTED(value == NULL)) return false;
+			zv::Val argValueType = readArgType(scope, storage, value, false);
+			if (UNEXPECTED(argValueType.isUndef())) return false;
 
 			zv::Val directClassNames = pt_type_op(Z_OBJ_P(argValueType.raw()), PT_OP_GET_OBJECT_CLASS_NAMES, 0, NULL);
-			if (UNEXPECTED(directClassNames.isUndef())) return;
+			if (UNEXPECTED(directClassNames.isUndef())) return false;
 			zend_long directClassCount = countOf(directClassNames.raw());
-			if (UNEXPECTED(directClassCount < 0)) return;
+			if (UNEXPECTED(directClassCount < 0)) return false;
 			if (directClassCount > 0) {
 				scopeClasses = zv::Val::copyOf(zv::Ref(directClassNames.raw()));
 				zv::Arr thisTypes = zv::Arr::create((uint32_t) directClassCount);
@@ -1423,27 +1500,27 @@ private:
 					zval *directClassName = entry.value().deref().raw();
 					if (UNEXPECTED(Z_TYPE_P(directClassName) != IS_STRING)) {
 						zend_type_error("PHPStan\\Type\\ObjectType::__construct(): Argument #1 ($className) must be of type string, %s given", zend_zval_value_name(directClassName));
-						return;
+						return false;
 					}
 					zval objectType;
-					if (UNEXPECTED(!pt_object_type_new(&objectType, Z_STR_P(directClassName)))) return;
+					if (UNEXPECTED(!pt_object_type_new(&objectType, Z_STR_P(directClassName)))) return false;
 					thisTypes.push(zv::Val::adopt(objectType));
 				}
 				HashTable *thisTypesTable = thisTypes.table();
 				thisType = pt_type_combinator_union(zend_hash_num_elements(thisTypesTable), thisTypesTable->arPacked);
-				if (UNEXPECTED(thisType.isUndef())) return;
+				if (UNEXPECTED(thisType.isUndef())) return false;
 			} else {
 				thisType = getClassStringObjectType(argValueType.raw());
-				if (UNEXPECTED(thisType.isUndef())) return;
+				if (UNEXPECTED(thisType.isUndef())) return false;
 				zv::Val classNames = pt_type_op(Z_OBJ_P(thisType.raw()), PT_OP_GET_OBJECT_CLASS_NAMES, 0, NULL);
-				if (UNEXPECTED(classNames.isUndef())) return;
+				if (UNEXPECTED(classNames.isUndef())) return false;
 				scopeClasses = std::move(classNames);
 			}
 		}
-		zv::Val bound = pt_mutating_scope_enter_closure_bind(Z_OBJ_P(boundScope), thisType.raw(), nativeThisType.raw(), scopeClasses.raw());
-		if (UNEXPECTED(bound.isUndef())) return;
-		bound.intoReturnValue(return_value);
+		return true;
 	}
+
+private:
 
 	/* $readArgType($argValue, $useNativeTypes) of the scope factory: the
 	 * stored argument result's type on the bound scope, mixed for a missing
@@ -1665,6 +1742,22 @@ PT_MINIT_REGISTRATION(pt_register_static_call_handler)
 		zval methodNameZv;
 		ZVAL_STR(&methodNameZv, methodName);
 		PT_RETURN_VAL(StaticCallHandler::resolveTypeByNameWithLateStaticBinding(scope, class_, &methodNameZv));
+	});
+
+	cls.method(sigs::resolveClosureBindThis, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *scope, *storage;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
+			Z_PARAM_OBJECT(expr)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(storage)
+		ZEND_PARSE_PARAMETERS_END();
+		zv::Val thisType, nativeThisType, scopeClasses;
+		if (UNEXPECTED(!StaticCallHandler::resolveClosureBindThis(expr, scope, storage, thisType, nativeThisType, scopeClasses))) RETURN_THROWS();
+		zv::Arr result = zv::Arr::create(3);
+		result.push(std::move(thisType));
+		result.push(std::move(nativeThisType));
+		result.push(std::move(scopeClasses));
+		PT_RETURN_VAL(zv::Val(std::move(result)));
 	});
 
 	cls.shadow(&pt_ce_static_call_handler);

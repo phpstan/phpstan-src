@@ -158,6 +158,7 @@ final class TemplateArgumentObserver
 			if (
 				($type instanceof UnresolvedTemplateArgumentType && ClosureSignatureInference::isClosureSignatureMarker($type))
 				|| ($byRefUseTypes[array_key_first($byRefUseTypes) ?? ''] ?? null) instanceof UnresolvedTemplateArgumentType
+				|| ($type instanceof ClosureType && $type->getThisMarker() !== null)
 			) {
 				$contains = true;
 			}
@@ -216,8 +217,13 @@ final class TemplateArgumentObserver
 		if ($declared instanceof MixedType || !$declared->isCallable()->yes()) {
 			return $this->escapeClosures($constraints, $actual);
 		}
-		// whoever is given the closure invokes it when it chooses
+		// whoever is given the closure invokes it when it chooses, with the
+		// `$this` it was created with
 		$constraints = self::escapeByRefUses($constraints, $actual);
+		$thisMarker = $actual->getThisMarker();
+		if ($thisMarker !== null) {
+			$constraints = $constraints->withUnconstrainingSend($thisMarker);
+		}
 
 		$closureParameters = $actual->getParameters();
 		$returnMarker = $actual->getReturnType();

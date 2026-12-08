@@ -430,6 +430,26 @@ final class TemplateArgumentSolver
 
 			return TypeCombinator::union(...$parts);
 		}
+		if (ClosureSignatureInference::isThisMarker($marker)) {
+			// bound only - run any other way, it has the `$this` it was created with
+			if ($observation['unconstrainingSend'] || $observation['lowerBounds'] === []) {
+				return $marker->getDelegate();
+			}
+			$lowerBounds = [];
+			foreach ($observation['lowerBounds'] as $lowerBound) {
+				$lowerBounds[] = $this->substituteResolutions($lowerBound);
+			}
+
+			return TypeCombinator::union(...$lowerBounds);
+		}
+		if (ClosureSignatureInference::isThisScopeMarker($marker)) {
+			$lowerBounds = [];
+			foreach ($observation['lowerBounds'] as $lowerBound) {
+				$lowerBounds[] = $this->substituteResolutions($lowerBound);
+			}
+
+			return $lowerBounds === [] ? new MixedType() : TypeCombinator::union(...$lowerBounds);
+		}
 		if (ClosureSignatureInference::isReturnMarker($marker)) {
 			if ($observation['unconstrainingSend']) {
 				// the returned value also goes where nothing types it

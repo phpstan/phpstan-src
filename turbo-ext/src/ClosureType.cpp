@@ -91,6 +91,7 @@ struct ClosureTypeArguments
 	zval *isStatic;
 	zval *byRefUseTypes;
 	zval *origin;
+	zval *thisMarker;
 };
 
 /* Mirrors PHPStan\Type\ClosureType. State lives in the PHP object's slots. */
@@ -107,7 +108,8 @@ public:
 	 * null, array $invalidateExpressions = [], array $usedVariables = [],
 	 * ?TrinaryLogic $acceptsNamedArguments = null, ?TrinaryLogic
 	 * $mustUseReturnValue = null, ?Assertions $assertions = null,
-	 * ?TrinaryLogic $isStatic = null) */
+	 * ?TrinaryLogic $isStatic = null, array $byRefUseTypes = [], ?ClosureOrigin
+	 * $origin = null, ?UnresolvedTemplateArgumentType $thisMarker = null) */
 	void construct(const ClosureTypeArguments &a)
 	{
 		/* the promoted properties are assigned before the body runs */
@@ -123,6 +125,7 @@ public:
 		zval null = {};
 		ZVAL_NULL(&null);
 		writeSlot(slots::origin, a.origin != NULL ? a.origin : &null);
+		writeSlot(slots::thisMarker, a.thisMarker != NULL ? a.thisMarker : &null);
 
 		writeSlot(slots::acceptsNamedArguments, a.acceptsNamedArguments != NULL ? a.acceptsNamedArguments : pt_trinary_singleton(PT_TRI_YES));
 		writeSlot(slots::mustUseReturnValue, a.mustUseReturnValue != NULL ? a.mustUseReturnValue : pt_trinary_singleton(PT_TRI_MAYBE));
@@ -212,6 +215,7 @@ public:
 	zval *usedVariables() const { return slot(self, slots::usedVariables, "usedVariables"); }
 	zval *byRefUseTypes() const { return slot(self, slots::byRefUseTypes, "byRefUseTypes"); }
 	zval *origin() const { return slot(self, slots::origin, "origin"); }
+	zval *thisMarker() const { return slot(self, slots::thisMarker, "thisMarker"); }
 
 	static zval *slot(zend_object *object, uint32_t index, const char *name) { return pt_typed_slot(object, index, pt_ce_closure_type, name); }
 
@@ -484,6 +488,17 @@ public:
 				return true;
 			}
 		}
+		/* the `$this` markers: both absent, or equal */
+		zval *ownThisMarker = thisMarker();
+		zval *theirThisMarker = ownThisMarker != NULL ? slot(other, slots::thisMarker, "thisMarker") : NULL;
+		if (UNEXPECTED(theirThisMarker == NULL)) return false;
+		if (Z_TYPE_P(ownThisMarker) != IS_OBJECT || Z_TYPE_P(theirThisMarker) != IS_OBJECT) {
+			out = Z_TYPE_P(ownThisMarker) != IS_OBJECT && Z_TYPE_P(theirThisMarker) != IS_OBJECT;
+			return true;
+		}
+		zv::Val thisEqual = pt_type_op(Z_OBJ_P(ownThisMarker), PT_OP_EQUALS, 1, theirThisMarker);
+		if (UNEXPECTED(thisEqual.isUndef())) return false;
+		out = Z_TYPE_P(thisEqual.raw()) == IS_TRUE;
 		return true;
 	}
 
@@ -932,6 +947,16 @@ public:
 		return create(a);
 	}
 
+	/* new ClosureType(...) with every argument this one's except
+	 * $thisMarker; UNDEF = pending exception */
+	zv::Val withoutThisMarker() const
+	{
+		ClosureTypeArguments a;
+		if (UNEXPECTED(!ownArguments(a))) return zv::Val();
+		a.thisMarker = NULL;
+		return create(a);
+	}
+
 private:
 	/* the own slots as the constructor's arguments, for the twin's
 	 * `new self($..., $this->templateTypeMap, ...)` copies (borrowed);
@@ -955,7 +980,8 @@ private:
 		a.isStatic = a.assertions != NULL ? isStatic() : NULL;
 		a.byRefUseTypes = a.isStatic != NULL ? byRefUseTypes() : NULL;
 		a.origin = a.byRefUseTypes != NULL ? origin() : NULL;
-		if (UNEXPECTED(a.origin == NULL)) return false;
+		a.thisMarker = a.origin != NULL ? thisMarker() : NULL;
+		if (UNEXPECTED(a.thisMarker == NULL)) return false;
 		a.variadic = zend_is_true(variadic);
 		return true;
 	}
@@ -966,9 +992,9 @@ private:
 using phpstanturbo::ClosureType;
 using phpstanturbo::ClosureTypeArguments;
 
-bool pt_closure_type_new(zval *out, zval *parameters, zval *returnType, bool variadic, zval *templateTypeMap, zval *resolvedTemplateTypeMap, zval *callSiteVarianceMap, zval *templateTags, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, zval *usedVariables, zval *acceptsNamedArguments, zval *mustUseReturnValue, zval *assertions, zval *isStatic, zval *byRefUseTypes, zval *origin)
+bool pt_closure_type_new(zval *out, zval *parameters, zval *returnType, bool variadic, zval *templateTypeMap, zval *resolvedTemplateTypeMap, zval *callSiteVarianceMap, zval *templateTags, zval *throwPoints, zval *impurePoints, zval *invalidateExpressions, zval *usedVariables, zval *acceptsNamedArguments, zval *mustUseReturnValue, zval *assertions, zval *isStatic, zval *byRefUseTypes, zval *origin, zval *thisMarker)
 {
-	ClosureTypeArguments a = { parameters, returnType, variadic, templateTypeMap, resolvedTemplateTypeMap, callSiteVarianceMap, templateTags, throwPoints, impurePoints, invalidateExpressions, usedVariables, acceptsNamedArguments, mustUseReturnValue, assertions, isStatic, byRefUseTypes, origin };
+	ClosureTypeArguments a = { parameters, returnType, variadic, templateTypeMap, resolvedTemplateTypeMap, callSiteVarianceMap, templateTags, throwPoints, impurePoints, invalidateExpressions, usedVariables, acceptsNamedArguments, mustUseReturnValue, assertions, isStatic, byRefUseTypes, origin, thisMarker };
 	return pt_val_into(ClosureType::create(a), out);
 }
 
@@ -995,9 +1021,24 @@ zv::Val pt_closure_type_get_by_ref_use_types(zval *closureType)
 	return pt_type_call(Z_OBJ_P(closureType), PT_LC("getbyrefusetypes"), 0, NULL);
 }
 
+zv::Val pt_closure_type_get_this_marker(zval *closureType)
+{
+	if (EXPECTED(Z_OBJCE_P(closureType) == pt_ce_closure_type)) {
+		zval *thisMarker = ClosureType(Z_OBJ_P(closureType)).thisMarker();
+		if (UNEXPECTED(thisMarker == NULL)) return zv::Val();
+		return zv::Val::copyOf(zv::Ref(thisMarker));
+	}
+	return pt_type_call(Z_OBJ_P(closureType), PT_LC("getthismarker"), 0, NULL);
+}
+
 zv::Val pt_closure_type_with_by_ref_use_types(zval *closureType, zval *byRefUseTypes)
 {
 	return ClosureType(Z_OBJ_P(closureType)).withByRefUseTypes(byRefUseTypes);
+}
+
+zv::Val pt_closure_type_without_this_marker(zval *closureType)
+{
+	return ClosureType(Z_OBJ_P(closureType)).withoutThisMarker();
 }
 
 bool pt_closure_type_has_unresolved_template_argument(zval *closureType, bool &out)
@@ -1145,10 +1186,11 @@ PT_MINIT_REGISTRATION(pt_register_closure_type)
 		reg::withDefault(reg::obj("isStatic", ptcls::trinaryLogic, true), "null"),
 		reg::withDefault(reg::arrayArg("byRefUseTypes"), "[]"),
 		reg::withDefault(reg::obj("origin", "PHPStan\\Type\\ClosureOrigin", true), "null"),
+		reg::withDefault(reg::obj("thisMarker", "PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType", true), "null"),
 	}, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ClosureTypeArguments a = {};
 		a.variadic = true;
-		ZEND_PARSE_PARAMETERS_START(0, 17)
+		ZEND_PARSE_PARAMETERS_START(0, 18)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_ARRAY_OR_NULL(a.parameters)
 			Z_PARAM_OBJECT_OR_NULL(a.returnType)
@@ -1167,6 +1209,7 @@ PT_MINIT_REGISTRATION(pt_register_closure_type)
 			Z_PARAM_OBJECT_OR_NULL(a.isStatic)
 			Z_PARAM_ARRAY(a.byRefUseTypes)
 			Z_PARAM_OBJECT_OR_NULL(a.origin)
+			Z_PARAM_OBJECT_OR_NULL(a.thisMarker)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_THIS.construct(a);
 	});
@@ -1182,6 +1225,10 @@ PT_MINIT_REGISTRATION(pt_register_closure_type)
 	cls.method(sigs::getOrigin, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		cltReturnSlot(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_THIS.origin());
+	});
+	cls.method(sigs::getThisMarker, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		cltReturnSlot(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_THIS.thisMarker());
 	});
 	cls.method(sigs::hasUnresolvedTemplateArgumentType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();

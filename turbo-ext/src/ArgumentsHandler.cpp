@@ -1666,6 +1666,8 @@ private:
 		zv::Arr deferredInvalidateExpressions = zv::Arr::empty();
 		zv::Arr deferredUses = zv::Arr::empty();
 		zv::Arr deferredByRefClosureResults = zv::Arr::empty();
+		/* the arguments whose closures run with the `$this` the call binds them to */
+		zv::Arr thisBoundArgs = zv::Arr::empty();
 		zv::Arr argResults = zv::Arr::empty();
 		zv::Arr byRefArguments = zv::Arr::empty();
 		zv::Val countStableMetadataAcceptor; /* UNDEF = null */
@@ -2456,12 +2458,87 @@ private:
 			}
 			bool unpack = false;
 			if (UNEXPECTED(!argUnpack(originalArgOf(record.arg), unpack))) return false;
-			if (unpack) {
-				return observeUnpackedArgument(w, a.argMetadataAcceptor, record.key, &record.gathered, isPure);
-			}
-			return observeArgumentValue(w, a.argMetadataAcceptor, a.parameter, &record.gathered, isPure);
+			bool observed = unpack
+				? observeUnpackedArgument(w, a.argMetadataAcceptor, record.key, &record.gathered, isPure)
+				: observeArgumentValue(w, a.argMetadataAcceptor, a.parameter, &record.gathered, isPure);
+			if (UNEXPECTED(!observed)) return false;
+		}
+		if (!templateArgumentFrame.isNull()) {
+			return collectThisBoundArg(w, a, record);
 		}
 		return true;
+	}
+
+	/* the `$thisBoundArgs` block of the argument loop: Closure::bind()'s
+	 * closure, or a closure the parameter's @param-closure-this binds;
+	 * false = pending exception */
+	zend_never_inline bool collectThisBoundArg(Walk &w, ArgLocals &a, ArgRecord &record) const
+	{
+		zval *originalArg = originalArgOf(record.arg);
+		bool unpack = false;
+		if (UNEXPECTED(!argUnpack(originalArg, unpack))) return false;
+		if (unpack) return true;
+		// Closure::bind()'s closure: the call handler binds it once the other
+		// arguments are known
+		if (record.key != 0 || w.closureBindScopeFactory == NULL) {
+			if (a.parameter == NULL) return true;
+			bool isExtended = false;
+			if (UNEXPECTED(!isA(a.parameter, PT_CLASS_EXTENDED_PARAMETER_REFLECTION, isExtended))) return false;
+			if (!isExtended) return true;
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Val::copyOf(zv::Ref(&record.gathered)));
+			zv::Val singleHold(std::move(single));
+			bool carries;
+			if (UNEXPECTED(!pt_template_argument_observer_carries_closure_signature_markers(slot(slots::templateArgumentObserver), singleHold.raw(), carries))) return false;
+			if (!carries) return true;
+			zv::Val closureThisType = resolveClosureThisType(w.callLike, w.calleeReflection, a.parameter, w.scope.raw());
+			if (UNEXPECTED(closureThisType.isUndef())) return false;
+			if (closureThisType.isNull()) return true;
+			zv::Val constraints = pt_closure_signature_inference_collect_closure_this(&record.gathered, closureThisType.raw(), closureThisType.raw());
+			if (UNEXPECTED(constraints.isUndef())) return false;
+			zv::Val constrained = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(w.scope.raw()), constraints.raw());
+			if (UNEXPECTED(constrained.isUndef())) return false;
+			w.scope = std::move(constrained);
+		}
+		zv::Val nameHold;
+		zval *name = argName(originalArg, nameHold);
+		if (UNEXPECTED(name == NULL)) return false;
+		zv::Val argKey;
+		if (Z_TYPE_P(name) != IS_NULL) {
+			argKey = identifierToString(name);
+			if (UNEXPECTED(argKey.isUndef())) return false;
+			if (UNEXPECTED(!argKey.ref().isString())) {
+				zend_type_error("Illegal offset type");
+				return false;
+			}
+		}
+		zval trueValue;
+		ZVAL_TRUE(&trueValue);
+		setKey(w.thisBoundArgs, argKey.isUndef() ? NULL : Z_STR_P(argKey.raw()), record.key, &trueValue);
+		return true;
+	}
+
+	/* $closureArgumentTypes: $gatheredTypes with the `$this` markers of the
+	 * this-bound arguments removed (owned; UNDEF = pending exception) */
+	static zv::Val closureArgumentTypes(Walk &w)
+	{
+		zv::Val types = zv::Val::copyOf(zv::Ref(w.gatheredTypes.raw()));
+		if (zend_hash_num_elements(w.thisBoundArgs.table()) == 0) return types;
+		zv::Arr result = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(types.raw())));
+		for (zv::ArrayEntry entry : zv::ArrRef(types.raw())) {
+			zend_string *stringKey = entry.stringKeyOrNull();
+			zend_ulong intKey = stringKey == NULL ? entry.indexKey() : 0;
+			zval *type = entry.value().deref().raw();
+			zv::Val stripped;
+			if (issetKey(w.thisBoundArgs, stringKey, intKey) != NULL) {
+				stripped = pt_closure_signature_inference_without_this_markers(type);
+				if (UNEXPECTED(stripped.isUndef())) return zv::Val();
+			} else {
+				stripped = zv::Val::copyOf(zv::Ref(type));
+			}
+			setKey(result, stringKey, intKey, stripped.raw());
+		}
+		return zv::Val(std::move(result));
 	}
 
 	/* Mirrors observeUnpackedArgument(): each value of the unpacked argument
@@ -3450,7 +3527,9 @@ private:
 						if (UNEXPECTED(pure < 0)) return zv::Val();
 						isPure = pure == PT_TRI_YES;
 					}
-					zv::Val closureConstraints = pt_template_argument_observer_collect_closure_arguments(slot(slots::templateArgumentObserver), closureAcceptor, w.gatheredTypes.raw(), isPure);
+					zv::Val closureTypes = closureArgumentTypes(w);
+					if (UNEXPECTED(closureTypes.isUndef())) return zv::Val();
+					zv::Val closureConstraints = pt_template_argument_observer_collect_closure_arguments(slot(slots::templateArgumentObserver), closureAcceptor, closureTypes.raw(), isPure);
 					if (UNEXPECTED(closureConstraints.isUndef())) return zv::Val();
 					zv::Val closureConstrained = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(w.scope.raw()), closureConstraints.raw());
 					if (UNEXPECTED(closureConstrained.isUndef())) return zv::Val();

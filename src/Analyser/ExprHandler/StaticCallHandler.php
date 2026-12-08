@@ -21,6 +21,7 @@ use PHPStan\Analyser\ExprHandler\Helper\DynamicReturnTypeStoragePrimer;
 use PHPStan\Analyser\ExprHandler\Helper\EarlyTerminatingCallHelper;
 use PHPStan\Analyser\ExprHandler\Helper\MethodCallReturnTypeHelper;
 use PHPStan\Analyser\ExprHandler\Helper\MethodThrowPointHelper;
+use PHPStan\Analyser\Generics\ClosureSignatureInference;
 use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\MutatingScope;
@@ -165,47 +166,8 @@ final class StaticCallHandler implements ExprHandler
 						$closureBindScopeFactory = static function (MutatingScope $boundScope) use ($expr, $storage): MutatingScope {
 							// invoked while the closure argument is walked; the other
 							// arguments were processed before it (processArgs orders
-							// closures last), so their results are already stored. A
-							// missing result means degenerate code (a closure passed
-							// where the bound $this/scope belongs) - price it as mixed
-							// instead of walking on demand.
-							$readArgType = static function (Expr $argValue, bool $useNativeTypes) use ($boundScope, $storage): Type {
-								$argResult = $storage->findExpressionResult($argValue);
-								return $argResult !== null
-									? $argResult->getTypeOnScope($boundScope, $useNativeTypes)
-									: new MixedType();
-							};
-							$thisType = null;
-							$nativeThisType = null;
-							if (isset($expr->getArgs()[1])) {
-								$argType = $readArgType($expr->getArgs()[1]->value, false);
-								if (!$argType->isNull()->yes()) {
-									$thisType = $argType;
-								}
-
-								$nativeArgType = $readArgType($expr->getArgs()[1]->value, true);
-								if (!$nativeArgType->isNull()->yes()) {
-									$nativeThisType = $nativeArgType;
-								}
-							}
-							$scopeClasses = ['static'];
-							if (isset($expr->getArgs()[2])) {
-								$argValue = $expr->getArgs()[2]->value;
-								$argValueType = $readArgType($argValue, false);
-
-								$directClassNames = $argValueType->getObjectClassNames();
-								if (count($directClassNames) > 0) {
-									$scopeClasses = $directClassNames;
-									$thisTypes = [];
-									foreach ($directClassNames as $directClassName) {
-										$thisTypes[] = new ObjectType($directClassName);
-									}
-									$thisType = TypeCombinator::union(...$thisTypes);
-								} else {
-									$thisType = $argValueType->getClassStringObjectType();
-									$scopeClasses = $thisType->getObjectClassNames();
-								}
-							}
+							// closures last)
+							[$thisType, $nativeThisType, $scopeClasses] = self::resolveClosureBindThis($expr, $boundScope, $storage);
 							return $boundScope->enterClosureBind($thisType, $nativeThisType, $scopeClasses);
 						};
 					}
@@ -273,6 +235,29 @@ final class StaticCallHandler implements ExprHandler
 		$argsResult = $this->argumentsHandler->processArgs($nodeScopeResolver, $stmt, $methodReflection, null, $variants, $namedArgumentsVariants, $normalizedExpr, $scope, $storage, $nodeCallback, $context, $closureBindScopeFactory);
 		$resolvedParametersAcceptor = $argsResult->getResolvedParametersAcceptor();
 		$scope = $argsResult->getScope();
+		if (
+			$closureBindScopeFactory !== null
+			&& isset($expr->getArgs()[0])
+			&& !$expr->getArgs()[0]->value instanceof Expr\Closure
+			&& !$expr->getArgs()[0]->value instanceof Expr\ArrowFunction
+			&& $nodeScopeResolver->observingTemplateArgumentFrame($scope) !== null
+		) {
+			// a closure written where nothing types it runs with the `$this`
+			// it is bound to here (see ClosureSignatureInference)
+			$closureArgResult = $storage->findExpressionResult($expr->getArgs()[0]->value);
+			if ($closureArgResult !== null) {
+				[$thisType, , $scopeClasses] = self::resolveClosureBindThis($expr, $scope, $storage);
+				$scopeTypes = [];
+				foreach ($scopeClasses === ['static'] ? [] : $scopeClasses as $scopeClass) {
+					$scopeTypes[] = new ObjectType($scopeClass);
+				}
+				$scope = $scope->addTemplateArgumentConstraints(ClosureSignatureInference::collectClosureThis(
+					$closureArgResult->getType(),
+					$thisType,
+					$scopeTypes === [] ? null : TypeCombinator::union(...$scopeTypes),
+				));
+			}
+		}
 		$this->argumentsHandler->processDroppedArgs($nodeScopeResolver, $stmt, $expr, $normalizedExpr, $scope, $storage, $context);
 
 		// the side effects of this call when an extension describes them,
@@ -761,6 +746,56 @@ final class StaticCallHandler implements ExprHandler
 		}
 
 		return $classType;
+	}
+
+	/**
+	 * The `$this`, its native type and the class scope Closure::bind() binds
+	 * its closure to, read from the stored results of the other arguments. A
+	 * missing result means degenerate code (a closure passed where the bound
+	 * $this/scope belongs) - priced as mixed instead of walking on demand.
+	 *
+	 * @return array{?Type, ?Type, list<non-empty-string>}
+	 */
+	private static function resolveClosureBindThis(StaticCall $expr, MutatingScope $scope, ExpressionResultStorage $storage): array
+	{
+		$readArgType = static function (Expr $argValue, bool $useNativeTypes) use ($scope, $storage): Type {
+			$argResult = $storage->findExpressionResult($argValue);
+			return $argResult !== null
+				? $argResult->getTypeOnScope($scope, $useNativeTypes)
+				: new MixedType();
+		};
+		$thisType = null;
+		$nativeThisType = null;
+		if (isset($expr->getArgs()[1])) {
+			$argType = $readArgType($expr->getArgs()[1]->value, false);
+			if (!$argType->isNull()->yes()) {
+				$thisType = $argType;
+			}
+
+			$nativeArgType = $readArgType($expr->getArgs()[1]->value, true);
+			if (!$nativeArgType->isNull()->yes()) {
+				$nativeThisType = $nativeArgType;
+			}
+		}
+		$scopeClasses = ['static'];
+		if (isset($expr->getArgs()[2])) {
+			$argValue = $expr->getArgs()[2]->value;
+			$argValueType = $readArgType($argValue, false);
+
+			$directClassNames = $argValueType->getObjectClassNames();
+			if (count($directClassNames) > 0) {
+				$scopeClasses = $directClassNames;
+				$thisTypes = [];
+				foreach ($directClassNames as $directClassName) {
+					$thisTypes[] = new ObjectType($directClassName);
+				}
+				$thisType = TypeCombinator::union(...$thisTypes);
+			} else {
+				$thisType = $argValueType->getClassStringObjectType();
+				$scopeClasses = $thisType->getObjectClassNames();
+			}
+		}
+		return [$thisType, $nativeThisType, $scopeClasses];
 	}
 
 }

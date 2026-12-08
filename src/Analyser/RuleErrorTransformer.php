@@ -7,7 +7,6 @@ use PhpParser\Internal\TokenStream;
 use PhpParser\Node;
 use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
-use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\Parser;
 use PhpParser\Token;
@@ -15,6 +14,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\FileReader;
 use PHPStan\Fixable\NewClassNamesVisitor;
+use PHPStan\Fixable\PathCloningVisitor;
 use PHPStan\Fixable\PhpPrinter;
 use PHPStan\Fixable\PhpPrinterIndentationDetectorVisitor;
 use PHPStan\Fixable\ReplacingNodeVisitor;
@@ -222,37 +222,33 @@ final class RuleErrorTransformer
 
 		$parsedFile = $this->getParsedFile($fixingFile);
 
-		$indentDetector = null;
-		$visitors = [];
-		if ($parsedFile['indent'] === null) {
-			$indentDetector = new PhpPrinterIndentationDetectorVisitor(new TokenStream($parsedFile['tokens'], PhpPrinter::TAB_WIDTH));
-			$visitors[] = $indentDetector;
-		}
-		$visitors[] = new CloningVisitor();
-		$replacingVisitor = new ReplacingNodeVisitor($fixes);
-		$visitors[] = $replacingVisitor;
-
-		/** @var Stmt[] $newStmts */
-		$newStmts = (new NodeTraverser(...$visitors))->traverse($fileNodes);
-
 		$indent = $parsedFile['indent'];
-		if ($indentDetector !== null) {
+		if ($indent === null) {
+			$indentDetector = new PhpPrinterIndentationDetectorVisitor(new TokenStream($parsedFile['tokens'], PhpPrinter::TAB_WIDTH));
+			(new NodeTraverser($indentDetector))->traverse($fileNodes);
 			if (str_contains($indentDetector->indentCharacter, "\t")) {
 				$indent = "\t";
 			} else {
 				$indent = str_repeat($indentDetector->indentCharacter, $indentDetector->indentSize);
 			}
 
-			if ($indentDetector->found) {
-				$this->parsedFiles[$fixingFile]['indent'] = $indent;
-			}
+			$this->parsedFiles[$fixingFile]['indent'] = $indent;
 		}
+
+		$pathCloningVisitor = new PathCloningVisitor($fixes);
+		$replacingVisitor = new ReplacingNodeVisitor($fixes);
+
+		/** @var Stmt[] $newStmts */
+		$newStmts = (new NodeTraverser($pathCloningVisitor, $replacingVisitor))->traverse($fileNodes);
 
 		if (!$replacingVisitor->isComplete()) {
 			return null;
 		}
 
 		if (NewClassNamesVisitor::hasNewNames($replacingVisitor->getNewNodes())) {
+			// these visitors change the nodes they visit and tell added names by their missing origNode attribute
+			/** @var Stmt[] $newStmts */
+			$newStmts = $pathCloningVisitor->cloneSharedNodes($newStmts);
 			$nameResolver = new NameResolver(new Collecting(), ['replaceNodes' => false]);
 			/** @var Stmt[] $newStmts */
 			$newStmts = (new NodeTraverser(
@@ -261,7 +257,7 @@ final class RuleErrorTransformer
 			))->traverse($newStmts);
 		}
 
-		$newCode = $this->getPrinter($indent)->printFormatPreserving($newStmts, $fileNodes, $parsedFile['tokens']);
+		$newCode = $this->getPrinter($indent)->printFormatPreservingShared($newStmts, $fileNodes, $parsedFile['tokens'], $pathCloningVisitor->getSharedNodes());
 		if ($parsedFile['code'] === $newCode) {
 			return null;
 		}

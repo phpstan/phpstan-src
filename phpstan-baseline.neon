@@ -314,6 +314,36 @@ parameters:
 			path: src/DependencyInjection/NeonAdapter.php
 
 		-
+			rawMessage: 'Call to method __construct() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
+			identifier: method.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinter.php
+
+		-
+			rawMessage: 'Call to method getIndentationBefore() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
+			identifier: method.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinter.php
+
+		-
+			rawMessage: 'Call to method getTokenCode() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
+			identifier: method.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinter.php
+
+		-
+			rawMessage: Instantiation of internal class PhpParser\Internal\TokenStream.
+			identifier: new.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinter.php
+
+		-
+			rawMessage: Property $sharedTokenStream references internal class PhpParser\Internal\TokenStream in its type.
+			identifier: property.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinter.php
+
+		-
 			rawMessage: 'Call to method getTokenCode() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
 			identifier: method.internalClass
 			count: 1

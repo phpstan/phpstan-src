@@ -1,0 +1,7 @@
+{
+	"name": "test/pdf-lib",
+	"version": "1.0.0",
+	"autoload": {
+		"files": ["src/functions.php"]
+	}
+}

@@ -1,0 +1,7 @@
+{
+	"name": "test/intl-lib",
+	"version": "1.0.0",
+	"autoload": {
+		"classmap": ["lib"]
+	}
+}

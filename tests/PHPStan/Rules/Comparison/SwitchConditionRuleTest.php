@@ -203,4 +203,33 @@ class SwitchConditionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug712(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-712.php'], [
+			[
+				'Case \'catchall\' in switch is a duplicate of case \'catchall\' on line 14.',
+				16,
+			],
+			[
+				'Case \'unknown\' in switch is a duplicate of case \'unknown\' on line 15.',
+				17,
+			],
+		]);
+	}
+
+	public function testBug767(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-767.php'], [
+			[
+				'Switch condition comparison between \'USD\' and \'USD\' is always true.',
+				23,
+				'Remove remaining cases below this one and this error will disappear too.',
+			],
+			[
+				'Switch condition comparison between \'something\' and \'else\' is always false.',
+				32,
+			],
+		]);
+	}
+
 }

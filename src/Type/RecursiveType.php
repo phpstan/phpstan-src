@@ -438,11 +438,11 @@ final class RecursiveType implements CompoundType
 
 		$assumptionsKey = sprintf('%s:%s', $operation, $this->id);
 		foreach (self::$assumptions[$assumptionsKey] ?? [] as [$assumedType, $assumedOther, $assumedDepth]) {
-			if ($assumedOther !== $other && !$assumedOther->equals($other)) {
+			// equals() matches both types by identity: asking equals() would start the comparison
+			// it is in again, and it ends anyway, at the references in the bodies
+			if ($assumedOther !== $other && ($operation === 'equals' || !$assumedOther->equals($other))) {
 				continue;
 			}
-			// equals() matches this type by identity: asking equals() would start the comparison
-			// it is in again, and it ends anyway, at the references in the bodies
 			if ($assumedType !== $this && ($operation === 'equals' || !$assumedType->equals($this))) {
 				continue;
 			}

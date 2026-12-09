@@ -61,4 +61,9 @@ class LocalTypeAliasesRuleNoBleedingEdgeTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15983.php'], []);
 	}
 
+	public function testBug15987(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15987.php'], []);
+	}
+
 }

@@ -140,6 +140,27 @@ final class RecursiveType implements CompoundType
 	}
 
 	/**
+	 * The body with the references that are not guarded, like the one in `int|__recursion`,
+	 * replaced by never: such a type holds only what the other types next to the reference
+	 * hold, like `int`, since the reference adds nothing to them that they do not hold already.
+	 */
+	private static function withoutUnguardedReferences(Type $body, string $id): Type
+	{
+		return TypeTraverser::map($body, static function (Type $type, callable $traverse) use ($id): Type {
+			if ($type instanceof RecursiveTypeReference) {
+				return $type->getId() === $id ? new NeverType() : $type;
+			}
+
+			// the types isGuarded() looks through
+			if ($type instanceof UnionType || $type instanceof IntersectionType || $type instanceof LateResolvableType || $type instanceof MixedType) {
+				return $traverse($type);
+			}
+
+			return $type;
+		});
+	}
+
+	/**
 	 * Whether the type contains a reference no recursive type in it binds, like the
 	 * body of an alias that is being resolved.
 	 *
@@ -724,6 +745,12 @@ final class RecursiveType implements CompoundType
 	{
 		if ($body === $this->body) {
 			return $this;
+		}
+
+		// a walk that takes a type out of what holds it, like the value type out of a list,
+		// leaves the references in it next to other types, like `int|__recursion`
+		if (!self::isGuarded($body, $this->id)) {
+			$body = self::withoutUnguardedReferences($body, $this->id);
 		}
 
 		if (!self::hasFreeReferences($body, $this->id)) {

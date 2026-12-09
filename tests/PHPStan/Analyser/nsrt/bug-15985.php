@@ -57,6 +57,35 @@ function takeEmptyBackedValue($value): void
 	assertType('*NEVER*', $value);
 }
 
+
+interface OtherSuit extends \BackedEnum
+{
+}
+
+/**
+ * @param value-of<Suit|OtherSuit> $value
+ */
+function takeSuitUnionValue($value): void
+{
+	assertType('int|string', $value);
+}
+
+/**
+ * @param value-of<Hearts|OtherSuit> $value
+ */
+function takeMixedUnionValue($value): void
+{
+	assertType('int|string', $value);
+}
+
+/**
+ * @param value-of<Suit&\Countable> $value
+ */
+function takeSuitIntersectionValue($value): void
+{
+	assertType('int|string', $value);
+}
+
 function (): void {
 	takeSuitValue('H');
 	takeSuitValue(1);

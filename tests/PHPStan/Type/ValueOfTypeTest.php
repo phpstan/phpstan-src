@@ -7,6 +7,7 @@ use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeScope;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RequiresPhp;
 
 class ValueOfTypeTest extends PHPStanTestCase
 {
@@ -37,8 +38,43 @@ class ValueOfTypeTest extends PHPStanTestCase
 			self::createTemplateType(new ObjectType('UnitEnum')),
 			'*NEVER*',
 		];
+
+		yield 'backed enum cases' => [
+			new ObjectType('ObjectTypeEnums\BackedSuit'),
+			"'D'|'H'",
+		];
+
+		yield 'pure enum cases' => [
+			new ObjectType('ObjectTypeEnums\FooEnum'),
+			'*NEVER*',
+		];
+
+		yield 'union of two interfaces extending BackedEnum' => [
+			TypeCombinator::union(
+				new ObjectType('ObjectTypeEnums\BackedEnumInterface'),
+				new ObjectType('ObjectTypeEnums\SecondBackedEnumInterface'),
+			),
+			'int|string',
+		];
+
+		yield 'union of a backed enum and an interface extending BackedEnum' => [
+			TypeCombinator::union(
+				new ObjectType('ObjectTypeEnums\BackedSuit'),
+				new ObjectType('ObjectTypeEnums\SecondBackedEnumInterface'),
+			),
+			'int|string',
+		];
+
+		yield 'intersection of an interface extending BackedEnum and Countable' => [
+			TypeCombinator::intersect(
+				new ObjectType('ObjectTypeEnums\BackedEnumInterface'),
+				new ObjectType('Countable'),
+			),
+			'int|string',
+		];
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
 	#[DataProvider('dataResolve')]
 	public function testResolve(Type $type, string $description): void
 	{

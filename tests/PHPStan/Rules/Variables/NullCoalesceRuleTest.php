@@ -756,6 +756,50 @@ class NullCoalesceRuleTest extends RuleTestCase
 				'Property Bug10714\\PropertyOnMultiLineLeftSide::$p (string) on left side of ?? is not nullable.',
 				71,
 			],
+			[
+				'Offset \'missing\' on array{k: string} on left side of ?? does not exist.',
+				83,
+			],
+			[
+				'Expression on left side of ?? is not nullable.',
+				94,
+			],
+			[
+				'Variable $undefined on left side of ?? is never defined.',
+				103,
+			],
+			[
+				'Variable $undefinedObject on left side of ?? is never defined.',
+				110,
+			],
+			[
+				'Using nullsafe property access "?->p" on left side of ?? is unnecessary. Use -> instead.',
+				121,
+			],
+			[
+				'Using nullsafe property access "?->(Expression)" on left side of ?? is unnecessary. Use -> instead.',
+				127,
+			],
+			[
+				'Offset \'missing\' on array{k: string} on left side of ?? does not exist.',
+				139,
+			],
+			[
+				'Property Bug10714\\InitializedPropertyOnMultiLineLeftSide::$p on left side of ?? is not nullable nor uninitialized.',
+				155,
+			],
+			[
+				'Property Bug10714\\PropertyChainOnMultiLineLeftSide::$a on left side of ?? is not nullable nor uninitialized.',
+				176,
+			],
+			[
+				'Property Bug10714\\OffsetOnInitializedPropertyOnMultiLineLeftSide::$p on left side of ?? is not nullable nor uninitialized.',
+				195,
+			],
+			[
+				'Property Bug10714\\OffsetOnPropertyChainOnMultiLineLeftSide::$a on left side of ?? is not nullable nor uninitialized.',
+				217,
+			],
 		]);
 	}
 

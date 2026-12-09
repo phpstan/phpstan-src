@@ -72,3 +72,149 @@ class PropertyOnMultiLineLeftSide
 	}
 
 }
+
+/**
+ * @param array{k: string} $s
+ */
+function missingOffsetOnMultiLineLeftSide(array $s): string
+{
+	return $s[
+		'missing'
+	] ?? 'x';
+}
+
+class NullsafeOnMultiLineLeftSide
+{
+
+	public string $p = '';
+
+	public function get(self $o): string
+	{
+		return $o
+			?->p ?? 'x';
+	}
+
+}
+
+function undefinedVariableInsideOffsetChain(): string
+{
+	return $undefined[
+		'k'
+	]['j'] ?? 'x';
+}
+
+function undefinedVariableUnderPropertyChain(): string
+{
+	return $undefinedObject
+		->a
+		->b ?? 'x';
+}
+
+class NullsafeNeverNullOnMultiLineLeftSide
+{
+
+	public ?string $p = null;
+
+	public function named(self $o): string
+	{
+		return $o
+			?->p ?? 'x';
+	}
+
+	public function dynamic(self $o, string $name): string
+	{
+		return $o
+			?->{$name} ?? 'x';
+	}
+
+}
+
+/**
+ * @param array{k: string} $s
+ */
+function missingOffsetUnderOffsetChain(array $s): string
+{
+	return $s[
+		'missing'
+	]['j'] ?? 'x';
+}
+
+class InitializedPropertyOnMultiLineLeftSide
+{
+
+	private string $p;
+
+	public function __construct()
+	{
+		$this->p = 'x';
+	}
+
+	public function get(): string
+	{
+		return $this
+			->p ?? 'x';
+	}
+
+}
+
+class PropertyChainOnMultiLineLeftSide
+{
+
+	public PropertyChainOnMultiLineLeftSide $a;
+
+	public string $b = '';
+
+	public function __construct()
+	{
+		$this->a = $this;
+	}
+
+	public function get(): string
+	{
+		return $this
+			->a
+			->b ?? 'x';
+	}
+
+}
+
+class OffsetOnInitializedPropertyOnMultiLineLeftSide
+{
+
+	/** @var array{k: string} */
+	private array $p;
+
+	public function __construct()
+	{
+		$this->p = ['k' => 'x'];
+	}
+
+	public function get(): string
+	{
+		return $this
+			->p['k'] ?? 'x';
+	}
+
+}
+
+class OffsetOnPropertyChainOnMultiLineLeftSide
+{
+
+	public OffsetOnPropertyChainOnMultiLineLeftSide $a;
+
+	/** @var array{k: string} */
+	public array $b = ['k' => ''];
+
+	public function __construct()
+	{
+		$this->a = $this;
+	}
+
+	public function get(): string
+	{
+		return $this
+			->a
+			->b['k'] ?? 'x';
+	}
+
+}

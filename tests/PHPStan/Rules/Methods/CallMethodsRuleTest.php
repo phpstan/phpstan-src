@@ -4772,6 +4772,14 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15988(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-15988.php'], []);
+	}
+
 	public function testBug8964(): void
 	{
 		$this->checkThisOnly = false;

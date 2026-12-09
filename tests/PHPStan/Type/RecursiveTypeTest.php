@@ -328,6 +328,28 @@ class RecursiveTypeTest extends PHPStanTestCase
 		$this->assertSame('int', RecursiveType::create(static fn (Type $self): Type => new IntegerType())->describe(VerbosityLevel::precise()));
 	}
 
+	public function testEqualsWithItselfInItsBody(): void
+	{
+		// like mutually recursive aliases resolve: Node contains Group, whose body contains a whole Node,
+		// as in array<int, Group|Node> and array<string, Group|Node>
+		$build = static function (): Type {
+			$group = new RecursiveType(new ArrayType(new StringType(), new UnionType([
+				new RecursiveTypeReference('Group', 'Group'),
+				new RecursiveType(new ArrayType(new IntegerType(), new UnionType([
+					new RecursiveTypeReference('Group', 'Group'),
+					new RecursiveTypeReference('Node', 'Node'),
+				])), 'Node', 'Node'),
+			])), 'Group', 'Group');
+
+			return new RecursiveType(new ArrayType(new IntegerType(), new UnionType([
+				$group,
+				new RecursiveTypeReference('Node', 'Node'),
+			])), 'Node', 'Node');
+		};
+
+		$this->assertTrue($build()->equals($build()));
+	}
+
 	public function testCreateUnguarded(): void
 	{
 		$this->expectException(ShouldNotHappenException::class);

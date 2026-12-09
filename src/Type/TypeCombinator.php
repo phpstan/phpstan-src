@@ -1048,6 +1048,25 @@ final class TypeCombinator
 			}
 		}
 
+		// a recursive type that is a union at the top, like `Value = Num|Flag|Seq`, is intersected
+		// member by member like the union, so that a condition keeps only the members it holds;
+		// when it keeps all of them, the intersection is the recursive type itself
+		foreach ($types as $i => $type) {
+			if (!$type instanceof RecursiveType) {
+				continue;
+			}
+
+			$unfolded = $type->unfold();
+			if (!$unfolded instanceof UnionType) {
+				continue;
+			}
+
+			$types[$i] = $unfolded;
+			$intersection = self::intersect(...$types);
+
+			return $intersection->equals($unfolded) ? $type : $intersection;
+		}
+
 		// The comparator only orders UnionTypes relative to each other, so sorting is
 		// a no-op unless there are at least two of them. Skip it in the common case.
 		$unionTypesCount = 0;

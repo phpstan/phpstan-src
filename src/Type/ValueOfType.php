@@ -61,7 +61,8 @@ final class ValueOfType implements CompoundType, LateResolvableType
 			$valueTypes = [];
 			$hasBackedInterfacePart = false;
 			foreach ($members as $member) {
-				foreach ($member->getEnumCases() as $enumCase) {
+				$memberCases = $member->getEnumCases();
+				foreach ($memberCases as $enumCase) {
 					$valueType = $enumCase->getBackingValueType();
 					if ($valueType === null) {
 						continue;
@@ -78,6 +79,11 @@ final class ValueOfType implements CompoundType, LateResolvableType
 					continue;
 				}
 
+				if ($memberCases !== []) {
+					// the cases of a concrete enum already enumerate its values
+					continue;
+				}
+
 				$objectReflections = $member->getObjectClassReflections();
 				$hasConcreteEnum = false;
 				foreach ($objectReflections as $objectReflection) {
@@ -87,7 +93,7 @@ final class ValueOfType implements CompoundType, LateResolvableType
 					}
 				}
 				if ($hasConcreteEnum) {
-					// the cases of a concrete enum already enumerate its values
+					// a concrete enum without cases has no values
 					continue;
 				}
 
@@ -113,6 +119,12 @@ final class ValueOfType implements CompoundType, LateResolvableType
 			}
 			if (count($valueTypes) === 1) {
 				return $valueTypes[0];
+			}
+
+			// deduplication and absorption only matter when several members or the
+			// int|string part contribute overlapping types
+			if (!$hasBackedInterfacePart && count($members) === 1) {
+				return new UnionType($valueTypes);
 			}
 
 			return TypeCombinator::union(...$valueTypes);

@@ -124,7 +124,8 @@ public:
 
 		bool hasBackedInterfacePart = false;
 		zv::Arr valueTypes = zv::Arr::create(4);
-		if (instanceof_function(Z_OBJCE_P(t), pt_ce_union_type)) {
+		bool isUnion = instanceof_function(Z_OBJCE_P(t), pt_ce_union_type) != 0;
+		if (isUnion) {
 			zv::Val members = pt_union_type_get_types(Z_OBJ_P(t));
 			if (UNEXPECTED(members.isUndef())) return zv::Val();
 			if (UNEXPECTED(!zv::Ref(members.raw()).isArray())) {
@@ -157,6 +158,9 @@ public:
 		uint32_t count = zend_hash_num_elements(valueTypes.table());
 		if (count == 0) return pt_type_new_never_type();
 		if (count == 1) return zv::Val::copyOf(zv::ArrRef(valueTypes.raw()).findIndex(0));
+		/* deduplication and absorption only matter when several members or the
+		 * int|string part contribute overlapping types */
+		if (!hasBackedInterfacePart && !isUnion) return pt_type_new_union(std::move(valueTypes));
 		return pt_type_combinator_union(count, valueTypes.table()->arPacked);
 	}
 
@@ -237,6 +241,9 @@ private:
 			}
 		}
 
+		/* the cases of a concrete enum already enumerate its values */
+		if (zend_hash_num_elements(Z_ARRVAL_P(enumCases.raw())) > 0) return true;
+
 		zv::Val objectReflections = pt_type_call(Z_OBJ_P(member), PT_LC("getobjectclassreflections"), 0, NULL);
 		if (UNEXPECTED(objectReflections.isUndef())) return false;
 		if (UNEXPECTED(!zv::Ref(objectReflections.raw()).isArray())) {
@@ -244,7 +251,6 @@ private:
 			return false;
 		}
 
-		/* the cases of a concrete enum already enumerate its values */
 		bool hasConcreteEnum = false;
 		for (zv::ArrayEntry entry : zv::ArrRef(objectReflections.raw())) {
 			zv::Ref reflection = entry.value().deref();
@@ -259,6 +265,7 @@ private:
 				break;
 			}
 		}
+		/* a concrete enum without cases has no values */
 		if (hasConcreteEnum) return true;
 
 		for (zv::ArrayEntry entry : zv::ArrRef(objectReflections.raw())) {

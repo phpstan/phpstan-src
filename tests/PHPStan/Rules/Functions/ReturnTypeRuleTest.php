@@ -704,4 +704,11 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/template-f-bound.php'], []);
 	}
 
+	public function testBug8791(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-8791.php'], []);
+	}
+
 }

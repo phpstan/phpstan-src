@@ -1040,12 +1040,31 @@ final class TypeCombinator
 			return $types[0];
 		}
 
-		// a reference not bound yet is only known to be itself, which would make the intersection never;
-		// it is kept until the reference is bound and answers like the recursive type it refers to
-		foreach ($types as $type) {
+		$recursiveUnion = null;
+		foreach ($types as $i => $type) {
+			// a reference not bound yet is only known to be itself, which would make the intersection never;
+			// it is kept until the reference is bound and answers like the recursive type it refers to
 			if ($type instanceof RecursiveTypeReference && $type->getBinder() === null) {
 				return new IntersectionType($types);
 			}
+
+			if (!$type instanceof RecursiveType || $recursiveUnion !== null || !$type->unfold() instanceof UnionType) {
+				continue;
+			}
+
+			$recursiveUnion = [$i, $type];
+		}
+
+		// a recursive type that is a union at the top, like `Value = Num|Flag|Seq`, is intersected
+		// member by member like the union, so that a condition keeps only the members it holds;
+		// when it keeps all of them, the intersection is the recursive type itself
+		if ($recursiveUnion !== null) {
+			[$i, $recursiveType] = $recursiveUnion;
+			$unfolded = $recursiveType->unfold();
+			$types[$i] = $unfolded;
+			$intersection = self::intersect(...$types);
+
+			return $intersection->equals($unfolded) ? $recursiveType : $intersection;
 		}
 
 		// The comparator only orders UnionTypes relative to each other, so sorting is

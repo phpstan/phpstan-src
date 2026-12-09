@@ -347,7 +347,7 @@ function varAnnotation($cb)
 	/** @var T */
 	$v = $cb();
 
-	assertType('T (function PHPStan\Generics\FunctionsAssertType\varAnnotation(), parameter)', $v);
+	assertType('T (function PHPStan\Generics\FunctionsAssertType\varAnnotation(), argument)', $v);
 
 	return $v;
 }
@@ -371,7 +371,7 @@ class C
 		/** @var T */
 		$v = $cb();
 
-		assertType('T (class PHPStan\Generics\FunctionsAssertType\C, parameter)', $v); // should be argument
+		assertType('T (class PHPStan\Generics\FunctionsAssertType\C, argument)', $v); // should be argument
 
 		assertType('T (class PHPStan\Generics\FunctionsAssertType\C, argument)', $this->a);
 
@@ -952,7 +952,7 @@ class ClassWithMethodCachingIssue
 
 		/** @var T $b */
 		$b = doFoo();
-		assertType('T (method PHPStan\Generics\FunctionsAssertType\ClassWithMethodCachingIssue::doFoo(), parameter)', $b);
+		assertType('T (method PHPStan\Generics\FunctionsAssertType\ClassWithMethodCachingIssue::doFoo(), argument)', $b);
 	}
 
 	/**
@@ -965,7 +965,7 @@ class ClassWithMethodCachingIssue
 
 		/** @var T $b */
 		$b = doFoo();
-		assertType('T (method PHPStan\Generics\FunctionsAssertType\ClassWithMethodCachingIssue::doBar(), parameter)', $b);
+		assertType('T (method PHPStan\Generics\FunctionsAssertType\ClassWithMethodCachingIssue::doBar(), argument)', $b);
 	}
 
 }
@@ -1588,7 +1588,7 @@ class InlineVar
 	{
 		/** @var TParametersTypes $a */
 		$a = [1, 2, 3];
-		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, parameter)', $a);
+		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, argument)', $a);
 	}
 
 	/**
@@ -1601,11 +1601,11 @@ class InlineVar
 
 		/** @var T $c */
 		$c = 2;
-		assertType('T (method PHPStan\Generics\FunctionsAssertType\InlineVar::doBar(), parameter)', $c);
+		assertType('T (method PHPStan\Generics\FunctionsAssertType\InlineVar::doBar(), argument)', $c);
 
 		/** @var TParametersTypes $a */
 		$a = [1, 2, 3];
-		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, parameter)', $a);
+		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, argument)', $a);
 	}
 
 	/**
@@ -1617,7 +1617,7 @@ class InlineVar
 
 		/** @var TParametersTypes $a */
 		$a = [1, 2, 3];
-		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, parameter)', $a);
+		assertType('TParametersTypes of non-empty-list<mixed> (class PHPStan\Generics\FunctionsAssertType\InlineVar, argument)', $a);
 	}
 
 }

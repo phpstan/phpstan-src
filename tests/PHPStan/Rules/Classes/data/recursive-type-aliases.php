@@ -12,6 +12,8 @@ namespace RecursiveTypeAliasesRule;
  * @phpstan-type Pong Ping
  * @phpstan-type ThroughUnion int|ThroughUnion2
  * @phpstan-type ThroughUnion2 ThroughUnion|string
+ * @phpstan-type IntOrList int|list<IntOrList>
+ * @phpstan-type IntOrListOfArrays int|list<array|IntOrListOfArrays>
  */
 class Foo
 {

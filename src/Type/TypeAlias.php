@@ -49,6 +49,21 @@ final class TypeAlias
 		return $self;
 	}
 
+	public function getName(): string
+	{
+		return $this->name;
+	}
+
+	/** The class that declares the alias with `@phpstan-type`, or null for a global alias or one above a function. */
+	public function getDeclaringClassName(): ?string
+	{
+		if ($this->nameScope->getFunctionName() !== null) {
+			return null;
+		}
+
+		return $this->nameScope->getClassNameForTypeAlias();
+	}
+
 	public function isGeneric(): bool
 	{
 		return $this->templateTagValueNodes !== [];

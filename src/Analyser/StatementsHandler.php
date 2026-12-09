@@ -34,6 +34,7 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
@@ -2219,18 +2220,20 @@ final class StatementsHandler
 
 				$variableNode = new Variable($name, $stmt->getAttributes());
 				$originalType = $scope->getVariableType($name);
-				if (!$originalType->equals($varTag->getType())) {
+				// inside the body, the declaring function's and class's templates are arguments, as in @param types
+				$varTagType = TemplateTypeHelper::toArgument($varTag->getType());
+				if (!$originalType->equals($varTagType)) {
 					$nodeScopeResolver->callNodeCallback($nodeCallback, new VarTagChangedExpressionTypeNode($varTag, $variableNode), $scope, $storage);
 				}
 				$templateArgumentFrame = $nodeScopeResolver->observingTemplateArgumentFrame($scope);
 				if ($templateArgumentFrame !== null) {
-					$scope = $scope->addTemplateArgumentConstraints($this->templateArgumentObserver->collectSend($varTag->getType(), $originalType));
+					$scope = $scope->addTemplateArgumentConstraints($this->templateArgumentObserver->collectSend($varTagType, $originalType));
 				}
 
 				$nativeScope = $scope->doNotTreatPhpDocTypesAsCertain();
 				$scope = $scope->assignVariable(
 					$name,
-					$varTag->getType(),
+					$varTagType,
 					// a plain variable read is scope state
 					$nativeScope->hasVariableType($name)->no() ? new ErrorType() : $nativeScope->getVariableType($name),
 					$certainty,
@@ -2243,7 +2246,7 @@ final class StatementsHandler
 			// statement handler AFTER it walked the expression (emitVarTagChangedNode),
 			// so the rule prices the expression from its stored result rather than
 			// asking the scope about a node not processed yet
-			$scope = $scope->assignExpression($defaultExpr, $variableLessTags[0]->getType(), new MixedType());
+			$scope = $scope->assignExpression($defaultExpr, TemplateTypeHelper::toArgument($variableLessTags[0]->getType()), new MixedType());
 		}
 
 		return $scope;

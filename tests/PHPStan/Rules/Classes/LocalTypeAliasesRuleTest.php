@@ -186,23 +186,28 @@ class LocalTypeAliasesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/recursive-type-aliases.php'], [
 			[
 				'Circular definition detected in type alias ItselfOrInt.',
-				16,
+				18,
 			],
 			[
 				'Circular definition detected in type alias Ping.',
-				16,
+				18,
 			],
 			[
 				'Circular definition detected in type alias Pong.',
-				16,
+				18,
 			],
 			[
 				'Circular definition detected in type alias ThroughUnion.',
-				16,
+				18,
 			],
 			[
 				'Circular definition detected in type alias ThroughUnion2.',
-				16,
+				18,
+			],
+			[
+				'Class RecursiveTypeAliasesRule\\Foo has type alias IntOrListOfArrays with no value type specified in iterable type array.',
+				18,
+				'See: https://phpstan.org/blog/solving-phpstan-no-value-type-specified-in-iterable-type',
 			],
 		]);
 	}

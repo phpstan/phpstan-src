@@ -79,6 +79,15 @@ final class UnconditionalBuiltinProvider
 		}
 
 		[$kind, $name] = explode(' ', $key, 2);
+
+		// a symbol stays in the map once it is there, so one the newest map lacks - like every
+		// userland class - is in none of them
+		$newestMap = $this->php8StubsMapFactory->create(PhpVersionFactory::MAX_PHP_VERSION - PhpVersionFactory::MAX_PHP_VERSION % 100);
+		$newestStub = $kind === 'function' ? $newestMap->functions[$name] ?? null : $newestMap->classes[$name] ?? null;
+		if ($newestStub === null) {
+			return $this->sinceVersionIds[$key] = null;
+		}
+
 		for ($versionId = self::FIRST_PHP_VERSION_ID; $versionId <= PhpVersionFactory::MAX_PHP_VERSION; $versionId += 100) {
 			$map = $this->php8StubsMapFactory->create($versionId);
 			$stub = $kind === 'function' ? $map->functions[$name] ?? null : $map->classes[$name] ?? null;

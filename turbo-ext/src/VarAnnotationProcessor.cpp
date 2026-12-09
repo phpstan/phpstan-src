@@ -233,12 +233,14 @@ private:
 		return pt_class_reflection_get_name(Z_OBJ_P(reflection));
 	}
 
-	/* $variableType = $varTag->getType(); $changed = true;
+	/* $variableType = TemplateTypeHelper::toArgument($varTag->getType()); $changed = true;
 	 * $scope = $scope->assignVariable($variableName, $variableType, new
 	 * MixedType(), TrinaryLogic::createYes()); false = pending exception */
 	[[nodiscard]] static bool assign(zv::Val &scope, zval *variableName, zval *varTag, zval *changedRef, bool *changedFlag)
 	{
-		zv::Val variableType = callOn(pt_vap_var_tag_get_type_site, varTag, PT_LC("gettype"), "getType");
+		zv::Val tagType = callOn(pt_vap_var_tag_get_type_site, varTag, PT_LC("gettype"), "getType");
+		if (UNEXPECTED(tagType.isUndef())) return false;
+		zv::Val variableType = pt_type_template_type_helper_to_argument(tagType.raw());
 		if (UNEXPECTED(variableType.isUndef())) return false;
 		if (changedFlag != NULL) {
 			*changedFlag = true;

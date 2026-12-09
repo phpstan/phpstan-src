@@ -8,6 +8,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\MixedType;
 use function count;
 
@@ -55,13 +56,13 @@ final class VarAnnotationProcessor
 				continue;
 			}
 
-			$variableType = $varTags[$variableName]->getType();
+			$variableType = TemplateTypeHelper::toArgument($varTags[$variableName]->getType());
 			$changed = true;
 			$scope = $scope->assignVariable($variableName, $variableType, new MixedType(), TrinaryLogic::createYes());
 		}
 
 		if (count($variableNames) === 1 && count($varTags) === 1 && isset($varTags[0])) {
-			$variableType = $varTags[0]->getType();
+			$variableType = TemplateTypeHelper::toArgument($varTags[0]->getType());
 			$changed = true;
 			$scope = $scope->assignVariable($variableNames[0], $variableType, new MixedType(), TrinaryLogic::createYes());
 		}

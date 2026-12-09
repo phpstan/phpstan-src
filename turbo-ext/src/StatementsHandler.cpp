@@ -1133,7 +1133,10 @@ public:
 				if (UNEXPECTED(variableNode.isUndef())) return zv::Val();
 				zv::Val originalType = pt_mutating_scope_get_variable_type(scopeObject, name);
 				if (UNEXPECTED(originalType.isUndef())) return zv::Val();
-				zv::Val tagType = tagGetType(varTag);
+				zv::Val rawTagType = tagGetType(varTag);
+				if (UNEXPECTED(rawTagType.isUndef())) return zv::Val();
+				/* $varTagType = TemplateTypeHelper::toArgument($varTag->getType()) */
+				zv::Val tagType = pt_type_template_type_helper_to_argument(rawTagType.raw());
 				if (UNEXPECTED(tagType.isUndef())) return zv::Val();
 				if (UNEXPECTED(!originalType.ref().isObject())) {
 					zend_throw_error(NULL, "Call to a member function equals() on %s", zend_zval_value_name(originalType.raw()));
@@ -1150,9 +1153,7 @@ public:
 				zv::Val templateArgumentFrame = pt_node_scope_resolver_observing_template_argument_frame(nodeScopeResolver, scope.raw());
 				if (UNEXPECTED(templateArgumentFrame.isUndef())) return zv::Val();
 				if (!templateArgumentFrame.isNull()) {
-					zv::Val sendType = tagGetType(varTag);
-					if (UNEXPECTED(sendType.isUndef())) return zv::Val();
-					zv::Val constraints = templateArgumentObserverCollectSend(OBJ_PROP_NUM(self, slots::templateArgumentObserver), sendType.raw(), originalType.raw());
+					zv::Val constraints = templateArgumentObserverCollectSend(OBJ_PROP_NUM(self, slots::templateArgumentObserver), tagType.raw(), originalType.raw());
 					if (UNEXPECTED(constraints.isUndef())) return zv::Val();
 					scope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(scope.raw()), constraints.raw());
 					if (UNEXPECTED(scope.isUndef())) return zv::Val();
@@ -1160,22 +1161,22 @@ public:
 
 				zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw()));
 				if (UNEXPECTED(nativeScope.isUndef())) return zv::Val();
-				zv::Val assignedType = tagGetType(varTag);
-				if (UNEXPECTED(assignedType.isUndef())) return zv::Val();
 				zv::Val nativeHas = pt_mutating_scope_has_variable_type(Z_OBJ_P(nativeScope.raw()), name);
 				if (UNEXPECTED(nativeHas.isUndef())) return zv::Val();
 				zend_long nativeHasValue = pt_type_trinary_value(nativeHas.raw());
 				if (UNEXPECTED(nativeHasValue < 0)) return zv::Val();
 				zv::Val nativeType = nativeHasValue == PT_TRI_NO ? pt_type_new_error_type() : pt_mutating_scope_get_variable_type(Z_OBJ_P(nativeScope.raw()), name);
 				if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
-				scope = pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), name, assignedType.raw(), nativeType.raw(), certainty.raw());
+				scope = pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), name, tagType.raw(), nativeType.raw(), certainty.raw());
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 		}
 
 		if (zend_hash_num_elements(variableLessTags.table()) == 1 && defaultExpr != NULL && Z_TYPE_P(defaultExpr) != IS_NULL) {
 			zval *tag = zend_hash_index_find(variableLessTags.table(), 0);
-			zv::Val type = tagGetType(tag);
+			zv::Val rawType = tagGetType(tag);
+			if (UNEXPECTED(rawType.isUndef())) return zv::Val();
+			zv::Val type = pt_type_template_type_helper_to_argument(rawType.raw());
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			zv::Val mixed = pt_type_new_mixed_type();
 			if (UNEXPECTED(mixed.isUndef())) return zv::Val();

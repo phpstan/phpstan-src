@@ -100,7 +100,7 @@ class DateTimeIntervalDataSet
 	{
 		/** @var list<DateTimeIntervalData<TValue>> $intervals */
 		$intervals = Arr::sortComparableValues($this->intervals);
-		assertType('list<UnresolvedTemplateArgumentInitialTemplate\DateTimeIntervalData<TValue (class UnresolvedTemplateArgumentInitialTemplate\DateTimeIntervalDataSet, parameter)>>', $intervals);
+		assertType('list<UnresolvedTemplateArgumentInitialTemplate\DateTimeIntervalData<TValue (class UnresolvedTemplateArgumentInitialTemplate\DateTimeIntervalDataSet, argument)>>', $intervals);
 		$count = count($intervals) - 1;
 		for ($n = 0; $n < $count; $n++) {
 			$first = $intervals[$n];

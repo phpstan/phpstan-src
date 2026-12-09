@@ -2002,6 +2002,8 @@ public:
 			integerMin = NullableLong::null();
 		} else if (min > limit) {
 			integerMin = NullableLong::of(EXACT_FLOAT_INTEGER_LIMIT);
+		} else if (min == -limit) {
+			integerMin = NullableLong::of(-EXACT_FLOAT_INTEGER_LIMIT - 1);
 		} else {
 			integerMin = NullableLong::of((zend_long) std::ceil(min));
 		}
@@ -2010,6 +2012,8 @@ public:
 			integerMax = NullableLong::null();
 		} else if (max < -limit) {
 			integerMax = NullableLong::of(-EXACT_FLOAT_INTEGER_LIMIT);
+		} else if (max == limit) {
+			integerMax = NullableLong::of(EXACT_FLOAT_INTEGER_LIMIT + 1);
 		} else {
 			integerMax = NullableLong::of((zend_long) std::floor(max));
 		}

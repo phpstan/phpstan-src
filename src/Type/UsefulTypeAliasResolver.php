@@ -328,6 +328,33 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 			return null;
 		}
 
+		// an imported alias is the one of the class that declares it, where the references
+		// in its body resolve, so that they refer to it and not to another copy of it
+		$declaringClassName = $unresolvedAlias->getDeclaringClassName();
+		if ($declaringClassName !== null) {
+			$declaringKey = $declaringClassName . '::' . $unresolvedAlias->getName();
+			if ($declaringKey !== $key) {
+				$declaredAlias = $this->resolveAlias(
+					$declaringKey,
+					$unresolvedAlias->getName(),
+					$arguments,
+					static fn (Type $type): Type => self::resolveForeignTemplatesToBounds($type, $declaringClassName),
+					static fn (): TypeAlias => $unresolvedAlias,
+				);
+				if ($declaredAlias === null) {
+					return null;
+				}
+
+				[$declaredTypeAlias, $declaredType, $isReference] = $declaredAlias;
+				$importedType = $adapt($declaredType);
+				if (!$isReference && !RecursiveType::hasFreeReferences($importedType)) {
+					$this->resolvedTypeAliases->set($key, [$declaredTypeAlias, $importedType], 0);
+				}
+
+				return [$declaredTypeAlias, $importedType, $isReference];
+			}
+		}
+
 		if (array_key_exists($key, $this->inProcess)) {
 			$irregular = $this->findIrregularRecursion($key, $unresolvedAlias, $arguments);
 			if ($irregular !== null) {

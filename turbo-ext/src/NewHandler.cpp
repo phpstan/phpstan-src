@@ -1577,6 +1577,14 @@ private:
 		return zv::Val::null();
 	}
 
+	/* the arguments rekeyParentTemplateArgument() takes besides the type and the template */
+	struct RekeyContext
+	{
+		zval *node;
+		zval *frame;
+		bool allowUnresolved;
+	};
+
 	/* the `$constructorMethod->getDeclaringClass()->getName() !==
 	 * $classReflection->getName()` block of exactInstantiation(): an
 	 * inherited generic constructor re-resolved against the parent */
@@ -1655,77 +1663,20 @@ private:
 		if (UNEXPECTED(newParentTypeClassReflection == NULL)) return zv::Val();
 		zv::Val newParentTypeClassReflectionHold = zv::Val::copyOf(zv::Ref(newParentTypeClassReflection));
 
-		zval *ancestorClassReflection = firstOf(ancestorClassReflections.raw(), &null);
-		if (UNEXPECTED(ancestorClassReflection == NULL)) return zv::Val();
-		if (UNEXPECTED(Z_TYPE_P(ancestorClassReflection) != IS_OBJECT)) {
-			zend_throw_error(NULL, "Call to a member function getActiveTemplateTypeMap() on %s", zend_zval_value_name(ancestorClassReflection));
-			return zv::Val();
-		}
-		zend_class_entry *templateTypeCe = pt_class(PT_CLASS_TEMPLATE_TYPE);
-		if (UNEXPECTED(templateTypeCe == NULL)) return zv::Val();
-		zv::Arr ancestorMapping = zv::Arr::empty();
-		{
-			zv::Val activeTemplateTypeMap = pt_class_reflection_get_active_template_type_map(Z_OBJ_P(ancestorClassReflection));
-			if (UNEXPECTED(activeTemplateTypeMap.isUndef())) return zv::Val();
-			zv::Val activeTypes = pt_template_type_map_get_types(activeTemplateTypeMap.raw());
-			if (UNEXPECTED(activeTypes.isUndef())) return zv::Val();
-			for (zv::ArrayEntry entry : zv::ArrRef(activeTypes.raw())) {
-				zv::Ref templateType = entry.value().deref();
-				if (!templateType.instanceOf(templateTypeCe)) continue;
-				setByKey(ancestorMapping, entry, zv::Val::copyOf(templateType));
-			}
-		}
-
-		zv::Arr resolvedTypeMap = zv::Arr::empty();
 		if (UNEXPECTED(Z_TYPE_P(newParentTypeClassReflectionHold.raw()) != IS_OBJECT)) {
 			zend_throw_error(NULL, "Call to a member function getActiveTemplateTypeMap() on %s", zend_zval_value_name(newParentTypeClassReflectionHold.raw()));
 			return zv::Val();
 		}
-		zv::Val parentActiveTemplateTypeMap = pt_class_reflection_get_active_template_type_map(Z_OBJ_P(newParentTypeClassReflectionHold.raw()));
-		if (UNEXPECTED(parentActiveTemplateTypeMap.isUndef())) return zv::Val();
-		zv::Val parentTypes = pt_template_type_map_get_types(parentActiveTemplateTypeMap.raw());
-		if (UNEXPECTED(parentTypes.isUndef())) return zv::Val();
-		for (zv::ArrayEntry entry : zv::ArrRef(parentTypes.raw())) {
-			zval *mapped = entry.hasStringKey() ? zend_hash_find(ancestorMapping.table(), entry.stringKey()) : zend_hash_index_find(ancestorMapping.table(), entry.indexKey());
-			if (mapped == NULL) continue;
-
-			zv::Val ancestorTemplate = zv::Val::copyOf(zv::Ref(mapped));
-			zv::Val type = zv::Val::copyOf(entry.value().deref());
-			if (type.ref().instanceOf(pt_ce_unresolved_template_argument_type)) {
-				// inferred by the parent constructor under the synthetic node:
-				// this node is the site, the child's template the argument
-				type = rekeyParentTemplateArgument(type.raw(), node, ancestorTemplate.raw(), frame, allowUnresolved);
-				if (UNEXPECTED(type.isUndef())) return zv::Val();
-			}
-			zv::Val bound = templateGetBound(ancestorTemplate.raw());
-			if (UNEXPECTED(bound.isUndef())) return zv::Val();
-			if (UNEXPECTED(!bound.ref().isObject())) {
-				zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(bound.raw()));
-				return zv::Val();
-			}
-			zv::Val isSuperType = pt_type_op(Z_OBJ_P(bound.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, type.raw());
-			if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
-			zend_long isSuperTypeValue = pt_type_result_trinary(isSuperType.raw());
-			if (UNEXPECTED(isSuperTypeValue < 0)) return zv::Val();
-			if (isSuperTypeValue != PT_TRI_YES) continue;
-
-			zv::Val templateName = templateGetName(ancestorTemplate.raw());
-			if (UNEXPECTED(templateName.isUndef())) return zv::Val();
-			if (UNEXPECTED(!requireString(templateName.raw(), "array_key_exists", "key"))) return zv::Val();
-			zval *existing = zend_symtable_find(resolvedTypeMap.table(), Z_STR_P(templateName.raw()));
-			if (existing == NULL) {
-				resolvedTypeMap.set(Z_STR_P(templateName.raw()), std::move(type));
-				continue;
-			}
-
-			zv::Args unionArgv{existing, type.raw()};
-			zv::Val united = pt_type_combinator_union(2, unionArgv);
-			if (UNEXPECTED(united.isUndef())) return zv::Val();
-			zv::Val againName = templateGetName(ancestorTemplate.raw());
-			if (UNEXPECTED(againName.isUndef())) return zv::Val();
-			if (UNEXPECTED(!requireString(againName.raw(), "array_key_exists", "key"))) return zv::Val();
-			resolvedTypeMap.set(Z_STR_P(againName.raw()), std::move(united));
-		}
+		// inferred by the parent constructor under the synthetic node:
+		// this node is the site, the child's template the argument
+		RekeyContext rekeyContext{node, frame, allowUnresolved};
+		pt_ancestor_argument_mapper rekey = [](void *context, zval *type, zval *templateType) -> zv::Val {
+			if (!zv::Ref(type).instanceOf(pt_ce_unresolved_template_argument_type)) return zv::Val::copyOf(zv::Ref(type));
+			RekeyContext *c = static_cast<RekeyContext *>(context);
+			return rekeyParentTemplateArgument(type, c->node, templateType, c->frame, c->allowUnresolved);
+		};
+		zv::Val resolvedTypeMap = pt_class_reflection_infer_template_types_from_ancestor(Z_OBJ_P(classReflection), newParentTypeClassReflectionHold.raw(), rekey, &rekeyContext);
+		if (UNEXPECTED(resolvedTypeMap.isUndef())) return zv::Val();
 
 		zval templateTypeMapZv;
 		if (UNEXPECTED(!pt_template_type_map_new(&templateTypeMapZv, resolvedTypeMap.raw()))) return zv::Val();

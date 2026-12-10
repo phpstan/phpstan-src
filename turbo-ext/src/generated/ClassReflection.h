@@ -298,36 +298,39 @@ inline constexpr char strings[] =
 	"varianceMapFromList\0" /* 3327 */
 	"typeMap\0" /* 3347 */
 	"typeMapToList\0" /* 3355 */
-	"varianceMap\0" /* 3369 */
-	"varianceMapToList\0" /* 3381 */
-	"withTypes\0" /* 3399 */
-	"withVariances\0" /* 3409 */
-	"asFinal\0" /* 3423 */
-	"withoutFinalByKeywordOverride\0" /* 3431 */
-	"removeFinalKeywordOverride\0" /* 3461 */
-	"getResolvedPhpDoc\0" /* 3488 */
-	"implementingClass\0" /* 3506 */
-	"getTraitContextResolvedPhpDoc\0" /* 3524 */
-	"PHPStan\\PhpDoc\\Tag\\ExtendsTag\0" /* 3554 */
-	"getFirstExtendsTag\0" /* 3584 */
-	"getExtendsTags\0" /* 3603 */
-	"getImplementsTags\0" /* 3618 */
-	"getTemplateTags\0" /* 3636 */
-	"getAncestors\0" /* 3652 */
-	"ancestors\0" /* 3665 */
-	"collectAncestors\0" /* 3675 */
-	"getAncestorWithClassName\0" /* 3692 */
-	"type\0" /* 3717 */
-	"ancestorClasses\0" /* 3722 */
-	"isValidAncestorType\0" /* 3738 */
-	"getMixinTags\0" /* 3758 */
-	"getRequireExtendsTags\0" /* 3771 */
-	"getRequireImplementsTags\0" /* 3793 */
-	"getSealedTags\0" /* 3818 */
-	"getPropertyTags\0" /* 3832 */
-	"getMethodTags\0" /* 3848 */
-	"getResolvedMixinTypes\0" /* 3862 */
-	"getAllowedSubTypes"; /* 3884 */
+	"resolvedAncestor\0" /* 3369 */
+	"mapArgument\0" /* 3386 */
+	"inferTemplateTypesFromAncestor\0" /* 3398 */
+	"varianceMap\0" /* 3429 */
+	"varianceMapToList\0" /* 3441 */
+	"withTypes\0" /* 3459 */
+	"withVariances\0" /* 3469 */
+	"asFinal\0" /* 3483 */
+	"withoutFinalByKeywordOverride\0" /* 3491 */
+	"removeFinalKeywordOverride\0" /* 3521 */
+	"getResolvedPhpDoc\0" /* 3548 */
+	"implementingClass\0" /* 3566 */
+	"getTraitContextResolvedPhpDoc\0" /* 3584 */
+	"PHPStan\\PhpDoc\\Tag\\ExtendsTag\0" /* 3614 */
+	"getFirstExtendsTag\0" /* 3644 */
+	"getExtendsTags\0" /* 3663 */
+	"getImplementsTags\0" /* 3678 */
+	"getTemplateTags\0" /* 3696 */
+	"getAncestors\0" /* 3712 */
+	"ancestors\0" /* 3725 */
+	"collectAncestors\0" /* 3735 */
+	"getAncestorWithClassName\0" /* 3752 */
+	"type\0" /* 3777 */
+	"ancestorClasses\0" /* 3782 */
+	"isValidAncestorType\0" /* 3798 */
+	"getMixinTags\0" /* 3818 */
+	"getRequireExtendsTags\0" /* 3831 */
+	"getRequireImplementsTags\0" /* 3853 */
+	"getSealedTags\0" /* 3878 */
+	"getPropertyTags\0" /* 3892 */
+	"getMethodTags\0" /* 3908 */
+	"getResolvedMixinTypes\0" /* 3922 */
+	"getAllowedSubTypes"; /* 3944 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 23), /* __construct $classReflectionFactory */
 	reg::packed(65, 0, 84), /* __construct $reflectionProvider */
@@ -473,7 +476,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1010, 0, 930), /* varianceMapFromList return */
 	reg::packed(3347, 0, 814), /* typeMapToList $typeMap */
 	reg::packed(1010, MAY_BE_ARRAY), /* typeMapToList return */
-	reg::packed(3369, 0, 930), /* varianceMapToList $varianceMap */
+	reg::packed(3369, 0, 1162), /* inferTemplateTypesFromAncestor $resolvedAncestor */
+	reg::packed(3386, MAY_BE_NULL | MAY_BE_CALLABLE, reg::NoString, false, false, 897), /* inferTemplateTypesFromAncestor $mapArgument */
+	reg::packed(1010, MAY_BE_ARRAY), /* inferTemplateTypesFromAncestor return */
+	reg::packed(3429, 0, 930), /* varianceMapToList $varianceMap */
 	reg::packed(1010, MAY_BE_ARRAY), /* varianceMapToList return */
 	reg::packed(3295, MAY_BE_ARRAY), /* withTypes $types */
 	reg::packed(1010, 0, 1162), /* withTypes return */
@@ -483,19 +489,19 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1010, 0, 1162), /* withoutFinalByKeywordOverride return */
 	reg::packed(1010, 0, 1162), /* removeFinalKeywordOverride return */
 	reg::packed(1010, MAY_BE_NULL, 2617), /* getResolvedPhpDoc return */
-	reg::packed(3506, 0, 1162), /* getTraitContextResolvedPhpDoc $implementingClass */
+	reg::packed(3566, 0, 1162), /* getTraitContextResolvedPhpDoc $implementingClass */
 	reg::packed(1010, MAY_BE_NULL, 2617), /* getTraitContextResolvedPhpDoc return */
-	reg::packed(1010, MAY_BE_NULL, 3554), /* getFirstExtendsTag return */
+	reg::packed(1010, MAY_BE_NULL, 3614), /* getFirstExtendsTag return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getExtendsTags return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getImplementsTags return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getTemplateTags return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getAncestors return */
-	reg::packed(3665, MAY_BE_ARRAY, reg::NoString, true, false), /* collectAncestors $ancestors */
+	reg::packed(3725, MAY_BE_ARRAY, reg::NoString, true, false), /* collectAncestors $ancestors */
 	reg::packed(1010, MAY_BE_VOID), /* collectAncestors return */
 	reg::packed(2253, MAY_BE_STRING), /* getAncestorWithClassName $className */
 	reg::packed(1010, MAY_BE_NULL, 1162), /* getAncestorWithClassName return */
-	reg::packed(3717, 0, 2117), /* isValidAncestorType $type */
-	reg::packed(3722, MAY_BE_ARRAY), /* isValidAncestorType $ancestorClasses */
+	reg::packed(3777, 0, 2117), /* isValidAncestorType $type */
+	reg::packed(3782, MAY_BE_ARRAY), /* isValidAncestorType $ancestorClasses */
 	reg::packed(1010, MAY_BE_BOOL), /* isValidAncestorType return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getMixinTags return */
 	reg::packed(1010, MAY_BE_ARRAY), /* getRequireExtendsTags return */
@@ -597,30 +603,31 @@ inline constexpr sigtab::Sig isGeneric = { { 3285 /* isGeneric */, 0, 137, 0, 13
 inline constexpr sigtab::Sig typeMapFromList = { { 3301 /* typeMapFromList */, 1, 138, 1, 139, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig varianceMapFromList = { { 3327 /* varianceMapFromList */, 1, 140, 1, 141, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig typeMapToList = { { 3355 /* typeMapToList */, 1, 142, 1, 143, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig varianceMapToList = { { 3381 /* varianceMapToList */, 1, 144, 1, 145, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withTypes = { { 3399 /* withTypes */, 1, 146, 1, 147, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withVariances = { { 3409 /* withVariances */, 1, 148, 1, 149, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig asFinal = { { 3423 /* asFinal */, 0, 150, 0, 150, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withoutFinalByKeywordOverride = { { 3431 /* withoutFinalByKeywordOverride */, 0, 151, 0, 151, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig removeFinalKeywordOverride = { { 3461 /* removeFinalKeywordOverride */, 0, 152, 0, 152, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getResolvedPhpDoc = { { 3488 /* getResolvedPhpDoc */, 0, 153, 0, 153, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getTraitContextResolvedPhpDoc = { { 3524 /* getTraitContextResolvedPhpDoc */, 1, 154, 1, 155, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFirstExtendsTag = { { 3584 /* getFirstExtendsTag */, 0, 156, 0, 156, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getExtendsTags = { { 3603 /* getExtendsTags */, 0, 157, 0, 157, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getImplementsTags = { { 3618 /* getImplementsTags */, 0, 158, 0, 158, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getTemplateTags = { { 3636 /* getTemplateTags */, 0, 159, 0, 159, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAncestors = { { 3652 /* getAncestors */, 0, 160, 0, 160, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig collectAncestors = { { 3675 /* collectAncestors */, 1, 161, 1, 162, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getAncestorWithClassName = { { 3692 /* getAncestorWithClassName */, 1, 163, 1, 164, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isValidAncestorType = { { 3738 /* isValidAncestorType */, 2, 165, 2, 167, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getMixinTags = { { 3758 /* getMixinTags */, 0, 168, 0, 168, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getRequireExtendsTags = { { 3771 /* getRequireExtendsTags */, 0, 169, 0, 169, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getRequireImplementsTags = { { 3793 /* getRequireImplementsTags */, 0, 170, 0, 170, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSealedTags = { { 3818 /* getSealedTags */, 0, 171, 0, 171, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getPropertyTags = { { 3832 /* getPropertyTags */, 0, 172, 0, 172, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMethodTags = { { 3848 /* getMethodTags */, 0, 173, 0, 173, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getResolvedMixinTypes = { { 3862 /* getResolvedMixinTypes */, 0, 174, 0, 174, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAllowedSubTypes = { { 3884 /* getAllowedSubTypes */, 0, 175, 0, 175, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig inferTemplateTypesFromAncestor = { { 3398 /* inferTemplateTypesFromAncestor */, 1, 144, 2, 146, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig varianceMapToList = { { 3441 /* varianceMapToList */, 1, 147, 1, 148, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withTypes = { { 3459 /* withTypes */, 1, 149, 1, 150, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withVariances = { { 3469 /* withVariances */, 1, 151, 1, 152, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig asFinal = { { 3483 /* asFinal */, 0, 153, 0, 153, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withoutFinalByKeywordOverride = { { 3491 /* withoutFinalByKeywordOverride */, 0, 154, 0, 154, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig removeFinalKeywordOverride = { { 3521 /* removeFinalKeywordOverride */, 0, 155, 0, 155, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getResolvedPhpDoc = { { 3548 /* getResolvedPhpDoc */, 0, 156, 0, 156, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTraitContextResolvedPhpDoc = { { 3584 /* getTraitContextResolvedPhpDoc */, 1, 157, 1, 158, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFirstExtendsTag = { { 3644 /* getFirstExtendsTag */, 0, 159, 0, 159, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getExtendsTags = { { 3663 /* getExtendsTags */, 0, 160, 0, 160, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getImplementsTags = { { 3678 /* getImplementsTags */, 0, 161, 0, 161, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTemplateTags = { { 3696 /* getTemplateTags */, 0, 162, 0, 162, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAncestors = { { 3712 /* getAncestors */, 0, 163, 0, 163, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig collectAncestors = { { 3735 /* collectAncestors */, 1, 164, 1, 165, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getAncestorWithClassName = { { 3752 /* getAncestorWithClassName */, 1, 166, 1, 167, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isValidAncestorType = { { 3798 /* isValidAncestorType */, 2, 168, 2, 170, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getMixinTags = { { 3818 /* getMixinTags */, 0, 171, 0, 171, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getRequireExtendsTags = { { 3831 /* getRequireExtendsTags */, 0, 172, 0, 172, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getRequireImplementsTags = { { 3853 /* getRequireImplementsTags */, 0, 173, 0, 173, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSealedTags = { { 3878 /* getSealedTags */, 0, 174, 0, 174, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getPropertyTags = { { 3892 /* getPropertyTags */, 0, 175, 0, 175, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMethodTags = { { 3908 /* getMethodTags */, 0, 176, 0, 176, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getResolvedMixinTypes = { { 3922 /* getResolvedMixinTypes */, 0, 177, 0, 177, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAllowedSubTypes = { { 3944 /* getAllowedSubTypes */, 0, 178, 0, 178, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ClassReflection

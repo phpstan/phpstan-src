@@ -141,4 +141,14 @@ class MissingCheckedExceptionInMethodThrowsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/generic-throws-9497.php'], []);
 	}
 
+	public function testUnionReceiver(): void
+	{
+		$this->analyse([__DIR__ . '/data/missing-exception-union-receiver.php'], [
+			[
+				'Method MissingExceptionUnionReceiver\\Foo::doFoo() throws checked exception ReflectionException but it\'s missing from the PHPDoc @throws tag.',
+				31,
+			],
+		]);
+	}
+
 }

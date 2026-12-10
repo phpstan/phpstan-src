@@ -61,6 +61,16 @@ class CatchWithUnthrownExceptionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionReceiver(): void
+	{
+		$this->analyse([__DIR__ . '/data/dead-catch-union-receiver.php'], [
+			[
+				'Dead catch - LogicException is never thrown in the try block.',
+				91,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug10315(): void
 	{
@@ -1633,6 +1643,12 @@ class CatchWithUnthrownExceptionRuleTest extends RuleTestCase
 				136,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.3.0')]
+	public function testBug14467(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14467.php'], []);
 	}
 
 }

@@ -34,13 +34,13 @@ interface Meta
 function narrow(object $object, Box $box, mixed $mixed): void
 {
 	if ($object instanceof Box) {
-		assertType('InstanceofUninferredTypeArguments\\Box', $object);
+		assertType('InstanceofUninferredTypeArguments\\Box<*>', $object);
 	}
 	if ($box instanceof Pair) {
-		assertType('InstanceofUninferredTypeArguments\\Pair<int, mixed>', $box);
+		assertType('InstanceofUninferredTypeArguments\\Pair<int, *>', $box);
 	}
 	if ($mixed instanceof ReadOnlyBox) {
-		assertType('InstanceofUninferredTypeArguments\\ReadOnlyBox', $mixed);
+		assertType('InstanceofUninferredTypeArguments\\ReadOnlyBox<*>', $mixed);
 	}
 }
 
@@ -54,9 +54,9 @@ function narrowFurther(object $object, Box $box, Meta $meta): void
 		assertType('InstanceofUninferredTypeArguments\\Box~InstanceofUninferredTypeArguments\\Pair<int>', $box);
 	}
 	if ($object instanceof \IteratorAggregate) {
-		assertType('IteratorAggregate', $object);
+		assertType('IteratorAggregate<*, *>', $object);
 	}
 	if ($meta instanceof Meta) {
-		assertType('InstanceofUninferredTypeArguments\\Meta', $meta);
+		assertType('InstanceofUninferredTypeArguments\\Meta<*>', $meta);
 	}
 }

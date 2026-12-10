@@ -116,6 +116,7 @@ final class RuleBench
 		if (!$instance instanceof Rule) {
 			throw new LogicException($rule . ' is not a rule.');
 		}
+		/** @var Rule<Node> $instance it only gets the nodes of its own type, see nodes() below */
 		$this->rule = $instance;
 		$this->nodes = $analysed->nodes($instance->getNodeType());
 	}

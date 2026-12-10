@@ -4635,6 +4635,10 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkUnionTypes = true;
 		$this->analyse([__DIR__ . '/data/intersection-member-signatures.php'], [
 			[
+				'Parameter #1 $entity of method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() expects never, IntersectionMemberSignatures\\Entity given.',
+				36,
+			],
+			[
 				'Method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() invoked with 0 parameters, 1-2 required.',
 				52,
 			],

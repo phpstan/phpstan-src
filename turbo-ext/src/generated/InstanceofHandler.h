@@ -12,6 +12,7 @@ namespace ptdecl::InstanceofHandler {
 namespace slot {
 inline constexpr uint32_t expressionResultFactory = 0;
 inline constexpr uint32_t defaultNarrowingHelper = 1;
+inline constexpr uint32_t instanceofStarProjections = 2;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -25,6 +26,7 @@ inline void declareProperties(reg::Class &cls)
 {
 	cls.property("expressionResultFactory", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\ExpressionResultFactory");
 	cls.property("defaultNarrowingHelper", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Analyser\\ExprHandler\\Helper\\DefaultNarrowingHelper");
+	cls.property("instanceofStarProjections", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -34,55 +36,60 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ExpressionResultFactory\0" /* 24 */
 	"defaultNarrowingHelper\0" /* 65 */
 	"PHPStan\\Analyser\\ExprHandler\\Helper\\DefaultNarrowingHelper\0" /* 88 */
-	"__construct\0" /* 147 */
-	"expr\0" /* 159 */
-	"PhpParser\\Node\\Expr\0" /* 164 */
-	"\0" /* 184 */
-	"supports\0" /* 185 */
-	"nodeScopeResolver\0" /* 194 */
-	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 212 */
-	"stmt\0" /* 247 */
-	"PhpParser\\Node\\Stmt\0" /* 252 */
-	"scope\0" /* 272 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 278 */
-	"storage\0" /* 309 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 317 */
-	"nodeCallback\0" /* 358 */
-	"context\0" /* 371 */
-	"PHPStan\\Analyser\\ExpressionContext\0" /* 379 */
-	"PHPStan\\Analyser\\ExpressionResult\0" /* 414 */
-	"processExpr\0" /* 448 */
-	"classReflection\0" /* 460 */
-	"PHPStan\\Reflection\\ClassReflection\0" /* 476 */
-	"subjectType\0" /* 511 */
-	"PHPStan\\Type\\Type\0" /* 523 */
-	"inferTypeArguments"; /* 541 */
+	"instanceofStarProjections\0" /* 147 */
+	"__construct\0" /* 173 */
+	"expr\0" /* 185 */
+	"PhpParser\\Node\\Expr\0" /* 190 */
+	"\0" /* 210 */
+	"supports\0" /* 211 */
+	"nodeScopeResolver\0" /* 220 */
+	"PHPStan\\Analyser\\NodeScopeResolver\0" /* 238 */
+	"stmt\0" /* 273 */
+	"PhpParser\\Node\\Stmt\0" /* 278 */
+	"scope\0" /* 298 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 304 */
+	"storage\0" /* 335 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 343 */
+	"nodeCallback\0" /* 384 */
+	"context\0" /* 397 */
+	"PHPStan\\Analyser\\ExpressionContext\0" /* 405 */
+	"PHPStan\\Analyser\\ExpressionResult\0" /* 440 */
+	"processExpr\0" /* 474 */
+	"classReflection\0" /* 486 */
+	"PHPStan\\Reflection\\ClassReflection\0" /* 502 */
+	"uninferredVariance\0" /* 537 */
+	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 556 */
+	"subjectType\0" /* 598 */
+	"PHPStan\\Type\\Type\0" /* 610 */
+	"inferTypeArguments"; /* 628 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 24), /* __construct $expressionResultFactory */
 	reg::packed(65, 0, 88), /* __construct $defaultNarrowingHelper */
-	reg::packed(159, 0, 164), /* supports $expr */
-	reg::packed(184, MAY_BE_BOOL), /* supports return */
-	reg::packed(194, 0, 212), /* processExpr $nodeScopeResolver */
-	reg::packed(247, 0, 252), /* processExpr $stmt */
-	reg::packed(159, 0, 164), /* processExpr $expr */
-	reg::packed(272, 0, 278), /* processExpr $scope */
-	reg::packed(309, 0, 317), /* processExpr $storage */
-	reg::packed(358, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
-	reg::packed(371, 0, 379), /* processExpr $context */
-	reg::packed(184, 0, 414), /* processExpr return */
-	reg::packed(460, 0, 476), /* inferTypeArguments $classReflection */
-	reg::packed(511, 0, 523), /* inferTypeArguments $subjectType */
-	reg::packed(184, 0, 523), /* inferTypeArguments return */
+	reg::packed(147, MAY_BE_BOOL), /* __construct $instanceofStarProjections */
+	reg::packed(185, 0, 190), /* supports $expr */
+	reg::packed(210, MAY_BE_BOOL), /* supports return */
+	reg::packed(220, 0, 238), /* processExpr $nodeScopeResolver */
+	reg::packed(273, 0, 278), /* processExpr $stmt */
+	reg::packed(185, 0, 190), /* processExpr $expr */
+	reg::packed(298, 0, 304), /* processExpr $scope */
+	reg::packed(335, 0, 343), /* processExpr $storage */
+	reg::packed(384, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
+	reg::packed(397, 0, 405), /* processExpr $context */
+	reg::packed(210, 0, 440), /* processExpr return */
+	reg::packed(486, 0, 502), /* inferTypeArguments $classReflection */
+	reg::packed(537, 0, 556), /* inferTypeArguments $uninferredVariance */
+	reg::packed(598, 0, 610), /* inferTypeArguments $subjectType */
+	reg::packed(210, 0, 610), /* inferTypeArguments return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 147 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig supports = { { 185 /* supports */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processExpr = { { 448 /* processExpr */, 7, 4, 7, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig inferTypeArguments = { { 541 /* inferTypeArguments */, 2, 12, 2, 14, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig __construct = { { 173 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig supports = { { 211 /* supports */, 1, 3, 1, 4, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processExpr = { { 474 /* processExpr */, 7, 5, 7, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig inferTypeArguments = { { 628 /* inferTypeArguments */, 3, 13, 3, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::InstanceofHandler

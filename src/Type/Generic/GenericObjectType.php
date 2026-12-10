@@ -22,6 +22,7 @@ use PHPStan\Type\InstanceofDeprecated;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\RecursionGuard;
 use PHPStan\Type\Type;
@@ -212,6 +213,7 @@ class GenericObjectType extends ObjectType
 
 			$thisVariance = $this->variances[$i] ?? TemplateTypeVariance::createInvariant();
 			$ancestorVariance = $ancestor->variances[$i] ?? TemplateTypeVariance::createInvariant();
+			$positionVariance = $thisVariance->invariant() ? $templateType->getVariance() : $thisVariance;
 			if (!$thisVariance->invariant()) {
 				$results[] = $thisVariance->isValidVariance($templateType, $this->types[$i], $ancestor->types[$i], $strictVariance);
 			} else {
@@ -221,14 +223,13 @@ class GenericObjectType extends ObjectType
 			$results[] = IsSuperTypeOfResult::createFromBoolean(
 				$thisVariance->validPosition($ancestorVariance)
 				// a star projection stands for one of the type arguments up to its bound: a covariant
-				// position or template reads it as that bound, and the `mixed` that accepts
-				// any type argument accepts it too
+				// position or template reads it as that bound, a contravariant one as never, which
+				// only never takes, and the `mixed` that accepts any type argument of an invariant
+				// template accepts it too
 				|| ($ancestorVariance->bivariant() && (
-					(
-						($thisVariance->covariant() || ($thisVariance->invariant() && $templateType->getVariance()->covariant()))
-						&& $this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes()
-					)
-					|| ($thisVariance->invariant() && !$strictVariance && $this->types[$i] instanceof MixedType && !$this->types[$i] instanceof TemplateType)
+					($positionVariance->covariant() && $this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes())
+					|| ($positionVariance->contravariant() && $this->types[$i] instanceof NeverType)
+					|| ($positionVariance->invariant() && !$strictVariance && $this->types[$i] instanceof MixedType && !$this->types[$i] instanceof TemplateType)
 				)),
 			);
 		}

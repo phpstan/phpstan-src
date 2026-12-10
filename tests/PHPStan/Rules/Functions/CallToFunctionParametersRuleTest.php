@@ -4193,6 +4193,14 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 				'Parameter #1 $sink of function ContravariantTypeArguments\\putAnything expects ContravariantTypeArguments\\Sink<mixed>, ContravariantTypeArguments\\Sink<int> given.',
 				38,
 			],
+			[
+				'Parameter #1 $sink of function ContravariantTypeArguments\\putAnything expects ContravariantTypeArguments\\Sink<mixed>, ContravariantTypeArguments\\Sink<*> given.',
+				47,
+			],
+			[
+				'Parameter #1 $sink of function ContravariantTypeArguments\\putInt expects ContravariantTypeArguments\\Sink<int>, ContravariantTypeArguments\\Sink<*> given.',
+				48,
+			],
 		]);
 	}
 

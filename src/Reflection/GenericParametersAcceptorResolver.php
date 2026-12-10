@@ -9,11 +9,13 @@ use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\Php\ExtendedDummyParameter;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\CallableAssertionsHelper;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ConditionalTypeForParameter;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeHelper;
@@ -21,7 +23,9 @@ use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\TemplateTypeVarianceMap;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\NarrowedSubjectType;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
@@ -190,6 +194,10 @@ final class GenericParametersAcceptorResolver
 	 */
 	public static function resolve(array $argTypes, ParametersAcceptor $parametersAcceptor): ExtendedParametersAcceptor
 	{
+		if ($parametersAcceptor instanceof ExtendedParametersAcceptor && !$parametersAcceptor instanceof CallableParametersAcceptor) {
+			$parametersAcceptor = self::captureUnionArguments($argTypes, $parametersAcceptor) ?? $parametersAcceptor;
+		}
+
 		$typeMap = TemplateTypeMap::createEmpty();
 		$passedArgs = [];
 
@@ -382,6 +390,285 @@ final class GenericParametersAcceptorResolver
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Box<A>|Box<B> passed to an invariant Box<T> has no single T: inferring A|B
+	 * gives Box<A|B>, which accepts neither member. Like Kotlin, the template is
+	 * captured instead - it stands for one of A and B, not known which - and
+	 * approximated by the variance of each place it occurs in:
+	 *
+	 * - in the parameter the union is passed to and in the return type, an
+	 *   invariant argument of a generic object becomes a covariant projection:
+	 *   Box<covariant A|B>, which accepts both members and lets the result be
+	 *   read but not written,
+	 * - a position the call reads from, like the return type T, takes A|B,
+	 * - any other position, like a parameter T $value or another Box<T>, takes
+	 *   never, as no value is known to be of the captured type.
+	 *
+	 * A template captured from two arguments, like sameType($boxes, $boxes),
+	 * stands for two possibly different types and is not captured.
+	 *
+	 * @param array<int|string, Type> $argTypes
+	 */
+	private static function captureUnionArguments(array $argTypes, ExtendedParametersAcceptor $parametersAcceptor): ?ExtendedParametersAcceptor
+	{
+		$templateTypeMap = $parametersAcceptor->getTemplateTypeMap();
+		if ($templateTypeMap->isEmpty()) {
+			return null;
+		}
+
+		$parameters = $parametersAcceptor->getParameters();
+		/** @var array<string, array<int, Type>> $candidates the captured type by the position of each parameter a template could be captured from */
+		$candidates = [];
+		foreach ($argTypes as $key => $argType) {
+			if (!$argType instanceof UnionType || $argType instanceof BenevolentUnionType || $argType instanceof TemplateType) {
+				continue;
+			}
+
+			$position = self::findParameterPosition($parameters, $key);
+			if ($position === null) {
+				continue;
+			}
+
+			$parameterType = $parameters[$position]->getType();
+			if (!$parameterType->hasTemplateOrLateResolvableType()) {
+				continue;
+			}
+
+			foreach (self::getTemplatesInInvariantSlots($parameterType) as $name => $genericObjects) {
+				if (!$templateTypeMap->hasType($name)) {
+					continue;
+				}
+
+				// only the members that are such an object, not the ones another part of the parameter takes
+				$memberTypes = [];
+				foreach ($argType->getTypes() as $member) {
+					foreach ($genericObjects as $genericObject) {
+						$memberType = $genericObject->inferTemplateTypes($member)->getType($name);
+						if ($memberType === null) {
+							continue;
+						}
+
+						$memberTypes[] = $memberType;
+					}
+				}
+
+				if (!self::disagree($memberTypes)) {
+					continue;
+				}
+
+				$candidates[$name][$position] = TypeCombinator::union(...$memberTypes);
+			}
+		}
+
+		/** @var array<string, Type> $capturedTypes */
+		$capturedTypes = [];
+		/** @var array<int, array<string, true>> $sources the templates captured from the parameter at each position */
+		$sources = [];
+		foreach ($candidates as $name => $byPosition) {
+			if (count($byPosition) !== 1) {
+				continue;
+			}
+
+			foreach ($byPosition as $position => $capturedType) {
+				$capturedTypes[$name] = $capturedType;
+				$sources[$position][$name] = true;
+			}
+		}
+
+		if ($capturedTypes === []) {
+			return null;
+		}
+
+		$contravariant = TemplateTypeVariance::createContravariant();
+		$covariant = TemplateTypeVariance::createCovariant();
+		$capturedParameters = [];
+		foreach ($parameters as $position => $parameter) {
+			$capturedType = self::captureTemplateTypes($parameter->getType(), $contravariant, $capturedTypes, $sources[$position] ?? []);
+			$outType = $parameter->getOutType();
+			$capturedParameters[] = new ExtendedDummyParameter(
+				$parameter->getName(),
+				$capturedType,
+				$parameter->isOptional(),
+				$parameter->passedByReference(),
+				$parameter->isVariadic(),
+				$parameter->getDefaultValue(),
+				$parameter->getNativeType(),
+				self::captureTemplateTypes($parameter->getPhpDocType(), $contravariant, $capturedTypes, $sources[$position] ?? []),
+				$outType === null ? null : self::captureTemplateTypes($outType, $covariant, $capturedTypes, $capturedTypes),
+				$parameter->isImmediatelyInvokedCallable(),
+				$parameter->getClosureThisType(),
+				$parameter->getAttributes(),
+				$parameter->getAllowedConstants(),
+				$parameter->isPureUnlessCallableIsImpureParameter(),
+				$parameter->isPureUnlessParameterPassedParameter(),
+			);
+		}
+
+		return new ExtendedFunctionVariant(
+			$templateTypeMap,
+			$parametersAcceptor->getResolvedTemplateTypeMap(),
+			$capturedParameters,
+			$parametersAcceptor->isVariadic(),
+			self::captureTemplateTypes($parametersAcceptor->getReturnType(), $covariant, $capturedTypes, $capturedTypes),
+			self::captureTemplateTypes($parametersAcceptor->getPhpDocReturnType(), $covariant, $capturedTypes, $capturedTypes),
+			$parametersAcceptor->getNativeReturnType(),
+			$parametersAcceptor->getCallSiteVarianceMap(),
+		);
+	}
+
+	/**
+	 * @param list<ExtendedParameterReflection> $parameters
+	 */
+	private static function findParameterPosition(array $parameters, int|string $key): ?int
+	{
+		if (is_int($key)) {
+			return isset($parameters[$key]) && !$parameters[$key]->isVariadic() ? $key : null;
+		}
+
+		foreach ($parameters as $position => $parameter) {
+			if ($parameter->getName() === $key) {
+				return $parameter->isVariadic() ? null : $position;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * @param array<string, Type> $capturedTypes
+	 * @phpstan-assert-if-true TemplateType $type
+	 */
+	private static function isCapturedTemplate(Type $type, array $capturedTypes): bool
+	{
+		return $type instanceof TemplateType
+			&& !$type instanceof NarrowedSubjectType
+			&& !$type->isArgument()
+			&& $type->getScope()->getFunctionName() !== null
+			&& isset($capturedTypes[$type->getName()]);
+	}
+
+	/**
+	 * The function templates that are an argument of a generic object in an
+	 * invariant slot, like T of Box<T> when Box declares T invariant, with those objects.
+	 *
+	 * @return array<string, list<GenericObjectType>>
+	 */
+	private static function getTemplatesInInvariantSlots(Type $type): array
+	{
+		$names = [];
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$names): Type {
+			if ($type instanceof GenericObjectType && !$type instanceof TemplateType) {
+				$classReflection = $type->getClassReflection();
+				$templateTypes = $classReflection === null ? [] : $classReflection->typeMapToList($classReflection->getTemplateTypeMap());
+				$variances = $type->getVariances();
+				foreach ($type->getTypes() as $i => $argument) {
+					if (
+						!$argument instanceof TemplateType
+						|| $argument->isArgument()
+						|| $argument->getScope()->getFunctionName() === null
+						|| !($variances[$i] ?? TemplateTypeVariance::createInvariant())->invariant()
+						|| !isset($templateTypes[$i])
+						|| !$templateTypes[$i] instanceof TemplateType
+						|| !$templateTypes[$i]->getVariance()->invariant()
+					) {
+						continue;
+					}
+
+					$names[$argument->getName()][] = $type;
+				}
+			}
+
+			return $traverse($type);
+		});
+
+		return $names;
+	}
+
+	/**
+	 * @param list<Type> $types
+	 */
+	private static function disagree(array $types): bool
+	{
+		foreach ($types as $type) {
+			if (!$type->equals($types[0])) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * @param array<string, Type> $capturedTypes
+	 * @param array<string, mixed> $projected the captured templates whose invariant arguments of a generic object become covariant projections
+	 */
+	private static function captureTemplateTypes(Type $type, TemplateTypeVariance $positionVariance, array $capturedTypes, array $projected): Type
+	{
+		if (!$type->hasTemplateOrLateResolvableType()) {
+			return $type;
+		}
+
+		// one template object can stand for all its occurrences in a PHPDoc type,
+		// each gets its own so that their variances can be told apart by identity
+		$type = TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($capturedTypes): Type {
+			if (self::isCapturedTemplate($type, $capturedTypes)) {
+				return TemplateTypeFactory::create($type->getScope(), $type->getName(), $type->getBound(), $type->getVariance(), $type->getStrategy(), $type->getDefault());
+			}
+
+			return $traverse($type);
+		});
+
+		// a parameter is read by the call where it is covariant, the return type where it is not contravariant
+		$isInput = $positionVariance->contravariant();
+		$references = $type->getReferencedTemplateTypes($positionVariance);
+		$varianceOf = static function (Type $type) use ($references): TemplateTypeVariance {
+			foreach ($references as $reference) {
+				if ($reference->getType() === $type) {
+					return $reference->getPositionVariance();
+				}
+			}
+
+			return TemplateTypeVariance::createInvariant();
+		};
+
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($capturedTypes, $projected, $varianceOf, $isInput): Type {
+			if ($type instanceof GenericObjectType && !$type instanceof TemplateType) {
+				$arguments = $type->getTypes();
+				$variances = $type->getVariances();
+				$projectedAny = false;
+				foreach ($arguments as $i => $argument) {
+					if (!self::isCapturedTemplate($argument, $capturedTypes) || !isset($projected[$argument->getName()]) || !$varianceOf($argument)->invariant()) {
+						continue;
+					}
+
+					$arguments[$i] = $capturedTypes[$argument->getName()];
+					$variances[$i] = TemplateTypeVariance::createCovariant();
+					$projectedAny = true;
+				}
+
+				if ($projectedAny) {
+					foreach (array_keys($arguments) as $i) {
+						$variances[$i] ??= TemplateTypeVariance::createInvariant();
+					}
+					$type = (new GenericObjectType($type->getClassName(), $arguments, $type->getSubtractedType()))->changeVariances($variances);
+				}
+
+				return $traverse($type);
+			}
+
+			if (self::isCapturedTemplate($type, $capturedTypes)) {
+				$variance = $varianceOf($type);
+				if ($isInput ? !$variance->covariant() : $variance->contravariant()) {
+					return new NonAcceptingNeverType();
+				}
+
+				return $capturedTypes[$type->getName()];
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	/**

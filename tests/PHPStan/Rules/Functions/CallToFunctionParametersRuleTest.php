@@ -4180,4 +4180,57 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug3136(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-3136.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testUnionArgumentCapture(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-argument-capture.php'], [
+			[
+				'Parameter #2 $value of function UnionArgumentCapture\\put expects never, UnionArgumentCapture\\A given.',
+				113,
+			],
+			[
+				'Parameter #1 $first of function UnionArgumentCapture\\sameType expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<UnionArgumentCapture\\A>|UnionArgumentCapture\\Box<UnionArgumentCapture\\B> given.',
+				114,
+				'Template type T on class UnionArgumentCapture\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $second of function UnionArgumentCapture\\sameType expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<UnionArgumentCapture\\A>|UnionArgumentCapture\\Box<UnionArgumentCapture\\B> given.',
+				114,
+				'Template type T on class UnionArgumentCapture\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #1 $first of function UnionArgumentCapture\\sameType expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<UnionArgumentCapture\\A>|UnionArgumentCapture\\Box<UnionArgumentCapture\\B> given.',
+				115,
+				'Template type T on class UnionArgumentCapture\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $second of function UnionArgumentCapture\\sameType expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<UnionArgumentCapture\\A>|UnionArgumentCapture\\Box<UnionArgumentCapture\\B> given.',
+				115,
+				'Template type T on class UnionArgumentCapture\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #1 $box of function UnionArgumentCapture\\takeWide expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<UnionArgumentCapture\\A>|UnionArgumentCapture\\Box<UnionArgumentCapture\\B> given.',
+				116,
+				'Template type T on class UnionArgumentCapture\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #1 $box of function UnionArgumentCapture\\takeWide expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A|UnionArgumentCapture\\B>, UnionArgumentCapture\\Box<covariant UnionArgumentCapture\\A|UnionArgumentCapture\\B> given.',
+				117,
+			],
+			[
+				'Parameter #1 $box of function UnionArgumentCapture\\run expects UnionArgumentCapture\\Box<UnionArgumentCapture\\A>, int|UnionArgumentCapture\\Box<UnionArgumentCapture\\A> given.',
+				120,
+			],
+			[
+				'Parameter #2 $value of function UnionArgumentCapture\\put expects never, UnionArgumentCapture\\A|UnionArgumentCapture\\B given.',
+				137,
+			],
+		]);
+	}
+
 }

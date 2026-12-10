@@ -57,43 +57,46 @@ inline constexpr char strings[] =
 	"isSuperTypeOf\0" /* 308 */
 	"acceptsContext\0" /* 322 */
 	"isSuperTypeOfInternal\0" /* 337 */
-	"getClassReflection\0" /* 359 */
-	"propertyName\0" /* 378 */
-	"scope\0" /* 391 */
-	"PHPStan\\Reflection\\ClassMemberAccessAnswerer\0" /* 397 */
-	"PHPStan\\Reflection\\ExtendedPropertyReflection\0" /* 442 */
-	"getProperty\0" /* 488 */
-	"PHPStan\\Reflection\\Type\\UnresolvedPropertyPrototypeReflection\0" /* 500 */
-	"getUnresolvedPropertyPrototype\0" /* 562 */
-	"getInstanceProperty\0" /* 593 */
-	"getUnresolvedInstancePropertyPrototype\0" /* 613 */
-	"getStaticProperty\0" /* 652 */
-	"getUnresolvedStaticPropertyPrototype\0" /* 670 */
-	"methodName\0" /* 707 */
-	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 718 */
-	"getMethod\0" /* 762 */
-	"PHPStan\\Reflection\\Type\\UnresolvedMethodPrototypeReflection\0" /* 772 */
-	"getUnresolvedMethodPrototype\0" /* 832 */
-	"receivedType\0" /* 861 */
-	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 874 */
-	"inferTemplateTypes\0" /* 911 */
-	"positionVariance\0" /* 930 */
-	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 947 */
-	"getReferencedTemplateTypes\0" /* 989 */
-	"cb\0" /* 1016 */
-	"traverse\0" /* 1019 */
-	"right\0" /* 1028 */
-	"traverseSimultaneously\0" /* 1034 */
-	"className\0" /* 1057 */
-	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 1067 */
-	"recreate\0" /* 1106 */
-	"changeVariances\0" /* 1115 */
-	"withoutFinalByKeywordOverride\0" /* 1131 */
-	"changeSubtractedType\0" /* 1161 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1182 */
-	"toPhpDocNode\0" /* 1221 */
-	"hasTemplateOrLateResolvableType\0" /* 1234 */
-	"hasUnresolvedTemplateArgumentType"; /* 1266 */
+	"offsetType\0" /* 359 */
+	"PHPStan\\TrinaryLogic\0" /* 370 */
+	"hasOffsetValueType\0" /* 391 */
+	"getClassReflection\0" /* 410 */
+	"propertyName\0" /* 429 */
+	"scope\0" /* 442 */
+	"PHPStan\\Reflection\\ClassMemberAccessAnswerer\0" /* 448 */
+	"PHPStan\\Reflection\\ExtendedPropertyReflection\0" /* 493 */
+	"getProperty\0" /* 539 */
+	"PHPStan\\Reflection\\Type\\UnresolvedPropertyPrototypeReflection\0" /* 551 */
+	"getUnresolvedPropertyPrototype\0" /* 613 */
+	"getInstanceProperty\0" /* 644 */
+	"getUnresolvedInstancePropertyPrototype\0" /* 664 */
+	"getStaticProperty\0" /* 703 */
+	"getUnresolvedStaticPropertyPrototype\0" /* 721 */
+	"methodName\0" /* 758 */
+	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 769 */
+	"getMethod\0" /* 813 */
+	"PHPStan\\Reflection\\Type\\UnresolvedMethodPrototypeReflection\0" /* 823 */
+	"getUnresolvedMethodPrototype\0" /* 883 */
+	"receivedType\0" /* 912 */
+	"PHPStan\\Type\\Generic\\TemplateTypeMap\0" /* 925 */
+	"inferTemplateTypes\0" /* 962 */
+	"positionVariance\0" /* 981 */
+	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 998 */
+	"getReferencedTemplateTypes\0" /* 1040 */
+	"cb\0" /* 1067 */
+	"traverse\0" /* 1070 */
+	"right\0" /* 1079 */
+	"traverseSimultaneously\0" /* 1085 */
+	"className\0" /* 1108 */
+	"PHPStan\\Type\\Generic\\GenericObjectType\0" /* 1118 */
+	"recreate\0" /* 1157 */
+	"changeVariances\0" /* 1166 */
+	"withoutFinalByKeywordOverride\0" /* 1182 */
+	"changeSubtractedType\0" /* 1212 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1233 */
+	"toPhpDocNode\0" /* 1272 */
+	"hasTemplateOrLateResolvableType\0" /* 1285 */
+	"hasUnresolvedTemplateArgumentType"; /* 1317 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $mainType */
 	reg::packed(9, MAY_BE_ARRAY), /* __construct $types */
@@ -115,51 +118,53 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(173, 0, 30), /* isSuperTypeOfInternal $type */
 	reg::packed(322, MAY_BE_BOOL), /* isSuperTypeOfInternal $acceptsContext */
 	reg::packed(163, 0, 275), /* isSuperTypeOfInternal return */
+	reg::packed(359, 0, 30), /* hasOffsetValueType $offsetType */
+	reg::packed(163, 0, 370), /* hasOffsetValueType return */
 	reg::packed(163, MAY_BE_NULL, 69), /* getClassReflection return */
-	reg::packed(378, MAY_BE_STRING), /* getProperty $propertyName */
-	reg::packed(391, 0, 397), /* getProperty $scope */
-	reg::packed(163, 0, 442), /* getProperty return */
-	reg::packed(378, MAY_BE_STRING), /* getUnresolvedPropertyPrototype $propertyName */
-	reg::packed(391, 0, 397), /* getUnresolvedPropertyPrototype $scope */
-	reg::packed(163, 0, 500), /* getUnresolvedPropertyPrototype return */
-	reg::packed(378, MAY_BE_STRING), /* getInstanceProperty $propertyName */
-	reg::packed(391, 0, 397), /* getInstanceProperty $scope */
-	reg::packed(163, 0, 442), /* getInstanceProperty return */
-	reg::packed(378, MAY_BE_STRING), /* getUnresolvedInstancePropertyPrototype $propertyName */
-	reg::packed(391, 0, 397), /* getUnresolvedInstancePropertyPrototype $scope */
-	reg::packed(163, 0, 500), /* getUnresolvedInstancePropertyPrototype return */
-	reg::packed(378, MAY_BE_STRING), /* getStaticProperty $propertyName */
-	reg::packed(391, 0, 397), /* getStaticProperty $scope */
-	reg::packed(163, 0, 442), /* getStaticProperty return */
-	reg::packed(378, MAY_BE_STRING), /* getUnresolvedStaticPropertyPrototype $propertyName */
-	reg::packed(391, 0, 397), /* getUnresolvedStaticPropertyPrototype $scope */
-	reg::packed(163, 0, 500), /* getUnresolvedStaticPropertyPrototype return */
-	reg::packed(707, MAY_BE_STRING), /* getMethod $methodName */
-	reg::packed(391, 0, 397), /* getMethod $scope */
-	reg::packed(163, 0, 718), /* getMethod return */
-	reg::packed(707, MAY_BE_STRING), /* getUnresolvedMethodPrototype $methodName */
-	reg::packed(391, 0, 397), /* getUnresolvedMethodPrototype $scope */
-	reg::packed(163, 0, 772), /* getUnresolvedMethodPrototype return */
-	reg::packed(861, 0, 30), /* inferTemplateTypes $receivedType */
-	reg::packed(163, 0, 874), /* inferTemplateTypes return */
-	reg::packed(930, 0, 947), /* getReferencedTemplateTypes $positionVariance */
+	reg::packed(429, MAY_BE_STRING), /* getProperty $propertyName */
+	reg::packed(442, 0, 448), /* getProperty $scope */
+	reg::packed(163, 0, 493), /* getProperty return */
+	reg::packed(429, MAY_BE_STRING), /* getUnresolvedPropertyPrototype $propertyName */
+	reg::packed(442, 0, 448), /* getUnresolvedPropertyPrototype $scope */
+	reg::packed(163, 0, 551), /* getUnresolvedPropertyPrototype return */
+	reg::packed(429, MAY_BE_STRING), /* getInstanceProperty $propertyName */
+	reg::packed(442, 0, 448), /* getInstanceProperty $scope */
+	reg::packed(163, 0, 493), /* getInstanceProperty return */
+	reg::packed(429, MAY_BE_STRING), /* getUnresolvedInstancePropertyPrototype $propertyName */
+	reg::packed(442, 0, 448), /* getUnresolvedInstancePropertyPrototype $scope */
+	reg::packed(163, 0, 551), /* getUnresolvedInstancePropertyPrototype return */
+	reg::packed(429, MAY_BE_STRING), /* getStaticProperty $propertyName */
+	reg::packed(442, 0, 448), /* getStaticProperty $scope */
+	reg::packed(163, 0, 493), /* getStaticProperty return */
+	reg::packed(429, MAY_BE_STRING), /* getUnresolvedStaticPropertyPrototype $propertyName */
+	reg::packed(442, 0, 448), /* getUnresolvedStaticPropertyPrototype $scope */
+	reg::packed(163, 0, 551), /* getUnresolvedStaticPropertyPrototype return */
+	reg::packed(758, MAY_BE_STRING), /* getMethod $methodName */
+	reg::packed(442, 0, 448), /* getMethod $scope */
+	reg::packed(163, 0, 769), /* getMethod return */
+	reg::packed(758, MAY_BE_STRING), /* getUnresolvedMethodPrototype $methodName */
+	reg::packed(442, 0, 448), /* getUnresolvedMethodPrototype $scope */
+	reg::packed(163, 0, 823), /* getUnresolvedMethodPrototype return */
+	reg::packed(912, 0, 30), /* inferTemplateTypes $receivedType */
+	reg::packed(163, 0, 925), /* inferTemplateTypes return */
+	reg::packed(981, 0, 998), /* getReferencedTemplateTypes $positionVariance */
 	reg::packed(163, MAY_BE_ARRAY), /* getReferencedTemplateTypes return */
-	reg::packed(1016, MAY_BE_CALLABLE), /* traverse $cb */
+	reg::packed(1067, MAY_BE_CALLABLE), /* traverse $cb */
 	reg::packed(163, 0, 30), /* traverse return */
-	reg::packed(1028, 0, 30), /* traverseSimultaneously $right */
-	reg::packed(1016, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
+	reg::packed(1079, 0, 30), /* traverseSimultaneously $right */
+	reg::packed(1067, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
 	reg::packed(163, 0, 30), /* traverseSimultaneously return */
-	reg::packed(1057, MAY_BE_STRING), /* recreate $className */
+	reg::packed(1108, MAY_BE_STRING), /* recreate $className */
 	reg::packed(9, MAY_BE_ARRAY), /* recreate $types */
 	reg::packed(15, MAY_BE_NULL, 30), /* recreate $subtractedType */
 	reg::packed(104, MAY_BE_ARRAY, reg::NoString, false, false, 114), /* recreate $variances */
-	reg::packed(163, 0, 1067), /* recreate return */
+	reg::packed(163, 0, 1118), /* recreate return */
 	reg::packed(104, MAY_BE_ARRAY), /* changeVariances $variances */
-	reg::packed(163, 0, 1067), /* changeVariances return */
+	reg::packed(163, 0, 1118), /* changeVariances return */
 	reg::packed(163, 0, 30), /* withoutFinalByKeywordOverride return */
 	reg::packed(15, MAY_BE_NULL, 30), /* changeSubtractedType $subtractedType */
 	reg::packed(163, 0, 30), /* changeSubtractedType return */
-	reg::packed(163, 0, 1182), /* toPhpDocNode return */
+	reg::packed(163, 0, 1233), /* toPhpDocNode return */
 	reg::packed(163, MAY_BE_BOOL), /* hasTemplateOrLateResolvableType return */
 	reg::packed(163, MAY_BE_BOOL), /* hasUnresolvedTemplateArgumentType return */
 };
@@ -177,26 +182,27 @@ inline constexpr sigtab::Sig getVariances = { { 215 /* getVariances */, 0, 11, 0
 inline constexpr sigtab::Sig accepts = { { 267 /* accepts */, 2, 12, 2, 14, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isSuperTypeOf = { { 308 /* isSuperTypeOf */, 1, 15, 1, 16, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isSuperTypeOfInternal = { { 337 /* isSuperTypeOfInternal */, 2, 17, 2, 19, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClassReflection = { { 359 /* getClassReflection */, 0, 20, 0, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getProperty = { { 488 /* getProperty */, 2, 21, 2, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnresolvedPropertyPrototype = { { 562 /* getUnresolvedPropertyPrototype */, 2, 24, 2, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getInstanceProperty = { { 593 /* getInstanceProperty */, 2, 27, 2, 29, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnresolvedInstancePropertyPrototype = { { 613 /* getUnresolvedInstancePropertyPrototype */, 2, 30, 2, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStaticProperty = { { 652 /* getStaticProperty */, 2, 33, 2, 35, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnresolvedStaticPropertyPrototype = { { 670 /* getUnresolvedStaticPropertyPrototype */, 2, 36, 2, 38, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMethod = { { 762 /* getMethod */, 2, 39, 2, 41, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnresolvedMethodPrototype = { { 832 /* getUnresolvedMethodPrototype */, 2, 42, 2, 44, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig inferTemplateTypes = { { 911 /* inferTemplateTypes */, 1, 45, 1, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReferencedTemplateTypes = { { 989 /* getReferencedTemplateTypes */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverse = { { 1019 /* traverse */, 1, 49, 1, 50, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseSimultaneously = { { 1034 /* traverseSimultaneously */, 2, 51, 2, 53, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig recreate = { { 1106 /* recreate */, 3, 54, 4, 58, ZEND_ACC_PROTECTED } };
-inline constexpr sigtab::Sig changeVariances = { { 1115 /* changeVariances */, 1, 59, 1, 60, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withoutFinalByKeywordOverride = { { 1131 /* withoutFinalByKeywordOverride */, 0, 61, 0, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig changeSubtractedType = { { 1161 /* changeSubtractedType */, 1, 62, 1, 63, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 1221 /* toPhpDocNode */, 0, 64, 0, 64, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 1234 /* hasTemplateOrLateResolvableType */, 0, 65, 0, 65, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 1266 /* hasUnresolvedTemplateArgumentType */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasOffsetValueType = { { 391 /* hasOffsetValueType */, 1, 20, 1, 21, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClassReflection = { { 410 /* getClassReflection */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getProperty = { { 539 /* getProperty */, 2, 23, 2, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnresolvedPropertyPrototype = { { 613 /* getUnresolvedPropertyPrototype */, 2, 26, 2, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getInstanceProperty = { { 644 /* getInstanceProperty */, 2, 29, 2, 31, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnresolvedInstancePropertyPrototype = { { 664 /* getUnresolvedInstancePropertyPrototype */, 2, 32, 2, 34, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStaticProperty = { { 703 /* getStaticProperty */, 2, 35, 2, 37, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnresolvedStaticPropertyPrototype = { { 721 /* getUnresolvedStaticPropertyPrototype */, 2, 38, 2, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMethod = { { 813 /* getMethod */, 2, 41, 2, 43, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnresolvedMethodPrototype = { { 883 /* getUnresolvedMethodPrototype */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig inferTemplateTypes = { { 962 /* inferTemplateTypes */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReferencedTemplateTypes = { { 1040 /* getReferencedTemplateTypes */, 1, 49, 1, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverse = { { 1070 /* traverse */, 1, 51, 1, 52, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverseSimultaneously = { { 1085 /* traverseSimultaneously */, 2, 53, 2, 55, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig recreate = { { 1157 /* recreate */, 3, 56, 4, 60, ZEND_ACC_PROTECTED } };
+inline constexpr sigtab::Sig changeVariances = { { 1166 /* changeVariances */, 1, 61, 1, 62, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withoutFinalByKeywordOverride = { { 1182 /* withoutFinalByKeywordOverride */, 0, 63, 0, 63, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig changeSubtractedType = { { 1212 /* changeSubtractedType */, 1, 64, 1, 65, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 1272 /* toPhpDocNode */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 1285 /* hasTemplateOrLateResolvableType */, 0, 67, 0, 67, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 1317 /* hasUnresolvedTemplateArgumentType */, 0, 68, 0, 68, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::GenericObjectType

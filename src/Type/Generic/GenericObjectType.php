@@ -13,6 +13,7 @@ use PHPStan\Reflection\ReflectionProviderStaticAccessor;
 use PHPStan\Reflection\Type\UnresolvedMethodPrototypeReflection;
 use PHPStan\Reflection\Type\UnresolvedPropertyPrototypeReflection;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\AcceptsResult;
 use PHPStan\Type\CompoundType;
@@ -242,6 +243,18 @@ class GenericObjectType extends ObjectType
 		}
 
 		return $result;
+	}
+
+	public function hasOffsetValueType(Type $offsetType): TrinaryLogic
+	{
+		foreach (array_keys($this->types) as $i) {
+			if (($this->variances[$i] ?? TemplateTypeVariance::createInvariant())->bivariant()) {
+				// an offset exists on Foo<*> when it exists for one of the type arguments the star stands for
+				return (new self($this->getClassName(), $this->types, $this->getSubtractedType()))->hasOffsetValueType($offsetType);
+			}
+		}
+
+		return parent::hasOffsetValueType($offsetType);
 	}
 
 	public function getClassReflection(): ?ClassReflection

@@ -2877,7 +2877,16 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-7593.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-7593.php'], [
+			[
+				'Parameter #1 $item of method Bug7593\\Collection<Bug7593\\Bar>::add() expects Bug7593\\Bar, Bug7593\\Bar|Bug7593\\Foo given.',
+				31,
+			],
+			[
+				'Parameter #1 $item of method Bug7593\\Collection<Bug7593\\Foo>::add() expects Bug7593\\Foo, Bug7593\\Bar|Bug7593\\Foo given.',
+				31,
+			],
+		]);
 	}
 
 	public function testBug6946(): void
@@ -4590,7 +4599,32 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkThisOnly = false;
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
-		$this->analyse([__DIR__ . '/data/bug-15251.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-15251.php'], [
+			[
+				'Parameter #2 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				114,
+			],
+			[
+				'Parameter #3 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				114,
+			],
+			[
+				'Parameter #4 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				114,
+			],
+			[
+				'Parameter #2 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				115,
+			],
+			[
+				'Parameter #3 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				115,
+			],
+			[
+				'Parameter #4 ...$rest of method Bug15251\\IManyA::foo() expects int, string given.',
+				115,
+			],
+		]);
 	}
 
 	#[RequiresPhp('>= 8.1.0')]
@@ -4613,6 +4647,15 @@ class CallMethodsRuleTest extends RuleTestCase
 				70,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug14661(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-14661.php'], []);
 	}
 
 	public function testBug15393(): void
@@ -4847,6 +4890,87 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = $checkNullables;
 		$this->checkUnionTypes = $checkUnionTypes;
 		$this->analyse([__DIR__ . '/data/bug-15964.php'], $expectedErrors);
+	}
+
+	public function testUnionReceiverGenericParameter(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/union-receiver-generic-parameter.php'], [
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\B>::set() expects UnionReceiverGenericParameter\\B, UnionReceiverGenericParameter\\A given.',
+				38,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects UnionReceiverGenericParameter\\A, UnionReceiverGenericParameter\\B given.',
+				39,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects UnionReceiverGenericParameter\\A, UnionReceiverGenericParameter\\B given.',
+				42,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects UnionReceiverGenericParameter\\A, UnionReceiverGenericParameter\\B given.',
+				51,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\B>::set() expects UnionReceiverGenericParameter\\B, UnionReceiverGenericParameter\\A given.',
+				71,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\A>::set() expects UnionReceiverGenericParameter\\A, UnionReceiverGenericParameter\\B given.',
+				88,
+			],
+			[
+				'Parameter #1 $value of method UnionReceiverGenericParameter\\Box<UnionReceiverGenericParameter\\B>::set() expects UnionReceiverGenericParameter\\B, UnionReceiverGenericParameter\\A given.',
+				88,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug12448(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-12448.php'], [
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\BI>::consume() expects Bug12448Consumer\\BI, Bug12448Consumer\\AI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:40 given.',
+				40,
+			],
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\AI>::consume() expects Bug12448Consumer\\AI, Bug12448Consumer\\BI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:43 given.',
+				43,
+			],
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\AI>::consume() expects Bug12448Consumer\\AI, Bug12448Consumer\\CI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:46 given.',
+				46,
+			],
+			[
+				'Parameter #1 $value of method Bug12448Consumer\\Consumer<Bug12448Consumer\\BI>::consume() expects Bug12448Consumer\\BI, Bug12448Consumer\\CI@anonymous/tests/PHPStan/Rules/Methods/data/bug-12448.php:46 given.',
+				46,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug9664(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-9664.php'], [
+			[
+				'Parameter #1 $foo of method Bug9664\\Entity1::setFoo() expects string, null given.',
+				19,
+			],
+			[
+				'Parameter #1 $foo of method Bug9664\\Entity1::setFoo() expects string, null given.',
+				24,
+			],
+		]);
 	}
 
 }

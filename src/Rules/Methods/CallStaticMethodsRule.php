@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\Methods;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Identical;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Scalar\String_;
@@ -11,12 +12,19 @@ use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\Rule;
+use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\UnionType;
 use function array_merge;
+use function array_values;
 use function sprintf;
 
 /**
@@ -82,6 +90,39 @@ final class CallStaticMethodsRule implements Rule
 			return $errors;
 		}
 
+		// a method of a union of classes is checked once per member, with the scope narrowed
+		// to it - see CallMethodsRule
+		$classType = $node->class instanceof Expr ? $scope->getType($node->class) : null;
+		if ($classType instanceof UnionType && !$classType instanceof BenevolentUnionType && !$classType instanceof TemplateType) {
+			$memberErrors = [];
+			$checked = false;
+			foreach ($classType->getTypes() as $memberType) {
+				$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
+				$memberMethod = $memberScope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
+				if ($memberMethod === null) {
+					continue;
+				}
+
+				foreach ($this->checkParameters($memberScope, $node, $memberMethod, $method->getVariants()) as $error) {
+					$memberErrors[$error->getMessage()] = $error;
+				}
+				$checked = true;
+			}
+
+			if ($checked) {
+				return array_merge($errors, array_values($memberErrors));
+			}
+		}
+
+		return array_merge($errors, $this->checkParameters($scope, $node, $method, []));
+	}
+
+	/**
+	 * @param list<ParametersAcceptor> $wholeCalleeVariants
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkParameters(Scope&NodeCallbackInvoker&CollectedDataEmitter $scope, StaticCall $node, ExtendedMethodReflection $method, array $wholeCalleeVariants): array
+	{
 		$displayMethodName = SprintfHelper::escapeFormatString(sprintf(
 			'%s %s',
 			$method->isStatic() ? 'Static method' : 'Method',
@@ -93,7 +134,7 @@ final class CallStaticMethodsRule implements Rule
 			$method->getDeclaringClass()->getDisplayName() . '::' . $method->getName() . '()',
 		));
 
-		$errors = array_merge($errors, $this->parametersCheck->check(
+		return $this->parametersCheck->check(
 			ParametersAcceptorSelector::selectFromArgs(
 				$scope,
 				$node->getArgs(),
@@ -125,9 +166,9 @@ final class CallStaticMethodsRule implements Rule
 			'Combining constants with | is not allowed for %s of ' . $lowercasedMethodName . '.',
 			null,
 			$method,
-		));
-
-		return $errors;
+			[],
+			$wholeCalleeVariants,
+		);
 	}
 
 }

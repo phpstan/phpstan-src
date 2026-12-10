@@ -171,6 +171,16 @@ class GenericClassStringTypeTest extends PHPStanTestCase
 				new ClassStringType(),
 				TrinaryLogic::createMaybe(),
 			],
+			21 => [
+				new GenericClassStringType(new ObjectWithoutClassType()),
+				new ConstantStringType('NonexistentClass'),
+				TrinaryLogic::createMaybe(),
+			],
+			22 => [
+				new GenericClassStringType(new ObjectWithoutClassType()),
+				new ConstantStringType('not a class'),
+				TrinaryLogic::createNo(),
+			],
 		];
 	}
 

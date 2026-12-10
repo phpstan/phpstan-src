@@ -1394,4 +1394,36 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-10498.php'], []);
 	}
 
+	public function testClassStringUnknownName(): void
+	{
+		$tipText = 'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.';
+		$this->analyse([__DIR__ . '/data/class-string-unknown-name.php'], [
+			[
+				'Strict comparison using === between class-string and \'not a class\' will always evaluate to false.',
+				20,
+				$tipText,
+			],
+			[
+				'Strict comparison using === between class-string<object> and \'not a class\' will always evaluate to false.',
+				21,
+				$tipText,
+			],
+			[
+				'Strict comparison using === between class-string<ClassStringUnknownName\\Known> and \'not a class\' will always evaluate to false.',
+				22,
+				$tipText,
+			],
+			[
+				'Strict comparison using === between class-string<ClassStringUnknownName\\Known> and \'stdClass\' will always evaluate to false.',
+				25,
+				$tipText,
+			],
+		]);
+	}
+
+	public function testBug9773(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-9773.php'], []);
+	}
+
 }

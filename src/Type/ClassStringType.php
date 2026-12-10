@@ -6,6 +6,7 @@ use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use function count;
 
 /** @api */
 #[InstanceofDeprecated(insteadUse: 'Type::isClassStringType()')]
@@ -37,6 +38,11 @@ class ClassStringType extends StringType
 	{
 		if ($type instanceof CompoundType) {
 			return $type->isSubTypeOf($this);
+		}
+
+		$constantStrings = $type->getConstantStrings();
+		if (count($constantStrings) === 1) {
+			return IsSuperTypeOfResult::createFromTrinaryLogic($constantStrings[0]->canBeClassString());
 		}
 
 		return IsSuperTypeOfResult::createFromTrinaryLogic($type->isClassString());

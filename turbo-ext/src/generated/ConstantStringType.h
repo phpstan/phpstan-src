@@ -51,100 +51,102 @@ inline constexpr char strings[] =
 	"getValue\0" /* 39 */
 	"getConstantStrings\0" /* 48 */
 	"PHPStan\\TrinaryLogic\0" /* 67 */
-	"PHPStan\\Type\\Type\0" /* 88 */
-	"getClassStringObjectType\0" /* 106 */
-	"getObjectTypeOrClassStringObjectType\0" /* 131 */
-	"level\0" /* 168 */
-	"PHPStan\\Type\\VerbosityLevel\0" /* 174 */
-	"describe\0" /* 202 */
-	"export\0" /* 211 */
-	"type\0" /* 218 */
-	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 223 */
-	"isSuperTypeOf\0" /* 256 */
-	"isCallable\0" /* 270 */
-	"scope\0" /* 281 */
-	"PHPStan\\Reflection\\ClassMemberAccessAnswerer\0" /* 287 */
-	"getCallableParametersAcceptors\0" /* 332 */
-	"toNumber\0" /* 363 */
-	"toBitwiseNotType\0" /* 372 */
-	"PHPStan\\Type\\ClassNameToObjectTypeResult\0" /* 389 */
-	"toObjectTypeForInstanceofCheck\0" /* 430 */
-	"objectOrClassType\0" /* 461 */
-	"allowString\0" /* 479 */
-	"allowSameClass\0" /* 491 */
-	"toObjectTypeForIsACheck\0" /* 506 */
-	"toAbsoluteNumber\0" /* 530 */
-	"toInteger\0" /* 547 */
-	"toFloat\0" /* 557 */
-	"toArrayKey\0" /* 565 */
-	"isString\0" /* 576 */
-	"isNumericString\0" /* 585 */
-	"isDecimalIntegerString\0" /* 601 */
-	"isNonEmptyString\0" /* 624 */
-	"isNonFalsyString\0" /* 641 */
-	"isLiteralString\0" /* 658 */
-	"getStringRefinement\0" /* 674 */
-	"isLowercaseString\0" /* 694 */
-	"isUppercaseString\0" /* 712 */
-	"offsetType\0" /* 730 */
-	"hasOffsetValueType\0" /* 741 */
-	"getOffsetValueType\0" /* 760 */
-	"valueType\0" /* 779 */
-	"unionValues\0" /* 789 */
-	"true\0" /* 801 */
-	"setOffsetValueType\0" /* 806 */
-	"setExistingOffsetValueType\0" /* 825 */
-	"otherString\0" /* 852 */
-	"PHPStan\\Type\\Constant\\ConstantStringType\0" /* 864 */
-	"append\0" /* 905 */
-	"precision\0" /* 912 */
-	"PHPStan\\Type\\GeneralizePrecision\0" /* 922 */
-	"generalize\0" /* 955 */
-	"phpVersion\0" /* 966 */
-	"PHPStan\\Php\\PhpVersion\0" /* 977 */
-	"getSmallerType\0" /* 1000 */
-	"getSmallerOrEqualType\0" /* 1015 */
-	"getGreaterType\0" /* 1037 */
-	"getGreaterOrEqualType\0" /* 1052 */
-	"canAccessConstants\0" /* 1074 */
-	"constantName\0" /* 1093 */
-	"hasConstant\0" /* 1106 */
-	"PHPStan\\Reflection\\ClassConstantReflection\0" /* 1118 */
-	"getConstant\0" /* 1161 */
-	"PHPStan\\Type\\ObjectType\0" /* 1173 */
-	"getObjectType\0" /* 1197 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1211 */
-	"toPhpDocNode\0" /* 1250 */
-	"PHPStan\\Type\\ValueSet\0" /* 1263 */
-	"toValueSet"; /* 1285 */
+	"canBeClassString\0" /* 88 */
+	"PHPStan\\Type\\Type\0" /* 105 */
+	"getClassStringObjectType\0" /* 123 */
+	"getObjectTypeOrClassStringObjectType\0" /* 148 */
+	"level\0" /* 185 */
+	"PHPStan\\Type\\VerbosityLevel\0" /* 191 */
+	"describe\0" /* 219 */
+	"export\0" /* 228 */
+	"type\0" /* 235 */
+	"PHPStan\\Type\\IsSuperTypeOfResult\0" /* 240 */
+	"isSuperTypeOf\0" /* 273 */
+	"isCallable\0" /* 287 */
+	"scope\0" /* 298 */
+	"PHPStan\\Reflection\\ClassMemberAccessAnswerer\0" /* 304 */
+	"getCallableParametersAcceptors\0" /* 349 */
+	"toNumber\0" /* 380 */
+	"toBitwiseNotType\0" /* 389 */
+	"PHPStan\\Type\\ClassNameToObjectTypeResult\0" /* 406 */
+	"toObjectTypeForInstanceofCheck\0" /* 447 */
+	"objectOrClassType\0" /* 478 */
+	"allowString\0" /* 496 */
+	"allowSameClass\0" /* 508 */
+	"toObjectTypeForIsACheck\0" /* 523 */
+	"toAbsoluteNumber\0" /* 547 */
+	"toInteger\0" /* 564 */
+	"toFloat\0" /* 574 */
+	"toArrayKey\0" /* 582 */
+	"isString\0" /* 593 */
+	"isNumericString\0" /* 602 */
+	"isDecimalIntegerString\0" /* 618 */
+	"isNonEmptyString\0" /* 641 */
+	"isNonFalsyString\0" /* 658 */
+	"isLiteralString\0" /* 675 */
+	"getStringRefinement\0" /* 691 */
+	"isLowercaseString\0" /* 711 */
+	"isUppercaseString\0" /* 729 */
+	"offsetType\0" /* 747 */
+	"hasOffsetValueType\0" /* 758 */
+	"getOffsetValueType\0" /* 777 */
+	"valueType\0" /* 796 */
+	"unionValues\0" /* 806 */
+	"true\0" /* 818 */
+	"setOffsetValueType\0" /* 823 */
+	"setExistingOffsetValueType\0" /* 842 */
+	"otherString\0" /* 869 */
+	"PHPStan\\Type\\Constant\\ConstantStringType\0" /* 881 */
+	"append\0" /* 922 */
+	"precision\0" /* 929 */
+	"PHPStan\\Type\\GeneralizePrecision\0" /* 939 */
+	"generalize\0" /* 972 */
+	"phpVersion\0" /* 983 */
+	"PHPStan\\Php\\PhpVersion\0" /* 994 */
+	"getSmallerType\0" /* 1017 */
+	"getSmallerOrEqualType\0" /* 1032 */
+	"getGreaterType\0" /* 1054 */
+	"getGreaterOrEqualType\0" /* 1069 */
+	"canAccessConstants\0" /* 1091 */
+	"constantName\0" /* 1110 */
+	"hasConstant\0" /* 1123 */
+	"PHPStan\\Reflection\\ClassConstantReflection\0" /* 1135 */
+	"getConstant\0" /* 1178 */
+	"PHPStan\\Type\\ObjectType\0" /* 1190 */
+	"getObjectType\0" /* 1214 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1228 */
+	"toPhpDocNode\0" /* 1267 */
+	"PHPStan\\Type\\ValueSet\0" /* 1280 */
+	"toValueSet"; /* 1302 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $value */
 	reg::packed(6, MAY_BE_BOOL, reg::NoString, false, false, 20), /* __construct $isClassString */
 	reg::packed(38, MAY_BE_STRING), /* getValue return */
 	reg::packed(38, MAY_BE_ARRAY), /* getConstantStrings return */
 	reg::packed(38, 0, 67), /* isClassString return */
-	reg::packed(38, 0, 88), /* getClassStringObjectType return */
-	reg::packed(38, 0, 88), /* getObjectTypeOrClassStringObjectType return */
-	reg::packed(168, 0, 174), /* describe $level */
+	reg::packed(38, 0, 67), /* canBeClassString return */
+	reg::packed(38, 0, 105), /* getClassStringObjectType return */
+	reg::packed(38, 0, 105), /* getObjectTypeOrClassStringObjectType return */
+	reg::packed(185, 0, 191), /* describe $level */
 	reg::packed(38, MAY_BE_STRING), /* describe return */
 	reg::packed(0, MAY_BE_STRING), /* export $value */
 	reg::packed(38, MAY_BE_STRING), /* export return */
-	reg::packed(218, 0, 88), /* isSuperTypeOf $type */
-	reg::packed(38, 0, 223), /* isSuperTypeOf return */
+	reg::packed(235, 0, 105), /* isSuperTypeOf $type */
+	reg::packed(38, 0, 240), /* isSuperTypeOf return */
 	reg::packed(38, 0, 67), /* isCallable return */
-	reg::packed(281, 0, 287), /* getCallableParametersAcceptors $scope */
+	reg::packed(298, 0, 304), /* getCallableParametersAcceptors $scope */
 	reg::packed(38, MAY_BE_ARRAY), /* getCallableParametersAcceptors return */
-	reg::packed(38, 0, 88), /* toNumber return */
-	reg::packed(38, 0, 88), /* toBitwiseNotType return */
-	reg::packed(38, 0, 389), /* toObjectTypeForInstanceofCheck return */
-	reg::packed(461, 0, 88), /* toObjectTypeForIsACheck $objectOrClassType */
-	reg::packed(479, MAY_BE_BOOL), /* toObjectTypeForIsACheck $allowString */
-	reg::packed(491, MAY_BE_BOOL), /* toObjectTypeForIsACheck $allowSameClass */
-	reg::packed(38, 0, 389), /* toObjectTypeForIsACheck return */
-	reg::packed(38, 0, 88), /* toAbsoluteNumber return */
-	reg::packed(38, 0, 88), /* toInteger return */
-	reg::packed(38, 0, 88), /* toFloat return */
-	reg::packed(38, 0, 88), /* toArrayKey return */
+	reg::packed(38, 0, 105), /* toNumber return */
+	reg::packed(38, 0, 105), /* toBitwiseNotType return */
+	reg::packed(38, 0, 406), /* toObjectTypeForInstanceofCheck return */
+	reg::packed(478, 0, 105), /* toObjectTypeForIsACheck $objectOrClassType */
+	reg::packed(496, MAY_BE_BOOL), /* toObjectTypeForIsACheck $allowString */
+	reg::packed(508, MAY_BE_BOOL), /* toObjectTypeForIsACheck $allowSameClass */
+	reg::packed(38, 0, 406), /* toObjectTypeForIsACheck return */
+	reg::packed(38, 0, 105), /* toAbsoluteNumber return */
+	reg::packed(38, 0, 105), /* toInteger return */
+	reg::packed(38, 0, 105), /* toFloat return */
+	reg::packed(38, 0, 105), /* toArrayKey return */
 	reg::packed(38, 0, 67), /* isString return */
 	reg::packed(38, 0, 67), /* isNumericString return */
 	reg::packed(38, 0, 67), /* isDecimalIntegerString return */
@@ -154,37 +156,37 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(38, MAY_BE_NULL | MAY_BE_LONG), /* getStringRefinement return */
 	reg::packed(38, 0, 67), /* isLowercaseString return */
 	reg::packed(38, 0, 67), /* isUppercaseString return */
-	reg::packed(730, 0, 88), /* hasOffsetValueType $offsetType */
+	reg::packed(747, 0, 105), /* hasOffsetValueType $offsetType */
 	reg::packed(38, 0, 67), /* hasOffsetValueType return */
-	reg::packed(730, 0, 88), /* getOffsetValueType $offsetType */
-	reg::packed(38, 0, 88), /* getOffsetValueType return */
-	reg::packed(730, MAY_BE_NULL, 88), /* setOffsetValueType $offsetType */
-	reg::packed(779, 0, 88), /* setOffsetValueType $valueType */
-	reg::packed(789, MAY_BE_BOOL, reg::NoString, false, false, 801), /* setOffsetValueType $unionValues */
-	reg::packed(38, 0, 88), /* setOffsetValueType return */
-	reg::packed(730, 0, 88), /* setExistingOffsetValueType $offsetType */
-	reg::packed(779, 0, 88), /* setExistingOffsetValueType $valueType */
-	reg::packed(38, 0, 88), /* setExistingOffsetValueType return */
-	reg::packed(852, 0, 864), /* append $otherString */
-	reg::packed(38, 0, 864), /* append return */
-	reg::packed(912, 0, 922), /* generalize $precision */
-	reg::packed(38, 0, 88), /* generalize return */
-	reg::packed(966, 0, 977), /* getSmallerType $phpVersion */
-	reg::packed(38, 0, 88), /* getSmallerType return */
-	reg::packed(966, 0, 977), /* getSmallerOrEqualType $phpVersion */
-	reg::packed(38, 0, 88), /* getSmallerOrEqualType return */
-	reg::packed(966, 0, 977), /* getGreaterType $phpVersion */
-	reg::packed(38, 0, 88), /* getGreaterType return */
-	reg::packed(966, 0, 977), /* getGreaterOrEqualType $phpVersion */
-	reg::packed(38, 0, 88), /* getGreaterOrEqualType return */
+	reg::packed(747, 0, 105), /* getOffsetValueType $offsetType */
+	reg::packed(38, 0, 105), /* getOffsetValueType return */
+	reg::packed(747, MAY_BE_NULL, 105), /* setOffsetValueType $offsetType */
+	reg::packed(796, 0, 105), /* setOffsetValueType $valueType */
+	reg::packed(806, MAY_BE_BOOL, reg::NoString, false, false, 818), /* setOffsetValueType $unionValues */
+	reg::packed(38, 0, 105), /* setOffsetValueType return */
+	reg::packed(747, 0, 105), /* setExistingOffsetValueType $offsetType */
+	reg::packed(796, 0, 105), /* setExistingOffsetValueType $valueType */
+	reg::packed(38, 0, 105), /* setExistingOffsetValueType return */
+	reg::packed(869, 0, 881), /* append $otherString */
+	reg::packed(38, 0, 881), /* append return */
+	reg::packed(929, 0, 939), /* generalize $precision */
+	reg::packed(38, 0, 105), /* generalize return */
+	reg::packed(983, 0, 994), /* getSmallerType $phpVersion */
+	reg::packed(38, 0, 105), /* getSmallerType return */
+	reg::packed(983, 0, 994), /* getSmallerOrEqualType $phpVersion */
+	reg::packed(38, 0, 105), /* getSmallerOrEqualType return */
+	reg::packed(983, 0, 994), /* getGreaterType $phpVersion */
+	reg::packed(38, 0, 105), /* getGreaterType return */
+	reg::packed(983, 0, 994), /* getGreaterOrEqualType $phpVersion */
+	reg::packed(38, 0, 105), /* getGreaterOrEqualType return */
 	reg::packed(38, 0, 67), /* canAccessConstants return */
-	reg::packed(1093, MAY_BE_STRING), /* hasConstant $constantName */
+	reg::packed(1110, MAY_BE_STRING), /* hasConstant $constantName */
 	reg::packed(38, 0, 67), /* hasConstant return */
-	reg::packed(1093, MAY_BE_STRING), /* getConstant $constantName */
-	reg::packed(38, 0, 1118), /* getConstant return */
-	reg::packed(38, 0, 1173), /* getObjectType return */
-	reg::packed(38, 0, 1211), /* toPhpDocNode return */
-	reg::packed(38, 0, 1263), /* toValueSet return */
+	reg::packed(1110, MAY_BE_STRING), /* getConstant $constantName */
+	reg::packed(38, 0, 1135), /* getConstant return */
+	reg::packed(38, 0, 1190), /* getObjectType return */
+	reg::packed(38, 0, 1228), /* toPhpDocNode return */
+	reg::packed(38, 0, 1280), /* toValueSet return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -195,46 +197,47 @@ inline constexpr sigtab::Sig __construct = { { 26 /* __construct */, 1, 0, 2, re
 inline constexpr sigtab::Sig getValue = { { 39 /* getValue */, 0, 2, 0, 2, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getConstantStrings = { { 48 /* getConstantStrings */, 0, 3, 0, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isClassString = { { 6 /* isClassString */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClassStringObjectType = { { 106 /* getClassStringObjectType */, 0, 5, 0, 5, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getObjectTypeOrClassStringObjectType = { { 131 /* getObjectTypeOrClassStringObjectType */, 0, 6, 0, 6, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig describe = { { 202 /* describe */, 1, 7, 1, 8, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig export_ = { { 211 /* export */, 1, 9, 1, 10, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSuperTypeOf = { { 256 /* isSuperTypeOf */, 1, 11, 1, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isCallable = { { 270 /* isCallable */, 0, 13, 0, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCallableParametersAcceptors = { { 332 /* getCallableParametersAcceptors */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toNumber = { { 363 /* toNumber */, 0, 16, 0, 16, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toBitwiseNotType = { { 372 /* toBitwiseNotType */, 0, 17, 0, 17, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toObjectTypeForInstanceofCheck = { { 430 /* toObjectTypeForInstanceofCheck */, 0, 18, 0, 18, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toObjectTypeForIsACheck = { { 506 /* toObjectTypeForIsACheck */, 3, 19, 3, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toAbsoluteNumber = { { 530 /* toAbsoluteNumber */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toInteger = { { 547 /* toInteger */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toFloat = { { 557 /* toFloat */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toArrayKey = { { 565 /* toArrayKey */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isString = { { 576 /* isString */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNumericString = { { 585 /* isNumericString */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isDecimalIntegerString = { { 601 /* isDecimalIntegerString */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNonEmptyString = { { 624 /* isNonEmptyString */, 0, 30, 0, 30, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNonFalsyString = { { 641 /* isNonFalsyString */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isLiteralString = { { 658 /* isLiteralString */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStringRefinement = { { 674 /* getStringRefinement */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isLowercaseString = { { 694 /* isLowercaseString */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isUppercaseString = { { 712 /* isUppercaseString */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasOffsetValueType = { { 741 /* hasOffsetValueType */, 1, 36, 1, 37, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getOffsetValueType = { { 760 /* getOffsetValueType */, 1, 38, 1, 39, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig setOffsetValueType = { { 806 /* setOffsetValueType */, 2, 40, 3, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig setExistingOffsetValueType = { { 825 /* setExistingOffsetValueType */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig append = { { 905 /* append */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalize = { { 955 /* generalize */, 1, 49, 1, 50, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSmallerType = { { 1000 /* getSmallerType */, 1, 51, 1, 52, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSmallerOrEqualType = { { 1015 /* getSmallerOrEqualType */, 1, 53, 1, 54, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getGreaterType = { { 1037 /* getGreaterType */, 1, 55, 1, 56, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getGreaterOrEqualType = { { 1052 /* getGreaterOrEqualType */, 1, 57, 1, 58, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canAccessConstants = { { 1074 /* canAccessConstants */, 0, 59, 0, 59, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasConstant = { { 1106 /* hasConstant */, 1, 60, 1, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConstant = { { 1161 /* getConstant */, 1, 62, 1, 63, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getObjectType = { { 1197 /* getObjectType */, 0, 64, 0, 64, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 1250 /* toPhpDocNode */, 0, 65, 0, 65, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toValueSet = { { 1285 /* toValueSet */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canBeClassString = { { 88 /* canBeClassString */, 0, 5, 0, 5, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClassStringObjectType = { { 123 /* getClassStringObjectType */, 0, 6, 0, 6, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getObjectTypeOrClassStringObjectType = { { 148 /* getObjectTypeOrClassStringObjectType */, 0, 7, 0, 7, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig describe = { { 219 /* describe */, 1, 8, 1, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig export_ = { { 228 /* export */, 1, 10, 1, 11, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSuperTypeOf = { { 273 /* isSuperTypeOf */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isCallable = { { 287 /* isCallable */, 0, 14, 0, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCallableParametersAcceptors = { { 349 /* getCallableParametersAcceptors */, 1, 15, 1, 16, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toNumber = { { 380 /* toNumber */, 0, 17, 0, 17, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toBitwiseNotType = { { 389 /* toBitwiseNotType */, 0, 18, 0, 18, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toObjectTypeForInstanceofCheck = { { 447 /* toObjectTypeForInstanceofCheck */, 0, 19, 0, 19, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toObjectTypeForIsACheck = { { 523 /* toObjectTypeForIsACheck */, 3, 20, 3, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toAbsoluteNumber = { { 547 /* toAbsoluteNumber */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toInteger = { { 564 /* toInteger */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toFloat = { { 574 /* toFloat */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toArrayKey = { { 582 /* toArrayKey */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isString = { { 593 /* isString */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isNumericString = { { 602 /* isNumericString */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isDecimalIntegerString = { { 618 /* isDecimalIntegerString */, 0, 30, 0, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isNonEmptyString = { { 641 /* isNonEmptyString */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isNonFalsyString = { { 658 /* isNonFalsyString */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isLiteralString = { { 675 /* isLiteralString */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStringRefinement = { { 691 /* getStringRefinement */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isLowercaseString = { { 711 /* isLowercaseString */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isUppercaseString = { { 729 /* isUppercaseString */, 0, 36, 0, 36, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasOffsetValueType = { { 758 /* hasOffsetValueType */, 1, 37, 1, 38, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getOffsetValueType = { { 777 /* getOffsetValueType */, 1, 39, 1, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig setOffsetValueType = { { 823 /* setOffsetValueType */, 2, 41, 3, 44, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig setExistingOffsetValueType = { { 842 /* setExistingOffsetValueType */, 2, 45, 2, 47, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig append = { { 922 /* append */, 1, 48, 1, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalize = { { 972 /* generalize */, 1, 50, 1, 51, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSmallerType = { { 1017 /* getSmallerType */, 1, 52, 1, 53, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSmallerOrEqualType = { { 1032 /* getSmallerOrEqualType */, 1, 54, 1, 55, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getGreaterType = { { 1054 /* getGreaterType */, 1, 56, 1, 57, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getGreaterOrEqualType = { { 1069 /* getGreaterOrEqualType */, 1, 58, 1, 59, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canAccessConstants = { { 1091 /* canAccessConstants */, 0, 60, 0, 60, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasConstant = { { 1123 /* hasConstant */, 1, 61, 1, 62, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConstant = { { 1178 /* getConstant */, 1, 63, 1, 64, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getObjectType = { { 1214 /* getObjectType */, 0, 65, 0, 65, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 1267 /* toPhpDocNode */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toValueSet = { { 1302 /* toValueSet */, 0, 67, 0, 67, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ConstantStringType

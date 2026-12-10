@@ -33,4 +33,9 @@ class IncompatibleDefaultParameterTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-3349.php'], []);
 	}
 
+	public function testBug10076(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10076.php'], []);
+	}
+
 }

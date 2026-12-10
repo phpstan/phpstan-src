@@ -67,6 +67,29 @@ static bool isIdentifierChar(unsigned char c)
 	return isIdentifierStart(c) || (c >= '0' && c <= '9');
 }
 
+/* ClassNameHelper::isValidClassName($value): ltrim($value, '\\') matches
+ * '/^[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*(\\[a-zA-Z_\x80-\xff][a-zA-Z0-9_\x80-\xff]*)*$/'
+ * — names start at \x80, unlike the callable pattern, and $ without the D
+ * modifier also matches before one final newline */
+static bool isValidClassName(const unsigned char *s, size_t len)
+{
+	size_t i = 0;
+	while (i < len && s[i] == '\\') {
+		i++;
+	}
+	if (len > i && s[len - 1] == '\n') len--;
+	for (;;) {
+		if (i >= len || !(isIdentifierStart(s[i]) && s[i] != 0x7f)) return false;
+		i++;
+		while (i < len && isIdentifierChar(s[i]) && s[i] != 0x7f) {
+			i++;
+		}
+		if (i == len) return true;
+		if (s[i] != '\\') return false;
+		i++;
+	}
+}
+
 /* Strings::match($value, '#^(class)::(method)\z#'): neither class allows
  * a colon, so the greedy groups never backtrack — the match is the
  * maximal class run followed by "::" and a method run reaching the end */
@@ -205,6 +228,18 @@ public:
 		return zend_is_true(hasClass.raw()) ? PT_TRI_YES : PT_TRI_NO;
 	}
 
+	/* yes when $this->isClassString() is yes, maybe when the value has the
+	 * form of a class name, no otherwise; -1 = pending exception */
+	[[nodiscard]] zend_long canBeClassString() const
+	{
+		zend_long isClass = thisIsClassString();
+		if (UNEXPECTED(isClass < 0)) return -1;
+		if (isClass == PT_TRI_YES) return PT_TRI_YES;
+		zend_string *v = value();
+		if (UNEXPECTED(v == NULL)) return -1;
+		return isValidClassName(reinterpret_cast<const unsigned char *>(ZSTR_VAL(v)), ZSTR_LEN(v)) ? PT_TRI_MAYBE : PT_TRI_NO;
+	}
+
 	/* new ObjectType($this->value) when $this->isClassString()->yes(), new
 	 * ErrorType() otherwise; UNDEF = pending exception */
 	zv::Val getClassStringObjectType() const
@@ -265,19 +300,25 @@ public:
 		return exported;
 	}
 
-	/* maybe/no for a GenericClassStringType by whether its generic type (a
-	 * StaticType's object type, a TemplateType's bound; mixed is maybe) is
-	 * a supertype of this value's ObjectType; maybe/no for a
-	 * ClassStringType by whether this is a class-string; yes/no against
+	/* for a GenericClassStringType: no when this cannot be a class-string,
+	 * maybe when it only may be one, else maybe/no by whether its generic
+	 * type (a StaticType's object type, a TemplateType's bound; mixed is
+	 * maybe) is a supertype of this value's ObjectType; maybe/no for a
+	 * ClassStringType by whether this can be a class-string; yes/no against
 	 * another ConstantStringType's value; maybe for any other StringType;
 	 * the CompoundType callback; no otherwise; UNDEF = pending exception */
 	zv::Val isSuperTypeOf(zval *type) const
 	{
 		zend_class_entry *typeCe = Z_OBJCE_P(type);
 		if (instanceof_function(typeCe, pt_ce_generic_class_string_type)) {
+			zend_long canBeClass = thisCanBeClassString();
+			if (UNEXPECTED(canBeClass < 0)) return zv::Val();
+			if (canBeClass == PT_TRI_NO) return pt_type_is_super_type_of_result(PT_TRI_NO);
+
 			zv::Val genericType = pt_type_call(Z_OBJ_P(type), PT_LC("getgenerictype"), 0, NULL);
 			if (UNEXPECTED(genericType.isUndef())) return zv::Val();
-			if (zv::Ref(genericType.raw()).instanceOf(pt_ce_mixed_type)) return pt_type_is_super_type_of_result(PT_TRI_MAYBE);
+			/* the classes of a name PHPStan does not know are not known either */
+			if (zv::Ref(genericType.raw()).instanceOf(pt_ce_mixed_type) || canBeClass == PT_TRI_MAYBE) return pt_type_is_super_type_of_result(PT_TRI_MAYBE);
 			/* $genericType instanceof StaticType — the shadowing class */
 			bool isStatic = zv::Ref(genericType.raw()).instanceOf(pt_ce_static_type);
 			if (isStatic) {
@@ -315,9 +356,9 @@ public:
 			return pt_type_is_super_type_of_result(PT_TRI_NO);
 		}
 		if (instanceof_function(typeCe, pt_ce_class_string_type)) {
-			zend_long isClass = thisIsClassString();
-			if (UNEXPECTED(isClass < 0)) return zv::Val();
-			return pt_type_is_super_type_of_result(isClass == PT_TRI_YES ? PT_TRI_MAYBE : PT_TRI_NO);
+			zend_long canBeClass = thisCanBeClassString();
+			if (UNEXPECTED(canBeClass < 0)) return zv::Val();
+			return pt_type_is_super_type_of_result(canBeClass == PT_TRI_NO ? PT_TRI_NO : PT_TRI_MAYBE);
 		}
 
 		/* $type instanceof self: $this->value === $type->value */
@@ -1091,6 +1132,14 @@ private:
 		return pt_type_call_trinary(self, PT_LC("isclassstring"), 0, NULL);
 	}
 
+	/* $this->canBeClassString() — through the object's class; -1 = pending
+	 * exception */
+	[[nodiscard]] zend_long thisCanBeClassString() const
+	{
+		if (EXPECTED(isExact())) return canBeClassString();
+		return pt_type_call_trinary(self, PT_LC("canbeclassstring"), 0, NULL);
+	}
+
 	/* $this->objectType ??= new ObjectType($this->value) — the private
 	 * memo, borrowed; NULL = pending exception */
 	[[nodiscard]] zval *getObjectType() const
@@ -1354,6 +1403,11 @@ PT_MINIT_REGISTRATION(pt_register_constant_string_type)
 	cls.method(sigs::isClassString, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		PT_RETURN_TRINARY_OR_THROW(PT_THIS.isClassString());
+	});
+
+	cls.method(sigs::canBeClassString, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		PT_RETURN_TRINARY_OR_THROW(PT_THIS.canBeClassString());
 	});
 
 	cls.method<&ConstantStringType::getClassStringObjectType>(sigs::getClassStringObjectType);

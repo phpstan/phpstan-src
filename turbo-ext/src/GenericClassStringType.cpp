@@ -152,10 +152,11 @@ public:
 		return callOnType(PT_LC("accepts"), 2, args);
 	}
 
-	/* the CompoundType callback; for a ConstantStringType yes under a mixed
-	 * generic type, else the generic type's (a StaticType's object type, a
-	 * TemplateType's bound) verdict on its ObjectType, and'ed with maybe
-	 * unless it is a class-string; the generic types' verdict for another
+	/* the CompoundType callback; for a ConstantStringType no when it cannot
+	 * be a class-string, its canBeClassString() under a mixed generic type,
+	 * else the generic type's (a StaticType's object type, a TemplateType's
+	 * bound) verdict on its ObjectType, and'ed with maybe when it only may
+	 * be a class-string; the generic types' verdict for another
 	 * GenericClassStringType; the verdict on ObjectWithoutClassType for a
 	 * ClassStringType; maybe for a StringType; no otherwise; UNDEF =
 	 * pending exception */
@@ -171,10 +172,14 @@ public:
 
 		zend_class_entry *typeCe = Z_OBJCE_P(type);
 		if (instanceof_function(typeCe, pt_ce_constant_string_type)) {
+			zend_long canBeClassString = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("canbeclassstring"), 0, NULL);
+			if (UNEXPECTED(canBeClassString < 0)) return zv::Val();
+			if (canBeClassString == PT_TRI_NO) return pt_type_is_super_type_of_result(PT_TRI_NO);
+
 			zval *ownType = this->type();
 			if (UNEXPECTED(ownType == NULL)) return zv::Val();
 			zv::Val genericType = zv::Val::copyOf(zv::Ref(ownType));
-			if (zv::Ref(genericType.raw()).instanceOf(pt_ce_mixed_type)) return pt_type_is_super_type_of_result(PT_TRI_YES);
+			if (zv::Ref(genericType.raw()).instanceOf(pt_ce_mixed_type)) return pt_type_is_super_type_of_result(canBeClassString);
 
 			/* $genericType instanceof StaticType — the shadowing class */
 			bool isStatic = zv::Ref(genericType.raw()).instanceOf(pt_ce_static_type);
@@ -203,9 +208,7 @@ public:
 			}
 			if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
 
-			zend_long isClassString = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isclassstring"), 0, NULL);
-			if (UNEXPECTED(isClassString < 0)) return zv::Val();
-			if (isClassString != PT_TRI_YES) {
+			if (canBeClassString == PT_TRI_MAYBE) {
 				/* $isSuperType->and(IsSuperTypeOfResult::createMaybe()) */
 				zv::Val maybe = pt_type_is_super_type_of_result(PT_TRI_MAYBE);
 				if (UNEXPECTED(maybe.isUndef())) return zv::Val();

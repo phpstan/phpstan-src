@@ -1197,4 +1197,15 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testMethodExists(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/static-call-method-exists.php'], [
+			[
+				'Static call to instance method StaticCallMethodExists\\WithInstanceInit::init().',
+				55,
+			],
+		]);
+	}
+
 }

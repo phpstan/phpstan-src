@@ -11,6 +11,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Reflection\Dummy\DummyMethodReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\Native\NativeMethodReflection;
@@ -31,6 +32,7 @@ use PHPStan\Type\StaticType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use function array_merge;
 use function in_array;
@@ -257,7 +259,8 @@ final class StaticMethodCallCheck
 		}
 
 		$method = $classType->getMethod($methodName, $scope);
-		if (!$method->isStatic()) {
+		$instanceMethod = $this->findDeclaredInstanceMethod($classType, $methodName, $scope);
+		if ($instanceMethod !== null) {
 			$function = $scope->getFunction();
 
 			$scopeIsInMethodClassOrSubClass = TrinaryLogic::createFromBoolean($scope->isInClass())->lazyAnd(
@@ -273,7 +276,7 @@ final class StaticMethodCallCheck
 				|| $scopeIsInMethodClassOrSubClass->no()
 			) {
 				// per php-src docs, this method can be called statically, even if declared non-static
-				if (strtolower($method->getName()) === 'loadhtml' && $method->getDeclaringClass()->getName() === DOMDocument::class) {
+				if (strtolower($instanceMethod->getName()) === 'loadhtml' && $instanceMethod->getDeclaringClass()->getName() === DOMDocument::class) {
 					return [[], null];
 				}
 
@@ -281,8 +284,8 @@ final class StaticMethodCallCheck
 					array_merge($errors, [
 						RuleErrorBuilder::message(sprintf(
 							'Static call to instance method %s::%s().',
-							$method->getDeclaringClass()->getDisplayName(),
-							$method->getName(),
+							$instanceMethod->getDeclaringClass()->getDisplayName(),
+							$instanceMethod->getName(),
 						))
 							->line($astName->getStartLine())
 							->identifier('method.staticCall')
@@ -349,6 +352,31 @@ final class StaticMethodCallCheck
 		}
 
 		return [$errors, $method];
+	}
+
+	/**
+	 * The instance method a member of $classType declares. method_exists() gives a member
+	 * a placeholder method, which does not tell whether the method is static.
+	 */
+	private function findDeclaredInstanceMethod(Type $classType, string $methodName, Scope $scope): ?ExtendedMethodReflection
+	{
+		foreach (TypeUtils::flattenTypes($classType) as $memberType) {
+			if (!$memberType->hasMethod($methodName)->yes()) {
+				continue;
+			}
+
+			$prototype = $memberType->getUnresolvedMethodPrototype($methodName, $scope);
+			if ($prototype->getNakedMethod() instanceof DummyMethodReflection) {
+				continue;
+			}
+
+			$memberMethod = $prototype->getTransformedMethod();
+			if (!$memberMethod->isStatic()) {
+				return $memberMethod;
+			}
+		}
+
+		return null;
 	}
 
 }

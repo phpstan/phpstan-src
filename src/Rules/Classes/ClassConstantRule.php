@@ -190,7 +190,12 @@ final class ClassConstantRule implements Rule
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $class),
 				sprintf('Access to constant %s on an unknown class %%s.', SprintfHelper::escapeFormatString($constantName)),
-				static fn (Type $type): bool => $type->canAccessConstants()->yes() && $type->hasConstant($constantName)->yes(),
+				static function (Type $type) use ($constantName): bool {
+					if ($type->isString()->yes()) {
+						$type = $type->getObjectTypeOrClassStringObjectType();
+					}
+					return $type->canAccessConstants()->yes() && $type->hasConstant($constantName)->yes();
+				},
 			);
 			$classType = $classTypeResult->getType();
 			if ($classType instanceof ErrorType) {
@@ -219,7 +224,10 @@ final class ClassConstantRule implements Rule
 		}
 
 		if ($classType->isString()->yes()) {
-			return $messages;
+			$classType = $classType->getObjectTypeOrClassStringObjectType();
+			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
+				return $messages;
+			}
 		}
 
 		$typeForDescribe = $classType;

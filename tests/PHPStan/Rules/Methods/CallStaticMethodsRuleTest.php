@@ -1208,4 +1208,71 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug11353(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-11353.php'], [
+			[
+				'Call to an undefined static method Test\\A|Test\\B|Test\\C::create().',
+				50,
+			],
+		]);
+	}
+
+	public function testBug11353Variants(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-11353-variants.php'], [
+			[
+				'Call to an undefined static method Bug11353Variants\\C::create().',
+				30,
+			],
+			[
+				'Call to an undefined static method Bug11353Variants\\A|Bug11353Variants\\C::create().',
+				36,
+			],
+			[
+				'Call to an undefined static method Bug11353Variants\\A|Bug11353Variants\\C::create().',
+				42,
+			],
+			[
+				'Call to private static method secret() of class Bug11353Variants\\A.',
+				48,
+			],
+			[
+				'Static call to instance method Bug11353Variants\\A::instanceMethod().',
+				49,
+			],
+		]);
+	}
+
+	public function testBug14684(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-14684.php'], [
+			[
+				'Call to private static method privateFoo() of class Bug14684\\X.',
+				19,
+			],
+		]);
+		$this->analyse([__DIR__ . '/data/bug-14684-final.php'], [
+			[
+				'Call to private static method privateFoo() of class Bug14684Final\\SubX.',
+				23,
+			],
+		]);
+	}
+
+	public function testMethodExistsOnUnion(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/static-call-method-exists-union.php'], [
+			[
+				'Static call to instance method StaticCallMethodExistsUnion\\WithInstanceInit::init().',
+				43,
+			],
+		]);
+	}
+
 }

@@ -123,4 +123,18 @@ class AccessStaticPropertiesInAssignRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15787(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15787.php'], [
+			[
+				'Access to an undefined static property Bug15787\\Foo::$missing.',
+				43,
+			],
+			[
+				'Access to private property $secret of class Bug15787\\Foo.',
+				44,
+			],
+		]);
+	}
+
 }

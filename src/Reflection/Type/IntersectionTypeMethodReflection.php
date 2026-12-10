@@ -10,9 +10,9 @@ use PHPStan\Reflection\ExtendedFunctionVariant;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\SideEffects;
 use PHPStan\Reflection\SideEffectsFactory;
-use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -81,33 +81,36 @@ final class IntersectionTypeMethodReflection implements ExtendedMethodReflection
 		return $this;
 	}
 
+	/**
+	 * The object is every member at once, so a call that suits the method of any
+	 * member suits it - the members' variants are alternatives, like the overloads
+	 * of one function. Each returns what every member's method returns.
+	 */
 	public function getVariants(): array
 	{
+		$methods = [];
+		foreach ($this->methods as $method) {
+			// members that inherit one method would otherwise repeat its variants
+			$methods[$method->getDeclaringClass()->getName()] ??= $method;
+		}
+
 		$returnTypes = [];
 		$phpDocReturnTypes = [];
 		$nativeReturnTypes = [];
-		foreach ($this->methods as $method) {
-			$variants = $method->getVariants();
-
-			foreach ($variants as $acceptor) {
+		$variants = [];
+		foreach ($methods as $method) {
+			foreach ($method->getVariants() as $acceptor) {
+				$variants[] = $acceptor;
 				$returnTypes[] = $acceptor->getReturnType();
 				$phpDocReturnTypes[] = $acceptor->getPhpDocReturnType();
 				$nativeReturnTypes[] = $acceptor->getNativeReturnType();
 			}
 		}
 
-		$returnType = $returnTypes[0];
-		for ($i = 1, $count = count($returnTypes); $i < $count; $i++) {
-			$returnType = TypeCombinator::intersect($returnType, $returnTypes[$i]);
-		}
-		$phpDocReturnType = $phpDocReturnTypes[0];
-		for ($i = 1, $count = count($phpDocReturnTypes); $i < $count; $i++) {
-			$phpDocReturnType = TypeCombinator::intersect($phpDocReturnType, $phpDocReturnTypes[$i]);
-		}
-		$nativeReturnType = $nativeReturnTypes[0];
-		for ($i = 1, $count = count($nativeReturnTypes); $i < $count; $i++) {
-			$nativeReturnType = TypeCombinator::intersect($nativeReturnType, $nativeReturnTypes[$i]);
-		}
+		$returnType = TypeCombinator::intersect(...$returnTypes);
+		$phpDocReturnType = TypeCombinator::intersect(...$phpDocReturnTypes);
+		$nativeReturnType = TypeCombinator::intersect(...$nativeReturnTypes);
+
 		return array_map(static fn (ExtendedParametersAcceptor $acceptor): ExtendedParametersAcceptor => new ExtendedFunctionVariant(
 			$acceptor->getTemplateTypeMap(),
 			$acceptor->getResolvedTemplateTypeMap(),
@@ -117,17 +120,17 @@ final class IntersectionTypeMethodReflection implements ExtendedMethodReflection
 			$phpDocReturnType,
 			$nativeReturnType,
 			$acceptor->getCallSiteVarianceMap(),
-		), $this->getMethodWithMostParameters()->getVariants());
+		), $variants);
 	}
 
 	public function getOnlyVariant(): ExtendedParametersAcceptor
 	{
 		$variants = $this->getVariants();
-		if (count($variants) !== 1) {
-			throw new ShouldNotHappenException();
+		if (count($variants) === 1) {
+			return $variants[0];
 		}
 
-		return $variants[0];
+		return ParametersAcceptorSelector::combineAcceptors($variants);
 	}
 
 	public function getNamedArgumentsVariants(): ?array

@@ -337,7 +337,21 @@ public:
 		if (!zv::Ref(ancestor.raw()).instanceOf(pt_ce_generic_object_type)) {
 			if (acceptsContext) return nakedSuperTypeOf;
 
-			return andMaybe(std::move(nakedSuperTypeOf));
+			/* the raw class has its defaults or bounds as type arguments,
+			 * and a star projection stands for any type argument up to its bound */
+			zval *thisTypes = this->types();
+			if (UNEXPECTED(thisTypes == NULL)) return zv::Val();
+			zval *thisVariances = this->variances();
+			if (UNEXPECTED(thisVariances == NULL)) return zv::Val();
+			for (zv::ArrayEntry entry : zv::ArrRef(thisTypes)) {
+				zv::Val variance = varianceAt(Z_ARRVAL_P(thisVariances), entry);
+				if (UNEXPECTED(variance.isUndef())) return zv::Val();
+				bool bivariant;
+				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(variance.raw()), PT_LC("bivariant"), 0, NULL, bivariant))) return zv::Val();
+				if (!bivariant) return andMaybe(std::move(nakedSuperTypeOf));
+			}
+
+			return nakedSuperTypeOf;
 		}
 		zend_object *ancestorObject = Z_OBJ_P(ancestor.raw());
 

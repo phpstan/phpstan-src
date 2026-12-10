@@ -27,6 +27,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeWithClassName;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
+use function array_keys;
 use function array_map;
 use function count;
 use function implode;
@@ -163,7 +164,15 @@ class GenericObjectType extends ObjectType
 				return $nakedSuperTypeOf;
 			}
 
-			return $nakedSuperTypeOf->and(IsSuperTypeOfResult::createMaybe());
+			// the raw class has its defaults or bounds as type arguments,
+			// and a star projection stands for any type argument up to its bound
+			foreach (array_keys($this->types) as $i) {
+				if (!($this->variances[$i] ?? TemplateTypeVariance::createInvariant())->bivariant()) {
+					return $nakedSuperTypeOf->and(IsSuperTypeOfResult::createMaybe());
+				}
+			}
+
+			return $nakedSuperTypeOf;
 		}
 
 		if (count($this->types) !== count($ancestor->types)) {

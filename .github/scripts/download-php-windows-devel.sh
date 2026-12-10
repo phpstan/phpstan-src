@@ -17,7 +17,10 @@ PACK="php-devel-pack-$FULL$INFIX-Win32-$MATRIX_VS-x64.zip"
 echo "devel pack: $PACK"
 curl -fsSLo devel-pack.zip "https://windows.php.net/downloads/releases/$PACK" \
 	|| curl -fsSLo devel-pack.zip "https://windows.php.net/downloads/releases/archives/$PACK"
-unzip -q devel-pack.zip -d /c/php-devel
+# Git Bash has no unzip since Git for Windows 2.56.1(2), and its own GNU tar
+# cannot read a zip - Windows' bsdtar can
+mkdir -p /c/php-devel
+/c/Windows/System32/tar.exe -xf devel-pack.zip -C /c/php-devel
 
 git clone -q https://github.com/php/php-sdk-binary-tools.git /c/php-sdk
 git -C /c/php-sdk checkout -q "$PHP_SDK_COMMIT"

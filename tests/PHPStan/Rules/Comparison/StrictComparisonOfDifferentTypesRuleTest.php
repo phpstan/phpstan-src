@@ -1389,4 +1389,9 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14940.php'], []);
 	}
 
+	public function testBug10498(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10498.php'], []);
+	}
+
 }

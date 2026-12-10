@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Constant;
 
+use ArrayObject;
 use Exception;
 use InvalidArgumentException;
 use PHPStan\Testing\PHPStanTestCase;
@@ -9,17 +10,21 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericClassStringType;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateTypeFactory;
 use PHPStan\Type\Generic\TemplateTypeScope;
 use PHPStan\Type\Generic\TemplateTypeVariance;
+use PHPStan\Type\IntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\StaticType;
+use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use stdClass;
 use Throwable;
+use Traversable;
 use function sprintf;
 
 class ConstantStringTypeTest extends PHPStanTestCase
@@ -133,6 +138,21 @@ class ConstantStringTypeTest extends PHPStanTestCase
 				new ConstantStringType(Exception::class),
 				new GenericClassStringType(new StaticType($reflectionProvider->getClass(Throwable::class))),
 				TrinaryLogic::createMaybe(),
+			],
+			16 => [
+				new ConstantStringType(ArrayObject::class),
+				new GenericClassStringType(new GenericObjectType(ArrayObject::class, [new IntegerType(), new StringType()])),
+				TrinaryLogic::createMaybe(),
+			],
+			17 => [
+				new ConstantStringType(ArrayObject::class),
+				new GenericClassStringType(new GenericObjectType(Traversable::class, [new IntegerType(), new StringType()])),
+				TrinaryLogic::createMaybe(),
+			],
+			18 => [
+				new ConstantStringType(Traversable::class),
+				new GenericClassStringType(new GenericObjectType(ArrayObject::class, [new IntegerType(), new StringType()])),
+				TrinaryLogic::createNo(),
 			],
 		];
 	}

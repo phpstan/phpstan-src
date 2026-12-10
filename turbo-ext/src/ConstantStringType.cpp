@@ -28,6 +28,7 @@
  */
 
 #include "TypeTraits.h"
+#include "Engine.h"
 #include "generated/ConstantStringType.h"
 
 namespace slots = ptdecl::ConstantStringType::slot;
@@ -87,6 +88,27 @@ static bool matchStaticCallable(const unsigned char *s, size_t len, size_t &clas
 	classLen = i;
 	methodStart = m;
 	return true;
+}
+
+/* the TypeTraverser::map() callback of isSuperTypeOf(): a GenericObjectType
+ * becomes the ObjectType of its class, anything else is traversed */
+static void eraseTypeArgumentsCallback(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) captures;
+	if (UNEXPECTED(argc < 2 || Z_TYPE_P(zv::Ref(&argv[0]).deref().raw()) != IS_OBJECT)) {
+		zend_throw_error(NULL, "phpstan_turbo: ConstantStringType callback called without a type and its traverse callable");
+		return;
+	}
+	zval *type = zv::Ref(&argv[0]).deref().raw();
+	if (instanceof_function(Z_OBJCE_P(type), pt_ce_generic_object_type)) {
+		zend_string *className = pt_object_type_class_name(Z_OBJ_P(type));
+		if (UNEXPECTED(className == NULL)) return;
+		(void) pt_object_type_new(return_value, className);
+		return;
+	}
+	zv::Val result = pt_type_call_callable(zv::Ref(&argv[1]).deref().raw(), 1, type);
+	if (UNEXPECTED(result.isUndef())) return;
+	*return_value = result.take();
 }
 
 /* Mirrors PHPStan\Type\Constant\ConstantStringType. State lives in the PHP
@@ -273,14 +295,17 @@ public:
 			 * because it takes ObjectType uncertainty into account. */
 			bool isTemplate;
 			if (UNEXPECTED(!pt_type_instanceof(genericType.raw(), PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
-			zv::Val isSuperType;
 			if (isTemplate) {
-				zv::Val bound = pt_type_call(Z_OBJ_P(genericType.raw()), PT_LC("getbound"), 0, NULL);
-				if (UNEXPECTED(bound.isUndef())) return zv::Val();
-				isSuperType = pt_type_op(Z_OBJ_P(bound.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, objectType);
-			} else {
-				isSuperType = pt_type_op(Z_OBJ_P(genericType.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, objectType);
+				genericType = pt_type_call(Z_OBJ_P(genericType.raw()), PT_LC("getbound"), 0, NULL);
+				if (UNEXPECTED(genericType.isUndef())) return zv::Val();
 			}
+
+			/* The class of an object does not depend on its type
+			 * arguments, so 'Foo' can name the class of a Foo<int>. */
+			zv::Val eraseTypeArguments = pt_native_closure(&eraseTypeArgumentsCallback);
+			genericType = pt_type_traverser_map_of(genericType.raw(), eraseTypeArguments.raw());
+			if (UNEXPECTED(genericType.isUndef())) return zv::Val();
+			zv::Val isSuperType = pt_type_op(Z_OBJ_P(genericType.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, objectType);
 			if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
 			zend_long verdict = pt_type_result_trinary(isSuperType.raw());
 			if (UNEXPECTED(verdict < 0)) return zv::Val();

@@ -47,3 +47,4 @@ parameters:
 		reportConflictingPurityTags: true
 		reportRedeclaredBuiltins: true
 		reportAbstractMethodPurity: true
+		instanceofStarProjections: true

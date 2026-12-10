@@ -19,6 +19,7 @@ use PHPStan\Analyser\TypeSpecifierContext;
 use PHPStan\Analyser\VariableFlow;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\ShouldNotHappenException;
@@ -26,6 +27,7 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Generic\GenericObjectType;
+use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NonexistentParentClassType;
@@ -52,6 +54,8 @@ final class InstanceofHandler implements ExprHandler
 	public function __construct(
 		private ExpressionResultFactory $expressionResultFactory,
 		private DefaultNarrowingHelper $defaultNarrowingHelper,
+		#[AutowiredParameter(ref: '%featureToggles.instanceofStarProjections%')]
+		private bool $instanceofStarProjections,
 	)
 	{
 	}
@@ -95,6 +99,8 @@ final class InstanceofHandler implements ExprHandler
 		$nameClassType = null;
 		$nameNarrowType = null;
 		$nameGenericClassReflection = null;
+		// a type argument that nothing determines: a star projection, or the default or bound as for the class alone
+		$uninferredVariance = $this->instanceofStarProjections ? TemplateTypeVariance::createBivariant() : TemplateTypeVariance::createInvariant();
 		if ($expr->class instanceof Name) {
 			if (strtolower($expr->class->toString()) === 'static' && $beforeScope->isInClass()) {
 				$nameClassType = new StaticType($beforeScope->getClassReflection());
@@ -180,7 +186,7 @@ final class InstanceofHandler implements ExprHandler
 
 				return new BooleanType();
 			},
-			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope, $nameGenericClassReflection): SpecifiedTypes {
+			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope, $nameGenericClassReflection, $uninferredVariance): SpecifiedTypes {
 				$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 				$exprNode = $expr->expr;
 				if ($expr->class instanceof Name) {
@@ -189,7 +195,7 @@ final class InstanceofHandler implements ExprHandler
 					}
 					// a failed check rules out every object of the class, whatever its type arguments
 					$narrowType = $context->true() && $nameGenericClassReflection !== null
-						? self::inferTypeArguments($nameGenericClassReflection, $exprResult->getTypeOnScope($s, $nativeTypesPromoted))
+						? self::inferTypeArguments($nameGenericClassReflection, $uninferredVariance, $exprResult->getTypeOnScope($s, $nativeTypesPromoted))
 						: $nameNarrowType;
 					return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $narrowType, $context)->setRootExpr($expr);
 				}
@@ -230,12 +236,12 @@ final class InstanceofHandler implements ExprHandler
 
 	/**
 	 * The generic class with the type arguments that the subject's known supertypes
-	 * determine, like CacheableQuery<T> from Query<T>. The rest are what the class
-	 * alone stands for, its defaults or bounds. Each member of a union subject is
-	 * narrowed on its own, so that Query<A>|Query<B> gives
-	 * CacheableQuery<A>|CacheableQuery<B>.
+	 * determine, like CacheableQuery<T> from Query<T>. The rest have $uninferredVariance:
+	 * bivariant makes them star projections, invariant leaves what the class alone
+	 * stands for, its defaults or bounds. Each member of a union subject is narrowed
+	 * on its own, so that Query<A>|Query<B> gives CacheableQuery<A>|CacheableQuery<B>.
 	 */
-	private static function inferTypeArguments(ClassReflection $classReflection, Type $subjectType): Type
+	private static function inferTypeArguments(ClassReflection $classReflection, TemplateTypeVariance $uninferredVariance, Type $subjectType): Type
 	{
 		$defaultTypes = $classReflection->getTemplateTypeMap()->resolveToBounds()->getTypes();
 		$narrowedTypes = [];
@@ -257,17 +263,25 @@ final class InstanceofHandler implements ExprHandler
 				}
 			}
 
-			if ($typeMap === []) {
+			if ($typeMap === [] && $uninferredVariance->invariant()) {
 				$narrowedTypes[] = new ObjectType($classReflection->getName());
 				continue;
 			}
 
 			$types = [];
+			$variances = [];
 			foreach ($defaultTypes as $name => $defaultType) {
-				$types[] = $typeMap[$name] ?? $defaultType;
+				if (array_key_exists($name, $typeMap)) {
+					$types[] = $typeMap[$name];
+					$variances[] = TemplateTypeVariance::createInvariant();
+					continue;
+				}
+
+				$types[] = $defaultType;
+				$variances[] = $uninferredVariance;
 			}
 
-			$narrowedTypes[] = new GenericObjectType($classReflection->getName(), $types);
+			$narrowedTypes[] = new GenericObjectType($classReflection->getName(), $types, variances: $variances);
 		}
 
 		if ($narrowedTypes === []) {

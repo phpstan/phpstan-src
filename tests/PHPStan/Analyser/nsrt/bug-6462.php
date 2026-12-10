@@ -42,14 +42,14 @@ function (Base $base, Child $child, FixedChild $fixedChild): void {
 	assertType('Bug6462\Child', $child->getThis());
 
 	if ($base instanceof \Traversable) {
-		assertType('Bug6462\Base&Traversable', $base->getThis());
+		assertType('Bug6462\Base&Traversable<*, *>', $base->getThis());
 	}
 
 	if ($child instanceof \Traversable) {
-		assertType('Bug6462\Child&Traversable', $child->getThis());
+		assertType('Bug6462\Child&Traversable<*, *>', $child->getThis());
 	}
 
 	if ($fixedChild instanceof \Traversable) {
-		assertType('Bug6462\FixedChild&Traversable', $fixedChild->getThis());
+		assertType('Bug6462\FixedChild&Traversable<*, *>', $fixedChild->getThis());
 	}
 };

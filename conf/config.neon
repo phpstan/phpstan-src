@@ -79,6 +79,7 @@ parameters:
 		reportConflictingPurityTags: false
 		reportRedeclaredBuiltins: false
 		reportAbstractMethodPurity: false
+		instanceofStarProjections: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

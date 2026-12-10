@@ -42,7 +42,7 @@ function narrow(Calc $nonNull, object $obj): void
 		wantsInt(box($nonNull));
 	}
 	if ($obj instanceof NNCalc) {
-		assertType('Bug15978\\NNCalc', $obj);
+		assertType('Bug15978\\NNCalc<*>', $obj);
 		wantsStar(box($obj));
 		wantsParentStar(box($obj));
 	}

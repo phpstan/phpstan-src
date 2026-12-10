@@ -372,6 +372,24 @@ final class ResolvedPhpDocBlock
 			$newParamsImmediatelyInvokedCallable[$parameterNameMapping[$key]] = $immediatelyInvokedCallable;
 		}
 
+		$newParamsPureUnlessCallableIsImpure = [];
+		foreach ($this->getParamsPureUnlessCallableIsImpure() as $key => $pureUnlessCallableIsImpure) {
+			if (!array_key_exists($key, $parameterNameMapping)) {
+				continue;
+			}
+
+			$newParamsPureUnlessCallableIsImpure[$parameterNameMapping[$key]] = $pureUnlessCallableIsImpure;
+		}
+
+		$newParamsPureUnlessParameterPassed = [];
+		foreach ($this->getParamsPureUnlessParameterPassed() as $key => $pureUnlessParameterPassed) {
+			if (!array_key_exists($key, $parameterNameMapping)) {
+				continue;
+			}
+
+			$newParamsPureUnlessParameterPassed[$parameterNameMapping[$key]] = $pureUnlessParameterPassed;
+		}
+
 		$paramClosureThisTags = $this->getParamClosureThisTags();
 		$newParamClosureThisTags = [];
 		foreach ($paramClosureThisTags as $key => $paramClosureThisTag) {
@@ -419,6 +437,8 @@ final class ResolvedPhpDocBlock
 		$self->paramTags = $newParamTags;
 		$self->paramOutTags = $newParamOutTags;
 		$self->paramsImmediatelyInvokedCallable = $newParamsImmediatelyInvokedCallable;
+		$self->paramsPureUnlessCallableIsImpure = $newParamsPureUnlessCallableIsImpure;
+		$self->paramsPureUnlessParameterPassed = $newParamsPureUnlessParameterPassed;
 		$self->paramClosureThisTags = $newParamClosureThisTags;
 		$self->returnTag = $returnTag;
 		$self->throwsTag = $this->throwsTag;

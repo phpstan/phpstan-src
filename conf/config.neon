@@ -79,6 +79,7 @@ parameters:
 		reportConflictingPurityTags: false
 		reportRedeclaredBuiltins: false
 		reportAbstractMethodPurity: false
+		reportUnknownPureUnlessParameter: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

@@ -76,6 +76,7 @@ parametersSchema:
 		reportConflictingPurityTags: bool()
 		reportRedeclaredBuiltins: bool()
 		reportAbstractMethodPurity: bool()
+		reportUnknownPureUnlessParameter: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

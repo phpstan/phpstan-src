@@ -40,3 +40,11 @@ function pass(Sink $ints, Sink $anything): void
 	putInt($anything);
 	putNothing($ints);
 }
+
+/** @param Sink<*> $star */
+function passStar(Sink $star): void
+{
+	putAnything($star);
+	putInt($star);
+	putNothing($star);
+}

@@ -449,26 +449,32 @@ public:
 			if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(thisVariance.raw()), PT_LC("validposition"), 1, ancestorVariance.raw(), validPosition))) return zv::Val();
 			if (!validPosition) {
 				/* a star projection stands for one of the type arguments up to its bound: a covariant
-				 * position or template reads it as that bound, and the `mixed` that accepts
-				 * any type argument accepts it too */
+				 * position or template reads it as that bound, a contravariant one as never, which
+				 * only never takes, and the `mixed` that accepts any type argument of an invariant
+				 * template accepts it too */
 				bool ancestorBivariant;
 				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(ancestorVariance.raw()), PT_LC("bivariant"), 0, NULL, ancestorBivariant))) return zv::Val();
 				if (ancestorBivariant) {
-					bool readsBound;
-					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(thisVariance.raw()), PT_LC("covariant"), 0, NULL, readsBound))) return zv::Val();
-					if (!readsBound && invariant) {
-						zv::Val templateVariance = pt_type_call(templateType.asObject(), PT_LC("getvariance"), 0, NULL);
-						if (UNEXPECTED(templateVariance.isUndef())) return zv::Val();
-						if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(templateVariance.raw()), PT_LC("covariant"), 0, NULL, readsBound))) return zv::Val();
+					zv::Val positionVariance = zv::Val::copyOf(zv::Ref(thisVariance.raw()));
+					if (invariant) {
+						positionVariance = pt_type_call(templateType.asObject(), PT_LC("getvariance"), 0, NULL);
+						if (UNEXPECTED(positionVariance.isUndef())) return zv::Val();
 					}
-					if (readsBound) {
+					bool positionCovariant, positionContravariant, positionInvariant;
+					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("covariant"), 0, NULL, positionCovariant))) return zv::Val();
+					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("contravariant"), 0, NULL, positionContravariant))) return zv::Val();
+					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("invariant"), 0, NULL, positionInvariant))) return zv::Val();
+					if (positionCovariant) {
 						zv::Val boundResult = pt_type_op(Z_OBJ_P(thisType), PT_OP_IS_SUPER_TYPE_OF, 1, ancestorType);
 						if (UNEXPECTED(boundResult.isUndef())) return zv::Val();
 						zend_long boundTrinary = pt_type_result_trinary(boundResult.raw());
 						if (UNEXPECTED(boundTrinary < 0)) return zv::Val();
 						validPosition = boundTrinary == PT_TRI_YES;
 					}
-					if (!validPosition && invariant && !strictVariance && zv::Ref(thisType).instanceOf(pt_ce_mixed_type)) {
+					if (!validPosition && positionContravariant) {
+						validPosition = zv::Ref(thisType).instanceOf(pt_ce_never_type);
+					}
+					if (!validPosition && positionInvariant && !strictVariance && zv::Ref(thisType).instanceOf(pt_ce_mixed_type)) {
 						bool thisTemplate;
 						if (UNEXPECTED(!pt_type_instanceof(thisType, PT_CLASS_TEMPLATE_TYPE, thisTemplate))) return zv::Val();
 						validPosition = !thisTemplate;

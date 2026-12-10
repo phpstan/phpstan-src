@@ -721,6 +721,95 @@ class NullCoalesceRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15722.php'], []);
 	}
 
+	public function testBug10714(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10714.php'], [
+			[
+				'Expression on left side of ?? is not nullable.',
+				12,
+			],
+			[
+				'Variable $a on left side of ?? always exists and is not nullable.',
+				18,
+			],
+			[
+				'Variable $a on left side of ?? always exists and is not nullable.',
+				24,
+			],
+			[
+				'Variable $a on left side of ?? always exists and is not nullable.',
+				30,
+			],
+			[
+				'Variable $a on left side of ??= always exists and is not nullable.',
+				35,
+			],
+			[
+				'Offset \'k\' on array{k: string} on left side of ??= always exists and is not nullable.',
+				48,
+			],
+			[
+				'Coalesce operator ?? is unnecessary because the left side is always set and the right side is null.',
+				60,
+			],
+			[
+				'Property Bug10714\\PropertyOnMultiLineLeftSide::$p (string) on left side of ?? is not nullable.',
+				71,
+			],
+			[
+				'Offset \'missing\' on array{k: string} on left side of ?? does not exist.',
+				83,
+			],
+			[
+				'Variable $undefined on left side of ?? is never defined.',
+				90,
+			],
+			[
+				'Variable $undefinedObject on left side of ?? is never defined.',
+				97,
+			],
+			[
+				'Offset \'missing\' on array{k: string} on left side of ?? does not exist.',
+				107,
+			],
+			[
+				'Property Bug10714\\InitializedPropertyOnMultiLineLeftSide::$p on left side of ?? is not nullable nor uninitialized.',
+				123,
+			],
+			[
+				'Property Bug10714\\PropertyChainOnMultiLineLeftSide::$a on left side of ?? is not nullable nor uninitialized.',
+				144,
+			],
+			[
+				'Property Bug10714\\OffsetOnInitializedPropertyOnMultiLineLeftSide::$p on left side of ?? is not nullable nor uninitialized.',
+				163,
+			],
+			[
+				'Property Bug10714\\OffsetOnPropertyChainOnMultiLineLeftSide::$a on left side of ?? is not nullable nor uninitialized.',
+				185,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug10714Nullsafe(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10714-nullsafe.php'], [
+			[
+				'Expression on left side of ?? is not nullable.',
+				15,
+			],
+			[
+				'Using nullsafe property access "?->p" on left side of ?? is unnecessary. Use -> instead.',
+				28,
+			],
+			[
+				'Using nullsafe property access "?->(Expression)" on left side of ?? is unnecessary. Use -> instead.',
+				34,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.2.0')]
 	public function testReadonlyPropertyOnNullableReceiver(): void
 	{

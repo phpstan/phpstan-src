@@ -16,7 +16,6 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
-use function array_merge;
 use function count;
 use function implode;
 use function is_bool;
@@ -81,9 +80,10 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getVariants(): array
 	{
-		$variants = array_merge(...array_map(static fn (MethodReflection $method) => $method->getVariants(), $this->methods));
+		// the call has to suit the method of every member, any variant of each one
+		$acceptors = array_map(static fn (MethodReflection $method) => ParametersAcceptorSelector::combineAcceptors($method->getVariants()), $this->methods);
 
-		return [ParametersAcceptorSelector::combineAcceptors($variants)];
+		return [ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors)];
 	}
 
 	public function getOnlyVariant(): ExtendedParametersAcceptor

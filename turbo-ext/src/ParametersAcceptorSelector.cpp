@@ -930,8 +930,10 @@ private:
 	}
 
 public:
-	/* Mirrors combineAcceptors() */
-	static zv::Val combineAcceptors(zval *acceptorsZv)
+	/* Mirrors combine(): combineAcceptors() unions the parameter types of
+	 * alternatives, combineUnionMemberAcceptors() ($forEveryAcceptor)
+	 * intersects those of a union's members */
+	static zv::Val combineAcceptors(zval *acceptorsZv, bool forEveryAcceptor = false)
 	{
 		HashTable *acceptors = Z_ARRVAL_P(acceptorsZv);
 		uint32_t acceptorCount = zend_hash_num_elements(acceptors);
@@ -963,7 +965,7 @@ public:
 				acceptorParametersMinCount++;
 			}
 
-			if (minimumNumberOfParameters >= 0 && minimumNumberOfParameters <= acceptorParametersMinCount) continue;
+			if (minimumNumberOfParameters >= 0 && (forEveryAcceptor ? minimumNumberOfParameters >= acceptorParametersMinCount : minimumNumberOfParameters <= acceptorParametersMinCount)) continue;
 
 			minimumNumberOfParameters = acceptorParametersMinCount;
 		}
@@ -1047,7 +1049,7 @@ public:
 				}
 
 				bool isParameterVariadic = false;
-				zv::Val combined = combinedParameter(existing, parameter, parameterIsExtended, optional, isParameterVariadic, parameters.table(), acceptorParameterList.raw(), (zend_long) i, extendedParameterCe);
+				zv::Val combined = combinedParameter(existing, parameter, parameterIsExtended, optional, isParameterVariadic, parameters.table(), acceptorParameterList.raw(), (zend_long) i, extendedParameterCe, forEveryAcceptor);
 				if (UNEXPECTED(combined.isUndef())) return zv::Val();
 				setEntryKey(parameters, stringKey, i, combined.raw());
 
@@ -1204,7 +1206,31 @@ private:
 	/* a later acceptor's parameter at an index merged into the combined one
 	 * ($isParameterVariadic set as the twin assigns it; $combinedParameters
 	 * and $acceptorParameters are the parameters a variadic one drops) */
-	static zv::Val combinedParameter(zval *existing, zval *parameter, bool isExtended, bool optional, bool &isParameterVariadic, HashTable *combinedParameters, zval *acceptorParameters, zend_long index, zend_class_entry *extendedParameterCe)
+	/* $combineTypes($a, $b): the union of alternatives' parameter types, or
+	 * the intersection of union members' ones - a never no argument suits,
+	 * unlike the implicit never of an unresolvable type, accepts nothing */
+	static zv::Val combineTypes(zval *a, zval *b, bool forEveryAcceptor)
+	{
+		if (!forEveryAcceptor) return union2(a, b);
+		zv::Args argv{a, b};
+		zv::Val type = pt_type_combinator_intersect(2, argv);
+		if (UNEXPECTED(type.isUndef())) return zv::Val();
+		if (!type.ref().instanceOf(pt_ce_never_type) || zv::Ref(a).instanceOf(pt_ce_never_type) || zv::Ref(b).instanceOf(pt_ce_never_type)) return type;
+		// callables answer isSuperTypeOf() with no when their parameters
+		// differ, which intersect() reads as disjoint: combined as alternatives
+		zend_long aCallable = pt_type_op_trinary(Z_OBJ_P(a), PT_OP_IS_CALLABLE, 0, NULL);
+		if (UNEXPECTED(aCallable < 0)) return zv::Val();
+		if (aCallable == PT_TRI_YES) {
+			zend_long bCallable = pt_type_op_trinary(Z_OBJ_P(b), PT_OP_IS_CALLABLE, 0, NULL);
+			if (UNEXPECTED(bCallable < 0)) return zv::Val();
+			if (bCallable == PT_TRI_YES) return union2(a, b);
+		}
+		zval nonAccepting;
+		if (UNEXPECTED(!pt_non_accepting_never_type_new(&nonAccepting))) return zv::Val();
+		return zv::Val::adopt(nonAccepting);
+	}
+
+	static zv::Val combinedParameter(zval *existing, zval *parameter, bool isExtended, bool optional, bool &isParameterVariadic, HashTable *combinedParameters, zval *acceptorParameters, zend_long index, zend_class_entry *extendedParameterCe, bool forEveryAcceptor)
 	{
 		bool existingVariadic = false;
 		if (UNEXPECTED(!parameterBool(existing, PG_VARIADIC, existingVariadic))) return zv::Val();
@@ -1226,7 +1252,7 @@ private:
 		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
 		zv::Val rightType = parameterGet(parameter, PG_TYPE);
 		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
-		zv::Val type = union2(leftType.raw(), rightType.raw());
+		zv::Val type = combineTypes(leftType.raw(), rightType.raw(), forEveryAcceptor);
 		if (UNEXPECTED(type.isUndef())) return zv::Val();
 		zv::Val nativeType = parameterGet(existing, PG_NATIVE_TYPE);
 		if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
@@ -1243,11 +1269,11 @@ private:
 		if (isExtended) {
 			zv::Val parameterNativeType = parameterGet(parameter, PG_NATIVE_TYPE);
 			if (UNEXPECTED(parameterNativeType.isUndef())) return zv::Val();
-			nativeType = union2(nativeType.raw(), parameterNativeType.raw());
+			nativeType = combineTypes(nativeType.raw(), parameterNativeType.raw(), forEveryAcceptor);
 			if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
 			zv::Val parameterPhpDocType = parameterGet(parameter, PG_PHPDOC_TYPE);
 			if (UNEXPECTED(parameterPhpDocType.isUndef())) return zv::Val();
-			phpDocType = union2(phpDocType.raw(), parameterPhpDocType.raw());
+			phpDocType = combineTypes(phpDocType.raw(), parameterPhpDocType.raw(), forEveryAcceptor);
 			if (UNEXPECTED(phpDocType.isUndef())) return zv::Val();
 
 			zv::Val parameterOutType = parameterGet(parameter, PG_OUT_TYPE);
@@ -2885,6 +2911,14 @@ PT_MINIT_REGISTRATION(pt_register_parameters_acceptor_selector)
 			Z_PARAM_ARRAY(acceptors)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(ParametersAcceptorSelector::combineAcceptors(acceptors));
+	});
+
+	cls.method(sigs::combineUnionMemberAcceptors, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *acceptors;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_ARRAY(acceptors)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(ParametersAcceptorSelector::combineAcceptors(acceptors, true));
 	});
 
 	cls.shadow(&pt_ce_parameters_acceptor_selector);

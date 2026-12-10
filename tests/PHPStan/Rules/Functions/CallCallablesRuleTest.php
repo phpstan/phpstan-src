@@ -633,6 +633,21 @@ class CallCallablesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testUnionReceiverFirstClassCallable(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-receiver-first-class-callable.php'], [
+			[
+				'Parameter #1 $x of closure expects never, UnionReceiverFirstClassCallable\\Foo given.',
+				32,
+			],
+			[
+				'Parameter #2 $y of closure expects never, Closure given.',
+				32,
+			],
+		]);
+	}
+
 	public function testBug13400(): void
 	{
 		$this->analyse([__DIR__ . '/../Methods/data/bug-13400.php'], []);

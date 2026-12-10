@@ -18,7 +18,7 @@ class Foo
 	public function fcn(iterable $iterable): iterable
 	{
 		if ($iterable instanceof \Traversable) {
-			assertType('iterable<TKey (method Bug4498\Foo::fcn(), argument), TValue (method Bug4498\Foo::fcn(), argument)>&Traversable', $iterable);
+			assertType('Traversable<TKey (method Bug4498\Foo::fcn(), argument), TValue (method Bug4498\Foo::fcn(), argument)>', $iterable);
 			return $iterable;
 		}
 

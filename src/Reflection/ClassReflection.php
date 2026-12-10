@@ -2008,8 +2008,10 @@ final class ClassReflection
 	 * This class's template arguments that a resolved ancestor determines, read back
 	 * through the templates the class passes to it: with C<U> extending P<U>, P<int>
 	 * determines U = int. $mapArgument transforms each argument of the ancestor first.
-	 * An argument outside the template's bound determines nothing, and a template the
-	 * ancestor receives in several positions gets the union of their arguments.
+	 * An argument the ancestor was not given, as when it is written without type
+	 * arguments, determines nothing, nor does an argument outside the template's bound.
+	 * A template the ancestor receives in several positions gets the union of their
+	 * arguments.
 	 *
 	 * @param (callable(Type, TemplateType): Type)|null $mapArgument
 	 * @return array<string, Type>
@@ -2034,9 +2036,13 @@ final class ClassReflection
 			$ancestorMapping[$typeName] = $templateType;
 		}
 
+		$givenTypes = $resolvedAncestor->getPossiblyIncompleteActiveTemplateTypeMap()->getTypes();
 		$resolvedTypeMap = [];
 		foreach ($resolvedAncestor->getActiveTemplateTypeMap()->getTypes() as $typeName => $type) {
 			if (!array_key_exists($typeName, $ancestorMapping)) {
+				continue;
+			}
+			if (($givenTypes[$typeName] ?? null) instanceof ErrorType) {
 				continue;
 			}
 

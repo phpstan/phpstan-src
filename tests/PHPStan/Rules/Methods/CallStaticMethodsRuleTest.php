@@ -1131,6 +1131,10 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 				'Static method Bug15251\\A::sfoo() invoked with 0 parameters, at least 1 required.',
 				42,
 			],
+			[
+				'Static method Bug15251\\B::sfoo() invoked with 0 parameters, 1 required.',
+				42,
+			],
 		]);
 	}
 

@@ -11,12 +11,19 @@ use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\Rule;
+use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\UnionType;
 use function array_merge;
+use function array_values;
 
 /**
  * @implements Rule<Node\Expr\MethodCall>
@@ -81,10 +88,45 @@ final class CallMethodsRule implements Rule
 			return $errors;
 		}
 
+		// a method of a union of objects is checked once per member, with the scope narrowed
+		// to it: arguments that vary together with the object, like $c->remove($c->getFirst())
+		// or ones assigned in the same branches, are then read as what they are for that member
+		$receiverType = $scope->getType($node->var);
+		if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
+			$memberErrors = [];
+			$checkedDeclaringClasses = [];
+			foreach ($receiverType->getTypes() as $memberType) {
+				$memberScope = $scope->filterByTruthyValue(new Identical($node->var, new TypeExpr($memberType)));
+				$memberMethodReflection = $memberScope->getMethodReflection($memberType, $methodName);
+				if ($memberMethodReflection === null) {
+					continue;
+				}
+
+				$declaringClassName = $memberMethodReflection->getDeclaringClass()->getName();
+				foreach ($this->checkParameters($memberScope, $node, $memberMethodReflection, !isset($checkedDeclaringClasses[$declaringClassName]), $methodReflection->getVariants()) as $error) {
+					$memberErrors[$error->getMessage()] = $error;
+				}
+				$checkedDeclaringClasses[$declaringClassName] = true;
+			}
+
+			if ($checkedDeclaringClasses !== []) {
+				return array_merge($errors, array_values($memberErrors));
+			}
+		}
+
+		return array_merge($errors, $this->checkParameters($scope, $node, $methodReflection, true, []));
+	}
+
+	/**
+	 * @param list<ParametersAcceptor> $wholeCalleeVariants
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkParameters(Scope&NodeCallbackInvoker&CollectedDataEmitter $scope, MethodCall $node, ExtendedMethodReflection $methodReflection, bool $collectRenamedNamedArguments, array $wholeCalleeVariants): array
+	{
 		$declaringClass = $methodReflection->getDeclaringClass();
 		$messagesMethodName = SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()');
 
-		return array_merge($errors, $this->parametersCheck->check(
+		return $this->parametersCheck->check(
 			ParametersAcceptorSelector::selectFromArgs(
 				$scope,
 				$node->getArgs(),
@@ -114,12 +156,14 @@ final class CallMethodsRule implements Rule
 			'Constant %s is not allowed for %s of method ' . $messagesMethodName . '.',
 			'Constants %s cannot be combined for %s of method ' . $messagesMethodName . '.',
 			'Combining constants with | is not allowed for %s of method ' . $messagesMethodName . '.',
-			!$methodReflection->isPrivate() && !$declaringClass->isFinal() ? [
+			$collectRenamedNamedArguments && !$methodReflection->isPrivate() && !$declaringClass->isFinal() ? [
 				$declaringClass->getName(),
 				$methodReflection->getName(),
 			] : null,
 			$methodReflection,
-		));
+			[],
+			$wholeCalleeVariants,
+		);
 	}
 
 }

@@ -100,6 +100,7 @@ final class FunctionCallParametersCheck
 	 * @param 'attribute'|'callable'|'method'|'staticMethod'|'function'|'new' $nodeType
 	 * @param array{class-string, string}|null $renamedNamedArgumentParameterData
 	 * @param list<ParametersAcceptor> $namedCallVariants positional variants of a callee whose named arguments resolve against its php-src signature
+	 * @param list<ParametersAcceptor> $wholeCalleeVariants variants of the whole callee when $parametersAcceptor is one part of it, such as a method of one member of a union: PHP ignores extra arguments, so arguments the whole callee takes are not reported as extra
 	 * @return list<IdentifierRuleError>
 	 */
 	public function check(
@@ -130,6 +131,7 @@ final class FunctionCallParametersCheck
 		?array $renamedNamedArgumentParameterData,
 		FunctionReflection|MethodReflection|null $calleeReflection = null,
 		array $namedCallVariants = [],
+		array $wholeCalleeVariants = [],
 	): array
 	{
 		if ($funcCall instanceof Node\Expr\MethodCall || $funcCall instanceof Node\Expr\StaticCall || $funcCall instanceof Node\Expr\FuncCall) {
@@ -341,11 +343,16 @@ final class FunctionCallParametersCheck
 
 		if ($argumentsCount !== null) {
 			[$invokedParametersCount, $functionParametersMinCount, $functionParametersMaxCount] = $argumentsCount;
+			$reportExtraArguments = $this->checkExtraArguments;
+			if ($reportExtraArguments && $wholeCalleeVariants !== []) {
+				[, $wholeCalleeMaxCount] = self::getArgumentsCountRange(ParametersAcceptorSelector::combineAcceptors($wholeCalleeVariants));
+				$reportExtraArguments = $wholeCalleeMaxCount !== null && $invokedParametersCount > $wholeCalleeMaxCount;
+			}
 			if (
 				// ... of a partial application fills in the parameters left
 				($invokedParametersCount < $functionParametersMinCount && !$hasVariadicPlaceholder)
 				// a partial application with too many arguments throws when it is created
-				|| (($this->checkExtraArguments || $isPartialApplication) && $functionParametersMaxCount !== -1 && $invokedParametersCount > $functionParametersMaxCount)
+				|| (($reportExtraArguments || $isPartialApplication) && $functionParametersMaxCount !== -1 && $invokedParametersCount > $functionParametersMaxCount)
 			) {
 				if ($functionParametersMinCount === $functionParametersMaxCount) {
 					$errors[] = RuleErrorBuilder::message(sprintf(

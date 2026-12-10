@@ -8,8 +8,12 @@ use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\VarLikeIdentifier;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Constant\ConstantStringType;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Type;
+use PHPStan\Type\UnionType;
 use function array_map;
 use function count;
 
@@ -31,21 +35,19 @@ final class PropertyReflectionFinder
 			}
 
 			$reflections = [];
-			$propertyHolderType = $scope->getType($propertyFetch->var);
 			foreach ($names as $name) {
-				$reflection = $this->findInstancePropertyReflection(
-					$propertyHolderType,
-					$name,
-					$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
-						$propertyFetch->name,
-						new String_($name),
-					)) : $scope,
-				);
-				if ($reflection === null) {
-					continue;
-				}
+				$nameScope = $propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
+					$propertyFetch->name,
+					new String_($name),
+				)) : $scope;
+				foreach ($this->splitPropertyHolder($propertyFetch->var, $name, $nameScope) as [$propertyHolderType, $holderScope]) {
+					$reflection = $this->findInstancePropertyReflection($propertyHolderType, $name, $holderScope);
+					if ($reflection === null) {
+						continue;
+					}
 
-				$reflections[] = $reflection;
+					$reflections[] = $reflection;
+				}
 			}
 
 			return $reflections;
@@ -81,6 +83,32 @@ final class PropertyReflectionFinder
 		}
 
 		return $reflections;
+	}
+
+	/**
+	 * A property of a union of objects is found once per member, with the scope narrowed
+	 * to it, like a dynamic name is found once per name: a value that varies together
+	 * with the object, such as one assigned in the same branches, is then read as what
+	 * it is for that member.
+	 *
+	 * @return list<array{Type, Scope}>
+	 */
+	private function splitPropertyHolder(Expr $holder, string $propertyName, Scope $scope): array
+	{
+		$holderType = $scope->getType($holder);
+		if (
+			!$holderType instanceof UnionType
+			|| $holderType instanceof BenevolentUnionType
+			|| $holderType instanceof TemplateType
+			|| !$holderType->hasInstanceProperty($propertyName)->yes()
+		) {
+			return [[$holderType, $scope]];
+		}
+
+		return array_map(
+			static fn (Type $memberType): array => [$memberType, $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($holder, new TypeExpr($memberType)))],
+			$holderType->getTypes(),
+		);
 	}
 
 	/**

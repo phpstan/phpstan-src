@@ -2755,15 +2755,15 @@ zv::Val pt_type_utils_find_this_type(zval *type);
  * MethodCallReturnTypeHelper.cpp — $helper->methodCallReturnType($scope,
  * $typeWithMethod, $methodName, $methodCall, $preResolvedAcceptor,
  * $argsResult) (the type or null; the last two NULL or IS_NULL for null);
- * MethodThrowPointHelper.cpp — $helper->getThrowPoint($methodReflection,
+ * MethodThrowPointHelper.cpp — $helper->getThrowPoints($methodReflection,
  * $parametersAcceptor, $normalizedMethodCall, $scope, $context,
- * $methodCallReturnType) (the throw point or null); TypeSpecifier.cpp —
+ * $methodCallReturnType) (a list of throw points); TypeSpecifier.cpp —
  * $typeSpecifier->getMethodTypeSpecifyingExtensionsForClass($className):
  * the native body for the shadowing class, the method otherwise (everything
  * borrowed); UNDEF / false = pending exception */
 [[nodiscard]] bool pt_early_terminating_call_helper_is_early_terminating_method_call(zval *helper, zval *methodName, zval *calledOnType, bool &out);
 zv::Val pt_method_call_return_type_helper_method_call_return_type(zval *helper, zval *scope, zval *typeWithMethod, zval *methodName, zval *methodCall, zval *preResolvedAcceptor, zval *argsResult);
-zv::Val pt_method_throw_point_helper_get_throw_point(zval *helper, zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType);
+zv::Val pt_method_throw_point_helper_get_throw_points(zval *helper, zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType);
 zv::Val pt_type_specifier_get_method_type_specifying_extensions_for_class(zend_object *typeSpecifier, zval *className);
 
 /* }}} */

@@ -366,8 +366,7 @@ final class StaticCallHandler implements ExprHandler
 			// value seeds the final result below - the first later type read
 			// would otherwise run resolveReturnType() again.
 			$staticCallReturnType = $preliminaryResult->getKeepVoidType(false);
-			$methodThrowPoint = $this->methodThrowPointHelper->getThrowPoint($methodReflection, $parametersAcceptor, $normalizedExpr, $scope, $context, $staticCallReturnType);
-			if ($methodThrowPoint !== null) {
+			foreach ($this->methodThrowPointHelper->getThrowPoints($methodReflection, $parametersAcceptor, $normalizedExpr, $scope, $context, $staticCallReturnType) as $methodThrowPoint) {
 				$throwPoints[] = $methodThrowPoint;
 			}
 		}

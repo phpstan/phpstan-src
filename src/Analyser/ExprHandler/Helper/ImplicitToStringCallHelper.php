@@ -17,6 +17,7 @@ use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\MixedType;
+use function array_merge;
 use function sprintf;
 
 #[AutowiredService]
@@ -85,17 +86,14 @@ final class ImplicitToStringCallHelper
 			} else {
 				$toStringReturnType = $this->methodCallReturnTypeHelper->methodCallReturnType($scope, $exprType, '__toString', $toStringCall) ?? new ErrorType();
 			}
-			$throwPoint = $this->methodThrowPointHelper->getThrowPoint(
+			$throwPoints = array_merge($throwPoints, $this->methodThrowPointHelper->getThrowPoints(
 				$toStringMethod,
 				$toStringMethod->getOnlyVariant(),
 				$toStringCall,
 				$scope,
 				ExpressionContext::createDeep(),
 				$toStringReturnType,
-			);
-			if ($throwPoint !== null) {
-				$throwPoints[] = $throwPoint;
-			}
+			));
 		}
 
 		return $this->expressionResultFactory->create(

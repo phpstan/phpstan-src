@@ -688,10 +688,10 @@ public:
 			// the memoized value seeds the final result below.
 			zv::Val staticCallReturnType = pt_expression_result_get_keep_void_type(preliminaryResult.raw(), false);
 			if (UNEXPECTED(staticCallReturnType.isUndef())) return zv::Val();
-			zv::Val methodThrowPoint = pt_method_throw_point_helper_get_throw_point(OBJ_PROP_NUM(self, slots::methodThrowPointHelper), methodReflection.raw(), parametersAcceptor.raw(), normalizedExpr.raw(), currentScope.raw(), currentContext.raw(), staticCallReturnType.raw());
-			if (UNEXPECTED(methodThrowPoint.isUndef())) return zv::Val();
-			if (!methodThrowPoint.isNull()) {
-				appendTo(throwPoints, std::move(methodThrowPoint));
+			zv::Val methodThrowPoints = pt_method_throw_point_helper_get_throw_points(OBJ_PROP_NUM(self, slots::methodThrowPointHelper), methodReflection.raw(), parametersAcceptor.raw(), normalizedExpr.raw(), currentScope.raw(), currentContext.raw(), staticCallReturnType.raw());
+			if (UNEXPECTED(methodThrowPoints.isUndef())) return zv::Val();
+			for (zv::ArrayEntry entry : zv::ArrRef(methodThrowPoints.raw())) {
+				appendTo(throwPoints, zv::Val::copyOf(entry.value().deref()));
 			}
 		}
 

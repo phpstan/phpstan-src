@@ -16,6 +16,7 @@ use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
+use PHPStan\Reflection\Type\UnionTypeMethodReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\DynamicMethodThrowTypeExtension;
@@ -23,6 +24,7 @@ use PHPStan\Type\DynamicStaticMethodThrowTypeExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use ReflectionFunction;
 use ReflectionMethod;
 use Throwable;
@@ -49,12 +51,64 @@ final class MethodThrowPointHelper
 	}
 
 	/**
+	 * The method of a union throws what the method of each member throws: a member
+	 * that documents no exceptions can throw anything, even when another member
+	 * documents what it throws. The members' documented exceptions make one
+	 * explicit throw point, so an exception two members throw is reported once.
+	 *
 	 * @param Type $methodCallReturnType the resolved return type of $normalizedMethodCall;
 	 *     passed in by the caller so this helper never asks Scope::getType() itself
 	 *     (the old-world call handlers resolve it directly, the new-world toString
 	 *     path prices the synthetic call on demand)
+	 * @return list<InternalThrowPoint>
 	 */
-	public function getThrowPoint(
+	public function getThrowPoints(
+		MethodReflection $methodReflection,
+		ParametersAcceptor $parametersAcceptor,
+		MethodCall|StaticCall $normalizedMethodCall,
+		MutatingScope $scope,
+		ExpressionContext $context,
+		Type $methodCallReturnType,
+	): array
+	{
+		if (!$methodReflection instanceof UnionTypeMethodReflection) {
+			$throwPoint = $this->getMethodThrowPoint($methodReflection, $parametersAcceptor, $normalizedMethodCall, $scope, $context, $methodCallReturnType);
+			if ($throwPoint === null) {
+				return [];
+			}
+
+			return [$throwPoint];
+		}
+
+		$explicitTypes = [];
+		$canContainAnyThrowable = false;
+		$implicitThrowPoint = null;
+		foreach ($methodReflection->getMethods() as $memberMethodReflection) {
+			$throwPoint = $this->getMethodThrowPoint($memberMethodReflection, $parametersAcceptor, $normalizedMethodCall, $scope, $context, $methodCallReturnType);
+			if ($throwPoint === null) {
+				continue;
+			}
+			if (!$throwPoint->isExplicit()) {
+				$implicitThrowPoint ??= $throwPoint;
+				continue;
+			}
+
+			$explicitTypes[] = $throwPoint->getType();
+			$canContainAnyThrowable = $canContainAnyThrowable || $throwPoint->canContainAnyThrowable();
+		}
+
+		$throwPoints = [];
+		if ($explicitTypes !== []) {
+			$throwPoints[] = InternalThrowPoint::createExplicit($scope, TypeCombinator::union(...$explicitTypes), $normalizedMethodCall, $canContainAnyThrowable);
+		}
+		if ($implicitThrowPoint !== null) {
+			$throwPoints[] = $implicitThrowPoint;
+		}
+
+		return $throwPoints;
+	}
+
+	private function getMethodThrowPoint(
 		MethodReflection $methodReflection,
 		ParametersAcceptor $parametersAcceptor,
 		MethodCall|StaticCall $normalizedMethodCall,
@@ -142,12 +196,7 @@ final class MethodThrowPointHelper
 		}
 
 		$parametersAcceptor = ParametersAcceptorSelector::combineVariantsForNormalization($methodCall->getArgs(), $methodReflection->getVariants(), $methodReflection->getNamedArgumentsVariants());
-		$throwPoint = $this->getThrowPoint($methodReflection, $parametersAcceptor, $methodCall, $scope, $context, $parametersAcceptor->getReturnType());
-		if ($throwPoint === null) {
-			return [];
-		}
-
-		return [$throwPoint];
+		return $this->getThrowPoints($methodReflection, $parametersAcceptor, $methodCall, $scope, $context, $parametersAcceptor->getReturnType());
 	}
 
 }

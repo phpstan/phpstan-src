@@ -16,6 +16,8 @@
  * name.
  */
 
+#include <vector>
+
 #include "support.h"
 #include "generated/MethodThrowPointHelper.h"
 
@@ -100,9 +102,64 @@ public:
 		writeSlot(object, slots::implicitThrows, zv::Val::boolean(implicitThrows));
 	}
 
-	/* Mirrors getThrowPoint(); the throw point or PHP null, UNDEF = pending
-	 * exception */
-	zv::Val getThrowPoint(zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType) const
+	/* Mirrors getThrowPoints(): a list, UNDEF = pending exception */
+	zv::Val getThrowPoints(zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType) const
+	{
+		zend_class_entry *unionCe = pt_class_loaded(PT_CLASS_UNION_TYPE_METHOD_REFLECTION);
+		if (unionCe == NULL && UNEXPECTED(EG(exception) != NULL)) return zv::Val();
+		if (unionCe == NULL || !instanceof_function(Z_OBJCE_P(methodReflection), unionCe)) {
+			zv::Val throwPoint = getMethodThrowPoint(methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType);
+			if (UNEXPECTED(throwPoint.isUndef())) return zv::Val();
+			if (Z_TYPE_P(throwPoint.raw()) == IS_NULL) return zv::Val(zv::Arr::empty());
+			zv::Arr list = zv::Arr::create(1);
+			list.push(std::move(throwPoint));
+			return zv::Val(std::move(list));
+		}
+
+		zv::Val members = pt_type_call(Z_OBJ_P(methodReflection), PT_LC("getmethods"), 0, NULL);
+		if (UNEXPECTED(members.isUndef())) return zv::Val();
+		std::vector<zv::Val> explicitTypes;
+		bool canContainAnyThrowable = false;
+		zv::Val implicitThrowPoint;
+		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
+			zv::Val throwPoint = getMethodThrowPoint(entry.value().deref().raw(), parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType);
+			if (UNEXPECTED(throwPoint.isUndef())) return zv::Val();
+			if (Z_TYPE_P(throwPoint.raw()) == IS_NULL) continue;
+			zend_object *point = Z_OBJ_P(throwPoint.raw());
+			zv::Val isExplicit = pt_type_call(point, PT_LC("isexplicit"), 0, NULL);
+			if (UNEXPECTED(isExplicit.isUndef())) return zv::Val();
+			if (!zend_is_true(isExplicit.raw())) {
+				if (implicitThrowPoint.isUndef()) implicitThrowPoint = std::move(throwPoint);
+				continue;
+			}
+
+			zv::Val type = pt_type_call(point, PT_LC("gettype"), 0, NULL);
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			explicitTypes.push_back(std::move(type));
+			zv::Val canContain = pt_type_call(point, PT_LC("cancontainanythrowable"), 0, NULL);
+			if (UNEXPECTED(canContain.isUndef())) return zv::Val();
+			canContainAnyThrowable = canContainAnyThrowable || zend_is_true(canContain.raw());
+		}
+
+		zv::Arr throwPoints = zv::Arr::create(2);
+		if (!explicitTypes.empty()) {
+			std::vector<zval> argv;
+			argv.reserve(explicitTypes.size());
+			for (zv::Val &type : explicitTypes) argv.push_back(*type.raw());
+			zv::Val type = pt_type_combinator_union((uint32_t) argv.size(), argv.data());
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			zv::Val throwPoint = createExplicit(scope, type.raw(), normalizedMethodCall, canContainAnyThrowable);
+			if (UNEXPECTED(throwPoint.isUndef())) return zv::Val();
+			throwPoints.push(std::move(throwPoint));
+		}
+		if (!implicitThrowPoint.isUndef()) throwPoints.push(std::move(implicitThrowPoint));
+
+		return zv::Val(std::move(throwPoints));
+	}
+
+	/* Mirrors getMethodThrowPoint(); the throw point or PHP null, UNDEF =
+	 * pending exception */
+	zv::Val getMethodThrowPoint(zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType) const
 	{
 		zend_class_entry *methodCallCe = pt_class(PT_CLASS_METHOD_CALL);
 		if (UNEXPECTED(methodCallCe == NULL)) return zv::Val();
@@ -242,17 +299,11 @@ public:
 		zv::Val returnType = pt_parameters_acceptor_call(parametersAcceptor.raw(), PT_PA_GET_RETURN_TYPE);
 		if (UNEXPECTED(returnType.isUndef())) return zv::Val();
 		if (UNEXPECTED(Z_TYPE_P(returnType.raw()) != IS_OBJECT)) {
-			zend_type_error("PHPStan\\Analyser\\ExprHandler\\Helper\\MethodThrowPointHelper::getThrowPoint(): Argument #6 ($methodCallReturnType) must be of type PHPStan\\Type\\Type, %s given", zend_zval_value_name(returnType.raw()));
+			zend_type_error("PHPStan\\Analyser\\ExprHandler\\Helper\\MethodThrowPointHelper::getThrowPoints(): Argument #6 ($methodCallReturnType) must be of type PHPStan\\Type\\Type, %s given", zend_zval_value_name(returnType.raw()));
 			return zv::Val();
 		}
 
-		zv::Val throwPoint = getThrowPoint(methodReflection.raw(), parametersAcceptor.raw(), methodCall, scope, context, returnType.raw());
-		if (UNEXPECTED(throwPoint.isUndef())) return zv::Val();
-		if (Z_TYPE_P(throwPoint.raw()) == IS_NULL) return zv::Val(zv::Arr::empty());
-
-		zv::Arr list = zv::Arr::create(1);
-		list.push(std::move(throwPoint));
-		return zv::Val(std::move(list));
+		return getThrowPoints(methodReflection.raw(), parametersAcceptor.raw(), methodCall, scope, context, returnType.raw());
 	}
 
 private:
@@ -280,11 +331,11 @@ using phpstanturbo::MethodThrowPointHelper;
 
 /* {{{ direct entries (support.h) */
 
-zv::Val pt_method_throw_point_helper_get_throw_point(zval *helper, zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType)
+zv::Val pt_method_throw_point_helper_get_throw_points(zval *helper, zval *methodReflection, zval *parametersAcceptor, zval *normalizedMethodCall, zval *scope, zval *context, zval *methodCallReturnType)
 {
-	if (EXPECTED(Z_OBJCE_P(helper) == pt_ce_method_throw_point_helper)) return MethodThrowPointHelper(Z_OBJ_P(helper)).getThrowPoint(methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType);
+	if (EXPECTED(Z_OBJCE_P(helper) == pt_ce_method_throw_point_helper)) return MethodThrowPointHelper(Z_OBJ_P(helper)).getThrowPoints(methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType);
 	zv::Args argv{methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType};
-	return pt_type_call(Z_OBJ_P(helper), PT_LC("getthrowpoint"), 6, argv);
+	return pt_type_call(Z_OBJ_P(helper), PT_LC("getthrowpoints"), 6, argv);
 }
 
 /* the assignment handlers' (AssignHandler.cpp) */
@@ -322,10 +373,10 @@ PT_MINIT_REGISTRATION(pt_register_method_throw_point_helper)
 		MethodThrowPointHelper::construct(Z_OBJ_P(ZEND_THIS), dynamicMethodThrowTypeExtensions, dynamicStaticMethodThrowTypeExtensions, implicitThrows);
 	});
 
-	cls.method(sigs::getThrowPoint, [](INTERNAL_FUNCTION_PARAMETERS) {
+	cls.method(sigs::getThrowPoints, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *methodReflection, *parametersAcceptor, *normalizedMethodCall, *scope, *context, *methodCallReturnType;
 		if (!zp::parse<zp::Obj, zp::Obj, zp::Obj, zp::Obj, zp::Obj, zp::Obj>(execute_data, methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType)) RETURN_THROWS();
-		PT_RETURN_VAL(MethodThrowPointHelper(Z_OBJ_P(ZEND_THIS)).getThrowPoint(methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType));
+		PT_RETURN_VAL(MethodThrowPointHelper(Z_OBJ_P(ZEND_THIS)).getThrowPoints(methodReflection, parametersAcceptor, normalizedMethodCall, scope, context, methodCallReturnType));
 	});
 
 	cls.method<&MethodThrowPointHelper::getThrowPointsForCallOnType, zp::Obj, zp::Obj, zp::Obj, zp::Obj>(sigs::getThrowPointsForCallOnType);

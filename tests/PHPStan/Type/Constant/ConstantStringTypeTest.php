@@ -7,6 +7,7 @@ use Exception;
 use InvalidArgumentException;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\ClassStringType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericClassStringType;
@@ -17,6 +18,7 @@ use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
+use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
@@ -152,6 +154,46 @@ class ConstantStringTypeTest extends PHPStanTestCase
 			18 => [
 				new ConstantStringType(Traversable::class),
 				new GenericClassStringType(new GenericObjectType(ArrayObject::class, [new IntegerType(), new StringType()])),
+				TrinaryLogic::createNo(),
+			],
+			19 => [
+				new ConstantStringType('NonexistentClass'),
+				new GenericClassStringType(new ObjectWithoutClassType()),
+				TrinaryLogic::createMaybe(),
+			],
+			20 => [
+				new ConstantStringType('NonexistentClass'),
+				new ClassStringType(),
+				TrinaryLogic::createMaybe(),
+			],
+			21 => [
+				new ConstantStringType('not a class'),
+				new GenericClassStringType(new ObjectWithoutClassType()),
+				TrinaryLogic::createNo(),
+			],
+			22 => [
+				new ConstantStringType('not a class'),
+				new ClassStringType(),
+				TrinaryLogic::createNo(),
+			],
+			23 => [
+				new ConstantStringType('\\NonexistentClass'),
+				new ClassStringType(),
+				TrinaryLogic::createMaybe(),
+			],
+			24 => [
+				new ConstantStringType('NonexistentClass\\'),
+				new ClassStringType(),
+				TrinaryLogic::createNo(),
+			],
+			25 => [
+				new ConstantStringType('Nonexistent\\\\Class'),
+				new GenericClassStringType(new ObjectWithoutClassType()),
+				TrinaryLogic::createNo(),
+			],
+			26 => [
+				new ConstantStringType('Nonexistent\\1Class'),
+				new ClassStringType(),
 				TrinaryLogic::createNo(),
 			],
 		];

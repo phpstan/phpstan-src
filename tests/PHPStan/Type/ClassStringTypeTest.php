@@ -35,6 +35,11 @@ class ClassStringTypeTest extends PHPStanTestCase
 			[
 				new ClassStringType(),
 				new ConstantStringType('Nonexistent'),
+				TrinaryLogic::createMaybe(),
+			],
+			[
+				new ClassStringType(),
+				new ConstantStringType('not a class'),
 				TrinaryLogic::createNo(),
 			],
 		];

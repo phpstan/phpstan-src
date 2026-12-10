@@ -4653,8 +4653,8 @@ class TypeCombinatorTest extends PHPStanTestCase
 					new ClassStringType(),
 					new ConstantStringType('Nonexistent'),
 				],
-				NeverType::class,
-				'*NEVER*=implicit',
+				IntersectionType::class,
+				'\'Nonexistent\'&class-string',
 			],
 			[
 				[
@@ -4920,8 +4920,8 @@ class TypeCombinatorTest extends PHPStanTestCase
 					new ConstantStringType('NonexistentClass'),
 					new ClassStringType(),
 				],
-				NeverType::class,
-				'*NEVER*=implicit',
+				IntersectionType::class,
+				'\'NonexistentClass\'&class-string',
 			],
 			[
 				[

@@ -665,4 +665,9 @@ class WrongVariableNameInVarTagRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15448-dependency-usage.php'], []);
 	}
 
+	public function testBug9189(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-9189.php'], []);
+	}
+
 }

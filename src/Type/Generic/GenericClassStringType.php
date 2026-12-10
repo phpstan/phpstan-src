@@ -119,9 +119,14 @@ class GenericClassStringType extends ClassStringType
 		}
 
 		if ($type instanceof ConstantStringType) {
+			$canBeClassString = $type->canBeClassString();
+			if ($canBeClassString->no()) {
+				return IsSuperTypeOfResult::createNo();
+			}
+
 			$genericType = $this->type;
 			if ($genericType instanceof MixedType) {
-				return IsSuperTypeOfResult::createYes();
+				return IsSuperTypeOfResult::createFromTrinaryLogic($canBeClassString);
 			}
 
 			if ($genericType instanceof StaticType) {
@@ -140,7 +145,7 @@ class GenericClassStringType extends ClassStringType
 				$isSuperType = $genericType->isSuperTypeOf($objectType);
 			}
 
-			if (!$type->isClassString()->yes()) {
+			if ($canBeClassString->maybe()) {
 				$isSuperType = $isSuperType->and(IsSuperTypeOfResult::createMaybe());
 			}
 

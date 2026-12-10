@@ -47,8 +47,9 @@ public:
 		return pt_type_accepts_result(isClassString);
 	}
 
-	/* the CompoundType callback, else IsSuperTypeOfResult::createFromTrinaryLogic($type->isClassString());
-	 * UNDEF = pending exception */
+	/* the CompoundType callback, else IsSuperTypeOfResult::createFromTrinaryLogic()
+	 * of canBeClassString() of the type's only constant string, or of
+	 * $type->isClassString() without exactly one; UNDEF = pending exception */
 	zv::Val isSuperTypeOf(zval *type) const
 	{
 		bool compound;
@@ -57,6 +58,19 @@ public:
 			zval selfZv;
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUB_TYPE_OF, 1, &selfZv);
+		}
+
+		zv::Val constantStrings = pt_type_call_array(Z_OBJ_P(type), PT_LC("getconstantstrings"), 0, NULL);
+		if (UNEXPECTED(constantStrings.isUndef())) return zv::Val();
+		if (zend_hash_num_elements(Z_ARRVAL_P(constantStrings.raw())) == 1) {
+			zval *constantString = zend_hash_index_find(Z_ARRVAL_P(constantStrings.raw()), 0);
+			if (UNEXPECTED(constantString == NULL || Z_TYPE_P(constantString) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function canBeClassString() on %s", constantString == NULL ? "null" : zend_zval_value_name(constantString));
+				return zv::Val();
+			}
+			zend_long canBeClassString = pt_type_call_trinary(Z_OBJ_P(constantString), PT_LC("canbeclassstring"), 0, NULL);
+			if (UNEXPECTED(canBeClassString < 0)) return zv::Val();
+			return pt_type_is_super_type_of_result(canBeClassString);
 		}
 
 		zend_long isClassString = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isclassstring"), 0, NULL);

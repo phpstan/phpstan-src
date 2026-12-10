@@ -48,3 +48,19 @@ function passStar(Sink $star): void
 	putInt($star);
 	putNothing($star);
 }
+
+/** @param \Generator<int, string, never, mixed> $generator */
+function iterate(\Generator $generator): void
+{
+	foreach ($generator as $value) {
+		echo $value;
+	}
+}
+
+/** @param iterable<int, string> $iterable */
+function iterateGenerator(iterable $iterable): void
+{
+	if ($iterable instanceof \Generator) {
+		iterate($iterable);
+	}
+}

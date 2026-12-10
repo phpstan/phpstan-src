@@ -1343,7 +1343,7 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
-	#[RequiresPhp('>= 8.2')]
+	#[RequiresPhp('>= 8.2.0')]
 	public function testBug12280(): void
 	{
 		$this->checkThisOnly = false;

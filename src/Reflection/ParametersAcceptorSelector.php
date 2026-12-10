@@ -37,6 +37,8 @@ use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ResourceType;
@@ -796,9 +798,31 @@ final class ParametersAcceptorSelector
 	}
 
 	/**
+	 * Combines alternatives, such as the variants of one function: a call needs to suit
+	 * only one of them, so the parameter types are unioned.
+	 *
 	 * @param ParametersAcceptor[] $acceptors
 	 */
 	public static function combineAcceptors(array $acceptors): ExtendedParametersAcceptor
+	{
+		return self::combine($acceptors, false);
+	}
+
+	/**
+	 * Combines the acceptors of a union's members, such as a method called on Foo|Bar:
+	 * a call has to suit every one of them, so the parameter types are intersected.
+	 *
+	 * @param ParametersAcceptor[] $acceptors
+	 */
+	public static function combineUnionMemberAcceptors(array $acceptors): ExtendedParametersAcceptor
+	{
+		return self::combine($acceptors, true);
+	}
+
+	/**
+	 * @param ParametersAcceptor[] $acceptors
+	 */
+	private static function combine(array $acceptors, bool $forEveryAcceptor): ExtendedParametersAcceptor
 	{
 		if (count($acceptors) === 0) {
 			throw new ShouldNotHappenException(
@@ -820,13 +844,35 @@ final class ParametersAcceptorSelector
 				$acceptorParametersMinCount++;
 			}
 
-			if ($minimumNumberOfParameters !== null && $minimumNumberOfParameters <= $acceptorParametersMinCount) {
+			if ($minimumNumberOfParameters !== null && (
+				$forEveryAcceptor
+					? $minimumNumberOfParameters >= $acceptorParametersMinCount
+					: $minimumNumberOfParameters <= $acceptorParametersMinCount
+			)) {
 				continue;
 			}
 
 			$minimumNumberOfParameters = $acceptorParametersMinCount;
 		}
 
+		$combineTypes = $forEveryAcceptor
+			? static function (Type $a, Type $b): Type {
+				$type = TypeCombinator::intersect($a, $b);
+				if (!$type instanceof NeverType || $a instanceof NeverType || $b instanceof NeverType) {
+					return $type;
+				}
+
+				if ($a->isCallable()->yes() && $b->isCallable()->yes()) {
+					// a callable taking the parameters of both is either one, but callables answer
+					// isSuperTypeOf() with no when their parameters differ, which intersect() reads
+					// as disjoint - such parameters are combined as alternatives instead
+					return TypeCombinator::union($a, $b);
+				}
+
+				// no argument suits every acceptor; an implicit never would accept anything
+				return new NonAcceptingNeverType();
+			}
+			: static fn (Type $a, Type $b): Type => TypeCombinator::union($a, $b);
 		$parameters = [];
 		$isVariadic = false;
 		$returnTypes = [];
@@ -893,7 +939,7 @@ final class ParametersAcceptorSelector
 					$defaultValue = null;
 				}
 
-				$type = TypeCombinator::union($parameters[$i]->getType(), $parameter->getType());
+				$type = $combineTypes($parameters[$i]->getType(), $parameter->getType());
 				$nativeType = $parameters[$i]->getNativeType();
 				$phpDocType = $parameters[$i]->getPhpDocType();
 				$outType = $parameters[$i]->getOutType();
@@ -901,8 +947,8 @@ final class ParametersAcceptorSelector
 				$closureThisType = $parameters[$i]->getClosureThisType();
 				$attributes = $parameters[$i]->getAttributes();
 				if ($parameter instanceof ExtendedParameterReflection) {
-					$nativeType = TypeCombinator::union($nativeType, $parameter->getNativeType());
-					$phpDocType = TypeCombinator::union($phpDocType, $parameter->getPhpDocType());
+					$nativeType = $combineTypes($nativeType, $parameter->getNativeType());
+					$phpDocType = $combineTypes($phpDocType, $parameter->getPhpDocType());
 
 					if ($parameter->getOutType() !== null) {
 						$outType = $outType === null ? null : TypeCombinator::union($outType, $parameter->getOutType());

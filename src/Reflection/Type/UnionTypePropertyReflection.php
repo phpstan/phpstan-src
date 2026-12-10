@@ -7,6 +7,8 @@ use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\NeverType;
+use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
@@ -112,7 +114,21 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function getWritableType(): Type
 	{
-		return TypeCombinator::union(...array_map(static fn (ExtendedPropertyReflection $property): Type => $property->getWritableType(), $this->properties));
+		$writableTypes = array_map(static fn (ExtendedPropertyReflection $property): Type => $property->getWritableType(), $this->properties);
+		// the value has to suit the property of every member
+		$writableType = TypeCombinator::intersect(...$writableTypes);
+		if ($writableType instanceof NeverType) {
+			foreach ($writableTypes as $type) {
+				if ($type instanceof NeverType) {
+					return $writableType;
+				}
+			}
+
+			// no value suits every member; an implicit never would accept anything
+			return new NonAcceptingNeverType();
+		}
+
+		return $writableType;
 	}
 
 	public function canChangeTypeAfterAssignment(): bool

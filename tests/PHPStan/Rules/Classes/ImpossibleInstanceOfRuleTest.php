@@ -539,4 +539,10 @@ class ImpossibleInstanceOfRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug11285(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11285.php'], []);
+	}
+
 }

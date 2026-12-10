@@ -12413,14 +12413,29 @@ public:
 	 * @deprecated Use canReadProperty() or canWriteProperty()
 	 * (twin 5497)
 	 */
-	bool canAccessProperty(zend_object *propertyReflection, bool &out) { return canAccessClassMember(propertyReflection, out); }
+	bool canAccessProperty(zend_object *propertyReflection, bool &out)
+	{
+		bool isUnion;
+		if (UNEXPECTED(!everyUnionMember(propertyReflection, PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION, PT_LC("getproperties"), isUnion, out, [this](zend_object *member, bool &memberOut) { return canAccessProperty(member, memberOut); }))) return false;
+		if (isUnion) return true;
+		return canAccessClassMember(propertyReflection, out);
+	}
 
 	/** @api (twin 5503) */
-	bool canReadProperty(zend_object *propertyReflection, bool &out) { return canAccessClassMember(propertyReflection, out); }
+	bool canReadProperty(zend_object *propertyReflection, bool &out)
+	{
+		bool isUnion;
+		if (UNEXPECTED(!everyUnionMember(propertyReflection, PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION, PT_LC("getproperties"), isUnion, out, [this](zend_object *member, bool &memberOut) { return canReadProperty(member, memberOut); }))) return false;
+		if (isUnion) return true;
+		return canAccessClassMember(propertyReflection, out);
+	}
 
 	/** @api (twin 5509) */
 	bool canWriteProperty(zend_object *propertyReflection, bool &out)
 	{
+		bool isUnion;
+		if (UNEXPECTED(!everyUnionMember(propertyReflection, PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION, PT_LC("getproperties"), isUnion, out, [this](zend_object *member, bool &memberOut) { return canWriteProperty(member, memberOut); }))) return false;
+		if (isUnion) return true;
 		zval propertyReflectionZv;
 		ZVAL_OBJ(&propertyReflectionZv, propertyReflection);
 		bool isPrivateSet;
@@ -12442,6 +12457,9 @@ public:
 	/** @api (twin 5555) */
 	bool canCallMethod(zend_object *methodReflection, bool &out)
 	{
+		bool isUnion;
+		if (UNEXPECTED(!everyUnionMember(methodReflection, PT_CLASS_UNION_TYPE_METHOD_REFLECTION, PT_LC("getmethods"), isUnion, out, [this](zend_object *member, bool &memberOut) { return canCallMethod(member, memberOut); }))) return false;
+		if (isUnion) return true;
 		if (UNEXPECTED(!canAccessClassMember(methodReflection, out))) return false;
 		if (out) return true;
 		zval methodReflectionZv;
@@ -12454,7 +12472,34 @@ public:
 	}
 
 	/** @api (twin 5565) */
-	bool canAccessConstant(zend_object *constantReflection, bool &out) { return canAccessClassMember(constantReflection, out); }
+	bool canAccessConstant(zend_object *constantReflection, bool &out)
+	{
+		bool isUnion;
+		if (UNEXPECTED(!everyUnionMember(constantReflection, PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION, PT_LC("getconstants"), isUnion, out, [this](zend_object *member, bool &memberOut) { return canAccessConstant(member, memberOut); }))) return false;
+		if (isUnion) return true;
+		return canAccessClassMember(constantReflection, out);
+	}
+
+	/* the `instanceof UnionType*Reflection` branches of the access queries:
+	 * isUnion tells whether the reflection is of the class-map class
+	 * classIdx; out is whether check() allows each of the members its
+	 * getter returns; false = pending exception */
+	template<typename Check>
+	[[nodiscard]] static bool everyUnionMember(zend_object *reflection, int classIdx, const char *getterLcname, size_t getterLen, bool &isUnion, bool &out, Check check)
+	{
+		zval reflectionZv;
+		ZVAL_OBJ(&reflectionZv, reflection);
+		if (UNEXPECTED(!isInstance(zv::Ref(&reflectionZv), classIdx, isUnion))) return false;
+		if (!isUnion) return true;
+		zv::Val members = pt_type_call(reflection, getterLcname, getterLen, 0, NULL);
+		if (UNEXPECTED(members.isUndef())) return false;
+		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
+			if (UNEXPECTED(!check(entry.value().deref().asObject(), out))) return false;
+			if (!out) return true;
+		}
+		out = true;
+		return true;
+	}
 
 	/* private (twin 5570) */
 	bool canAccessClassMember(zend_object *classMemberReflection, bool &out)

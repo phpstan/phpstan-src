@@ -19,6 +19,7 @@ use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\MissingMethodFromReflectionException;
 use PHPStan\Reflection\MissingPropertyFromReflectionException;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Reflection\Type\UnionTypeClassConstantReflection;
 use PHPStan\Reflection\Type\UnionTypeUnresolvedMethodPrototypeReflection;
 use PHPStan\Reflection\Type\UnionTypeUnresolvedPropertyPrototypeReflection;
 use PHPStan\Reflection\Type\UnresolvedMethodPrototypeReflection;
@@ -693,43 +694,6 @@ class UnionType implements CompoundType
 		});
 	}
 
-	/**
-	 * @template TObject of object
-	 * @param callable(Type $type): TrinaryLogic $hasCallback
-	 * @param callable(Type $type): TObject $getCallback
-	 * @return TObject
-	 */
-	private function getInternal(
-		callable $hasCallback,
-		callable $getCallback,
-	): object
-	{
-		/** @var TrinaryLogic|null $result */
-		$result = null;
-
-		/** @var TObject|null $object */
-		$object = null;
-		foreach ($this->types as $type) {
-			$has = $hasCallback($type);
-			if (!$has->yes()) {
-				continue;
-			}
-			if ($result !== null && $result->compareTo($has) !== $has) {
-				continue;
-			}
-
-			$get = $getCallback($type);
-			$result = $has;
-			$object = $get;
-		}
-
-		if ($object === null) {
-			throw new ShouldNotHappenException();
-		}
-
-		return $object;
-	}
-
 	public function getTemplateType(string $ancestorClassName, string $templateTypeName): Type
 	{
 		return $this->unionTypes(static fn (Type $type): Type => $type->getTemplateType($ancestorClassName, $templateTypeName));
@@ -911,10 +875,24 @@ class UnionType implements CompoundType
 
 	public function getConstant(string $constantName): ClassConstantReflection
 	{
-		return $this->getInternal(
-			static fn (Type $type): TrinaryLogic => $type->hasConstant($constantName),
-			static fn (Type $type): ClassConstantReflection => $type->getConstant($constantName),
-		);
+		$constants = [];
+		foreach ($this->types as $type) {
+			if (!$type->hasConstant($constantName)->yes()) {
+				continue;
+			}
+
+			$constants[] = $type->getConstant($constantName);
+		}
+
+		if (count($constants) === 0) {
+			throw new ShouldNotHappenException();
+		}
+
+		if (count($constants) === 1) {
+			return $constants[0];
+		}
+
+		return new UnionTypeClassConstantReflection($constants);
 	}
 
 	public function isIterable(): TrinaryLogic

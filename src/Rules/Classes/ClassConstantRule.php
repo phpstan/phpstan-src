@@ -15,6 +15,7 @@ use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\RestrictedUsage\ClassNameConstantReflection;
 use PHPStan\Rules\Rule;
@@ -253,6 +254,7 @@ final class ClassConstantRule implements Rule
 
 		$constantReflection = $classType->getConstant($constantName);
 		if (!$scope->canAccessConstant($constantReflection)) {
+			$constantReflection = InaccessibleClassMemberFinder::findConstant($scope, $constantReflection);
 			return array_merge($messages, [
 				RuleErrorBuilder::message(sprintf(
 					'Access to %s constant %s of class %s.',

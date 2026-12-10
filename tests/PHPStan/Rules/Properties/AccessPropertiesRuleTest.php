@@ -1343,4 +1343,30 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.2')]
+	public function testBug12280(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/bug-12280.php'], []);
+	}
+
+	public function testUnionMemberVisibility(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Access to protected property UnionMemberVisibilityProperties\\A|UnionMemberVisibilityProperties\\C::$p.',
+				31,
+			],
+			[
+				'Access to protected property UnionMemberVisibilityProperties\\C|UnionMemberVisibilityProperties\\Z::$p.',
+				62,
+			],
+		]);
+	}
+
 }

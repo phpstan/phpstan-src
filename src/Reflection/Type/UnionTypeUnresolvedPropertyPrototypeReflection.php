@@ -17,7 +17,7 @@ final class UnionTypeUnresolvedPropertyPrototypeReflection implements Unresolved
 	private ?self $cachedDoNotResolveTemplateTypeMapToBounds = null;
 
 	/**
-	 * @param UnresolvedPropertyPrototypeReflection[] $propertyPrototypes
+	 * @param non-empty-list<UnresolvedPropertyPrototypeReflection> $propertyPrototypes
 	 */
 	public function __construct(
 		private array $propertyPrototypes,

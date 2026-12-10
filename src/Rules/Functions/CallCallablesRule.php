@@ -16,6 +16,7 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\FunctionCallParametersCheck;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
@@ -101,7 +102,7 @@ final class CallCallablesRule implements Rule
 			count($parametersAcceptors) === 1
 			&& $parametersAcceptors[0] instanceof InaccessibleMethod
 		) {
-			$method = $parametersAcceptors[0]->getMethod();
+			$method = InaccessibleClassMemberFinder::findMethod($scope, $parametersAcceptors[0]->getMethod());
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Call to %s method %s() of class %s.',
 				$method->isPrivate() ? 'private' : 'protected',

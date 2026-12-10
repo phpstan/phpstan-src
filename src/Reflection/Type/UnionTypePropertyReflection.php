@@ -7,6 +7,7 @@ use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
+use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\Type;
@@ -15,14 +16,23 @@ use function array_map;
 use function count;
 use function implode;
 
+#[ReferencedByTurboExtension(key: 'unionTypePropertyReflection')]
 final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 {
 
 	/**
-	 * @param ExtendedPropertyReflection[] $properties
+	 * @param non-empty-list<ExtendedPropertyReflection> $properties
 	 */
 	public function __construct(private array $properties)
 	{
+	}
+
+	/**
+	 * @return non-empty-list<ExtendedPropertyReflection>
+	 */
+	public function getProperties(): array
+	{
+		return $this->properties;
 	}
 
 	public function getName(): string
@@ -32,7 +42,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function getDeclaringClass(): ClassReflection
 	{
-		return $this->properties[0]->getDeclaringClass();
+		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -42,12 +52,12 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function isPrivate(): bool
 	{
-		return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivate());
+		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
-		return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPublic());
+		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPublic();
 	}
 
 	public function isDeprecated(): TrinaryLogic
@@ -208,12 +218,12 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function isProtectedSet(): bool
 	{
-		return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isProtectedSet());
+		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isProtectedSet();
 	}
 
 	public function isPrivateSet(): bool
 	{
-		return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivateSet());
+		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivateSet();
 	}
 
 	public function getAttributes(): array

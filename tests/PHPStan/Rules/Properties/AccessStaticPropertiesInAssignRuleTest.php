@@ -109,4 +109,18 @@ class AccessStaticPropertiesInAssignRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionMemberVisibility(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Access to protected property $sp of class UnionMemberVisibilityProperties\\C.',
+				34,
+			],
+			[
+				'Access to protected property $sp of class UnionMemberVisibilityProperties\\C.',
+				65,
+			],
+		]);
+	}
+
 }

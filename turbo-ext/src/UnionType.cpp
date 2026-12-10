@@ -1446,37 +1446,30 @@ public:
 		return last;
 	}
 
-	/* getInternal(hasConstant, getConstant): the constant of the first
-	 * member answering yes (a later yes never outranks it); none throws;
-	 * UNDEF = pending exception */
+	/* getConstant(): the constants of the members having it; none throws,
+	 * one is returned as is, more are combined; UNDEF = pending exception */
 	zv::Val getConstant(zval *constantName) const
 	{
 		zval *types = this->types();
 		if (UNEXPECTED(types == NULL)) return zv::Val();
 		zv::Val typesCopy = zv::Val::copyOf(zv::Ref(types));
-		zend_long result = -2;
-		zv::Val object;
+		zv::Arr constants = zv::Arr::create(0);
 		for (zv::ArrayEntry entry : zv::ArrRef(typesCopy.raw())) {
 			zend_object *type = entry.value().deref().asObject();
 			zend_long has = pt_type_call_trinary(type, PT_LC("hasconstant"), 1, constantName);
 			if (UNEXPECTED(has < 0)) return zv::Val();
 			if (has != PT_TRI_YES) continue;
-			/* $result->compareTo($has) !== $has: the stronger of the two, or
-			 * null when equal */
-			if (result != -2) {
-				zend_long stronger = result > has ? result : (has > result ? has : -3);
-				if (stronger != has) continue;
-			}
-			zv::Val get = pt_type_call(type, PT_LC("getconstant"), 1, constantName);
-			if (UNEXPECTED(get.isUndef())) return zv::Val();
-			result = has;
-			object = std::move(get);
+			zv::Val constant = pt_type_call(type, PT_LC("getconstant"), 1, constantName);
+			if (UNEXPECTED(constant.isUndef())) return zv::Val();
+			constants.push(std::move(constant));
 		}
-		if (object.isUndef() || zv::Ref(object.raw()).isNull()) {
+		uint32_t constantsCount = zend_hash_num_elements(constants.table());
+		if (constantsCount == 0) {
 			throwShouldNotHappen(NULL);
 			return zv::Val();
 		}
-		return object;
+		if (constantsCount == 1) return zv::Val::copyOf(constants.arrRef().findIndex(0));
+		return pt_type_new(PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION, 1, constants.raw());
 	}
 
 	zend_long isIterable() const { return unionResults(UnionMemberOp::call(PT_LC("isiterable"))); }

@@ -647,4 +647,18 @@ class ClassConstantRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionMemberVisibility(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Access to protected constant K of class UnionMemberVisibilityConstants\\C.',
+				27,
+			],
+			[
+				'Access to protected constant K of class UnionMemberVisibilityConstants\\C.',
+				50,
+			],
+		]);
+	}
+
 }

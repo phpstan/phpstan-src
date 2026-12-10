@@ -260,4 +260,29 @@ class AccessPropertiesInAssignRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-2861-assign.php'], []);
 	}
 
+	public function testUnionMemberVisibility(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Access to protected property UnionMemberVisibilityProperties\\A|UnionMemberVisibilityProperties\\C::$p.',
+				32,
+			],
+			[
+				'Access to protected property UnionMemberVisibilityProperties\\C|UnionMemberVisibilityProperties\\Z::$p.',
+				63,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
+	public function testUnionMemberVisibilitySet(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-member-visibility-set.php'], [
+			[
+				'Assign to protected(set) property UnionMemberVisibilitySet\\A|UnionMemberVisibilitySet\\C::$p.',
+				28,
+			],
+		]);
+	}
+
 }

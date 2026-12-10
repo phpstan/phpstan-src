@@ -1182,4 +1182,19 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionMemberVisibility(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Call to protected static method s() of class UnionMemberVisibilityMethods\\C.',
+				40,
+			],
+			[
+				'Call to protected static method s() of class UnionMemberVisibilityMethods\\C.',
+				71,
+			],
+		]);
+	}
+
 }

@@ -14,6 +14,7 @@ use PHPStan\Internal\SprintfHelper;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Type\ErrorType;
@@ -153,14 +154,15 @@ final class MethodCallCheck
 		$messagesMethodName = SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()');
 		$errors = [];
 		if (!$scope->canCallMethod($methodReflection)) {
+			$inaccessibleMethod = InaccessibleClassMemberFinder::findMethod($scope, $methodReflection);
 			$errors[] = RuleErrorBuilder::message(sprintf(
 				'Call to %s method %s() of class %s.',
-				$methodReflection->isPrivate() ? 'private' : 'protected',
-				$methodReflection->getName(),
-				$declaringClass->getDisplayName(),
+				$inaccessibleMethod->isPrivate() ? 'private' : 'protected',
+				$inaccessibleMethod->getName(),
+				$inaccessibleMethod->getDeclaringClass()->getDisplayName(),
 			))
 				->line($astName->getStartLine())
-				->identifier(sprintf('method.%s', $methodReflection->isPrivate() ? 'private' : 'protected'))
+				->identifier(sprintf('method.%s', $inaccessibleMethod->isPrivate() ? 'private' : 'protected'))
 				->build();
 		}
 

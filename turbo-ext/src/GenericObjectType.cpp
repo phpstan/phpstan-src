@@ -316,6 +316,36 @@ public:
 		return isSuperTypeOfInternal(type, false);
 	}
 
+	/* an offset exists on Foo<*> when it exists for one of the type
+	 * arguments the star stands for: the verdict of the class with every
+	 * argument invariant; the parent's otherwise; -1 = pending exception */
+	[[nodiscard]] zend_long hasOffsetValueType(zval *offsetType) const
+	{
+		zval *types = this->types();
+		if (UNEXPECTED(types == NULL)) return -1;
+		zval *variances = this->variances();
+		if (UNEXPECTED(variances == NULL)) return -1;
+		for (zv::ArrayEntry entry : zv::ArrRef(types)) {
+			zv::Val variance = varianceAt(Z_ARRVAL_P(variances), entry);
+			if (UNEXPECTED(variance.isUndef())) return -1;
+			bool bivariant;
+			if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(variance.raw()), PT_LC("bivariant"), 0, NULL, bivariant))) return -1;
+			if (!bivariant) continue;
+
+			zv::Val className = thisGetClassName();
+			if (UNEXPECTED(className.isUndef())) return -1;
+			zv::Val subtractedType = thisGetSubtractedType();
+			if (UNEXPECTED(subtractedType.isUndef())) return -1;
+			zv::Val widest = create(Z_STR_P(className.raw()), types, subtractedType.isNull() ? NULL : subtractedType.raw(), NULL, NULL);
+			if (UNEXPECTED(widest.isUndef())) return -1;
+			zv::Val result = pt_type_call(Z_OBJ_P(widest.raw()), PT_LC("hasoffsetvaluetype"), 1, offsetType);
+			if (UNEXPECTED(result.isUndef())) return -1;
+			return pt_trinary_value(Z_OBJ_P(result.raw()));
+		}
+
+		return pt_object_type_has_offset_value_type(self, offsetType);
+	}
+
 	/* the naked (parent's) verdict, refined by the variance of each type
 	 * argument against the type's ancestor of this class; UNDEF = pending
 	 * exception */
@@ -1167,6 +1197,12 @@ PT_MINIT_REGISTRATION(pt_register_generic_object_type)
 		pt_got_value_of(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::isSuperTypeOf);
 	});
 	cls.op<PT_OP_IS_SUPER_TYPE_OF, &GenericObjectType::isSuperTypeOf>();
+	cls.method(sigs::hasOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *offsetType;
+		if (!zp::parse<zp::Obj>(execute_data, offsetType)) RETURN_THROWS();
+		PT_RETURN_TRINARY_OR_THROW(PT_THIS.hasOffsetValueType(offsetType));
+	});
+	cls.op<PT_OP_HAS_OFFSET_VALUE_TYPE, &GenericObjectType::hasOffsetValueType>();
 
 	cls.method(sigs::getClassReflection, gotGetClassReflection);
 	cls.op<PT_OP_GET_CLASS_REFLECTION, &GenericObjectType::getClassReflection>();

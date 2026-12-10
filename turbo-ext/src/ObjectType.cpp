@@ -3388,6 +3388,7 @@ zv::Val pt_object_type_get_class_reflection(zend_object *self) { return ObjectTy
 bool pt_object_type_equals(zend_object *self, zval *type, bool &out) { return ObjectType(self).equals(type, out); }
 zv::Val pt_object_type_get_referenced_classes(zend_object *self) { return ObjectType(self).getReferencedClasses(); }
 zv::Val pt_object_type_is_super_type_of(zend_object *self, zval *type) { return ObjectType(self).isSuperTypeOf(type); }
+zend_long pt_object_type_has_offset_value_type(zend_object *self, zval *offsetType) { return ObjectType(self).hasOffsetValueType(offsetType); }
 zv::Val pt_object_type_get_unresolved_property_prototype(zend_object *self, zval *propertyName, zval *scope) { return ObjectType(self).getUnresolvedPropertyPrototype(phpstanturbo::PT_OT_PROPERTY, propertyName, scope); }
 zv::Val pt_object_type_get_unresolved_instance_property_prototype(zend_object *self, zval *propertyName, zval *scope) { return ObjectType(self).getUnresolvedPropertyPrototype(phpstanturbo::PT_OT_INSTANCE_PROPERTY, propertyName, scope); }
 zv::Val pt_object_type_get_unresolved_static_property_prototype(zend_object *self, zval *propertyName, zval *scope) { return ObjectType(self).getUnresolvedPropertyPrototype(phpstanturbo::PT_OT_STATIC_PROPERTY, propertyName, scope); }

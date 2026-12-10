@@ -1526,4 +1526,14 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/unsealed-array-shapes-has-offset.php'], $expectedErrors);
 	}
 
+	public function testStarProjectionOffset(): void
+	{
+		$this->analyse([__DIR__ . '/data/star-projection-offset.php'], [
+			[
+				"Offset 'k' does not exist on ArrayAccess<int, *>.",
+				14,
+			],
+		]);
+	}
+
 }

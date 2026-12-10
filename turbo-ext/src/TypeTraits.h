@@ -748,6 +748,8 @@ zv::Val pt_object_type_get_class_reflection(zend_object *self);
 bool pt_object_type_equals(zend_object *self, zval *type, bool &out);
 zv::Val pt_object_type_get_referenced_classes(zend_object *self);
 zv::Val pt_object_type_is_super_type_of(zend_object *self, zval *type);
+/* ObjectType::hasOffsetValueType(): a PT_TRI_* value, -1 = pending exception */
+zend_long pt_object_type_has_offset_value_type(zend_object *self, zval *offsetType);
 zv::Val pt_object_type_get_unresolved_property_prototype(zend_object *self, zval *propertyName, zval *scope);
 zv::Val pt_object_type_get_unresolved_instance_property_prototype(zend_object *self, zval *propertyName, zval *scope);
 zv::Val pt_object_type_get_unresolved_static_property_prototype(zend_object *self, zval *propertyName, zval *scope);

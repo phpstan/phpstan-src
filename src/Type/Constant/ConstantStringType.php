@@ -33,6 +33,7 @@ use PHPStan\Type\ConstantScalarType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericClassStringType;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\InstanceofDeprecated;
 use PHPStan\Type\IntegerRangeType;
@@ -47,6 +48,7 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\Traits\ConstantScalarTypeTrait;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\ValueSet;
 use PHPStan\Type\VerbosityLevel;
@@ -180,10 +182,19 @@ class ConstantStringType extends StringType implements ConstantScalarType
 			// Do not use TemplateType's isSuperTypeOf handling directly because it takes ObjectType
 			// uncertainty into account.
 			if ($genericType instanceof TemplateType) {
-				$isSuperType = $genericType->getBound()->isSuperTypeOf($objectType);
-			} else {
-				$isSuperType = $genericType->isSuperTypeOf($objectType);
+				$genericType = $genericType->getBound();
 			}
+
+			// The class of an object does not depend on its type arguments, so 'Foo' can name
+			// the class of a Foo<int>.
+			$genericType = TypeTraverser::map($genericType, static function (Type $type, callable $traverse): Type {
+				if ($type instanceof GenericObjectType) {
+					return new ObjectType($type->getClassName());
+				}
+
+				return $traverse($type);
+			});
+			$isSuperType = $genericType->isSuperTypeOf($objectType);
 
 			// Explicitly handle the uncertainty for Yes & Maybe.
 			if ($isSuperType->yes()) {

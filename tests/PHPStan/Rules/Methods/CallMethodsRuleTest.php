@@ -4593,6 +4593,28 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15251.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testIntersectionMemberSignatures(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/intersection-member-signatures.php'], [
+			[
+				'Method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() invoked with 0 parameters, 1-2 required.',
+				52,
+			],
+			[
+				'Parameter #1 $entity of method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() expects IntersectionMemberSignatures\\Entity, IntersectionMemberSignatures\\CreateParams given.',
+				53,
+			],
+			[
+				'Parameter #1 $value of method IntersectionMemberSignatures\\TakesInt::take() expects int|string, float given.',
+				70,
+			],
+		]);
+	}
+
 	public function testBug15393(): void
 	{
 		$this->checkThisOnly = false;

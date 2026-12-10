@@ -190,7 +190,12 @@ final class StaticMethodCallCheck
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $class),
 				sprintf('Call to static method %s() on an unknown class %%s.', SprintfHelper::escapeFormatString($methodName)),
-				static fn (Type $type): bool => $type->canCallMethods()->yes() && $type->hasMethod($methodName)->yes(),
+				static function (Type $type) use ($methodName): bool {
+					if ($type->isString()->yes()) {
+						$type = $type->getObjectTypeOrClassStringObjectType();
+					}
+					return $type->canCallMethods()->yes() && $type->hasMethod($methodName)->yes();
+				},
 			);
 			$classType = $classTypeResult->getType();
 			if ($classType instanceof ErrorType) {
@@ -204,7 +209,10 @@ final class StaticMethodCallCheck
 				return [[], null];
 			}
 		} elseif ($classType->isString()->yes()) {
-			return [[], null];
+			$classType = $classType->getObjectTypeOrClassStringObjectType();
+			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
+				return [[], null];
+			}
 		}
 
 		$typeForDescribe = $classType;

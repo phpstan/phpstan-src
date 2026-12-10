@@ -180,7 +180,12 @@ final class AccessStaticPropertiesCheck
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $node->class),
 				sprintf('Access to static property $%s on an unknown class %%s.', SprintfHelper::escapeFormatString($name)),
-				static fn (Type $type): bool => $type->canAccessProperties()->yes() && $type->hasStaticProperty($name)->yes(),
+				static function (Type $type) use ($name): bool {
+					if ($type->isString()->yes()) {
+						$type = $type->getObjectTypeOrClassStringObjectType();
+					}
+					return $type->canAccessProperties()->yes() && $type->hasStaticProperty($name)->yes();
+				},
 			);
 			$classType = $classTypeResult->getType();
 			if ($classType instanceof ErrorType) {
@@ -189,7 +194,10 @@ final class AccessStaticPropertiesCheck
 		}
 
 		if ($classType->isString()->yes()) {
-			return [];
+			$classType = $classType->getObjectTypeOrClassStringObjectType();
+			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
+				return [];
+			}
 		}
 
 		$typeForDescribe = $classType;

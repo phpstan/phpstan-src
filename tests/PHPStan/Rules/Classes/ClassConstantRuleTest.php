@@ -661,4 +661,45 @@ class ClassConstantRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testClassNameString(): void
+	{
+		$this->analyse([__DIR__ . '/data/class-constant-class-name-string.php'], [
+			[
+				'Access to undefined constant ClassConstantClassNameString\\Foo::MISSING.',
+				25,
+			],
+			[
+				'Access to private constant SECRET of class ClassConstantClassNameString\\Foo.',
+				26,
+			],
+			[
+				'Access to undefined constant ClassConstantClassNameString\\Foo::MISSING.',
+				27,
+			],
+			[
+				'Access to undefined constant ClassConstantClassNameString\\Foo::MISSING.',
+				34,
+			],
+			[
+				'Access to undefined constant ClassConstantClassNameString\\Bar|ClassConstantClassNameString\\Foo::SECRET.',
+				41,
+			],
+			[
+				'Access to undefined constant ClassConstantClassNameString\\Foo::OPTIONAL.',
+				57,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.3.0')]
+	public function testBug12387(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12387.php'], [
+			[
+				'Access to protected constant PAGER of class Bug12387\\Model.',
+				23,
+			],
+		]);
+	}
+
 }

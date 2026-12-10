@@ -4180,4 +4180,10 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15978(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15978.php'], []);
+	}
+
 }

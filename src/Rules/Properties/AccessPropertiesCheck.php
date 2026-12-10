@@ -18,6 +18,7 @@ use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Reflection\MissingPropertyFromReflectionException;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
@@ -236,6 +237,8 @@ final class AccessPropertiesCheck
 		} elseif ($scope->canReadProperty($propertyReflection)) {
 			return [];
 		}
+
+		$propertyReflection = InaccessibleClassMemberFinder::findProperty($scope, $propertyReflection, $write);
 
 		if (
 			!$this->phpVersion->supportsAsymmetricVisibility()

@@ -13,6 +13,7 @@ use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\SideEffects;
 use PHPStan\Reflection\SideEffectsFactory;
 use PHPStan\TrinaryLogic;
+use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
@@ -20,19 +21,28 @@ use function count;
 use function implode;
 use function is_bool;
 
+#[ReferencedByTurboExtension(key: 'unionTypeMethodReflection')]
 final class UnionTypeMethodReflection implements ExtendedMethodReflection
 {
 
 	/**
-	 * @param ExtendedMethodReflection[] $methods
+	 * @param non-empty-list<ExtendedMethodReflection> $methods
 	 */
 	public function __construct(private string $methodName, private array $methods)
 	{
 	}
 
+	/**
+	 * @return non-empty-list<ExtendedMethodReflection>
+	 */
+	public function getMethods(): array
+	{
+		return $this->methods;
+	}
+
 	public function getDeclaringClass(): ClassReflection
 	{
-		return $this->methods[0]->getDeclaringClass();
+		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -48,24 +58,12 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function isPrivate(): bool
 	{
-		foreach ($this->methods as $method) {
-			if ($method->isPrivate()) {
-				return true;
-			}
-		}
-
-		return false;
+		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
-		foreach ($this->methods as $method) {
-			if (!$method->isPublic()) {
-				return false;
-			}
-		}
-
-		return true;
+		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPublic();
 	}
 
 	public function getName(): string

@@ -17,7 +17,7 @@ final class UnionTypeUnresolvedMethodPrototypeReflection implements UnresolvedMe
 	private ?self $cachedDoNotResolveTemplateTypeMapToBounds = null;
 
 	/**
-	 * @param UnresolvedMethodPrototypeReflection[] $methodPrototypes
+	 * @param non-empty-list<UnresolvedMethodPrototypeReflection> $methodPrototypes
 	 */
 	public function __construct(
 		private string $methodName,

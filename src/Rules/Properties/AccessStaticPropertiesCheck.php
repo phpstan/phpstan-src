@@ -22,6 +22,7 @@ use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
@@ -307,6 +308,8 @@ final class AccessStaticPropertiesCheck
 		} elseif ($scope->canReadProperty($property)) {
 			return $messages;
 		}
+
+		$property = InaccessibleClassMemberFinder::findProperty($scope, $property, $write);
 
 		if (
 			!$this->phpVersion->supportsAsymmetricVisibilityForStaticProperties()

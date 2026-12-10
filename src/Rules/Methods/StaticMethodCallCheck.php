@@ -20,6 +20,7 @@ use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
 use PHPStan\Rules\ClassNameUsageLocation;
 use PHPStan\Rules\IdentifierRuleError;
+use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\ShouldNotHappenException;
@@ -293,16 +294,17 @@ final class StaticMethodCallCheck
 		}
 
 		if (!$scope->canCallMethod($method)) {
+			$inaccessibleMethod = InaccessibleClassMemberFinder::findMethod($scope, $method);
 			$errors = array_merge($errors, [
 				RuleErrorBuilder::message(sprintf(
 					'Call to %s %s %s() of class %s.',
-					$method->isPrivate() ? 'private' : 'protected',
-					$method->isStatic() ? 'static method' : 'method',
-					$method->getName(),
-					$method->getDeclaringClass()->getDisplayName(),
+					$inaccessibleMethod->isPrivate() ? 'private' : 'protected',
+					$inaccessibleMethod->isStatic() ? 'static method' : 'method',
+					$inaccessibleMethod->getName(),
+					$inaccessibleMethod->getDeclaringClass()->getDisplayName(),
 				))
 					->line($astName->getStartLine())
-					->identifier(sprintf('staticMethod.%s', $method->isPrivate() ? 'private' : 'protected'))
+					->identifier(sprintf('staticMethod.%s', $inaccessibleMethod->isPrivate() ? 'private' : 'protected'))
 					->build(),
 			]);
 		}

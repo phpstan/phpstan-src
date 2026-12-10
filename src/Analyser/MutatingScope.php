@@ -66,6 +66,9 @@ use PHPStan\Reflection\Php\PhpFunctionFromParserNodeReflection;
 use PHPStan\Reflection\Php\PhpMethodFromParserNodeReflection;
 use PHPStan\Reflection\PropertyReflection;
 use PHPStan\Reflection\SideEffects;
+use PHPStan\Reflection\Type\UnionTypeClassConstantReflection;
+use PHPStan\Reflection\Type\UnionTypeMethodReflection;
+use PHPStan\Reflection\Type\UnionTypePropertyReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -7036,18 +7039,49 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function canAccessProperty(PropertyReflection $propertyReflection): bool
 	{
+		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
+				if (!$this->canAccessProperty($memberPropertyReflection)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		return $this->canAccessClassMember($propertyReflection);
 	}
 
 	/** @api */
 	public function canReadProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
+		// the property of a union is accessed on any one of its members
+		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
+				if (!$this->canReadProperty($memberPropertyReflection)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		return $this->canAccessClassMember($propertyReflection);
 	}
 
 	/** @api */
 	public function canWriteProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
+		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
+				if (!$this->canWriteProperty($memberPropertyReflection)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		if (!$propertyReflection->isPrivateSet() && !$propertyReflection->isProtectedSet()) {
 			return $this->canAccessClassMember($propertyReflection);
 		}
@@ -7095,6 +7129,16 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canCallMethod(MethodReflection $methodReflection): bool
 	{
+		if ($methodReflection instanceof UnionTypeMethodReflection) {
+			foreach ($methodReflection->getMethods() as $memberMethodReflection) {
+				if (!$this->canCallMethod($memberMethodReflection)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		if ($this->canAccessClassMember($methodReflection)) {
 			return true;
 		}
@@ -7105,6 +7149,16 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canAccessConstant(ClassConstantReflection $constantReflection): bool
 	{
+		if ($constantReflection instanceof UnionTypeClassConstantReflection) {
+			foreach ($constantReflection->getConstants() as $memberConstantReflection) {
+				if (!$this->canAccessConstant($memberConstantReflection)) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		return $this->canAccessClassMember($constantReflection);
 	}
 

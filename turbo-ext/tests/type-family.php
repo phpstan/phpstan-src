@@ -3903,6 +3903,16 @@ $compoundOthers = static fn (string $union, string $benevolent, string $intersec
 			}
 		}
 	}
+	// a constant declared by several union members combines their constants
+	foreach (['dateTimes' => [new \PHPStan\Type\ObjectType(\DateTime::class), new \PHPStan\Type\ObjectType(\DateTimeImmutable::class)], 'dateTimeAndException' => [new \PHPStan\Type\ObjectType(\DateTime::class), new \PHPStan\Type\ObjectType(\Exception::class)]] as $name => $members) {
+		$subject = new $unionClass($members);
+		try {
+			$constant = $subject->getConstant('ATOM');
+			$r["$name getConstant ATOM"] = [get_class($constant), $constant->getName(), $constant->getDeclaringClass()->getName(), $constant->isPublic(), $constant->isPrivate(), $view($constant->getValueType())];
+		} catch (\Throwable $e) {
+			$r["$name getConstant ATOM"] = [get_class($e), $e->getMessage()];
+		}
+	}
 	// the family through the combinator, the way the analysis exercises it
 	foreach (['intString', 'nullableInt', 'consts','constStringsNullable', 'objects', 'intersections', 'benevolent', 'benevolentConsts', 'templateUnion', 'nonEmptyString', 'nonEmptyList', 'listWithOffsets', 'arrayWithOffsetA', 'oversized', 'objectWithMethod', 'callableArray', 'templateIntersection'] as $name) {
 		$subject = $subjects[$name];

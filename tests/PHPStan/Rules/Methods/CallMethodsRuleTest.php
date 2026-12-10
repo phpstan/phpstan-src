@@ -4973,4 +4973,21 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionMemberVisibility(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/union-member-visibility.php'], [
+			[
+				'Call to protected method m() of class UnionMemberVisibilityMethods\\C.',
+				39,
+			],
+			[
+				'Call to protected method m() of class UnionMemberVisibilityMethods\\C.',
+				70,
+			],
+		]);
+	}
+
 }

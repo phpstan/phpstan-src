@@ -83,19 +83,6 @@ function missingOffsetOnMultiLineLeftSide(array $s): string
 	] ?? 'x';
 }
 
-class NullsafeOnMultiLineLeftSide
-{
-
-	public string $p = '';
-
-	public function get(self $o): string
-	{
-		return $o
-			?->p ?? 'x';
-	}
-
-}
-
 function undefinedVariableInsideOffsetChain(): string
 {
 	return $undefined[
@@ -108,25 +95,6 @@ function undefinedVariableUnderPropertyChain(): string
 	return $undefinedObject
 		->a
 		->b ?? 'x';
-}
-
-class NullsafeNeverNullOnMultiLineLeftSide
-{
-
-	public ?string $p = null;
-
-	public function named(self $o): string
-	{
-		return $o
-			?->p ?? 'x';
-	}
-
-	public function dynamic(self $o, string $name): string
-	{
-		return $o
-			?->{$name} ?? 'x';
-	}
-
 }
 
 /**

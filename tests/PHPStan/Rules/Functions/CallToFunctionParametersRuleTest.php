@@ -4180,4 +4180,38 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug3136(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-3136.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testUnionArgumentGenericParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-argument-generic-parameter.php'], [
+			[
+				'Parameter #2 $value of function UnionArgumentGenericParameter\\put expects UnionArgumentGenericParameter\\B, UnionArgumentGenericParameter\\A given.',
+				73,
+			],
+			[
+				'Parameter #1 $first of function UnionArgumentGenericParameter\\sameType expects UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A|UnionArgumentGenericParameter\\B>, UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A>|UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\B> given.',
+				75,
+				'Template type T on class UnionArgumentGenericParameter\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $second of function UnionArgumentGenericParameter\\sameType expects UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A|UnionArgumentGenericParameter\\B>, UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A>|UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\B> given.',
+				75,
+				'Template type T on class UnionArgumentGenericParameter\\Box is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+			],
+			[
+				'Parameter #2 $value of function UnionArgumentGenericParameter\\put expects UnionArgumentGenericParameter\\B, UnionArgumentGenericParameter\\A given.',
+				97,
+			],
+			[
+				'Parameter #1 $box of function UnionArgumentGenericParameter\\run expects UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A>, int|UnionArgumentGenericParameter\\Box<UnionArgumentGenericParameter\\A> given.',
+				103,
+			],
+		]);
+	}
+
 }

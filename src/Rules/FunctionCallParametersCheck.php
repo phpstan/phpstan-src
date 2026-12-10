@@ -5,6 +5,7 @@ namespace PHPStan\Rules;
 use Closure;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\BinaryOp\Identical;
 use PHPStan\Analyser\AnalysedFileDependencyCollector;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\DependencyTracker;
@@ -13,9 +14,11 @@ use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Internal\CombinationsHelper;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Reflection\ConstantReflection;
+use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\GenericParametersAcceptorResolver;
@@ -31,6 +34,7 @@ use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\ConditionalType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ErrorType;
@@ -47,12 +51,14 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
+use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use function array_fill;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
 use function array_merge;
+use function array_values;
 use function count;
 use function implode;
 use function in_array;
@@ -74,6 +80,9 @@ final class FunctionCallParametersCheck
 	 * its arguments do not correspond to the arguments of the node in the file, so it cannot be fixed.
 	 */
 	public const NOT_FIXABLE_CALL_ATTRIBUTE = 'phpstanNotFixableCall';
+
+	/** How many combinations of union arguments' members a call is checked with, see checkUnionArgumentsPerMember(). */
+	private const UNION_ARGUMENT_COMBINATIONS_LIMIT = 16;
 
 	public function __construct(
 		private RuleLevelHelper $ruleLevelHelper,
@@ -134,6 +143,51 @@ final class FunctionCallParametersCheck
 		array $wholeCalleeVariants = [],
 	): array
 	{
+		$unionArguments = $calleeReflection !== null && $parametersAcceptor instanceof ResolvedFunctionVariant && !$funcCall->isPartialFunctionApplication()
+			? $this->findRejectedUnionArguments($parametersAcceptor, $scope, $funcCall)
+			: [];
+		if ($unionArguments !== []) {
+			$memberErrors = $this->checkUnionArgumentsPerMember(
+				$unionArguments,
+				$scope,
+				$funcCall,
+				$calleeReflection,
+				fn (ParametersAcceptor $memberAcceptor, Scope&NodeCallbackInvoker&CollectedDataEmitter $memberScope, bool $isFirst): array => $this->check(
+					$memberAcceptor,
+					$memberScope,
+					$isBuiltin,
+					$funcCall,
+					$nodeType,
+					$acceptsNamedArguments,
+					$singleInsufficientParameterMessage,
+					$pluralInsufficientParametersMessage,
+					$singleInsufficientParameterInVariadicFunctionMessage,
+					$pluralInsufficientParametersInVariadicFunctionMessage,
+					$singleInsufficientParameterWithOptionalParametersMessage,
+					$pluralInsufficientParametersWithOptionalParametersMessage,
+					$wrongArgumentTypeMessage,
+					$voidReturnTypeUsed,
+					$parameterPassedByReferenceMessage,
+					$unresolvableTemplateTypeMessage,
+					$missingParameterMessage,
+					$unknownParameterMessage,
+					$unresolvableReturnTypeMessage,
+					$unresolvableParameterTypeMessage,
+					$namedArgumentMessage,
+					$invalidConstantMessage,
+					$exclusiveConstantsMessage,
+					$bitmaskNotAllowedMessage,
+					$isFirst ? $renamedNamedArgumentParameterData : null,
+					$calleeReflection,
+					$namedCallVariants,
+					$wholeCalleeVariants,
+				),
+			);
+			if ($memberErrors !== null) {
+				return $memberErrors;
+			}
+		}
+
 		if ($funcCall instanceof Node\Expr\MethodCall || $funcCall instanceof Node\Expr\StaticCall || $funcCall instanceof Node\Expr\FuncCall) {
 			$funcCallLine = $funcCall->name->getStartLine();
 		} else {
@@ -787,6 +841,155 @@ final class FunctionCallParametersCheck
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Union arguments that a parameter declared with template types rejects, like
+	 * Container<A>|Container<B> for Container<T>, which infers T as A|B.
+	 *
+	 * @return array<int, list<Type>> the members of each such argument, by the argument's position in the call
+	 */
+	private function findRejectedUnionArguments(ResolvedFunctionVariant $parametersAcceptor, Scope $scope, Node\Expr\CallLike $funcCall): array
+	{
+		$parameters = $parametersAcceptor->getParameters();
+		$originalParameters = $parametersAcceptor->getOriginalParametersAcceptor()->getParameters();
+		$unionArguments = [];
+		foreach ($funcCall->getArgs() as $i => $arg) {
+			if ($arg->unpack) {
+				continue;
+			}
+
+			$position = self::findParameterPosition($parameters, $arg, $i);
+			if (
+				$position === null
+				|| !isset($originalParameters[$position])
+				|| !$originalParameters[$position]->getType()->hasTemplateOrLateResolvableType()
+			) {
+				continue;
+			}
+
+			$argType = $scope->getType($arg->value);
+			if (
+				!$argType instanceof UnionType
+				|| $argType instanceof BenevolentUnionType
+				|| $argType instanceof TemplateType
+				|| $this->ruleLevelHelper->accepts(TypeUtils::resolveLateResolvableTypes($parameters[$position]->getType()), $argType, $scope->isDeclareStrictTypes())->result
+			) {
+				continue;
+			}
+
+			$unionArguments[$i] = $argType->getTypes();
+		}
+
+		return $unionArguments;
+	}
+
+	/**
+	 * A union argument that a generic parameter rejects with the template types inferred
+	 * from the whole union is accepted when the call suits each of its members: the call
+	 * is checked once per member, with the scope narrowed to `$argument === member`, so
+	 * arguments that vary together with it, like the same variable passed twice or one
+	 * assigned in the same branches, are read as what they are for that member. The way
+	 * CallMethodsRule checks a call on a union receiver.
+	 *
+	 * @param non-empty-array<int, list<Type>> $unionArguments
+	 * @param Closure(ParametersAcceptor, Scope&NodeCallbackInvoker&CollectedDataEmitter, bool): list<IdentifierRuleError> $check
+	 * @return list<IdentifierRuleError>|null null when a member's own argument is still rejected, then the whole union is reported
+	 */
+	private function checkUnionArgumentsPerMember(
+		array $unionArguments,
+		Scope&NodeCallbackInvoker&CollectedDataEmitter $scope,
+		Node\Expr\FuncCall|Node\Expr\MethodCall|Node\Expr\StaticCall|Node\Expr\New_ $funcCall,
+		FunctionReflection|MethodReflection $calleeReflection,
+		Closure $check,
+	): ?array
+	{
+		$combinationsCount = 1;
+		foreach ($unionArguments as $members) {
+			$combinationsCount *= count($members);
+		}
+		if ($combinationsCount > self::UNION_ARGUMENT_COMBINATIONS_LIMIT) {
+			return null;
+		}
+
+		$args = $funcCall->getArgs();
+		$variants = $calleeReflection->getVariants();
+		$namedArgumentsVariants = $calleeReflection instanceof FunctionReflection || $calleeReflection instanceof ExtendedMethodReflection
+			? $calleeReflection->getNamedArgumentsVariants()
+			: null;
+		$positions = array_keys($unionArguments);
+		$memberChecks = [];
+		foreach (CombinationsHelper::combinations(array_values($unionArguments)) as $combination) {
+			$memberScope = $scope;
+			foreach ($positions as $k => $i) {
+				$memberScope = $memberScope->filterByTruthyValue(new Identical($args[$i]->value, new TypeExpr($combination[$k])));
+			}
+
+			$memberArgTypes = [];
+			foreach ($positions as $i) {
+				$memberArgTypes[$i] = $memberScope->getType($args[$i]->value);
+			}
+			foreach ($memberArgTypes as $memberArgType) {
+				// a combination that cannot happen, like different members of one variable passed twice
+				if ($memberArgType instanceof NeverType) {
+					continue 2;
+				}
+			}
+
+			$memberAcceptor = ParametersAcceptorSelector::selectFromArgs($memberScope, $args, $variants, $namedArgumentsVariants);
+			$memberParameters = $memberAcceptor->getParameters();
+			foreach ($memberArgTypes as $i => $memberArgType) {
+				$position = self::findParameterPosition($memberParameters, $args[$i], $i);
+				if (
+					$position === null
+					|| !$this->ruleLevelHelper->accepts(TypeUtils::resolveLateResolvableTypes($memberParameters[$position]->getType()), $memberArgType, $memberScope->isDeclareStrictTypes())->result
+				) {
+					return null;
+				}
+			}
+
+			$memberChecks[] = [$memberAcceptor, $memberScope];
+		}
+
+		if ($memberChecks === []) {
+			return null;
+		}
+
+		$errors = [];
+		foreach ($memberChecks as $k => [$memberAcceptor, $memberScope]) {
+			foreach ($check($memberAcceptor, $memberScope, $k === 0) as $error) {
+				$errors[$error->getMessage()] = $error;
+			}
+		}
+
+		return array_values($errors);
+	}
+
+	/**
+	 * @param list<ParameterReflection> $parameters
+	 */
+	private static function findParameterPosition(array $parameters, Node\Arg $arg, int $argPosition): ?int
+	{
+		if ($arg->name !== null) {
+			foreach ($parameters as $position => $parameter) {
+				if ($parameter->getName() === $arg->name->toString()) {
+					return $position;
+				}
+			}
+
+			return null;
+		}
+
+		if (isset($parameters[$argPosition])) {
+			return $argPosition;
+		}
+
+		$lastPosition = count($parameters) - 1;
+		if ($lastPosition >= 0 && $parameters[$lastPosition]->isVariadic()) {
+			return $lastPosition;
+		}
+
+		return null;
 	}
 
 	/**

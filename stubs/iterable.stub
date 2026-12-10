@@ -59,7 +59,7 @@ interface RecursiveIterator extends Iterator
 /**
  * @template-covariant TKey
  * @template-covariant TValue
- * @template TSend
+ * @template-contravariant TSend
  * @template-covariant TReturn
  *
  * @implements Iterator<TKey, TValue>

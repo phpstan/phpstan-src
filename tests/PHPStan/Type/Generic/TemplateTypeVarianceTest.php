@@ -40,7 +40,7 @@ class TemplateTypeVarianceTest extends PHPStanTestCase
 		yield [TemplateTypeVariance::createCovariant(), $benevolent(), new UnionType([new IntegerType(), new StringType()]), $yes, $yes, $yes, $yes];
 		yield [TemplateTypeVariance::createCovariant(), new UnionType([new IntegerType(), new StringType()]), $benevolent(), $yes, $yes, $yes, $yes];
 
-		yield [TemplateTypeVariance::createContravariant(), new MixedType(), new IntegerType(), $yes, $yes, $maybe, $yes];
+		yield [TemplateTypeVariance::createContravariant(), new MixedType(), new IntegerType(), $maybe, $yes, $maybe, $yes];
 		yield [TemplateTypeVariance::createContravariant(), new IntegerType(), $benevolent(), $yes, $yes, $yes, $maybe];
 	}
 

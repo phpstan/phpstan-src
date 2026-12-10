@@ -51,7 +51,12 @@ inline constexpr char strings[] =
 	"context\0" /* 371 */
 	"PHPStan\\Analyser\\ExpressionContext\0" /* 379 */
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 414 */
-	"processExpr"; /* 448 */
+	"processExpr\0" /* 448 */
+	"classReflection\0" /* 460 */
+	"PHPStan\\Reflection\\ClassReflection\0" /* 476 */
+	"subjectType\0" /* 511 */
+	"PHPStan\\Type\\Type\0" /* 523 */
+	"inferTypeArguments"; /* 541 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 24), /* __construct $expressionResultFactory */
 	reg::packed(65, 0, 88), /* __construct $defaultNarrowingHelper */
@@ -65,6 +70,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(358, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
 	reg::packed(371, 0, 379), /* processExpr $context */
 	reg::packed(184, 0, 414), /* processExpr return */
+	reg::packed(460, 0, 476), /* inferTypeArguments $classReflection */
+	reg::packed(511, 0, 523), /* inferTypeArguments $subjectType */
+	reg::packed(184, 0, 523), /* inferTypeArguments return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -74,6 +82,7 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 147 /* __construct */, 2, 0, 2, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 185 /* supports */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 448 /* processExpr */, 7, 4, 7, 11, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig inferTypeArguments = { { 541 /* inferTypeArguments */, 2, 12, 2, 14, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::InstanceofHandler

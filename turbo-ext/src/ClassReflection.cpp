@@ -3883,6 +3883,10 @@ public:
 			}
 		}
 
+		zv::Val givenTemplateTypeMap = callOn(resolvedAncestor, PT_LC("getpossiblyincompleteactivetemplatetypemap"), 0, NULL);
+		if (UNEXPECTED(givenTemplateTypeMap.isUndef())) return zv::Val();
+		zv::Val givenTypes = pt_template_type_map_get_types(givenTemplateTypeMap.raw());
+		if (UNEXPECTED(givenTypes.isUndef())) return zv::Val();
 		zv::Arr resolvedTypeMap = zv::Arr::empty();
 		zv::Val resolvedActiveTemplateTypeMap = callOn(resolvedAncestor, PT_LC("getactivetemplatetypemap"), 0, NULL);
 		if (UNEXPECTED(resolvedActiveTemplateTypeMap.isUndef())) return zv::Val();
@@ -3892,6 +3896,9 @@ public:
 			if (entry.stringKeyOrNull() == NULL) continue;
 			zval *templateType = zend_hash_find(ancestorMapping.table(), entry.stringKeyOrNull());
 			if (templateType == NULL) continue;
+			/* an argument the ancestor was not given determines nothing */
+			zval *givenType = zend_hash_find(Z_ARRVAL_P(givenTypes.raw()), entry.stringKeyOrNull());
+			if (givenType != NULL && zv::Ref(givenType).deref().instanceOf(pt_ce_error_type)) continue;
 
 			zv::Val type = zv::Val::copyOf(entry.value().deref());
 			if (mapArgument != NULL) {

@@ -169,7 +169,9 @@ final class TemplateTypeVariance
 		}
 
 		if (!$strict) {
-			if ($a instanceof MixedType && !$a instanceof TemplateType) {
+			// in a contravariant position, the type argument is what gets written in,
+			// so an expected mixed takes only an object that accepts any value
+			if ($a instanceof MixedType && !$a instanceof TemplateType && !$this->contravariant()) {
 				return IsSuperTypeOfResult::createYes();
 			}
 

@@ -382,7 +382,9 @@ zv::Val TemplateTypeVariance::isValidVariance(zval *templateType, zval *a, zval 
 	bool bIsBenevolent = zv::Ref(b).instanceOf(pt_ce_benevolent_union_type);
 
 	if (!strict) {
-		if (aIsPlainMixed) return pt_type_is_super_type_of_result(PT_TRI_YES);
+		/* in a contravariant position, the type argument is what gets written in,
+		 * so an expected mixed takes only an object that accepts any value */
+		if (aIsPlainMixed && thisValue != CONTRAVARIANT) return pt_type_is_super_type_of_result(PT_TRI_YES);
 
 		if (aIsBenevolent) {
 			zend_long isSuperType = isSuperTypeOfValue(a, b);

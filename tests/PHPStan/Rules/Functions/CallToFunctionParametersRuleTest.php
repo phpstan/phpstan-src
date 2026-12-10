@@ -4186,4 +4186,14 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15978.php'], []);
 	}
 
+	public function testContravariantTypeArguments(): void
+	{
+		$this->analyse([__DIR__ . '/data/contravariant-type-arguments.php'], [
+			[
+				'Parameter #1 $sink of function ContravariantTypeArguments\\putAnything expects ContravariantTypeArguments\\Sink<mixed>, ContravariantTypeArguments\\Sink<int> given.',
+				38,
+			],
+		]);
+	}
+
 }

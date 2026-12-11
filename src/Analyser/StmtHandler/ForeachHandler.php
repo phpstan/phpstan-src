@@ -259,7 +259,7 @@ final class ForeachHandler implements StmtHandler
 				do {
 					$prevScope = $bodyScope;
 					// a warm start begins at the loop's entry already
-					$bodyScope = $bodyScope === $loopEntryScope ? $bodyScope : $bodyScope->mergeWith($loopEntryScope, true, true);
+					$bodyScope = $bodyScope === $loopEntryScope ? $bodyScope : $bodyScope->mergeWith($loopEntryScope, true, true, $entryScope);
 					if ($prevEntryScope !== null && $bodyScope->equals($prevEntryScope)) {
 						// walking is deterministic in the entry scope - an unchanged entry
 						// reproduces the previous pass's exit, so the verification walk is skipped
@@ -329,7 +329,7 @@ final class ForeachHandler implements StmtHandler
 		if (!$entryConverged) {
 			// a body state that did not converge may still reach the guards
 			// a vacuous conditional excludes, so only a fixpoint keeps them
-			$bodyScope = $bodyScope->mergeWith($loopEntryScope, !$iterationLimitReached, true);
+			$bodyScope = $bodyScope->mergeWith($loopEntryScope, !$iterationLimitReached, true, $entryScope);
 		}
 		$finalEntryScope = $bodyScope;
 		// an unrolled loop walks each key from its own entry, without a head
@@ -388,7 +388,7 @@ final class ForeachHandler implements StmtHandler
 
 		foreach ($finalScopeResult->getExitPointsByType(Continue_::class) as $continueExitPoint) {
 			$continueScope = $continueExitPoint->getScope();
-			$finalScope = $finalScope === null ? $continueScope : $continueScope->mergeWith($finalScope, true);
+			$finalScope = $finalScope === null ? $continueScope : $continueScope->mergeWith($finalScope, true, false, $entryScope);
 			if ($trackingExpr === null || !$continueScope->hasExpressionType($trackingExpr)->yes()) {
 				$continueExitPointHasUnoriginalKeyType = true;
 				continue;
@@ -397,7 +397,7 @@ final class ForeachHandler implements StmtHandler
 		}
 		$breakExitPoints = $finalScopeResult->getExitPointsByType(Break_::class);
 		foreach ($breakExitPoints as $breakExitPoint) {
-			$finalScope = $finalScope === null ? $breakExitPoint->getScope() : $breakExitPoint->getScope()->mergeWith($finalScope, true);
+			$finalScope = $finalScope === null ? $breakExitPoint->getScope() : $breakExitPoint->getScope()->mergeWith($finalScope, true, false, $entryScope);
 		}
 		$finalScope ??= $finalScopeResult->getScope();
 
@@ -526,6 +526,8 @@ final class ForeachHandler implements StmtHandler
 			$finalScope = $finalScope->mergeWith(
 				$this->container->getByType(ForeachEmptyOrObjectNarrowingHelper::class)->narrowToEmptyOrObject($nodeScopeResolver, $scope, $stmt->expr, $condResult, $storage),
 				true,
+				false,
+				$entryScope,
 			);
 		} elseif ($isIterableAtLeastOnce->no() || $finalScopeResult->isAlwaysTerminating()) {
 			$finalScope = $scope;

@@ -9813,9 +9813,9 @@ public:
 	}
 
 	/* (twin 4388) */
-	zv::Val mergeWith(zval *otherScope, bool preserveVacuousConditionals, bool joinsIterations)
+	zv::Val mergeWith(zval *otherScope, bool preserveVacuousConditionals, bool joinsIterations, zval *branchedFrom)
 	{
-		zv::Val merged = mergeWithVariableState(otherScope, preserveVacuousConditionals, joinsIterations);
+		zv::Val merged = mergeWithVariableState(otherScope, preserveVacuousConditionals, joinsIterations, branchedFrom);
 		if (UNEXPECTED(merged.isUndef())) return zv::Val();
 		zend_object *mergedObject = requireObject(merged, "addTemplateArgumentConstraints");
 		if (UNEXPECTED(mergedObject == NULL)) return zv::Val();
@@ -9958,7 +9958,7 @@ public:
 		return 1;
 	}
 
-	zv::Val mergeWithVariableState(zval *otherScopeZval, bool preserveVacuousConditionals, bool joinsIterations)
+	zv::Val mergeWithVariableState(zval *otherScopeZval, bool preserveVacuousConditionals, bool joinsIterations, zval *branchedFromZval)
 	{
 		if (otherScopeZval == NULL || Z_TYPE_P(otherScopeZval) != IS_OBJECT) return self_();
 		zend_object *otherScope = Z_OBJ_P(otherScopeZval);
@@ -10016,10 +10016,20 @@ public:
 		zv::Val conditionalExpressions = pt_scope_ops_intersect_conditional_expressions(ourConditionalExpressions.table(), theirConditionalExpressions.table());
 		if (UNEXPECTED(conditionalExpressions.isUndef())) return zv::Val();
 		if (preserveVacuousConditionals) {
-			zv::Val preserved = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), theirExpressionTypes.table(), joinsIterations);
+			/* the conditional expressions of the scope both branches came
+			 * from; NULL when unknown, which widens no holder */
+			zv::Arr branchedFromConditionalExpressions;
+			HashTable *branchedFromTable = NULL;
+			if (branchedFromZval != NULL && Z_TYPE_P(branchedFromZval) == IS_OBJECT) {
+				HashTable *table = otherTable(Z_OBJ_P(branchedFromZval), PT_MS_PROP_CONDITIONAL_EXPRESSIONS, PT_LC("conditionalExpressions"));
+				if (UNEXPECTED(table == NULL)) return zv::Val();
+				branchedFromConditionalExpressions = zv::Arr::copyOfTable(table);
+				branchedFromTable = branchedFromConditionalExpressions.table();
+			}
+			zv::Val preserved = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), ourConditionalExpressions.table(), ourExpressionTypes.table(), theirExpressionTypes.table(), joinsIterations, branchedFromTable);
 			if (UNEXPECTED(preserved.isUndef())) return zv::Val();
 			conditionalExpressions = std::move(preserved);
-			zv::Val preservedTheirs = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), theirConditionalExpressions.table(), ourExpressionTypes.table(), joinsIterations);
+			zv::Val preservedTheirs = preserveVacuousConditionalExpressions(Z_ARRVAL_P(conditionalExpressions.raw()), theirConditionalExpressions.table(), theirExpressionTypes.table(), ourExpressionTypes.table(), joinsIterations, branchedFromTable);
 			if (UNEXPECTED(preservedTheirs.isUndef())) return zv::Val();
 			conditionalExpressions = std::move(preservedTheirs);
 		}
@@ -10368,7 +10378,7 @@ public:
 	/* private (twin 4527) — rescues one-sided conditional holders across an
 	 * if-merge; a join of different loop iterations rescues no holder about
 	 * a call */
-	static zv::Val preserveVacuousConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *sourceConditionalExpressions, HashTable *otherExpressionTypes, bool joinsIterations)
+	static zv::Val preserveVacuousConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *sourceConditionalExpressions, HashTable *sourceExpressionTypes, HashTable *otherExpressionTypes, bool joinsIterations, HashTable *branchedFromConditionalExpressions)
 	{
 		zv::Arr result = zv::Arr::copyOfTable(currentConditionalExpressions);
 		/* holders share guards: whether the other side rules out a guard
@@ -10466,18 +10476,76 @@ public:
 					zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(typeHolderType.raw()));
 					return zv::Val();
 				}
-				bool yes;
-				if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(typeHolderType.raw()), otherTargetType.raw(), yes))) return zv::Val();
-				if (!yes) continue;
 				/* array shapes are unsealed in isSuperTypeOf() - the consequent
 				 * only holds on both paths when the other branch's state adds
 				 * nothing to it */
-				zv::Val united = unionTypes(typeHolderType.raw(), otherTargetType.raw());
-				if (UNEXPECTED(united.isUndef())) return zv::Val();
+				zv::Val joined = unionTypes(typeHolderType.raw(), otherTargetType.raw());
+				if (UNEXPECTED(joined.isUndef())) return zv::Val();
 				bool unchanged;
-				if (UNEXPECTED(!typeEquals(united.raw(), typeHolderType.raw(), unchanged))) return zv::Val();
-				if (!unchanged) continue;
-				if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+				if (UNEXPECTED(!typeEquals(joined.raw(), typeHolderType.raw(), unchanged))) return zv::Val();
+				if (unchanged) {
+					if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
+					continue;
+				}
+
+				/* only a holder this branch gained since the scope both
+				 * branches came from is widened */
+				if (branchedFromConditionalExpressions == NULL) continue;
+				zval *branchedFromHolders = pt_ht_find(branchedFromConditionalExpressions, exprKey, exprIndex);
+				if (branchedFromHolders != NULL) {
+					ZVAL_DEREF(branchedFromHolders);
+					if (Z_TYPE_P(branchedFromHolders) == IS_ARRAY) {
+						zval *branchedFromHolder = pt_ht_find(Z_ARRVAL_P(branchedFromHolders), key, keyIndex);
+						if (branchedFromHolder != NULL && Z_TYPE_P(branchedFromHolder) != IS_NULL) continue;
+					}
+				}
+
+				/* otherwise the guard leaves the target the consequent on this
+				 * path and its state on the other one; only guards of a few known
+				 * values match exactly what they say */
+				bool finiteGuards = true;
+				for (auto guardEntry : zv::ArrRef(conditions.raw())) {
+					zv::Val guardType = holderType(guardEntry.value());
+					if (UNEXPECTED(guardType.isUndef())) return zv::Val();
+					if (UNEXPECTED(Z_TYPE_P(guardType.raw()) != IS_OBJECT)) {
+						zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(guardType.raw()));
+						return zv::Val();
+					}
+					zv::Val finiteTypes = pt_type_call(Z_OBJ_P(guardType.raw()), PT_LC("getfinitetypes"), 0, NULL);
+					if (UNEXPECTED(finiteTypes.isUndef())) return zv::Val();
+					if (Z_TYPE_P(finiteTypes.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(finiteTypes.raw())) == 0) {
+						finiteGuards = false;
+						break;
+					}
+				}
+				if (!finiteGuards) continue;
+
+				/* widened like the joins of scopes; it tells something only when
+				 * this path's state is not already in it */
+				zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, joined.raw());
+				if (UNEXPECTED(widened.isUndef())) return zv::Val();
+				zval *sourceTargetHolder = pt_ht_find(sourceExpressionTypes, exprKey, exprIndex);
+				if (sourceTargetHolder == NULL) continue;
+				zv::Val sourceTargetType = holderType(zv::Ref(sourceTargetHolder));
+				if (UNEXPECTED(sourceTargetType.isUndef())) return zv::Val();
+				if (UNEXPECTED(Z_TYPE_P(widened.raw()) != IS_OBJECT)) {
+					zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(widened.raw()));
+					return zv::Val();
+				}
+				bool covered;
+				if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(widened.raw()), sourceTargetType.raw(), covered))) return zv::Val();
+				if (covered) continue;
+				zv::Val typeHolderExpr = holderExpr(typeHolder.ref());
+				if (UNEXPECTED(typeHolderExpr.isUndef())) return zv::Val();
+				zval widenedTypeHolder;
+				pt_holder_create(&widenedTypeHolder, typeHolderExpr.raw(), widened.raw(), certainty);
+				zv::Val widenedTypeHolderValue = zv::Val::adopt(widenedTypeHolder);
+				zv::Val widenedHolder = newConditionalExpressionHolder(conditions.ref(), widenedTypeHolderValue.ref());
+				if (UNEXPECTED(widenedHolder.isUndef())) return zv::Val();
+				zend_string *widenedKey = conditionalHolderKey(widenedHolder.ref());
+				if (UNEXPECTED(widenedKey == NULL)) return zv::Val();
+				zv::Str widenedKeyString = zv::Str::adopt(widenedKey);
+				if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, widenedKeyString.get(), 0, widenedHolder.ref()))) return zv::Val();
 			}
 		}
 
@@ -14358,13 +14426,15 @@ static void ZEND_FASTCALL msMergeWith(INTERNAL_FUNCTION_PARAMETERS)
 	zval *otherScope;
 	bool preserveVacuousConditionals = false;
 	bool joinsIterations = false;
-	ZEND_PARSE_PARAMETERS_START(1, 3)
+	zval *branchedFrom = NULL;
+	ZEND_PARSE_PARAMETERS_START(1, 4)
 		Z_PARAM_OBJECT_OF_CLASS_OR_NULL(otherScope, pt_ce_mutating_scope)
 		Z_PARAM_OPTIONAL
 		Z_PARAM_BOOL(preserveVacuousConditionals)
 		Z_PARAM_BOOL(joinsIterations)
+		Z_PARAM_OBJECT_OF_CLASS_OR_NULL(branchedFrom, pt_ce_mutating_scope)
 	ZEND_PARSE_PARAMETERS_END();
-	PT_RETURN_VAL(PT_THIS.mergeWith(otherScope, preserveVacuousConditionals, joinsIterations));
+	PT_RETURN_VAL(PT_THIS.mergeWith(otherScope, preserveVacuousConditionals, joinsIterations, branchedFrom));
 }
 
 zv::Val pt_mutating_scope_get_template_argument_constraints(zend_object *scope)
@@ -14416,16 +14486,20 @@ bool pt_mutating_scope_native_types_promoted(zend_object *scope, bool &out)
 	return MutatingScope::scopeNativeTypesPromoted(scope, out);
 }
 
-zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals, bool joinsIterations)
+zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals, bool joinsIterations, zval *branchedFrom)
 {
 	if (otherScope != NULL && Z_TYPE_P(otherScope) == IS_NULL) {
 		otherScope = NULL;
 	}
+	if (branchedFrom != NULL && Z_TYPE_P(branchedFrom) == IS_NULL) {
+		branchedFrom = NULL;
+	}
 	if (EXPECTED(scope->ce == pt_ce_mutating_scope || PT_TYPE_METHOD_IS(scope, PT_LC("mergewith"), msMergeWith))) {
 		/* the handler's Z_PARAM_OBJECT_OF_CLASS_OR_NULL check */
-		if (EXPECTED(otherScope == NULL || instanceof_function(Z_OBJCE_P(otherScope), pt_ce_mutating_scope))) return MutatingScope(scope).mergeWith(otherScope, preserveVacuousConditionals, joinsIterations);
+		if (EXPECTED((otherScope == NULL || instanceof_function(Z_OBJCE_P(otherScope), pt_ce_mutating_scope))
+			&& (branchedFrom == NULL || instanceof_function(Z_OBJCE_P(branchedFrom), pt_ce_mutating_scope)))) return MutatingScope(scope).mergeWith(otherScope, preserveVacuousConditionals, joinsIterations, branchedFrom);
 	}
-	zval argv[3];
+	zval argv[4];
 	if (otherScope != NULL) {
 		ZVAL_COPY_VALUE(&argv[0], otherScope);
 	} else {
@@ -14433,7 +14507,12 @@ zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool 
 	}
 	ZVAL_BOOL(&argv[1], preserveVacuousConditionals);
 	ZVAL_BOOL(&argv[2], joinsIterations);
-	return pt_type_call(scope, PT_LC("mergewith"), 3, argv);
+	if (branchedFrom != NULL) {
+		ZVAL_COPY_VALUE(&argv[3], branchedFrom);
+	} else {
+		ZVAL_NULL(&argv[3]);
+	}
+	return pt_type_call(scope, PT_LC("mergewith"), 4, argv);
 }
 
 /* the entries the helper ports call (MethodCallReturnTypeHelper.cpp,

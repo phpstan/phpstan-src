@@ -44,6 +44,11 @@ class InvalidPHPStanDocTagRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testCallOnConcreteClass(): void
+	{
+		$this->analyse([__DIR__ . '/../Methods/data/call-on-concrete-class.php'], []);
+	}
+
 	public function testBug8697(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-8697.php'], []);

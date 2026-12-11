@@ -513,16 +513,31 @@ PT_MINIT_REGISTRATION(pt_register_unresolved_template_argument_type)
 		}
 		utaDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU);
 	});
+	/* the delegate's answer; for a distinct closure parameter at most maybe
+	 * ($result->and(IsSuperTypeOfResult::createMaybe())) */
 	cls.method(sigs::isSuperTypeOf, [](INTERNAL_FUNCTION_PARAMETERS) {
-		if (ZEND_NUM_ARGS() >= 1 && Z_TYPE_P(ZEND_CALL_ARG(execute_data, 1)) == IS_OBJECT) {
-			bool distinct;
-			if (UNEXPECTED(!PT_THIS.isDistinctClosureParameter(ZEND_CALL_ARG(execute_data, 1), distinct))) RETURN_THROWS();
-			if (distinct) {
-				if (UNEXPECTED(!pt_is_super_type_of_result_singleton(return_value, PT_TRI_MAYBE))) RETURN_THROWS();
-				return;
-			}
-		}
 		utaDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU);
+		if (UNEXPECTED(EG(exception)) || ZEND_NUM_ARGS() < 1 || Z_TYPE_P(ZEND_CALL_ARG(execute_data, 1)) != IS_OBJECT) return;
+		bool distinct = false;
+		if (UNEXPECTED(!PT_THIS.isDistinctClosureParameter(ZEND_CALL_ARG(execute_data, 1), distinct))) {
+			zval_ptr_dtor(return_value);
+			ZVAL_NULL(return_value);
+			RETURN_THROWS();
+		}
+		if (!distinct) return;
+		zval maybe;
+		if (UNEXPECTED(!pt_is_super_type_of_result_singleton(&maybe, PT_TRI_MAYBE))) {
+			zval_ptr_dtor(return_value);
+			ZVAL_NULL(return_value);
+			RETURN_THROWS();
+		}
+		zv::Val maybeHold = zv::Val::adopt(maybe);
+		zv::Val combined = pt_type_call(Z_OBJ_P(return_value), PT_LC("and"), 1, maybeHold.raw());
+		zval_ptr_dtor(return_value);
+		ZVAL_NULL(return_value);
+		if (UNEXPECTED(combined.isUndef())) RETURN_THROWS();
+		zval combinedValue = combined.take();
+		ZVAL_COPY_VALUE(return_value, &combinedValue);
 	});
 
 	cls.method<&UnresolvedTemplateArgumentType::isAcceptedBy, zp::Obj, zp::Bool>(sigs::isAcceptedBy);

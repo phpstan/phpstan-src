@@ -183,17 +183,20 @@ final class UnresolvedTemplateArgumentType implements CompoundType
 
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
 	{
+		$result = $this->getDelegate()->isSuperTypeOf($type);
 		if ($this->isDistinctClosureParameter($type)) {
-			return IsSuperTypeOfResult::createMaybe();
+			// at most maybe - parameters that share no value still tell the closures apart
+			return $result->and(IsSuperTypeOfResult::createMaybe());
 		}
 
-		return $this->getDelegate()->isSuperTypeOf($type);
+		return $result;
 	}
 
 	/**
 	 * Two closures whose parameter types are still being inferred are not
 	 * interchangeable - Closure(unresolved(mixed)) must not absorb another one
 	 * in a union, or the invocations of the union would reach only one of them.
+	 * Parameters that share no value still tell the closures apart.
 	 */
 	private function isDistinctClosureParameter(Type $type): bool
 	{

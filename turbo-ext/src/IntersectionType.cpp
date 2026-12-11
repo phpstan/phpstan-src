@@ -1193,11 +1193,40 @@ public:
 	zend_long canAccessProperties() const { return intersectResultsCall(PT_LC("canaccessproperties"), 0, NULL); }
 	zend_long hasProperty(zval *propertyName) const { return intersectResultsCall(PT_LC("hasproperty"), 1, propertyName); }
 
+	/* whether no class of $type is the declaring class of $method or its
+	 * subclass, as for an interface with @phpstan-require-extends; false =
+	 * pending exception */
+	[[nodiscard]] static bool isBorrowedMethod(zend_object *type, zend_object *method, bool &out)
+	{
+		zv::Val reflections = pt_type_call(type, PT_LC("getobjectclassreflections"), 0, NULL);
+		if (UNEXPECTED(reflections.isUndef())) return false;
+		if (UNEXPECTED(!zv::Ref(reflections.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: getObjectClassReflections() must return array");
+			return false;
+		}
+		zv::Val declaringClass = pt_type_call(method, PT_LC("getdeclaringclass"), 0, NULL);
+		if (UNEXPECTED(declaringClass.isUndef())) return false;
+		zv::Val declaringClassName = pt_class_reflection_get_name(Z_OBJ_P(declaringClass.raw()));
+		if (UNEXPECTED(declaringClassName.isUndef())) return false;
+		zv::ArrRef classReflections(reflections.raw());
+		out = classReflections.size() > 0;
+		for (zv::ArrayEntry entry : classReflections) {
+			bool is;
+			if (UNEXPECTED(!pt_class_reflection_is(entry.value().deref().asObject(), declaringClassName.raw(), is))) return false;
+			if (is) {
+				out = false;
+				return true;
+			}
+		}
+		return true;
+	}
+
 	/* getUnresolved*Prototype(): the prototypes of the members having the
 	 * member, fetched on $this, without the placeholder (Dummy*Reflection)
-	 * ones when another member declares it; none throws the
-	 * Missing*FromReflectionException, one is returned as is, more are
-	 * combined; UNDEF = pending exception */
+	 * ones when another member declares it, and for a method without the
+	 * borrowed ones when another member declares or inherits it; none
+	 * throws the Missing*FromReflectionException, one is returned as is,
+	 * more are combined; UNDEF = pending exception */
 	zv::Val unresolvedPrototype(const char *hasLcname, size_t hasLen, const char *prototypeLcname, size_t prototypeLen, const char *withLcname, size_t withLen, int exceptionClass, int combinedClass, bool isMethod, zval *name, zval *scope) const
 	{
 		zval selfZv;
@@ -1205,7 +1234,14 @@ public:
 		zval *types = this->types();
 		if (UNEXPECTED(types == NULL)) return zv::Val();
 		zv::Val typesCopy = zv::Val::copyOf(zv::Ref(types));
-		zv::Arr prototypes = zv::Arr::create(0);
+		/* a member like T of mixed has every member only as a placeholder,
+		 * and an interface with @phpstan-require-extends borrows the method
+		 * of the class it requires, resolved against that class instead of
+		 * this type; neither must override the member of a member that
+		 * declares or inherits it */
+		zv::Arr declaredPrototypes = zv::Arr::create(0);
+		zv::Arr borrowedPrototypes = zv::Arr::create(0);
+		zv::Arr placeholderPrototypes = zv::Arr::create(0);
 		for (zv::ArrayEntry entry : zv::ArrRef(typesCopy.raw())) {
 			zend_object *type = entry.value().deref().asObject();
 			zend_long has = pt_type_call_trinary(type, hasLcname, hasLen, 1, name);
@@ -1216,25 +1252,27 @@ public:
 			if (UNEXPECTED(prototype.isUndef())) return zv::Val();
 			zv::Val onType = pt_type_call(Z_OBJ_P(prototype.raw()), withLcname, withLen, 1, &selfZv);
 			if (UNEXPECTED(onType.isUndef())) return zv::Val();
-			prototypes.push(std::move(onType));
-		}
-		/* a member like T of mixed has every member only as a placeholder,
-		 * it must not override the member declared by another member */
-		zv::Arr declaredPrototypes = zv::Arr::create(0);
-		for (zv::ArrayEntry entry : zv::ArrRef(prototypes.raw())) {
-			zend_object *prototype = entry.value().asObject();
 			zv::Val naked = isMethod
-				? pt_type_call(prototype, PT_LC("getnakedmethod"), 0, NULL)
-				: pt_type_call(prototype, PT_LC("getnakedproperty"), 0, NULL);
+				? pt_type_call(Z_OBJ_P(onType.raw()), PT_LC("getnakedmethod"), 0, NULL)
+				: pt_type_call(Z_OBJ_P(onType.raw()), PT_LC("getnakedproperty"), 0, NULL);
 			if (UNEXPECTED(naked.isUndef())) return zv::Val();
 			bool isDummy;
 			if (UNEXPECTED(!isInstance(naked.raw(), isMethod ? PT_CLASS_DUMMY_METHOD_REFLECTION : PT_CLASS_DUMMY_PROPERTY_REFLECTION, isDummy))) return zv::Val();
-			if (isDummy) continue;
-			declaredPrototypes.push(entry.value());
+			if (isDummy) {
+				placeholderPrototypes.push(std::move(onType));
+				continue;
+			}
+			bool isBorrowed = false;
+			if (isMethod && UNEXPECTED(!isBorrowedMethod(type, Z_OBJ_P(naked.raw()), isBorrowed))) return zv::Val();
+			if (isBorrowed) {
+				borrowedPrototypes.push(std::move(onType));
+			} else {
+				declaredPrototypes.push(std::move(onType));
+			}
 		}
-		if (zend_hash_num_elements(declaredPrototypes.table()) > 0) {
-			prototypes = std::move(declaredPrototypes);
-		}
+		zv::Arr prototypes = zend_hash_num_elements(declaredPrototypes.table()) > 0
+			? std::move(declaredPrototypes)
+			: (zend_hash_num_elements(borrowedPrototypes.table()) > 0 ? std::move(borrowedPrototypes) : std::move(placeholderPrototypes));
 		uint32_t found = zend_hash_num_elements(prototypes.table());
 		if (found == 0) {
 			zv::Val typeOnly = verbosityLevel(PT_VERBOSITY_LEVEL_TYPE_ONLY);

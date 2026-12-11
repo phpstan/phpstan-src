@@ -806,23 +806,48 @@ class IntersectionType implements CompoundType
 
 	public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
 	{
-		$methodPrototypes = [];
+		// a member like T of mixed has every method only as a placeholder, and
+		// an interface with @phpstan-require-extends borrows the method of the
+		// class it requires, resolved against that class instead of this type;
+		// neither must override the method of a member that declares or inherits it
+		$declaredMethodPrototypes = [];
+		$borrowedMethodPrototypes = [];
+		$placeholderMethodPrototypes = [];
 		foreach ($this->types as $type) {
 			if (!$type->hasMethod($methodName)->yes()) {
 				continue;
 			}
 
-			$methodPrototypes[] = $type->getUnresolvedMethodPrototype($methodName, $scope)->withCalledOnType($this);
+			$prototype = $type->getUnresolvedMethodPrototype($methodName, $scope)->withCalledOnType($this);
+			$nakedMethod = $prototype->getNakedMethod();
+			if ($nakedMethod instanceof DummyMethodReflection) {
+				$placeholderMethodPrototypes[] = $prototype;
+				continue;
+			}
+
+			$classReflections = $type->getObjectClassReflections();
+			$declaringClassName = $nakedMethod->getDeclaringClass()->getName();
+			$isBorrowed = count($classReflections) > 0;
+			foreach ($classReflections as $classReflection) {
+				if ($classReflection->is($declaringClassName)) {
+					$isBorrowed = false;
+					break;
+				}
+			}
+
+			if ($isBorrowed) {
+				$borrowedMethodPrototypes[] = $prototype;
+			} else {
+				$declaredMethodPrototypes[] = $prototype;
+			}
 		}
 
-		// a member like T of mixed has every method only as a placeholder,
-		// it must not override the method declared by another member
-		$declaredMethodPrototypes = array_values(array_filter(
-			$methodPrototypes,
-			static fn (UnresolvedMethodPrototypeReflection $prototype): bool => !$prototype->getNakedMethod() instanceof DummyMethodReflection,
-		));
 		if (count($declaredMethodPrototypes) > 0) {
 			$methodPrototypes = $declaredMethodPrototypes;
+		} elseif (count($borrowedMethodPrototypes) > 0) {
+			$methodPrototypes = $borrowedMethodPrototypes;
+		} else {
+			$methodPrototypes = $placeholderMethodPrototypes;
 		}
 
 		$methodsCount = count($methodPrototypes);

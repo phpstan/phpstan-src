@@ -4660,30 +4660,38 @@ public:
 			if (UNEXPECTED(parameterNameRaw == NULL)) return zv::Val();
 			zv::Str parameterName = zv::Str::adopt(parameterNameRaw);
 
-			/* the ConditionalTypeForParameter itself, or the ones in a union:
-			 * `($a is int ? int : string)|null` */
+			/* the type itself, or the ones nested in it, like `($a is int ? int : string)|null`
+			 * or `Closure(): ($a is int ? int : string)` */
 			bool hasConditionalParameterTypes = false;
-			if (parameterType.ref().isObject() && parameterType.ref().instanceOf(pt_ce_conditional_type_for_parameter)) {
-				hasConditionalParameterTypes = true;
-				if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, parameterType.ref(), parameterType.raw(), parameterName.get()))) return zv::Val();
-			} else if (parameterType.ref().isObject() && parameterType.ref().instanceOf(pt_ce_union_type)) {
-				zv::Val innerTypes = pt_type_call(parameterType.ref().asObject(), PT_LC("gettypes"), 0, NULL);
-				if (UNEXPECTED(innerTypes.isUndef())) return zv::Val();
-				if (UNEXPECTED(!innerTypes.ref().isArray())) {
-					zend_type_error("phpstan_turbo: getTypes() must return array, %s returned", zend_zval_value_name(innerTypes.raw()));
-					return zv::Val();
-				}
-				for (auto inner : zv::ArrRef(innerTypes.raw())) {
-					zv::Ref innerType = inner.value().deref();
-					if (!innerType.isObject() || !innerType.instanceOf(pt_ce_conditional_type_for_parameter)) continue;
-					hasConditionalParameterTypes = true;
-					if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, innerType, parameterType.raw(), parameterName.get()))) return zv::Val();
+			zv::Arr targetParameterTypes = zv::Arr::create(0);
+			if (parameterType.ref().isObject()) {
+				zv::Val hasLateResolvable = pt_type_op(parameterType.ref().asObject(), PT_OP_HAS_TEMPLATE_OR_LATE_RESOLVABLE_TYPE, 0, NULL);
+				if (UNEXPECTED(hasLateResolvable.isUndef())) return zv::Val();
+				if (zend_is_true(hasLateResolvable.raw())) {
+					zv::Arr noCallableParameterNames = zv::Arr::empty();
+					zv::Val conditionalParameterTypes = findConditionalParameterTypes(parameterType.raw(), noCallableParameterNames.raw());
+					if (UNEXPECTED(conditionalParameterTypes.isUndef())) return zv::Val();
+					if (conditionalParameterTypes.ref().isArray()) {
+						for (auto conditional : zv::ArrRef(conditionalParameterTypes.raw())) {
+							hasConditionalParameterTypes = true;
+							if (UNEXPECTED(!addConditionalParameterTypes(conditionalTypes, parametersByName, targetParameterTypes, conditional.value().deref(), parameterType.raw(), parameterName.get()))) return zv::Val();
+						}
+					}
 				}
 			}
 
 			if (hasConditionalParameterTypes) {
-				/* the holders narrow it, so the type itself is the union of the branches */
-				zv::Val resolved = pt_type_utils_resolve_late_resolvable_types(parameterType.raw());
+				/* the holders narrow it, so the type itself is the union of the branches;
+				 * one nested in a callable is left for the callable's own arguments, so it
+				 * is resolved against the type of the parameter it is conditioned on:
+				 * TypeUtils::resolveLateResolvableTypes(ConditionalTypeForParameter::resolveInType(
+				 * TypeUtils::resolveLateResolvableTypes($parameterType),
+				 * fn ($name) => $targetParameterTypes[$name] ?? null)) */
+				zv::Val branches = pt_type_utils_resolve_late_resolvable_types(parameterType.raw());
+				if (UNEXPECTED(branches.isUndef())) return zv::Val();
+				zv::Val resolvedInType = pt_conditional_type_for_parameter_resolve_in_type_with_args(branches.raw(), targetParameterTypes.raw());
+				if (UNEXPECTED(resolvedInType.isUndef())) return zv::Val();
+				zv::Val resolved = pt_type_utils_resolve_late_resolvable_types(resolvedInType.raw());
 				if (UNEXPECTED(resolved.isUndef())) return zv::Val();
 				parameterType = std::move(resolved);
 			}
@@ -4778,10 +4786,123 @@ public:
 		return true;
 	}
 
+	/* MutatingScope::findConditionalParameterTypes($type, $callableParameterNames): the
+	 * ConditionalTypeForParameters in the type, without descending into them, except
+	 * those conditioned on a parameter of a callable they are in; UNDEF = pending exception */
+	static zv::Val findConditionalParameterTypes(zval *type, zval *callableParameterNames)
+	{
+		zv::Arr collected = zv::Arr::empty();
+		zv::Val callback = pt_type_native_callback(findConditionalParameterTypesCallback, collected.raw(), callableParameterNames);
+		if (UNEXPECTED(callback.isUndef())) return zv::Val();
+		zv::Val mapped = pt_type_traverser_map_of(type, callback.raw());
+		if (UNEXPECTED(mapped.isUndef())) return zv::Val();
+		return zv::Val::copyOf(zv::Ref(pt_type_native_callback_state(callback.raw(), 0)));
+	}
+
+	/* its traversal: static function (Type $type, callable $traverse)
+	 * use (&$conditionalParameterTypes, $callableParameterNames): Type */
+	static void findConditionalParameterTypesCallback(zval *conditionalParameterTypes, zval *callableParameterNames, uint32_t argc, zval *argv, zval *return_value)
+	{
+		if (UNEXPECTED(argc != 2 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+			zend_throw_error(NULL, "phpstan_turbo: TypeTraverser::map() must call back with a Type and the traverse callable");
+			return;
+		}
+		zval *type = &argv[0];
+		zend_class_entry *ce = Z_OBJCE_P(type);
+		if (instanceof_function(ce, pt_ce_conditional_type_for_parameter)) {
+			zv::Val name = pt_type_call(Z_OBJ_P(type), PT_LC("getparametername"), 0, NULL);
+			if (UNEXPECTED(name.isUndef())) return;
+			/* in_array($type->getParameterName(), $callableParameterNames, true) */
+			bool isCallableParameter = false;
+			if (name.ref().isString() && Z_TYPE_P(callableParameterNames) == IS_ARRAY) {
+				for (auto entry : zv::ArrRef(callableParameterNames)) {
+					zval *callableParameterName = entry.value().deref().raw();
+					if (Z_TYPE_P(callableParameterName) == IS_STRING && zend_string_equals(Z_STR_P(callableParameterName), Z_STR_P(name.raw()))) {
+						isCallableParameter = true;
+						break;
+					}
+				}
+			}
+			if (!isCallableParameter) {
+				if (Z_TYPE_P(conditionalParameterTypes) != IS_ARRAY) {
+					ZVAL_EMPTY_ARRAY(conditionalParameterTypes);
+				}
+				zv::ArrRef(conditionalParameterTypes).push(zv::Ref(type));
+			}
+			ZVAL_COPY(return_value, type);
+			return;
+		}
+		if (instanceof_function(ce, pt_ce_callable_type) || instanceof_function(ce, pt_ce_closure_type)) {
+			zv::Val parameters = pt_type_call(Z_OBJ_P(type), PT_LC("getparameters"), 0, NULL);
+			if (UNEXPECTED(parameters.isUndef())) return;
+			if (UNEXPECTED(!parameters.ref().isArray())) {
+				zend_type_error("phpstan_turbo: getParameters() must return array, %s returned", zend_zval_value_name(parameters.raw()));
+				return;
+			}
+			zv::Val innerCallableParameterNames = zv::Val::copyOf(zv::Ref(callableParameterNames));
+			if (!innerCallableParameterNames.ref().isArray()) {
+				innerCallableParameterNames = zv::Val(zv::Arr::empty());
+			}
+			for (auto entry : zv::ArrRef(parameters.raw())) {
+				zv::Ref callableParameter = entry.value().deref();
+				if (UNEXPECTED(!callableParameter.isObject())) {
+					zend_throw_error(NULL, "Call to a member function getName() on %s", zend_zval_value_name(callableParameter.raw()));
+					return;
+				}
+				zv::Val callableParameterName = pt_type_call(callableParameter.asObject(), PT_LC("getname"), 0, NULL);
+				if (UNEXPECTED(callableParameterName.isUndef())) return;
+				zend_string *rawCallableParameterName = zval_get_string(callableParameterName.raw());
+				if (UNEXPECTED(rawCallableParameterName == NULL)) return;
+				zv::Val prefixed = zv::Val::adoptString(zend_strpprintf(0, "$%s", ZSTR_VAL(rawCallableParameterName)));
+				zend_string_release(rawCallableParameterName);
+				zv::ArrRef(innerCallableParameterNames.raw()).push(prefixed.ref());
+			}
+			/* $type->traverse(static function (Type $innerType) use (&$conditionalParameterTypes,
+			 * $innerCallableParameterNames): Type { ... }) — the holder appends to its own
+			 * copy of the collected types, which then replaces this one's */
+			zv::Val innerCallback = pt_type_native_callback(collectInCallableCallback, conditionalParameterTypes, innerCallableParameterNames.raw());
+			if (UNEXPECTED(innerCallback.isUndef())) return;
+			zv::Val traversed = pt_type_call(Z_OBJ_P(type), PT_LC("traverse"), 1, innerCallback.raw());
+			if (UNEXPECTED(traversed.isUndef())) return;
+			zval collected;
+			ZVAL_COPY(&collected, pt_type_native_callback_state(innerCallback.raw(), 0));
+			zval_ptr_dtor(conditionalParameterTypes);
+			ZVAL_COPY_VALUE(conditionalParameterTypes, &collected);
+			ZVAL_COPY(return_value, type);
+			return;
+		}
+		zv::Val traversed = pt_type_call_callable(&argv[1], 1, type);
+		if (UNEXPECTED(traversed.isUndef())) return;
+		traversed.intoReturnValue(return_value);
+	}
+
+	/* the callable's traverse() callback: array_merge($conditionalParameterTypes,
+	 * self::findConditionalParameterTypes($innerType, $innerCallableParameterNames)) */
+	static void collectInCallableCallback(zval *conditionalParameterTypes, zval *callableParameterNames, uint32_t argc, zval *argv, zval *return_value)
+	{
+		if (UNEXPECTED(argc < 1 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+			zend_throw_error(NULL, "phpstan_turbo: Type::traverse() must call back with a Type");
+			return;
+		}
+		zv::Val found = findConditionalParameterTypes(&argv[0], callableParameterNames);
+		if (UNEXPECTED(found.isUndef())) return;
+		if (Z_TYPE_P(conditionalParameterTypes) != IS_ARRAY) {
+			ZVAL_EMPTY_ARRAY(conditionalParameterTypes);
+		}
+		if (found.ref().isArray()) {
+			for (auto entry : zv::ArrRef(found.raw())) {
+				zv::ArrRef(conditionalParameterTypes).push(entry.value().deref());
+			}
+		}
+		ZVAL_COPY(return_value, &argv[0]);
+	}
+
 	/* the two ConditionalExpressionHolders a ConditionalTypeForParameter in
 	 * the type of a parameter adds to $conditionalTypes: conditionalType is
-	 * parameterType itself or one of its union members; false = pending exception */
-	[[nodiscard]] bool addConditionalParameterTypes(zv::Arr &conditionalTypes, zv::Arr &parametersByName, zv::Ref conditionalType, zval *parameterType, zend_string *parameterName)
+	 * parameterType itself or one nested in it; the target parameter's resolved
+	 * type goes into targetParameterTypes under the condition's parameter name;
+	 * false = pending exception */
+	[[nodiscard]] bool addConditionalParameterTypes(zv::Arr &conditionalTypes, zv::Arr &parametersByName, zv::Arr &targetParameterTypes, zv::Ref conditionalType, zval *parameterType, zend_string *parameterName)
 	{
 		zend_object *conditional = conditionalType.asObject();
 		bool isTopLevel = Z_TYPE_P(parameterType) == IS_OBJECT && Z_OBJ_P(parameterType) == conditional;
@@ -4818,6 +4939,7 @@ public:
 		 * on a parameter with its own conditional type matches its narrowed type */
 		zv::Val targetParameterType = pt_type_utils_resolve_late_resolvable_types(declaredTargetParameterType.raw());
 		if (UNEXPECTED(targetParameterType.isUndef())) return false;
+		targetParameterTypes.set(fullTargetName.get(), zv::Val::copyOf(targetParameterType.ref()));
 		zv::Val target = pt_type_call(conditional, PT_LC("gettarget"), 0, NULL);
 		if (UNEXPECTED(target.isUndef())) return false;
 

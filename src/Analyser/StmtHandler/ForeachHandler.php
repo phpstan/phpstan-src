@@ -70,6 +70,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use Traversable;
 use function array_fill_keys;
+use function array_intersect_key;
 use function array_keys;
 use function array_merge;
 use function array_values;
@@ -714,6 +715,14 @@ final class ForeachHandler implements StmtHandler
 		}
 
 		if (
+			$stmt->getDocComment() === null
+			&& $stmt->valueVar instanceof Variable && is_string($stmt->valueVar->name)
+			&& !$stmt->byRef
+		) {
+			$scope = $this->addIterateeConditionalValueHolders($scope, $originalScope, $stmt, $stmt->valueVar->name, $iterateeType);
+		}
+
+		if (
 			$stmt->expr instanceof FuncCall
 			&& $stmt->expr->name instanceof Name
 			&& !$stmt->expr->isPartialFunctionApplication()
@@ -732,6 +741,49 @@ final class ForeachHandler implements StmtHandler
 		}
 
 		return $this->varAnnotationProcessor->processVarAnnotation($scope, $vars, $stmt);
+	}
+
+	/**
+	 * The values of an iteratee that conditional expressions describe, as
+	 * `if $fnName = 'strtolower' then $parameters is list<array{string}>`, are
+	 * what they are under the same conditions: `$parameter` is `array{string}`.
+	 */
+	private function addIterateeConditionalValueHolders(MutatingScope $scope, MutatingScope $originalScope, Foreach_ $stmt, string $valueVarName, Type $iterateeType): MutatingScope
+	{
+		$iterateeHolders = $originalScope->getConditionalExpressions()[$originalScope->getNodeKey($stmt->expr)] ?? [];
+		if (count($iterateeHolders) === 0) {
+			return $scope;
+		}
+
+		// the loop writes its variables, conditions on them are stale
+		$loopVariables = ['$' . $valueVarName => true];
+		if ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)) {
+			$loopVariables['$' . $stmt->keyVar->name] = true;
+		}
+		$valueType = $originalScope->getIterableValueType($iterateeType);
+		$valueHolders = [];
+		foreach ($iterateeHolders as $holder) {
+			$consequent = $holder->getTypeHolder();
+			// an iteratee that might not be defined has its values in the loop body
+			if ($consequent->getCertainty()->no()) {
+				continue;
+			}
+			$conditions = $holder->getConditionExpressionTypeHolders();
+			if (array_intersect_key($conditions, $loopVariables) !== []) {
+				continue;
+			}
+			$conditionalValueType = $originalScope->getIterableValueType($consequent->getType());
+			if ($conditionalValueType->equals($valueType)) {
+				continue;
+			}
+			$valueHolder = new ConditionalExpressionHolder($conditions, ExpressionTypeHolder::createYes(new Variable($valueVarName), $conditionalValueType));
+			$valueHolders[$valueHolder->getKey()] = $valueHolder;
+		}
+		if ($valueHolders === []) {
+			return $scope;
+		}
+
+		return $scope->addConditionalExpressions('$' . $valueVarName, $valueHolders);
 	}
 
 	/**

@@ -4221,4 +4221,18 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-10076.php'], []);
 	}
 
+	public function testCovariantBoundTypeArguments(): void
+	{
+		$this->analyse([__DIR__ . '/data/covariant-bound-type-arguments.php'], [
+			[
+				'Parameter #1 $collection of function CovariantBoundTypeArguments\\invariantCollection expects CovariantBoundTypeArguments\\EntityCollection<CovariantBoundTypeArguments\\Entity>, CovariantBoundTypeArguments\\EntityCollection<*> given.',
+				30,
+			],
+			[
+				'Parameter #1 $collection of function CovariantBoundTypeArguments\\subEntityCollection expects CovariantBoundTypeArguments\\EntityCollection<covariant CovariantBoundTypeArguments\\SubEntity>, CovariantBoundTypeArguments\\EntityCollection<*> given.',
+				31,
+			],
+		]);
+	}
+
 }

@@ -166,12 +166,26 @@ class GenericObjectType extends ObjectType
 				return $nakedSuperTypeOf;
 			}
 
-			// the raw class has its defaults or bounds as type arguments,
-			// and a star projection stands for any type argument up to its bound
+			// the raw class has its defaults or bounds as type arguments: a star projection
+			// stands for any type argument up to its bound, and so does a type argument
+			// in a covariant position that covers the bound
+			$classReflection = $this->getClassReflection();
+			$typeList = $classReflection !== null ? $classReflection->typeMapToList($classReflection->getTemplateTypeMap()) : [];
 			foreach (array_keys($this->types) as $i) {
-				if (!($this->variances[$i] ?? TemplateTypeVariance::createInvariant())->bivariant()) {
-					return $nakedSuperTypeOf->and(IsSuperTypeOfResult::createMaybe());
+				$variance = $this->variances[$i] ?? TemplateTypeVariance::createInvariant();
+				if ($variance->bivariant()) {
+					continue;
 				}
+				$templateType = $typeList[$i] ?? null;
+				if (
+					$templateType instanceof TemplateType
+					&& ($variance->invariant() ? $templateType->getVariance() : $variance)->covariant()
+					&& $this->types[$i]->isSuperTypeOf($templateType->getBound())->yes()
+				) {
+					continue;
+				}
+
+				return $nakedSuperTypeOf->and(IsSuperTypeOfResult::createMaybe());
 			}
 
 			return $nakedSuperTypeOf;
@@ -227,7 +241,10 @@ class GenericObjectType extends ObjectType
 				// only never takes, and the `mixed` that accepts any type argument of an invariant
 				// template accepts it too
 				|| ($ancestorVariance->bivariant() && (
-					($positionVariance->covariant() && $this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes())
+					($positionVariance->covariant() && (
+						$this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes()
+						|| $this->types[$i]->isSuperTypeOf($templateType->getBound())->yes()
+					))
 					|| ($positionVariance->contravariant() && $this->types[$i] instanceof NeverType)
 					|| ($positionVariance->invariant() && !$strictVariance && $this->types[$i] instanceof MixedType && !$this->types[$i] instanceof TemplateType)
 				)),

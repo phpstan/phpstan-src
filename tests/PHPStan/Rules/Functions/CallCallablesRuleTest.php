@@ -22,6 +22,8 @@ class CallCallablesRuleTest extends RuleTestCase
 
 	private bool $checkExplicitMixed = false;
 
+	private bool $reportMaybes = true;
+
 	protected function getRule(): Rule
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -50,7 +52,7 @@ class CallCallablesRuleTest extends RuleTestCase
 			),
 			$ruleLevelHelper,
 			$reflectionProvider,
-			reportMaybes: true,
+			reportMaybes: $this->reportMaybes,
 		);
 	}
 
@@ -293,6 +295,10 @@ class CallCallablesRuleTest extends RuleTestCase
 				47,
 			],
 			[
+				'Callable (Closure(): int)|(Closure(int, int): int) invoked with 0 parameters, 2 required.',
+				49,
+			],
+			[
 				'Callable (Closure(): int)|(Closure(int, int): int) invoked with 1 parameter, 2 required.',
 				50,
 			],
@@ -483,6 +489,12 @@ class CallCallablesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUnionWithMemberThatIsNotCallable(): void
+	{
+		$this->reportMaybes = false;
+		$this->analyse([__DIR__ . '/data/callable-union-not-callable-member.php'], []);
+	}
+
 	public function testMaybeNotCallable(): void
 	{
 		$errors = [];
@@ -665,6 +677,54 @@ class CallCallablesRuleTest extends RuleTestCase
 	{
 		$this->checkExplicitMixed = true;
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15889.php'], []);
+	}
+
+	public function testBug12448(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12448.php'], [
+			[
+				'Parameter #1 $bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\BI, Bug12448\\AI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:22 given.',
+				22,
+			],
+			[
+				'Parameter #1 $ai of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI, Bug12448\\BI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:25 given.',
+				25,
+			],
+			[
+				'Parameter #1 $ai of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI, Bug12448\\CI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:28 given.',
+				28,
+			],
+			[
+				'Parameter #1 $bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\BI, Bug12448\\CI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:28 given.',
+				28,
+			],
+		]);
+	}
+
+	public function testUnionOfCallablesParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-of-callables-parameter.php'], [
+			[
+				'Parameter #1 of callable (callable(UnionOfCallablesParameter\\A): void)|(callable(UnionOfCallablesParameter\\B): void) expects UnionOfCallablesParameter\\B, UnionOfCallablesParameter\\A given.',
+				18,
+			],
+			[
+				'Parameter #1 of callable (callable(UnionOfCallablesParameter\\A): void)|(callable(UnionOfCallablesParameter\\B): void) expects UnionOfCallablesParameter\\A, UnionOfCallablesParameter\\B given.',
+				19,
+			],
+			[
+				'Parameter #1 of callable callable(UnionOfCallablesParameter\\A): void expects UnionOfCallablesParameter\\A, UnionOfCallablesParameter\\B given.',
+				22,
+			],
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesParameter\\A): void)|(Closure(UnionOfCallablesParameter\\B): void) expects UnionOfCallablesParameter\\B, UnionOfCallablesParameter\\A given.',
+				24,
+			],
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesParameter\\A): void)|(Closure(UnionOfCallablesParameter\\B): void) expects UnionOfCallablesParameter\\A, UnionOfCallablesParameter\\B given.',
+				25,
+			],
+		]);
 	}
 
 }

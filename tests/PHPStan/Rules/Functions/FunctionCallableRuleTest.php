@@ -334,4 +334,23 @@ class FunctionCallableRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/function-callable-php-versions.php'], $errors);
 	}
 
+	#[RequiresPhp('>= 8.6.0')]
+	public function testUnionOfCallablesPartialApplication(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-of-callables-partial-application.php'], [
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesPartialApplication\\A, int): void)|(Closure(UnionOfCallablesPartialApplication\\B, int): void) expects UnionOfCallablesPartialApplication\\B, UnionOfCallablesPartialApplication\\A given.',
+				19,
+			],
+			[
+				'Parameter #1 of callable (Closure(UnionOfCallablesPartialApplication\\A, int): void)|(Closure(UnionOfCallablesPartialApplication\\B, int): void) expects UnionOfCallablesPartialApplication\\A, UnionOfCallablesPartialApplication\\B given.',
+				20,
+			],
+			[
+				'Parameter #1 of closure expects UnionOfCallablesPartialApplication\\A, UnionOfCallablesPartialApplication\\B given.',
+				23,
+			],
+		]);
+	}
+
 }

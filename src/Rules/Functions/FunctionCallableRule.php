@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\Functions;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\BinaryOp\Identical;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\NullsafeOperatorHelper;
@@ -10,19 +11,23 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\FunctionCallableNode;
 use PHPStan\Reflection\PartialFunctionApplicationParameters;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\FunctionCallParametersCheck;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\ClosureOrigin;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
 use function array_merge;
+use function array_values;
 use function in_array;
 use function sprintf;
 use function strtolower;
@@ -178,6 +183,31 @@ final class FunctionCallableRule implements Rule
 			return [];
 		}
 
+		$callableDescription = $type instanceof ClosureType ? 'closure' : sprintf('callable %s', SprintfHelper::escapeFormatString($type->describe(VerbosityLevel::value())));
+
+		// like a call, the application of a union of callables is checked once per member,
+		// with the scope narrowed to it
+		$members = ClosureOrigin::splitCallableUnion($type);
+		if ($members === null) {
+			return $this->checkPartialApplication($scope, $node, $type, $callableDescription);
+		}
+
+		$memberErrors = [];
+		foreach ($members as $memberType) {
+			$memberScope = $scope->filterByTruthyValue(new Identical($functionName, new TypeExpr($memberType)));
+			foreach ($this->checkPartialApplication($memberScope, $node, $memberType, $callableDescription) as $error) {
+				$memberErrors[$error->getMessage()] = $error;
+			}
+		}
+
+		return array_values($memberErrors);
+	}
+
+	/**
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkPartialApplication(Scope&NodeCallbackInvoker&CollectedDataEmitter $scope, FunctionCallableNode $node, Type $type, string $callableDescription): array
+	{
 		$parametersAcceptors = $type->getCallableParametersAcceptors($scope);
 		$acceptsNamedArguments = TrinaryLogic::createYes();
 		foreach ($parametersAcceptors as $parametersAcceptor) {
@@ -191,7 +221,7 @@ final class FunctionCallableRule implements Rule
 			$node->getOriginalNode(),
 			'callable',
 			$acceptsNamedArguments,
-			$type instanceof ClosureType ? 'closure' : sprintf('callable %s', SprintfHelper::escapeFormatString($type->describe(VerbosityLevel::value()))),
+			$callableDescription,
 			null,
 		);
 	}

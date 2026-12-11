@@ -2682,7 +2682,7 @@ final class AssignHandler implements ExprHandler
 		MutatingScope $scope,
 		string $variableName,
 		Expr $readExpr,
-		Type $variableType,
+		Type $readType,
 		bool $readsIterableValue,
 	): array
 	{
@@ -2698,7 +2698,7 @@ final class AssignHandler implements ExprHandler
 			|| !$receiver instanceof Variable
 			|| !is_string($receiver->name)
 			|| $receiver->name === $variableName
-			|| !$scope->hasVariableType($receiver->name)->yes()
+			|| $scope->hasVariableType($receiver->name)->no()
 		) {
 			return [];
 		}
@@ -2713,20 +2713,17 @@ final class AssignHandler implements ExprHandler
 			return [];
 		}
 
-		$methodName = $readExpr->name->toString();
+		$variableType = $readsIterableValue ? $scope->getIterableValueType($readType) : $readType;
 		$holders = [];
 		foreach ($members as $member) {
-			$typeWithMethod = $readExpr instanceof MethodCall ? $member : $member->getObjectTypeOrClassStringObjectType();
-			if (!$typeWithMethod->hasMethod($methodName)->yes()) {
-				continue;
-			}
-
 			$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($receiver, new TypeExpr($member)));
 			$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
 			if ($readsIterableValue) {
 				$memberType = $memberScope->getIterableValueType($memberType);
 			}
-			if ($memberType->equals($variableType) || !$variableType->isSuperTypeOf($memberType)->yes()) {
+			// a member without the method reads as an error type, which leaves the variable as it is
+			$memberType = TypeCombinator::intersect($memberType, $variableType);
+			if ($memberType->equals($variableType)) {
 				continue;
 			}
 

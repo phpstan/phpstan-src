@@ -200,54 +200,55 @@ inline constexpr char strings[] =
 	"processDerivedConditionalExpressionsAfterAssign\0" /* 3202 */
 	"readsOnlyItsVariables\0" /* 3250 */
 	"readExpr\0" /* 3272 */
-	"readsIterableValue\0" /* 3281 */
-	"createReceiverMemberConditionalExpressionHolders\0" /* 3300 */
-	"PhpParser\\Node\\Expr\\FuncCall\0" /* 3349 */
-	"processInArrayForConditionalExpressionsAfterAssign\0" /* 3378 */
-	"isExprSafeToProjectThroughVariable\0" /* 3429 */
-	"dimFetchStack\0" /* 3464 */
-	"PHPStan\\Analyser\\Scope\0" /* 3478 */
-	"isImplicitArrayCreation\0" /* 3501 */
-	"rootVarName\0" /* 3525 */
-	"arrayExpr\0" /* 3537 */
-	"PhpParser\\Node\\Expr\\Array_\0" /* 3547 */
-	"parentExpr\0" /* 3574 */
-	"processArrayByRefItems\0" /* 3585 */
-	"implicitIndex\0" /* 3608 */
-	"processArrayByRefItemsWithImplicitIndex\0" /* 3622 */
-	"isFlattenableUnpackedArray\0" /* 3662 */
-	"index\0" /* 3689 */
-	"advanceImplicitIndex\0" /* 3695 */
-	"offsetTypes\0" /* 3716 */
-	"offsetValueType\0" /* 3728 */
-	"valueToWrite\0" /* 3744 */
-	"writeBaseScope\0" /* 3757 */
-	"produceArrayDimFetchAssignValueToWrite\0" /* 3772 */
-	"container\0" /* 3811 */
-	"dimFetch\0" /* 3821 */
-	"PhpParser\\Node\\Expr\\ArrayDimFetch\0" /* 3830 */
-	"writesShapeAtLiteralKey\0" /* 3864 */
-	"offsetType\0" /* 3888 */
-	"narrowToOffsetAccessible\0" /* 3899 */
-	"writeBase\0" /* 3924 */
-	"writtenOffsetType\0" /* 3934 */
-	"hasOffsetsMissingFrom\0" /* 3952 */
-	"arrayDimFetch\0" /* 3974 */
-	"shouldKeepList\0" /* 3988 */
-	"denotesSameOffsetEveryTime\0" /* 4003 */
-	"writtenDimFetch\0" /* 4030 */
-	"trackedLinkImpliesOffset\0" /* 4046 */
-	"a\0" /* 4071 */
-	"b\0" /* 4073 */
-	"isSameVariable\0" /* 4075 */
-	"isSameOffset\0" /* 4090 */
-	"propertyFetch\0" /* 4103 */
-	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 4117 */
-	"getOriginalPropertyType\0" /* 4191 */
-	"array\0" /* 4215 */
-	"hasArrayReference\0" /* 4221 */
-	"rhs\0" /* 4239 */
-	"redundant"; /* 4243 */
+	"readType\0" /* 3281 */
+	"readsIterableValue\0" /* 3290 */
+	"createReceiverMemberConditionalExpressionHolders\0" /* 3309 */
+	"PhpParser\\Node\\Expr\\FuncCall\0" /* 3358 */
+	"processInArrayForConditionalExpressionsAfterAssign\0" /* 3387 */
+	"isExprSafeToProjectThroughVariable\0" /* 3438 */
+	"dimFetchStack\0" /* 3473 */
+	"PHPStan\\Analyser\\Scope\0" /* 3487 */
+	"isImplicitArrayCreation\0" /* 3510 */
+	"rootVarName\0" /* 3534 */
+	"arrayExpr\0" /* 3546 */
+	"PhpParser\\Node\\Expr\\Array_\0" /* 3556 */
+	"parentExpr\0" /* 3583 */
+	"processArrayByRefItems\0" /* 3594 */
+	"implicitIndex\0" /* 3617 */
+	"processArrayByRefItemsWithImplicitIndex\0" /* 3631 */
+	"isFlattenableUnpackedArray\0" /* 3671 */
+	"index\0" /* 3698 */
+	"advanceImplicitIndex\0" /* 3704 */
+	"offsetTypes\0" /* 3725 */
+	"offsetValueType\0" /* 3737 */
+	"valueToWrite\0" /* 3753 */
+	"writeBaseScope\0" /* 3766 */
+	"produceArrayDimFetchAssignValueToWrite\0" /* 3781 */
+	"container\0" /* 3820 */
+	"dimFetch\0" /* 3830 */
+	"PhpParser\\Node\\Expr\\ArrayDimFetch\0" /* 3839 */
+	"writesShapeAtLiteralKey\0" /* 3873 */
+	"offsetType\0" /* 3897 */
+	"narrowToOffsetAccessible\0" /* 3908 */
+	"writeBase\0" /* 3933 */
+	"writtenOffsetType\0" /* 3943 */
+	"hasOffsetsMissingFrom\0" /* 3961 */
+	"arrayDimFetch\0" /* 3983 */
+	"shouldKeepList\0" /* 3997 */
+	"denotesSameOffsetEveryTime\0" /* 4012 */
+	"writtenDimFetch\0" /* 4039 */
+	"trackedLinkImpliesOffset\0" /* 4055 */
+	"a\0" /* 4080 */
+	"b\0" /* 4082 */
+	"isSameVariable\0" /* 4084 */
+	"isSameOffset\0" /* 4099 */
+	"propertyFetch\0" /* 4112 */
+	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 4126 */
+	"getOriginalPropertyType\0" /* 4200 */
+	"array\0" /* 4224 */
+	"hasArrayReference\0" /* 4230 */
+	"rhs\0" /* 4248 */
+	"redundant"; /* 4252 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $templateArgumentObserver */
 	reg::packed(76, 0, 99), /* __construct $varAnnotationProcessor */
@@ -444,14 +445,14 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1476, 0, 1482), /* createReceiverMemberConditionalExpressionHolders $scope */
 	reg::packed(2549, MAY_BE_STRING), /* createReceiverMemberConditionalExpressionHolders $variableName */
 	reg::packed(3272, 0, 1368), /* createReceiverMemberConditionalExpressionHolders $readExpr */
-	reg::packed(2600, 0, 2030), /* createReceiverMemberConditionalExpressionHolders $variableType */
-	reg::packed(3281, MAY_BE_BOOL), /* createReceiverMemberConditionalExpressionHolders $readsIterableValue */
+	reg::packed(3281, 0, 2030), /* createReceiverMemberConditionalExpressionHolders $readType */
+	reg::packed(3290, MAY_BE_BOOL), /* createReceiverMemberConditionalExpressionHolders $readsIterableValue */
 	reg::packed(1388, MAY_BE_ARRAY), /* createReceiverMemberConditionalExpressionHolders return */
 	reg::packed(1398, 0, 1416), /* processInArrayForConditionalExpressionsAfterAssign $nodeScopeResolver */
 	reg::packed(1476, 0, 1482), /* processInArrayForConditionalExpressionsAfterAssign $scope */
 	reg::packed(2549, MAY_BE_STRING), /* processInArrayForConditionalExpressionsAfterAssign $variableName */
 	reg::packed(2562, MAY_BE_ARRAY), /* processInArrayForConditionalExpressionsAfterAssign $conditionalExpressions */
-	reg::packed(1664, 0, 3349), /* processInArrayForConditionalExpressionsAfterAssign $assignedExpr */
+	reg::packed(1664, 0, 3358), /* processInArrayForConditionalExpressionsAfterAssign $assignedExpr */
 	reg::packed(2142, 0, 2030), /* processInArrayForConditionalExpressionsAfterAssign $assignedType */
 	reg::packed(2613, MAY_BE_ARRAY), /* processInArrayForConditionalExpressionsAfterAssign $rhsImpurePoints */
 	reg::packed(1388, MAY_BE_ARRAY), /* processInArrayForConditionalExpressionsAfterAssign return */
@@ -460,75 +461,75 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2613, MAY_BE_ARRAY), /* isExprSafeToProjectThroughVariable $rhsImpurePoints */
 	reg::packed(1664, 0, 1368), /* isExprSafeToProjectThroughVariable $assignedExpr */
 	reg::packed(1388, MAY_BE_BOOL), /* isExprSafeToProjectThroughVariable return */
-	reg::packed(3464, MAY_BE_ARRAY), /* isImplicitArrayCreation $dimFetchStack */
-	reg::packed(1476, 0, 3478), /* isImplicitArrayCreation $scope */
+	reg::packed(3473, MAY_BE_ARRAY), /* isImplicitArrayCreation $dimFetchStack */
+	reg::packed(1476, 0, 3487), /* isImplicitArrayCreation $scope */
 	reg::packed(1388, 0, 2915), /* isImplicitArrayCreation return */
 	reg::packed(1398, 0, 1416), /* processArrayByRefItems $nodeScopeResolver */
 	reg::packed(1476, 0, 1482), /* processArrayByRefItems $scope */
 	reg::packed(1513, 0, 1521), /* processArrayByRefItems $storage */
-	reg::packed(3525, MAY_BE_STRING), /* processArrayByRefItems $rootVarName */
-	reg::packed(3537, 0, 3547), /* processArrayByRefItems $arrayExpr */
-	reg::packed(3574, 0, 1368), /* processArrayByRefItems $parentExpr */
+	reg::packed(3534, MAY_BE_STRING), /* processArrayByRefItems $rootVarName */
+	reg::packed(3546, 0, 3556), /* processArrayByRefItems $arrayExpr */
+	reg::packed(3583, 0, 1368), /* processArrayByRefItems $parentExpr */
 	reg::packed(1388, 0, 1482), /* processArrayByRefItems return */
 	reg::packed(1398, 0, 1416), /* processArrayByRefItemsWithImplicitIndex $nodeScopeResolver */
 	reg::packed(1476, 0, 1482), /* processArrayByRefItemsWithImplicitIndex $scope */
 	reg::packed(1513, 0, 1521), /* processArrayByRefItemsWithImplicitIndex $storage */
-	reg::packed(3525, MAY_BE_STRING), /* processArrayByRefItemsWithImplicitIndex $rootVarName */
-	reg::packed(3537, 0, 3547), /* processArrayByRefItemsWithImplicitIndex $arrayExpr */
-	reg::packed(3574, 0, 1368), /* processArrayByRefItemsWithImplicitIndex $parentExpr */
-	reg::packed(3608, MAY_BE_NULL | MAY_BE_LONG), /* processArrayByRefItemsWithImplicitIndex $implicitIndex */
+	reg::packed(3534, MAY_BE_STRING), /* processArrayByRefItemsWithImplicitIndex $rootVarName */
+	reg::packed(3546, 0, 3556), /* processArrayByRefItemsWithImplicitIndex $arrayExpr */
+	reg::packed(3583, 0, 1368), /* processArrayByRefItemsWithImplicitIndex $parentExpr */
+	reg::packed(3617, MAY_BE_NULL | MAY_BE_LONG), /* processArrayByRefItemsWithImplicitIndex $implicitIndex */
 	reg::packed(1388, MAY_BE_ARRAY), /* processArrayByRefItemsWithImplicitIndex return */
-	reg::packed(3537, 0, 3547), /* isFlattenableUnpackedArray $arrayExpr */
+	reg::packed(3546, 0, 3556), /* isFlattenableUnpackedArray $arrayExpr */
 	reg::packed(1388, MAY_BE_BOOL), /* isFlattenableUnpackedArray return */
-	reg::packed(3689, MAY_BE_LONG), /* advanceImplicitIndex $index */
+	reg::packed(3698, MAY_BE_LONG), /* advanceImplicitIndex $index */
 	reg::packed(1388, MAY_BE_NULL | MAY_BE_LONG), /* advanceImplicitIndex return */
 	reg::packed(1398, 0, 1416), /* produceArrayDimFetchAssignValueToWrite $nodeScopeResolver */
-	reg::packed(3464, MAY_BE_ARRAY), /* produceArrayDimFetchAssignValueToWrite $dimFetchStack */
-	reg::packed(3716, MAY_BE_ARRAY), /* produceArrayDimFetchAssignValueToWrite $offsetTypes */
-	reg::packed(3728, 0, 2030), /* produceArrayDimFetchAssignValueToWrite $offsetValueType */
-	reg::packed(3744, 0, 2030), /* produceArrayDimFetchAssignValueToWrite $valueToWrite */
+	reg::packed(3473, MAY_BE_ARRAY), /* produceArrayDimFetchAssignValueToWrite $dimFetchStack */
+	reg::packed(3725, MAY_BE_ARRAY), /* produceArrayDimFetchAssignValueToWrite $offsetTypes */
+	reg::packed(3737, 0, 2030), /* produceArrayDimFetchAssignValueToWrite $offsetValueType */
+	reg::packed(3753, 0, 2030), /* produceArrayDimFetchAssignValueToWrite $valueToWrite */
 	reg::packed(1476, 0, 1482), /* produceArrayDimFetchAssignValueToWrite $scope */
 	reg::packed(1513, 0, 1521), /* produceArrayDimFetchAssignValueToWrite $storage */
-	reg::packed(3757, 0, 1482), /* produceArrayDimFetchAssignValueToWrite $writeBaseScope */
+	reg::packed(3766, 0, 1482), /* produceArrayDimFetchAssignValueToWrite $writeBaseScope */
 	reg::packed(1388, MAY_BE_ARRAY), /* produceArrayDimFetchAssignValueToWrite return */
-	reg::packed(3811, 0, 2030), /* writesShapeAtLiteralKey $container */
-	reg::packed(3821, 0, 3830), /* writesShapeAtLiteralKey $dimFetch */
+	reg::packed(3820, 0, 2030), /* writesShapeAtLiteralKey $container */
+	reg::packed(3830, 0, 3839), /* writesShapeAtLiteralKey $dimFetch */
 	reg::packed(1388, MAY_BE_BOOL), /* writesShapeAtLiteralKey return */
-	reg::packed(3811, 0, 2030), /* narrowToOffsetAccessible $container */
-	reg::packed(3888, MAY_BE_NULL, 2030), /* narrowToOffsetAccessible $offsetType */
+	reg::packed(3820, 0, 2030), /* narrowToOffsetAccessible $container */
+	reg::packed(3897, MAY_BE_NULL, 2030), /* narrowToOffsetAccessible $offsetType */
 	reg::packed(1388, 0, 2030), /* narrowToOffsetAccessible return */
-	reg::packed(3811, 0, 2030), /* hasOffsetsMissingFrom $container */
-	reg::packed(3924, 0, 2030), /* hasOffsetsMissingFrom $writeBase */
-	reg::packed(3934, 0, 2030), /* hasOffsetsMissingFrom $writtenOffsetType */
+	reg::packed(3820, 0, 2030), /* hasOffsetsMissingFrom $container */
+	reg::packed(3933, 0, 2030), /* hasOffsetsMissingFrom $writeBase */
+	reg::packed(3943, 0, 2030), /* hasOffsetsMissingFrom $writtenOffsetType */
 	reg::packed(1388, MAY_BE_BOOL), /* hasOffsetsMissingFrom return */
 	reg::packed(1398, 0, 1416), /* shouldKeepList $nodeScopeResolver */
-	reg::packed(3974, 0, 3830), /* shouldKeepList $arrayDimFetch */
+	reg::packed(3983, 0, 3839), /* shouldKeepList $arrayDimFetch */
 	reg::packed(1476, 0, 1482), /* shouldKeepList $scope */
 	reg::packed(1513, 0, 1521), /* shouldKeepList $storage */
-	reg::packed(3728, 0, 2030), /* shouldKeepList $offsetValueType */
-	reg::packed(3888, MAY_BE_NULL, 2030), /* shouldKeepList $offsetType */
+	reg::packed(3737, 0, 2030), /* shouldKeepList $offsetValueType */
+	reg::packed(3897, MAY_BE_NULL, 2030), /* shouldKeepList $offsetType */
 	reg::packed(1388, MAY_BE_BOOL), /* shouldKeepList return */
 	reg::packed(1363, 0, 1368), /* denotesSameOffsetEveryTime $expr */
 	reg::packed(1513, 0, 1521), /* denotesSameOffsetEveryTime $storage */
 	reg::packed(1388, MAY_BE_BOOL), /* denotesSameOffsetEveryTime return */
-	reg::packed(3728, 0, 2030), /* trackedLinkImpliesOffset $offsetValueType */
-	reg::packed(3888, 0, 2030), /* trackedLinkImpliesOffset $offsetType */
-	reg::packed(4030, 0, 3830), /* trackedLinkImpliesOffset $writtenDimFetch */
+	reg::packed(3737, 0, 2030), /* trackedLinkImpliesOffset $offsetValueType */
+	reg::packed(3897, 0, 2030), /* trackedLinkImpliesOffset $offsetType */
+	reg::packed(4039, 0, 3839), /* trackedLinkImpliesOffset $writtenDimFetch */
 	reg::packed(1476, 0, 1482), /* trackedLinkImpliesOffset $scope */
 	reg::packed(1388, MAY_BE_BOOL), /* trackedLinkImpliesOffset return */
-	reg::packed(4071, 0, 1368), /* isSameVariable $a */
-	reg::packed(4073, 0, 1368), /* isSameVariable $b */
+	reg::packed(4080, 0, 1368), /* isSameVariable $a */
+	reg::packed(4082, 0, 1368), /* isSameVariable $b */
 	reg::packed(1388, MAY_BE_BOOL), /* isSameVariable return */
-	reg::packed(4071, 0, 1368), /* isSameOffset $a */
-	reg::packed(4073, 0, 1368), /* isSameOffset $b */
+	reg::packed(4080, 0, 1368), /* isSameOffset $a */
+	reg::packed(4082, 0, 1368), /* isSameOffset $b */
 	reg::packed(1388, MAY_BE_BOOL), /* isSameOffset return */
 	reg::packed(1398, 0, 1416), /* getOriginalPropertyType $nodeScopeResolver */
-	reg::packed(4103, 0, 4117), /* getOriginalPropertyType $propertyFetch */
+	reg::packed(4112, 0, 4126), /* getOriginalPropertyType $propertyFetch */
 	reg::packed(1476, 0, 1482), /* getOriginalPropertyType $scope */
 	reg::packed(1388, 0, 2030), /* getOriginalPropertyType return */
-	reg::packed(4215, 0, 3547), /* hasArrayReference $array */
+	reg::packed(4224, 0, 3556), /* hasArrayReference $array */
 	reg::packed(1388, MAY_BE_BOOL), /* hasArrayReference return */
-	reg::packed(4239, 0, 1618), /* redundant $rhs */
+	reg::packed(4248, 0, 1618), /* redundant $rhs */
 	reg::packed(1967, 0, 1368), /* redundant $target */
 	reg::packed(1513, 0, 1521), /* redundant $storage */
 	reg::packed(1388, MAY_BE_NULL, 2030), /* redundant return */
@@ -566,26 +567,26 @@ inline constexpr sigtab::Sig processTernaryArmScopesForConditionalExpressionsAft
 inline constexpr sigtab::Sig processMatchForConditionalExpressionsAfterAssign = { { 3153 /* processMatchForConditionalExpressionsAfterAssign */, 3, 177, 3, 180, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig processDerivedConditionalExpressionsAfterAssign = { { 3202 /* processDerivedConditionalExpressionsAfterAssign */, 7, 181, 7, 188, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig readsOnlyItsVariables = { { 3250 /* readsOnlyItsVariables */, 1, 189, 1, 190, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createReceiverMemberConditionalExpressionHolders = { { 3300 /* createReceiverMemberConditionalExpressionHolders */, 6, 191, 6, 197, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processInArrayForConditionalExpressionsAfterAssign = { { 3378 /* processInArrayForConditionalExpressionsAfterAssign */, 7, 198, 7, 205, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isExprSafeToProjectThroughVariable = { { 3429 /* isExprSafeToProjectThroughVariable */, 4, 206, 4, 210, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isImplicitArrayCreation = { { 3501 /* isImplicitArrayCreation */, 2, 211, 2, 213, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processArrayByRefItems = { { 3585 /* processArrayByRefItems */, 6, 214, 6, 220, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processArrayByRefItemsWithImplicitIndex = { { 3622 /* processArrayByRefItemsWithImplicitIndex */, 7, 221, 7, 228, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isFlattenableUnpackedArray = { { 3662 /* isFlattenableUnpackedArray */, 1, 229, 1, 230, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig advanceImplicitIndex = { { 3695 /* advanceImplicitIndex */, 1, 231, 1, 232, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig produceArrayDimFetchAssignValueToWrite = { { 3772 /* produceArrayDimFetchAssignValueToWrite */, 8, 233, 8, 241, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig writesShapeAtLiteralKey = { { 3864 /* writesShapeAtLiteralKey */, 2, 242, 2, 244, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig narrowToOffsetAccessible = { { 3899 /* narrowToOffsetAccessible */, 2, 245, 2, 247, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasOffsetsMissingFrom = { { 3952 /* hasOffsetsMissingFrom */, 3, 248, 3, 251, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig shouldKeepList = { { 3988 /* shouldKeepList */, 6, 252, 6, 258, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig denotesSameOffsetEveryTime = { { 4003 /* denotesSameOffsetEveryTime */, 2, 259, 2, 261, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 4046 /* trackedLinkImpliesOffset */, 4, 262, 4, 266, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameVariable = { { 4075 /* isSameVariable */, 2, 267, 2, 269, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSameOffset = { { 4090 /* isSameOffset */, 2, 270, 2, 272, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getOriginalPropertyType = { { 4191 /* getOriginalPropertyType */, 3, 273, 3, 276, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasArrayReference = { { 4221 /* hasArrayReference */, 1, 277, 1, 278, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig redundant = { { 4243 /* redundant */, 3, 279, 3, 282, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createReceiverMemberConditionalExpressionHolders = { { 3309 /* createReceiverMemberConditionalExpressionHolders */, 6, 191, 6, 197, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processInArrayForConditionalExpressionsAfterAssign = { { 3387 /* processInArrayForConditionalExpressionsAfterAssign */, 7, 198, 7, 205, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isExprSafeToProjectThroughVariable = { { 3438 /* isExprSafeToProjectThroughVariable */, 4, 206, 4, 210, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isImplicitArrayCreation = { { 3510 /* isImplicitArrayCreation */, 2, 211, 2, 213, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processArrayByRefItems = { { 3594 /* processArrayByRefItems */, 6, 214, 6, 220, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processArrayByRefItemsWithImplicitIndex = { { 3631 /* processArrayByRefItemsWithImplicitIndex */, 7, 221, 7, 228, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isFlattenableUnpackedArray = { { 3671 /* isFlattenableUnpackedArray */, 1, 229, 1, 230, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig advanceImplicitIndex = { { 3704 /* advanceImplicitIndex */, 1, 231, 1, 232, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig produceArrayDimFetchAssignValueToWrite = { { 3781 /* produceArrayDimFetchAssignValueToWrite */, 8, 233, 8, 241, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig writesShapeAtLiteralKey = { { 3873 /* writesShapeAtLiteralKey */, 2, 242, 2, 244, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig narrowToOffsetAccessible = { { 3908 /* narrowToOffsetAccessible */, 2, 245, 2, 247, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasOffsetsMissingFrom = { { 3961 /* hasOffsetsMissingFrom */, 3, 248, 3, 251, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig shouldKeepList = { { 3997 /* shouldKeepList */, 6, 252, 6, 258, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig denotesSameOffsetEveryTime = { { 4012 /* denotesSameOffsetEveryTime */, 2, 259, 2, 261, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig trackedLinkImpliesOffset = { { 4055 /* trackedLinkImpliesOffset */, 4, 262, 4, 266, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameVariable = { { 4084 /* isSameVariable */, 2, 267, 2, 269, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSameOffset = { { 4099 /* isSameOffset */, 2, 270, 2, 272, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getOriginalPropertyType = { { 4200 /* getOriginalPropertyType */, 3, 273, 3, 276, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasArrayReference = { { 4230 /* hasArrayReference */, 1, 277, 1, 278, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig redundant = { { 4252 /* redundant */, 3, 279, 3, 282, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::AssignHandler

@@ -42,6 +42,34 @@ function methodCall($box, $other, IntBox $intBox): void
 	assertType('int|string', $value);
 }
 
+class Other
+{
+
+}
+
+/** @param IntBox|Other $box */
+function memberWithoutMethod($box): void
+{
+	$value = $box->first();
+	if ($box instanceof Other) {
+		assertType('int', $value);
+	}
+}
+
+/**
+ * @param IntBox|StringBox $box
+ */
+function maybeDefinedReceiver($box): void
+{
+	if (rand(0, 1)) {
+		$receiver = $box;
+	}
+	$value = $receiver->first();
+	if ($receiver instanceof IntBox) {
+		assertType('int', $value);
+	}
+}
+
 /**
  * @param class-string<IntBox>|class-string<StringBox> $className
  */

@@ -611,7 +611,7 @@ final class ForeachHandler implements StmtHandler
 				$originalScope,
 				$stmt->valueVar->name,
 				$stmt->expr,
-				$originalScope->getIterableValueType($iterateeType),
+				$iterateeType,
 				true,
 			);
 			if ($receiverMemberHolders !== []) {

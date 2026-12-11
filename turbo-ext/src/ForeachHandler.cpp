@@ -1369,9 +1369,7 @@ private:
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			zv::Val valueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), iterateeType);
-			if (UNEXPECTED(valueType.isUndef())) return zv::Val();
-			zv::Val receiverMemberHolders = pt_assign_handler_create_receiver_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, parts.valueVarName, iteratee, valueType.raw(), true);
+			zv::Val receiverMemberHolders = pt_assign_handler_create_receiver_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, parts.valueVarName, iteratee, iterateeType, true);
 			if (UNEXPECTED(receiverMemberHolders.isUndef())) return zv::Val();
 			if (zend_hash_num_elements(Z_ARRVAL_P(receiverMemberHolders.raw())) > 0) {
 				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));

@@ -63,6 +63,7 @@ final class RuleLevelHelper
 	private function traverseWithoutMapping(Type $type, ?Type $acceptingType, callable $traverse): Type
 	{
 		if ($type instanceof GenericObjectType && $acceptingType !== null) {
+			$acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isObject()->no());
 			return $type->traverseSimultaneously($acceptingType, function (Type $type, Type $acceptingType) use ($traverse): Type {
 				if (
 					!$this->checkNullables
@@ -78,6 +79,41 @@ final class RuleLevelHelper
 		}
 
 		return $traverse($type);
+	}
+
+	/**
+	 * The nullability an accepted type keeps below level 8 is read from the accepting type,
+	 * so in a union it is read from the one member that can take the accepted type, like the
+	 * callable in (callable(): Foo<int|null>)|null. Without exactly one, the union is returned.
+	 *
+	 * @param callable(Type): bool $canTake
+	 */
+	private function findSoleAcceptingMember(Type $acceptingType, callable $canTake): Type
+	{
+		if (!$acceptingType instanceof UnionType) {
+			return $acceptingType;
+		}
+
+		$soleMember = null;
+		foreach ($acceptingType->getTypes() as $member) {
+			if (!$canTake($member)) {
+				continue;
+			}
+			if ($soleMember !== null) {
+				return $acceptingType;
+			}
+
+			$soleMember = $member;
+		}
+
+		return $soleMember ?? $acceptingType;
+	}
+
+	private function getAcceptingReturnType(Type $acceptingType): ?Type
+	{
+		$acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => $member instanceof ParametersAcceptor);
+
+		return $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
 	}
 
 	/** @api */
@@ -181,7 +217,7 @@ final class RuleLevelHelper
 					return $acceptedType;
 				}
 
-				$acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
+				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new CallableType(
 					$acceptedType->getParameters(),
 					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),
@@ -198,7 +234,7 @@ final class RuleLevelHelper
 					return $acceptedType;
 				}
 
-				$acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null;
+				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new ClosureType(
 					$acceptedType->getParameters(),
 					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),

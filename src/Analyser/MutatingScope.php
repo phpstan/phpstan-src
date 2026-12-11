@@ -166,6 +166,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	private const COMPLEX_UNION_TYPE_MEMBER_LIMIT = 8;
 
+	/** Known values of a key that narrowing the value at it narrows the key to some of. */
+	private const OFFSET_KEYS_LIMIT = 8;
+
 	/** Distinct name/namespace combinations getGlobalConstantType() remembers the expression keys of. */
 	private const GLOBAL_CONSTANT_FETCH_KEYS_LIMIT = 8192;
 
@@ -3828,6 +3831,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						}
 					} elseif ($certainty->yes() && $type->isNull()->no()) {
 						$varType = self::removeArraysWithoutOffsetValueType($varType, $dimType, $type);
+						$this->narrowKeyToOffsetsWithValueType($expr->dim, $exprVarType, $type);
 					}
 
 					$this->specifyExpressionTypeInPlace(
@@ -4481,6 +4485,39 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
+	 * Narrows a key with a few known values to the ones whose value in the
+	 * constant array can be the value at the offset: `$types[$type]['class']`
+	 * narrowed to `'A'` narrows `$type` to the keys of `$types` whose `class`
+	 * is `'A'`.
+	 */
+	private function narrowKeyToOffsetsWithValueType(Expr $dim, Type $varType, Type $offsetValueType): void
+	{
+		if (!$varType->isConstantArray()->yes()) {
+			return;
+		}
+		$keys = $this->getScopeStateType($dim)->getFiniteTypes();
+		if (count($keys) < 2 || count($keys) > self::OFFSET_KEYS_LIMIT) {
+			return;
+		}
+		$matchingKeys = [];
+		foreach ($keys as $key) {
+			$arrayKey = $key->toArrayKey();
+			if (
+				$varType->hasOffsetValueType($arrayKey)->no()
+				|| $offsetValueType->isSuperTypeOf($varType->getOffsetValueType($arrayKey))->no()
+			) {
+				continue;
+			}
+			$matchingKeys[] = $key;
+		}
+		if ($matchingKeys === [] || count($matchingKeys) === count($keys)) {
+			return;
+		}
+
+		$this->specifyExpressionTypeInPlace($dim, TypeCombinator::union(...$matchingKeys), $this->getScopeStateNativeType($dim), TrinaryLogic::createYes());
+	}
+
+	/**
 	 * Returns true when the type is a large union with intersection
 	 * members that carry HasOffsetValueType — a sign of combinatorial
 	 * growth from successive array|object offset access patterns.
@@ -4921,7 +4958,34 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType);
 		}
 
-		$scope = $scope->processConditionalExpressionsAfterSpecifying($specifiedExpressions);
+		// narrowing an offset narrows the array and the key it is read through
+		// in place - conditional expressions on them hold for their new types too,
+		// but only the specified expressions count as changed by the batch
+		$matchedExpressions = $specifiedExpressions;
+		foreach ($specifiedExpressions as $specifiedHolder) {
+			for ($fetch = $specifiedHolder->getExpr(); $fetch instanceof Expr\ArrayDimFetch; $fetch = $fetch->var) {
+				foreach ([$fetch->var, $fetch->dim] as $part) {
+					if ($part === null || $part instanceof Node\Scalar) {
+						continue;
+					}
+					$partString = $scope->getNodeKey($part);
+					if (
+						array_key_exists($partString, $matchedExpressions)
+						|| !array_key_exists($partString, $scope->expressionTypes)
+						|| !$scope->expressionTypes[$partString]->getCertainty()->yes()
+						|| (
+							array_key_exists($partString, $this->expressionTypes)
+							&& $this->expressionTypes[$partString]->equals($scope->expressionTypes[$partString])
+						)
+					) {
+						continue;
+					}
+					$matchedExpressions[$partString] = ExpressionTypeHolder::createYes($part, $scope->expressionTypes[$partString]->getType());
+				}
+			}
+		}
+
+		$scope = $scope->processConditionalExpressionsAfterSpecifying($matchedExpressions);
 
 		$newConditionalExpressionHolders = $specifiedTypes->getNewConditionalExpressionHolders();
 		foreach ($specifiedTypes->getConditionalExpressionHolderRecipes() as $recipe) {

@@ -1436,6 +1436,17 @@ private:
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 
+		// the values of an offset picked by a variable, as `$entry['elements']`,
+		// are what they are for the member of the variable they were picked by
+		{
+			bool error = false;
+			if (noDocComment && ptsh::isInstanceOf(iteratee, PT_CLASS_ARRAY_DIM_FETCH, error) && parts.valueVarName != NULL && !parts.byRef) {
+				scope = addOffsetPickerValueHolders(nodeScopeResolver, scope.raw(), originalScope, iteratee, iterateeType, parts);
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			}
+			if (UNEXPECTED(error)) return zv::Val();
+		}
+
 		{
 			bool error = false;
 			if (ptsh::isInstanceOf(iteratee, PT_CLASS_FUNC_CALL, error) && parts.valueVarIsVariable) {
@@ -1446,6 +1457,45 @@ private:
 		}
 
 		return pt_var_annotation_processor_process_var_annotation(OBJ_PROP_NUM(self, slots::varAnnotationProcessor), scope.raw(), vars.raw(), stmt, NULL);
+	}
+
+	/* (the offset picker block of the twin's enterForeach()) the value variable
+	 * tied to each member of the variable that picks the iterated offset;
+	 * UNDEF = pending exception */
+	zv::Val addOffsetPickerValueHolders(zval *nodeScopeResolver, zval *scopeArg, zval *originalScope, zval *iteratee, zval *iterateeType, StmtParts &parts) const
+	{
+		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
+		zv::Val valueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), iterateeType);
+		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+		zv::Val pickedTypes = pt_assign_handler_get_types_by_offset_pickers(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), iteratee, parts.valueVarName);
+		if (UNEXPECTED(pickedTypes.isUndef())) return zv::Val();
+		zv::Str keyExprString;
+		if (parts.keyVarIsVariable && parts.keyVarName != NULL) {
+			keyExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.keyVarName), ZSTR_LEN(parts.keyVarName)));
+		}
+		zv::Arr valueHolders = zv::Arr::empty();
+		for (auto entry : zv::ArrRef(pickedTypes.raw())) {
+			zval *pair = entry.value().deref().raw();
+			zval *conditions = zend_hash_index_find(Z_ARRVAL_P(pair), 0);
+			zval *pickedIterateeType = zend_hash_index_find(Z_ARRVAL_P(pair), 1);
+			zv::Val pickedValueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), pickedIterateeType);
+			if (UNEXPECTED(pickedValueType.isUndef())) return zv::Val();
+			zv::Val equals = typeOp(pickedValueType.raw(), PT_OP_EQUALS, "equals", 1, valueType.raw());
+			if (UNEXPECTED(equals.isUndef())) return zv::Val();
+			if (zend_is_true(equals.raw())) continue;
+			// the loop writes its key, the picker is the iteratee's no more
+			if (!keyExprString.isNull() && zend_symtable_find(Z_ARRVAL_P(conditions), keyExprString.get()) != NULL) continue;
+			zv::Val typeHolder = expressionTypeHolderYes(parts.valueVar.raw(), pickedValueType.raw());
+			if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
+			zv::Val holder = newConditionalExpressionHolder(conditions, typeHolder.raw());
+			if (UNEXPECTED(holder.isUndef())) return zv::Val();
+			zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(holder.raw()));
+			if (UNEXPECTED(holderKey.isNull())) return zv::Val();
+			valueHolders.set(holderKey.get(), std::move(holder));
+		}
+		if (zend_hash_num_elements(valueHolders.table()) == 0) return scope;
+		zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
+		return pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), valueHolders.table());
 	}
 
 	/* $holders[$target][$holder->getKey()] = $holder; false = pending exception */

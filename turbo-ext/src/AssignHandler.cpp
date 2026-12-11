@@ -45,6 +45,8 @@ zend_class_entry *pt_ce_assign_handler = nullptr;
 #define PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT 5
 #define PT_AH_DESTRUCTURED_MEMBERS_LIMIT 8
 #define PT_AH_DESTRUCTURED_VARIABLES_LIMIT 8
+#define PT_AH_OFFSET_PICKER_MEMBERS_LIMIT 8
+#define PT_AH_OFFSET_PICKER_EVALUATIONS_LIMIT 16
 
 /* the twin's ASSIGN_OP_BINARY_OPS: each AssignOp class with the BinaryOp
  * computing the value it writes */
@@ -761,6 +763,20 @@ inline bool walkModeIssetSemanticsForRead(zval *mode)
 zv::Val newNoopNodeCallback()
 {
 	return pt_type_new(PT_CLASS_NOOP_NODE_CALLBACK, 0, NULL);
+}
+
+/* (new NodeFinder())->findInstanceOf([$node], ArrayDimFetch::class) */
+zv::Val nodeFinderFindArrayDimFetches(zval *node)
+{
+	static pt_method_site site;
+	AH_VAL(finder, pt_type_new(PT_CLASS_NODE_FINDER, 0, NULL));
+	zend_class_entry *arrayDimFetchCe = pt_class(PT_CLASS_ARRAY_DIM_FETCH);
+	if (UNEXPECTED(arrayDimFetchCe == NULL)) return zv::Val();
+	zv::Arr nodes = zv::Arr::create(1);
+	nodes.push(zv::Ref(node));
+	zv::Val className = zv::Val::string(arrayDimFetchCe->name);
+	zv::Args argv{nodes.raw(), className.raw()};
+	return pt_call_method_cached(site, Z_OBJ_P(finder.raw()), PT_LC("findinstanceof"), 2, argv);
 }
 
 /* (new NodeFinder())->findInstanceOf([$node], Variable::class) */
@@ -2026,6 +2042,28 @@ private:
 
 			AH_OKB(processDerivedConditionalExpressionsAfterAssign(nsr, scopeBeforeAssignEval.raw(), varName, conditionalExpressions, assignedExpr.raw(), type.raw(), impurePoints.raw()));
 
+			if (!ahIs(assignedExpr.raw(), PT_CLASS_ASSIGN_OP_EXPR)) {
+				AH_VALB(pickedTypes, getTypesByOffsetPickers(nsr, scopeBeforeAssignEval.raw(), scope.raw(), assignedExpr.raw(), varName));
+				zv::Str pickedTargetExprString;
+				for (auto pickedEntry : zv::TableRef(Z_ARRVAL_P(pickedTypes.raw()))) {
+					zval *pair = pickedEntry.value().deref().raw();
+					zval *conditions = zend_hash_index_find(Z_ARRVAL_P(pair), 0);
+					zval *pickedType = zend_hash_index_find(Z_ARRVAL_P(pair), 1);
+					bool equal;
+					AH_OKB(ahEquals(pickedType, type.raw(), equal));
+					if (equal) continue;
+					AH_VALB(pickedVariable, newVariable(varName));
+					AH_VALB(pickedTypeHolder, newExpressionTypeHolder(pickedVariable.raw(), pickedType, PT_TRI_YES));
+					AH_VALB(pickedHolder, newConditionalExpressionHolder(conditions, pickedTypeHolder.raw()));
+					zv::Str pickedKey = zv::Str::adopt(conditionalHolderKey(pickedHolder.raw()));
+					AH_OKB(!pickedKey.isNull());
+					if (pickedTargetExprString.isNull()) {
+						pickedTargetExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(varName), ZSTR_LEN(varName)));
+					}
+					nestedSet(conditionalExpressions, pickedTargetExprString.get(), pickedKey.get(), pickedHolder.raw());
+				}
+			}
+
 			AH_VALB(truthyType, pt_type_combinator_call(PT_LC("removefalsey"), 1, type.raw()));
 			// Value comparison, not identity: remove() happens to hand back the very same
 			// instance when it removes nothing, but that is not part of its contract — the
@@ -2902,6 +2940,78 @@ private:
 		return true;
 	}
 
+public:
+	/* (twin getTypesByOffsetPickers()) the types of an expression that reads
+	 * an offset of a constant array, one for each member of the variable that
+	 * picks the offset - a union of constant arrays read from, or a key with a
+	 * few known values - as long as the read leaves the variable as it was:
+	 * a list of [conditions, type] pairs; UNDEF = pending exception */
+	zv::Val getTypesByOffsetPickers(zval *nsr, zval *scope, zval *scopeAfterRead, zval *readExpr, zend_string *writtenVariableName)
+	{
+		AH_VAL(fetches, nodeFinderFindArrayDimFetches(readExpr));
+		/* $pickers: variable name => members, in the order first seen */
+		zv::Val pickers = ahEmptyArray();
+		for (auto fetchEntry : zv::TableRef(Z_ARRVAL_P(fetches.raw()))) {
+			zval *fetch = fetchEntry.value().deref().raw();
+			zval *dim = AH_PROP(fetch, dim);
+			zval *var = AH_PROP(fetch, var);
+			zend_string *dimName = ahIs(dim, PT_CLASS_VARIABLE) ? ahVariableName(dim) : NULL;
+			if (dimName != NULL) {
+				zend_long hasVar = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), var);
+				if (UNEXPECTED(hasVar < 0)) return zv::Val();
+				if (hasVar == PT_TRI_YES) {
+					AH_VAL(dimType, pt_node_scope_resolver_require_scope_state_type(nsr, dim, scope));
+					AH_VAL(keys, ahCall(dimType.raw(), PT_LC("getfinitetypes"), 0, NULL));
+					uint32_t keyCount = zend_hash_num_elements(Z_ARRVAL_P(keys.raw()));
+					if (keyCount >= 2 && keyCount <= PT_AH_OFFSET_PICKER_MEMBERS_LIMIT) {
+						AH_VAL(containerType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
+						AH_VAL(containerArrays, ahTypeOp(containerType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+						if (zend_hash_num_elements(Z_ARRVAL_P(containerArrays.raw())) > 0 && zend_symtable_find(Z_ARRVAL_P(pickers.raw()), dimName) == NULL) {
+							ahSetKey(pickers, dimName, keys.raw());
+						}
+					}
+				}
+			}
+			zend_string *varName = ahIs(var, PT_CLASS_VARIABLE) ? ahVariableName(var) : NULL;
+			if (varName == NULL) continue;
+			AH_VAL(arrayType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
+			AH_VAL(arrays, ahTypeOp(arrayType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+			uint32_t arrayCount = zend_hash_num_elements(Z_ARRVAL_P(arrays.raw()));
+			if (arrayCount < 2 || arrayCount > PT_AH_OFFSET_PICKER_MEMBERS_LIMIT) continue;
+			if (zend_symtable_find(Z_ARRVAL_P(pickers.raw()), varName) == NULL) {
+				ahSetKey(pickers, varName, arrays.raw());
+			}
+		}
+
+		zv::Val types = ahEmptyArray();
+		zend_long evaluations = 0;
+		for (auto pickerEntry : zv::TableRef(Z_ARRVAL_P(pickers.raw()))) {
+			zend_string *pickerName = pickerEntry.stringKeyOrNull();
+			if (UNEXPECTED(pickerName == NULL)) continue;
+			AH_VAL(picker, newVariable(pickerName));
+			if (writtenVariableName != NULL && zend_string_equals(pickerName, writtenVariableName)) continue;
+			AH_VAL(typeAfterRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scopeAfterRead));
+			AH_VAL(typeBeforeRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scope));
+			bool unchanged;
+			if (UNEXPECTED(!ahEquals(typeAfterRead.raw(), typeBeforeRead.raw(), unchanged))) return zv::Val();
+			if (!unchanged) continue;
+			zv::Str conditionKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(pickerName), ZSTR_LEN(pickerName)));
+			for (auto memberEntry : zv::TableRef(Z_ARRVAL_P(pickerEntry.value().deref().raw()))) {
+				zval *member = memberEntry.value().deref().raw();
+				if (++evaluations > PT_AH_OFFSET_PICKER_EVALUATIONS_LIMIT) return types;
+				AH_VAL(conditionHolder, newExpressionTypeHolder(picker.raw(), member, PT_TRI_YES));
+				zv::Val conditions = ahEmptyArray();
+				ahSetKey(conditions, conditionKey.get(), conditionHolder.raw());
+				AH_VAL(evalScope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope), Z_OBJ_P(picker.raw()), member, member));
+				AH_VAL(pickedType, nsrReadScopeStateOrSyntheticType(nsr, readExpr, evalScope.raw()));
+				ahPush(types, ahPair(conditions.raw(), pickedType.raw()));
+			}
+		}
+
+		return types;
+	}
+
+private:
 	/* (twin 2349) */
 	[[nodiscard]] bool processInArrayForConditionalExpressionsAfterAssign(zval *nsr, zval *scope, zend_string *variableName, zv::Val &conditionalExpressions, zval *assignedExpr, zval *assignedType, zval *rhsImpurePoints)
 	{
@@ -5320,6 +5430,21 @@ zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zv
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("applywrite"), 8, argv);
 }
 
+zv::Val pt_assign_handler_get_types_by_offset_pickers(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zval *readExpr, zend_string *writtenVariableName)
+{
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).getTypesByOffsetPickers(nodeScopeResolver, scope, scopeAfterRead, readExpr, writtenVariableName);
+	zval name = {};
+	if (writtenVariableName != NULL) {
+		ZVAL_STR_COPY(&name, writtenVariableName);
+	} else {
+		ZVAL_NULL(&name);
+	}
+	zv::Args argv{nodeScopeResolver, scope, scopeAfterRead, readExpr, &name};
+	zv::Val result = pt_type_call(Z_OBJ_P(handler), PT_LC("gettypesbyoffsetpickers"), 5, argv);
+	zval_ptr_dtor(&name);
+	return result;
+}
+
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult)
 {
 	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).processVirtualAssign(nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult);
@@ -5346,6 +5471,8 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	cls.privateClassConstantLong("ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT", PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT);
 	cls.privateClassConstantLong("DESTRUCTURED_MEMBERS_LIMIT", PT_AH_DESTRUCTURED_MEMBERS_LIMIT);
 	cls.privateClassConstantLong("DESTRUCTURED_VARIABLES_LIMIT", PT_AH_DESTRUCTURED_VARIABLES_LIMIT);
+	cls.privateClassConstantLong("OFFSET_PICKER_MEMBERS_LIMIT", PT_AH_OFFSET_PICKER_MEMBERS_LIMIT);
+	cls.privateClassConstantLong("OFFSET_PICKER_EVALUATIONS_LIMIT", PT_AH_OFFSET_PICKER_EVALUATIONS_LIMIT);
 
 	/* the real parameter class names: the DI container autowires the
 	 * service by reflecting the constructor */
@@ -5383,6 +5510,19 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 			Z_PARAM_OBJECT(context)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processExpr(nodeScopeResolver, stmt, expr, scope, storage, nodeCallback, context));
+	});
+
+	cls.method(sigs::getTypesByOffsetPickers, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *nodeScopeResolver, *scope, *scopeAfterRead, *readExpr;
+		zend_string *writtenVariableName;
+		ZEND_PARSE_PARAMETERS_START(5, 5)
+			Z_PARAM_OBJECT(nodeScopeResolver)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(scopeAfterRead)
+			Z_PARAM_OBJECT(readExpr)
+			Z_PARAM_STR_OR_NULL(writtenVariableName)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).getTypesByOffsetPickers(nodeScopeResolver, scope, scopeAfterRead, readExpr, writtenVariableName));
 	});
 
 	cls.method(sigs::processVirtualAssign, [](INTERNAL_FUNCTION_PARAMETERS) {

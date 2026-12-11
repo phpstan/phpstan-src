@@ -403,6 +403,8 @@ static zval *pt_ms_service_of(zval *services, uint32_t which)
 
 /* private const COMPLEX_UNION_TYPE_MEMBER_LIMIT */
 #define PT_MS_COMPLEX_UNION_TYPE_MEMBER_LIMIT 8
+/* private const OFFSET_KEYS_LIMIT */
+#define PT_MS_OFFSET_KEYS_LIMIT 8
 
 /* private const GLOBAL_CONSTANT_FETCH_KEYS_LIMIT */
 #define PT_MS_GLOBAL_CONSTANT_FETCH_KEYS_LIMIT 8192
@@ -7181,6 +7183,59 @@ public:
 		return pt_type_combinator_union((uint32_t) kept.size(), kept.data());
 	}
 
+	/* (twin narrowKeyToOffsetsWithValueType()) a key with a few known values
+	 * narrowed in place to the ones whose value in the constant array can be
+	 * the value at the offset; false = pending exception */
+	[[nodiscard]] bool narrowKeyToOffsetsWithValueType(zend_object *dim, zval *varType, zval *offsetValueType)
+	{
+		zend_long isConstantArray = pt_type_op_trinary(Z_OBJ_P(varType), PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
+		if (UNEXPECTED(isConstantArray < 0)) return false;
+		if (isConstantArray != PT_TRI_YES) return true;
+		zv::Val dimType = getScopeStateType(dim);
+		if (UNEXPECTED(dimType.isUndef())) return false;
+		if (UNEXPECTED(!dimType.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(dimType.raw()));
+			return false;
+		}
+		zv::Val keys = pt_type_call(dimType.ref().asObject(), PT_LC("getfinitetypes"), 0, NULL);
+		if (UNEXPECTED(keys.isUndef())) return false;
+		if (UNEXPECTED(Z_TYPE_P(keys.raw()) != IS_ARRAY)) {
+			pt_throw_should_not_happen();
+			return false;
+		}
+		uint32_t keyCount = zend_hash_num_elements(Z_ARRVAL_P(keys.raw()));
+		if (keyCount < 2 || keyCount > PT_MS_OFFSET_KEYS_LIMIT) return true;
+		// borrowed from keys, which outlives the union() call
+		std::vector<zval> matchingKeys;
+		for (zv::ArrayEntry entry : zv::ArrRef(keys.raw())) {
+			zval *key = entry.value().deref().raw();
+			if (UNEXPECTED(Z_TYPE_P(key) != IS_OBJECT)) {
+				pt_throw_should_not_happen();
+				return false;
+			}
+			zv::Val arrayKey = pt_type_op(Z_OBJ_P(key), PT_OP_TO_ARRAY_KEY, 0, NULL);
+			if (UNEXPECTED(arrayKey.isUndef())) return false;
+			zend_long hasOffset = pt_type_op_trinary(Z_OBJ_P(varType), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, arrayKey.raw());
+			if (UNEXPECTED(hasOffset < 0)) return false;
+			if (hasOffset == PT_TRI_NO) continue;
+			zv::Val keyValueType = pt_type_op(Z_OBJ_P(varType), PT_OP_GET_OFFSET_VALUE_TYPE, 1, arrayKey.raw());
+			if (UNEXPECTED(keyValueType.isUndef())) return false;
+			zv::Val isSuperType = pt_type_op(Z_OBJ_P(offsetValueType), PT_OP_IS_SUPER_TYPE_OF, 1, keyValueType.raw());
+			if (UNEXPECTED(isSuperType.isUndef())) return false;
+			zend_long isSuperTypeValue = pt_type_result_trinary(isSuperType.raw());
+			if (UNEXPECTED(isSuperTypeValue < 0)) return false;
+			if (isSuperTypeValue == PT_TRI_NO) continue;
+			matchingKeys.push_back(*key);
+		}
+		if (matchingKeys.empty() || matchingKeys.size() == keyCount) return true;
+
+		zv::Val matchingKeyType = pt_type_combinator_union((uint32_t) matchingKeys.size(), matchingKeys.data());
+		if (UNEXPECTED(matchingKeyType.isUndef())) return false;
+		zv::Val dimNativeType = getScopeStateNativeType(dim);
+		if (UNEXPECTED(dimNativeType.isUndef())) return false;
+		return specifyExpressionTypeInPlace(dim, matchingKeyType.raw(), dimNativeType.raw(), pt_trinary_singleton(PT_TRI_YES));
+	}
+
 	/* the ArrayDimFetch arm of specifyExpressionTypeInPlace(): the var's
 	 * offset-accessible narrowing, applied in place */
 	bool specifyArrayDimVarInPlace(zend_object *dim, zend_object *var, zval *type, zval *certainty)
@@ -7260,6 +7315,7 @@ public:
 				zv::Val narrowed = removeArraysWithoutOffsetValueType(varType.raw(), dimType.raw(), type);
 				if (UNEXPECTED(narrowed.isUndef())) return false;
 				varType = std::move(narrowed);
+				if (UNEXPECTED(!narrowKeyToOffsetsWithValueType(dim, exprVarType.raw(), type))) return false;
 			}
 		}
 
@@ -9232,11 +9288,68 @@ public:
 			if (UNEXPECTED(!recordSpecifiedExpression(specifiedExpressions, scopeObject, exprString, expr, type))) return zv::Val();
 		}
 
+		/* narrowing an offset narrows the array and the key it is read
+		 * through in place - conditional expressions on them hold for their
+		 * new types too, but only the specified expressions count as changed
+		 * by the batch */
+		zv::Arr matchedExpressions = zv::Arr::copyOfTable(specifiedExpressions.table());
 		{
-			zval specifiedExpressionsZv;
-			ZVAL_COPY_VALUE(&specifiedExpressionsZv, specifiedExpressions.raw());
-			zv::Val processed = otherPrivate(scopeObject, PT_LC("processconditionalexpressionsafterspecifying"), 1, &specifiedExpressionsZv, [&](MutatingScope &other) {
-				return other.processConditionalExpressionsAfterSpecifying(specifiedExpressions.table());
+			HashTable *narrowedTypes = otherTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+			if (UNEXPECTED(narrowedTypes == NULL)) return zv::Val();
+			if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
+			HashTable *beforeTypes = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw());
+			for (auto specifiedEntry : zv::TableRef(specifiedExpressions.table())) {
+				zv::Ref specifiedHolder = specifiedEntry.value().deref();
+				zv::Val fetch = zv::Val::copyOf(zv::Ref(OBJ_PROP_NUM(specifiedHolder.asObject(), PT_ETH_PROP_EXPR)));
+				while (true) {
+					bool isFetch;
+					if (UNEXPECTED(!isInstance(fetch.ref(), PT_CLASS_ARRAY_DIM_FETCH, isFetch))) return zv::Val();
+					if (!isFetch) break;
+					zv::Ref fetchVar = nodeProp(fetch.ref().asObject(), PT_LC("var"));
+					zv::Ref fetchDim = nodeProp(fetch.ref().asObject(), PT_LC("dim"));
+					if (UNEXPECTED(fetchVar.raw() == NULL || fetchDim.raw() == NULL)) return zv::Val();
+					zv::Val parts[2] = {zv::Val::copyOf(fetchVar.deref()), zv::Val::copyOf(fetchDim.deref())};
+					for (zv::Val &part : parts) {
+						if (!part.ref().isObject()) continue;
+						bool isScalar;
+						if (UNEXPECTED(!isInstance(part.ref(), PT_CLASS_SCALAR, isScalar))) return zv::Val();
+						if (isScalar) continue;
+						zv::Val partKey = getNodeKey(part.ref().asObject());
+						if (UNEXPECTED(partKey.isUndef())) return zv::Val();
+						if (UNEXPECTED(Z_TYPE_P(partKey.raw()) != IS_STRING)) {
+							pt_throw_should_not_happen();
+							return zv::Val();
+						}
+						zend_string *partString = Z_STR_P(partKey.raw());
+						if (zend_symtable_exists(matchedExpressions.table(), partString)) continue;
+						zval *narrowed = zend_symtable_find(narrowedTypes, partString);
+						if (narrowed == NULL) continue;
+						ZVAL_DEREF(narrowed);
+						zend_long certainty = holderCertainty(zv::Ref(narrowed));
+						if (UNEXPECTED(certainty < 0)) return zv::Val();
+						if (certainty != PT_TRI_YES) continue;
+						zval *tracked = zend_symtable_find(beforeTypes, partString);
+						if (tracked != NULL) {
+							bool same;
+							if (UNEXPECTED(!holderEquals(zv::Ref(tracked).deref(), zv::Ref(narrowed), same))) return zv::Val();
+							if (same) continue;
+						}
+						zv::Val narrowedType = holderType(zv::Ref(narrowed));
+						if (UNEXPECTED(narrowedType.isUndef())) return zv::Val();
+						zval holder;
+						pt_holder_create(&holder, part.raw(), narrowedType.raw(), PT_TRI_YES);
+						matchedExpressions.set(partString, zv::Val::adopt(holder));
+					}
+					fetch = zv::Val::copyOf(fetchVar.deref());
+				}
+			}
+		}
+
+		{
+			zval matchedExpressionsZv;
+			ZVAL_COPY_VALUE(&matchedExpressionsZv, matchedExpressions.raw());
+			zv::Val processed = otherPrivate(scopeObject, PT_LC("processconditionalexpressionsafterspecifying"), 1, &matchedExpressionsZv, [&](MutatingScope &other) {
+				return other.processConditionalExpressionsAfterSpecifying(matchedExpressions.table());
 			});
 			if (UNEXPECTED(processed.isUndef())) return zv::Val();
 			zend_object *processedObject = requireObject(processed, "applySpecifiedTypes");
@@ -14959,6 +15072,7 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 	 * re-entry guard of findUninformativeMergedCalls() on both sides */
 	cls.privateStaticTypedArrayPropertyDefaultEmpty("resolvingMergedCalls");
 	cls.privateClassConstantLong("COMPLEX_UNION_TYPE_MEMBER_LIMIT", PT_MS_COMPLEX_UNION_TYPE_MEMBER_LIMIT);
+	cls.privateClassConstantLong("OFFSET_KEYS_LIMIT", PT_MS_OFFSET_KEYS_LIMIT);
 	cls.privateClassConstantLong("GLOBAL_CONSTANT_FETCH_KEYS_LIMIT", PT_MS_GLOBAL_CONSTANT_FETCH_KEYS_LIMIT);
 	cls.privateClassConstantLong("GENERALIZED_ARRAY_DEPTH_LIMIT", PT_MS_GENERALIZED_ARRAY_DEPTH_LIMIT);
 	cls.privateClassConstantLong("RELATIONAL_FACT_ROUNDS_LIMIT", PT_MS_RELATIONAL_FACT_ROUNDS_LIMIT);

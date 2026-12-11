@@ -12,8 +12,6 @@ use PHPStan\Node\MethodCallableNode;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use PHPStan\Type\ObjectWithoutClassType;
-use PHPStan\Type\TypeCombinator;
 
 /**
  * @implements Rule<MethodCallableNode>
@@ -54,9 +52,7 @@ final class RestrictedMethodCallableUsageRule implements Rule
 
 		$methodName = $node->getName()->name;
 		$methodCalledOnType = $scope->getType($node->getVar());
-		// the intersection only removes what is not an object, such as the null of a nullable type
-		$objectType = $methodCalledOnType->isObject()->yes() ? $methodCalledOnType : TypeCombinator::intersect($methodCalledOnType, new ObjectWithoutClassType());
-		$referencedClasses = $objectType->getObjectClassNames();
+		$referencedClasses = RestrictedUsageObjectClassNames::get($methodCalledOnType);
 
 		$errors = [];
 

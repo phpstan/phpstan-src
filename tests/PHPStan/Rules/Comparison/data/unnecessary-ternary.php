@@ -369,3 +369,54 @@ class FalsyObjectIntersection
 	}
 
 }
+
+class Offsets
+{
+
+	/** @param array{k?: int|null} $a */
+	public function maybeMissing(array $a): ?int
+	{
+		// without the ternary, $a['k'] would be read when it is missing
+		return !isset($a['k']) ? null : $a['k'];
+	}
+
+	/** @param \ArrayAccess<string, int|null> $a */
+	public function arrayAccess(\ArrayAccess $a): ?int
+	{
+		// offsetGet() can have side effects without an impure point
+		return $a['k'] === null ? null : $a['k'];
+	}
+
+}
+
+class FalsyCondition
+{
+
+	public function linkedVariable(?\SimpleXMLElement $xml): ?int
+	{
+		$i = $xml !== null ? 1 : null;
+
+		// an empty SimpleXMLElement picks null, but $i is 1
+		return $xml ? $i : null;
+	}
+
+}
+
+/**
+ * @property ?int $x
+ */
+class MagicGet
+{
+
+	public function __get(string $name): ?int
+	{
+		return null;
+	}
+
+	public function read(self $m): ?int
+	{
+		// __get() can have side effects without an impure point
+		return $m->x !== null ? $m->x : null;
+	}
+
+}

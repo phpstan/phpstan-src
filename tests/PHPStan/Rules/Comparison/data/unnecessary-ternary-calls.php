@@ -120,6 +120,7 @@ function assignInCondition(?int $i): ?int
 
 function castOfFalse(string|false $value): int
 {
+	// a cast is not tracked in the scope of the other branch
 	return $value === false ? 0 : (int) $value;
 }
 

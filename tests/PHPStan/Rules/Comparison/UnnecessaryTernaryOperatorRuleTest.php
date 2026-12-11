@@ -55,10 +55,6 @@ class UnnecessaryTernaryOperatorRuleTest extends RuleTestCase
 				87,
 				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
 			],
-			[
-				'Ternary operator is unnecessary because it always results in (int) $value.',
-				123,
-			],
 		]);
 	}
 

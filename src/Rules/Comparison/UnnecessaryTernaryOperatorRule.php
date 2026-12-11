@@ -25,9 +25,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function count;
-use function in_array;
 use function is_float;
-use function is_string;
 use function sprintf;
 
 /**
@@ -123,7 +121,7 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return null;
 		}
 
-		if (!$this->isTruthinessNarrowedExactly($node->cond, $scope, $native)) {
+		if ($this->canHaveFalsyObject($node->cond, $scope, $native)) {
 			return null;
 		}
 
@@ -140,14 +138,10 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return null;
 		}
 
-		// The result then also runs in the scope of the other branch. There a
-		// function call can get an argument it does not accept, for example
-		// `$s === false ? 0 : strlen($s)`, and a constant can be missing, for
-		// example `PHP_VERSION_ID >= 80400 ? \Pdo\Pgsql::ATTR_DISABLE_PREPARES : ...`.
-		if (!$this->canFailInOtherBranch($node->if) && $this->isAlwaysResult($scope->filterByFalseyValue($node->cond), $node->if, $scope, $node->else, $native)) {
+		if ($this->isAlwaysResult($scope->filterByFalseyValue($node->cond), $node->if, $scope, $node->else, $native)) {
 			return $node->if;
 		}
-		if (!$this->canFailInOtherBranch($node->else) && $this->isAlwaysResult($scope->filterByTruthyValue($node->cond), $node->else, $scope, $node->if, $native)) {
+		if ($this->isAlwaysResult($scope->filterByTruthyValue($node->cond), $node->else, $scope, $node->if, $native)) {
 			return $node->else;
 		}
 
@@ -157,9 +151,19 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	/**
 	 * Whether $result always has the single value of $other in $branchScope,
 	 * the scope in which the ternary picks $other.
+	 *
+	 * Without the ternary, $result also runs in $branchScope. It is safe there
+	 * only when $branchScope already tracks it, because the condition or the
+	 * code before it evaluated it. A call such as `strlen($s)` in
+	 * `$s === false ? 0 : strlen($s)`, a constant that can be missing, or an
+	 * offset that can be missing is not tracked.
 	 */
 	private function isAlwaysResult(Scope $branchScope, Expr $result, Scope $scope, Expr $other, bool $native): bool
 	{
+		if (!$branchScope->hasExpressionType($result)->yes()) {
+			return false;
+		}
+
 		$otherType = $native ? $scope->getNativeType($other) : $scope->getType($other);
 
 		// a single value: a union of constants such as 1|-1 is a constant value
@@ -192,26 +196,14 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 	/**
 	 * Narrowing treats every object as truthy and as loosely unequal to null,
 	 * but an empty SimpleXMLElement or a zero GMP is falsy. Then the scope of
-	 * the other branch does not hold all values that reach it. Conditions such
-	 * as `!empty($xml)`, `(bool) $xml` and `$xml == null` are bool, so the
-	 * result is checked too.
+	 * the other branch does not hold all values that reach it. A bool
+	 * condition such as `!empty($xml)` or `$xml == null` can hide such an
+	 * object, so every part of the condition is checked.
 	 */
-	private function isTruthinessNarrowedExactly(Expr $cond, Scope $scope, bool $native): bool
+	private function canHaveFalsyObject(Expr $cond, Scope $scope, bool $native): bool
 	{
-		if ($cond instanceof Expr\BooleanNot) {
-			return $this->isTruthinessNarrowedExactly($cond->expr, $scope, $native);
-		}
-
-		if (
-			$cond instanceof Expr\BinaryOp\BooleanAnd
-			|| $cond instanceof Expr\BinaryOp\BooleanOr
-			|| $cond instanceof Expr\BinaryOp\LogicalAnd
-			|| $cond instanceof Expr\BinaryOp\LogicalOr
-		) {
-			return $this->isTruthinessNarrowedExactly($cond->left, $scope, $native) && $this->isTruthinessNarrowedExactly($cond->right, $scope, $native);
-		}
-
-		return !$this->canBeFalsyObject($native ? $scope->getNativeType($cond) : $scope->getType($cond));
+		return (new NodeFinder())->findFirst([$cond], fn (Node $node): bool => $node instanceof Expr
+			&& $this->canBeFalsyObject($native ? $scope->getNativeType($node) : $scope->getType($node))) !== null;
 	}
 
 	private function canBeFalsyObject(Type $type): bool
@@ -223,15 +215,6 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 		$falsyObjectType = TypeCombinator::union(new ObjectType('SimpleXMLElement'), new ObjectType('GMP'));
 
 		return TypeCombinator::intersect($type, $falsyObjectType)->getObjectClassNames() !== [];
-	}
-
-	private function canFailInOtherBranch(Expr $expr): bool
-	{
-		return (new NodeFinder())->findFirst([$expr], static fn (Node $node): bool => $node instanceof Expr\FuncCall
-			|| $node instanceof Expr\MethodCall
-			|| $node instanceof Expr\StaticCall
-			|| ($node instanceof Expr\ClassConstFetch && (!$node->class instanceof Node\Name || !$node->class->isSpecialClassName()))
-			|| ($node instanceof Expr\ConstFetch && !in_array($node->name->toLowerString(), ['true', 'false', 'null'], true))) !== null;
 	}
 
 	/**
@@ -248,9 +231,9 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			return false;
 		}
 
-		// Writes are not impure points. A fetch can give a warning and a call
-		// can throw an Error without one, for example for an undefined offset
-		// or for a method call on null.
+		// Writes are not impure points, and a call can throw an Error without
+		// one, for example a method call on null. A fetch can run user code
+		// without one too: __get(), a property hook or offsetGet().
 		return (new NodeFinder())->findFirst([$expr], static fn (Node $node): bool => $node instanceof Expr\Assign
 			|| $node instanceof Expr\AssignRef
 			|| $node instanceof Expr\AssignOp
@@ -262,7 +245,6 @@ final class UnnecessaryTernaryOperatorRule implements Rule
 			|| $node instanceof Expr\PropertyFetch
 			|| $node instanceof Expr\NullsafePropertyFetch
 			|| $node instanceof Expr\StaticPropertyFetch
-			|| ($node instanceof Expr\Variable && !is_string($node->name))
 			|| $node instanceof Expr\NullsafeMethodCall
 			|| ($node instanceof Expr\MethodCall && !self::hasMethod($native ? $scope->getNativeType($node->var) : $scope->getType($node->var), $node->name))
 			|| ($node instanceof Expr\FuncCall && $node->name instanceof Expr && !($native ? $scope->getNativeType($node->name) : $scope->getType($node->name))->isCallable()->yes())

@@ -98,8 +98,6 @@ final class ExistingClassesInInterfaceExtendsRule implements Rule
 						->build();
 				}
 			}
-
-			return $messages;
 		}
 
 		return $messages;

@@ -11,6 +11,7 @@ use PHPStan\Analyser\ThrowPoint;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\TrinaryLogic;
 use function array_keys;
 use function count;
 use function strtolower;
@@ -237,6 +238,19 @@ final class PossiblyPureCallTransitivePurityResolver
 			$methodReflection = $scope->getMethodReflection($calledOnType, $methodName);
 			if ($methodReflection === null) {
 				return null;
+			}
+			// static:: calls the method of the class it is called on, which can override this one
+			if (
+				$expr->class->toLowerString() === 'static'
+				&& !$methodReflection->isPrivate()
+				&& !$methodReflection->isFinal()->equals(TrinaryLogic::createYes())
+				&& !$methodReflection->getDeclaringClass()->isFinal()
+			) {
+				foreach ($calledOnType->getObjectClassReflections() as $classReflection) {
+					if (!$classReflection->isFinal()) {
+						return null;
+					}
+				}
 			}
 
 			self::addFile($files, $methodReflection->getDeclaringClass()->getFileName());

@@ -53,10 +53,6 @@ class CallToStaticMethodStatementWithoutImpurePointsRuleTest extends RuleTestCas
 				23,
 			],
 			[
-				'Call to CallToStaticMethodWithoutImpurePoints\SubSubY::mySubSubCallStaticFunc() on a separate line has no effect.',
-				24,
-			],
-			[
 				'Call to CallToStaticMethodWithoutImpurePoints\y::myFunc() on a separate line has no effect.',
 				53,
 			],
@@ -103,6 +99,28 @@ class CallToStaticMethodStatementWithoutImpurePointsRuleTest extends RuleTestCas
 			[
 				'Call to Bug12062\\FinalStaticCall::validateParam() on a separate line has no effect.',
 				111,
+			],
+		]);
+	}
+
+	public function testTransitiveStaticCall(): void
+	{
+		$this->analyse([__DIR__ . '/data/transitive-static-call-without-impure-points.php'], [
+			[
+				'Call to TransitiveStaticCallWithoutImpurePoints\\Base::hook() on a separate line has no effect.',
+				15,
+			],
+			[
+				'Call to TransitiveStaticCallWithoutImpurePoints\\FinalBase::hook() on a separate line has no effect.',
+				39,
+			],
+			[
+				'Call to TransitiveStaticCallWithoutImpurePoints\\Base::runSelf() on a separate line has no effect.',
+				51,
+			],
+			[
+				'Call to TransitiveStaticCallWithoutImpurePoints\\FinalBase::run() on a separate line has no effect.',
+				52,
 			],
 		]);
 	}

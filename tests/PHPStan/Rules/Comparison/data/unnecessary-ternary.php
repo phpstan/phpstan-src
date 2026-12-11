@@ -420,3 +420,18 @@ class MagicGet
 	}
 
 }
+
+class MaybeDefined
+{
+
+	public function variable(bool $b, ?int $i): ?int
+	{
+		if ($b) {
+			$x = $i;
+		}
+
+		// $x can be undefined when it is null
+		return isset($x) ? $x : null;
+	}
+
+}

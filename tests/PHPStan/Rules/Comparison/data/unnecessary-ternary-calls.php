@@ -152,3 +152,15 @@ function constantInMovedBranch(bool $new): int
 {
 	return $new ? NEW_ATTR : OLD_ATTR;
 }
+
+class UntypedReceiver
+{
+
+	/** @param Foo $other */
+	public function call(bool $b, $other): bool
+	{
+		// natively, $other can be null, and the call throws an Error
+		return $b ?: ($other->pureNull() && false);
+	}
+
+}

@@ -13,8 +13,10 @@ use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use function array_map;
+use function array_merge;
 use function count;
 
 #[AutowiredService]
@@ -22,10 +24,15 @@ final class PropertyReflectionFinder
 {
 
 	/**
+	 * A property of a union of objects is found once per member (see splitPropertyHolder()).
+	 * Pass $splitUnionHolder false for a value computed from the whole union's property, such
+	 * as the array a dim write puts back: it is the union of the values each member gets, so
+	 * it is found once, writable with any type one of the members takes.
+	 *
 	 * @param Node\Expr\PropertyFetch|Node\Expr\StaticPropertyFetch $propertyFetch
 	 * @return FoundPropertyReflection[]
 	 */
-	public function findPropertyReflectionsFromNode($propertyFetch, Scope $scope): array
+	public function findPropertyReflectionsFromNode($propertyFetch, Scope $scope, bool $splitUnionHolder = true): array
 	{
 		if ($propertyFetch instanceof Node\Expr\PropertyFetch) {
 			if ($propertyFetch->name instanceof Node\Identifier) {
@@ -40,14 +47,28 @@ final class PropertyReflectionFinder
 					$propertyFetch->name,
 					new String_($name),
 				)) : $scope;
+				$memberReflections = [];
 				foreach ($this->splitPropertyHolder($propertyFetch->var, $name, $nameScope) as [$propertyHolderType, $holderScope]) {
 					$reflection = $this->findInstancePropertyReflection($propertyHolderType, $name, $holderScope);
 					if ($reflection === null) {
 						continue;
 					}
 
-					$reflections[] = $reflection;
+					$memberReflections[] = $reflection;
 				}
+
+				if (!$splitUnionHolder && count($memberReflections) > 1) {
+					$unionProperty = $nameScope->getType($propertyFetch->var)->getInstanceProperty($name, $nameScope);
+					$memberReflections = [new FoundPropertyReflection(
+						$unionProperty,
+						$nameScope,
+						$name,
+						$unionProperty->getReadableType(),
+						TypeCombinator::union(...array_map(static fn (FoundPropertyReflection $reflection): Type => $reflection->getWritableType(), $memberReflections)),
+					)];
+				}
+
+				$reflections = array_merge($reflections, $memberReflections);
 			}
 
 			return $reflections;

@@ -2829,6 +2829,117 @@ private:
 	}
 
 	/* (twin 2267) */
+	/* (twin addDerivedOffsetWriteConditionalExpressions()) what the written
+	 * array is under the guards of the conditional expressions of the variables
+	 * the write reads, priced on the scope the guards narrow; false = pending
+	 * exception */
+	[[nodiscard]] static bool addDerivedOffsetWriteConditionalExpressions(zval *nsr, zval *scopeBeforeWrite, zv::Val &scope, zend_string *variableName, zval *targetVar, zval *assignedExpr, zval *writeExpr, zval *writtenType)
+	{
+		AH_VALB(scopeConditionalExpressions, pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(scopeBeforeWrite)));
+		if (zend_hash_num_elements(Z_ARRVAL_P(scopeConditionalExpressions.raw())) == 0) return true;
+
+		zv::Str targetExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(variableName), ZSTR_LEN(variableName)));
+		/* the guard arrays stay owned by the holders of scopeConditionalExpressions */
+		std::vector<zval *> guardSets;
+		zv::Val seenReadExprStrings = ahEmptyArray();
+		zval *readExprs[2] = {targetVar, assignedExpr};
+		for (zval *readExpr : readExprs) {
+			AH_VALB(readVariables, nodeFinderFindVariables(readExpr));
+			for (auto readEntry : zv::TableRef(Z_ARRVAL_P(readVariables.raw()))) {
+				zend_string *readName = ahVariableName(readEntry.value().deref().raw());
+				if (readName == NULL || zend_string_equals(readName, variableName)) continue;
+				zv::Str readExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(readName), ZSTR_LEN(readName)));
+				if (zend_symtable_find(Z_ARRVAL_P(seenReadExprStrings.raw()), readExprString.get()) != NULL) continue;
+				zval trueZv;
+				ZVAL_TRUE(&trueZv);
+				ahSetKey(seenReadExprStrings, readExprString.get(), &trueZv);
+
+				zval *holders = zend_symtable_find(Z_ARRVAL_P(scopeConditionalExpressions.raw()), readExprString.get());
+				if (holders == NULL) continue;
+				ZVAL_DEREF(holders);
+				if (Z_TYPE_P(holders) != IS_ARRAY) continue;
+				for (auto holderEntry : zv::TableRef(Z_ARRVAL_P(holders))) {
+					zval *holder = holderEntry.value().deref().raw();
+					// the variable is undefined under the guard
+					if (pt_holder_certainty_value(Z_OBJ_P(holderTypeHolder(holder))) == PT_TRI_NO) continue;
+					zval *guards = holderConditions(holder);
+					bool stale = false;
+					for (auto guardEntry : zv::TableRef(Z_ARRVAL_P(guards))) {
+						zend_string *guardExprString = guardEntry.stringKeyOrNull();
+						// a guard on the written variable is stale after the write
+						if (guardExprString != NULL && zend_string_equals(guardExprString, targetExprString.get())) {
+							stale = true;
+							break;
+						}
+					}
+					if (stale) continue;
+					bool seen = false;
+					for (zval *guardSet : guardSets) {
+						AH_OKB(sameGuards(guardSet, guards, seen));
+						if (seen) break;
+					}
+					if (seen) continue;
+					guardSets.push_back(guards);
+				}
+			}
+		}
+
+		zv::Arr holders = zv::Arr::empty();
+		size_t i = 0;
+		for (zval *guards : guardSets) {
+			if (i++ >= PT_AH_DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT) break;
+			zv::Arr sureTypes = zv::Arr::empty();
+			for (auto guardEntry : zv::TableRef(Z_ARRVAL_P(guards))) {
+				zval *guard = guardEntry.value().deref().raw();
+				zv::Arr sureType = zv::Arr::create(2);
+				sureType.push(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(guard), PT_ETH_PROP_EXPR)));
+				sureType.push(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(guard), PT_ETH_PROP_TYPE)));
+				zend_string *guardExprString = guardEntry.stringKeyOrNull();
+				if (UNEXPECTED(guardExprString == NULL)) {
+					pt_throw_should_not_happen();
+					return false;
+				}
+				sureTypes.set(guardExprString, zv::Val(std::move(sureType)));
+			}
+			zv::Val sureTypesHold = zv::Val(std::move(sureTypes));
+			AH_VALB(specifiedTypes, pt_specified_types_new(sureTypesHold.raw(), NULL));
+			AH_VALB(evalScope, pt_mutating_scope_apply_specified_types(Z_OBJ_P(scopeBeforeWrite), specifiedTypes.raw()));
+			AH_VALB(derivedType, nsrReadScopeStateOrSyntheticType(nsr, writeExpr, evalScope.raw()));
+			bool equal;
+			AH_OKB(ahEquals(derivedType.raw(), writtenType, equal));
+			if (equal) continue;
+			AH_VALB(variable, newVariable(variableName));
+			AH_VALB(typeHolder, newExpressionTypeHolder(variable.raw(), derivedType.raw(), PT_TRI_YES));
+			AH_VALB(holder, newConditionalExpressionHolder(guards, typeHolder.raw()));
+			zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(holder.raw()));
+			AH_OKB(!holderKey.isNull());
+			holders.set(holderKey.get(), std::move(holder));
+		}
+		if (zend_hash_num_elements(holders.table()) == 0) return true;
+
+		AH_SETB(scope, pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), targetExprString.get(), holders.table()));
+		return true;
+	}
+
+	/* (twin sameGuards()) false = pending exception */
+	[[nodiscard]] static bool sameGuards(zval *a, zval *b, bool &out)
+	{
+		out = false;
+		if (zend_hash_num_elements(Z_ARRVAL_P(a)) != zend_hash_num_elements(Z_ARRVAL_P(b))) return true;
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(a))) {
+			zval *other = entry.stringKeyOrNull() != NULL
+				? zend_symtable_find(Z_ARRVAL_P(b), entry.stringKeyOrNull())
+				: zend_hash_index_find(Z_ARRVAL_P(b), entry.indexKey());
+			if (other == NULL) return true;
+			ZVAL_DEREF(other);
+			bool equal;
+			if (UNEXPECTED(!pt_holder_equals(entry.value().deref().raw(), other, &equal))) return false;
+			if (!equal) return true;
+		}
+		out = true;
+		return true;
+	}
+
 	/* readsOnlyItsVariables(): arithmetic, concatenation and bitwise
 	 * operators (the AssignOp ones but ??) over named variables, literals and
 	 * constants */
@@ -3448,6 +3559,11 @@ private:
 					// the array's value type may absorb the closures written into it
 					AH_VALB(absorbed, pt_closure_signature_inference_collect_absorbed(writtenValueType.raw(), valueToWrite.raw()));
 					AH_SETB(scope, pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(scope.raw()), absorbed.raw()));
+				}
+				// a compound write like `$a[$k] += $v` reads the array it writes; pricing it
+				// under every guard costs a walk of the whole offset chain per write
+				if (!isAssignOp && zend_hash_num_elements(Z_ARRVAL_P(impurePoints.raw())) == 0) {
+					AH_OKB(addDerivedOffsetWriteConditionalExpressions(nsr, scopeBeforeAssignEval.raw(), scope, varName, targetVar, assignedExpr, assignedPropertyExpr, valueToWrite.raw()));
 				}
 			} else {
 				if (ahIs(var, PT_CLASS_PROPERTY_FETCH) || ahIs(var, PT_CLASS_STATIC_PROPERTY_FETCH)) {

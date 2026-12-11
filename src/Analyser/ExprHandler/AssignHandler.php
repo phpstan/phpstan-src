@@ -1540,6 +1540,11 @@ final class AssignHandler implements ExprHandler
 						// the array's value type may absorb the closures written into it
 						$scope = $scope->addTemplateArgumentConstraints(ClosureSignatureInference::collectAbsorbed($writtenValueType, $valueToWrite));
 					}
+					// a compound write like `$a[$k] += $v` reads the array it writes; pricing it
+					// under every guard costs a walk of the whole offset chain per write
+					if (!$isAssignOp && count($impurePoints) === 0) {
+						$scope = $this->addDerivedOffsetWriteConditionalExpressions($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $var->name, [$target->getVar(), $assignedExpr], $assignedPropertyExpr, $valueToWrite);
+					}
 				} else {
 					if ($var instanceof PropertyFetch || $var instanceof StaticPropertyFetch) {
 						$nodeScopeResolver->callNodeCallback($nodeCallback, new PropertyAssignNode($var, $assignedPropertyExpr, $isAssignOp), $scopeBeforeAssignEval, $storage);
@@ -2058,6 +2063,105 @@ final class AssignHandler implements ExprHandler
 		return (new SpecifiedTypes([], []))->setNewConditionalExpressionHolders([
 			$dimFetchString => [$holder->getKey() => $holder],
 		]);
+	}
+
+	/**
+	 * The conditional expressions of the variables an offset write reads, as
+	 * `if $fnName = 'mb_convert_case' then $mode is int` for `$parameters[] = $mode`,
+	 * tell what the written array is under the same guards. The write is priced
+	 * on the scope the guards narrow, so every conditional expression they match
+	 * applies at once - also one about the array itself, from an earlier write.
+	 *
+	 * @param list<Expr> $readExprs the written offset fetch and the assigned value
+	 */
+	private function addDerivedOffsetWriteConditionalExpressions(
+		NodeScopeResolver $nodeScopeResolver,
+		MutatingScope $scopeBeforeWrite,
+		MutatingScope $scope,
+		string $variableName,
+		array $readExprs,
+		Expr $writeExpr,
+		Type $writtenType,
+	): MutatingScope
+	{
+		$scopeConditionalExpressions = $scopeBeforeWrite->getConditionalExpressions();
+		if (count($scopeConditionalExpressions) === 0) {
+			return $scope;
+		}
+
+		$targetExprString = '$' . $variableName;
+		/** @var list<array<string, ExpressionTypeHolder>> $guardSets */
+		$guardSets = [];
+		$seenReadExprStrings = [];
+		foreach ((new NodeFinder())->findInstanceOf($readExprs, Variable::class) as $readVariable) {
+			if (!is_string($readVariable->name) || $readVariable->name === $variableName) {
+				continue;
+			}
+			$readExprString = '$' . $readVariable->name;
+			if (isset($seenReadExprStrings[$readExprString])) {
+				continue;
+			}
+			$seenReadExprStrings[$readExprString] = true;
+			foreach ($scopeConditionalExpressions[$readExprString] ?? [] as $holder) {
+				// the variable is undefined under the guard
+				if ($holder->getTypeHolder()->getCertainty()->no()) {
+					continue;
+				}
+				$guards = $holder->getConditionExpressionTypeHolders();
+				foreach ($guards as $guardExprString => $guard) {
+					// a guard on the written variable is stale after the write
+					if ($guardExprString === $targetExprString) {
+						continue 2;
+					}
+				}
+				foreach ($guardSets as $guardSet) {
+					if (self::sameGuards($guardSet, $guards)) {
+						continue 2;
+					}
+				}
+				$guardSets[] = $guards;
+			}
+		}
+
+		$holders = [];
+		foreach ($guardSets as $i => $guards) {
+			if ($i >= self::DERIVED_CONDITIONAL_EXPRESSIONS_LIMIT) {
+				break;
+			}
+			$sureTypes = [];
+			foreach ($guards as $guardExprString => $guard) {
+				$sureTypes[$guardExprString] = [$guard->getExpr(), $guard->getType()];
+			}
+			$derivedType = $nodeScopeResolver->readScopeStateOrSyntheticType($writeExpr, $scopeBeforeWrite->applySpecifiedTypes(new SpecifiedTypes($sureTypes)));
+			if ($derivedType->equals($writtenType)) {
+				continue;
+			}
+			$holder = new ConditionalExpressionHolder($guards, ExpressionTypeHolder::createYes(new Variable($variableName), $derivedType));
+			$holders[$holder->getKey()] = $holder;
+		}
+		if ($holders === []) {
+			return $scope;
+		}
+
+		return $scope->addConditionalExpressions($targetExprString, $holders);
+	}
+
+	/**
+	 * @param array<string, ExpressionTypeHolder> $a
+	 * @param array<string, ExpressionTypeHolder> $b
+	 */
+	private static function sameGuards(array $a, array $b): bool
+	{
+		if (count($a) !== count($b)) {
+			return false;
+		}
+		foreach ($a as $exprString => $guard) {
+			if (!array_key_exists($exprString, $b) || !$guard->equals($b[$exprString])) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

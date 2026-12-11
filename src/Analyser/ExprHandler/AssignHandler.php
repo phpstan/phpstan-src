@@ -80,6 +80,7 @@ use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayUnpackingHelper;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
@@ -87,6 +88,7 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
@@ -130,6 +132,9 @@ final class AssignHandler implements ExprHandler
 	private const DESTRUCTURED_MEMBERS_LIMIT = 8;
 
 	private const DESTRUCTURED_VARIABLES_LIMIT = 8;
+
+	/** The most members of a union receiver a value read from it is tied to. */
+	private const RECEIVER_MEMBERS_LIMIT = 8;
 
 	private const ASSIGN_OP_BINARY_OPS = [
 		Expr\AssignOp\BitwiseAnd::class => Expr\BinaryOp\BitwiseAnd::class,
@@ -1323,6 +1328,11 @@ final class AssignHandler implements ExprHandler
 				}
 
 				$conditionalExpressions = $this->processDerivedConditionalExpressionsAfterAssign($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $conditionalExpressions, $assignedExpr, $type, $impurePoints);
+
+				$receiverMemberHolders = $this->createReceiverMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $assignedExpr, $type, false);
+				if ($receiverMemberHolders !== []) {
+					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $receiverMemberHolders]);
+				}
 
 				$truthyType = TypeCombinator::removeFalsey($type);
 				// Value comparison, not identity: remove() happens to hand back the very same
@@ -2656,6 +2666,78 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return false;
+	}
+
+	/**
+	 * A value read from a call on a union receiver is what the call returns for the member
+	 * the receiver is: after `$value = $box->first()` on `IntBox|StringBox`, `$value` is int
+	 * wherever `$box` is IntBox. A call checked once per member of its receiver, like
+	 * `$box->take($value)`, then reads `$value` as it reads `$box->first()` written inline.
+	 * With $readsIterableValue, the variable is the value iterated from what the call returns.
+	 *
+	 * @return array<string, ConditionalExpressionHolder>
+	 */
+	public function createReceiverMemberConditionalExpressionHolders(
+		NodeScopeResolver $nodeScopeResolver,
+		MutatingScope $scope,
+		string $variableName,
+		Expr $readExpr,
+		Type $variableType,
+		bool $readsIterableValue,
+	): array
+	{
+		if ($readExpr instanceof MethodCall) {
+			$receiver = $readExpr->var;
+		} elseif ($readExpr instanceof StaticCall && $readExpr->class instanceof Expr) {
+			$receiver = $readExpr->class;
+		} else {
+			return [];
+		}
+		if (
+			!$readExpr->name instanceof Node\Identifier
+			|| !$receiver instanceof Variable
+			|| !is_string($receiver->name)
+			|| $receiver->name === $variableName
+			|| !$scope->hasVariableType($receiver->name)->yes()
+		) {
+			return [];
+		}
+
+		// the members a call on the receiver is checked against - see CallMethodsRule
+		$receiverType = $scope->getVariableType($receiver->name);
+		if (!$receiverType instanceof UnionType || $receiverType instanceof BenevolentUnionType || $receiverType instanceof TemplateType) {
+			return [];
+		}
+		$members = $receiverType->getTypes();
+		if (count($members) > self::RECEIVER_MEMBERS_LIMIT) {
+			return [];
+		}
+
+		$methodName = $readExpr->name->toString();
+		$holders = [];
+		foreach ($members as $member) {
+			$typeWithMethod = $readExpr instanceof MethodCall ? $member : $member->getObjectTypeOrClassStringObjectType();
+			if (!$typeWithMethod->hasMethod($methodName)->yes()) {
+				continue;
+			}
+
+			$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($receiver, new TypeExpr($member)));
+			$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
+			if ($readsIterableValue) {
+				$memberType = $memberScope->getIterableValueType($memberType);
+			}
+			if ($memberType->equals($variableType) || !$variableType->isSuperTypeOf($memberType)->yes()) {
+				continue;
+			}
+
+			$holder = new ConditionalExpressionHolder(
+				['$' . $receiver->name => ExpressionTypeHolder::createYes($receiver, $member)],
+				ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
+			);
+			$holders[$holder->getKey()] = $holder;
+		}
+
+		return $holders;
 	}
 
 	/**

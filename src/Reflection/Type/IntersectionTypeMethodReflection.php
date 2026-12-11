@@ -88,19 +88,21 @@ final class IntersectionTypeMethodReflection implements ExtendedMethodReflection
 	 */
 	public function getVariants(): array
 	{
-		$methods = [];
-		foreach ($this->methods as $method) {
-			// members that inherit one method would otherwise repeat its variants
-			$methods[$method->getDeclaringClass()->getName()] ??= $method;
-		}
-
 		$returnTypes = [];
 		$phpDocReturnTypes = [];
 		$nativeReturnTypes = [];
 		$variants = [];
-		foreach ($methods as $method) {
+		$declaringClassNames = [];
+		foreach ($this->methods as $method) {
+			// members that inherit one method would otherwise repeat its variants,
+			// but each resolves its return type with its own type arguments
+			$declaringClassName = $method->getDeclaringClass()->getName();
+			$isRepeated = isset($declaringClassNames[$declaringClassName]);
+			$declaringClassNames[$declaringClassName] = true;
 			foreach ($method->getVariants() as $acceptor) {
-				$variants[] = $acceptor;
+				if (!$isRepeated) {
+					$variants[] = $acceptor;
+				}
 				$returnTypes[] = $acceptor->getReturnType();
 				$phpDocReturnTypes[] = $acceptor->getPhpDocReturnType();
 				$nativeReturnTypes[] = $acceptor->getNativeReturnType();

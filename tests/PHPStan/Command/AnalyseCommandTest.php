@@ -12,6 +12,7 @@ use Throwable;
 use function chdir;
 use function getcwd;
 use function microtime;
+use function preg_replace;
 use function realpath;
 use function sprintf;
 use const DIRECTORY_SEPARATOR;
@@ -69,6 +70,18 @@ class AnalyseCommandTest extends PHPStanTestCase
 			chdir($originalDir);
 			throw $e;
 		}
+	}
+
+	public function testTmpFileAlreadyInAnalysedFiles(): void
+	{
+		$tmpFile = __DIR__ . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'editor-mode.php';
+		$insteadOfFile = __DIR__ . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'empty.php';
+
+		$output = $this->runCommand(1, ['--tmp-file' => $tmpFile, '--instead-of' => $insteadOfFile]);
+		// the error block wraps long lines, also inside the path
+		$this->assertStringContainsString('passed to --tmp-file is already in analysed project files.', preg_replace('/\s+/', ' ', $output) ?? '');
+		$this->assertStringContainsString('editor-mode.php', $output);
+		$this->assertStringNotContainsString('empty.php', $output);
 	}
 
 	/**

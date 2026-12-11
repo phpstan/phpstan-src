@@ -78,10 +78,10 @@ class AnalyseCommandTest extends PHPStanTestCase
 		$insteadOfFile = __DIR__ . DIRECTORY_SEPARATOR . 'test' . DIRECTORY_SEPARATOR . 'empty.php';
 
 		$output = $this->runCommand(1, ['--tmp-file' => $tmpFile, '--instead-of' => $insteadOfFile]);
-		// the error block wraps long lines, also inside the path
-		$this->assertStringContainsString('passed to --tmp-file is already in analysed project files.', preg_replace('/\s+/', ' ', $output) ?? '');
-		$this->assertStringContainsString('editor-mode.php', $output);
-		$this->assertStringNotContainsString('empty.php', $output);
+		// the error block wraps long lines at any character, also inside the path
+		$outputWithoutWhitespace = preg_replace('/\s+/', '', $output) ?? '';
+		$this->assertStringContainsString('editor-mode.phppassedto--tmp-fileisalreadyinanalysedprojectfiles.', $outputWithoutWhitespace);
+		$this->assertStringNotContainsString('empty.php', $outputWithoutWhitespace);
 	}
 
 	/**

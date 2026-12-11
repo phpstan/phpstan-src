@@ -2825,8 +2825,8 @@ extern zend_class_entry *pt_ce_assign_handler;
 zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *context, zval *mode);
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
-/* $assignHandler->createReceiverMemberConditionalExpressionHolders(...) */
-zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue);
+/* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
+zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */
 extern zend_class_entry *pt_ce_assign_op_handler;
 

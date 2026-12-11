@@ -312,6 +312,37 @@ class IgnoreErrorsConfigFixerTest extends PHPStanTestCase
 		$this->assertSame($expected, $this->apply($file, $code, $fixer->removeUnmatched($ignoreError)));
 	}
 
+	public static function dataPairOfListsIsFoundButNotRemoved(): Generator
+	{
+		yield 'NEON' => [
+			"parameters:\n\tignoreErrors:\n"
+			. "\t\t-\n\t\t\tmessages:\n\t\t\t\t- '#^A$#'\n\t\t\t\t- '#^B$#'\n\t\t\tidentifiers:\n\t\t\t\t- x.x\n\t\t\t\t- y.y\n"
+			. "\tlevel: 8\n",
+			'neon',
+		];
+
+		yield 'PHP' => [
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n"
+			. "\t['messages' => ['#^A$#', '#^B$#'], 'identifiers' => ['x.x', 'y.y']],\n"
+			. "]]];\n",
+			'php',
+		];
+	}
+
+	/**
+	 * The unmatched pair is reported at the entry. Removing a value from either list
+	 * would also remove pairs that are still matched, so no fix is offered.
+	 */
+	#[DataProvider('dataPairOfListsIsFoundButNotRemoved')]
+	public function testPairOfListsIsFoundButNotRemoved(string $code, string $extension): void
+	{
+		[$fixer, $file] = $this->createFixer($code, $extension);
+		$ignoreError = ['message' => '#^B$#', 'identifier' => 'x.x'];
+
+		$this->assertSame([$file, 3], $fixer->findEntryLocation($ignoreError));
+		$this->assertSame([], $fixer->removeUnmatched($ignoreError));
+	}
+
 	public function testEntryWithPathsIsNotFound(): void
 	{
 		[$fixer] = $this->createFixer("parameters:\n\tignoreErrors:\n\t\t-\n\t\t\tmessage: '#^A$#'\n\t\t\tpaths:\n\t\t\t\t- Foo.php\n\t\t\t\t- Bar.php\n", 'neon');

@@ -106,6 +106,18 @@ class IgnoreErrorsConfigFixerTest extends PHPStanTestCase
 			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['identifier' => 'baz.qux', 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
 		];
 
+		yield 'message of a message list with one identifier' => [
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['messages' => ['#^A$#', '#^B$#'], 'identifiers' => ['x.x'], 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
+			['message' => '#^B$#', 'identifier' => 'x.x', 'path' => '/Foo.php'],
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['messages' => ['#^A$#'], 'identifiers' => ['x.x'], 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
+		];
+
+		yield 'identifier of an identifier list with one message' => [
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['messages' => ['#^A$#'], 'identifiers' => ['x.x', 'y.y'], 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
+			['message' => '#^A$#', 'identifier' => 'y.y', 'path' => '/Foo.php'],
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['messages' => ['#^A$#'], 'identifiers' => ['x.x'], 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
+		];
+
 		yield 'last entry of a list without a trailing comma' => [
 			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t[\n\t\t'message' => '#^A$#',\n\t\t'path' => __DIR__ . '/Foo.php',\n\t],\n\t[\n\t\t'message' => '#^B$#',\n\t\t'path' => __DIR__ . '/Foo.php',\n\t]\n]]];\n",
 			['message' => '#^B$#', 'path' => '/Foo.php'],
@@ -195,6 +207,14 @@ class IgnoreErrorsConfigFixerTest extends PHPStanTestCase
 			. self::BASELINE_END,
 			['message' => '#^B$#', 'count' => 2, 'path' => '/Foo.php'],
 			true,
+		];
+
+		// one message and identifier pair cannot be removed when both lists have more items,
+		// removing either value would also remove other pairs
+		yield 'pair of a message list and an identifier list' => [
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n\t['messages' => ['#^A$#', '#^B$#'], 'identifiers' => ['x.x', 'y.y'], 'path' => __DIR__ . '/Foo.php'],\n]]];\n",
+			['message' => '#^B$#', 'identifier' => 'x.x', 'path' => '/Foo.php'],
+			false,
 		];
 
 		yield 'entry in a variable is not removed on its own' => [
@@ -290,6 +310,37 @@ class IgnoreErrorsConfigFixerTest extends PHPStanTestCase
 
 		$this->assertSame([$file, $line], $fixer->findEntryLocation($ignoreError));
 		$this->assertSame($expected, $this->apply($file, $code, $fixer->removeUnmatched($ignoreError)));
+	}
+
+	public static function dataPairOfListsIsFoundButNotRemoved(): Generator
+	{
+		yield 'NEON' => [
+			"parameters:\n\tignoreErrors:\n"
+			. "\t\t-\n\t\t\tmessages:\n\t\t\t\t- '#^A$#'\n\t\t\t\t- '#^B$#'\n\t\t\tidentifiers:\n\t\t\t\t- x.x\n\t\t\t\t- y.y\n"
+			. "\tlevel: 8\n",
+			'neon',
+		];
+
+		yield 'PHP' => [
+			"<?php\nreturn ['parameters' => ['ignoreErrors' => [\n"
+			. "\t['messages' => ['#^A$#', '#^B$#'], 'identifiers' => ['x.x', 'y.y']],\n"
+			. "]]];\n",
+			'php',
+		];
+	}
+
+	/**
+	 * The unmatched pair is reported at the entry. Removing a value from either list
+	 * would also remove pairs that are still matched, so no fix is offered.
+	 */
+	#[DataProvider('dataPairOfListsIsFoundButNotRemoved')]
+	public function testPairOfListsIsFoundButNotRemoved(string $code, string $extension): void
+	{
+		[$fixer, $file] = $this->createFixer($code, $extension);
+		$ignoreError = ['message' => '#^B$#', 'identifier' => 'x.x'];
+
+		$this->assertSame([$file, 3], $fixer->findEntryLocation($ignoreError));
+		$this->assertSame([], $fixer->removeUnmatched($ignoreError));
 	}
 
 	public function testEntryWithPathsIsNotFound(): void

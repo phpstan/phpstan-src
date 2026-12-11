@@ -168,6 +168,32 @@ class AnalyserTest extends PHPStanTestCase
 		$this->assertSame('Ignored error pattern wrong.identifier was not matched in reported errors.', $result[1]);
 	}
 
+	public function testFileWithAnIgnoredErrorMessagesAndIdentifiersWithWrongIdentifier(): void
+	{
+		$result = $this->runAnalyser([['messages' => ['#Fail\.#'], 'identifiers' => ['wrong.identifier']]], true, __DIR__ . '/data/bootstrap-error.php', false);
+		$this->assertCount(2, $result);
+		$this->assertInstanceOf(Error::class, $result[0]);
+		$this->assertSame('Fail.', $result[0]->getMessage());
+		assert(is_string($result[1]));
+		$this->assertSame('Ignored error pattern #Fail\.# (wrong.identifier) was not matched in reported errors.', $result[1]);
+	}
+
+	public function testFileWithAnIgnoredErrorRawMessagesAndIdentifiersWithWrongIdentifier(): void
+	{
+		$result = $this->runAnalyser([['rawMessages' => ['Fail.'], 'identifiers' => ['wrong.identifier']]], true, __DIR__ . '/data/bootstrap-error.php', false);
+		$this->assertCount(2, $result);
+		$this->assertInstanceOf(Error::class, $result[0]);
+		$this->assertSame('Fail.', $result[0]->getMessage());
+		assert(is_string($result[1]));
+		$this->assertSame('Ignored error "Fail." (wrong.identifier) was not matched in reported errors.', $result[1]);
+	}
+
+	public function testFileWithAnIgnoredErrorMessagesAndIdentifiers(): void
+	{
+		$result = $this->runAnalyser([['messages' => ['#Fail\.#'], 'identifiers' => ['wrong.identifier', 'tests.alwaysFail'], 'reportUnmatched' => false]], true, __DIR__ . '/data/bootstrap-error.php', false);
+		$this->assertNoErrors($result);
+	}
+
 	public function testFileWithAnIgnoredErrorIdentifierAndPathWithWrongIdentifier(): void
 	{
 		$result = $this->runAnalyser([[

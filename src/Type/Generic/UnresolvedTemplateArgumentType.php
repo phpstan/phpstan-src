@@ -13,8 +13,10 @@ use PHPStan\Type\BooleanType;
 use PHPStan\Type\CompoundType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\IsSuperTypeOfResult;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\Traits\DelegatingTypeTrait;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeKind;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
@@ -173,7 +175,10 @@ final class UnresolvedTemplateArgumentType implements CompoundType
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
 	{
 		if ($this->isDistinctClosureParameter($type)) {
-			return IsSuperTypeOfResult::createMaybe();
+			// parameters that share no value still tell the closures apart
+			return TypeCombinator::intersect($this->getDelegate(), $type->getDelegate()) instanceof NeverType
+				? IsSuperTypeOfResult::createNo()
+				: IsSuperTypeOfResult::createMaybe();
 		}
 
 		return $this->getDelegate()->isSuperTypeOf($type);
@@ -183,6 +188,9 @@ final class UnresolvedTemplateArgumentType implements CompoundType
 	 * Two closures whose parameter types are still being inferred are not
 	 * interchangeable - Closure(unresolved(mixed)) must not absorb another one
 	 * in a union, or the invocations of the union would reach only one of them.
+	 * Parameters that share no value still tell the closures apart.
+	 *
+	 * @phpstan-assert-if-true self $type
 	 */
 	private function isDistinctClosureParameter(Type $type): bool
 	{

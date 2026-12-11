@@ -516,12 +516,26 @@ PT_MINIT_REGISTRATION(pt_register_unresolved_template_argument_type)
 		}
 		utaDelegate(INTERNAL_FUNCTION_PARAM_PASSTHRU);
 	});
+	/* for a distinct closure parameter, no when the delegates share no value
+	 * (TypeCombinator::intersect() gives a NeverType) and maybe otherwise;
+	 * else the delegate's answer */
 	cls.method(sigs::isSuperTypeOf, [](INTERNAL_FUNCTION_PARAMETERS) {
 		if (ZEND_NUM_ARGS() >= 1 && Z_TYPE_P(ZEND_CALL_ARG(execute_data, 1)) == IS_OBJECT) {
+			zval *type = ZEND_CALL_ARG(execute_data, 1);
 			bool distinct;
-			if (UNEXPECTED(!PT_THIS.isDistinctClosureParameter(ZEND_CALL_ARG(execute_data, 1), distinct))) RETURN_THROWS();
+			if (UNEXPECTED(!PT_THIS.isDistinctClosureParameter(type, distinct))) RETURN_THROWS();
 			if (distinct) {
-				if (UNEXPECTED(!pt_is_super_type_of_result_singleton(return_value, PT_TRI_MAYBE))) RETURN_THROWS();
+				zv::Val delegate = PT_THIS.getDelegate();
+				if (UNEXPECTED(delegate.isUndef())) RETURN_THROWS();
+				zv::Val otherDelegate = UnresolvedTemplateArgumentType(Z_OBJ_P(type)).getDelegate();
+				if (UNEXPECTED(otherDelegate.isUndef())) RETURN_THROWS();
+				zval argv[2];
+				ZVAL_COPY_VALUE(&argv[0], delegate.raw());
+				ZVAL_COPY_VALUE(&argv[1], otherDelegate.raw());
+				zv::Val intersection = pt_type_combinator_call(PT_LC("intersect"), 2, argv);
+				if (UNEXPECTED(intersection.isUndef())) RETURN_THROWS();
+				bool never = Z_TYPE_P(intersection.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(intersection.raw()), pt_ce_never_type);
+				if (UNEXPECTED(!pt_is_super_type_of_result_singleton(return_value, never ? PT_TRI_NO : PT_TRI_MAYBE))) RETURN_THROWS();
 				return;
 			}
 		}

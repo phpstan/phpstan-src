@@ -96,3 +96,28 @@ function conditionOnTemplate(int|string $a, string $c): void
 		assertType("'I'|'S'", $c);
 	}
 }
+
+/**
+ * @param \Closure(): ($a is int ? int : string) $cb
+ */
+function inClosureReturnType(int|string $a, \Closure $cb): void
+{
+	assertType('int|string', $cb());
+	if (is_int($a)) {
+		assertType('int', $cb());
+	} else {
+		assertType('string', $cb());
+	}
+}
+
+/**
+ * @param \Closure(int|string $a): ($a is int ? 'I' : 'S') $cb
+ */
+function onClosureOwnParameter(int|string $a, \Closure $cb): void
+{
+	if (is_int($a)) {
+		assertType("'S'", $cb('x'));
+	} else {
+		assertType("'I'", $cb(1));
+	}
+}

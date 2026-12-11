@@ -4998,6 +4998,15 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16005(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16005.php'], []);
+	}
+
 	public function testUnionMemberVisibility(): void
 	{
 		$this->checkThisOnly = false;

@@ -78,6 +78,7 @@ use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Accessory\OversizedArrayType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ConditionalTypeForParameter;
 use PHPStan\Type\Constant\ConstantArrayType;
@@ -2211,6 +2212,46 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		);
 	}
 
+	/**
+	 * The ConditionalTypeForParameters in the type, without descending into them. One
+	 * conditioned on a parameter of a callable it is in, like `Closure(int $a): ($a is int ? int : string)`,
+	 * is the callable's own.
+	 *
+	 * @param list<string> $callableParameterNames
+	 * @return list<ConditionalTypeForParameter>
+	 */
+	private static function findConditionalParameterTypes(Type $type, array $callableParameterNames): array
+	{
+		$conditionalParameterTypes = [];
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$conditionalParameterTypes, $callableParameterNames): Type {
+			if ($type instanceof ConditionalTypeForParameter) {
+				if (!in_array($type->getParameterName(), $callableParameterNames, true)) {
+					$conditionalParameterTypes[] = $type;
+				}
+
+				return $type;
+			}
+
+			if ($type instanceof CallableType || $type instanceof ClosureType) {
+				$innerCallableParameterNames = $callableParameterNames;
+				foreach ($type->getParameters() as $callableParameter) {
+					$innerCallableParameterNames[] = '$' . $callableParameter->getName();
+				}
+				$type->traverse(static function (Type $innerType) use (&$conditionalParameterTypes, $innerCallableParameterNames): Type {
+					$conditionalParameterTypes = array_merge($conditionalParameterTypes, self::findConditionalParameterTypes($innerType, $innerCallableParameterNames));
+
+					return $innerType;
+				});
+
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return $conditionalParameterTypes;
+	}
+
 	private function enterFunctionLike(
 		PhpFunctionFromParserNodeReflection $functionReflection,
 		bool $preserveConstructorScope,
@@ -2235,22 +2276,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		foreach ($functionParameters as $parameter) {
 			$parameterType = $parameter->getType();
 
-			if ($parameterType instanceof ConditionalTypeForParameter) {
-				$conditionalParameterTypes = [$parameterType];
-			} elseif ($parameterType instanceof UnionType) {
-				// `($a is int ? int : string)|null`
-				$conditionalParameterTypes = [];
-				foreach ($parameterType->getTypes() as $innerType) {
-					if (!$innerType instanceof ConditionalTypeForParameter) {
-						continue;
-					}
+			// the type itself, or the ones nested in it, like `($a is int ? int : string)|null`
+			// or `Closure(): ($a is int ? int : string)`
+			$conditionalParameterTypes = $parameterType->hasTemplateOrLateResolvableType()
+				? self::findConditionalParameterTypes($parameterType, [])
+				: [];
 
-					$conditionalParameterTypes[] = $innerType;
-				}
-			} else {
-				$conditionalParameterTypes = [];
-			}
-
+			$targetParameterTypes = [];
 			foreach ($conditionalParameterTypes as $conditionalParameterType) {
 				$targetParameterName = substr($conditionalParameterType->getParameterName(), 1);
 				if (!array_key_exists($targetParameterName, $parametersByName)) {
@@ -2261,6 +2293,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				// on it matches its narrowed type and the conditions chain:
 				// `$a` narrows `($a is int ? int : string) $b`, which narrows `($b is int ? … : …) $c`
 				$targetParameterType = TypeUtils::resolveLateResolvableTypes($parametersByName[$targetParameterName]->getType());
+				$targetParameterTypes[$conditionalParameterType->getParameterName()] = $targetParameterType;
 				$subjectTypes = [
 					TypeCombinator::intersect($targetParameterType, $conditionalParameterType->getTarget()),
 					TypeCombinator::remove($targetParameterType, $conditionalParameterType->getTarget()),
@@ -2286,8 +2319,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if ($conditionalParameterTypes !== []) {
 				// the holders above narrow it, so the type itself is the union of the branches;
 				// narrowing an unresolved conditional type, like `is_int($b)`, would intersect
-				// it into `($a is int ? int : string)&int` that matches no condition on `$b`
-				$parameterType = TypeUtils::resolveLateResolvableTypes($parameterType);
+				// it into `($a is int ? int : string)&int` that matches no condition on `$b`.
+				// One nested in a callable is left for the callable's own arguments,
+				// so it is resolved against the type of the parameter it is conditioned on
+				$parameterType = TypeUtils::resolveLateResolvableTypes(ConditionalTypeForParameter::resolveInType(
+					TypeUtils::resolveLateResolvableTypes($parameterType),
+					static fn (string $parameterName): ?Type => $targetParameterTypes[$parameterName] ?? null,
+				));
 			}
 
 			$paramExprString = '$' . $parameter->getName();

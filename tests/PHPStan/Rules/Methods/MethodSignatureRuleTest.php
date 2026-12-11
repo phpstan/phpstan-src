@@ -769,4 +769,22 @@ class MethodSignatureRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug9620(): void
+	{
+		$this->reportMaybes = true;
+		$this->reportStatic = true;
+
+		// ReflectionClass<object> takes every ReflectionClass only where T is covariant,
+		// and the lazy object methods of PHP 8.4 make it invariant
+		$errors = [];
+		if (PHP_VERSION_ID >= 80400) {
+			$errors[] = [
+				'Parameter #1 $ref (ReflectionClass<object>) of method Bug9620\\B::test() should be contravariant with parameter $ref (ReflectionClass) of method Bug9620\\A::test()',
+				19,
+			];
+		}
+
+		$this->analyse([__DIR__ . '/data/bug-9620.php'], $errors);
+	}
+
 }

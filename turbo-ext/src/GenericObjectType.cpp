@@ -58,6 +58,35 @@ static void ZEND_FASTCALL gotGetUnresolvedMethodPrototype(INTERNAL_FUNCTION_PARA
 
 namespace phpstanturbo {
 
+/* $templateType instanceof TemplateType
+ * && ($variance->invariant() ? $templateType->getVariance() : $variance)->covariant()
+ * && $type->isSuperTypeOf($templateType->getBound())->yes(): a type argument in a
+ * covariant position that covers the bound stands for any type argument; -1 =
+ * pending exception */
+static int coversTemplateBound(zval *type, zval *variance, zval *templateType)
+{
+	bool isTemplate;
+	if (UNEXPECTED(!pt_type_instanceof(templateType, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return -1;
+	if (!isTemplate) return 0;
+	bool invariant;
+	if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(variance), PT_LC("invariant"), 0, NULL, invariant))) return -1;
+	zv::Val positionVariance = zv::Val::copyOf(zv::Ref(variance));
+	if (invariant) {
+		positionVariance = pt_type_call(Z_OBJ_P(templateType), PT_LC("getvariance"), 0, NULL);
+		if (UNEXPECTED(positionVariance.isUndef())) return -1;
+	}
+	bool covariant;
+	if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("covariant"), 0, NULL, covariant))) return -1;
+	if (!covariant) return 0;
+	zv::Val bound = pt_type_call(Z_OBJ_P(templateType), PT_LC("getbound"), 0, NULL);
+	if (UNEXPECTED(bound.isUndef())) return -1;
+	zv::Val result = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, bound.raw());
+	if (UNEXPECTED(result.isUndef())) return -1;
+	zend_long trinary = pt_type_result_trinary(result.raw());
+	if (UNEXPECTED(trinary < 0)) return -1;
+	return trinary == PT_TRI_YES ? 1 : 0;
+}
+
 /* Mirrors PHPStan\Type\Generic\GenericObjectType. */
 class GenericObjectType
 {
@@ -367,8 +396,17 @@ public:
 		if (!zv::Ref(ancestor.raw()).instanceOf(pt_ce_generic_object_type)) {
 			if (acceptsContext) return nakedSuperTypeOf;
 
-			/* the raw class has its defaults or bounds as type arguments,
-			 * and a star projection stands for any type argument up to its bound */
+			/* the raw class has its defaults or bounds as type arguments: a star projection
+			 * stands for any type argument up to its bound, and so does a type argument
+			 * in a covariant position that covers the bound */
+			zv::Val rawClassReflection = thisGetClassReflection();
+			if (UNEXPECTED(rawClassReflection.isUndef())) return zv::Val();
+			zv::Val rawTypeList;
+			bool hasTypeList = !rawClassReflection.isNull();
+			if (hasTypeList) {
+				rawTypeList = templateTypeList(Z_OBJ_P(rawClassReflection.raw()), PT_LC("gettemplatetypemap"));
+				if (UNEXPECTED(rawTypeList.isUndef())) return zv::Val();
+			}
 			zval *thisTypes = this->types();
 			if (UNEXPECTED(thisTypes == NULL)) return zv::Val();
 			zval *thisVariances = this->variances();
@@ -378,7 +416,15 @@ public:
 				if (UNEXPECTED(variance.isUndef())) return zv::Val();
 				bool bivariant;
 				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(variance.raw()), PT_LC("bivariant"), 0, NULL, bivariant))) return zv::Val();
-				if (!bivariant) return andMaybe(std::move(nakedSuperTypeOf));
+				if (bivariant) continue;
+				zval *templateType = hasTypeList ? findKey(Z_ARRVAL_P(rawTypeList.raw()), entry) : NULL;
+				if (templateType != NULL) ZVAL_DEREF(templateType);
+				if (templateType != NULL && Z_TYPE_P(templateType) == IS_OBJECT) {
+					int covers = coversTemplateBound(entry.value().deref().raw(), variance.raw(), templateType);
+					if (UNEXPECTED(covers < 0)) return zv::Val();
+					if (covers) continue;
+				}
+				return andMaybe(std::move(nakedSuperTypeOf));
 			}
 
 			return nakedSuperTypeOf;
@@ -470,6 +516,11 @@ public:
 						zend_long boundTrinary = pt_type_result_trinary(boundResult.raw());
 						if (UNEXPECTED(boundTrinary < 0)) return zv::Val();
 						validPosition = boundTrinary == PT_TRI_YES;
+						if (!validPosition) {
+							int covers = coversTemplateBound(thisType, thisVariance.raw(), templateType.raw());
+							if (UNEXPECTED(covers < 0)) return zv::Val();
+							validPosition = covers == 1;
+						}
 					}
 					if (!validPosition && positionContravariant) {
 						validPosition = zv::Ref(thisType).instanceOf(pt_ce_never_type);

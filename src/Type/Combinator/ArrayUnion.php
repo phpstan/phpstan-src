@@ -210,19 +210,16 @@ final class ArrayUnion
 			if (!$arrayType->isConstantArray()->yes()) {
 				continue;
 			}
-			$constantArrays = $arrayType->getConstantArrays();
 
-			foreach ($constantArrays as $constantArray) {
-				if ($constantArray->isList()->yes()) {
-					$accessoryTypes[$listKey][$i] = $list;
-				}
-
-				if (!$constantArray->isIterableAtLeastOnce()->yes()) {
-					continue;
-				}
-
-				$accessoryTypes[$nonEmptyKey][$i] = $nonEmpty;
+			if ($arrayType->isList()->yes()) {
+				$accessoryTypes[$listKey][$i] = $list;
 			}
+
+			if (!$arrayType->isIterableAtLeastOnce()->yes()) {
+				continue;
+			}
+
+			$accessoryTypes[$nonEmptyKey][$i] = $nonEmpty;
 		}
 
 		$commonAccessoryTypes = [];

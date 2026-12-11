@@ -11,6 +11,7 @@ use PHPStan\Analyser\ThrowPoint;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\TrinaryLogic;
 use function array_keys;
 use function count;
 use function strtolower;
@@ -242,7 +243,7 @@ final class PossiblyPureCallTransitivePurityResolver
 			if (
 				$expr->class->toLowerString() === 'static'
 				&& !$methodReflection->isPrivate()
-				&& !$methodReflection->isFinal()->yes()
+				&& !$methodReflection->isFinal()->equals(TrinaryLogic::createYes())
 				&& !$methodReflection->getDeclaringClass()->isFinal()
 			) {
 				foreach ($calledOnType->getObjectClassReflections() as $classReflection) {

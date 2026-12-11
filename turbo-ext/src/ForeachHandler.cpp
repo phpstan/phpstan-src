@@ -1369,17 +1369,17 @@ private:
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			zv::Val receiverMemberHolders = pt_assign_handler_create_receiver_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, parts.valueVarName, iteratee, iterateeType, true);
-			if (UNEXPECTED(receiverMemberHolders.isUndef())) return zv::Val();
-			if (zend_hash_num_elements(Z_ARRVAL_P(receiverMemberHolders.raw())) > 0) {
-				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
-				scope = pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), Z_ARRVAL_P(receiverMemberHolders.raw()));
-				if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			}
 			vars = zv::Arr::create(2);
 			vars.push(zv::Val::string(parts.valueVarName));
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {
 				vars.push(zv::Val::string(parts.keyVarName));
+			}
+			zv::Val pickerMemberHolders = pt_assign_handler_create_picker_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), parts.valueVarName, vars.raw(), iteratee, iterateeType, true);
+			if (UNEXPECTED(pickerMemberHolders.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(pickerMemberHolders.raw())) > 0) {
+				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
+				scope = pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), Z_ARRVAL_P(pickerMemberHolders.raw()));
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 		} else {
 			zv::Val valueTypeExpr = newIterableTypeExpr(originalScope, iterateeType, nativeIterateeType, false);

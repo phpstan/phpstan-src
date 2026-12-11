@@ -133,8 +133,11 @@ final class AssignHandler implements ExprHandler
 
 	private const DESTRUCTURED_VARIABLES_LIMIT = 8;
 
-	/** The most members of a union receiver a value read from it is tied to. */
-	private const RECEIVER_MEMBERS_LIMIT = 8;
+	/** The most members of a variable picking a read that the value read is tied to. */
+	private const PICKER_MEMBERS_LIMIT = 8;
+
+	/** Evaluations of one read for the members of all the variables picking it. */
+	private const PICKER_EVALUATIONS_LIMIT = 16;
 
 	private const ASSIGN_OP_BINARY_OPS = [
 		Expr\AssignOp\BitwiseAnd::class => Expr\BinaryOp\BitwiseAnd::class,
@@ -1329,9 +1332,9 @@ final class AssignHandler implements ExprHandler
 
 				$conditionalExpressions = $this->processDerivedConditionalExpressionsAfterAssign($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $conditionalExpressions, $assignedExpr, $type, $impurePoints);
 
-				$receiverMemberHolders = $this->createReceiverMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $assignedExpr, $type, false);
-				if ($receiverMemberHolders !== []) {
-					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $receiverMemberHolders]);
+				$pickerMemberHolders = $this->createPickerMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $var->name, [$var->name], $assignedExpr, $type, false);
+				if ($pickerMemberHolders !== []) {
+					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $pickerMemberHolders]);
 				}
 
 				$truthyType = TypeCombinator::removeFalsey($type);
@@ -2669,69 +2672,106 @@ final class AssignHandler implements ExprHandler
 	}
 
 	/**
-	 * A value read from a call on a union receiver is what the call returns for the member
-	 * the receiver is: after `$value = $box->first()` on `IntBox|StringBox`, `$value` is int
-	 * wherever `$box` is IntBox. A call checked once per member of its receiver, like
-	 * `$box->take($value)`, then reads `$value` as it reads `$box->first()` written inline.
-	 * With $readsIterableValue, the variable is the value iterated from what the call returns.
+	 * A value read through a variable that picks among a few members is what the read gives
+	 * for the member the variable is. Such a variable is the receiver of the call read, as
+	 * `$box` in `$box->first()` on `IntBox|StringBox`, or the array or the key an offset is
+	 * read by, as `$entry` in `$entry['elements']` on a union of constant arrays or `$type`
+	 * in `$types[$type]['class']` with `$type` one of a few values. After
+	 * `$value = $box->first()`, `$value` is int wherever `$box` is IntBox, so a call checked
+	 * once per member of its receiver, like `$box->take($value)`, reads `$value` as it reads
+	 * `$box->first()` written inline. A picker the statement writes, or the read itself
+	 * changes, is not tied. With $readsIterableValue, the variable is the value iterated
+	 * from what the read gives.
 	 *
+	 * @param list<string> $writtenVariableNames
 	 * @return array<string, ConditionalExpressionHolder>
 	 */
-	public function createReceiverMemberConditionalExpressionHolders(
+	public function createPickerMemberConditionalExpressionHolders(
 		NodeScopeResolver $nodeScopeResolver,
 		MutatingScope $scope,
+		MutatingScope $scopeAfterRead,
 		string $variableName,
+		array $writtenVariableNames,
 		Expr $readExpr,
 		Type $readType,
 		bool $readsIterableValue,
 	): array
 	{
+		if ($readExpr instanceof Expr\AssignOp) {
+			return [];
+		}
+
+		/** @var array<string, list<Type>> $pickers */
+		$pickers = [];
+		// the receiver a call on it is checked against the members of - see CallMethodsRule
+		$receiver = null;
 		if ($readExpr instanceof MethodCall) {
 			$receiver = $readExpr->var;
 		} elseif ($readExpr instanceof StaticCall && $readExpr->class instanceof Expr) {
 			$receiver = $readExpr->class;
-		} else {
-			return [];
 		}
 		if (
-			!$readExpr->name instanceof Node\Identifier
-			|| !$receiver instanceof Variable
-			|| !is_string($receiver->name)
-			|| $receiver->name === $variableName
-			|| $scope->hasVariableType($receiver->name)->no()
+			$receiver instanceof Variable
+			&& is_string($receiver->name)
+			&& $readExpr->name instanceof Node\Identifier
+			&& !$scope->hasVariableType($receiver->name)->no()
 		) {
-			return [];
+			$receiverType = $scope->getVariableType($receiver->name);
+			if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
+				$pickers[$receiver->name] = $receiverType->getTypes();
+			}
 		}
-
-		// the members a call on the receiver is checked against - see CallMethodsRule
-		$receiverType = $scope->getVariableType($receiver->name);
-		if (!$receiverType instanceof UnionType || $receiverType instanceof BenevolentUnionType || $receiverType instanceof TemplateType) {
-			return [];
-		}
-		$members = $receiverType->getTypes();
-		if (count($members) > self::RECEIVER_MEMBERS_LIMIT) {
-			return [];
+		foreach ((new NodeFinder())->findInstanceOf([$readExpr], ArrayDimFetch::class) as $fetch) {
+			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name) && !$scope->hasExpressionType($fetch->var)->no()) {
+				$keys = $nodeScopeResolver->requireScopeStateType($fetch->dim, $scope)->getFiniteTypes();
+				if (count($keys) >= 2 && $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays() !== []) {
+					$pickers[$fetch->dim->name] ??= $keys;
+				}
+			}
+			if (!$fetch->var instanceof Variable || !is_string($fetch->var->name)) {
+				continue;
+			}
+			$arrays = $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays();
+			if (count($arrays) < 2) {
+				continue;
+			}
+			$pickers[$fetch->var->name] ??= $arrays;
 		}
 
 		$variableType = $readsIterableValue ? $scope->getIterableValueType($readType) : $readType;
 		$holders = [];
-		foreach ($members as $member) {
-			$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($receiver, new TypeExpr($member)));
-			$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
-			if ($readsIterableValue) {
-				$memberType = $memberScope->getIterableValueType($memberType);
-			}
-			// a member without the method reads as an error type, which leaves the variable as it is
-			$memberType = TypeCombinator::intersect($memberType, $variableType);
-			if ($memberType->equals($variableType)) {
+		$evaluations = 0;
+		foreach ($pickers as $pickerName => $members) {
+			$picker = new Variable($pickerName);
+			if (
+				count($members) > self::PICKER_MEMBERS_LIMIT
+				|| in_array($pickerName, $writtenVariableNames, true)
+				|| !$nodeScopeResolver->requireScopeStateType($picker, $scopeAfterRead)->equals($nodeScopeResolver->requireScopeStateType($picker, $scope))
+			) {
 				continue;
 			}
+			foreach ($members as $member) {
+				if (++$evaluations > self::PICKER_EVALUATIONS_LIMIT) {
+					return $holders;
+				}
+				// what the scope remembers about the read, like `$types[$type]` after an isset(), is for all the members
+				$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($picker, new TypeExpr($member)))->invalidateExpression($picker, true);
+				$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
+				if ($readsIterableValue) {
+					$memberType = $memberScope->getIterableValueType($memberType);
+				}
+				// a member without the method reads as an error type, which leaves the variable as it is
+				$memberType = TypeCombinator::intersect($memberType, $variableType);
+				if ($memberType->equals($variableType)) {
+					continue;
+				}
 
-			$holder = new ConditionalExpressionHolder(
-				['$' . $receiver->name => ExpressionTypeHolder::createYes($receiver, $member)],
-				ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
-			);
-			$holders[$holder->getKey()] = $holder;
+				$holder = new ConditionalExpressionHolder(
+					['$' . $pickerName => ExpressionTypeHolder::createYes($picker, $member)],
+					ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
+				);
+				$holders[$holder->getKey()] = $holder;
+			}
 		}
 
 		return $holders;

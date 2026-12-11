@@ -609,20 +609,22 @@ final class ForeachHandler implements StmtHandler
 				$keyVarName,
 				$stmt->byRef,
 			);
-			$receiverMemberHolders = $this->assignHandler->createReceiverMemberConditionalExpressionHolders(
+			$vars = [$stmt->valueVar->name];
+			if ($keyVarName !== null) {
+				$vars[] = $keyVarName;
+			}
+			$pickerMemberHolders = $this->assignHandler->createPickerMemberConditionalExpressionHolders(
 				$nodeScopeResolver,
 				$originalScope,
+				$scope,
 				$stmt->valueVar->name,
+				$vars,
 				$stmt->expr,
 				$iterateeType,
 				true,
 			);
-			if ($receiverMemberHolders !== []) {
-				$scope = $scope->addConditionalExpressions('$' . $stmt->valueVar->name, $receiverMemberHolders);
-			}
-			$vars = [$stmt->valueVar->name];
-			if ($keyVarName !== null) {
-				$vars[] = $keyVarName;
+			if ($pickerMemberHolders !== []) {
+				$scope = $scope->addConditionalExpressions('$' . $stmt->valueVar->name, $pickerMemberHolders);
 			}
 		} else {
 			$scope = $this->assignHandler->processVirtualAssign(

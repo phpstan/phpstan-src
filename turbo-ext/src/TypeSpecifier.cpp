@@ -683,12 +683,20 @@ private:
 		const TypeSpecifier *self;
 		zval *scope;
 		zend_class_entry *callLike;
+		zend_class_entry *newCe;
+		zend_class_entry *cloneCe;
 		bool containsCall;
 	};
 
 	static bool nonPureCallMatcher(zend_object *node, void *ctx)
 	{
 		NonPureCallSearch *search = static_cast<NonPureCallSearch *>(ctx);
+		/* new and clone create a different object on every evaluation, so a
+		 * type specified for one occurrence does not hold for the next one */
+		if (instanceof_function(node->ce, search->newCe) || instanceof_function(node->ce, search->cloneCe)) {
+			search->containsCall = true;
+			return true;
+		}
 		if (!instanceof_function(node->ce, search->callLike)) return false;
 		search->containsCall = true;
 		int notPure = search->self->callIsNotPure(node, search->scope);
@@ -710,11 +718,17 @@ private:
 
 		zend_class_entry *callLike = pt_class(PT_CLASS_CALL_LIKE);
 		if (UNEXPECTED(callLike == NULL)) return -1;
+		zend_class_entry *newCe = pt_class(PT_CLASS_NEW);
+		if (UNEXPECTED(newCe == NULL)) return -1;
+		zend_class_entry *cloneCe = pt_class(PT_CLASS_CLONE_EXPR);
+		if (UNEXPECTED(cloneCe == NULL)) return -1;
 		NonPureCallSearch search;
 		memset(&search.base, 0, sizeof(search.base));
 		search.self = this;
 		search.scope = scope;
 		search.callLike = callLike;
+		search.newCe = newCe;
+		search.cloneCe = cloneCe;
 		search.containsCall = false;
 		bool found = pt_find_first_recursive(expr, nonPureCallMatcher, &search) != NULL;
 		if (UNEXPECTED(search.base.failed)) return -1;

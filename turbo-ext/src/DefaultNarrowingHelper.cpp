@@ -460,13 +460,16 @@ public:
 		return setRootExpr(unionWith(std::move(defaultTypes), std::move(twin)), expr);
 	}
 
-	/* Mirrors containsIncrement(): `$i++`, `--$i` and `$i += 1` evaluate to
-	 * something else every time; `$i ??= 1` assigns at most once */
-	static bool incrementMatcher(zend_object *node, void *ctx)
+	/* Mirrors evaluatesDifferentlyEachTime(): `$i++`, `--$i`, `$i += 1`,
+	 * `new Foo()` and `clone $foo` evaluate to something else every time;
+	 * `$i ??= 1` assigns at most once */
+	static bool evaluatesDifferentlyEachTimeMatcher(zend_object *node, void *ctx)
 	{
 		zval nodeZv;
 		ZVAL_OBJ(&nodeZv, node);
-		bool matches = isA(&nodeZv, PT_CLASS_PRE_INC)
+		bool matches = isA(&nodeZv, PT_CLASS_NEW)
+			|| isA(&nodeZv, PT_CLASS_CLONE_EXPR)
+			|| isA(&nodeZv, PT_CLASS_PRE_INC)
 			|| isA(&nodeZv, PT_CLASS_PRE_DEC)
 			|| isA(&nodeZv, PT_CLASS_POST_INC)
 			|| isA(&nodeZv, PT_CLASS_POST_DEC)
@@ -480,7 +483,8 @@ public:
 
 	/* Mirrors isSubjectValueRemembered(): a value computed by a (possibly)
 	 * impure call, an include, an eval, a yield, a shell execution, an
-	 * increment or a compound assignment - the subject itself or any call
+	 * increment, a compound assignment, a new or a clone - the subject
+	 * itself or any call
 	 * nested in it - is not
 	 * remembered; the result carries the impure points of its whole subtree.
 	 * false = pending exception */
@@ -494,9 +498,9 @@ public:
 
 		pt_find_ctx search;
 		memset(&search, 0, sizeof(search));
-		bool containsIncrement = pt_find_first_recursive(Z_OBJ_P(subject), incrementMatcher, &search) != NULL;
+		bool evaluatesDifferently = pt_find_first_recursive(Z_OBJ_P(subject), evaluatesDifferentlyEachTimeMatcher, &search) != NULL;
 		if (UNEXPECTED(search.failed)) return false;
-		if (containsIncrement) {
+		if (evaluatesDifferently) {
 			out = false;
 			return true;
 		}

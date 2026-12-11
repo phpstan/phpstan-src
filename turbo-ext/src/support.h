@@ -2825,6 +2825,7 @@ extern zend_class_entry *pt_ce_assign_handler;
 zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *context, zval *mode);
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
+zv::Val pt_assign_handler_get_types_by_offset_pickers(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zval *readExpr, zend_string *writtenVariableName);
 /* AssignOpHandler.cpp */
 extern zend_class_entry *pt_ce_assign_op_handler;
 

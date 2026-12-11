@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\Functions;
 
 use PhpParser\Node;
+use PhpParser\Node\Expr\BinaryOp\Identical;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\NullsafeOperatorHelper;
@@ -11,22 +12,26 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Node\Expr\TypeExpr;
+use PHPStan\Reflection\Callables\CallableParametersAcceptor;
 use PHPStan\Reflection\InaccessibleMethod;
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\FunctionCallParametersCheck;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\InaccessibleClassMemberFinder;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\ClosureOrigin;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use function array_merge;
+use function array_values;
 use function count;
 use function in_array;
 use function sprintf;
@@ -93,11 +98,6 @@ final class CallCallablesRule implements Rule
 		$parametersAcceptors = $type->getCallableParametersAcceptors($scope);
 		$messages = [];
 
-		$acceptsNamedArguments = TrinaryLogic::createYes();
-		foreach ($parametersAcceptors as $parametersAcceptor) {
-			$acceptsNamedArguments = $acceptsNamedArguments->and($parametersAcceptor->acceptsNamedArguments());
-		}
-
 		if (
 			count($parametersAcceptors) === 1
 			&& $parametersAcceptors[0] instanceof InaccessibleMethod
@@ -110,14 +110,6 @@ final class CallCallablesRule implements Rule
 				$method->getDeclaringClass()->getDisplayName(),
 			))->identifier('callable.inaccessibleMethod')->build();
 		}
-
-		$namedArgumentsVariants = $this->getCalleeNamedArgumentsVariants($type, $node, $scope);
-		$parametersAcceptor = ParametersAcceptorSelector::selectFromArgs(
-			$scope,
-			$node->getArgs(),
-			$parametersAcceptors,
-			$namedArgumentsVariants,
-		);
 
 		foreach ($node->getArgs() as $arg) {
 			if ($arg->name === null || !self::isBoundByPartialApplication($type, $arg->name->toString())) {
@@ -135,37 +127,86 @@ final class CallCallablesRule implements Rule
 			$callableDescription = sprintf('callable %s', SprintfHelper::escapeFormatString($type->describe(VerbosityLevel::value())));
 		}
 
+		// a union of callables holds one of its members, so the call is checked once per member,
+		// with the scope narrowed to it: arguments that vary together with the callable, like
+		// ones taken from the same array entry, are then read as what they are for that member
+		$members = ClosureOrigin::splitCallableUnion($type);
+		if ($members !== null) {
+			// the union's acceptors are combined once, not once per member
+			$wholeCalleeVariants = [ParametersAcceptorSelector::combineAcceptors($parametersAcceptors)];
+			$memberErrors = [];
+			foreach ($members as $memberType) {
+				$memberScope = $scope->filterByTruthyValue(new Identical($node->name, new TypeExpr($memberType)));
+				foreach ($this->checkParameters($memberScope, $node, $memberType->getCallableParametersAcceptors($memberScope), $this->getCalleeNamedArgumentsVariants($memberType, $node, $memberScope), $callableDescription, $wholeCalleeVariants) as $error) {
+					$memberErrors[$error->getMessage()] = $error;
+				}
+			}
+
+			return array_merge($messages, array_values($memberErrors));
+		}
+
 		return array_merge(
 			$messages,
-			$this->check->check(
-				FunctionCallParametersCheck::getVariantForArgumentsCount($node->getArgs(), $parametersAcceptors, $parametersAcceptor) ?? $parametersAcceptor,
-				$scope,
-				false,
-				$node,
-				'callable',
-				$acceptsNamedArguments,
-				ucfirst($callableDescription) . ' invoked with %d parameter, %d required.',
-				ucfirst($callableDescription) . ' invoked with %d parameters, %d required.',
-				ucfirst($callableDescription) . ' invoked with %d parameter, at least %d required.',
-				ucfirst($callableDescription) . ' invoked with %d parameters, at least %d required.',
-				ucfirst($callableDescription) . ' invoked with %d parameter, %d-%d required.',
-				ucfirst($callableDescription) . ' invoked with %d parameters, %d-%d required.',
-				'%s of ' . $callableDescription . ' expects %s, %s given.',
-				'Result of ' . $callableDescription . ' (void) is used.',
-				'%s of ' . $callableDescription . ' is passed by reference, so it expects variables only.',
-				'Unable to resolve the template type %s in call to ' . $callableDescription,
-				'Missing parameter $%s in call to ' . $callableDescription . '.',
-				'Unknown parameter $%s in call to ' . $callableDescription . '.',
-				'Return type of call to ' . $callableDescription . ' contains unresolvable type.',
-				'%s of ' . $callableDescription . ' contains unresolvable type.',
-				ucfirst($callableDescription) . ' invoked with %s, but it\'s not allowed because of @no-named-arguments.',
-				'Constant %s is not allowed for %s of ' . $callableDescription . '.',
-				'Constants %s cannot be combined for %s of ' . $callableDescription . '.',
-				'Combining constants with | is not allowed for %s of ' . $callableDescription . '.',
-				null,
-				null,
-				$namedArgumentsVariants !== null ? $parametersAcceptors : [],
-			),
+			$this->checkParameters($scope, $node, $parametersAcceptors, $this->getCalleeNamedArgumentsVariants($type, $node, $scope), $callableDescription, []),
+		);
+	}
+
+	/**
+	 * @param list<CallableParametersAcceptor> $parametersAcceptors
+	 * @param list<ParametersAcceptor>|null $namedArgumentsVariants
+	 * @param list<ParametersAcceptor> $wholeCalleeVariants
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkParameters(
+		Scope&NodeCallbackInvoker&CollectedDataEmitter $scope,
+		Node\Expr\FuncCall $node,
+		array $parametersAcceptors,
+		?array $namedArgumentsVariants,
+		string $callableDescription,
+		array $wholeCalleeVariants,
+	): array
+	{
+		$acceptsNamedArguments = TrinaryLogic::createYes();
+		foreach ($parametersAcceptors as $parametersAcceptor) {
+			$acceptsNamedArguments = $acceptsNamedArguments->and($parametersAcceptor->acceptsNamedArguments());
+		}
+
+		$parametersAcceptor = ParametersAcceptorSelector::selectFromArgs(
+			$scope,
+			$node->getArgs(),
+			$parametersAcceptors,
+			$namedArgumentsVariants,
+		);
+
+		return $this->check->check(
+			FunctionCallParametersCheck::getVariantForArgumentsCount($node->getArgs(), $parametersAcceptors, $parametersAcceptor) ?? $parametersAcceptor,
+			$scope,
+			false,
+			$node,
+			'callable',
+			$acceptsNamedArguments,
+			ucfirst($callableDescription) . ' invoked with %d parameter, %d required.',
+			ucfirst($callableDescription) . ' invoked with %d parameters, %d required.',
+			ucfirst($callableDescription) . ' invoked with %d parameter, at least %d required.',
+			ucfirst($callableDescription) . ' invoked with %d parameters, at least %d required.',
+			ucfirst($callableDescription) . ' invoked with %d parameter, %d-%d required.',
+			ucfirst($callableDescription) . ' invoked with %d parameters, %d-%d required.',
+			'%s of ' . $callableDescription . ' expects %s, %s given.',
+			'Result of ' . $callableDescription . ' (void) is used.',
+			'%s of ' . $callableDescription . ' is passed by reference, so it expects variables only.',
+			'Unable to resolve the template type %s in call to ' . $callableDescription,
+			'Missing parameter $%s in call to ' . $callableDescription . '.',
+			'Unknown parameter $%s in call to ' . $callableDescription . '.',
+			'Return type of call to ' . $callableDescription . ' contains unresolvable type.',
+			'%s of ' . $callableDescription . ' contains unresolvable type.',
+			ucfirst($callableDescription) . ' invoked with %s, but it\'s not allowed because of @no-named-arguments.',
+			'Constant %s is not allowed for %s of ' . $callableDescription . '.',
+			'Constants %s cannot be combined for %s of ' . $callableDescription . '.',
+			'Combining constants with | is not allowed for %s of ' . $callableDescription . '.',
+			null,
+			null,
+			$namedArgumentsVariants !== null ? $parametersAcceptors : [],
+			$wholeCalleeVariants,
 		);
 	}
 

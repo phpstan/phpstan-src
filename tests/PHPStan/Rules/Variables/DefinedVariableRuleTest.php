@@ -132,6 +132,13 @@ class DefinedVariableRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-5326.php'], []);
 	}
 
+	public function testBug7718(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/bug-7718.php'], []);
+	}
+
 	public function testBug5266(): void
 	{
 		$this->cliArgumentsVariablesRegistered = true;

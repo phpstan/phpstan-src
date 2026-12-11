@@ -70,6 +70,7 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use Traversable;
 use function array_fill_keys;
+use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_values;
@@ -700,6 +701,33 @@ final class ForeachHandler implements StmtHandler
 			&& !$stmt->byRef
 		) {
 			$scope = $this->addIterateeMemberConditionalHolders($scope, $stmt->expr, $iterateeType, $stmt->keyVar->name, $stmt->valueVar->name);
+		}
+
+		// the values of an offset picked by a variable, as `$entry['elements']`,
+		// are what they are for the member of the variable they were picked by
+		if (
+			$stmt->getDocComment() === null
+			&& $stmt->expr instanceof ArrayDimFetch
+			&& $stmt->valueVar instanceof Variable && is_string($stmt->valueVar->name)
+			&& !$stmt->byRef
+		) {
+			$valueType = $originalScope->getIterableValueType($iterateeType);
+			$valueHolders = [];
+			foreach ($this->assignHandler->getTypesByOffsetPickers($nodeScopeResolver, $originalScope, $scope, $stmt->expr, $stmt->valueVar->name) as [$conditions, $pickedIterateeType]) {
+				$pickedValueType = $originalScope->getIterableValueType($pickedIterateeType);
+				if (
+					$pickedValueType->equals($valueType)
+					// the loop writes its key, the picker is the iteratee's no more
+					|| ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name) && array_key_exists('$' . $stmt->keyVar->name, $conditions))
+				) {
+					continue;
+				}
+				$holder = new ConditionalExpressionHolder($conditions, ExpressionTypeHolder::createYes($stmt->valueVar, $pickedValueType));
+				$valueHolders[$holder->getKey()] = $holder;
+			}
+			if ($valueHolders !== []) {
+				$scope = $scope->addConditionalExpressions('$' . $stmt->valueVar->name, $valueHolders);
+			}
 		}
 
 		if (

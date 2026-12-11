@@ -1700,6 +1700,12 @@ parameters:
 			path: src/Type/Php/ReflectionMethodConstructorThrowTypeExtension.php
 
 		-
+			rawMessage: 'Callable ''lcfirst''|''mb_convert_case''|''mb_convert_kana''|''mb_lcfirst''|''mb_strtolower''|''mb_strtoupper''|''mb_ucfirst''|''strtolower''|''strtoupper''|''ucfirst''|''ucwords'' invoked with 1 parameter, 2-3 required.'
+			identifier: arguments.count
+			count: 1
+			path: src/Type/Php/StrCaseFunctionsReturnTypeExtension.php
+
+		-
 			rawMessage: 'Doing instanceof PHPStan\Type\ObjectType is error-prone and deprecated. Use Type::isObject() or Type::getObjectClassNames() instead.'
 			identifier: phpstanApi.instanceofType
 			count: 2

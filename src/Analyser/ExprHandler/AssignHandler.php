@@ -131,6 +131,12 @@ final class AssignHandler implements ExprHandler
 
 	private const DESTRUCTURED_VARIABLES_LIMIT = 8;
 
+	/** Members of the array or the key an offset is read by that the read is evaluated for one by one. */
+	private const OFFSET_PICKER_MEMBERS_LIMIT = 8;
+
+	/** Evaluations of one read for the members of all the arrays and keys its offsets are read by. */
+	private const OFFSET_PICKER_EVALUATIONS_LIMIT = 16;
+
 	private const ASSIGN_OP_BINARY_OPS = [
 		Expr\AssignOp\BitwiseAnd::class => Expr\BinaryOp\BitwiseAnd::class,
 		Expr\AssignOp\BitwiseOr::class => Expr\BinaryOp\BitwiseOr::class,
@@ -1323,6 +1329,16 @@ final class AssignHandler implements ExprHandler
 				}
 
 				$conditionalExpressions = $this->processDerivedConditionalExpressionsAfterAssign($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $conditionalExpressions, $assignedExpr, $type, $impurePoints);
+
+				if (!$assignedExpr instanceof Expr\AssignOp) {
+					foreach ($this->getTypesByOffsetPickers($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $assignedExpr, $var->name) as [$conditions, $pickedType]) {
+						if ($pickedType->equals($type)) {
+							continue;
+						}
+						$holder = new ConditionalExpressionHolder($conditions, ExpressionTypeHolder::createYes(new Variable($var->name), $pickedType));
+						$conditionalExpressions['$' . $var->name][$holder->getKey()] = $holder;
+					}
+				}
 
 				$truthyType = TypeCombinator::removeFalsey($type);
 				// Value comparison, not identity: remove() happens to hand back the very same
@@ -2629,6 +2645,63 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return $conditionalExpressions;
+	}
+
+	/**
+	 * The types of an expression that reads an offset of a constant array, one for
+	 * each member of the variable that picks the offset: a union of constant arrays
+	 * read from, as `$entry['elements']`, or a key with a few known values, as
+	 * `$types[$type]['class']`. Narrowing that variable to a member, or the offset
+	 * value it picks, tells what the read was - as long as the read leaves the
+	 * variable as it was.
+	 *
+	 * @return list<array{array<string, ExpressionTypeHolder>, Type}> conditions and the type under them
+	 */
+	public function getTypesByOffsetPickers(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, MutatingScope $scopeAfterRead, Expr $readExpr, ?string $writtenVariableName): array
+	{
+		$pickers = [];
+		foreach ((new NodeFinder())->findInstanceOf([$readExpr], ArrayDimFetch::class) as $fetch) {
+			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name) && $scope->hasExpressionType($fetch->var)->yes()) {
+				$keys = $nodeScopeResolver->requireScopeStateType($fetch->dim, $scope)->getFiniteTypes();
+				if (
+					count($keys) >= 2 && count($keys) <= self::OFFSET_PICKER_MEMBERS_LIMIT
+					&& $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays() !== []
+				) {
+					$pickers[$fetch->dim->name] ??= $keys;
+				}
+			}
+			if (!$fetch->var instanceof Variable || !is_string($fetch->var->name)) {
+				continue;
+			}
+			$arrays = $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays();
+			if (count($arrays) < 2 || count($arrays) > self::OFFSET_PICKER_MEMBERS_LIMIT) {
+				continue;
+			}
+			$pickers[$fetch->var->name] ??= $arrays;
+		}
+
+		$types = [];
+		$evaluations = 0;
+		foreach ($pickers as $pickerName => $members) {
+			$picker = new Variable($pickerName);
+			if (
+				$pickerName === $writtenVariableName
+				|| !$nodeScopeResolver->requireScopeStateType($picker, $scopeAfterRead)->equals($nodeScopeResolver->requireScopeStateType($picker, $scope))
+			) {
+				continue;
+			}
+			foreach ($members as $member) {
+				if (++$evaluations > self::OFFSET_PICKER_EVALUATIONS_LIMIT) {
+					return $types;
+				}
+				$types[] = [
+					['$' . $pickerName => ExpressionTypeHolder::createYes($picker, $member)],
+					$nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $scope->assignExpression($picker, $member, $member)),
+				];
+			}
+		}
+
+		return $types;
 	}
 
 	/**

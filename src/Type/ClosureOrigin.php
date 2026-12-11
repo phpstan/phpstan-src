@@ -15,6 +15,8 @@ use PhpParser\Node\VariadicPlaceholder;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\Generic\TemplateType;
+use function array_map;
 use function array_slice;
 use function count;
 use function implode;
@@ -140,6 +142,35 @@ final class ClosureOrigin
 		}
 
 		return $combined;
+	}
+
+	/**
+	 * The callables a call of a value of the type is checked against one by one: a union
+	 * holds one of its members, so the call has to suit each of them, while closures created
+	 * from one overloaded callee are one closure and stay together. Null when the type is not
+	 * a union of callables to split - a member that might not be callable has no signature
+	 * to check the call against.
+	 *
+	 * @return non-empty-list<Type>|null
+	 */
+	public static function splitCallableUnion(Type $type): ?array
+	{
+		if (
+			!$type instanceof UnionType
+			|| $type instanceof BenevolentUnionType
+			|| $type instanceof TemplateType
+			|| !$type->isCallable()->yes()
+		) {
+			return null;
+		}
+
+		$members = $type->getTypes();
+		$groups = self::groupOverloadResults($members, $members);
+		if (count($groups) <= 1) {
+			return null;
+		}
+
+		return array_map(static fn (array $group): Type => TypeCombinator::union(...$group), $groups);
 	}
 
 	/**

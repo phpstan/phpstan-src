@@ -623,7 +623,12 @@ final class TemplateArgumentObserver
 		if ($returnedType instanceof UnresolvedTemplateArgumentType && $returnedType->isClosureSignature()) {
 			$returnedType = $returnedType->getInitialType();
 		}
-		if ($returnedType === null || !$this->containsMarker($returnedType, true)) {
+		if ($returnedType === null) {
+			return $constraints;
+		}
+		// a marker-free return still bounds the call's markers in the callable's
+		// return type (`fn () => $typedBox` passed to `callable(): Box<T>`)
+		if (!$this->containsMarker($returnedType, true) && !$this->containsMarker($parameterType)) {
 			return $constraints;
 		}
 		if ($parameterType->isCallable()->no()) {

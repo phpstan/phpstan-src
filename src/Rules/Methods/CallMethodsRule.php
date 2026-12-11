@@ -95,6 +95,8 @@ final class CallMethodsRule implements Rule
 		if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
 			$memberErrors = [];
 			$checkedDeclaringClasses = [];
+			// the union's variants combine those of every member, so they are combined once, not once per member
+			$wholeCalleeVariants = $methodReflection->getVariants();
 			foreach ($receiverType->getTypes() as $memberType) {
 				$memberScope = $scope->filterByTruthyValue(new Identical($node->var, new TypeExpr($memberType)));
 				$memberMethodReflection = $memberScope->getMethodReflection($memberType, $methodName);
@@ -103,7 +105,7 @@ final class CallMethodsRule implements Rule
 				}
 
 				$declaringClassName = $memberMethodReflection->getDeclaringClass()->getName();
-				foreach ($this->checkParameters($memberScope, $node, $memberMethodReflection, !isset($checkedDeclaringClasses[$declaringClassName]), $methodReflection->getVariants()) as $error) {
+				foreach ($this->checkParameters($memberScope, $node, $memberMethodReflection, !isset($checkedDeclaringClasses[$declaringClassName]), $wholeCalleeVariants) as $error) {
 					$memberErrors[$error->getMessage()] = $error;
 				}
 				$checkedDeclaringClasses[$declaringClassName] = true;

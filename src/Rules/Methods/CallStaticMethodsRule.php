@@ -96,6 +96,7 @@ final class CallStaticMethodsRule implements Rule
 		if ($classType instanceof UnionType && !$classType instanceof BenevolentUnionType && !$classType instanceof TemplateType) {
 			$memberErrors = [];
 			$checked = false;
+			$wholeCalleeVariants = $method->getVariants();
 			foreach ($classType->getTypes() as $memberType) {
 				$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
 				$memberMethod = $memberScope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
@@ -103,7 +104,7 @@ final class CallStaticMethodsRule implements Rule
 					continue;
 				}
 
-				foreach ($this->checkParameters($memberScope, $node, $memberMethod, $method->getVariants()) as $error) {
+				foreach ($this->checkParameters($memberScope, $node, $memberMethod, $wholeCalleeVariants) as $error) {
 					$memberErrors[$error->getMessage()] = $error;
 				}
 				$checked = true;

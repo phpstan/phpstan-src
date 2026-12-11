@@ -66,25 +66,26 @@ inline constexpr char strings[] =
 	"PHPStan\\Type\\Type\0" /* 571 */
 	"nativeIterateeType\0" /* 589 */
 	"enterForeach\0" /* 608 */
-	"iteratee\0" /* 621 */
-	"PhpParser\\Node\\Expr\0" /* 630 */
-	"keyVarName\0" /* 650 */
-	"valueVarName\0" /* 661 */
-	"addIterateeMemberConditionalHolders\0" /* 674 */
-	"writesOffsetWithLoopVariable\0" /* 710 */
-	"entryScope\0" /* 739 */
-	"iterateeNativeType\0" /* 750 */
-	"processByIterateeMember\0" /* 769 */
-	"getIterateeMembers\0" /* 793 */
-	"originalStorage\0" /* 812 */
-	"tryProcessUnrolledConstantArrayForeach\0" /* 828 */
-	"exprType\0" /* 867 */
-	"PHPStan\\Analyser\\InternalThrowPoint\0" /* 876 */
-	"getTraversableForeachThrowPoint\0" /* 912 */
-	"iterableValueType\0" /* 944 */
-	"list\0" /* 962 */
-	"PhpParser\\Node\\Expr\\List_\0" /* 967 */
-	"addDestructureTaggedUnionConditionalHolders"; /* 993 */
+	"valueVarName\0" /* 621 */
+	"addIterateeConditionalValueHolders\0" /* 634 */
+	"iteratee\0" /* 669 */
+	"PhpParser\\Node\\Expr\0" /* 678 */
+	"keyVarName\0" /* 698 */
+	"addIterateeMemberConditionalHolders\0" /* 709 */
+	"writesOffsetWithLoopVariable\0" /* 745 */
+	"entryScope\0" /* 774 */
+	"iterateeNativeType\0" /* 785 */
+	"processByIterateeMember\0" /* 804 */
+	"getIterateeMembers\0" /* 828 */
+	"originalStorage\0" /* 847 */
+	"tryProcessUnrolledConstantArrayForeach\0" /* 863 */
+	"exprType\0" /* 902 */
+	"PHPStan\\Analyser\\InternalThrowPoint\0" /* 911 */
+	"getTraversableForeachThrowPoint\0" /* 947 */
+	"iterableValueType\0" /* 979 */
+	"list\0" /* 997 */
+	"PhpParser\\Node\\Expr\\List_\0" /* 1002 */
+	"addDestructureTaggedUnionConditionalHolders"; /* 1028 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 10), /* __construct $container */
 	reg::packed(48, MAY_BE_BOOL), /* __construct $implicitThrows */
@@ -109,41 +110,47 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(589, 0, 571), /* enterForeach $nativeIterateeType */
 	reg::packed(407, MAY_BE_CALLABLE), /* enterForeach $nodeCallback */
 	reg::packed(258, 0, 327), /* enterForeach return */
+	reg::packed(321, 0, 327), /* addIterateeConditionalValueHolders $scope */
+	reg::packed(515, 0, 327), /* addIterateeConditionalValueHolders $originalScope */
+	reg::packed(233, 0, 529), /* addIterateeConditionalValueHolders $stmt */
+	reg::packed(621, MAY_BE_STRING), /* addIterateeConditionalValueHolders $valueVarName */
+	reg::packed(558, 0, 571), /* addIterateeConditionalValueHolders $iterateeType */
+	reg::packed(258, 0, 327), /* addIterateeConditionalValueHolders return */
 	reg::packed(321, 0, 327), /* addIterateeMemberConditionalHolders $scope */
-	reg::packed(621, 0, 630), /* addIterateeMemberConditionalHolders $iteratee */
+	reg::packed(669, 0, 678), /* addIterateeMemberConditionalHolders $iteratee */
 	reg::packed(558, 0, 571), /* addIterateeMemberConditionalHolders $iterateeType */
-	reg::packed(650, MAY_BE_STRING), /* addIterateeMemberConditionalHolders $keyVarName */
-	reg::packed(661, MAY_BE_STRING), /* addIterateeMemberConditionalHolders $valueVarName */
+	reg::packed(698, MAY_BE_STRING), /* addIterateeMemberConditionalHolders $keyVarName */
+	reg::packed(621, MAY_BE_STRING), /* addIterateeMemberConditionalHolders $valueVarName */
 	reg::packed(258, 0, 327), /* addIterateeMemberConditionalHolders return */
 	reg::packed(233, 0, 529), /* writesOffsetWithLoopVariable $stmt */
 	reg::packed(258, MAY_BE_BOOL), /* writesOffsetWithLoopVariable return */
 	reg::packed(268, 0, 286), /* processByIterateeMember $nodeScopeResolver */
 	reg::packed(233, 0, 529), /* processByIterateeMember $stmt */
-	reg::packed(739, 0, 327), /* processByIterateeMember $entryScope */
+	reg::packed(774, 0, 327), /* processByIterateeMember $entryScope */
 	reg::packed(358, 0, 366), /* processByIterateeMember $storage */
 	reg::packed(420, 0, 428), /* processByIterateeMember $context */
 	reg::packed(558, 0, 571), /* processByIterateeMember $iterateeType */
-	reg::packed(750, 0, 571), /* processByIterateeMember $iterateeNativeType */
+	reg::packed(785, 0, 571), /* processByIterateeMember $iterateeNativeType */
 	reg::packed(258, MAY_BE_NULL, 327), /* processByIterateeMember return */
 	reg::packed(321, 0, 327), /* getIterateeMembers $scope */
-	reg::packed(621, 0, 630), /* getIterateeMembers $iteratee */
+	reg::packed(669, 0, 678), /* getIterateeMembers $iteratee */
 	reg::packed(558, 0, 571), /* getIterateeMembers $iterateeType */
 	reg::packed(258, MAY_BE_NULL | MAY_BE_ARRAY), /* getIterateeMembers return */
 	reg::packed(268, 0, 286), /* tryProcessUnrolledConstantArrayForeach $nodeScopeResolver */
 	reg::packed(233, 0, 529), /* tryProcessUnrolledConstantArrayForeach $stmt */
 	reg::packed(515, 0, 327), /* tryProcessUnrolledConstantArrayForeach $originalScope */
-	reg::packed(812, 0, 366), /* tryProcessUnrolledConstantArrayForeach $originalStorage */
+	reg::packed(847, 0, 366), /* tryProcessUnrolledConstantArrayForeach $originalStorage */
 	reg::packed(420, 0, 428), /* tryProcessUnrolledConstantArrayForeach $context */
 	reg::packed(558, 0, 571), /* tryProcessUnrolledConstantArrayForeach $iterateeType */
 	reg::packed(589, 0, 571), /* tryProcessUnrolledConstantArrayForeach $nativeIterateeType */
 	reg::packed(258, MAY_BE_NULL | MAY_BE_ARRAY), /* tryProcessUnrolledConstantArrayForeach return */
 	reg::packed(321, 0, 327), /* getTraversableForeachThrowPoint $scope */
-	reg::packed(621, 0, 630), /* getTraversableForeachThrowPoint $iteratee */
-	reg::packed(867, 0, 571), /* getTraversableForeachThrowPoint $exprType */
-	reg::packed(258, MAY_BE_NULL, 876), /* getTraversableForeachThrowPoint return */
+	reg::packed(669, 0, 678), /* getTraversableForeachThrowPoint $iteratee */
+	reg::packed(902, 0, 571), /* getTraversableForeachThrowPoint $exprType */
+	reg::packed(258, MAY_BE_NULL, 911), /* getTraversableForeachThrowPoint return */
 	reg::packed(321, 0, 327), /* addDestructureTaggedUnionConditionalHolders $scope */
-	reg::packed(944, 0, 571), /* addDestructureTaggedUnionConditionalHolders $iterableValueType */
-	reg::packed(962, 0, 967), /* addDestructureTaggedUnionConditionalHolders $list */
+	reg::packed(979, 0, 571), /* addDestructureTaggedUnionConditionalHolders $iterableValueType */
+	reg::packed(997, 0, 1002), /* addDestructureTaggedUnionConditionalHolders $list */
 	reg::packed(258, 0, 327), /* addDestructureTaggedUnionConditionalHolders return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -155,13 +162,14 @@ inline constexpr sigtab::Sig __construct = { { 221 /* __construct */, 5, 0, 5, r
 inline constexpr sigtab::Sig supports = { { 259 /* supports */, 1, 5, 1, 6, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processStmt = { { 503 /* processStmt */, 6, 7, 6, 13, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig enterForeach = { { 608 /* enterForeach */, 8, 14, 8, 22, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig addIterateeMemberConditionalHolders = { { 674 /* addIterateeMemberConditionalHolders */, 5, 23, 5, 28, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig writesOffsetWithLoopVariable = { { 710 /* writesOffsetWithLoopVariable */, 1, 29, 1, 30, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig processByIterateeMember = { { 769 /* processByIterateeMember */, 7, 31, 7, 38, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getIterateeMembers = { { 793 /* getIterateeMembers */, 3, 39, 3, 42, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig tryProcessUnrolledConstantArrayForeach = { { 828 /* tryProcessUnrolledConstantArrayForeach */, 7, 43, 7, 50, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getTraversableForeachThrowPoint = { { 912 /* getTraversableForeachThrowPoint */, 3, 51, 3, 54, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig addDestructureTaggedUnionConditionalHolders = { { 993 /* addDestructureTaggedUnionConditionalHolders */, 3, 55, 3, 58, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig addIterateeConditionalValueHolders = { { 634 /* addIterateeConditionalValueHolders */, 5, 23, 5, 28, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig addIterateeMemberConditionalHolders = { { 709 /* addIterateeMemberConditionalHolders */, 5, 29, 5, 34, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig writesOffsetWithLoopVariable = { { 745 /* writesOffsetWithLoopVariable */, 1, 35, 1, 36, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig processByIterateeMember = { { 804 /* processByIterateeMember */, 7, 37, 7, 44, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getIterateeMembers = { { 828 /* getIterateeMembers */, 3, 45, 3, 48, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig tryProcessUnrolledConstantArrayForeach = { { 863 /* tryProcessUnrolledConstantArrayForeach */, 7, 49, 7, 56, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getTraversableForeachThrowPoint = { { 947 /* getTraversableForeachThrowPoint */, 3, 57, 3, 60, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig addDestructureTaggedUnionConditionalHolders = { { 1028 /* addDestructureTaggedUnionConditionalHolders */, 3, 61, 3, 64, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ForeachHandler

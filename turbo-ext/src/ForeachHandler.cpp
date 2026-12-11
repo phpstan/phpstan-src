@@ -1436,6 +1436,11 @@ private:
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 
+		if (noDocComment && parts.valueVarName != NULL && !parts.byRef) {
+			scope = addIterateeConditionalValueHolders(scope.raw(), originalScope, iteratee, iterateeType, parts);
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		}
+
 		{
 			bool error = false;
 			if (ptsh::isInstanceOf(iteratee, PT_CLASS_FUNC_CALL, error) && parts.valueVarIsVariable) {
@@ -1464,6 +1469,64 @@ private:
 		zval holderZv = holder.take();
 		zend_symtable_update(Z_ARRVAL_P(group), holderKey.get(), &holderZv);
 		return true;
+	}
+
+	/* (twin addIterateeConditionalValueHolders()) the value is what the
+	 * conditional expressions of the iteratee make its values under the same
+	 * conditions; UNDEF = pending exception */
+	static zv::Val addIterateeConditionalValueHolders(zval *scopeArg, zval *originalScope, zval *iteratee, zval *iterateeType, StmtParts &parts)
+	{
+		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
+		zv::Val conditionalExpressions = pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(originalScope));
+		if (UNEXPECTED(conditionalExpressions.isUndef())) return zv::Val();
+		zv::Val iterateeExprString = pt_type_call(Z_OBJ_P(originalScope), PT_LC("getnodekey"), 1, iteratee);
+		if (UNEXPECTED(iterateeExprString.isUndef())) return zv::Val();
+		if (UNEXPECTED(Z_TYPE_P(iterateeExprString.raw()) != IS_STRING)) {
+			zend_type_error("MutatingScope::getNodeKey(): Return value must be of type string, %s returned", zend_zval_value_name(iterateeExprString.raw()));
+			return zv::Val();
+		}
+		zval *iterateeHolders = zend_symtable_find(Z_ARRVAL_P(conditionalExpressions.raw()), Z_STR_P(iterateeExprString.raw()));
+		if (iterateeHolders == NULL) return scope;
+		ZVAL_DEREF(iterateeHolders);
+		if (Z_TYPE_P(iterateeHolders) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(iterateeHolders)) == 0) return scope;
+
+		// the loop writes its variables, conditions on them are stale
+		zv::Str keyExprString;
+		if (parts.keyVarName != NULL) {
+			keyExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.keyVarName), ZSTR_LEN(parts.keyVarName)));
+		}
+		zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
+		zv::Val valueVar = newVariable(parts.valueVarName);
+		if (UNEXPECTED(valueVar.isUndef())) return zv::Val();
+		zv::Val valueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), iterateeType);
+		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+		zv::Arr valueHolders = zv::Arr::empty();
+		for (auto holderEntry : zv::ArrRef(iterateeHolders)) {
+			zval *holder = holderEntry.value().deref().raw();
+			zval *consequent = zv::ObjRef(holder).propAt(PT_CEH_PROP_TYPEHOLDER).deref().raw();
+			// an iteratee that might not be defined has its values in the loop body
+			if (pt_holder_certainty_value(Z_OBJ_P(consequent)) == PT_TRI_NO) continue;
+			zval *conditions = zv::ObjRef(holder).propAt(PT_CEH_PROP_CONDS).deref().raw();
+			if (zend_symtable_find(Z_ARRVAL_P(conditions), valueExprString.get()) != NULL
+				|| (!keyExprString.isNull() && zend_symtable_find(Z_ARRVAL_P(conditions), keyExprString.get()) != NULL)) {
+				continue;
+			}
+			zv::Val conditionalValueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), OBJ_PROP_NUM(Z_OBJ_P(consequent), PT_ETH_PROP_TYPE));
+			if (UNEXPECTED(conditionalValueType.isUndef())) return zv::Val();
+			zv::Val equals = typeOp(conditionalValueType.raw(), PT_OP_EQUALS, "equals", 1, valueType.raw());
+			if (UNEXPECTED(equals.isUndef())) return zv::Val();
+			if (zend_is_true(equals.raw())) continue;
+			zv::Val valueHolder = expressionTypeHolderYes(valueVar.raw(), conditionalValueType.raw());
+			if (UNEXPECTED(valueHolder.isUndef())) return zv::Val();
+			zv::Val conditionalHolder = newConditionalExpressionHolder(conditions, valueHolder.raw());
+			if (UNEXPECTED(conditionalHolder.isUndef())) return zv::Val();
+			zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(conditionalHolder.raw()));
+			if (UNEXPECTED(holderKey.isNull())) return zv::Val();
+			valueHolders.set(holderKey.get(), std::move(conditionalHolder));
+		}
+		if (zend_hash_num_elements(valueHolders.table()) == 0) return scope;
+
+		return pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), valueHolders.table());
 	}
 
 	/* (twin addIterateeMemberConditionalHolders()) the key, the value and

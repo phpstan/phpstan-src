@@ -8,6 +8,7 @@ use PhpParser\Node\Expr\StaticPropertyFetch;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\PropertyAssignNode;
+use PHPStan\Node\VirtualNode;
 use PHPStan\Reflection\Php\PhpMethodFromParserNodeReflection;
 use PHPStan\Reflection\PropertyReflection;
 use PHPStan\Rules\IdentifierRuleError;
@@ -41,7 +42,14 @@ final class TypesAssignedToPropertiesRule implements Rule
 	public function processNode(Node $node, Scope $scope): array
 	{
 		$propertyFetch = $node->getPropertyFetch();
-		$propertyReflections = $this->propertyReflectionFinder->findPropertyReflectionsFromNode($propertyFetch, $scope);
+		// A virtual value, such as the array a dim write, unset() or a by-ref argument
+		// puts back, was computed once from the whole union receiver's property, and
+		// narrowing the scope to one member does not recompute it.
+		$propertyReflections = $this->propertyReflectionFinder->findPropertyReflectionsFromNode(
+			$propertyFetch,
+			$scope,
+			!$node->getAssignedExpr() instanceof VirtualNode,
+		);
 
 		$errors = [];
 		foreach ($propertyReflections as $propertyReflection) {

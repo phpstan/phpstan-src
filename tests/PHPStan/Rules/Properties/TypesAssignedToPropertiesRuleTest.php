@@ -1403,4 +1403,14 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug15998(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15998.php'], [
+			[
+				'Property Bug15998\\C::$items (array<int|null>) does not accept array<int|string|null>.',
+				25,
+			],
+		]);
+	}
+
 }

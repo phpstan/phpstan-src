@@ -25,24 +25,24 @@ final class CleaningVisitor extends NodeVisitorAbstract
 	{
 		if ($node instanceof Node\Stmt\Function_) {
 			$node->stmts = $this->keepVariadicsAndYields($node->stmts, null);
-			return $node;
+			return null;
 		}
 
 		if ($node instanceof Node\Stmt\ClassMethod && $node->stmts !== null) {
 			$node->stmts = $this->keepVariadicsAndYields($node->stmts, null);
-			return $node;
+			return null;
 		}
 
 		if ($node instanceof Node\Expr\Closure) {
 			$node->stmts = $this->keepVariadicsAndYields($node->stmts, null);
-			return $node;
+			return null;
 		}
 
 		if ($node instanceof Node\PropertyHook && is_array($node->body)) {
 			$propertyName = $node->getAttribute('propertyName');
 			if ($propertyName !== null) {
 				$node->body = $this->keepVariadicsAndYields($node->body, $propertyName);
-				return $node;
+				return null;
 			}
 		}
 

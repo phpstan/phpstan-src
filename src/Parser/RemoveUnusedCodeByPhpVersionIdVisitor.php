@@ -63,14 +63,14 @@ final class RemoveUnusedCodeByPhpVersionIdVisitor extends NodeVisitorAbstract
 			$node->cond = new Node\Expr\ConstFetch(new Node\Name('true'));
 			$node->else = null;
 
-			return $node;
+			return null;
 		}
 
 		// remove if
 		$node->cond = new Node\Expr\ConstFetch(new Node\Name('false'));
 		$node->stmts = [];
 
-		return $node;
+		return null;
 	}
 
 	/**

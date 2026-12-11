@@ -14,7 +14,7 @@ final class StandaloneThrowExprVisitor extends NodeVisitorAbstract
 	public const ATTRIBUTE_NAME = 'standaloneThrowExpr';
 
 	#[Override]
-	public function enterNode(Node $node): ?Node\Stmt\Expression
+	public function enterNode(Node $node): ?Node
 	{
 		if (!$node instanceof Node\Stmt\Expression) {
 			return null;
@@ -26,7 +26,7 @@ final class StandaloneThrowExprVisitor extends NodeVisitorAbstract
 
 		$node->expr->setAttribute(self::ATTRIBUTE_NAME, true);
 
-		return $node;
+		return null;
 	}
 
 }

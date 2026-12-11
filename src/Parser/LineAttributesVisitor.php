@@ -16,7 +16,7 @@ final class LineAttributesVisitor extends NodeVisitorAbstract
 	}
 
 	#[Override]
-	public function enterNode(Node $node): Node
+	public function enterNode(Node $node): ?Node
 	{
 		if ($node->getStartLine() === -1) {
 			$node->setAttribute('startLine', $this->startLine);
@@ -26,7 +26,7 @@ final class LineAttributesVisitor extends NodeVisitorAbstract
 			$node->setAttribute('endLine', $this->endLine);
 		}
 
-		return $node;
+		return null;
 	}
 
 }

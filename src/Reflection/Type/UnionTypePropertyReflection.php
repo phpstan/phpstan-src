@@ -125,17 +125,22 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 	public function getWritableType(): Type
 	{
 		$writableTypes = array_map(static fn (ExtendedPropertyReflection $property): Type => $property->getWritableType(), $this->properties);
-		// the value has to suit the property of every member
-		$writableType = TypeCombinator::intersect(...$writableTypes);
-		if ($writableType instanceof NeverType) {
-			foreach ($writableTypes as $type) {
-				if ($type instanceof NeverType) {
-					return $writableType;
-				}
+		foreach ($writableTypes as $type) {
+			if ($type instanceof NeverType) {
+				return TypeCombinator::intersect(...$writableTypes);
 			}
+		}
 
-			// no value suits every member; an implicit never would accept anything
-			return new NonAcceptingNeverType();
+		// the value has to suit the property of every member; intersecting the types one at
+		// a time stops at the first members no value suits together, such as the values of
+		// an enum's cases, instead of pairing every member with every other one
+		$writableType = $writableTypes[0];
+		for ($i = 1, $count = count($writableTypes); $i < $count; $i++) {
+			$writableType = TypeCombinator::intersect($writableType, $writableTypes[$i]);
+			if ($writableType instanceof NeverType) {
+				// no value suits every member; an implicit never would accept anything
+				return new NonAcceptingNeverType();
+			}
 		}
 
 		return $writableType;

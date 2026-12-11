@@ -601,7 +601,7 @@ public:
 				do {
 					zv::Val prevScope = zv::Val::copyOf(bodyScope.ref());
 					// a warm start begins at the loop's entry already
-					if (Z_OBJ_P(bodyScope.raw()) != Z_OBJ_P(loopEntryScope.raw())) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), true, true);
+					if (Z_OBJ_P(bodyScope.raw()) != Z_OBJ_P(loopEntryScope.raw())) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), true, true, entryScope);
 					if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 					if (!prevEntryScope.isNull()) {
 						bool equal;
@@ -685,7 +685,7 @@ public:
 		}
 
 		/* a non-converged body state keeps no vacuous conditionals (PHP mirror) */
-		if (!entryConverged) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), !iterationLimitReached, true);
+		if (!entryConverged) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), !iterationLimitReached, true, entryScope);
 		if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 		zv::Val finalEntryScope = zv::Val::copyOf(bodyScope.ref());
 		/* an unrolled loop walks each key from its own entry, without a head */
@@ -796,7 +796,7 @@ public:
 				zv::Val continueScope = zv::Val::copyOf(zv::Ref(continueScopeSlot));
 				if (finalScope.isNull()) {
 					finalScope = zv::Val::copyOf(continueScope.ref());
-				} else if (UNEXPECTED(!ptlh::otherMergeWith(continueScope.raw(), finalScope, true))) {
+				} else if (UNEXPECTED(!ptlh::otherMergeWith(continueScope.raw(), finalScope, true, entryScope))) {
 					return zv::Val();
 				}
 				bool tracked = false;
@@ -820,7 +820,7 @@ public:
 			if (UNEXPECTED(breakScope == NULL)) return zv::Val();
 			if (finalScope.isNull()) {
 				finalScope = zv::Val::copyOf(zv::Ref(breakScope));
-			} else if (UNEXPECTED(!ptlh::otherMergeWith(breakScope, finalScope, true))) {
+			} else if (UNEXPECTED(!ptlh::otherMergeWith(breakScope, finalScope, true, entryScope))) {
 				return zv::Val();
 			}
 		}
@@ -879,7 +879,7 @@ public:
 		if (narrowToEmpty) {
 			zv::Val emptyScope = narrowToEmptyOrObject(nodeScopeResolver, scope.raw(), iteratee, condResult.raw(), originalStorage);
 			if (UNEXPECTED(emptyScope.isUndef())) return zv::Val();
-			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(finalScope.raw()), emptyScope.raw(), true);
+			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(finalScope.raw()), emptyScope.raw(), true, false, entryScope);
 			if (UNEXPECTED(merged.isUndef())) return zv::Val();
 			finalScope = std::move(merged);
 		} else if (isIterableAtLeastOnce == PT_TRI_NO || resultAlwaysTerminating) {

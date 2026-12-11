@@ -2182,7 +2182,7 @@ zv::Val pt_internal_statement_result_to_public(zval *result);
  * for null) */
 zv::Val pt_mutating_scope_get_template_argument_constraints(zend_object *scope);
 zv::Val pt_mutating_scope_add_template_argument_constraints(zend_object *scope, zval *constraints);
-zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals = false, bool joinsIterations = false);
+zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals = false, bool joinsIterations = false, zval *branchedFrom = NULL);
 
 /* MutatingScope.cpp — $scope->getPhpVersion()-><lcMethod>() as PT_TRI_*;
  * negative = pending exception */

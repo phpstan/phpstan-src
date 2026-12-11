@@ -272,7 +272,7 @@ public:
 				if (UNEXPECTED(branchFlow == NULL)) return zv::Val();
 				pushFlowBranch(flowBranches, std::move(conditionFlow), branchFlow);
 				if (!ifAlwaysTrue && !lastElseIfConditionIsTrue && elseIfConditionType.isTrue != PT_TRI_NO) {
-					if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseif, pt_ih_elseif_stmts_site, hasYield))) return zv::Val();
+					if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseif, pt_ih_elseif_stmts_site, hasYield, entryScope))) return zv::Val();
 				} else if (UNEXPECTED(!pushBranchScope(deadBranchScopes, branchResult.raw()))) {
 					return zv::Val();
 				}
@@ -291,7 +291,7 @@ public:
 		if (UNEXPECTED(elseNode == NULL)) return zv::Val();
 		if (Z_TYPE_P(elseNode) == IS_NULL) {
 			if (!ifAlwaysTrue && !lastElseIfConditionIsTrue) {
-				finalScope = pt_mutating_scope_merge_with(Z_OBJ_P(scopeValue.raw()), finalScope.raw(), true);
+				finalScope = pt_mutating_scope_merge_with(Z_OBJ_P(scopeValue.raw()), finalScope.raw(), true, false, entryScope);
 				if (UNEXPECTED(finalScope.isUndef())) return zv::Val();
 				alwaysTerminating = false;
 			}
@@ -325,7 +325,7 @@ public:
 				elseNode = ptsh::readNodeProperty(pt_ih_else_site, stmt, PT_LC("else"));
 				if (UNEXPECTED(elseNode == NULL)) return zv::Val();
 				elseHold = zv::Val::copyOf(zv::Ref(elseNode));
-				if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseHold.raw(), pt_ih_else_stmts_site, hasYield))) return zv::Val();
+				if (UNEXPECTED(!mergeBranch(branchResult.raw(), exitPoints, throwPoints, impurePoints, finalScope, alwaysTerminating, endStatements, elseHold.raw(), pt_ih_else_stmts_site, hasYield, entryScope))) return zv::Val();
 			} else if (UNEXPECTED(!pushBranchScope(deadBranchScopes, branchResult.raw()))) {
 				return zv::Val();
 			}
@@ -453,7 +453,7 @@ private:
 	/* an elseif / else branch taking part in the result: its exit, throw
 	 * and impure points merged, its scope merged into the final scope, its
 	 * end statements added; false = pending exception */
-	[[nodiscard]] static bool mergeBranch(zval *branchResult, zv::Arr &exitPoints, zv::Arr &throwPoints, zv::Arr &impurePoints, zv::Val &finalScope, bool &alwaysTerminating, zv::Arr &endStatements, zval *branchNode, pt_property_site &stmtsSite, bool &hasYield)
+	[[nodiscard]] static bool mergeBranch(zval *branchResult, zv::Arr &exitPoints, zv::Arr &throwPoints, zv::Arr &impurePoints, zv::Val &finalScope, bool &alwaysTerminating, zv::Arr &endStatements, zval *branchNode, pt_property_site &stmtsSite, bool &hasYield, zval *entryScope)
 	{
 		{
 			zv::Val hold;
@@ -467,7 +467,7 @@ private:
 		bool branchAlwaysTerminating;
 		if (UNEXPECTED(!pt_internal_statement_result_is_always_terminating(branchResult, branchAlwaysTerminating))) return false;
 		if (!branchAlwaysTerminating) {
-			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(branchScope), finalScope.raw(), true);
+			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(branchScope), finalScope.raw(), true, false, entryScope);
 			if (UNEXPECTED(merged.isUndef())) return false;
 			finalScope = std::move(merged);
 		}

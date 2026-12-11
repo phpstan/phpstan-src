@@ -75,3 +75,33 @@ function test(Foo $foo, Collection $plain, Collection $nullable, CovariantCollec
 	$foo->acceptNullable($plain);
 	$foo->acceptCovariantPlain($covariantNullable);
 }
+
+class UnionAccepting
+{
+
+	/** @param Collection<string, int>|null $collection */
+	public function acceptPlainOrNull(?Collection $collection): void
+	{
+	}
+
+	/** @param (callable(): Collection<string, int|null>)|string $cb */
+	public function grabOrString($cb): void
+	{
+	}
+
+	/** @param (callable(): Collection<string, int>)|(callable(): Collection<int, int>) $cb */
+	public function grabEither(callable $cb): void
+	{
+	}
+
+}
+
+/**
+ * @param Collection<string, int|null> $nullable
+ */
+function testUnionAccepting(UnionAccepting $foo, Collection $nullable): void
+{
+	$foo->acceptPlainOrNull($nullable);
+	$foo->grabOrString(fn () => $nullable);
+	$foo->grabEither(fn () => $nullable);
+}

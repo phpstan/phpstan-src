@@ -3094,6 +3094,14 @@ class CallMethodsRuleTest extends RuleTestCase
 				'Parameter #1 $collection of method GenericArgumentNullability\\Foo::acceptCovariantPlain() expects GenericArgumentNullability\\CovariantCollection<int>, GenericArgumentNullability\\CovariantCollection<int|null> given.',
 				76,
 			],
+			[
+				'Parameter #1 $collection of method GenericArgumentNullability\\UnionAccepting::acceptPlainOrNull() expects GenericArgumentNullability\\Collection<string, int>|null, GenericArgumentNullability\\Collection<string, int|null> given.',
+				104,
+			],
+			[
+				'Parameter #1 $cb of method GenericArgumentNullability\\UnionAccepting::grabEither() expects (callable(): GenericArgumentNullability\\Collection<int, int>)|(callable(): GenericArgumentNullability\\Collection<string, int>), Closure(): GenericArgumentNullability\\Collection<string, int|null> given.',
+				106,
+			],
 		]];
 	}
 
@@ -3105,6 +3113,15 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = $checkNullables;
 		$this->checkUnionTypes = true;
 		$this->analyse([__DIR__ . '/data/generic-argument-nullability.php'], $expectedErrors);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16001(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16001.php'], []);
 	}
 
 	#[RequiresPhp('>= 8.0.0')]

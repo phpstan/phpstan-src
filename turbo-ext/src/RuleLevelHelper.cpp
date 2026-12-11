@@ -273,17 +273,72 @@ private:
 	static zv::Val traverseWithoutMapping(zend_long flags, zval *type, zval *acceptingType, zval *traverse)
 	{
 		if (isA(type, pt_ce_generic_object_type) && acceptingType != NULL) {
+			/* $acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isObject()->no()); */
+			zv::Val soleMember = findSoleAcceptingMember(acceptingType, [](zval *member, bool &out) -> bool {
+				zend_long isObject = pt_type_call_trinary(Z_OBJ_P(member), PT_LC("isobject"), 0, NULL);
+				if (UNEXPECTED(isObject < 0)) return false;
+				out = isObject != PT_TRI_NO;
+				return true;
+			});
+			if (UNEXPECTED(soleMember.isUndef())) return zv::Val();
+
 			zval state;
 			ZVAL_LONG(&state, flags);
 			zv::Val callback = pt_type_native_callback(traverseSimultaneouslyCallback, &state, traverse);
 			if (UNEXPECTED(callback.isUndef())) return zv::Val();
 			zval args[2];
-			ZVAL_COPY_VALUE(&args[0], acceptingType);
+			ZVAL_COPY_VALUE(&args[0], soleMember.raw());
 			ZVAL_COPY_VALUE(&args[1], callback.raw());
 			return pt_type_call(Z_OBJ_P(type), PT_LC("traversesimultaneously"), 2, args);
 		}
 
 		return pt_type_call_callable(traverse, 1, type);
+	}
+
+	/* Mirrors findSoleAcceptingMember(); canTake is `bool (zval *member,
+	 * bool &out)`, false = pending exception. UNDEF = pending exception. */
+	template<typename CanTake>
+	static zv::Val findSoleAcceptingMember(zval *acceptingType, CanTake canTake)
+	{
+		if (!isA(acceptingType, pt_ce_union_type)) {
+			return zv::Val::copyOf(zv::Ref(acceptingType));
+		}
+
+		zv::Val members = call0(acceptingType, PT_LC("gettypes"));
+		if (UNEXPECTED(members.isUndef())) return zv::Val();
+		zval *soleMember = NULL;
+		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {
+			zval *member = entry.value().deref().raw();
+			bool canTakeMember;
+			if (UNEXPECTED(!canTake(member, canTakeMember))) return zv::Val();
+			if (!canTakeMember) {
+				continue;
+			}
+			if (soleMember != NULL) {
+				return zv::Val::copyOf(zv::Ref(acceptingType));
+			}
+
+			soleMember = member;
+		}
+
+		return zv::Val::copyOf(zv::Ref(soleMember != NULL ? soleMember : acceptingType));
+	}
+
+	/* Mirrors getAcceptingReturnType(): a null value for null, UNDEF = pending exception. */
+	static zv::Val getAcceptingReturnType(zval *acceptingType)
+	{
+		zv::Val soleMember = findSoleAcceptingMember(acceptingType, [](zval *member, bool &out) -> bool {
+			return pt_type_instanceof(member, PT_CLASS_PARAMETERS_ACCEPTOR, out);
+		});
+		if (UNEXPECTED(soleMember.isUndef())) return zv::Val();
+
+		bool isParametersAcceptor;
+		if (UNEXPECTED(!pt_type_instanceof(soleMember.raw(), PT_CLASS_PARAMETERS_ACCEPTOR, isParametersAcceptor))) return zv::Val();
+		if (!isParametersAcceptor) {
+			return zv::Val::null();
+		}
+
+		return call0(soleMember.raw(), PT_LC("getreturntype"));
 	}
 
 	/* traverseWithoutMapping()'s `function (Type $type, Type $acceptingType)
@@ -502,14 +557,9 @@ private:
 			return zv::Val::copyOf(zv::Ref(acceptedType));
 		}
 
-		/* $acceptingReturnType = $acceptingType instanceof ParametersAcceptor ? $acceptingType->getReturnType() : null; */
-		zv::Val acceptingReturnType = zv::Val::null();
-		bool isParametersAcceptor;
-		if (UNEXPECTED(!pt_type_instanceof(acceptingType, PT_CLASS_PARAMETERS_ACCEPTOR, isParametersAcceptor))) return zv::Val();
-		if (isParametersAcceptor) {
-			acceptingReturnType = call0(acceptingType, PT_LC("getreturntype"));
-			if (UNEXPECTED(acceptingReturnType.isUndef())) return zv::Val();
-		}
+		/* $acceptingReturnType = $this->getAcceptingReturnType($acceptingType); */
+		zv::Val acceptingReturnType = getAcceptingReturnType(acceptingType);
+		if (UNEXPECTED(acceptingReturnType.isUndef())) return zv::Val();
 
 #define PT_RLH_GET(variable, lcname) \
 	zv::Val variable = call0(acceptedType, PT_LC(lcname)); \

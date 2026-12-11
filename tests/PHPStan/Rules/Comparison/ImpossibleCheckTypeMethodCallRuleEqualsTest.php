@@ -106,6 +106,10 @@ class ImpossibleCheckTypeMethodCallRuleEqualsTest extends RuleTestCase
 				'Call to method ImpossibleMethodCall\Foo::isSame() with \'1\' and stdClass will always evaluate to false.',
 				133,
 			];
+			$errors[] = [
+				'Call to method ImpossibleMethodCall\Foo::isNotSame() with \'1\' and stdClass will always evaluate to true.',
+				136,
+			];
 		}
 		$errors = array_merge($errors, [
 			[
@@ -116,6 +120,18 @@ class ImpossibleCheckTypeMethodCallRuleEqualsTest extends RuleTestCase
 				'Call to method ImpossibleMethodCall\Foo::isNotSame() with array{\'a\', \'b\'} and array{1, 2} will always evaluate to true.',
 				142,
 			],
+		]);
+		if (PHP_VERSION_ID >= 80000) {
+			$errors[] = [
+				'Call to method ImpossibleMethodCall\Foo::isSame() with stdClass and \'1\' will always evaluate to false.',
+				145,
+			];
+			$errors[] = [
+				'Call to method ImpossibleMethodCall\Foo::isNotSame() with stdClass and \'1\' will always evaluate to true.',
+				148,
+			];
+		}
+		$errors = array_merge($errors, [
 			[
 				'Call to method ImpossibleMethodCall\Foo::isSame() with \'\' and \'\' will always evaluate to true.',
 				174,

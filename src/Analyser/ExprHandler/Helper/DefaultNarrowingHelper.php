@@ -161,9 +161,9 @@ final class DefaultNarrowingHelper
 	/**
 	 * The impure gate read off an already-processed result: a value computed
 	 * by a (possibly) impure call, an include, an eval, a yield, a shell
-	 * execution, an increment or a compound assignment - the subject itself or any
-	 * call nested in it, like strlen($record->getName()) - must not get a
-	 * remembered type.
+	 * execution, an increment, a compound assignment, a new or a clone - the
+	 * subject itself or any call nested in it, like strlen($record->getName())
+	 * - must not get a remembered type.
 	 * The result carries the impure points of its whole subtree.
 	 */
 	public function isSubjectValueRemembered(ExpressionResult $subjectResult, Expr $subject): bool
@@ -172,7 +172,7 @@ final class DefaultNarrowingHelper
 			return true;
 		}
 
-		if (self::containsIncrement($subject)) {
+		if (self::evaluatesDifferentlyEachTime($subject)) {
 			return false;
 		}
 
@@ -208,13 +208,15 @@ final class DefaultNarrowingHelper
 	}
 
 	/**
-	 * `$i++`, `--$i` and `$i += 1` evaluate to something else every time;
-	 * `$i ??= 1` assigns at most once.
+	 * `$i++`, `--$i`, `$i += 1`, `new Foo()` and `clone $foo` evaluate to
+	 * something else every time; `$i ??= 1` assigns at most once.
 	 */
-	private static function containsIncrement(Node $node): bool
+	private static function evaluatesDifferentlyEachTime(Node $node): bool
 	{
 		if (
-			$node instanceof Expr\PreInc
+			$node instanceof Expr\New_
+			|| $node instanceof Expr\Clone_
+			|| $node instanceof Expr\PreInc
 			|| $node instanceof Expr\PreDec
 			|| $node instanceof Expr\PostInc
 			|| $node instanceof Expr\PostDec
@@ -226,12 +228,12 @@ final class DefaultNarrowingHelper
 		foreach ($node->getSubNodeNames() as $subNodeName) {
 			$subNode = $node->$subNodeName;
 			if ($subNode instanceof Node) {
-				if (self::containsIncrement($subNode)) {
+				if (self::evaluatesDifferentlyEachTime($subNode)) {
 					return true;
 				}
 			} elseif (is_array($subNode)) {
 				foreach ($subNode as $subNodeItem) {
-					if ($subNodeItem instanceof Node && self::containsIncrement($subNodeItem)) {
+					if ($subNodeItem instanceof Node && self::evaluatesDifferentlyEachTime($subNodeItem)) {
 						return true;
 					}
 				}

@@ -60,54 +60,54 @@ inline constexpr char strings[] =
 	"subject\0" /* 480 */
 	"isSubjectValueRemembered\0" /* 488 */
 	"PhpParser\\Node\0" /* 513 */
-	"containsIncrement\0" /* 528 */
-	"types\0" /* 546 */
-	"evaluationScope\0" /* 552 */
-	"toSureTypes\0" /* 568 */
-	"type\0" /* 580 */
-	"PHPStan\\Type\\Type\0" /* 585 */
-	"createSubjectTypes\0" /* 603 */
-	"createSubjectTypesFromResultState\0" /* 622 */
-	"beforeScope\0" /* 656 */
-	"nativeTypesPromoted\0" /* 668 */
-	"specifyDefaultTypesWithNullsafeFan\0" /* 688 */
-	"createNullsafeReceiverOnlyTypes\0" /* 723 */
-	"receiverResult\0" /* 755 */
-	"receiverType\0" /* 770 */
-	"callMayHaveBeenSkipped\0" /* 783 */
-	"nullsafeShortCircuitRuledOut\0" /* 806 */
-	"createFirstNullsafeReceiverTypes\0" /* 835 */
-	"resultFor\0" /* 868 */
-	"Closure\0" /* 878 */
-	"null\0" /* 886 */
-	"createForSubject\0" /* 891 */
-	"storage\0" /* 908 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 916 */
-	"chainResults\0" /* 957 */
-	"captureChainResults\0" /* 970 */
-	"buildChainTypeReader\0" /* 990 */
-	"issetExpr\0" /* 1011 */
-	"readType\0" /* 1021 */
-	"rootExpr\0" /* 1030 */
-	"createIssetTruthyChainTypes\0" /* 1039 */
-	"varResult\0" /* 1067 */
-	"createIssetSingleSubjectNonTrueTypes\0" /* 1077 */
-	"call\0" /* 1114 */
-	"PhpParser\\Node\\Expr\\CallLike|PhpParser\\Node\\Expr\\PropertyFetch\0" /* 1119 */
-	"assertions\0" /* 1182 */
-	"PHPStan\\Reflection\\Assertions\0" /* 1193 */
-	"parametersAcceptor\0" /* 1223 */
-	"PHPStan\\Reflection\\ParametersAcceptor\0" /* 1242 */
-	"specifyTypesFromAsserts\0" /* 1280 */
-	"PhpParser\\Node\\Expr\\CallLike\0" /* 1304 */
-	"specifyTypesFromConditionalReturnType\0" /* 1333 */
-	"conditionalType\0" /* 1371 */
-	"PHPStan\\Type\\ConditionalTypeForParameter\0" /* 1387 */
-	"leftType\0" /* 1428 */
-	"rightType\0" /* 1437 */
-	"argumentExpr\0" /* 1447 */
-	"getConditionalSpecifiedTypes\0" /* 1460 */
-	"mayRememberCallSubject"; /* 1489 */
+	"evaluatesDifferentlyEachTime\0" /* 528 */
+	"types\0" /* 557 */
+	"evaluationScope\0" /* 563 */
+	"toSureTypes\0" /* 579 */
+	"type\0" /* 591 */
+	"PHPStan\\Type\\Type\0" /* 596 */
+	"createSubjectTypes\0" /* 614 */
+	"createSubjectTypesFromResultState\0" /* 633 */
+	"beforeScope\0" /* 667 */
+	"nativeTypesPromoted\0" /* 679 */
+	"specifyDefaultTypesWithNullsafeFan\0" /* 699 */
+	"createNullsafeReceiverOnlyTypes\0" /* 734 */
+	"receiverResult\0" /* 766 */
+	"receiverType\0" /* 781 */
+	"callMayHaveBeenSkipped\0" /* 794 */
+	"nullsafeShortCircuitRuledOut\0" /* 817 */
+	"createFirstNullsafeReceiverTypes\0" /* 846 */
+	"resultFor\0" /* 879 */
+	"Closure\0" /* 889 */
+	"null\0" /* 897 */
+	"createForSubject\0" /* 902 */
+	"storage\0" /* 919 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 927 */
+	"chainResults\0" /* 968 */
+	"captureChainResults\0" /* 981 */
+	"buildChainTypeReader\0" /* 1001 */
+	"issetExpr\0" /* 1022 */
+	"readType\0" /* 1032 */
+	"rootExpr\0" /* 1041 */
+	"createIssetTruthyChainTypes\0" /* 1050 */
+	"varResult\0" /* 1078 */
+	"createIssetSingleSubjectNonTrueTypes\0" /* 1088 */
+	"call\0" /* 1125 */
+	"PhpParser\\Node\\Expr\\CallLike|PhpParser\\Node\\Expr\\PropertyFetch\0" /* 1130 */
+	"assertions\0" /* 1193 */
+	"PHPStan\\Reflection\\Assertions\0" /* 1204 */
+	"parametersAcceptor\0" /* 1234 */
+	"PHPStan\\Reflection\\ParametersAcceptor\0" /* 1253 */
+	"specifyTypesFromAsserts\0" /* 1291 */
+	"PhpParser\\Node\\Expr\\CallLike\0" /* 1315 */
+	"specifyTypesFromConditionalReturnType\0" /* 1344 */
+	"conditionalType\0" /* 1382 */
+	"PHPStan\\Type\\ConditionalTypeForParameter\0" /* 1398 */
+	"leftType\0" /* 1439 */
+	"rightType\0" /* 1448 */
+	"argumentExpr\0" /* 1458 */
+	"getConditionalSpecifiedTypes\0" /* 1471 */
+	"mayRememberCallSubject"; /* 1500 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 12), /* __construct $exprPrinter */
 	reg::packed(45, MAY_BE_BOOL), /* __construct $rememberPossiblyImpureFunctionValues */
@@ -128,88 +128,88 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(466, 0, 366), /* isSubjectValueRemembered $subjectResult */
 	reg::packed(480, 0, 211), /* isSubjectValueRemembered $subject */
 	reg::packed(277, MAY_BE_BOOL), /* isSubjectValueRemembered return */
-	reg::packed(206, 0, 513), /* containsIncrement $node */
-	reg::packed(277, MAY_BE_BOOL), /* containsIncrement return */
-	reg::packed(546, 0, 278), /* toSureTypes $types */
-	reg::packed(552, 0, 402), /* toSureTypes $evaluationScope */
+	reg::packed(206, 0, 513), /* evaluatesDifferentlyEachTime $node */
+	reg::packed(277, MAY_BE_BOOL), /* evaluatesDifferentlyEachTime return */
+	reg::packed(557, 0, 278), /* toSureTypes $types */
+	reg::packed(563, 0, 402), /* toSureTypes $evaluationScope */
 	reg::packed(277, 0, 278), /* toSureTypes return */
 	reg::packed(400, 0, 402), /* createSubjectTypes $s */
 	reg::packed(480, 0, 211), /* createSubjectTypes $subject */
 	reg::packed(466, MAY_BE_NULL, 366), /* createSubjectTypes $subjectResult */
-	reg::packed(580, 0, 585), /* createSubjectTypes $type */
+	reg::packed(591, 0, 596), /* createSubjectTypes $type */
 	reg::packed(231, 0, 239), /* createSubjectTypes $context */
 	reg::packed(277, 0, 278), /* createSubjectTypes return */
 	reg::packed(400, 0, 402), /* createSubjectTypesFromResultState $s */
 	reg::packed(480, 0, 211), /* createSubjectTypesFromResultState $subject */
 	reg::packed(466, MAY_BE_NULL, 366), /* createSubjectTypesFromResultState $subjectResult */
-	reg::packed(580, 0, 585), /* createSubjectTypesFromResultState $type */
+	reg::packed(591, 0, 596), /* createSubjectTypesFromResultState $type */
 	reg::packed(231, 0, 239), /* createSubjectTypesFromResultState $context */
 	reg::packed(277, 0, 278), /* createSubjectTypesFromResultState return */
 	reg::packed(330, 0, 211), /* specifyDefaultTypesWithNullsafeFan $expr */
 	reg::packed(231, 0, 239), /* specifyDefaultTypesWithNullsafeFan $context */
-	reg::packed(656, 0, 402), /* specifyDefaultTypesWithNullsafeFan $beforeScope */
-	reg::packed(668, MAY_BE_BOOL), /* specifyDefaultTypesWithNullsafeFan $nativeTypesPromoted */
+	reg::packed(667, 0, 402), /* specifyDefaultTypesWithNullsafeFan $beforeScope */
+	reg::packed(679, MAY_BE_BOOL), /* specifyDefaultTypesWithNullsafeFan $nativeTypesPromoted */
 	reg::packed(277, 0, 278), /* specifyDefaultTypesWithNullsafeFan return */
 	reg::packed(400, 0, 402), /* createNullsafeReceiverOnlyTypes $s */
 	reg::packed(480, 0, 211), /* createNullsafeReceiverOnlyTypes $subject */
 	reg::packed(466, MAY_BE_NULL, 366), /* createNullsafeReceiverOnlyTypes $subjectResult */
-	reg::packed(580, 0, 585), /* createNullsafeReceiverOnlyTypes $type */
+	reg::packed(591, 0, 596), /* createNullsafeReceiverOnlyTypes $type */
 	reg::packed(231, 0, 239), /* createNullsafeReceiverOnlyTypes $context */
 	reg::packed(277, 0, 278), /* createNullsafeReceiverOnlyTypes return */
-	reg::packed(755, MAY_BE_NULL, 366), /* callMayHaveBeenSkipped $receiverResult */
-	reg::packed(770, 0, 585), /* callMayHaveBeenSkipped $receiverType */
+	reg::packed(766, MAY_BE_NULL, 366), /* callMayHaveBeenSkipped $receiverResult */
+	reg::packed(781, 0, 596), /* callMayHaveBeenSkipped $receiverType */
 	reg::packed(231, 0, 239), /* callMayHaveBeenSkipped $context */
 	reg::packed(277, MAY_BE_BOOL), /* callMayHaveBeenSkipped return */
 	reg::packed(400, 0, 402), /* nullsafeShortCircuitRuledOut $s */
 	reg::packed(466, 0, 366), /* nullsafeShortCircuitRuledOut $subjectResult */
-	reg::packed(580, 0, 585), /* nullsafeShortCircuitRuledOut $type */
+	reg::packed(591, 0, 596), /* nullsafeShortCircuitRuledOut $type */
 	reg::packed(231, 0, 239), /* nullsafeShortCircuitRuledOut $context */
 	reg::packed(277, MAY_BE_BOOL), /* nullsafeShortCircuitRuledOut return */
 	reg::packed(400, 0, 402), /* createFirstNullsafeReceiverTypes $s */
 	reg::packed(330, 0, 211), /* createFirstNullsafeReceiverTypes $expr */
 	reg::packed(277, MAY_BE_NULL, 278), /* createFirstNullsafeReceiverTypes return */
 	reg::packed(480, 0, 211), /* createForSubject $subject */
-	reg::packed(580, 0, 585), /* createForSubject $type */
+	reg::packed(591, 0, 596), /* createForSubject $type */
 	reg::packed(231, 0, 239), /* createForSubject $context */
 	reg::packed(177, 0, 183), /* createForSubject $scope */
-	reg::packed(868, MAY_BE_NULL, 878, false, false, 886), /* createForSubject $resultFor */
+	reg::packed(879, MAY_BE_NULL, 889, false, false, 897), /* createForSubject $resultFor */
 	reg::packed(277, 0, 278), /* createForSubject return */
 	reg::packed(206, 0, 211), /* captureChainResults $node */
-	reg::packed(908, 0, 916), /* captureChainResults $storage */
-	reg::packed(957, MAY_BE_ARRAY, reg::NoString, true, false), /* captureChainResults $chainResults */
+	reg::packed(919, 0, 927), /* captureChainResults $storage */
+	reg::packed(968, MAY_BE_ARRAY, reg::NoString, true, false), /* captureChainResults $chainResults */
 	reg::packed(277, MAY_BE_VOID), /* captureChainResults return */
-	reg::packed(957, MAY_BE_ARRAY), /* buildChainTypeReader $chainResults */
+	reg::packed(968, MAY_BE_ARRAY), /* buildChainTypeReader $chainResults */
 	reg::packed(400, 0, 402), /* buildChainTypeReader $s */
-	reg::packed(277, 0, 878), /* buildChainTypeReader return */
+	reg::packed(277, 0, 889), /* buildChainTypeReader return */
 	reg::packed(400, 0, 402), /* createIssetTruthyChainTypes $s */
-	reg::packed(1011, 0, 211), /* createIssetTruthyChainTypes $issetExpr */
-	reg::packed(1021, 0, 878), /* createIssetTruthyChainTypes $readType */
-	reg::packed(1030, 0, 211), /* createIssetTruthyChainTypes $rootExpr */
+	reg::packed(1022, 0, 211), /* createIssetTruthyChainTypes $issetExpr */
+	reg::packed(1032, 0, 889), /* createIssetTruthyChainTypes $readType */
+	reg::packed(1041, 0, 211), /* createIssetTruthyChainTypes $rootExpr */
 	reg::packed(231, 0, 239), /* createIssetTruthyChainTypes $context */
 	reg::packed(277, 0, 278), /* createIssetTruthyChainTypes return */
 	reg::packed(400, 0, 402), /* createIssetSingleSubjectNonTrueTypes $s */
-	reg::packed(1011, 0, 211), /* createIssetSingleSubjectNonTrueTypes $issetExpr */
-	reg::packed(1067, 0, 366), /* createIssetSingleSubjectNonTrueTypes $varResult */
-	reg::packed(1021, MAY_BE_CALLABLE), /* createIssetSingleSubjectNonTrueTypes $readType */
+	reg::packed(1022, 0, 211), /* createIssetSingleSubjectNonTrueTypes $issetExpr */
+	reg::packed(1078, 0, 366), /* createIssetSingleSubjectNonTrueTypes $varResult */
+	reg::packed(1032, MAY_BE_CALLABLE), /* createIssetSingleSubjectNonTrueTypes $readType */
 	reg::packed(231, 0, 239), /* createIssetSingleSubjectNonTrueTypes $context */
-	reg::packed(1030, 0, 211), /* createIssetSingleSubjectNonTrueTypes $rootExpr */
+	reg::packed(1041, 0, 211), /* createIssetSingleSubjectNonTrueTypes $rootExpr */
 	reg::packed(277, 0, 278), /* createIssetSingleSubjectNonTrueTypes return */
 	reg::packed(231, 0, 239), /* specifyTypesFromAsserts $context */
-	reg::packed(1114, 0, 1119), /* specifyTypesFromAsserts $call */
-	reg::packed(1182, 0, 1193), /* specifyTypesFromAsserts $assertions */
-	reg::packed(1223, 0, 1242), /* specifyTypesFromAsserts $parametersAcceptor */
+	reg::packed(1125, 0, 1130), /* specifyTypesFromAsserts $call */
+	reg::packed(1193, 0, 1204), /* specifyTypesFromAsserts $assertions */
+	reg::packed(1234, 0, 1253), /* specifyTypesFromAsserts $parametersAcceptor */
 	reg::packed(177, 0, 402), /* specifyTypesFromAsserts $scope */
 	reg::packed(277, MAY_BE_NULL, 278), /* specifyTypesFromAsserts return */
 	reg::packed(231, 0, 239), /* specifyTypesFromConditionalReturnType $context */
-	reg::packed(1114, 0, 1304), /* specifyTypesFromConditionalReturnType $call */
-	reg::packed(1223, 0, 1242), /* specifyTypesFromConditionalReturnType $parametersAcceptor */
+	reg::packed(1125, 0, 1315), /* specifyTypesFromConditionalReturnType $call */
+	reg::packed(1234, 0, 1253), /* specifyTypesFromConditionalReturnType $parametersAcceptor */
 	reg::packed(177, 0, 402), /* specifyTypesFromConditionalReturnType $scope */
 	reg::packed(277, MAY_BE_NULL, 278), /* specifyTypesFromConditionalReturnType return */
-	reg::packed(1371, 0, 1387), /* getConditionalSpecifiedTypes $conditionalType */
-	reg::packed(1428, 0, 585), /* getConditionalSpecifiedTypes $leftType */
-	reg::packed(1437, 0, 585), /* getConditionalSpecifiedTypes $rightType */
+	reg::packed(1382, 0, 1398), /* getConditionalSpecifiedTypes $conditionalType */
+	reg::packed(1439, 0, 596), /* getConditionalSpecifiedTypes $leftType */
+	reg::packed(1448, 0, 596), /* getConditionalSpecifiedTypes $rightType */
 	reg::packed(177, 0, 402), /* getConditionalSpecifiedTypes $scope */
-	reg::packed(1447, 0, 211), /* getConditionalSpecifiedTypes $argumentExpr */
+	reg::packed(1458, 0, 211), /* getConditionalSpecifiedTypes $argumentExpr */
 	reg::packed(277, MAY_BE_NULL, 278), /* getConditionalSpecifiedTypes return */
 	reg::packed(177, 0, 402), /* mayRememberCallSubject $scope */
 	reg::packed(330, 0, 211), /* mayRememberCallSubject $expr */
@@ -225,24 +225,24 @@ inline constexpr sigtab::Sig specifyTypesForNode = { { 310 /* specifyTypesForNod
 inline constexpr sigtab::Sig specifyDefaultTypes = { { 335 /* specifyDefaultTypes */, 2, 8, 2, 10, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig specifyDefaultTypesWithPlainTwin = { { 433 /* specifyDefaultTypesWithPlainTwin */, 4, 11, 4, 15, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isSubjectValueRemembered = { { 488 /* isSubjectValueRemembered */, 2, 16, 2, 18, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig containsIncrement = { { 528 /* containsIncrement */, 1, 19, 1, 20, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig toSureTypes = { { 568 /* toSureTypes */, 2, 21, 2, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createSubjectTypes = { { 603 /* createSubjectTypes */, 5, 24, 5, 29, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createSubjectTypesFromResultState = { { 622 /* createSubjectTypesFromResultState */, 5, 30, 5, 35, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyDefaultTypesWithNullsafeFan = { { 688 /* specifyDefaultTypesWithNullsafeFan */, 4, 36, 4, 40, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createNullsafeReceiverOnlyTypes = { { 723 /* createNullsafeReceiverOnlyTypes */, 5, 41, 5, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig callMayHaveBeenSkipped = { { 783 /* callMayHaveBeenSkipped */, 3, 47, 3, 50, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig nullsafeShortCircuitRuledOut = { { 806 /* nullsafeShortCircuitRuledOut */, 4, 51, 4, 55, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createFirstNullsafeReceiverTypes = { { 835 /* createFirstNullsafeReceiverTypes */, 2, 56, 2, 58, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createForSubject = { { 891 /* createForSubject */, 4, 59, 5, 64, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig captureChainResults = { { 970 /* captureChainResults */, 3, 65, 3, 68, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig buildChainTypeReader = { { 990 /* buildChainTypeReader */, 2, 69, 2, 71, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createIssetTruthyChainTypes = { { 1039 /* createIssetTruthyChainTypes */, 5, 72, 5, 77, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createIssetSingleSubjectNonTrueTypes = { { 1077 /* createIssetSingleSubjectNonTrueTypes */, 6, 78, 6, 84, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyTypesFromAsserts = { { 1280 /* specifyTypesFromAsserts */, 5, 85, 5, 90, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyTypesFromConditionalReturnType = { { 1333 /* specifyTypesFromConditionalReturnType */, 4, 91, 4, 95, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getConditionalSpecifiedTypes = { { 1460 /* getConditionalSpecifiedTypes */, 5, 96, 5, 101, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig mayRememberCallSubject = { { 1489 /* mayRememberCallSubject */, 2, 102, 2, 104, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig evaluatesDifferentlyEachTime = { { 528 /* evaluatesDifferentlyEachTime */, 1, 19, 1, 20, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig toSureTypes = { { 579 /* toSureTypes */, 2, 21, 2, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createSubjectTypes = { { 614 /* createSubjectTypes */, 5, 24, 5, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createSubjectTypesFromResultState = { { 633 /* createSubjectTypesFromResultState */, 5, 30, 5, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig specifyDefaultTypesWithNullsafeFan = { { 699 /* specifyDefaultTypesWithNullsafeFan */, 4, 36, 4, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createNullsafeReceiverOnlyTypes = { { 734 /* createNullsafeReceiverOnlyTypes */, 5, 41, 5, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig callMayHaveBeenSkipped = { { 794 /* callMayHaveBeenSkipped */, 3, 47, 3, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig nullsafeShortCircuitRuledOut = { { 817 /* nullsafeShortCircuitRuledOut */, 4, 51, 4, 55, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createFirstNullsafeReceiverTypes = { { 846 /* createFirstNullsafeReceiverTypes */, 2, 56, 2, 58, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createForSubject = { { 902 /* createForSubject */, 4, 59, 5, 64, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig captureChainResults = { { 981 /* captureChainResults */, 3, 65, 3, 68, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig buildChainTypeReader = { { 1001 /* buildChainTypeReader */, 2, 69, 2, 71, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createIssetTruthyChainTypes = { { 1050 /* createIssetTruthyChainTypes */, 5, 72, 5, 77, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createIssetSingleSubjectNonTrueTypes = { { 1088 /* createIssetSingleSubjectNonTrueTypes */, 6, 78, 6, 84, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig specifyTypesFromAsserts = { { 1291 /* specifyTypesFromAsserts */, 5, 85, 5, 90, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig specifyTypesFromConditionalReturnType = { { 1344 /* specifyTypesFromConditionalReturnType */, 4, 91, 4, 95, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getConditionalSpecifiedTypes = { { 1471 /* getConditionalSpecifiedTypes */, 5, 96, 5, 101, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mayRememberCallSubject = { { 1500 /* mayRememberCallSubject */, 2, 102, 2, 104, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::DefaultNarrowingHelper

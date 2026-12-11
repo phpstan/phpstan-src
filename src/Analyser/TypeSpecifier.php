@@ -269,6 +269,14 @@ final class TypeSpecifier
 	 */
 	private function findNonPureCall(Node $node, Scope $scope, bool &$containsCall): bool
 	{
+		// new and clone create a different object on every evaluation, so a
+		// type specified for one occurrence does not hold for the next one
+		if ($node instanceof Expr\New_ || $node instanceof Expr\Clone_) {
+			$containsCall = true;
+
+			return true;
+		}
+
 		if ($node instanceof Expr\CallLike) {
 			$containsCall = true;
 

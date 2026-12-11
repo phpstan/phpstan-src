@@ -661,6 +661,91 @@ class BaselineNeonErrorFormatterTest extends ErrorFormatterTestCase
 				],
 			],
 		];
+		yield [
+			[
+				new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					5,
+				),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					6,
+				))->withIdentifier('argument.type'),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					7,
+				))->withIdentifier('argument.type'),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					8,
+				))->withIdentifier('argument.byRef'),
+			],
+			false,
+			[
+				'parameters' => [
+					'ignoreErrors' => [
+						[
+							'message' => '#^Foo with and without identifier$#',
+							'identifier' => 'argument.byRef',
+							'count' => 1,
+							'path' => 'Foo.php',
+						],
+						[
+							'message' => '#^Foo with and without identifier$#',
+							'identifier' => 'argument.type',
+							'count' => 2,
+							'path' => 'Foo.php',
+						],
+						[
+							'message' => '#^Foo with and without identifier$#',
+							'count' => 1,
+							'path' => 'Foo.php',
+						],
+					],
+				],
+			],
+		];
+		yield [
+			[
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					5,
+				))->withIdentifier('argument.type'),
+				new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					6,
+				),
+				new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					7,
+				),
+			],
+			true,
+			[
+				'parameters' => [
+					'ignoreErrors' => [
+						[
+							'rawMessage' => 'Foo with and without identifier',
+							'identifier' => 'argument.type',
+							'count' => 1,
+							'path' => 'Foo.php',
+						],
+						[
+							'rawMessage' => 'Foo with and without identifier',
+							'count' => 2,
+							'path' => 'Foo.php',
+						],
+					],
+				],
+			],
+		];
 	}
 
 	/**

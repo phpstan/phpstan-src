@@ -9,7 +9,6 @@ use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\Output;
 use PHPStan\File\RelativePathHelper;
 use PHPStan\ShouldNotHappenException;
-use function count;
 use function ksort;
 use function preg_quote;
 use function substr;
@@ -49,51 +48,42 @@ final class BaselineNeonErrorFormatter
 			foreach ($errors as $error) {
 				$errorMessage = $error->getMessage();
 				$identifier = $error->getIdentifier();
-				if (!isset($fileErrorsByMessage[$errorMessage])) {
-					$fileErrorsByMessage[$errorMessage] = [
-						1,
-						$identifier !== null ? [$identifier => 1] : [],
-					];
-					continue;
-				}
-
-				$fileErrorsByMessage[$errorMessage][0]++;
-
+				$fileErrorsByMessage[$errorMessage] ??= [0, []];
 				if ($identifier === null) {
+					$fileErrorsByMessage[$errorMessage][0]++;
 					continue;
 				}
 
-				if (!isset($fileErrorsByMessage[$errorMessage][1][$identifier])) {
-					$fileErrorsByMessage[$errorMessage][1][$identifier] = 1;
-					continue;
-				}
-
-				$fileErrorsByMessage[$errorMessage][1][$identifier]++;
+				$fileErrorsByMessage[$errorMessage][1][$identifier] = ($fileErrorsByMessage[$errorMessage][1][$identifier] ?? 0) + 1;
 			}
 			ksort($fileErrorsByMessage, SORT_STRING);
 
-			foreach ($fileErrorsByMessage as $message => [$totalCount, $identifiers]) {
+			foreach ($fileErrorsByMessage as $message => [$withoutIdentifierCount, $identifiers]) {
 				if (!$this->useRawMessage) {
 					$message = '#^' . preg_quote($message, '#') . '$#';
 				}
 
 				ksort($identifiers, SORT_STRING);
-				if (count($identifiers) > 0) {
-					foreach ($identifiers as $identifier => $identifierCount) {
-						$errorsToOutput[] = [
-							$messageKey => Helpers::escape($message),
-							'identifier' => $identifier,
-							'count' => $identifierCount,
-							'path' => Helpers::escape($file),
-						];
-					}
-				} else {
+				foreach ($identifiers as $identifier => $identifierCount) {
 					$errorsToOutput[] = [
 						$messageKey => Helpers::escape($message),
-						'count' => $totalCount,
+						'identifier' => $identifier,
+						'count' => $identifierCount,
 						'path' => Helpers::escape($file),
 					];
 				}
+
+				// an entry without an identifier also matches the errors with one,
+				// so it goes last - otherwise they would use up its count
+				if ($withoutIdentifierCount === 0) {
+					continue;
+				}
+
+				$errorsToOutput[] = [
+					$messageKey => Helpers::escape($message),
+					'count' => $withoutIdentifierCount,
+					'path' => Helpers::escape($file),
+				];
 			}
 		}
 

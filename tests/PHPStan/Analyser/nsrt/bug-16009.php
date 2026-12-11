@@ -2,7 +2,7 @@
 
 declare(strict_types = 1);
 
-namespace Bug16009;
+namespace Bug16009Nsrt;
 
 use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;

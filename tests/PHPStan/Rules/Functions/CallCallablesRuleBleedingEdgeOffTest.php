@@ -59,6 +59,26 @@ class CallCallablesRuleBleedingEdgeOffTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/union-receiver-first-class-callable.php'], []);
 	}
 
+	public function testBug12448(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12448.php'], [
+			[
+				'Parameter #1 $ai|bi of callable (Closure(Bug12448\\AI): void)|(Closure(Bug12448\\BI): void) expects Bug12448\\AI|Bug12448\\BI, Bug12448\\CI@anonymous/tests/PHPStan/Rules/Functions/data/bug-12448.php:28 given.',
+				28,
+			],
+		]);
+	}
+
+	public function testUnionOfCallablesParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/union-of-callables-parameter.php'], [
+			[
+				'Parameter #1 of callable callable(UnionOfCallablesParameter\\A): void expects UnionOfCallablesParameter\\A, UnionOfCallablesParameter\\B given.',
+				22,
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [];

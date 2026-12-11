@@ -287,3 +287,9 @@ parameters:
 			message: '#^Method PHPStan\\Type\\Php\\ReflectionEnumGetCaseDynamicReturnTypeExtension\:\:getClass\(\) should return class\-string but returns string\.$#'
 			count: 1
 			path: ../src/Type/Php/ReflectionEnumGetCaseDynamicReturnTypeExtension.php
+
+		-
+			rawMessage: 'Parameter #2 $delims of callable ''lcfirst''|''mb_convert_case''|''mb_convert_kana''|''mb_lcfirst''|''mb_strtolower''|''mb_strtoupper''|''mb_ucfirst''|''strtolower''|''strtoupper''|''ucfirst''|''ucwords'' expects string, int|string given.'
+			identifier: argument.type
+			count: 1
+			path: ../src/Type/Php/StrCaseFunctionsReturnTypeExtension.php

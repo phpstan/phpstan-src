@@ -32,6 +32,7 @@
 		"../tests/PHPStan/Rules/Pure/data/partial-function-application-pure.php",
 		"../tests/PHPStan/Analyser/nsrt/partial-function-application-signature.php",
 		"../tests/PHPStan/Rules/Functions/data/partial-function-application-closure-calls.php",
+		"../tests/PHPStan/Rules/Functions/data/union-of-callables-partial-application.php",
 		"../tests/PHPStan/Rules/Functions/data/partial-function-application-arguments.php",
 		"../tests/PHPStan/Rules/Methods/data/partial-function-application-method-arguments.php",
 		"../tests/PHPStan/Rules/Functions/data/partial-function-application-callbacks.php",

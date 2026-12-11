@@ -1382,25 +1382,23 @@ public:
 	/* (twin createReceiverMemberConditionalExpressionHolders) the holders tying
 	 * a value read from a call on a union receiver to each member of the
 	 * receiver, keyed by holder key; UNDEF = pending exception */
-	static zv::Val createReceiverMemberConditionalExpressionHolders(zval *nsr, zval *scope, zend_string *variableName, zval *readExpr, zval *variableType, bool readsIterableValue)
+	static zv::Val createReceiverMemberConditionalExpressionHolders(zval *nsr, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue)
 	{
-		const bool isMethodCall = ahIs(readExpr, PT_CLASS_METHOD_CALL);
 		zval *receiver;
-		if (isMethodCall) {
+		if (ahIs(readExpr, PT_CLASS_METHOD_CALL)) {
 			receiver = AH_PROP(readExpr, var);
 		} else if (ahIs(readExpr, PT_CLASS_STATIC_CALL) && ahIs(AH_PROP(readExpr, class), PT_CLASS_EXPR)) {
 			receiver = AH_PROP(readExpr, class);
 		} else {
 			return ahEmptyArray();
 		}
-		zval *nameNode = AH_PROP(readExpr, name);
-		if (!ahIs(nameNode, PT_CLASS_IDENTIFIER)) return ahEmptyArray();
+		if (!ahIs(AH_PROP(readExpr, name), PT_CLASS_IDENTIFIER)) return ahEmptyArray();
 		zend_string *receiverName = ahStringVariableName(receiver);
 		if (receiverName == NULL || zend_string_equals(receiverName, variableName)) return ahEmptyArray();
 		AH_VAL(has, pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), receiverName));
 		zend_long hasValue = ahTri(has.raw());
 		if (UNEXPECTED(hasValue < 0)) return zv::Val();
-		if (hasValue != PT_TRI_YES) return ahEmptyArray();
+		if (hasValue == PT_TRI_NO) return ahEmptyArray();
 
 		// the members a call on the receiver is checked against - see CallMethodsRule
 		AH_VAL(receiverType, pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), receiverName));
@@ -1410,19 +1408,14 @@ public:
 		AH_VAL(members, ahTypeOp(receiverType.raw(), PT_OP_GET_TYPES, 0, NULL));
 		if (zend_hash_num_elements(Z_ARRVAL_P(members.raw())) > PT_AH_RECEIVER_MEMBERS_LIMIT) return ahEmptyArray();
 
-		zval *methodName = AH_PROP(nameNode, name);
+		zv::Val variableType = zv::Val::copyOf(zv::Ref(readType));
+		if (readsIterableValue) {
+			AH_SET(variableType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(scope), readType));
+		}
 		zv::Str receiverExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(receiverName), ZSTR_LEN(receiverName)));
 		zv::Val holders = ahEmptyArray();
 		for (auto memberEntry : zv::TableRef(Z_ARRVAL_P(members.raw()))) {
 			zval *member = memberEntry.value().deref().raw();
-			zv::Val typeWithMethod = zv::Val::copyOf(zv::Ref(member));
-			if (!isMethodCall) {
-				AH_SET(typeWithMethod, ahCall(member, PT_LC("getobjecttypeorclassstringobjecttype"), 0, NULL));
-			}
-			zend_long hasMethod = ahTypeOpTri(typeWithMethod.raw(), PT_OP_HAS_METHOD, 1, methodName);
-			if (UNEXPECTED(hasMethod < 0)) return zv::Val();
-			if (hasMethod != PT_TRI_YES) continue;
-
 			AH_VAL(typeExpr, newTypeExpr(member));
 			zv::Args identicalArgv{receiver, typeExpr.raw()};
 			AH_VAL(identical, pt_type_new(PT_CLASS_IDENTICAL_EXPR, 2, identicalArgv));
@@ -1431,12 +1424,12 @@ public:
 			if (readsIterableValue) {
 				AH_SET(memberType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(memberScope.raw()), memberType.raw()));
 			}
+			// a member without the method reads as an error type, which leaves the variable as it is
+			zv::Args intersectArgv{memberType.raw(), variableType.raw()};
+			AH_SET(memberType, pt_type_combinator_call(PT_LC("intersect"), 2, intersectArgv));
 			bool equal;
-			AH_OK(ahEquals(memberType.raw(), variableType, equal));
+			AH_OK(ahEquals(memberType.raw(), variableType.raw(), equal));
 			if (equal) continue;
-			zend_long isSuperType = ahTypeOpTri(variableType, PT_OP_IS_SUPER_TYPE_OF, 1, memberType.raw());
-			if (UNEXPECTED(isSuperType < 0)) return zv::Val();
-			if (isSuperType != PT_TRI_YES) continue;
 
 			AH_VAL(conditionHolder, newExpressionTypeHolder(receiver, member, PT_TRI_YES));
 			zv::Val conditions = ahEmptyArray();
@@ -5411,14 +5404,14 @@ zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeR
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 8, argv);
 }
 
-zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *variableType, bool readsIterableValue)
+zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue)
 {
-	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, variableType, readsIterableValue);
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, readType, readsIterableValue);
 	zval variableNameZv;
 	ZVAL_STR(&variableNameZv, variableName);
 	zval readsIterableValueZv;
 	ZVAL_BOOL(&readsIterableValueZv, readsIterableValue);
-	zv::Args argv{nodeScopeResolver, scope, &variableNameZv, readExpr, variableType, &readsIterableValueZv};
+	zv::Args argv{nodeScopeResolver, scope, &variableNameZv, readExpr, readType, &readsIterableValueZv};
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("createreceivermemberconditionalexpressionholders"), 6, argv);
 }
 
@@ -5527,7 +5520,7 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	});
 
 	cls.method(sigs::createReceiverMemberConditionalExpressionHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *scope, *readExpr, *variableType;
+		zval *nodeScopeResolver, *scope, *readExpr, *readType;
 		zend_string *variableName;
 		bool readsIterableValue;
 		ZEND_PARSE_PARAMETERS_START(6, 6)
@@ -5535,10 +5528,10 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 			Z_PARAM_OBJECT(scope)
 			Z_PARAM_STR(variableName)
 			Z_PARAM_OBJECT(readExpr)
-			Z_PARAM_OBJECT(variableType)
+			Z_PARAM_OBJECT(readType)
 			Z_PARAM_BOOL(readsIterableValue)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, variableType, readsIterableValue));
+		PT_RETURN_VAL(AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, readType, readsIterableValue));
 	});
 
 	cls.shadow(&pt_ce_assign_handler);

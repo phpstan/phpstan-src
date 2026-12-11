@@ -186,7 +186,11 @@ final class IgnoreErrorsConfigFixer
 		$editsByFile = [];
 		$neonChangesByFile = [];
 		$neonRemovedEntriesByFile = [];
-		foreach ($this->findEntries($ignoreError) as [$entry, $listField, $position]) {
+		foreach ($this->findEntries($ignoreError) as [$entry, $listField, $position, $removable]) {
+			if (!$removable) {
+				return [];
+			}
+
 			if ($entry['format'] === 'neon') {
 				if ($listField === null || $position === null) {
 					$neonChangesByFile[$entry['file']][] = [$entry['path'], null];
@@ -408,7 +412,7 @@ final class IgnoreErrorsConfigFixer
 	 * like `messages` that has other items too, only that item can then be removed.
 	 *
 	 * @param string|ExpandedIgnoredErrorData $ignoreError
-	 * @return list<array{ConfigEntry, string|null, int|null}> the entry, and the list field and position of the item
+	 * @return list<array{ConfigEntry, string|null, int|null, bool}> the entry, the list field and position of the item, and whether the item can be removed
 	 */
 	private function findEntries(string|array $ignoreError): array
 	{
@@ -433,6 +437,7 @@ final class IgnoreErrorsConfigFixer
 		foreach ($this->getEntriesByPath()[$path !== null ? $this->normalizePath($path) : self::NO_PATH][$matchKey] ?? [] as $entry) {
 			$listField = null;
 			$position = null;
+			$removable = true;
 			foreach (self::MATCHED_FIELDS as $field => $matchedListField) {
 				$expected = $ignoreError[$field] ?? null;
 				if ($expected === null) {
@@ -463,7 +468,8 @@ final class IgnoreErrorsConfigFixer
 				// with a message list and an identifier list, the entry ignores every pair of them -
 				// removing a value from either list would also remove pairs that are still matched
 				if ($listField !== null) {
-					continue 2;
+					$removable = false;
+					continue;
 				}
 
 				$position = array_search($index, array_keys($list), true);
@@ -473,7 +479,7 @@ final class IgnoreErrorsConfigFixer
 				$listField = $matchedListField;
 			}
 
-			$found[] = [$entry, $listField, $position];
+			$found[] = [$entry, $listField, $position, $removable];
 		}
 
 		return $found;

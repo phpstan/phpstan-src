@@ -72,29 +72,39 @@ final class IgnoredErrorHelper
 					);
 					continue;
 				}
+				// an entry can have a list of messages and a list of identifiers,
+				// so expand both: one entry for every message and identifier pair
+				$messageExpandedIgnoreErrors = [];
 				if (isset($ignoreError['messages'])) {
 					foreach ($ignoreError['messages'] as $message) {
 						$expandedIgnoreError = $ignoreError;
 						unset($expandedIgnoreError['messages']);
 						$expandedIgnoreError['message'] = $message;
-						$expandedIgnoreErrors[] = $expandedIgnoreError;
+						$messageExpandedIgnoreErrors[] = $expandedIgnoreError;
 					}
 				} elseif (isset($ignoreError['rawMessages'])) {
 					foreach ($ignoreError['rawMessages'] as $rawMessage) {
 						$expandedIgnoreError = $ignoreError;
 						unset($expandedIgnoreError['rawMessages']);
 						$expandedIgnoreError['rawMessage'] = $rawMessage;
-						$expandedIgnoreErrors[] = $expandedIgnoreError;
+						$messageExpandedIgnoreErrors[] = $expandedIgnoreError;
 					}
-				} elseif (isset($ignoreError['identifiers'])) {
-					foreach ($ignoreError['identifiers'] as $identifier) {
-						$expandedIgnoreError = $ignoreError;
+				} else {
+					$messageExpandedIgnoreErrors[] = $ignoreError;
+				}
+
+				foreach ($messageExpandedIgnoreErrors as $messageExpandedIgnoreError) {
+					if (!isset($messageExpandedIgnoreError['identifiers'])) {
+						$expandedIgnoreErrors[] = $messageExpandedIgnoreError;
+						continue;
+					}
+
+					foreach ($messageExpandedIgnoreError['identifiers'] as $identifier) {
+						$expandedIgnoreError = $messageExpandedIgnoreError;
 						unset($expandedIgnoreError['identifiers']);
 						$expandedIgnoreError['identifier'] = $identifier;
 						$expandedIgnoreErrors[] = $expandedIgnoreError;
 					}
-				} else {
-					$expandedIgnoreErrors[] = $ignoreError;
 				}
 			} else {
 				$expandedIgnoreErrors[] = $ignoreError;

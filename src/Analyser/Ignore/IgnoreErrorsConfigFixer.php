@@ -460,6 +460,12 @@ final class IgnoreErrorsConfigFixer
 					continue;
 				}
 
+				// with a message list and an identifier list, the entry ignores every pair of them -
+				// removing a value from either list would also remove pairs that are still matched
+				if ($listField !== null) {
+					continue 2;
+				}
+
 				$position = array_search($index, array_keys($list), true);
 				if ($position === false) {
 					return [];

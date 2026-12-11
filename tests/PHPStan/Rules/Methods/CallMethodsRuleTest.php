@@ -3096,11 +3096,15 @@ class CallMethodsRuleTest extends RuleTestCase
 			],
 			[
 				'Parameter #1 $collection of method GenericArgumentNullability\\UnionAccepting::acceptPlainOrNull() expects GenericArgumentNullability\\Collection<string, int>|null, GenericArgumentNullability\\Collection<string, int|null> given.',
-				104,
+				109,
 			],
 			[
 				'Parameter #1 $cb of method GenericArgumentNullability\\UnionAccepting::grabEither() expects (callable(): GenericArgumentNullability\\Collection<int, int>)|(callable(): GenericArgumentNullability\\Collection<string, int>), Closure(): GenericArgumentNullability\\Collection<string, int|null> given.',
-				106,
+				111,
+			],
+			[
+				'Parameter #1 $collection of method GenericArgumentNullability\\UnionAccepting::acceptPlainOrOtherOrNull() expects GenericArgumentNullability\\Collection<string, int>|GenericArgumentNullability\\CovariantCollection<int>|null, GenericArgumentNullability\\Collection<string, int|null> given.',
+				112,
 			],
 		]];
 	}

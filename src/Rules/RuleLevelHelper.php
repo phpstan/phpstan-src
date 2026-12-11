@@ -21,6 +21,7 @@ use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
+use PHPStan\Type\ObjectType;
 use PHPStan\Type\StrictMixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -63,7 +64,8 @@ final class RuleLevelHelper
 	private function traverseWithoutMapping(Type $type, ?Type $acceptingType, callable $traverse): Type
 	{
 		if ($type instanceof GenericObjectType && $acceptingType !== null) {
-			$acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isObject()->no());
+			$objectType = new ObjectType($type->getClassName());
+			$acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isSuperTypeOf($objectType)->no());
 			return $type->traverseSimultaneously($acceptingType, function (Type $type, Type $acceptingType) use ($traverse): Type {
 				if (
 					!$this->checkNullables

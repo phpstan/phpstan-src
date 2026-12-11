@@ -273,11 +273,18 @@ private:
 	static zv::Val traverseWithoutMapping(zend_long flags, zval *type, zval *acceptingType, zval *traverse)
 	{
 		if (isA(type, pt_ce_generic_object_type) && acceptingType != NULL) {
-			/* $acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isObject()->no()); */
-			zv::Val soleMember = findSoleAcceptingMember(acceptingType, [](zval *member, bool &out) -> bool {
-				zend_long isObject = pt_type_call_trinary(Z_OBJ_P(member), PT_LC("isobject"), 0, NULL);
-				if (UNEXPECTED(isObject < 0)) return false;
-				out = isObject != PT_TRI_NO;
+			/* $objectType = new ObjectType($type->getClassName()); */
+			zv::Val className = call0(type, PT_LC("getclassname"));
+			if (UNEXPECTED(className.isUndef())) return zv::Val();
+			zval objectTypeZval;
+			if (UNEXPECTED(!pt_object_type_new(&objectTypeZval, Z_STR_P(className.raw())))) return zv::Val();
+			zv::Val objectType = zv::Val::adopt(objectTypeZval);
+
+			/* $acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isSuperTypeOf($objectType)->no()); */
+			zv::Val soleMember = findSoleAcceptingMember(acceptingType, [&objectType](zval *member, bool &out) -> bool {
+				zend_long isSuperType = pt_type_call_result_trinary(Z_OBJ_P(member), PT_LC("issupertypeof"), 1, objectType.raw());
+				if (UNEXPECTED(isSuperType < 0)) return false;
+				out = isSuperType != PT_TRI_NO;
 				return true;
 			});
 			if (UNEXPECTED(soleMember.isUndef())) return zv::Val();

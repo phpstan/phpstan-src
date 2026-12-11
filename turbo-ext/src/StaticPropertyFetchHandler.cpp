@@ -342,8 +342,24 @@ private:
 	}
 
 	/* $resolveProperty($propertyName) of the typeCallback */
-	static zv::Val resolveProperty(bool nativeTypesPromoted, zval *reflectionScope, zval *fetchedOnType, zval *expr, zend_string *propertyName)
+	static zv::Val resolveProperty(bool nativeTypesPromoted, zval *reflectionScope, zval *fetchedOnType, bool classMayBeNull, zval *expr, zend_string *propertyName)
 	{
+		if (nativeTypesPromoted) {
+			// every member of the native class type must have the property
+			if (classMayBeNull) return pt_type_new_error_type();
+			if (UNEXPECTED(Z_TYPE_P(fetchedOnType) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function hasStaticProperty() on %s", zend_zval_value_name(fetchedOnType));
+				return zv::Val();
+			}
+			zval name;
+			ZVAL_STR(&name, propertyName);
+			zv::Val hasProperty = pt_type_call(Z_OBJ_P(fetchedOnType), PT_LC("hasstaticproperty"), 1, &name);
+			if (UNEXPECTED(hasProperty.isUndef())) return zv::Val();
+			zend_long hasPropertyValue = pt_type_trinary_value(hasProperty.raw());
+			if (UNEXPECTED(hasPropertyValue < 0)) return zv::Val();
+			if (hasPropertyValue != PT_TRI_YES) return pt_type_new_error_type();
+		}
+
 		zv::Val propertyReflection = pt_mutating_scope_get_static_property_reflection(Z_OBJ_P(reflectionScope), fetchedOnType, propertyName);
 		if (UNEXPECTED(propertyReflection.isUndef())) return zv::Val();
 		if (propertyReflection.isNull()) return pt_type_new_error_type();
@@ -395,6 +411,19 @@ private:
 			if (UNEXPECTED(staticPropertyFetchedOnType.isUndef())) return zv::Val();
 		}
 
+		// `null::$x` fails at runtime; a nullsafe chain short-circuits on
+		// null and $shortCircuit adds the null back, so it is left out there
+		bool classMayBeNull = false;
+		if (Z_TYPE_P(classResult) != IS_NULL) {
+			bool classContainsNullsafe;
+			if (UNEXPECTED(!pt_expression_result_contains_nullsafe(classResult, classContainsNullsafe))) return zv::Val();
+			if (!classContainsNullsafe) {
+				bool classContainsNull;
+				if (UNEXPECTED(!pt_type_combinator_contains_null(classType.raw(), classContainsNull))) return zv::Val();
+				classMayBeNull = classContainsNull;
+			}
+		}
+
 		zval *name = exprName(expr);
 		if (UNEXPECTED(name == NULL)) return zv::Val();
 		int nameIsVarLikeIdentifier = isInstanceOf(name, PT_CLASS_VAR_LIKE_IDENTIFIER);
@@ -406,7 +435,7 @@ private:
 				zend_type_error("PhpParser\\Node\\Identifier::toString(): Return value must be of type string, %s returned", zend_zval_value_name(propertyName));
 				return zv::Val();
 			}
-			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, staticPropertyFetchedOnType.raw(), expr, Z_STR_P(propertyName));
+			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, staticPropertyFetchedOnType.raw(), classMayBeNull, expr, Z_STR_P(propertyName));
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			// $shortCircuit($type)
 			if (Z_TYPE_P(classResult) != IS_NULL) {
@@ -463,7 +492,7 @@ private:
 				zend_type_error("%s(): Argument #1 ($propertyName) must be of type string, %s given", pt_spfh_closure_name, zend_zval_value_name(value.raw()));
 				return zv::Val();
 			}
-			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, staticPropertyFetchedOnType.raw(), expr, Z_STR_P(value.raw()));
+			zv::Val type = resolveProperty(nativeTypesPromoted, reflectionScope, staticPropertyFetchedOnType.raw(), classMayBeNull, expr, Z_STR_P(value.raw()));
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			types.push(std::move(type));
 		}

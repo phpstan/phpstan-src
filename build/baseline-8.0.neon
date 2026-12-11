@@ -34,3 +34,9 @@ parameters:
 			identifier: classConstant.deprecatedInterface
 			count: 1
 			path: ../src/Analyser/ResultCache/ResultCacheManager.php
+
+		-
+			rawMessage: 'Parameter #2 $separators of callable ''lcfirst''|''mb_convert_case''|''mb_convert_kana''|''mb_lcfirst''|''mb_strtolower''|''mb_strtoupper''|''mb_ucfirst''|''strtolower''|''strtoupper''|''ucfirst''|''ucwords'' expects string, int|string given.'
+			identifier: argument.type
+			count: 1
+			path: ../src/Type/Php/StrCaseFunctionsReturnTypeExtension.php

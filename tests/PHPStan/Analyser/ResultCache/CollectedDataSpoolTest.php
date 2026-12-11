@@ -21,6 +21,7 @@ use function time;
 use function touch;
 use function uniqid;
 use function unlink;
+use const FILE_APPEND;
 
 class CollectedDataSpoolTest extends TestCase
 {
@@ -95,6 +96,34 @@ class CollectedDataSpoolTest extends TestCase
 		}
 		$this->assertSame(md5(serialize(['from a', 'from b'])), $spooled->getHashes(self::METHOD)['trait.php']);
 		$this->assertSame($inMemory, $lazy->toArray());
+	}
+
+	/**
+	 * On a virtiofs bind mount (Docker Desktop, DDEV), a write to the spool reopened in append mode
+	 * did not always land where the previous write ended. Bytes past the recorded end stand in for that.
+	 */
+	public function testValueListsAreWrittenAtTheRecordedOffsets(): void
+	{
+		$spool = new CollectedDataSpool($this->path());
+		$spool->append([
+			'a.php' => [self::METHOD => ['a1', 'a2']],
+			'trait.php' => [self::METHOD => ['from a']],
+		]);
+		file_put_contents($this->path(), 'not written by the spool', FILE_APPEND);
+		$spool->append([
+			'b.php' => [self::FUNC_CALL => [['call', 2]]],
+			'trait.php' => [self::METHOD => ['from b']],
+		]);
+		file_put_contents($this->path(), 'not written by the spool either', FILE_APPEND);
+
+		// merges the two value lists of trait.php into a new one
+		$spooled = $spool->finish();
+		$this->assertNotNull($spooled);
+		$this->assertSame([
+			'a.php' => ['a1', 'a2'],
+			'trait.php' => ['from a', 'from b'],
+		], iterator_to_array($spooled->iterate(self::METHOD)));
+		$this->assertSame(['b.php' => [['call', 2]]], iterator_to_array($spooled->iterate(self::FUNC_CALL)));
 	}
 
 	public function testSpooledFilesReplaceCachedOnes(): void

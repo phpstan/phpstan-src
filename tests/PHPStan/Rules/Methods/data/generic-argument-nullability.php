@@ -84,6 +84,11 @@ class UnionAccepting
 	{
 	}
 
+	/** @param Collection<string, int>|CovariantCollection<int>|null $collection */
+	public function acceptPlainOrOtherOrNull($collection): void
+	{
+	}
+
 	/** @param (callable(): Collection<string, int|null>)|string $cb */
 	public function grabOrString($cb): void
 	{
@@ -104,4 +109,5 @@ function testUnionAccepting(UnionAccepting $foo, Collection $nullable): void
 	$foo->acceptPlainOrNull($nullable);
 	$foo->grabOrString(fn () => $nullable);
 	$foo->grabEither(fn () => $nullable);
+	$foo->acceptPlainOrOtherOrNull($nullable);
 }

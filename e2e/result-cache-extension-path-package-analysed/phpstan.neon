@@ -1,0 +1,9 @@
+includes:
+	- modules/dev/extension.neon
+
+parameters:
+	level: 0
+	tmpDir: tmp
+	paths:
+		- src
+		- modules

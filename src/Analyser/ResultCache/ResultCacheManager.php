@@ -588,11 +588,11 @@ final class ResultCacheManager
 				}
 			} elseif ($changedPackages !== []) {
 				$changedPackagesLookup = array_fill_keys($changedPackages, true);
-				if ($this->changedPackagesProvideContainerClass($projectConfigArray, $changedPackagesLookup)) {
+				if ($this->changedPackagesProvideContainerClass($projectConfigArray, $changedPackagesLookup, $data['projectExtensionFiles'])) {
 					// One of the changed packages registers a class in the PHPStan container (a rule,
-					// extension, and so on). Such code can affect the analysis of every file, not just the
-					// files that reference it, so the file-granular re-seed below is not enough - re-analyse
-					// everything.
+					// extension, and so on) that the cache does not follow file by file. Such code can
+					// affect the analysis of every file, not just the files that reference it, so the
+					// file-granular re-seed below is not enough - re-analyse everything.
 					return $this->fullAnalysis(
 						sprintf(
 							'Composer packages changed (%s) and register a class in the container; re-analysing everything.',
@@ -3081,13 +3081,15 @@ final class ResultCacheManager
 
 	/**
 	 * Whether any of the changed Composer packages registers a class in the PHPStan container (a rule,
-	 * extension, and so on). Such code can affect the analysis of every file, so the file-granular
-	 * package re-seed is not enough and the whole cache must be invalidated.
+	 * extension, and so on) that the cache does not follow file by file. Such code can affect the
+	 * analysis of every file, so the file-granular package re-seed is not enough and the whole cache
+	 * must be invalidated.
 	 *
 	 * @param mixed[]|null $projectConfig
 	 * @param array<string, true> $changedPackagesLookup
+	 * @param array<string, array{string, bool, string}> $projectExtensionFiles recorded by the restored cache
 	 */
-	private function changedPackagesProvideContainerClass(?array $projectConfig, array $changedPackagesLookup): bool
+	private function changedPackagesProvideContainerClass(?array $projectConfig, array $changedPackagesLookup, array $projectExtensionFiles): bool
 	{
 		// Directories from the attributeServicesDirectories section register services straight from
 		// their classes, so a changed package owning one of them can affect the analysis of every file.
@@ -3114,9 +3116,22 @@ final class ResultCacheManager
 				}
 
 				$package = $this->packageDependencyResolver->resolvePackage($fileName);
-				if ($package !== null && array_key_exists($package, $changedPackagesLookup)) {
-					return true;
+				if ($package === null || !array_key_exists($package, $changedPackagesLookup)) {
+					continue;
 				}
+
+				// A package from a path repository is the project's own code. When the class's file is
+				// analysed, the cache follows it like an extension class of the project itself: the loop
+				// over projectExtensionFiles in restore() compares its hash, and the dependency graph
+				// re-analyses the files depending on the package's other files. The package's reference
+				// adds nothing to that - without a repository of its own, Composer computes it from the
+				// package's composer.json, which is edited for reasons that do not touch the analysis.
+				$extensionFile = $projectExtensionFiles[$this->getPathTransformer()->normalizePath($fileName)] ?? null;
+				if ($extensionFile !== null && $extensionFile[1] && $this->packageDependencyResolver->isPathPackage($package)) {
+					continue;
+				}
+
+				return true;
 			}
 		}
 

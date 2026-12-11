@@ -60,8 +60,6 @@ abstract class RuleTestCase extends PHPStanTestCase
 
 	private const FIX_ROUNDS_LIMIT = 10;
 
-	private ?Analyser $analyser = null;
-
 	/**
 	 * @return TRule
 	 */
@@ -112,37 +110,33 @@ abstract class RuleTestCase extends PHPStanTestCase
 		);
 	}
 
-	private function getAnalyser(DirectRuleRegistry $ruleRegistry): Analyser
+	private function createAnalyser(DirectRuleRegistry $ruleRegistry): Analyser
 	{
-		if ($this->analyser === null) {
-			$collectorRegistry = new CollectorRegistry($this->getCollectors());
+		$collectorRegistry = new CollectorRegistry($this->getCollectors());
 
-			$nodeScopeResolver = $this->createNodeScopeResolver();
+		$nodeScopeResolver = $this->createNodeScopeResolver();
 
-			$fileAnalyser = new FileAnalyser(
-				self::createScopeFactory(
-					$this->createReflectionProvider(),
-					$this->getTypeSpecifier(),
-				),
-				$nodeScopeResolver,
-				$this->getParser(),
-				self::getContainer()->getExtensionsCollection(IgnoreErrorExtension::class),
-				self::getContainer()->getByType(RuleErrorTransformer::class),
-				new LocalIgnoresProcessor(),
-				false,
-				self::getContainer()->getByType(ValueDependencyCollector::class),
-				self::getContainer()->getByType(DependencyResolver::class),
-			);
-			$this->analyser = new Analyser(
-				$fileAnalyser,
-				$ruleRegistry,
-				$collectorRegistry,
-				$nodeScopeResolver,
-				50,
-			);
-		}
-
-		return $this->analyser;
+		$fileAnalyser = new FileAnalyser(
+			self::createScopeFactory(
+				$this->createReflectionProvider(),
+				$this->getTypeSpecifier(),
+			),
+			$nodeScopeResolver,
+			$this->getParser(),
+			self::getContainer()->getExtensionsCollection(IgnoreErrorExtension::class),
+			self::getContainer()->getByType(RuleErrorTransformer::class),
+			new LocalIgnoresProcessor(),
+			false,
+			self::getContainer()->getByType(ValueDependencyCollector::class),
+			self::getContainer()->getByType(DependencyResolver::class),
+		);
+		return new Analyser(
+			$fileAnalyser,
+			$ruleRegistry,
+			$collectorRegistry,
+			$nodeScopeResolver,
+			50,
+		);
 	}
 
 	/**
@@ -357,7 +351,7 @@ abstract class RuleTestCase extends PHPStanTestCase
 			$traitRule,
 		]);
 		$files = array_map([$this->getFileHelper(), 'normalizePath'], $files);
-		$analyserResult = $this->getAnalyser($ruleRegistry)->analyse(
+		$analyserResult = $this->createAnalyser($ruleRegistry)->analyse(
 			$files,
 			null,
 			null,

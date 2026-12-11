@@ -965,9 +965,13 @@ public:
 			}
 		}
 		if (returnedType.isNull()) return constraints;
+		/* a marker-free return still bounds the call's markers in the callable's return type */
 		bool contains;
 		if (UNEXPECTED(!containsMarker(returnedType.raw(), contains, true))) return zv::Val();
-		if (!contains) return constraints;
+		if (!contains) {
+			if (UNEXPECTED(!containsMarker(parameterType, contains))) return zv::Val();
+			if (!contains) return constraints;
+		}
 		zend_long callable = pt_type_call_trinary(Z_OBJ_P(parameterType), PT_LC("iscallable"), 0, NULL);
 		if (UNEXPECTED(callable < 0)) return zv::Val();
 		if (callable == PT_TRI_NO) return constraints;

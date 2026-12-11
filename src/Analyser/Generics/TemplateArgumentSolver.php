@@ -288,8 +288,7 @@ final class TemplateArgumentSolver
 		$lowerBounds = [];
 		foreach ($observation['lowerBounds'] as $lowerBound) {
 			$inferred = $template->inferTemplateTypes($this->substituteResolutions($lowerBound))->getType($template->getName());
-			// like a never initial: it adds nothing, and would hide the upper bounds
-			if ($inferred === null || $inferred instanceof NeverType) {
+			if ($inferred === null) {
 				continue;
 			}
 			$lowerBounds[] = $inferred;

@@ -107,7 +107,7 @@ final class Resolver
 				return new Fulfilled([]);
 			},
 		);
-		assertType('Bug15771\Promise<list<Bug15771\Item>, Throwable>', $result);
+		assertType('Bug15771\Promise<list<Bug15771\Item>, never>', $result);
 
 		return $result;
 	}

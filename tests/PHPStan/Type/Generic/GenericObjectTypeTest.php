@@ -69,6 +69,12 @@ class GenericObjectTypeTest extends PHPStanTestCase
 				new GenericObjectType(A\A::class, [new MixedType(true)]),
 				TrinaryLogic::createMaybe(),
 			],
+			// https://github.com/phpstan/phpstan/issues/16006 - a star projection may stand for exactly `mixed`
+			'mixed type arg of an invariant template on the super side, star projection on the sub side' => [
+				new GenericObjectType(E\Foo::class, [new MixedType(true)]),
+				new GenericObjectType(E\Foo::class, [new MixedType(true)], variances: [TemplateTypeVariance::createBivariant()]),
+				TrinaryLogic::createMaybe(),
+			],
 			'same class, one naked' => [
 				new GenericObjectType(A\A::class, [new ObjectType('DateTimeInterface')]),
 				new ObjectType(A\A::class),

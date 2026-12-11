@@ -67,6 +67,11 @@ class TooWideFunctionReturnTypehintRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16006(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16006.php'], []);
+	}
+
 	public function testBug10312a(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-10312a.php'], []);

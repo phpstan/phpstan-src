@@ -234,21 +234,32 @@ class GenericObjectType extends ObjectType
 				$results[] = $templateType->isValidVariance($this->types[$i], $ancestor->types[$i], $strictVariance);
 			}
 
-			$results[] = IsSuperTypeOfResult::createFromBoolean(
-				$thisVariance->validPosition($ancestorVariance)
+			$validPosition = $thisVariance->validPosition($ancestorVariance)
 				// a star projection stands for one of the type arguments up to its bound: a covariant
 				// position or template reads it as that bound, a contravariant one as never, which
-				// only never takes, and the `mixed` that accepts any type argument of an invariant
-				// template accepts it too
+				// only never takes
 				|| ($ancestorVariance->bivariant() && (
 					($positionVariance->covariant() && (
 						$this->types[$i]->isSuperTypeOf($ancestor->types[$i])->yes()
 						|| $this->types[$i]->isSuperTypeOf($templateType->getBound())->yes()
 					))
 					|| ($positionVariance->contravariant() && $this->types[$i] instanceof NeverType)
-					|| ($positionVariance->invariant() && !$strictVariance && $this->types[$i] instanceof MixedType && !$this->types[$i] instanceof TemplateType)
-				)),
-			);
+				));
+			if (
+				!$validPosition
+				&& $ancestorVariance->bivariant()
+				&& $positionVariance->invariant()
+				&& $this->types[$i] instanceof MixedType
+				&& !$this->types[$i] instanceof TemplateType
+			) {
+				// the `mixed` that accepts any type argument of an invariant template accepts a star
+				// projection too; in strict variance the star may stand for exactly `mixed`, but Yes
+				// would make Foo<mixed> and Foo<*> supertypes of each other
+				$results[] = $strictVariance ? IsSuperTypeOfResult::createMaybe() : IsSuperTypeOfResult::createYes();
+				continue;
+			}
+
+			$results[] = IsSuperTypeOfResult::createFromBoolean($validPosition);
 		}
 
 		if (count($results) === 0) {

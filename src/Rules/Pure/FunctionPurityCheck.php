@@ -71,7 +71,12 @@ final class FunctionPurityCheck
 				continue;
 			}
 
-			$acceptors = $parameter->getType()->getCallableParametersAcceptors($scope);
+			$parameterType = $parameter->getType();
+			if ($parameterType->isCallable()->no()) {
+				continue;
+			}
+
+			$acceptors = $parameterType->getCallableParametersAcceptors($scope);
 			if (count($acceptors) === 0) {
 				continue;
 			}

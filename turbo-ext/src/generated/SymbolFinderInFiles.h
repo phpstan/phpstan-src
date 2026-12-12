@@ -36,8 +36,10 @@ inline constexpr char strings[] =
 	"findSymbols\0" /* 106 */
 	"file\0" /* 118 */
 	"findSymbolsInFile\0" /* 123 */
-	"name\0" /* 141 */
-	"normalizeConstantName"; /* 146 */
+	"statementRest\0" /* 141 */
+	"findFollowingConstantNames\0" /* 155 */
+	"name\0" /* 182 */
+	"normalizeConstantName"; /* 187 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 8), /* __construct $cleaner */
 	reg::packed(85, MAY_BE_ARRAY), /* findSymbols $files */
@@ -46,7 +48,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(118, MAY_BE_STRING), /* findSymbolsInFile $file */
 	reg::packed(91, MAY_BE_BOOL), /* findSymbolsInFile $supportsEnums */
 	reg::packed(105, MAY_BE_ARRAY), /* findSymbolsInFile return */
-	reg::packed(141, MAY_BE_STRING), /* normalizeConstantName $name */
+	reg::packed(141, MAY_BE_STRING), /* findFollowingConstantNames $statementRest */
+	reg::packed(105, MAY_BE_ARRAY), /* findFollowingConstantNames return */
+	reg::packed(182, MAY_BE_STRING), /* normalizeConstantName $name */
 	reg::packed(105, MAY_BE_STRING), /* normalizeConstantName return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -57,7 +61,8 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 73 /* __construct */, 1, 0, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig findSymbols = { { 106 /* findSymbols */, 2, 1, 2, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig findSymbolsInFile = { { 123 /* findSymbolsInFile */, 2, 4, 2, 6, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig normalizeConstantName = { { 146 /* normalizeConstantName */, 1, 7, 1, 8, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig findFollowingConstantNames = { { 155 /* findFollowingConstantNames */, 1, 7, 1, 8, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig normalizeConstantName = { { 187 /* normalizeConstantName */, 1, 9, 1, 10, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::SymbolFinderInFiles

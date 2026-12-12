@@ -120,7 +120,7 @@ final class OptimizedDirectorySourceLocatorFactory
 	 */
 	private function scan(array $requests): void
 	{
-		$variableCacheKey = sprintf('v2-%s', $this->phpVersion->supportsEnums() ? 'enums' : 'no-enums');
+		$variableCacheKey = sprintf('v3-%s', $this->phpVersion->supportsEnums() ? 'enums' : 'no-enums');
 		$signatures = $this->fileStatSignatures->begin();
 		$scanLocks = [];
 

@@ -277,6 +277,13 @@ final class InstanceofHandler implements ExprHandler
 					continue;
 				}
 
+				if ($uninferredVariance->invariant() && !$defaultType instanceof MixedType) {
+					// raw Foo is accepted as any Foo<X>, and so is a mixed type argument,
+					// but any other default or bound is checked like an argument the subject gave
+					$narrowedTypes[] = new ObjectType($classReflection->getName());
+					continue 2;
+				}
+
 				$types[] = $defaultType;
 				$variances[] = $uninferredVariance;
 			}

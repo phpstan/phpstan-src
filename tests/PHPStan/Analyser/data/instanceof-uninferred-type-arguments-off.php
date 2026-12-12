@@ -60,3 +60,17 @@ function narrowFurther(object $object, Box $box, Meta $meta): void
 		assertType('InstanceofUninferredTypeArgumentsOff\\Meta', $meta);
 	}
 }
+
+interface Test {}
+
+/**
+ * @param \Iterator<int, Test> $iterator
+ * @return \FilterIterator<int, Test, \Iterator<int, Test>>
+ */
+function filtered(\Iterator $iterator): \FilterIterator
+{
+	assert($iterator instanceof \FilterIterator);
+	assertType('FilterIterator', $iterator);
+
+	return $iterator;
+}

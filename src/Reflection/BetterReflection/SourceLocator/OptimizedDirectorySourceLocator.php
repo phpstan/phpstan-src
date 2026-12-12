@@ -236,7 +236,7 @@ final class OptimizedDirectorySourceLocator implements SourceLocator
 			$constantReflection = $this->nodeToReflection(
 				$reflector,
 				$fetchedConstantNode,
-				$this->findConstantPositionInConstNode($fetchedConstantNode->getNode(), $identifierName),
+				ConstantNodePosition::find($fetchedConstantNode->getNode(), $identifierName),
 			);
 			$this->cache->save($reflectionCacheKey, $variableCacheKey, $constantReflection->exportToCache());
 
@@ -344,7 +344,7 @@ final class OptimizedDirectorySourceLocator implements SourceLocator
 						$reflections[$identifierName] = $this->nodeToReflection(
 							$reflector,
 							$fetchedConstantNode,
-							$this->findConstantPositionInConstNode($fetchedConstantNode->getNode(), $identifierName),
+							ConstantNodePosition::find($fetchedConstantNode->getNode(), $identifierName),
 						);
 					}
 				}
@@ -352,26 +352,6 @@ final class OptimizedDirectorySourceLocator implements SourceLocator
 		}
 
 		return array_values($reflections);
-	}
-
-	private function findConstantPositionInConstNode(Node\Stmt\Const_|Node\Expr\FuncCall $constantNode, string $constantName): ?int
-	{
-		if ($constantNode instanceof Node\Expr\FuncCall) {
-			return null;
-		}
-
-		/** @var int $position */
-		foreach ($constantNode->consts as $position => $const) {
-			if ($const->namespacedName === null) {
-				throw new ShouldNotHappenException();
-			}
-
-			if (ConstantNameHelper::normalize($const->namespacedName->toString()) === $constantName) {
-				return $position;
-			}
-		}
-
-		throw new ShouldNotHappenException();
 	}
 
 }

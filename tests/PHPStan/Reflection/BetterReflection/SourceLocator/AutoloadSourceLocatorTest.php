@@ -59,6 +59,14 @@ class AutoloadSourceLocatorTest extends PHPStanTestCase
 		$this->assertInstanceOf(ConstantIntegerType::class, $anotherConstantValue);
 		$this->assertSame(2, $anotherConstantValue->getValue());
 
+		$secondInListConstant = $reflector->reflectConstant('TestSingleFileSourceLocator\\SECOND_IN_LIST');
+		$secondInListConstantValue = $initializerExprTypeResolver->getType(
+			$secondInListConstant->getValueExpression(),
+			InitializerExprContext::fromGlobalConstant($secondInListConstant),
+		);
+		$this->assertInstanceOf(ConstantIntegerType::class, $secondInListConstantValue);
+		$this->assertSame(4, $secondInListConstantValue->getValue());
+
 		$doFooFunctionReflection = $reflector->reflectFunction('TestSingleFileSourceLocator\\doFoo');
 		$this->assertSame('TestSingleFileSourceLocator\\doFoo', $doFooFunctionReflection->getName());
 		$this->assertNotNull($doFooFunctionReflection->getFileName());

@@ -32,3 +32,5 @@ if (false) {
 
 	}
 }
+
+const FIRST_IN_LIST = 3, SECOND_IN_LIST = 4;

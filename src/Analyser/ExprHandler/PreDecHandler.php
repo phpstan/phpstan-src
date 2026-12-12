@@ -82,6 +82,7 @@ final class PreDecHandler implements ExprHandler
 			$expr,
 			$nodeCallback,
 			$incDecValueResult,
+			targetWalked: true,
 		)->getScope();
 
 		return $this->expressionResultFactory->create(

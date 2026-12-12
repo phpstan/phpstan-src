@@ -80,6 +80,7 @@ final class PostDecHandler implements ExprHandler
 			$virtualExpr,
 			$nodeCallback,
 			$virtualExprResult,
+			targetWalked: true,
 		)->getScope();
 
 		return $this->expressionResultFactory->create(

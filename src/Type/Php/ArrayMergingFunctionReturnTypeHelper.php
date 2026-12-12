@@ -21,6 +21,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use function array_keys;
 use function array_map;
 use function count;
 use function in_array;
@@ -287,39 +288,26 @@ final class ArrayMergingFunctionReturnTypeHelper
 	private static function getConstantArrayType(array $argTypes, array $optionalArgTypes, bool $renumbersIntegerKeys): Type
 	{
 		$newArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
-		if ($renumbersIntegerKeys) {
-			$newArrayBuilder->makeKeyOrderKnown();
-		} else {
-			// the keys come in the order of the arrays, each one only where it first appears
-			$keyOrderKnown = true;
-			foreach ($argTypes as $argType) {
-				$constantArrays = $argType->getConstantArrays();
-				if (count($constantArrays) === 1 && $constantArrays[0]->isKeyOrderKnown()) {
-					continue;
-				}
-				$keyOrderKnown = false;
-			}
-			if ($keyOrderKnown) {
-				$newArrayBuilder->makeKeyOrderKnown();
-			}
-		}
+		// the result lists each key where it first comes, and appends renumbered integer keys
+		$keyOrderKnown = true;
+		/** @var array<int|string, int> $keyPositions */
+		$keyPositions = [];
+		/** @var array<int|string, true> $placedKeys keys that are surely where the result lists them */
+		$placedKeys = [];
+		$keyCount = 0;
+		$mayBeMissingAppendedKey = false;
+		$keyListedAfterMissingAppendedKey = false;
 		$unsealed = null;
 		foreach ($argTypes as $argIndex => $argType) {
 			$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
 
+			$constantArrays = $argType->getConstantArrays();
 			if ($renumbersIntegerKeys) {
-				$constantArrays = $argType->getConstantArrays();
 				$renumberedArrays = array_map(static fn (ConstantArrayType $array): ConstantArrayType => $array->inRenumberingOrder(), $constantArrays);
 				if ($renumberedArrays !== $constantArrays) {
 					// the integer keys are renumbered in the order the array has them
 					$argType = TypeCombinator::union(...$renumberedArrays);
-				}
-				foreach ($renumberedArrays as $renumberedArray) {
-					if ($renumberedArray->isKeyOrderKnown()) {
-						continue;
-					}
-
-					$newArrayBuilder->forgetKeyOrder();
+					$constantArrays = $renumberedArrays;
 				}
 			}
 
@@ -349,14 +337,49 @@ final class ArrayMergingFunctionReturnTypeHelper
 				$unsealed = $unsealed === null ? $unsealedTypes : ArrayKeyTemplateHelper::unionEntryTypes($unsealed, $unsealedTypes);
 			}
 
+			if (!self::listKeysInOrder($constantArrays, $keyTypes)) {
+				$keyOrderKnown = false;
+			}
+
 			foreach ($keyTypes as $keyType) {
+				$isAppended = $renumbersIntegerKeys && $keyType instanceof ConstantIntegerType;
+				$isOptional = $isOptionalArg || !$argType->hasOffsetValueType($keyType)->yes();
+				if ($isAppended) {
+					if ($keyListedAfterMissingAppendedKey) {
+						// without the missing value, this value gets its integer key and comes before the keys listed after it
+						$keyOrderKnown = false;
+					}
+					if ($isOptional) {
+						$mayBeMissingAppendedKey = true;
+					}
+					$keyCount++;
+				} else {
+					$key = $keyType->getValue();
+					if (!isset($keyPositions[$key])) {
+						$keyPositions[$key] = $keyCount++;
+						if ($mayBeMissingAppendedKey) {
+							$keyListedAfterMissingAppendedKey = true;
+						}
+					} elseif (!isset($placedKeys[$key]) && $keyPositions[$key] !== $keyCount - 1) {
+						// the key can be missing where the result lists it, and then comes here, after keys the result lists after it
+						$keyOrderKnown = false;
+					}
+					if (!$isOptional) {
+						$placedKeys[$key] = true;
+					}
+				}
+
 				$newArrayBuilder->setOffsetValueType(
 					// a null offset appends the value with the next integer key
-					$renumbersIntegerKeys && $keyType instanceof ConstantIntegerType ? null : $keyType,
+					$isAppended ? null : $keyType,
 					$argType->getOffsetValueType($keyType),
-					$isOptionalArg || !$argType->hasOffsetValueType($keyType)->yes(),
+					$isOptional,
 				);
 			}
+		}
+
+		if ($keyOrderKnown) {
+			$newArrayBuilder->makeKeyOrderKnown();
 		}
 
 		if ($unsealed !== null) {
@@ -366,6 +389,35 @@ final class ArrayMergingFunctionReturnTypeHelper
 		}
 
 		return $newArrayBuilder->getArray();
+	}
+
+	/**
+	 * Whether every array knows the order of its keys, and lists them in the order of $keyTypes.
+	 *
+	 * @param list<ConstantArrayType> $constantArrays
+	 * @param array<int|string, ConstantIntegerType|ConstantStringType> $keyTypes
+	 */
+	private static function listKeysInOrder(array $constantArrays, array $keyTypes): bool
+	{
+		$positions = [];
+		foreach (array_keys($keyTypes) as $position => $key) {
+			$positions[$key] = $position;
+		}
+		foreach ($constantArrays as $constantArray) {
+			if (!$constantArray->isKeyOrderKnown()) {
+				return false;
+			}
+			$previousPosition = -1;
+			foreach ($constantArray->getKeyTypes() as $keyType) {
+				$position = $positions[$keyType->getValue()];
+				if ($position < $previousPosition) {
+					return false;
+				}
+				$previousPosition = $position;
+			}
+		}
+
+		return true;
 	}
 
 	/**

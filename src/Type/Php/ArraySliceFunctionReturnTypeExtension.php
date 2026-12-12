@@ -6,11 +6,13 @@ use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use function count;
 
 #[AutowiredService]
@@ -42,7 +44,15 @@ final class ArraySliceFunctionReturnTypeExtension implements DynamicFunctionRetu
 		$lengthType = isset($args[2]) ? $scope->getType($args[2]->value) : new NullType();
 		$preserveKeysType = isset($args[3]) ? $scope->getType($args[3]->value) : new ConstantBooleanType(false);
 
-		return $arrayType->sliceArray($offsetType, $lengthType, $preserveKeysType->isTrue());
+		$preserveKeys = $preserveKeysType->isTrue();
+		if ($preserveKeys->maybe()) {
+			return TypeCombinator::union(
+				$arrayType->sliceArray($offsetType, $lengthType, TrinaryLogic::createYes()),
+				$arrayType->sliceArray($offsetType, $lengthType, TrinaryLogic::createNo()),
+			);
+		}
+
+		return $arrayType->sliceArray($offsetType, $lengthType, $preserveKeys);
 	}
 
 }

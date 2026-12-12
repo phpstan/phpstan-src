@@ -1426,4 +1426,28 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-9773.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug16009(): void
+	{
+		$this->treatPhpDocTypesAsCertain = false;
+		$this->analyse([__DIR__ . '/data/bug-16009.php'], [
+			[
+				'Strict comparison using !== between Bug16009\\StringEnum and \'Bar\' will always evaluate to true.',
+				20,
+			],
+			[
+				'Strict comparison using !== between Bug16009\\IntEnum and 1337 will always evaluate to true.',
+				27,
+			],
+			[
+				'Strict comparison using === between \'Bar\'|\'Foo\' and \'Baz\' will always evaluate to false.',
+				34,
+			],
+			[
+				'Strict comparison using === between \'A\'|\'B\' and \'Z\' will always evaluate to false.',
+				41,
+			],
+		]);
+	}
+
 }

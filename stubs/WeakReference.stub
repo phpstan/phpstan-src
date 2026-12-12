@@ -27,7 +27,8 @@ final class WeakReference
 final class WeakMap implements \ArrayAccess, \Countable, \IteratorAggregate
 {
 	/**
-	 * @param TKey $offset
+	 * @template TOffset of TKey
+	 * @param TOffset $offset
 	 * @return TValue
 	 */
 	public function offsetGet($offset) {}

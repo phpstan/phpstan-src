@@ -3097,6 +3097,7 @@ final class AssignHandler implements ExprHandler
 		}
 
 		$lastDimKey = array_key_last($dimFetchStack);
+		$firstKeyReadingRoot = $this->findFirstKeyReadingWrittenRoot($dimFetchStack, $scope);
 		$computedContainerValues = [];
 		$writeBases = [];
 		foreach (array_reverse($offsetTypes) as $i => [$offsetType, $writtenDimFetch]) {
@@ -3112,6 +3113,7 @@ final class AssignHandler implements ExprHandler
 				$offsetType !== null
 				&& !($i === 0 && $this->writesShapeAtLiteralKey($offsetValueType, $writtenDimFetch))
 				&& $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)
+				&& ($firstKeyReadingRoot === null || $lastDimKey - $i < $firstKeyReadingRoot)
 			) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
@@ -3181,7 +3183,7 @@ final class AssignHandler implements ExprHandler
 
 		$additionalExpressions = [];
 		foreach ($dimFetchStack as $key => $dimFetch) {
-			if ($dimFetch->dim === null) {
+			if ($dimFetch->dim === null || ($firstKeyReadingRoot !== null && $key >= $firstKeyReadingRoot)) {
 				continue;
 			}
 
@@ -3202,6 +3204,31 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return [$valueToWrite, array_merge($additionalExpressions, $writeBases)];
+	}
+
+	/**
+	 * The position in the chain, innermost link first, of the first link whose key
+	 * reads the variable or property the write changes, like `$list[count($list)]`:
+	 * after the write the key can evaluate to another offset, so that link and every
+	 * link around it no longer denote the written offset. Null when no key does.
+	 *
+	 * @param non-empty-list<ArrayDimFetch> $dimFetchStack
+	 */
+	private function findFirstKeyReadingWrittenRoot(array $dimFetchStack, MutatingScope $scope): ?int
+	{
+		$root = $dimFetchStack[0]->var;
+		$rootKey = $scope->getNodeKey($root);
+		foreach ($dimFetchStack as $key => $dimFetch) {
+			$dim = $dimFetch->dim;
+			if ($dim === null || $dim instanceof Node\Scalar\String_ || $dim instanceof Node\Scalar\Int_) {
+				continue;
+			}
+			if (ScopeOps::shouldInvalidateExpression($scope, $this->exprPrinter, $rootKey, $root, $dim, $scope->getNodeKey($dim))) {
+				return $key;
+			}
+		}
+
+		return null;
 	}
 
 	/**

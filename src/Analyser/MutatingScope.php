@@ -3065,11 +3065,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	public static function intersectButNotNever(Type $nativeType, Type $inferredType): Type
 	{
-		if ($nativeType->isSuperTypeOf($inferredType)->no()) {
+		$isSuperType = $nativeType->isSuperTypeOf($inferredType);
+		if ($isSuperType->no()) {
 			return $nativeType;
 		}
 
-		$result = TypeCombinator::intersect($nativeType, $inferredType);
+		// the inferred type is kept also when it holds the native type, as Foo<*>
+		// holds the raw Foo, because it says more - unless the two merge into one
+		// type, as an explicit mixed wins over an implicit one
+		$result = $isSuperType->yes()
+			? $inferredType->tryIntersect($nativeType) ?? $nativeType->tryIntersect($inferredType) ?? $inferredType
+			: TypeCombinator::intersect($nativeType, $inferredType);
 		if ($result instanceof NeverType) {
 			// the inferred type says no value is ever produced - the native
 			// type's nullability must not resurrect one

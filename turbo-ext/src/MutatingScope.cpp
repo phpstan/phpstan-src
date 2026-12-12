@@ -6232,9 +6232,29 @@ public:
 		if (UNEXPECTED(!resultNo(isSuperType.ref().asObject(), no))) return zv::Val();
 		if (no) return zv::Val::copyOf(zv::Ref(nativeType));
 
-		zv::Args args{nativeType, inferredType};
-		zv::Val result = pt_type_combinator_intersect(2, args);
-		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		// the inferred type is kept also when it holds the native type, as Foo<*>
+		// holds the raw Foo, because it says more - unless the two merge into one
+		// type, as an explicit mixed wins over an implicit one
+		bool yes;
+		if (UNEXPECTED(!resultYes(isSuperType.ref().asObject(), yes))) return zv::Val();
+		zv::Val result;
+		if (yes) {
+			if (UNEXPECTED(Z_TYPE_P(inferredType) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function tryIntersect() on %s", zend_zval_value_name(inferredType));
+				return zv::Val();
+			}
+			result = pt_type_call(Z_OBJ_P(inferredType), PT_LC("tryintersect"), 1, nativeType);
+			if (UNEXPECTED(result.isUndef())) return zv::Val();
+			if (result.isNull()) {
+				result = pt_type_call(Z_OBJ_P(nativeType), PT_LC("tryintersect"), 1, inferredType);
+				if (UNEXPECTED(result.isUndef())) return zv::Val();
+				if (result.isNull()) result = zv::Val::copyOf(zv::Ref(inferredType));
+			}
+		} else {
+			zv::Args args{nativeType, inferredType};
+			result = pt_type_combinator_intersect(2, args);
+			if (UNEXPECTED(result.isUndef())) return zv::Val();
+		}
 		// the inferred type says no value is ever produced - the native
 		// type's nullability must not resurrect one
 		if (zv::Ref(result.raw()).instanceOf(pt_ce_never_type)) return result;
@@ -8564,6 +8584,21 @@ public:
 		zv::Val no = pt_type_call(result, PT_LC("no"), 0, NULL);
 		if (UNEXPECTED(no.isUndef())) return false;
 		out = zend_is_true(no.raw());
+		return true;
+	}
+
+	/* $result->yes() of an IsSuperTypeOfResult, like resultNo(); false = pending exception */
+	[[nodiscard]] static bool resultYes(zend_object *result, bool &out)
+	{
+		if (EXPECTED(result->ce == pt_ce_is_super_type_of_result)) {
+			zend_long value = pt_result_value(result);
+			if (UNEXPECTED(value < 0)) return false;
+			out = value == PT_TRI_YES;
+			return true;
+		}
+		zv::Val yes = pt_type_call(result, PT_LC("yes"), 0, NULL);
+		if (UNEXPECTED(yes.isUndef())) return false;
+		out = zend_is_true(yes.raw());
 		return true;
 	}
 

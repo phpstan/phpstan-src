@@ -41,7 +41,7 @@ final class ArrayReverseFunctionReturnTypeExtension implements DynamicFunctionRe
 
 		$preserveKeysType = isset($args[1]) ? $scope->getType($args[1]->value) : new ConstantBooleanType(false);
 
-		$preserveKeys = $preserveKeysType->isTrue();
+		$preserveKeys = $preserveKeysType->toBoolean()->isTrue();
 		if ($preserveKeys->maybe()) {
 			return TypeCombinator::union(
 				$type->reverseArray(TrinaryLogic::createYes()),

@@ -103,7 +103,11 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 			}
 		}
 
-		if ($this->isPatternOrSubjectEmpty($patternConstantTypes, $subjectConstantTypes)) {
+		if (
+			$limits === []
+			|| $flags === []
+			|| $this->isPatternOrSubjectEmpty($patternConstantTypes, $subjectConstantTypes)
+		) {
 			if ($capturesOffset !== null
 				&& $this->bitwiseFlagAnalyser->bitwiseOrContainsConstant($capturesOffset->value, $scope, 'PREG_SPLIT_NO_EMPTY')->yes()) {
 				$returnStringType = new IntersectionType([

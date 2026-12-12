@@ -53,7 +53,7 @@ final class ArrayChunkFunctionReturnTypeExtension implements DynamicFunctionRetu
 
 		$preserveKeysType = isset($args[2]) ? $scope->getType($args[2]->value) : new ConstantBooleanType(false);
 
-		$preserveKeys = $preserveKeysType->isTrue();
+		$preserveKeys = $preserveKeysType->toBoolean()->isTrue();
 		if ($preserveKeys->maybe()) {
 			return TypeCombinator::union(
 				$arrayType->chunkArray($lengthType, TrinaryLogic::createYes()),

@@ -38,7 +38,7 @@ final class IteratorToArrayFunctionReturnTypeExtension implements DynamicFunctio
 		$traversableType = $scope->getType($arguments[0]->value);
 
 		$preserveKeys = isset($arguments[1])
-			? $scope->getType($arguments[1]->value)->isTrue()
+			? $scope->getType($arguments[1]->value)->toBoolean()->isTrue()
 			: TrinaryLogic::createYes();
 
 		$results = [];

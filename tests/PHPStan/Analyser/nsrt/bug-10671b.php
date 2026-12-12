@@ -16,13 +16,13 @@ function callClosure(Closure $closure): void
 
 // Arrow function with variadic - the bug
 callClosure(
-	fn(...$args) => assertType('list', $args)
+	fn(...$args) => assertType('list<mixed>', $args)
 );
 
 // Anonymous function with variadic - works correctly
 callClosure(
 	function (...$args) {
-		assertType('list', $args);
+		assertType('list<mixed>', $args);
 	}
 );
 
@@ -40,11 +40,11 @@ function callClosure2(Closure $closure): void
 }
 
 callClosure2(
-	fn(string $first, ...$rest) => assertType('list', $rest)
+	fn(string $first, ...$rest) => assertType('list<mixed>', $rest)
 );
 
 callClosure2(
 	function (string $first, ...$rest) {
-		assertType('list', $rest);
+		assertType('list<mixed>', $rest);
 	}
 );

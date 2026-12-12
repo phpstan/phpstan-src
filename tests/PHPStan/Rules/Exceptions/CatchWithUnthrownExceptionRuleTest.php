@@ -1651,4 +1651,9 @@ class CatchWithUnthrownExceptionRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14467.php'], []);
 	}
 
+	public function testAssignTargetWalkThrowPoints(): void
+	{
+		$this->analyse([__DIR__ . '/data/assign-target-walk-throw-points.php'], []);
+	}
+
 }

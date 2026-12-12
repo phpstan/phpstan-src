@@ -23,7 +23,8 @@ class SplObjectStorage implements Countable, Iterator, SeekableIterator, Seriali
     public function attach(object $object, $data = null): void { }
 
     /**
-     * @param TObject $object
+     * @template TContained of TObject
+     * @param TContained $object
      */
     public function contains(object $object): bool { }
 
@@ -58,7 +59,8 @@ class SplObjectStorage implements Countable, Iterator, SeekableIterator, Seriali
     public function setInfo($data): void { }
 
     /**
-     * @param TObject $offset
+     * @template TOffset of TObject
+     * @param TOffset $offset
      * @return TData
      */
     public function offsetGet($offset);

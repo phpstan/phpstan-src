@@ -512,11 +512,24 @@ private:
 
 			zv::Arr types = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(defaultTypes.raw())));
 			zv::Arr variances = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(defaultTypes.raw())));
+			bool rawClass = false;
 			for (auto entry : zv::ArrRef(defaultTypes.raw())) {
 				zend_string *templateName = entry.stringKeyOrNull();
 				zval *inferredType = templateName != NULL ? zend_hash_find(typeMap.table(), templateName) : NULL;
+				if (inferredType == NULL && uninferredInvariant && !entry.value().deref().instanceOf(pt_ce_mixed_type)) {
+					// raw Foo is accepted as any Foo<X>, and so is a mixed type argument,
+					// but any other default or bound is checked like an argument the subject gave
+					rawClass = true;
+					break;
+				}
 				types.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(inferredType) : entry.value().deref()));
 				variances.push(zv::Val::copyOf(zv::Ref(inferredType != NULL ? invariant.raw() : uninferredVariance)));
+			}
+			if (rawClass) {
+				zv::Val raw = newObjectType(name.raw());
+				if (UNEXPECTED(raw.isUndef())) return zv::Val();
+				narrowedTypes.push(std::move(raw));
+				continue;
 			}
 
 			zval narrowed;

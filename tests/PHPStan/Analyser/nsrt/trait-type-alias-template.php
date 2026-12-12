@@ -33,6 +33,16 @@ trait WithAlias
 		return $p;
 	}
 
+	/**
+	 * @template V
+	 * @param callable<U of Foo, V>(U, V): void $shadowing
+	 * @param V $v
+	 */
+	public function doBaz($shadowing, $v): void
+	{
+		assertType('callable<U of array{2}, V of mixed>(U, V): void', $shadowing);
+	}
+
 }
 
 /**

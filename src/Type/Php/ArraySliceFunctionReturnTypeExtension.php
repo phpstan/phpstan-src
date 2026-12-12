@@ -44,7 +44,7 @@ final class ArraySliceFunctionReturnTypeExtension implements DynamicFunctionRetu
 		$lengthType = isset($args[2]) ? $scope->getType($args[2]->value) : new NullType();
 		$preserveKeysType = isset($args[3]) ? $scope->getType($args[3]->value) : new ConstantBooleanType(false);
 
-		$preserveKeys = $preserveKeysType->isTrue();
+		$preserveKeys = $preserveKeysType->toBoolean()->isTrue();
 		if ($preserveKeys->maybe()) {
 			return TypeCombinator::union(
 				$arrayType->sliceArray($offsetType, $lengthType, TrinaryLogic::createYes()),

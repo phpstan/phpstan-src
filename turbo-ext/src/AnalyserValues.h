@@ -405,7 +405,7 @@ inline bool pt_template_argument_frame_is_observing_closures(zval *frame, bool &
 /* }}} */
 
 /* {{{ AssignTargetWalkMode: $mode->enterExpressionAssign() /
- * ->producesTargetReadResult() / ->issetSemanticsForRead() */
+ * ->producesTargetReadResult() / ->issetSemanticsForRead() / ->isTargetWalked() */
 
 inline bool pt_assign_target_walk_mode_enter_expression_assign(zval *mode, bool &out)
 {
@@ -420,6 +420,11 @@ inline bool pt_assign_target_walk_mode_produces_target_read_result(zval *mode, b
 inline bool pt_assign_target_walk_mode_isset_semantics_for_read(zval *mode, bool &out)
 {
 	return ptav::readBool(mode, pt_ce_assign_target_walk_mode, ptdecl::AssignTargetWalkMode::slot::issetSemanticsForRead, PT_LC("issetsemanticsforread"), out);
+}
+
+inline bool pt_assign_target_walk_mode_is_target_walked(zval *mode, bool &out)
+{
+	return ptav::readBool(mode, pt_ce_assign_target_walk_mode, ptdecl::AssignTargetWalkMode::slot::targetWalked, PT_LC("istargetwalked"), out);
 }
 
 /* }}} */

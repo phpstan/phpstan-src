@@ -13,6 +13,7 @@ namespace slot {
 inline constexpr uint32_t enterExpressionAssign = 0;
 inline constexpr uint32_t producesTargetReadResult = 1;
 inline constexpr uint32_t issetSemanticsForRead = 2;
+inline constexpr uint32_t targetWalked = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -26,6 +27,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("enterExpressionAssign", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("producesTargetReadResult", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("issetSemanticsForRead", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
+	cls.property("targetWalked", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -34,38 +36,46 @@ inline constexpr char strings[] =
 	"enterExpressionAssign\0" /* 0 */
 	"producesTargetReadResult\0" /* 22 */
 	"issetSemanticsForRead\0" /* 47 */
-	"__construct\0" /* 69 */
-	"\0" /* 81 */
-	"PHPStan\\Analyser\\AssignTargetWalkMode\0" /* 82 */
-	"assign\0" /* 120 */
-	"virtualAssign\0" /* 127 */
-	"readModifyWrite\0" /* 141 */
-	"coalesceReadModifyWrite"; /* 157 */
+	"targetWalked\0" /* 69 */
+	"__construct\0" /* 82 */
+	"\0" /* 94 */
+	"PHPStan\\Analyser\\AssignTargetWalkMode\0" /* 95 */
+	"assign\0" /* 133 */
+	"virtualAssign\0" /* 140 */
+	"virtualAssignOfWalkedTarget\0" /* 154 */
+	"readModifyWrite\0" /* 182 */
+	"coalesceReadModifyWrite\0" /* 198 */
+	"isTargetWalked"; /* 222 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_BOOL), /* __construct $enterExpressionAssign */
 	reg::packed(22, MAY_BE_BOOL), /* __construct $producesTargetReadResult */
 	reg::packed(47, MAY_BE_BOOL), /* __construct $issetSemanticsForRead */
-	reg::packed(81, 0, 82), /* assign return */
-	reg::packed(81, 0, 82), /* virtualAssign return */
-	reg::packed(81, 0, 82), /* readModifyWrite return */
-	reg::packed(81, 0, 82), /* coalesceReadModifyWrite return */
-	reg::packed(81, MAY_BE_BOOL), /* enterExpressionAssign return */
-	reg::packed(81, MAY_BE_BOOL), /* producesTargetReadResult return */
-	reg::packed(81, MAY_BE_BOOL), /* issetSemanticsForRead return */
+	reg::packed(69, MAY_BE_BOOL), /* __construct $targetWalked */
+	reg::packed(94, 0, 95), /* assign return */
+	reg::packed(94, 0, 95), /* virtualAssign return */
+	reg::packed(94, 0, 95), /* virtualAssignOfWalkedTarget return */
+	reg::packed(94, 0, 95), /* readModifyWrite return */
+	reg::packed(94, 0, 95), /* coalesceReadModifyWrite return */
+	reg::packed(94, MAY_BE_BOOL), /* enterExpressionAssign return */
+	reg::packed(94, MAY_BE_BOOL), /* producesTargetReadResult return */
+	reg::packed(94, MAY_BE_BOOL), /* issetSemanticsForRead return */
+	reg::packed(94, MAY_BE_BOOL), /* isTargetWalked return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 69 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig assign = { { 120 /* assign */, 0, 3, 0, 3, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig virtualAssign = { { 127 /* virtualAssign */, 0, 4, 0, 4, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig readModifyWrite = { { 141 /* readModifyWrite */, 0, 5, 0, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig coalesceReadModifyWrite = { { 157 /* coalesceReadModifyWrite */, 0, 6, 0, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig enterExpressionAssign = { { 0 /* enterExpressionAssign */, 0, 7, 0, 7, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig producesTargetReadResult = { { 22 /* producesTargetReadResult */, 0, 8, 0, 8, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig issetSemanticsForRead = { { 47 /* issetSemanticsForRead */, 0, 9, 0, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 82 /* __construct */, 4, 0, 4, reg::NoArg, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig assign = { { 133 /* assign */, 0, 4, 0, 4, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig virtualAssign = { { 140 /* virtualAssign */, 0, 5, 0, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig virtualAssignOfWalkedTarget = { { 154 /* virtualAssignOfWalkedTarget */, 0, 6, 0, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig readModifyWrite = { { 182 /* readModifyWrite */, 0, 7, 0, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig coalesceReadModifyWrite = { { 198 /* coalesceReadModifyWrite */, 0, 8, 0, 8, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig enterExpressionAssign = { { 0 /* enterExpressionAssign */, 0, 9, 0, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig producesTargetReadResult = { { 22 /* producesTargetReadResult */, 0, 10, 0, 10, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig issetSemanticsForRead = { { 47 /* issetSemanticsForRead */, 0, 11, 0, 11, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isTargetWalked = { { 222 /* isTargetWalked */, 0, 12, 0, 12, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::AssignTargetWalkMode

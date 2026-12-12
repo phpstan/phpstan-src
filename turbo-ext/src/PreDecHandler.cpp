@@ -94,7 +94,7 @@ public:
 		// final result after this handler returns
 		if (UNEXPECTED(!pt_node_scope_resolver_store_expression_result(nodeScopeResolver, storage, expr, incDecValueResult.raw()))) return zv::Val();
 
-		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, child.scope, storage, stmt, var, expr, nodeCallback, incDecValueResult.raw());
+		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, child.scope, storage, stmt, var, expr, nodeCallback, incDecValueResult.raw(), true);
 		if (UNEXPECTED(assignResult.isUndef())) return zv::Val();
 		zv::Val assignedScope = ptse::scopeOf(assignResult.raw());
 		if (UNEXPECTED(assignedScope.isUndef())) return zv::Val();

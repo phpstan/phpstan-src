@@ -4,7 +4,7 @@
  *
  * How AssignHandler::prepareTarget() walks an assignment target. The twin's
  * constructor is private; each factory creates a fresh instance, as the
- * twin's `new self(...)` does. State lives in the three promoted property
+ * twin's `new self(...)` does. State lives in the four promoted property
  * slots, in the twin's order.
  */
 
@@ -27,7 +27,7 @@ public:
 	explicit AssignTargetWalkMode(zend_object *self) : self(self) {}
 
 	/* the private constructor's body */
-	void construct(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead) const
+	void construct(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead, bool targetWalked) const
 	{
 		zval value = {};
 		ZVAL_BOOL(&value, enterExpressionAssign);
@@ -36,25 +36,29 @@ public:
 		pt_write_slot(self, slots::producesTargetReadResult, &value);
 		ZVAL_BOOL(&value, issetSemanticsForRead);
 		pt_write_slot(self, slots::issetSemanticsForRead, &value);
+		ZVAL_BOOL(&value, targetWalked);
+		pt_write_slot(self, slots::targetWalked, &value);
 	}
 
 	/* new self(...); UNDEF = pending exception */
-	static zv::Val create(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead)
+	static zv::Val create(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead, bool targetWalked)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_assign_target_walk_mode) != SUCCESS)) return zv::Val();
-		AssignTargetWalkMode(Z_OBJ(object)).construct(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead);
+		AssignTargetWalkMode(Z_OBJ(object)).construct(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead, targetWalked);
 		return zv::Val::adopt(object);
 	}
 
-	static zv::Val assign() { return create(true, false, false); }
-	static zv::Val virtualAssign() { return create(false, false, false); }
-	static zv::Val readModifyWrite() { return create(false, true, false); }
-	static zv::Val coalesceReadModifyWrite() { return create(true, true, true); }
+	static zv::Val assign() { return create(true, false, false, false); }
+	static zv::Val virtualAssign() { return create(false, false, false, false); }
+	static zv::Val virtualAssignOfWalkedTarget() { return create(false, false, false, true); }
+	static zv::Val readModifyWrite() { return create(false, true, false, false); }
+	static zv::Val coalesceReadModifyWrite() { return create(true, true, true, false); }
 
 	zv::Val enterExpressionAssign() const { return read(slots::enterExpressionAssign, "enterExpressionAssign"); }
 	zv::Val producesTargetReadResult() const { return read(slots::producesTargetReadResult, "producesTargetReadResult"); }
 	zv::Val issetSemanticsForRead() const { return read(slots::issetSemanticsForRead, "issetSemanticsForRead"); }
+	zv::Val isTargetWalked() const { return read(slots::targetWalked, "targetWalked"); }
 
 private:
 	zend_object *self;
@@ -72,9 +76,9 @@ using phpstanturbo::AssignTargetWalkMode;
 
 /* {{{ exported helpers: the shadowing class for native callers */
 
-zv::Val pt_assign_target_walk_mode_new(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead)
+zv::Val pt_assign_target_walk_mode_new(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead, bool targetWalked)
 {
-	return AssignTargetWalkMode::create(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead);
+	return AssignTargetWalkMode::create(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead, targetWalked);
 }
 
 /* }}} */
@@ -90,14 +94,16 @@ PT_MINIT_REGISTRATION(pt_register_assign_target_walk_mode)
 	ptdecl::AssignTargetWalkMode::declareProperties(cls);
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
-		bool enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead;
-		if (!zp::parse<zp::Bool, zp::Bool, zp::Bool>(execute_data, enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead)) RETURN_THROWS();
-		AssignTargetWalkMode(Z_OBJ_P(ZEND_THIS)).construct(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead);
+		bool enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead, targetWalked;
+		if (!zp::parse<zp::Bool, zp::Bool, zp::Bool, zp::Bool>(execute_data, enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead, targetWalked)) RETURN_THROWS();
+		AssignTargetWalkMode(Z_OBJ_P(ZEND_THIS)).construct(enterExpressionAssign, producesTargetReadResult, issetSemanticsForRead, targetWalked);
 	});
 
 	cls.method<&AssignTargetWalkMode::assign>(sigs::assign);
 
 	cls.method<&AssignTargetWalkMode::virtualAssign>(sigs::virtualAssign);
+
+	cls.method<&AssignTargetWalkMode::virtualAssignOfWalkedTarget>(sigs::virtualAssignOfWalkedTarget);
 
 	cls.method<&AssignTargetWalkMode::readModifyWrite>(sigs::readModifyWrite);
 
@@ -108,6 +114,8 @@ PT_MINIT_REGISTRATION(pt_register_assign_target_walk_mode)
 	cls.method<&AssignTargetWalkMode::producesTargetReadResult>(sigs::producesTargetReadResult);
 
 	cls.method<&AssignTargetWalkMode::issetSemanticsForRead>(sigs::issetSemanticsForRead);
+
+	cls.method<&AssignTargetWalkMode::isTargetWalked>(sigs::isTargetWalked);
 
 	cls.shadow(&pt_ce_assign_target_walk_mode);
 }

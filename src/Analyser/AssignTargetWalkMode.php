@@ -25,28 +25,39 @@ final class AssignTargetWalkMode
 		private bool $enterExpressionAssign,
 		private bool $producesTargetReadResult,
 		private bool $issetSemanticsForRead,
+		private bool $targetWalked,
 	)
 	{
 	}
 
 	public static function assign(): self
 	{
-		return new self(true, false, false);
+		return new self(true, false, false, false);
 	}
 
 	public static function virtualAssign(): self
 	{
-		return new self(false, false, false);
+		return new self(false, false, false, false);
+	}
+
+	/**
+	 * A virtual assign whose caller walked the target just before, with no
+	 * evaluation in between: the target's sub-expressions are read from their
+	 * stored results, not walked again.
+	 */
+	public static function virtualAssignOfWalkedTarget(): self
+	{
+		return new self(false, false, false, true);
 	}
 
 	public static function readModifyWrite(): self
 	{
-		return new self(false, true, false);
+		return new self(false, true, false, false);
 	}
 
 	public static function coalesceReadModifyWrite(): self
 	{
-		return new self(true, true, true);
+		return new self(true, true, true, false);
 	}
 
 	public function enterExpressionAssign(): bool
@@ -62,6 +73,11 @@ final class AssignTargetWalkMode
 	public function issetSemanticsForRead(): bool
 	{
 		return $this->issetSemanticsForRead;
+	}
+
+	public function isTargetWalked(): bool
+	{
+		return $this->targetWalked;
 	}
 
 }

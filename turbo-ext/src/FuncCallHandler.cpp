@@ -128,7 +128,7 @@ zv::Val resolveCloneType(zval *exprType)
  * = pending exception */
 [[nodiscard]] bool processVirtualAssign(zval *assignHandler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback)
 {
-	return !pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL).isUndef();
+	return !pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL, false).isUndef();
 }
 
 /* a no-argument method of a PHP value object through its site, the Error

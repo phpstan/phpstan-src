@@ -723,15 +723,20 @@ zv::Val itpCreateExplicit(zval *scope, zval *type, zval *node, bool canContainAn
 	return pt_internal_throw_point_create_explicit(scope, type, node, canContainAnyThrowable);
 }
 
-/* AssignTargetWalkMode::assign() / virtualAssign() */
+/* AssignTargetWalkMode::assign() / virtualAssign() / virtualAssignOfWalkedTarget() */
 zv::Val walkModeAssign()
 {
-	return pt_assign_target_walk_mode_new(true, false, false);
+	return pt_assign_target_walk_mode_new(true, false, false, false);
 }
 
 zv::Val walkModeVirtualAssign()
 {
-	return pt_assign_target_walk_mode_new(false, false, false);
+	return pt_assign_target_walk_mode_new(false, false, false, false);
+}
+
+zv::Val walkModeVirtualAssignOfWalkedTarget()
+{
+	return pt_assign_target_walk_mode_new(false, false, false, true);
 }
 
 /* $mode->enterExpressionAssign() / producesTargetReadResult() /
@@ -756,6 +761,28 @@ inline bool walkModeIssetSemanticsForRead(zval *mode)
 	bool out = false;
 	(void) pt_assign_target_walk_mode_isset_semantics_for_read(mode, out);
 	return out;
+}
+
+inline bool walkModeIsTargetWalked(zval *mode)
+{
+	bool out = false;
+	(void) pt_assign_target_walk_mode_is_target_walked(mode, out);
+	return out;
+}
+
+/* (twin walkTargetPart) walks a sub-expression of the assignment target; when
+ * the caller walked the target just before (the operand of ++ and --), the
+ * stored result is read at the current position instead, as a second walk
+ * would repeat the sub-expression's side effects; UNDEF = pending exception */
+zv::Val walkTargetPart(zval *nsr, zval *mode, zval *stmt, zval *part, zval *scope, zval *storage, zval *nodeCallback, zval *context)
+{
+	if (walkModeIsTargetWalked(mode)) {
+		zv::Val stored = pt_expression_result_storage_find(storage, part);
+		if (UNEXPECTED(stored.isUndef())) return zv::Val();
+		if (!stored.isNull()) return pt_expression_result_at_ask_position(stored.raw(), scope);
+	}
+
+	return nsrProcessExprNode(nsr, stmt, part, scope, storage, nodeCallback, context);
 }
 
 /* new NoopNodeCallback() */
@@ -1350,7 +1377,7 @@ public:
 	}
 
 	/* (twin 556) $assignedExprResult NULL for null */
-	zv::Val processVirtualAssign(zval *nsr, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResultArg)
+	zv::Val processVirtualAssign(zval *nsr, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResultArg, bool targetWalked)
 	{
 		// work off an available result for the assigned expr: passed by the
 		// caller, or fabricated from a type-carrying virtual node - threaded
@@ -1367,7 +1394,7 @@ public:
 
 		AH_VAL(virtualAssignNodeCallback, vancCreate(nodeCallback));
 		AH_VAL(targetContext, pt_expression_context_create_deep());
-		AH_VAL(mode, walkModeVirtualAssign());
+		AH_VAL(mode, targetWalked ? walkModeVirtualAssignOfWalkedTarget() : walkModeVirtualAssign());
 		AH_VAL(target, prepareTarget(nsr, scope, storage, stmt, var, assignedExpr, virtualAssignNodeCallback.raw(), targetContext.raw(), mode.raw()));
 
 		zval *targetScope = AH_TARGET(target.raw(), scope);
@@ -1507,6 +1534,16 @@ public:
 				if (walkModeIssetSemanticsForRead(mode)) {
 					ahSetIndex(targetChainResults, ahObjectId(var), targetReadResult.raw());
 				}
+			} else if (walkModeIsTargetWalked(mode) && Z_TYPE_P(AH_PROP(var, name)) != IS_STRING) {
+				// the caller walked the dynamic name: read its result here, so
+				// applyWrite() does not walk the name again
+				AH_VAL(nameContext, pt_expression_context_without_value_flow(context));
+				AH_SET(variableNameResult, walkTargetPart(nsr, mode, stmt, AH_PROP(var, name), scope.raw(), storage, nodeCallback, nameContext.raw()));
+				AH_OK(pt_expression_result_has_yield(variableNameResult.raw(), hasYield));
+				AH_SET(throwPoints, ahResultThrowPoints(variableNameResult.raw()));
+				AH_SET(impurePoints, ahResultImpurePoints(variableNameResult.raw()));
+				AH_OK(pt_expression_result_is_always_terminating(variableNameResult.raw(), isAlwaysTerminating));
+				AH_SET(scope, ahResultScope(variableNameResult.raw()));
 			}
 
 			zv::Val targetDependencies = zv::Val::null();
@@ -1539,7 +1576,7 @@ public:
 				AH_SET(scope, pt_mutating_scope_enter_expression_assign(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), false));
 			}
 			AH_VAL(rootContext, pt_expression_context_enter_deep(context));
-			AH_VAL(varResult, nsrProcessExprNode(nsr, stmt, var, scope.raw(), storage, nodeCallback, rootContext.raw()));
+			AH_VAL(varResult, walkTargetPart(nsr, mode, stmt, var, scope.raw(), storage, nodeCallback, rootContext.raw()));
 			AH_OK(pt_expression_result_has_yield(varResult.raw(), hasYield));
 			AH_SET(throwPoints, ahResultThrowPoints(varResult.raw()));
 			AH_SET(impurePoints, ahResultImpurePoints(varResult.raw()));
@@ -1618,7 +1655,7 @@ public:
 					// process the dimension first, then consume its ExpressionResult
 					// (single-pass inside-out) rather than reading it before processExprNode()
 					AH_VAL(dimContext, pt_expression_context_enter_deep(context));
-					AH_VAL(result, nsrProcessExprNode(nsr, stmt, dimExpr, scope.raw(), storage, nodeCallback, dimContext.raw()));
+					AH_VAL(result, walkTargetPart(nsr, mode, stmt, dimExpr, scope.raw(), storage, nodeCallback, dimContext.raw()));
 					ahSetIndex(dimResults, key, result.raw());
 					{
 						AH_VAL(type, pt_expression_result_get_type(result.raw()));
@@ -1753,7 +1790,7 @@ public:
 		if (ahIs(var, PT_CLASS_PROPERTY_FETCH)) {
 			zv::Val scopeBeforeVar = zv::Val::copyOf(scope.ref());
 			AH_VAL(objectContext, pt_expression_context_without_value_flow(context));
-			AH_VAL(objectResult, nsrProcessExprNode(nsr, stmt, AH_PROP(var, var), scope.raw(), storage, nodeCallback, objectContext.raw()));
+			AH_VAL(objectResult, walkTargetPart(nsr, mode, stmt, AH_PROP(var, var), scope.raw(), storage, nodeCallback, objectContext.raw()));
 			AH_OK(pt_expression_result_has_yield(objectResult.raw(), hasYield));
 			AH_SET(throwPoints, ahResultThrowPoints(objectResult.raw()));
 			AH_SET(impurePoints, ahResultImpurePoints(objectResult.raw()));
@@ -1767,7 +1804,7 @@ public:
 				propertyName = zv::Val::copyOf(zv::Ref(AH_PROP(name, name)));
 			} else {
 				AH_VAL(nameContext, pt_expression_context_without_value_flow(context));
-				AH_SET(propertyNameResult, nsrProcessExprNode(nsr, stmt, name, scope.raw(), storage, nodeCallback, nameContext.raw()));
+				AH_SET(propertyNameResult, walkTargetPart(nsr, mode, stmt, name, scope.raw(), storage, nodeCallback, nameContext.raw()));
 				if (!hasYield) {
 					AH_OK(pt_expression_result_has_yield(propertyNameResult.raw(), hasYield));
 				}
@@ -1828,7 +1865,7 @@ public:
 				AH_SET(propertyHolderType, pt_mutating_scope_resolve_type_by_name(Z_OBJ_P(scope.raw()), Z_OBJ_P(varClass)));
 			} else {
 				AH_VAL(classContext, pt_expression_context_without_value_flow(context));
-				AH_SET(classResult, nsrProcessExprNode(nsr, stmt, varClass, scope.raw(), storage, nodeCallback, classContext.raw()));
+				AH_SET(classResult, walkTargetPart(nsr, mode, stmt, varClass, scope.raw(), storage, nodeCallback, classContext.raw()));
 				AH_SET(propertyHolderType, pt_expression_result_get_type(classResult.raw()));
 				AH_OK(pt_expression_result_has_yield(classResult.raw(), hasYield));
 				AH_SET(throwPoints, ahResultThrowPoints(classResult.raw()));
@@ -1844,7 +1881,7 @@ public:
 				propertyName = zv::Val::copyOf(zv::Ref(AH_PROP(name, name)));
 			} else {
 				AH_VAL(nameContext, pt_expression_context_without_value_flow(context));
-				AH_SET(propertyNameResult, nsrProcessExprNode(nsr, stmt, name, scope.raw(), storage, nodeCallback, nameContext.raw()));
+				AH_SET(propertyNameResult, walkTargetPart(nsr, mode, stmt, name, scope.raw(), storage, nodeCallback, nameContext.raw()));
 				AH_OK(pt_expression_result_has_yield_or(propertyNameResult.raw(), hasYield));
 				{
 					AH_VAL(points, ahResultThrowPoints(propertyNameResult.raw()));
@@ -1939,7 +1976,7 @@ public:
 		}
 
 		AH_VAL(fallbackContext, pt_expression_context_without_value_flow(context));
-		AH_VAL(varResult, nsrProcessExprNode(nsr, stmt, var, scope.raw(), storage, nodeCallback, fallbackContext.raw()));
+		AH_VAL(varResult, walkTargetPart(nsr, mode, stmt, var, scope.raw(), storage, nodeCallback, fallbackContext.raw()));
 		AH_OK(pt_expression_result_has_yield(varResult.raw(), hasYield));
 		{
 			AH_VAL(points, ahResultThrowPoints(varResult.raw()));
@@ -5452,13 +5489,15 @@ zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zv
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("applywrite"), 8, argv);
 }
 
-zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult)
+zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult, bool targetWalked)
 {
-	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).processVirtualAssign(nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult);
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).processVirtualAssign(nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult, targetWalked);
 	zval null = {};
 	ZVAL_NULL(&null);
-	zv::Args argv{nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult != NULL ? assignedExprResult : &null};
-	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 8, argv);
+	zval walked = {};
+	ZVAL_BOOL(&walked, targetWalked);
+	zv::Args argv{nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult != NULL ? assignedExprResult : &null, &walked};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 9, argv);
 }
 
 zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue)
@@ -5531,7 +5570,8 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 
 	cls.method(sigs::processVirtualAssign, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *nodeScopeResolver, *scope, *storage, *stmt, *var, *assignedExpr, *nodeCallback, *assignedExprResult = NULL;
-		ZEND_PARSE_PARAMETERS_START(7, 8)
+		bool targetWalked = false;
+		ZEND_PARSE_PARAMETERS_START(7, 9)
 			Z_PARAM_OBJECT(nodeScopeResolver)
 			Z_PARAM_OBJECT(scope)
 			Z_PARAM_OBJECT(storage)
@@ -5541,8 +5581,9 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 			Z_PARAM_ZVAL(nodeCallback)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_OBJECT_OR_NULL(assignedExprResult)
+			Z_PARAM_BOOL(targetWalked)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processVirtualAssign(nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult));
+		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processVirtualAssign(nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, assignedExprResult, targetWalked));
 	});
 
 	cls.method(sigs::prepareTarget, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -261,12 +261,12 @@ zv::Val dnhCreateSubjectTypes(zval *helper, zval *scope, zval *subject, zval *su
 /* AssignTargetWalkMode::readModifyWrite() / coalesceReadModifyWrite() */
 zv::Val walkModeReadModifyWrite()
 {
-	return pt_assign_target_walk_mode_new(false, true, false);
+	return pt_assign_target_walk_mode_new(false, true, false, false);
 }
 
 zv::Val walkModeCoalesceReadModifyWrite()
 {
-	return pt_assign_target_walk_mode_new(true, true, true);
+	return pt_assign_target_walk_mode_new(true, true, true, false);
 }
 
 /* InternalThrowPoint::createExplicit($scope, $type, $node, $canContainAnyThrowable) */

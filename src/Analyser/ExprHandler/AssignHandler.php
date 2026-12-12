@@ -591,7 +591,7 @@ final class AssignHandler implements ExprHandler
 	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
-	public function processVirtualAssign(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, Node\Stmt $stmt, Expr $var, Expr $assignedExpr, callable $nodeCallback, ?ExpressionResult $assignedExprResult = null): ExpressionResult
+	public function processVirtualAssign(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, Node\Stmt $stmt, Expr $var, Expr $assignedExpr, callable $nodeCallback, ?ExpressionResult $assignedExprResult = null, bool $targetWalked = false): ExpressionResult
 	{
 		// work off an available result for the assigned expr: passed by the
 		// caller, or fabricated from a type-carrying virtual node - threaded
@@ -616,7 +616,7 @@ final class AssignHandler implements ExprHandler
 			$assignedExpr,
 			$virtualAssignNodeCallback,
 			ExpressionContext::createDeep(),
-			AssignTargetWalkMode::virtualAssign(),
+			$targetWalked ? AssignTargetWalkMode::virtualAssignOfWalkedTarget() : AssignTargetWalkMode::virtualAssign(),
 		);
 
 		return $this->applyWrite(
@@ -674,6 +674,35 @@ final class AssignHandler implements ExprHandler
 	}
 
 	/**
+	 * Walks a sub-expression of the assignment target. When the caller walked
+	 * the target just before (the operand of ++ and --), the stored result is
+	 * read at the current position instead: a second walk would repeat the
+	 * sub-expression's side effects, as in `$a[$i++]++`.
+	 *
+	 * @param callable(Node $node, Scope $scope): void $nodeCallback
+	 */
+	private function walkTargetPart(
+		NodeScopeResolver $nodeScopeResolver,
+		AssignTargetWalkMode $mode,
+		Node\Stmt $stmt,
+		Expr $part,
+		MutatingScope $scope,
+		ExpressionResultStorage $storage,
+		callable $nodeCallback,
+		ExpressionContext $context,
+	): ExpressionResult
+	{
+		if ($mode->isTargetWalked()) {
+			$storedResult = $storage->findExpressionResult($part);
+			if ($storedResult !== null) {
+				return $storedResult->atAskPosition($scope);
+			}
+		}
+
+		return $nodeScopeResolver->processExprNode($stmt, $part, $scope, $storage, $nodeCallback, $context);
+	}
+
+	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
 	private function doPrepareTarget(
@@ -724,6 +753,15 @@ final class AssignHandler implements ExprHandler
 				if ($mode->issetSemanticsForRead()) {
 					$targetChainResults[spl_object_id($var)] = $targetReadResult;
 				}
+			} elseif ($mode->isTargetWalked() && !is_string($var->name)) {
+				// the caller walked the dynamic name: read its result here, so
+				// applyWrite() does not walk the name again
+				$variableNameResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+				$hasYield = $variableNameResult->hasYield();
+				$throwPoints = $variableNameResult->getThrowPoints();
+				$impurePoints = $variableNameResult->getImpurePoints();
+				$isAlwaysTerminating = $variableNameResult->isAlwaysTerminating();
+				$scope = $variableNameResult->getScope();
 			}
 
 			return new PreparedAssignTarget(
@@ -761,7 +799,7 @@ final class AssignHandler implements ExprHandler
 			if ($enterExpressionAssign) {
 				$scope = $scope->enterExpressionAssign($var, false);
 			}
-			$varResult = $nodeScopeResolver->processExprNode($stmt, $var, $scope, $storage, $nodeCallback, $context->enterDeep());
+			$varResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var, $scope, $storage, $nodeCallback, $context->enterDeep());
 			$hasYield = $varResult->hasYield();
 			$throwPoints = $varResult->getThrowPoints();
 			$impurePoints = $varResult->getImpurePoints();
@@ -838,7 +876,7 @@ final class AssignHandler implements ExprHandler
 					}
 					// process the dimension first, then consume its ExpressionResult
 					// (single-pass inside-out) rather than reading it before processExprNode()
-					$result = $nodeScopeResolver->processExprNode($stmt, $dimExpr, $scope, $storage, $nodeCallback, $context->enterDeep());
+					$result = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $dimExpr, $scope, $storage, $nodeCallback, $context->enterDeep());
 					$dimResults[$key] = $result;
 					$offsetTypes[] = [$result->getType(), $dimFetch];
 					$offsetNativeTypes[] = [$result->getNativeType(), $dimFetch];
@@ -968,7 +1006,7 @@ final class AssignHandler implements ExprHandler
 
 		if ($var instanceof PropertyFetch) {
 			$scopeBeforeVar = $scope;
-			$objectResult = $nodeScopeResolver->processExprNode($stmt, $var->var, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+			$objectResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var->var, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 			$hasYield = $objectResult->hasYield();
 			$throwPoints = $objectResult->getThrowPoints();
 			$impurePoints = $objectResult->getImpurePoints();
@@ -980,7 +1018,7 @@ final class AssignHandler implements ExprHandler
 			if ($var->name instanceof Node\Identifier) {
 				$propertyName = $var->name->name;
 			} else {
-				$propertyNameResult = $nodeScopeResolver->processExprNode($stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+				$propertyNameResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 				$hasYield = $hasYield || $propertyNameResult->hasYield();
 				$throwPoints = array_merge($throwPoints, $propertyNameResult->getThrowPoints());
 				$impurePoints = array_merge($impurePoints, $propertyNameResult->getImpurePoints());
@@ -1038,7 +1076,7 @@ final class AssignHandler implements ExprHandler
 			if ($var->class instanceof Node\Name) {
 				$propertyHolderType = $scope->resolveTypeByName($var->class);
 			} else {
-				$classResult = $nodeScopeResolver->processExprNode($stmt, $var->class, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+				$classResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var->class, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 				$propertyHolderType = $classResult->getType();
 				$hasYield = $classResult->hasYield();
 				$throwPoints = $classResult->getThrowPoints();
@@ -1052,7 +1090,7 @@ final class AssignHandler implements ExprHandler
 			if ($var->name instanceof Node\Identifier) {
 				$propertyName = $var->name->name;
 			} else {
-				$propertyNameResult = $nodeScopeResolver->processExprNode($stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+				$propertyNameResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 				$hasYield = $hasYield || $propertyNameResult->hasYield();
 				$throwPoints = array_merge($throwPoints, $propertyNameResult->getThrowPoints());
 				$impurePoints = array_merge($impurePoints, $propertyNameResult->getImpurePoints());
@@ -1165,7 +1203,7 @@ final class AssignHandler implements ExprHandler
 			);
 		}
 
-		$varResult = $nodeScopeResolver->processExprNode($stmt, $var, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
+		$varResult = $this->walkTargetPart($nodeScopeResolver, $mode, $stmt, $var, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 		$hasYield = $varResult->hasYield();
 		$throwPoints = array_merge($throwPoints, $varResult->getThrowPoints());
 		$impurePoints = array_merge($impurePoints, $varResult->getImpurePoints());

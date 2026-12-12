@@ -512,7 +512,7 @@ zv::Val assignHandlerProcessVirtualAssign(zval *assignHandler, zval *nodeScopeRe
 		zend_throw_error(NULL, "Call to a member function processVirtualAssign() on %s", zend_zval_value_name(assignHandler));
 		return zv::Val();
 	}
-	return pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL);
+	return pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL, false);
 }
 
 /* TemplateArgumentObserver */

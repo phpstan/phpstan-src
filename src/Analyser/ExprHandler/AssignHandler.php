@@ -952,6 +952,8 @@ final class AssignHandler implements ExprHandler
 					$offsetNativeTypes[] = [$result->getNativeType(), $dimFetch];
 					$hasYield = $hasYield || $result->hasYield();
 					$throwPoints = array_merge($throwPoints, $result->getThrowPoints());
+					$impurePoints = array_merge($impurePoints, $result->getImpurePoints());
+					$isAlwaysTerminating = $isAlwaysTerminating || $result->isAlwaysTerminating();
 
 					$dimNodeResult = $result;
 					$fabricatedResult = $this->expressionResultFactory->create(
@@ -1146,6 +1148,11 @@ final class AssignHandler implements ExprHandler
 			} else {
 				$classResult = $nodeScopeResolver->processExprNode($stmt, $var->class, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 				$propertyHolderType = $classResult->getType();
+				$hasYield = $classResult->hasYield();
+				$throwPoints = $classResult->getThrowPoints();
+				$impurePoints = $classResult->getImpurePoints();
+				$isAlwaysTerminating = $classResult->isAlwaysTerminating();
+				$scope = $classResult->getScope();
 			}
 
 			$propertyName = null;
@@ -1154,10 +1161,10 @@ final class AssignHandler implements ExprHandler
 				$propertyName = $var->name->name;
 			} else {
 				$propertyNameResult = $nodeScopeResolver->processExprNode($stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
-				$hasYield = $propertyNameResult->hasYield();
-				$throwPoints = $propertyNameResult->getThrowPoints();
-				$impurePoints = $propertyNameResult->getImpurePoints();
-				$isAlwaysTerminating = $propertyNameResult->isAlwaysTerminating();
+				$hasYield = $hasYield || $propertyNameResult->hasYield();
+				$throwPoints = array_merge($throwPoints, $propertyNameResult->getThrowPoints());
+				$impurePoints = array_merge($impurePoints, $propertyNameResult->getImpurePoints());
+				$isAlwaysTerminating = $isAlwaysTerminating || $propertyNameResult->isAlwaysTerminating();
 				$scope = $propertyNameResult->getScope();
 			}
 
@@ -1340,10 +1347,11 @@ final class AssignHandler implements ExprHandler
 				throw new ShouldNotHappenException();
 			}
 			$result = $valueResult;
-			$hasYield = $result->hasYield();
-			$throwPoints = $result->getThrowPoints();
-			$impurePoints = $result->getImpurePoints();
-			$isAlwaysTerminating = $result->isAlwaysTerminating();
+			// a read-modify-write target walked its dynamic name in prepareTarget()
+			$hasYield = $hasYield || $result->hasYield();
+			$throwPoints = array_merge($throwPoints, $result->getThrowPoints());
+			$impurePoints = array_merge($impurePoints, $result->getImpurePoints());
+			$isAlwaysTerminating = $isAlwaysTerminating || $result->isAlwaysTerminating();
 			$scopeBeforeAssignEval = $scope;
 			$scope = $result->getScope();
 			if (is_string($var->name)) {

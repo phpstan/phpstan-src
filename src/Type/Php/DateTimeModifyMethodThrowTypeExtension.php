@@ -8,11 +8,10 @@ use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use Throwable;
 use function count;
 use function in_array;
@@ -37,32 +36,19 @@ final class DateTimeModifyMethodThrowTypeExtension implements DynamicMethodThrow
 			return null;
 		}
 
-		$valueType = $scope->getType($args[0]->value);
-		$constantStrings = $valueType->getConstantStrings();
-
-		foreach ($constantStrings as $constantString) {
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString): bool {
 			// modify() only throws since PHP 8.3, before that it warns and returns false.
 			// The analysed version can be 8.3+ while this process runs on an older one,
 			// so detect the failure through the return value instead of the exception.
 			try {
 				$dateTime = new DateTime();
-				$result = @$dateTime->modify($constantString->getValue());
+				return @$dateTime->modify($constantString->getValue()) !== false;
 			} catch (Throwable) {
-				$result = false;
+				return false;
 			}
+		});
 
-			if ($result === false) {
-				return $this->exceptionType($scope);
-			}
-
-			$valueType = TypeCombinator::remove($valueType, $constantString);
-		}
-
-		if (!$valueType instanceof NeverType) {
-			return $this->exceptionType($scope);
-		}
-
-		return null;
+		return $accepted ? null : $this->exceptionType($scope);
 	}
 
 	private function exceptionType(Scope $scope): Type

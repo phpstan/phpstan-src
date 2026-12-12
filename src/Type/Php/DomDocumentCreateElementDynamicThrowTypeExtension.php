@@ -8,11 +8,10 @@ use PhpParser\Node\Expr\MethodCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use function extension_loaded;
 
 #[AutowiredService]
@@ -33,25 +32,18 @@ final class DomDocumentCreateElementDynamicThrowTypeExtension implements Dynamic
 			return new ObjectType(DOMException::class);
 		}
 
-		$argType = $scope->getType($args[0]->value);
-
 		$doc = new DOMDocument();
-
-		foreach ($argType->getConstantStrings() as $constantString) {
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString) use ($doc): bool {
 			try {
 				$doc->createElement($constantString->getValue());
 			} catch (DOMException) {
-				return new ObjectType(DOMException::class);
+				return false;
 			}
 
-			$argType = TypeCombinator::remove($argType, $constantString);
-		}
+			return true;
+		});
 
-		if (!$argType instanceof NeverType) {
-			return new ObjectType(DOMException::class);
-		}
-
-		return null;
+		return $accepted ? null : new ObjectType(DOMException::class);
 	}
 
 }

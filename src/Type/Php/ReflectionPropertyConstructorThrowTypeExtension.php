@@ -7,10 +7,9 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicStaticMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use ReflectionProperty;
 use function count;
 
@@ -34,33 +33,24 @@ final class ReflectionPropertyConstructorThrowTypeExtension implements DynamicSt
 			return $methodReflection->getThrowType();
 		}
 
-		$valueType = $scope->getType($args[0]->value);
 		$propertyType = $scope->getType($args[1]->value);
-		foreach ($valueType->getConstantStrings() as $constantString) {
-			if (!$this->reflectionProvider->hasClass($constantString->getValue())) {
-				return $methodReflection->getThrowType();
+		$reflectionProvider = $this->reflectionProvider;
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString) use ($reflectionProvider, $propertyType): bool {
+			if (!$reflectionProvider->hasClass($constantString->getValue())) {
+				return false;
 			}
 
-			$classReflection = $this->reflectionProvider->getClass($constantString->getValue());
+			$classReflection = $reflectionProvider->getClass($constantString->getValue());
 			foreach ($propertyType->getConstantStrings() as $constantPropertyString) {
 				if (!$classReflection->hasInstanceProperty($constantPropertyString->getValue())) {
-					return $methodReflection->getThrowType();
+					return false;
 				}
 			}
 
-			$valueType = TypeCombinator::remove($valueType, $constantString);
-		}
-
-		if (!$valueType instanceof NeverType) {
-			return $methodReflection->getThrowType();
-		}
-
-		// Look for non constantStrings value.
-		foreach ($propertyType->getConstantStrings() as $constantPropertyString) {
-			$propertyType = TypeCombinator::remove($propertyType, $constantPropertyString);
-		}
-
-		if (!$propertyType instanceof NeverType) {
+			return true;
+		});
+		// the property name must be a constant string too
+		if (!$accepted || !ConstantStringArgumentHelper::acceptsEveryConstantString($propertyType, static fn (): bool => true)) {
 			return $methodReflection->getThrowType();
 		}
 

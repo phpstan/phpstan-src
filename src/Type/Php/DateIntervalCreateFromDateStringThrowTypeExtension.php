@@ -7,10 +7,9 @@ use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicStaticMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use Throwable;
 use function count;
 
@@ -35,31 +34,18 @@ final class DateIntervalCreateFromDateStringThrowTypeExtension implements Dynami
 			return null;
 		}
 
-		$valueType = $scope->getType($args[0]->value);
-		$constantStrings = $valueType->getConstantStrings();
-
-		foreach ($constantStrings as $constantString) {
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString): bool {
 			// createFromDateString() only throws since PHP 8.3, before that it warns and returns false.
 			// The analysed version can be 8.3+ while this process runs on an older one,
 			// so detect the failure through the return value instead of the exception.
 			try {
-				$result = @DateInterval::createFromDateString($constantString->getValue());
+				return @DateInterval::createFromDateString($constantString->getValue()) !== false;
 			} catch (Throwable) {
-				$result = false;
+				return false;
 			}
+		});
 
-			if ($result === false) {
-				return $methodReflection->getThrowType();
-			}
-
-			$valueType = TypeCombinator::remove($valueType, $constantString);
-		}
-
-		if (!$valueType instanceof NeverType) {
-			return $methodReflection->getThrowType();
-		}
-
-		return null;
+		return $accepted ? null : $methodReflection->getThrowType();
 	}
 
 }

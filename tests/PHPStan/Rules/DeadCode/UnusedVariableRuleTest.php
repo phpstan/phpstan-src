@@ -23,6 +23,11 @@ class UnusedVariableRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15411.php'], []);
 	}
 
+	public function testBug16008(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16008.php'], []);
+	}
+
 	public function testThrowableCatchAfterDocumentedException(): void
 	{
 		$this->analyse([__DIR__ . '/data/unused-variable-throwable-catch.php'], []);

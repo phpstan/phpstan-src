@@ -114,7 +114,7 @@ final class IfHandler implements StmtHandler
 				$throwPoints = array_merge($throwPoints, $branchScopeStatementResult->getThrowPoints());
 				$impurePoints = array_merge($impurePoints, $branchScopeStatementResult->getImpurePoints());
 				$branchScope = $branchScopeStatementResult->getScope();
-				$finalScope = $branchScopeStatementResult->isAlwaysTerminating() ? $finalScope : $branchScope->mergeWith($finalScope, true);
+				$finalScope = $branchScopeStatementResult->isAlwaysTerminating() ? $finalScope : $branchScope->mergeWith($finalScope, true, false, $entryScope);
 				$alwaysTerminating = $alwaysTerminating && $branchScopeStatementResult->isAlwaysTerminating();
 				if (count($branchScopeStatementResult->getEndStatements()) > 0) {
 					$endStatements = array_merge($endStatements, $branchScopeStatementResult->getEndStatements());
@@ -140,7 +140,7 @@ final class IfHandler implements StmtHandler
 
 		if ($stmt->else === null) {
 			if (!$ifAlwaysTrue && !$lastElseIfConditionIsTrue) {
-				$finalScope = $scope->mergeWith($finalScope, true);
+				$finalScope = $scope->mergeWith($finalScope, true, false, $entryScope);
 				$alwaysTerminating = false;
 			}
 		} else {
@@ -153,7 +153,7 @@ final class IfHandler implements StmtHandler
 				$throwPoints = array_merge($throwPoints, $branchScopeStatementResult->getThrowPoints());
 				$impurePoints = array_merge($impurePoints, $branchScopeStatementResult->getImpurePoints());
 				$branchScope = $branchScopeStatementResult->getScope();
-				$finalScope = $branchScopeStatementResult->isAlwaysTerminating() ? $finalScope : $branchScope->mergeWith($finalScope, true);
+				$finalScope = $branchScopeStatementResult->isAlwaysTerminating() ? $finalScope : $branchScope->mergeWith($finalScope, true, false, $entryScope);
 				$alwaysTerminating = $alwaysTerminating && $branchScopeStatementResult->isAlwaysTerminating();
 				if (count($branchScopeStatementResult->getEndStatements()) > 0) {
 					$endStatements = array_merge($endStatements, $branchScopeStatementResult->getEndStatements());

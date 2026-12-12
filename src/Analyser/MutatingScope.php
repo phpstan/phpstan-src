@@ -5156,14 +5156,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/**
 	 * $joinsIterations marks a join of states from different loop iterations,
 	 * such as a loop head joining the back edge with the loop's entry.
+	 * $branchedFrom is the scope both merged states branched from: a conditional
+	 * expression one branch gained since then survives the merge, widened by the
+	 * other branch's state of its target.
 	 */
-	public function mergeWith(?self $otherScope, bool $preserveVacuousConditionals = false, bool $joinsIterations = false): self
+	public function mergeWith(?self $otherScope, bool $preserveVacuousConditionals = false, bool $joinsIterations = false, ?self $branchedFrom = null): self
 	{
 		if ($otherScope === null || $otherScope === $this) {
 			return $this;
 		}
 
-		$merged = $this->mergeWithVariableState($otherScope, $preserveVacuousConditionals, $joinsIterations)->addTemplateArgumentConstraints($otherScope->getTemplateArgumentConstraints());
+		$merged = $this->mergeWithVariableState($otherScope, $preserveVacuousConditionals, $joinsIterations, $branchedFrom)->addTemplateArgumentConstraints($otherScope->getTemplateArgumentConstraints());
 		if (
 			$merged->templateArgumentConstraints === null
 			|| $merged->templateArgumentFrame === null
@@ -5262,7 +5265,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $constraints;
 	}
 
-	private function mergeWithVariableState(?self $otherScope, bool $preserveVacuousConditionals, bool $joinsIterations): self
+	private function mergeWithVariableState(?self $otherScope, bool $preserveVacuousConditionals, bool $joinsIterations, ?self $branchedFrom): self
 	{
 		if ($otherScope === null || $this === $otherScope) {
 			return $this;
@@ -5289,14 +5292,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$conditionalExpressions = $this->preserveVacuousConditionalExpressions(
 				$conditionalExpressions,
 				$this->conditionalExpressions,
+				$ourExpressionTypes,
 				$theirExpressionTypes,
 				$joinsIterations,
+				$branchedFrom?->conditionalExpressions,
 			);
 			$conditionalExpressions = $this->preserveVacuousConditionalExpressions(
 				$conditionalExpressions,
 				$otherScope->conditionalExpressions,
+				$theirExpressionTypes,
 				$ourExpressionTypes,
 				$joinsIterations,
+				$branchedFrom?->conditionalExpressions,
 			);
 		}
 		$conditionalExpressions = $this->mergeSameGuardConditionalExpressions(
@@ -5524,6 +5531,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * true there), or the other branch's flat state for the holder's target
 	 * already satisfies the holder's consequent (subtype with at-least-as-strong
 	 * certainty) - the consequent then holds on both paths under the guard.
+	 * Otherwise a holder the branch gained since the scope both branches came
+	 * from, with guards of finite types, survives with the other branch's state
+	 * of the target joined into its consequent. A holder the branch had all
+	 * along, which the other branch dropped by writing its target, does not:
+	 * if-chains writing one variable would carry every earlier guard along.
 	 *
 	 * A join of different loop iterations rescues no holder about a call: the
 	 * next iteration evaluates the call again, and narrowing that new result
@@ -5531,14 +5543,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 *
 	 * @param array<string, ConditionalExpressionHolder[]> $currentConditionalExpressions
 	 * @param array<string, ConditionalExpressionHolder[]> $sourceConditionalExpressions
+	 * @param array<string, ExpressionTypeHolder> $sourceExpressionTypes
 	 * @param array<string, ExpressionTypeHolder> $otherExpressionTypes
+	 * @param array<string, ConditionalExpressionHolder[]>|null $branchedFromConditionalExpressions
 	 * @return array<string, ConditionalExpressionHolder[]>
 	 */
 	private function preserveVacuousConditionalExpressions(
 		array $currentConditionalExpressions,
 		array $sourceConditionalExpressions,
+		array $sourceExpressionTypes,
 		array $otherExpressionTypes,
 		bool $joinsIterations,
+		?array $branchedFromConditionalExpressions,
 	): array
 	{
 		// holders share guards: whether the other side rules out a guard type,
@@ -5591,19 +5607,42 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 
-				if (!$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
-					continue;
-				}
-
 				// Array shapes are unsealed in isSuperTypeOf(): array{a?: int} is a supertype
 				// of array{a?: int, b: int}, yet applying the holder would drop the 'b' key
 				// the other branch tracks. The consequent only holds on both paths when the
 				// other branch's state adds nothing to it.
-				if (!TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType())->equals($typeHolder->getType())) {
+				$joinedType = TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType());
+				if ($joinedType->equals($typeHolder->getType())) {
+					$currentConditionalExpressions[$exprString][$key] = $holder;
 					continue;
 				}
 
-				$currentConditionalExpressions[$exprString][$key] = $holder;
+				if ($branchedFromConditionalExpressions === null || isset($branchedFromConditionalExpressions[$exprString][$key])) {
+					continue;
+				}
+
+				// Otherwise the guard leaves the target the consequent on this path and
+				// its state on the other one. Only guards of a few known values match
+				// exactly what they say: a guard like list<string> also matches the
+				// empty array another branch may have assigned.
+				foreach ($holder->getConditionExpressionTypeHolders() as $guardTypeHolder) {
+					if (count($guardTypeHolder->getType()->getFiniteTypes()) === 0) {
+						continue 2;
+					}
+				}
+
+				// widened like the joins of scopes; it tells something only when this
+				// path's state is not already in it
+				$widenedType = TypeCombinator::widen($joinedType);
+				$sourceTargetHolder = $sourceExpressionTypes[$exprString] ?? null;
+				if ($sourceTargetHolder === null || $widenedType->isSuperTypeOf($sourceTargetHolder->getType())->yes()) {
+					continue;
+				}
+				$widenedHolder = new ConditionalExpressionHolder(
+					$holder->getConditionExpressionTypeHolders(),
+					new ExpressionTypeHolder($typeHolder->getExpr(), $widenedType, $typeHolder->getCertainty()),
+				);
+				$currentConditionalExpressions[$exprString][$widenedHolder->getKey()] = $widenedHolder;
 			}
 		}
 

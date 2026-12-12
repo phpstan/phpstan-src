@@ -56,7 +56,7 @@ class HelloWorld
 		}
 
 		if ($foo) {
-			assertType('1|2|3|10', $data);
+			assertType('3|10', $data);
 			assertType('bool', $update);
 		} else {
 			assertType('1|2', $data);

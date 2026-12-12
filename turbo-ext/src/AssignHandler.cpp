@@ -3754,6 +3754,8 @@ private:
 		}
 
 		zend_long lastDimKey = (zend_long) zend_hash_num_elements(dimFetchStack) - 1;
+		zend_long firstKeyReadingRoot;
+		AH_OKB(findFirstKeyReadingWrittenRoot(dimFetchStack, scope, firstKeyReadingRoot));
 		zv::Val computedContainerValues = ahEmptyArray();
 		zv::Val writeBases = ahEmptyArray();
 		HashTable *stack = offsetValueTypeStack.table();
@@ -3778,6 +3780,9 @@ private:
 				}
 				if (!literalKey) {
 					AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				}
+				if (sameOffset && firstKeyReadingRoot >= 0) {
+					sameOffset = (zend_long) (offsetCount - 1 - reversedIndex) < firstKeyReadingRoot;
 				}
 			}
 			if (sameOffset) {
@@ -3878,6 +3883,7 @@ private:
 			zend_ulong key = entry.indexKey();
 			zval *dimFetch = entry.value().deref().raw();
 			if (Z_TYPE_P(AH_PROP(dimFetch, dim)) == IS_NULL) continue;
+			if (firstKeyReadingRoot >= 0 && (zend_long) key >= firstKeyReadingRoot) continue;
 
 			zv::Val additionalValueType;
 			zval *computed = zend_hash_index_find(Z_ARRVAL_P(computedContainerValues.raw()), key);
@@ -3905,6 +3911,34 @@ private:
 
 		valueToWriteOut = std::move(valueToWrite);
 		additionalExpressionsOut = std::move(additionalExpressions);
+		return true;
+	}
+
+	/* (twin findFirstKeyReadingWrittenRoot()) the position in the chain,
+	 * innermost link first, of the first link whose key reads the variable or
+	 * property the write changes, like `$list[count($list)]`; -1 where the twin
+	 * returns null; false = pending exception */
+	[[nodiscard]] bool findFirstKeyReadingWrittenRoot(HashTable *dimFetchStack, zval *scope, zend_long &out) const
+	{
+		out = -1;
+		zval *root = AH_PROP(zend_hash_index_find(dimFetchStack, 0), var);
+		zval *exprPrinter = prop(slots::exprPrinter);
+		zv::Str rootKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(root), exprPrinter));
+		AH_OKB(!rootKey.isNull());
+		for (auto entry : zv::TableRef(dimFetchStack)) {
+			zval *dim = AH_PROP(entry.value().deref().raw(), dim);
+			if (Z_TYPE_P(dim) == IS_NULL || ahIs(dim, PT_CLASS_SCALAR_STRING) || ahIs(dim, PT_CLASS_SCALAR_INT)) continue;
+			zv::Str dimKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(dim), exprPrinter));
+			AH_OKB(!dimKey.isNull());
+			bool failed = false;
+			bool should = pt_scope_ops_should_invalidate_expression(scope, exprPrinter, rootKey.get(), root, Z_OBJ_P(dim), dimKey.get(), false, NULL, false, NULL, &failed);
+			AH_OKB(!failed);
+			if (should) {
+				out = (zend_long) entry.indexKey();
+				return true;
+			}
+		}
+
 		return true;
 	}
 

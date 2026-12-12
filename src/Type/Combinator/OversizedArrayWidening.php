@@ -6,9 +6,9 @@ use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Accessory\OversizedArrayType;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
-use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ConstantScalarType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\TemplateType;
@@ -25,7 +25,9 @@ use function count;
  * The last step: every non-empty shape degrades to an oversized general array
  * of its generalized keys and values, and when every array degraded, they
  * merge into one. Empty shapes stay as they are - with the oversized
- * accessory, they would be a contradictory `array{}&oversized-array`.
+ * accessory, they would be a contradictory `array{}&oversized-array`. Shapes
+ * whose keys are all optional can be empty too, so they degrade to the union
+ * of `array{}` and their oversized non-empty part.
  *
  * The constant scalar keys and values generalize only when the types hold more
  * values than ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT. Shapes that degrade
@@ -69,6 +71,13 @@ final class OversizedArrayWidening implements WideningStep
 				$eachIsOversized = false;
 			}
 
+			if ($isOversized && $result instanceof UnionType && !$result instanceof TemplateType && !$result instanceof BenevolentUnionType) {
+				foreach ($result->getTypes() as $member) {
+					$results[] = $member;
+				}
+				continue;
+			}
+
 			$results[] = $result;
 		}
 
@@ -81,13 +90,21 @@ final class OversizedArrayWidening implements WideningStep
 		$arrays = [];
 		$otherTypes = [];
 		$emptyMembers = [];
+		$hasPlainEmpty = false;
 		foreach ($results as $result) {
 			$members = $result instanceof UnionType && !$result instanceof TemplateType ? $result->getTypes() : [$result];
 			foreach ($members as $member) {
 				if (!$member->isArray()->yes()) {
 					$otherTypes[] = $member;
 				} elseif ($member->isConstantArray()->yes() && $member->isIterableAtLeastOnce()->no()) {
-					$emptyMembers[] = $member;
+					if (ArrayWidening::asShape($member) !== null) {
+						if (!$hasPlainEmpty) {
+							$emptyMembers[] = $member;
+							$hasPlainEmpty = true;
+						}
+					} else {
+						$emptyMembers[] = $member;
+					}
 				} else {
 					$arrays[] = $member;
 				}
@@ -98,15 +115,22 @@ final class OversizedArrayWidening implements WideningStep
 		}
 
 		$eachIsList = true;
+		$canBeEmpty = false;
 		$keyTypes = [];
 		$valueTypes = [];
 		foreach ($arrays as $array) {
 			$keyTypes[] = $array->getIterableKeyType();
 			$valueTypes[] = $array->getIterableValueType();
+			if (!$array->isIterableAtLeastOnce()->yes()) {
+				$canBeEmpty = true;
+			}
 			if ($array->isList()->yes()) {
 				continue;
 			}
 			$eachIsList = false;
+		}
+		if ($canBeEmpty && !$hasPlainEmpty) {
+			$emptyMembers[] = new ConstantArrayType([], []);
 		}
 
 		$keyType = TypeCombinator::union(...$keyTypes);
@@ -121,21 +145,11 @@ final class OversizedArrayWidening implements WideningStep
 
 	private static function degrade(ConstantArrayType $type, bool $keepConstants): Type
 	{
-		$isList = true;
+		$isList = $type->isList()->yes();
 		$valueTypes = [];
 		$keyTypes = [];
-		$nextAutoIndex = 0;
 		$innerValueTypes = $type->getValueTypes();
 		foreach ($type->getKeyTypes() as $i => $innerKeyType) {
-			if (!$innerKeyType instanceof ConstantIntegerType) {
-				$isList = false;
-			} elseif ($innerKeyType->getValue() !== $nextAutoIndex) {
-				$isList = false;
-				$nextAutoIndex = $innerKeyType->getValue() + 1;
-			} else {
-				$nextAutoIndex++;
-			}
-
 			$generalizedKeyType = $keepConstants ? $innerKeyType : $innerKeyType->generalize(GeneralizePrecision::moreSpecific());
 			$keyTypes[$generalizedKeyType->describe(VerbosityLevel::precise())] = $generalizedKeyType;
 
@@ -170,11 +184,17 @@ final class OversizedArrayWidening implements WideningStep
 			$valueTypes[$generalizedValueType->describe(VerbosityLevel::precise())] = $generalizedValueType;
 		}
 
-		return self::oversizedArray(
+		$oversized = self::oversizedArray(
 			TypeCombinator::union(...array_values($keyTypes)),
 			TypeCombinator::widen(TypeCombinator::union(...array_values($valueTypes))),
 			$isList,
 		);
+
+		if (!$type->isIterableAtLeastOnce()->yes()) {
+			return TypeCombinator::union(new ConstantArrayType([], []), $oversized);
+		}
+
+		return $oversized;
 	}
 
 	private static function oversizedArray(Type $keyType, Type $valueType, bool $isList): Type

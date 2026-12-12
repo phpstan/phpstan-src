@@ -521,20 +521,24 @@ function parseCppMethods(string $file): array
 	}
 
 	// registrations by generated signature name their method through the
-	// file's `namespace sigs = ptdecl::<Stem>::sig;` alias
-	$signatures = preg_match('/^namespace sigs = ptdecl::(\w+)::sig;$/m', file_get_contents($file), $alias) === 1
-		? generatedSignatureNames($alias[1])
-		: [];
+	// file's `namespace sigs = ptdecl::<Stem>::sig;` alias, or another alias
+	// of a generated header, such as a trait's whose methods the class
+	// registers itself
+	$signatures = [];
+	preg_match_all('/^namespace (\w+) = ptdecl::(\w+)::sig;$/m', file_get_contents($file), $aliases, PREG_SET_ORDER);
+	foreach ($aliases as [, $aliasName, $stem]) {
+		$signatures[$aliasName] = generatedSignatureNames($stem);
+	}
 
 	foreach ($lines as $i => $lineText) {
 		if (
 			preg_match('/^\s*(?:static\s+)?PHP_METHOD\(\s*\w+\s*,\s*(\w+)\s*\)/', $lineText, $m) !== 1
 			&& preg_match('/^\s*(?:cls\.|\.)(?:method|traitMethod)(?:<[^(]*>)?\("(\w+)"/', $lineText, $m) !== 1
 		) {
-			if (preg_match('/^\s*cls\.(?:method|traitMethod)(?:<[^(]*>)?\(sigs::(\w+)/', $lineText, $sm) !== 1) {
+			if (preg_match('/^\s*cls\.(?:method|traitMethod)(?:<[^(]*>)?\((\w+)::(\w+)/', $lineText, $sm) !== 1 || !isset($signatures[$sm[1]])) {
 				continue;
 			}
-			$m = [1 => $signatures[$sm[1]] ?? $sm[1]];
+			$m = [1 => $signatures[$sm[1]][$sm[2]] ?? $sm[2]];
 		}
 		// prefer the handle-class member of the same (or underscore-suffixed) name
 		if (isset($handleClassMembers[$m[1]])) {

@@ -529,7 +529,13 @@ final class ArrayAlgebra
 
 		// literal arrays with their keys in different orders merge as shapes whose keys come in any order
 		if ($array->isKeyOrderKnown() && $otherType->isKeyOrderKnown() && !$array->sharesKeyOrderWith($otherType)) {
-			return self::tryUnionConstantArray($array->forgetKeyOrder(), $otherType->forgetKeyOrder());
+			$forgottenArray = $array->forgetKeyOrder();
+			$forgottenOtherType = $otherType->forgetKeyOrder();
+			if (!$forgottenArray->isKeyOrderKnown() || !$forgottenOtherType->isKeyOrderKnown()) {
+				return self::tryUnionConstantArray($forgottenArray, $forgottenOtherType);
+			}
+
+			return null;
 		}
 
 		// $bigger has every key of $smaller, or they cannot merge

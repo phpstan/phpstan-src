@@ -1765,6 +1765,7 @@ class ConstantArrayType implements Type
 	{
 		$offsetType = $offsetType->toArrayKey();
 		if ($offsetType instanceof ConstantIntegerType || $offsetType instanceof ConstantStringType) {
+			$offsetInt = $offsetType instanceof ConstantIntegerType ? $offsetType->getValue() : null;
 			foreach ($this->keyTypes as $i => $keyType) {
 				if ($keyType->getValue() !== $offsetType->getValue()) {
 					continue;
@@ -1795,13 +1796,39 @@ class ConstantArrayType implements Type
 					$this->isList,
 					in_array($i, $this->optionalKeys, true),
 				);
+				$newUnsealed = $this->unsealed;
 				if (!$preserveListCertainty) {
 					$newIsList = $newIsList->and(TrinaryLogic::createMaybe());
 				} elseif ($this->isList->yes() && $newIsList->no()) {
 					return new NeverType();
+				} elseif ($this->isList->yes() && $newIsList->yes() && $offsetInt !== null && $offsetInt >= 0) {
+					// A list lacking integer key N cannot contain any key >= N (nor negative/string keys or extras beyond N).
+					$truncatedKeyTypes = [];
+					$truncatedValueTypes = [];
+					$truncatedOptionalKeys = [];
+					$m = 0;
+					foreach ($newKeyTypes as $k2 => $newKeyType2) {
+						$normalizedKey = $newKeyType2->toArrayKey();
+						if (!$normalizedKey instanceof ConstantIntegerType || $normalizedKey->getValue() < 0 || $normalizedKey->getValue() >= $offsetInt) {
+							continue;
+						}
+						$truncatedKeyTypes[] = $newKeyType2;
+						$truncatedValueTypes[] = $newValueTypes[$k2];
+						if (in_array($k2, $newOptionalKeys, true)) {
+							$truncatedOptionalKeys[] = $m;
+						}
+						$m++;
+					}
+					$newKeyTypes = $truncatedKeyTypes;
+					$newValueTypes = $truncatedValueTypes;
+					$newOptionalKeys = $truncatedOptionalKeys;
+					if (count($newKeyTypes) === $offsetInt && $this->unsealed !== null && $this->isUnsealed()->yes()) {
+						$never = new NeverType(true);
+						$newUnsealed = [$never, $never];
+					}
 				}
 
-				return $this->recreate($newKeyTypes, $newValueTypes, $this->nextAutoIndexes, $newOptionalKeys, $newIsList, $this->unsealed);
+				return $this->recreate($newKeyTypes, $newValueTypes, $this->nextAutoIndexes, $newOptionalKeys, $newIsList, $newUnsealed);
 			}
 
 			return $this;
@@ -3477,6 +3504,11 @@ class ConstantArrayType implements Type
 		}
 
 		if ($this->unsealed === null || !$this->isUnsealed()->yes()) {
+			return $unsetResult;
+		}
+
+		$unsetConstantArrays = $unsetResult->getConstantArrays();
+		if ($unsetConstantArrays === [$unsetResult] && !$unsetConstantArrays[0]->isUnsealed()->yes()) {
 			return $unsetResult;
 		}
 

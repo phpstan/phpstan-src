@@ -3487,13 +3487,57 @@ public:
 
 				zend_long newIsList = isListAfterUnset(newKeyTypes.raw(), newOptionalKeys.raw(), isListValue, inArrayStrictLong(o, i));
 				if (UNEXPECTED(newIsList < 0)) return zv::Val();
+				zval *newUnsealedPtr = u;
+				zv::Val sealedUnsealed;
 				if (!preserveListCertainty) {
 					newIsList &= PT_TRI_MAYBE;
 				} else if (isListValue == PT_TRI_YES && newIsList == PT_TRI_NO) {
 					return neverType();
+				} else if (isListValue == PT_TRI_YES && newIsList == PT_TRI_YES && instanceof_function(offsetCe, pt_ce_constant_integer_type) && Z_TYPE_P(offsetValue.raw()) == IS_LONG && Z_LVAL_P(offsetValue.raw()) >= 0) {
+					zend_long offsetInt = Z_LVAL_P(offsetValue.raw());
+					zv::Arr truncatedKeyTypes = zv::Arr::create(newKeyTypes.arrRef().size());
+					zv::Arr truncatedValueTypes = zv::Arr::create(newValueTypes.arrRef().size());
+					zv::Arr truncatedOptionalKeys = zv::Arr::create(newOptionalKeys.arrRef().size());
+					zend_long mm = 0;
+					for (zv::ArrayEntry truncEntry : newKeyTypes.arrRef()) {
+						zend_long k2 = (zend_long) truncEntry.indexKey();
+						zval *newKeyType2 = truncEntry.value().deref().raw();
+						zv::Val normalizedKey = callType(Z_OBJ_P(newKeyType2), PT_LC("toarraykey"), 0, NULL);
+						if (UNEXPECTED(normalizedKey.isUndef())) return zv::Val();
+						if (!instanceof_function(Z_OBJCE_P(normalizedKey.raw()), pt_ce_constant_integer_type)) continue;
+						zend_long normVal;
+						if (UNEXPECTED(!pt_constant_integer_get_value(Z_OBJ_P(normalizedKey.raw()), normVal))) return zv::Val();
+						if (normVal < 0 || normVal >= offsetInt) continue;
+						truncatedKeyTypes.push(truncEntry.value());
+						zval *truncVal = zend_hash_index_find(newValueTypes.table(), (zend_ulong) k2);
+						if (truncVal == NULL) {
+							truncatedValueTypes.push(zv::Val::null());
+						} else {
+							truncatedValueTypes.push(zv::Ref(truncVal));
+						}
+						if (inArrayStrictLong(newOptionalKeys.raw(), k2)) {
+							truncatedOptionalKeys.push(zv::Val::integer(mm));
+						}
+						mm++;
+					}
+					newKeyTypes = std::move(truncatedKeyTypes);
+					newValueTypes = std::move(truncatedValueTypes);
+					newOptionalKeys = std::move(truncatedOptionalKeys);
+
+					if ((zend_long) newKeyTypes.arrRef().size() == offsetInt && Z_TYPE_P(u) != IS_NULL) {
+						zend_long unsealedness = thisIsUnsealed();
+						if (UNEXPECTED(unsealedness < 0)) return zv::Val();
+						if (unsealedness == PT_TRI_YES) {
+							zv::Val never = neverType(true);
+							if (UNEXPECTED(never.isUndef())) return zv::Val();
+							sealedUnsealed = pairOf(never.raw(), never.raw());
+							if (UNEXPECTED(sealedUnsealed.isUndef())) return zv::Val();
+							newUnsealedPtr = sealedUnsealed.raw();
+						}
+					}
 				}
 
-				return thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), pt_trinary_singleton(newIsList), u);
+				return thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), pt_trinary_singleton(newIsList), newUnsealedPtr);
 			}
 
 			return zv::Val::copyOf(zv::Ref(thisZv()));
@@ -8003,13 +8047,18 @@ private:
 			if (resultIsList == PT_TRI_NO) return neverType();
 		}
 
-		/* $this->unsealed === null || !$this->isUnsealed()->yes() */
+		/* $this->unsealed === null || !$this->isUnsealed()->yes() || ($unsetResult instanceof self && !$unsetResult->isUnsealed()->yes()) */
 		zval *u = unsealedSlot();
 		if (UNEXPECTED(u == NULL)) return zv::Val();
 		if (Z_TYPE_P(u) == IS_NULL) return unsetResult;
 		zend_long unsealedness = thisIsUnsealed();
 		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 		if (unsealedness != PT_TRI_YES) return unsetResult;
+		if (Z_TYPE_P(unsetResult.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(unsetResult.raw()), pt_ce_constant_array_type)) {
+			zend_long resultUnsealedness = pt_type_op_trinary(Z_OBJ_P(unsetResult.raw()), PT_OP_IS_UNSEALED, 0, NULL);
+			if (UNEXPECTED(resultUnsealedness < 0)) return zv::Val();
+			if (resultUnsealedness != PT_TRI_YES) return unsetResult;
+		}
 
 		zv::Val offsetType = callType(Z_OBJ_P(offsetTypeArg), PT_LC("toarraykey"), 0, NULL);
 		if (UNEXPECTED(offsetType.isUndef())) return zv::Val();

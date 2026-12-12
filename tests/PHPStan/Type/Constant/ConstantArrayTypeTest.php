@@ -7,6 +7,7 @@ use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\HasOffsetType;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\ArrayType;
@@ -1916,6 +1917,137 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$unset = $type->unsetOffset(new ConstantIntegerType(1), true);
 		$this->assertInstanceOf(ConstantArrayType::class, $unset);
 		$this->assertSame(TrinaryLogic::createYes()->describe(), $unset->isList()->describe());
+	}
+
+	public function testUnsetOffsetWithPreserveListCertaintyTruncatesTrailingOptionalKeys(): void
+	{
+		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->setOffsetValueType(new ConstantIntegerType(0), new StringType());
+		$builder->setOffsetValueType(new ConstantIntegerType(1), new StringType(), true);
+		$builder->setOffsetValueType(new ConstantIntegerType(2), new ConstantStringType('x'), true);
+		$list = TypeCombinator::intersect($builder->getArray(), new AccessoryArrayListType());
+		$this->assertInstanceOf(ConstantArrayType::class, $list);
+
+		// Narrowing !isset($list[1]) (preserveListCertainty: true) drops impossible trailing key 2
+		$narrowed = $list->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $narrowed);
+		$this->assertSame('array{string}', $narrowed->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $narrowed->isList()->describe());
+		$this->assertSame($list->getNextAutoIndexes(), $narrowed->getNextAutoIndexes());
+
+		// Writing key 1 after narrowing preserves ascending list order [0, 1] and merges cleanly
+		$written = $narrowed->setOffsetValueType(new ConstantIntegerType(1), new ConstantBooleanType(false));
+		$this->assertSame('array{string, false}', $written->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $written->isList()->describe());
+
+		$merged = TypeCombinator::union($written, $list);
+		$this->assertSame("array{string, false}|list{0: string, 1?: string, 2?: 'x'}", $merged->describe(VerbosityLevel::precise()));
+
+		// Runtime unset($list[1]) (preserveListCertainty: false) still keeps optional key 2 with isList=Maybe
+		$runtimeUnset = $list->unsetOffset(new ConstantIntegerType(1), false);
+		$this->assertSame("array{0: string, 2?: 'x'}", $runtimeUnset->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createMaybe()->describe(), $runtimeUnset->isList()->describe());
+
+		// Non-list array{0: string, 1?: string, 2?: 'x'} keeps optional key 2 when narrowing !isset($a[1])
+		$nonList = $builder->getArray();
+		$this->assertInstanceOf(ConstantArrayType::class, $nonList);
+		$narrowedNonList = $nonList->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertSame("array{0: string, 2?: 'x'}", $narrowedNonList->describe(VerbosityLevel::precise()));
+	}
+
+	public function testUnsetOffsetWithPreserveListCertaintyTruncatesAllOptionalListAndUnsealedList(): void
+	{
+		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->setOffsetValueType(new ConstantIntegerType(0), new StringType(), true);
+		$builder->setOffsetValueType(new ConstantIntegerType(1), new StringType(), true);
+		$builder->setOffsetValueType(new ConstantIntegerType(2), new ConstantStringType('x'), true);
+		$allOptionalList = TypeCombinator::intersect($builder->getArray(), new AccessoryArrayListType());
+		$this->assertInstanceOf(ConstantArrayType::class, $allOptionalList);
+
+		$withoutOne = $allOptionalList->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $withoutOne);
+		$this->assertSame('array{0?: string}', $withoutOne->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $withoutOne->isList()->describe());
+		$this->assertSame($allOptionalList->getNextAutoIndexes(), $withoutOne->getNextAutoIndexes());
+
+		$withoutZero = $allOptionalList->unsetOffset(new ConstantIntegerType(0), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $withoutZero);
+		$this->assertSame('array{}', $withoutZero->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $withoutZero->isList()->describe());
+		$this->assertSame($allOptionalList->getNextAutoIndexes(), $withoutZero->getNextAutoIndexes());
+
+		// Unsealed list: lacking key 1 seals the list at key 0
+		$unsealedBuilder = ConstantArrayTypeBuilder::createEmpty();
+		$unsealedBuilder->setOffsetValueType(new ConstantIntegerType(0), new StringType());
+		$unsealedBuilder->setOffsetValueType(new ConstantIntegerType(1), new StringType(), true);
+		$unsealedBuilder->makeUnsealed(IntegerRangeType::fromInterval(2, null), new IntegerType());
+		$unsealedList = TypeCombinator::intersect($unsealedBuilder->getArray(), new AccessoryArrayListType());
+		$this->assertInstanceOf(ConstantArrayType::class, $unsealedList);
+
+		$removedFromUnsealed = TypeCombinator::remove($unsealedList, new HasOffsetType(new ConstantIntegerType(1)));
+		$this->assertInstanceOf(ConstantArrayType::class, $removedFromUnsealed);
+		$this->assertSame('array{string}', $removedFromUnsealed->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $removedFromUnsealed->isList()->describe());
+		$this->assertSame(TrinaryLogic::createNo()->describe(), $removedFromUnsealed->isUnsealed()->describe());
+		$this->assertSame($unsealedList->getNextAutoIndexes(), $removedFromUnsealed->getNextAutoIndexes());
+	}
+
+	public function testUnsetOffsetWithPreserveListCertaintyPreservesNextAutoIndexes(): void
+	{
+		// PHP unset() never decrements nNextFreeElement even when the remaining array is still a list
+		$afterConditionalUnset = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+			[new ConstantStringType('a'), new ConstantStringType('b')],
+			[2],
+			[1],
+			TrinaryLogic::createYes(),
+		);
+		$narrowed = $afterConditionalUnset->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $narrowed);
+		$this->assertSame([2], $narrowed->getNextAutoIndexes());
+		$appended = $narrowed->setOffsetValueType(null, new ConstantStringType('c'));
+		$this->assertSame("array{0: 'a', 2: 'c'}", $appended->describe(VerbosityLevel::precise()));
+
+		// Out-of-order list keys with nextAutoIndexes [1, 3] must not drop 3 and collide with key 1
+		$outOfOrderList = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1), new ConstantIntegerType(2)],
+			[new StringType(), new StringType(), new IntegerType()],
+			[1, 3],
+			[1, 2],
+			TrinaryLogic::createYes(),
+		);
+		$withoutTwo = $outOfOrderList->unsetOffset(new ConstantIntegerType(2), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $withoutTwo);
+		$this->assertSame('array{0: string, 1?: string}', $withoutTwo->describe(VerbosityLevel::precise()));
+		$this->assertSame([1, 3], $withoutTwo->getNextAutoIndexes());
+		$appendedOutOfOrder = $withoutTwo->setOffsetValueType(null, new ConstantStringType('x'));
+		$this->assertInstanceOf(ConstantArrayType::class, $appendedOutOfOrder);
+		$this->assertCount(3, $appendedOutOfOrder->getKeyTypes());
+		$this->assertSame("array{0: string, 1: string, 3?: 'x'}", $appendedOutOfOrder->describe(VerbosityLevel::precise()));
+	}
+
+	public function testTryUnionConstantArrayTerminatesWhenListsDisagreeOnKeyOrder(): void
+	{
+		// Defense-in-depth: even if two isList=Yes shapes somehow have disagreeing key orders,
+		// tryUnionConstantArray() must not infinitely recurse on forgetKeyOrder().
+		$a = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(2), new ConstantIntegerType(1)],
+			[new StringType(), new ConstantStringType('x'), new ConstantBooleanType(false)],
+			[3],
+			[1],
+			TrinaryLogic::createYes(),
+		);
+		$b = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1), new ConstantIntegerType(2)],
+			[new StringType(), new StringType(), new ConstantStringType('x')],
+			[2, 3],
+			[2],
+			TrinaryLogic::createYes(),
+		);
+
+		$union = TypeCombinator::union($a, $b);
+		$this->assertInstanceOf(UnionType::class, $union);
+		$this->assertSame("array{0: string, 1: string, 2?: 'x'}|list{0: string, 2?: 'x', 1: false}", $union->describe(VerbosityLevel::precise()));
 	}
 
 	public static function dataGetArraySize(): iterable

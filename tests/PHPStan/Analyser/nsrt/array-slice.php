@@ -151,4 +151,13 @@ class Foo
 		}
 	}
 
+	/**
+	 * @param array<int, string> $arr
+	 */
+	public function unknownPreserveKeys(array $arr, bool $preserveKeys): void
+	{
+		assertType("array{'b', 'c'}|array{6: 'b', 7: 'c'}", array_slice([5 => 'a', 6 => 'b', 7 => 'c'], 1, 2, $preserveKeys));
+		assertType('array<int, string>', array_slice($arr, 1, 2, $preserveKeys));
+	}
+
 }

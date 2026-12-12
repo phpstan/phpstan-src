@@ -82,4 +82,14 @@ class Foo
 			assertType("non-empty-array&hasOffset('foo')", array_reverse($mixed, true));
 		}
 	}
+
+	/**
+	 * @param list<string> $list
+	 */
+	public function unknownPreserveKeys(array $list, bool $preserveKeys): void
+	{
+		assertType("array{'b', 'a'}|array{1: 'b', 0: 'a'}", array_reverse(['a', 'b'], $preserveKeys));
+		assertType("array{b: 2, a: 1}", array_reverse(['a' => 1, 'b' => 2], $preserveKeys));
+		assertType('array<int<0, max>, string>', array_reverse($list, $preserveKeys));
+	}
 }

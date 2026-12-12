@@ -21,4 +21,24 @@ function test_result_cache_reordered_symbols() {
 	echo "$INFO"
 	assert_equals 'true' "$(echo "$INFO" | jq --raw-output '.resultCacheUsed')"
 	assert_equals '1' "$(echo "$INFO" | jq --raw-output '.filesToAnalyseCount')"
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 1 file will be reanalysed.' "$OUTPUT"
+	# Two define() calls with the same name keep their order, and the first one gives the
+	# constant its type. Swapping them re-analyses src/ReadsDuplicate.php.
+	patch -p0 < duplicate-swap.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 2 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'ReadsDuplicate.php:10:Method ResultCacheE2EReorderedSymbols\ReadsDuplicate::doRead() should return int but returns string.' "$OUTPUT"
+	# Moving the methods and properties of a class re-analyses only its own file.
+	# src/UsesMembers.php keeps its error from the result cache.
+	patch -p0 < member-reorder.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 1 file will be reanalysed.' "$OUTPUT"
+	assert_contains 'UsesMembers.php:10:Method ResultCacheE2EReorderedSymbols\UsesMembers::doUse() should return string but returns int.' "$OUTPUT"
 }

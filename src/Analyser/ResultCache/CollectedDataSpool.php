@@ -41,6 +41,10 @@ use function unserialize;
  * The file is created on the first append() and deleted when the object is destroyed. A run that is
  * killed leaves its file behind; a later run deletes it once it is STALE_FILE_AGE_LIMIT old.
  *
+ * Each value list is written at the offset the spool records, not appended: on some filesystems, such as
+ * the virtiofs bind mounts of Docker Desktop and DDEV, a write to a file reopened in append mode does not
+ * always land at the end the previous write left, and the recorded offsets would point at other bytes.
+ *
  * @phpstan-import-type CollectorData from CollectedData
  */
 final class CollectedDataSpool
@@ -124,8 +128,7 @@ final class CollectedDataSpool
 			return;
 		}
 
-		$handle = $this->open($this->created ? 'a' : 'w');
-		$this->created = true;
+		$handle = $this->openForWriting();
 		$size = $this->size;
 		$segments = [];
 		try {
@@ -221,7 +224,7 @@ final class CollectedDataSpool
 						}
 					}
 
-					$writeHandle ??= $this->open('a');
+					$writeHandle ??= $this->openForWriting();
 					$blob = serialize($merged);
 					[$offset, $length] = $this->write($writeHandle, $blob);
 					$entries[$collectorType][$file] = [$offset, $length, md5($blob)];
@@ -328,6 +331,29 @@ final class CollectedDataSpool
 		$this->size += $length;
 
 		return [$offset, $length];
+	}
+
+	/**
+	 * Positioned at the end of what was written so far, where write() expects to be.
+	 *
+	 * @return resource
+	 */
+	private function openForWriting()
+	{
+		if (!$this->created) {
+			$handle = $this->open('w');
+			$this->created = true;
+
+			return $handle;
+		}
+
+		$handle = $this->open('c');
+		if (fseek($handle, $this->size) !== 0) {
+			fclose($handle);
+			throw new CouldNotWriteFileException($this->path, sprintf('cannot seek to offset %d', $this->size));
+		}
+
+		return $handle;
 	}
 
 	/**

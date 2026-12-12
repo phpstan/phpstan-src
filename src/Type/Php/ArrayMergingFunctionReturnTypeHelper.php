@@ -15,6 +15,7 @@ use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
@@ -36,6 +37,9 @@ use function is_string;
 final class ArrayMergingFunctionReturnTypeHelper
 {
 
+	/** At most this many argument lists come from unpacked unions of constant arrays; more unpack like general arrays. */
+	private const UNPACKED_ARGUMENT_LISTS_LIMIT = 16;
+
 	public static function getType(FuncCall $functionCall, Scope $scope, bool $renumbersIntegerKeys): ?Type
 	{
 		$args = $functionCall->getArgs();
@@ -44,31 +48,87 @@ final class ArrayMergingFunctionReturnTypeHelper
 			return null;
 		}
 
-		$argTypes = [];
-		$optionalArgTypes = [];
+		// each list holds the arguments one member of the unpacked unions passes
+		$argumentLists = [
+			[
+				'types' => [],
+				'optional' => [],
+				'repeated' => [],
+			],
+		];
 		foreach ($args as $arg) {
 			$argType = $scope->getType($arg->value);
+			if (!$arg->unpack) {
+				foreach ($argumentLists as $i => $argumentList) {
+					$argumentLists[$i]['types'][] = $argType;
+				}
+				continue;
+			}
 
-			if ($arg->unpack) {
-				$startIndex = count($argTypes);
-
-				if ($argType->isConstantArray()->yes()) {
-					foreach ($argType->getConstantArrays() as $constantArray) {
-						foreach ($constantArray->getValueTypes() as $valueType) {
-							$argTypes[] = $valueType;
+			$constantArrays = $argType->getConstantArrays();
+			if (
+				$argType->isConstantArray()->yes()
+				&& count($argumentLists) * count($constantArrays) <= self::UNPACKED_ARGUMENT_LISTS_LIMIT
+				&& self::passArgumentsInKnownOrder($constantArrays)
+			) {
+				$newArgumentLists = [];
+				foreach ($argumentLists as $argumentList) {
+					foreach ($constantArrays as $constantArray) {
+						$newArgumentList = $argumentList;
+						foreach ($constantArray->getValueTypes() as $i => $valueType) {
+							if ($constantArray->isOptionalKey($i)) {
+								$newArgumentList['optional'][] = count($newArgumentList['types']);
+							}
+							$newArgumentList['types'][] = $valueType;
 						}
+						$newArgumentLists[] = $newArgumentList;
 					}
-				} else {
-					$argTypes[] = $argType->getIterableValueType();
+				}
+				$argumentLists = $newArgumentLists;
+				continue;
+			}
+
+			// one argument stands for any number of arrays
+			foreach ($argumentLists as $i => $argumentList) {
+				$index = count($argumentList['types']);
+				$argumentLists[$i]['types'][] = $argType->getIterableValueType();
+				$argumentLists[$i]['repeated'][] = $index;
+				if ($argType->isIterableAtLeastOnce()->yes()) {
+					continue;
 				}
 
-				if (!$argType->isIterableAtLeastOnce()->yes()) {
-					for ($i = $startIndex; $i < count($argTypes); $i++) {
-						$optionalArgTypes[] = $i;
-					}
+				$argumentLists[$i]['optional'][] = $index;
+			}
+		}
+
+		$types = [];
+		foreach ($argumentLists as $argumentList) {
+			$types[] = self::getTypeForArguments($argumentList['types'], $argumentList['optional'], $argumentList['repeated'], $renumbersIntegerKeys);
+		}
+
+		return TypeCombinator::union(...$types);
+	}
+
+	/**
+	 * @param list<Type> $argTypes
+	 * @param list<int> $optionalArgTypes
+	 * @param list<int> $repeatedArgTypes arguments that stand for any number of arrays
+	 */
+	private static function getTypeForArguments(array $argTypes, array $optionalArgTypes, array $repeatedArgTypes, bool $renumbersIntegerKeys): Type
+	{
+		if ($renumbersIntegerKeys) {
+			foreach ($repeatedArgTypes as $argIndex) {
+				$argType = $argTypes[$argIndex];
+				if ($argType->getIterableKeyType()->isString()->yes()) {
+					continue;
 				}
-			} else {
-				$argTypes[] = $argType;
+
+				// a shape cannot hold the integer keys that any number of arrays append
+				$generalArgType = new ArrayType(self::renumberIntegerKeys($argType->getIterableKeyType()), $argType->getIterableValueType());
+				if ($argType->isIterableAtLeastOnce()->yes()) {
+					$generalArgType = TypeCombinator::intersect($generalArgType, new NonEmptyArrayType());
+				}
+				$argTypes[$argIndex] = $generalArgType;
 			}
 		}
 
@@ -78,13 +138,16 @@ final class ArrayMergingFunctionReturnTypeHelper
 		);
 
 		if ($allConstant->yes()) {
-			return self::getConstantArrayType($argTypes, $optionalArgTypes, $renumbersIntegerKeys);
+			return self::getConstantArrayType($argTypes, $optionalArgTypes, $repeatedArgTypes, $renumbersIntegerKeys);
 		}
 
 		$offsetTypes = [];
 		$nonConstantArrayWasUnpacked = false;
 		$unsealedKeyTypes = [];
 		$unsealedValueTypes = [];
+		// what the arguments that may not come can add, kept apart so they do not trigger the rebuild
+		$optionalKeyTypes = [];
+		$optionalValueTypes = [];
 		// Only switch to the unsealed-CAT result format when every CAT
 		// input has explicit sealedness (`isUnsealed` is `Yes` or `No`,
 		// i.e. bleeding-edge representation). Legacy CATs report
@@ -101,14 +164,29 @@ final class ArrayMergingFunctionReturnTypeHelper
 			}
 		}
 		foreach ($argTypes as $argIndex => $argType) {
-			if (in_array($argIndex, $optionalArgTypes, true)) {
-				continue;
+			$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
+			if ($isOptionalArg) {
+				$optionalKeyType = $argType->getIterableKeyType();
+				$optionalKeyTypes[] = $renumbersIntegerKeys && !$optionalKeyType->isString()->yes() ? self::renumberIntegerKeys($optionalKeyType) : $optionalKeyType;
+				$optionalValueTypes[] = $argType->getIterableValueType();
 			}
 
 			$constArrays = $argType->getConstantArrays();
 			if ($constArrays !== []) {
 				foreach ($constArrays as $constantArray) {
 					foreach ($constantArray->getKeyTypes() as $keyType) {
+						if ($isOptionalArg) {
+							// an argument that may not come can still overwrite the known offsets
+							$key = $keyType->getValue();
+							if (isset($offsetTypes[$key]) && !($renumbersIntegerKeys && is_int($key))) {
+								$offsetTypes[$key] = [
+									$offsetTypes[$key][0],
+									TypeCombinator::union($offsetTypes[$key][1], $argType->getOffsetValueType($keyType)),
+								];
+							}
+							continue;
+						}
+
 						$hasOffsetValue = TrinaryLogic::createFromBoolean($argType->hasOffsetValueType($keyType)->yes());
 						$offsetTypes[$keyType->getValue()] = [
 							$hasOffsetValue,
@@ -117,10 +195,12 @@ final class ArrayMergingFunctionReturnTypeHelper
 					}
 				}
 			} elseif ($canRebuildAsUnsealedCat) {
-				$nonConstantArrayWasUnpacked = true;
 				$iterableValue = $argType->getIterableValueType();
-				$unsealedKeyTypes[] = $argType->getIterableKeyType();
-				$unsealedValueTypes[] = $iterableValue;
+				if (!$isOptionalArg) {
+					$nonConstantArrayWasUnpacked = true;
+					$unsealedKeyTypes[] = $argType->getIterableKeyType();
+					$unsealedValueTypes[] = $iterableValue;
+				}
 				foreach ($offsetTypes as $key => [$hasOffsetValue, $offsetValueType]) {
 					if ($renumbersIntegerKeys && is_int($key)) {
 						// array_merge renumbers int keys instead of
@@ -148,6 +228,10 @@ final class ArrayMergingFunctionReturnTypeHelper
 				}
 			}
 
+			if ($isOptionalArg) {
+				continue;
+			}
+
 			foreach (TypeUtils::getAccessoryTypes($argType) as $accessoryType) {
 				if (
 					!($accessoryType instanceof HasOffsetType)
@@ -168,8 +252,16 @@ final class ArrayMergingFunctionReturnTypeHelper
 		$valueTypes = [];
 		$nonEmpty = false;
 		$isList = true;
+		$mayHaveIntegerKeysBefore = false;
 		foreach ($argTypes as $key => $argType) {
 			$keyType = $argType->getIterableKeyType();
+			if ($renumbersIntegerKeys && !$keyType->isString()->yes()) {
+				if ($mayHaveIntegerKeysBefore || !$argType->isList()->yes()) {
+					// the integer keys are renumbered after the ones that come before them
+					$keyType = self::renumberIntegerKeys($keyType);
+				}
+				$mayHaveIntegerKeysBefore = true;
+			}
 			$keyTypes[] = $keyType;
 			$valueTypes[] = $argType->getIterableValueType();
 
@@ -221,8 +313,8 @@ final class ArrayMergingFunctionReturnTypeHelper
 				$unsealedValueTypes[] = TypeCombinator::union(...$intKeyValuesFromCats);
 			}
 			$builder->makeUnsealed(
-				TypeCombinator::union(...$unsealedKeyTypes),
-				TypeCombinator::union(...$unsealedValueTypes),
+				TypeCombinator::union(...$unsealedKeyTypes, ...$optionalKeyTypes),
+				TypeCombinator::union(...$unsealedValueTypes, ...$optionalValueTypes),
 			);
 			$arrayType = $builder->getArray();
 			if ($nonEmpty) {
@@ -283,8 +375,9 @@ final class ArrayMergingFunctionReturnTypeHelper
 	/**
 	 * @param array<int, Type> $argTypes constant arrays
 	 * @param list<int> $optionalArgTypes
+	 * @param list<int> $repeatedArgTypes arguments that stand for any number of arrays
 	 */
-	private static function getConstantArrayType(array $argTypes, array $optionalArgTypes, bool $renumbersIntegerKeys): Type
+	private static function getConstantArrayType(array $argTypes, array $optionalArgTypes, array $repeatedArgTypes, bool $renumbersIntegerKeys): Type
 	{
 		$newArrayBuilder = ConstantArrayTypeBuilder::createEmpty();
 		if ($renumbersIntegerKeys) {
@@ -304,6 +397,8 @@ final class ArrayMergingFunctionReturnTypeHelper
 			}
 		}
 		$unsealed = null;
+		/** @var array<int|string, true> $placedKeys keys that an earlier argument surely has */
+		$placedKeys = [];
 		foreach ($argTypes as $argIndex => $argType) {
 			$isOptionalArg = in_array($argIndex, $optionalArgTypes, true);
 
@@ -349,7 +444,24 @@ final class ArrayMergingFunctionReturnTypeHelper
 				$unsealed = $unsealed === null ? $unsealedTypes : ArrayKeyTemplateHelper::unionEntryTypes($unsealed, $unsealedTypes);
 			}
 
+			if (in_array($argIndex, $repeatedArgTypes, true)) {
+				$newKeyCount = 0;
+				foreach ($keyTypes as $key => $keyType) {
+					if (isset($placedKeys[$key])) {
+						continue;
+					}
+					$newKeyCount++;
+				}
+				if ($newKeyCount > 1) {
+					// arrays of different shapes can come in any order, and bring their keys in that order
+					$newArrayBuilder->forgetKeyOrder();
+				}
+			}
+
 			foreach ($keyTypes as $keyType) {
+				if (!$isOptionalArg && $argType->hasOffsetValueType($keyType)->yes()) {
+					$placedKeys[$keyType->getValue()] = true;
+				}
 				$newArrayBuilder->setOffsetValueType(
 					// a null offset appends the value with the next integer key
 					$renumbersIntegerKeys && $keyType instanceof ConstantIntegerType ? null : $keyType,
@@ -366,6 +478,30 @@ final class ArrayMergingFunctionReturnTypeHelper
 		}
 
 		return $newArrayBuilder->getArray();
+	}
+
+	/**
+	 * Whether unpacking passes the values of each array one by one in the order the type lists them.
+	 *
+	 * @param list<ConstantArrayType> $constantArrays
+	 */
+	private static function passArgumentsInKnownOrder(array $constantArrays): bool
+	{
+		foreach ($constantArrays as $constantArray) {
+			if (!$constantArray->isKeyOrderKnown() || $constantArray->isUnsealed()->yes()) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	private static function renumberIntegerKeys(Type $keyType): Type
+	{
+		return TypeCombinator::union(
+			TypeCombinator::remove($keyType, new IntegerType()),
+			IntegerRangeType::fromInterval(0, null),
+		);
 	}
 
 	/**

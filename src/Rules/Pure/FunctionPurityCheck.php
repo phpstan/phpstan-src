@@ -2,9 +2,12 @@
 
 namespace PHPStan\Rules\Pure;
 
+use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
@@ -15,6 +18,7 @@ use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\ThrowPoint;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -28,6 +32,7 @@ use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\ResourceType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeUtils;
 use function array_filter;
 use function array_key_exists;
 use function array_merge;
@@ -35,6 +40,7 @@ use function count;
 use function in_array;
 use function is_string;
 use function lcfirst;
+use function spl_object_id;
 use function sprintf;
 
 #[AutowiredService]
@@ -188,7 +194,7 @@ final class FunctionPurityCheck
 		$pureUnlessParameterPassedParamNames = $this->collectFlaggedParameterNames($parameters, $functionReflection->getPureUnlessParameterPassedParameters());
 
 		if ($isPure->yes()) {
-			$errors = array_merge($errors, $this->reportImpurePoints($impurePoints, $pureUnlessCallableParamNames, $functionDescription));
+			$errors = array_merge($errors, $this->reportImpurePoints($impurePoints, $pureUnlessCallableParamNames, $functionDescription, $isConstructor));
 		} elseif ($pureUnlessCallableParamNames !== [] || $pureUnlessParameterPassedParamNames !== []) {
 			// A function declared @pure-unless-callable-is-impure is pure except
 			// for the flagged callables, so its body is checked for purity while
@@ -196,7 +202,7 @@ final class FunctionPurityCheck
 			// @pure-unless-parameter-passed: writing through the flagged by-ref
 			// parameter is not an impure point, so the rest of the body still has
 			// to be pure for the conditional verdict to hold.
-			$errors = array_merge($errors, $this->reportImpurePoints($impurePoints, $pureUnlessCallableParamNames, $functionDescription));
+			$errors = array_merge($errors, $this->reportImpurePoints($impurePoints, $pureUnlessCallableParamNames, $functionDescription, $isConstructor));
 		} elseif ($isPure->no()) {
 			if (
 				count($throwPoints) === 0
@@ -285,8 +291,20 @@ final class FunctionPurityCheck
 	 * @param array<string, true> $pureUnlessCallableParamNames
 	 * @return list<IdentifierRuleError>
 	 */
-	private function reportImpurePoints(array $impurePoints, array $pureUnlessCallableParamNames, string $functionDescription): array
+	private function reportImpurePoints(array $impurePoints, array $pureUnlessCallableParamNames, string $functionDescription, bool $isConstructor): array
 	{
+		// properties whose write is reported as an assignment of its own, like
+		// the one following sort($this->items)
+		$assignedProperties = [];
+		foreach ($impurePoints as $impurePoint) {
+			$node = $impurePoint->getNode();
+			if (!$node instanceof PropertyAssignNode) {
+				continue;
+			}
+
+			$assignedProperties[spl_object_id($node->getPropertyFetch())] = true;
+		}
+
 		$errors = [];
 		foreach ($impurePoints as $impurePoint) {
 			if ($this->isPureUnlessCallableInvocation($impurePoint, $pureUnlessCallableParamNames)) {
@@ -297,7 +315,7 @@ final class FunctionPurityCheck
 			if ($impurePoint->getSideEffects() !== null && $impurePoint->getSideEffects()->hasOnly([SideEffects::WARNS, SideEffects::WRITES_GLOBAL_ERROR])->yes()) {
 				continue;
 			}
-			if ($this->onlyWritesLocalArguments($impurePoint)) {
+			if ($this->onlyWritesLocalArguments($impurePoint, $assignedProperties, $isConstructor)) {
 				continue;
 			}
 
@@ -323,11 +341,19 @@ final class FunctionPurityCheck
 	 * A call whose only effects are writes to its arguments, and maybe a warning
 	 * or the last error it leaves for an error getter, is weakly pure when
 	 * each written argument is local: a variable passed by reference, which the
-	 * call reassigns like an assignment would, or an object it creates. Writing
-	 * through a by-ref argument to a property or a superglobal is an impure point
-	 * of its own, so it is still reported.
+	 * call reassigns like an assignment would, or an object it creates.
+	 *
+	 * A property, directly or through offsets, is written in the object holding
+	 * it. When a virtual assignment of the argument follows the call, as for
+	 * sort() or the matches of preg_match(), that write is a property assignment
+	 * of its own; for next(), settype() and the rest the call is the impure
+	 * point, unless it writes a property of $this in a constructor, which an
+	 * assignment may write too. A static property, a superglobal and a variable
+	 * imported with global or static report their own access.
+	 *
+	 * @param array<int, true> $assignedProperties
 	 */
-	private function onlyWritesLocalArguments(ImpurePoint $impurePoint): bool
+	private function onlyWritesLocalArguments(ImpurePoint $impurePoint, array $assignedProperties, bool $isConstructor): bool
 	{
 		$call = $this->resolveCall($impurePoint);
 		if ($call === null) {
@@ -351,6 +377,17 @@ final class FunctionPurityCheck
 			if ($sideEffects->writesParameter($parameter->getName())->no()) {
 				continue;
 			}
+			$property = self::findWrittenProperty($arg->value);
+			if (
+				$property !== null
+				// array_multisort() takes its arrays by reference, but it accepts
+				// literals too, so its parameters are declared by value
+				&& ($parameter->passedByReference()->yes() || !$scope->getType($arg->value)->isArray()->no())
+				&& !isset($assignedProperties[spl_object_id($property)])
+				&& !($isConstructor && !$scope->isInAnonymousFunction() && TypeUtils::findThisType($scope->getType($property->var)) !== null)
+			) {
+				return false;
+			}
 			if ($parameter->passedByReference()->yes() || $arg->value instanceof New_) {
 				continue;
 			}
@@ -362,6 +399,19 @@ final class FunctionPurityCheck
 		}
 
 		return true;
+	}
+
+	/**
+	 * The property an argument passes, directly or through offsets. A nullsafe
+	 * fetch cannot be passed by reference.
+	 */
+	private static function findWrittenProperty(Expr $expr): ?PropertyFetch
+	{
+		while ($expr instanceof ArrayDimFetch) {
+			$expr = $expr->var;
+		}
+
+		return $expr instanceof PropertyFetch ? $expr : null;
 	}
 
 	/**

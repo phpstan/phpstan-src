@@ -254,8 +254,9 @@ public:
 			zval *effectZv;
 			ZEND_HASH_FOREACH_VAL(allowed, effectZv) {
 				ZVAL_DEREF(effectZv);
+				/* $effect . '.' converts a scalar; str_starts_with($effect, $listed . '.') then rejects it as the haystack */
 				if (Z_TYPE_P(effectZv) != IS_STRING) {
-					zend_type_error("str_starts_with(): Argument #2 ($needle) must be of type string, %s given", zend_zval_value_name(effectZv));
+					zend_type_error("str_starts_with(): Argument #1 ($haystack) must be of type string, %s given", zend_zval_value_name(effectZv));
 					return zv::Val();
 				}
 				const char *effect = Z_STRVAL_P(effectZv);

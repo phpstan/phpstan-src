@@ -5032,4 +5032,30 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-16004.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16013(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16013.php'], [
+			[
+				'Parameter #1 $offset of method ArrayAccess<int,*>::offsetExists() expects int, string given.',
+				49,
+			],
+			[
+				'Parameter #1 $offset of method ArrayAccess<int,*>::offsetGet() expects int, string given.',
+				50,
+			],
+			[
+				'Parameter #1 $offset of method ArrayAccess<*,*>::offsetSet() expects null, string given.',
+				52,
+			],
+			[
+				'Parameter #2 $value of method ArrayAccess<*,*>::offsetSet() expects never, int given.',
+				52,
+			],
+		]);
+	}
+
 }

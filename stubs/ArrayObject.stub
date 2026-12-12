@@ -8,13 +8,15 @@ interface ArrayAccess
 {
 
 	/**
-	 * @param TKey $offset
+	 * @template TOffset of TKey
+	 * @param TOffset $offset
 	 * @return bool
 	 */
 	public function offsetExists($offset);
 
 	/**
-	 * @param TKey $offset
+	 * @template TOffset of TKey
+	 * @param TOffset $offset
 	 * @return TValue|null
 	 */
 	public function offsetGet($offset);

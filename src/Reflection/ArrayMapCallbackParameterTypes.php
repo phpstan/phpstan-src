@@ -20,6 +20,8 @@ use function min;
 final class ArrayMapCallbackParameterTypes
 {
 
+	private const SHAPE_VARIANTS_LIMIT = 64;
+
 	/**
 	 * Returns the value type of each array the args pass, and the value type of
 	 * the arrays after them when their number is not known (see
@@ -61,7 +63,7 @@ final class ArrayMapCallbackParameterTypes
 		$restPadded = false;
 		foreach (self::getShapeVariants($argTypes, $unpacked) as $variant) {
 			if ($variant === null) {
-				// more than one unpacked union: add null wherever an array can be shorter
+				// too many combinations of shapes: add null wherever an array can be shorter
 				$padded = array_fill(0, $knownCount, true);
 				$restPadded = true;
 				break;
@@ -100,8 +102,9 @@ final class ArrayMapCallbackParameterTypes
 	}
 
 	/**
-	 * The args once for each shape of the one unpacked arg that is a union of
-	 * shapes. null when more than one unpacked arg is.
+	 * The args once for each combination of the shapes of the unpacked args
+	 * that are unions of shapes. null when there are more than
+	 * SHAPE_VARIANTS_LIMIT combinations.
 	 *
 	 * @param list<Type> $argTypes
 	 * @param list<bool> $unpacked
@@ -109,30 +112,32 @@ final class ArrayMapCallbackParameterTypes
 	 */
 	private static function getShapeVariants(array $argTypes, array $unpacked): array
 	{
-		$unionIndex = null;
+		$variants = [$argTypes];
 		foreach ($argTypes as $i => $argType) {
-			if (!$unpacked[$i] || count($argType->getConstantArrays()) < 2) {
+			if (!$unpacked[$i]) {
 				continue;
 			}
 
-			if ($unionIndex !== null) {
+			$constantArrays = $argType->getConstantArrays();
+			if (count($constantArrays) < 2) {
+				continue;
+			}
+
+			if (count($variants) * count($constantArrays) > self::SHAPE_VARIANTS_LIMIT) {
 				return [null];
 			}
 
-			$unionIndex = $i;
-		}
-
-		if ($unionIndex === null) {
-			return [$argTypes];
-		}
-
-		$variants = [];
-		foreach ($argTypes[$unionIndex]->getConstantArrays() as $constantArray) {
-			$variant = [];
-			foreach ($argTypes as $i => $argType) {
-				$variant[] = $i === $unionIndex ? $constantArray : $argType;
+			$newVariants = [];
+			foreach ($variants as $variant) {
+				foreach ($constantArrays as $constantArray) {
+					$newVariant = [];
+					foreach ($variant as $j => $variantArgType) {
+						$newVariant[] = $j === $i ? $constantArray : $variantArgType;
+					}
+					$newVariants[] = $newVariant;
+				}
 			}
-			$variants[] = $variant;
+			$variants = $newVariants;
 		}
 
 		return $variants;

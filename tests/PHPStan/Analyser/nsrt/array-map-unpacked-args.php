@@ -203,4 +203,25 @@ class Foo
 		assertType('non-empty-list<array{1|4|5|null, 2|3|6|null}>', array_map(fn ($a, $b) => [$a, $b], ...$crossed));
 	}
 
+	/**
+	 * @param array{array{1}}|array{array{2}} $x
+	 * @param array{array{3}}|array{array{4}} $y
+	 * @param array{array{1}}|array{array{2, 2}} $longer
+	 */
+	public function twoUnpackedUnionsOfShapes(array $x, array $y, array $longer): void
+	{
+		// all arrays have length 1, so PHP never passes null
+		array_map(function ($a, $b) {
+			assertType('1|2', $a);
+			assertType('3|4', $b);
+
+			return $a + $b;
+		}, ...$x, ...$y);
+
+		array_map(function ($a, $b) {
+			assertType('1|2', $a);
+			assertType('3|4|null', $b);
+		}, ...$longer, ...$y);
+	}
+
 }

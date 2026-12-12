@@ -199,4 +199,22 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15886-uninitialized.php'], []);
 	}
 
+	public function testConstructorCallMethodCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/constructor-call-method-case.php'], [
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\SameCase::$x.',
+				18,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\OtherCase::$x.',
+				36,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\OtherCaseNested::$x.',
+				59,
+			],
+		]);
+	}
+
 }

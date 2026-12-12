@@ -1713,6 +1713,11 @@ public:
 						AH_VAL(points, ahResultThrowPoints(result.raw()));
 						AH_OK(ahMerge(throwPoints, points.raw()));
 					}
+					{
+						AH_VAL(points, ahResultImpurePoints(result.raw()));
+						AH_OK(ahMerge(impurePoints, points.raw()));
+					}
+					AH_OK(pt_expression_result_is_always_terminating_or(result.raw(), isAlwaysTerminating));
 
 					zv::Val typeCallback = pt_native_closure(&dimLinkTypeCallbackBody, previousLinkResult.raw(), result.raw(), scope.raw());
 					AH_VAL(specifyTypesCallback, pt_specified_types_empty_specify_callback());
@@ -1903,6 +1908,11 @@ public:
 				AH_VAL(classContext, pt_expression_context_without_value_flow(context));
 				AH_SET(classResult, nsrProcessExprNode(nsr, stmt, varClass, scope.raw(), storage, nodeCallback, classContext.raw()));
 				AH_SET(propertyHolderType, pt_expression_result_get_type(classResult.raw()));
+				AH_OK(pt_expression_result_has_yield(classResult.raw(), hasYield));
+				AH_SET(throwPoints, ahResultThrowPoints(classResult.raw()));
+				AH_SET(impurePoints, ahResultImpurePoints(classResult.raw()));
+				AH_OK(pt_expression_result_is_always_terminating(classResult.raw(), isAlwaysTerminating));
+				AH_SET(scope, ahResultScope(classResult.raw()));
 			}
 
 			zv::Val propertyName = ahNull();
@@ -1913,10 +1923,16 @@ public:
 			} else {
 				AH_VAL(nameContext, pt_expression_context_without_value_flow(context));
 				AH_SET(propertyNameResult, nsrProcessExprNode(nsr, stmt, name, scope.raw(), storage, nodeCallback, nameContext.raw()));
-				AH_OK(pt_expression_result_has_yield(propertyNameResult.raw(), hasYield));
-				AH_SET(throwPoints, ahResultThrowPoints(propertyNameResult.raw()));
-				AH_SET(impurePoints, ahResultImpurePoints(propertyNameResult.raw()));
-				AH_OK(pt_expression_result_is_always_terminating(propertyNameResult.raw(), isAlwaysTerminating));
+				AH_OK(pt_expression_result_has_yield_or(propertyNameResult.raw(), hasYield));
+				{
+					AH_VAL(points, ahResultThrowPoints(propertyNameResult.raw()));
+					AH_OK(ahMerge(throwPoints, points.raw()));
+				}
+				{
+					AH_VAL(points, ahResultImpurePoints(propertyNameResult.raw()));
+					AH_OK(ahMerge(impurePoints, points.raw()));
+				}
+				AH_OK(pt_expression_result_is_always_terminating_or(propertyNameResult.raw(), isAlwaysTerminating));
 				AH_SET(scope, ahResultScope(propertyNameResult.raw()));
 			}
 
@@ -2126,10 +2142,17 @@ private:
 			return false;
 		}
 		zval *result = valueResult;
-		AH_OKB(pt_expression_result_has_yield(result, hasYield));
-		AH_SETB(throwPoints, ahResultThrowPoints(result));
-		AH_SETB(impurePoints, ahResultImpurePoints(result));
-		AH_OKB(pt_expression_result_is_always_terminating(result, isAlwaysTerminating));
+		// a read-modify-write target walked its dynamic name in prepareTarget()
+		AH_OKB(pt_expression_result_has_yield_or(result, hasYield));
+		{
+			AH_VALB(points, ahResultThrowPoints(result));
+			AH_OKB(ahMerge(throwPoints, points.raw()));
+		}
+		{
+			AH_VALB(points, ahResultImpurePoints(result));
+			AH_OKB(ahMerge(impurePoints, points.raw()));
+		}
+		AH_OKB(pt_expression_result_is_always_terminating_or(result, isAlwaysTerminating));
 		zv::Val scopeBeforeAssignEval = zv::Val::copyOf(scope.ref());
 		AH_SETB(scope, ahResultScope(result));
 		zend_string *varName = ahVariableName(var);

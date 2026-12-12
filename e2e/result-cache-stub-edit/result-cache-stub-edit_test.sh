@@ -20,7 +20,8 @@ function test_result_cache_stub_edit() {
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
 	echo "$OUTPUT"
 	assert_same "1" "$CODE"
-	assert_not_contains 'Result cache not used' "$OUTPUT"
+	# Foo.php, Child.php, UseFoo.php and UseChild.php, but not Bar.php and UseBar.php
+	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	assert_contains 'UseChild::run() should return int but returns string.' "$OUTPUT"
 	assert_not_contains 'UseFoo::run()' "$OUTPUT"
 	# A comment outside the PHPDocs changes nothing the analysed files see.
@@ -34,13 +35,14 @@ function test_result_cache_stub_edit() {
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
 	echo "$OUTPUT"
 	assert_same "1" "$CODE"
-	assert_not_contains 'Result cache not used' "$OUTPUT"
+	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	assert_contains 'Foo::get() has invalid return type ResultCacheE2EStubEdit\NotAClass.' "$OUTPUT"
 	assert_contains 'UseFoo::run() should return string but returns ResultCacheE2EStubEdit\NotAClass.' "$OUTPUT"
 	patch -p0 -R < invalid-phpdoc.patch
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
 	echo "$OUTPUT"
 	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	assert_not_contains 'has invalid return type' "$OUTPUT"
 	assert_contains 'UseChild::run() should return int but returns string.' "$OUTPUT"
 	# A class the stub file did not declare before: the files using it depend only on the file

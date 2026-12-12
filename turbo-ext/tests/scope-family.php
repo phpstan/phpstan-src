@@ -1725,6 +1725,15 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'intersectButNotNever(int, string)' => static fn () => ($scopeClass . '::intersectButNotNever')($int, $string),
 				'intersectButNotNever(int, int)' => static fn () => ($scopeClass . '::intersectButNotNever')($int, $int),
 				'intersectButNotNever(?int, int)' => static fn () => ($scopeClass . '::intersectButNotNever')((($side === 'native' ? 'PHPStanTurbo\\TypeCombinator' : \PHPStan\Type\TypeCombinator::class) . '::addNull')($int), $int),
+				// each holds the other: the inferred star projection is kept, not the native raw class
+				'intersectButNotNever(ArrayIterator, ArrayIterator<*, *>)' => static function () use ($scopeClass, $side, $type) {
+					$bivariant = (($side === 'native' ? 'PHPStanTurbo\\TemplateTypeVariance' : \PHPStan\Type\Generic\TemplateTypeVariance::class) . '::createBivariant')();
+					$star = $type(\PHPStan\Type\Generic\GenericObjectType::class, 'ArrayIterator', [$type(\PHPStan\Type\MixedType::class), $type(\PHPStan\Type\MixedType::class)], null, null, [$bivariant, $bivariant]);
+					return ($scopeClass . '::intersectButNotNever')($type(\PHPStan\Type\ObjectType::class, 'ArrayIterator'), $star);
+				},
+				// each holds the other and they merge: the explicit mixed is kept, whichever side it is on
+				'intersectButNotNever(explicit mixed, mixed) explicit' => static fn () => ($scopeClass . '::intersectButNotNever')($type(\PHPStan\Type\MixedType::class, true), $type(\PHPStan\Type\MixedType::class))->isExplicitMixed(),
+				'intersectButNotNever(mixed, explicit mixed) explicit' => static fn () => ($scopeClass . '::intersectButNotNever')($type(\PHPStan\Type\MixedType::class), $type(\PHPStan\Type\MixedType::class, true))->isExplicitMixed(),
 				'enterExpressionAssign' => static fn () => $scope->enterExpressionAssign($propFetch),
 				'enterExpressionAssign(not plain)' => static fn () => $scope->enterExpressionAssign($propFetch, false),
 				'exitExpressionAssign' => static fn () => $scope->exitExpressionAssign($propFetch),

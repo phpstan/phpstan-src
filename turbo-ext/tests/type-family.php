@@ -8163,6 +8163,7 @@ if (PHP_VERSION_ID >= 80300) {
 }
 $observations['native PHPStan\Reflection\InitializerExprTypeResolver'] = (new ReflectionMethod(\PHPStan\Reflection\InitializerExprTypeResolver::class, 'getType'))->isInternal();
 $observations['native PHPStan\Type\StringSet'] = (new ReflectionMethod(\PHPStan\Type\StringSet::class, 'concatenate'))->isInternal();
+$observations['native PHPStan\Type\NumberSet'] = (new ReflectionMethod(\PHPStan\Type\NumberSet::class, 'getIntegerBounds'))->isInternal();
 $observations['native PHPStan\Type\ValueSet'] = (new ReflectionMethod(\PHPStan\Type\ValueSet::class, 'union'))->isInternal();
 {
 	$resolver = $stringContainer->getByType(\PHPStan\Reflection\InitializerExprTypeResolver::class);

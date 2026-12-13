@@ -1,0 +1,28 @@
+<?php
+
+namespace ResultCacheE2EStubEdit {
+
+	class Baz
+	{
+
+		/** @return int */
+		public function get() {}
+
+	}
+
+}
+
+namespace {
+
+	class Collator
+	{
+
+		/** @return int */
+		public function getStrength() {}
+
+	}
+
+	/** @return int<0, 10> */
+	function strpos(string $haystack, string $needle, int $offset = 0) {}
+
+}

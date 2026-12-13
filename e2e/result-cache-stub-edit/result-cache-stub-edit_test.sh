@@ -45,6 +45,22 @@ function test_result_cache_stub_edit() {
 	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	assert_not_contains 'has invalid return type' "$OUTPUT"
 	assert_contains 'UseChild::run() should return int but returns string.' "$OUTPUT"
+	# The uses that could miss the dependency on the stub file: a built-in class, a built-in
+	# function, a class named only in a PHPDoc, and a class and a method named by a constant string.
+	assert_contains 'UseBuiltInClass::run() should return string but returns int.' "$OUTPUT"
+	assert_contains 'UseBuiltInFunction::run() should return string but returns int<0, 10>|false.' "$OUTPUT"
+	assert_contains 'UsePhpDocOnly::run() should return bool but returns int.' "$OUTPUT"
+	assert_contains 'UseDynamicName::run() should return bool but returns int.' "$OUTPUT"
+	patch -p0 < other-phpdoc-change.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	# Baz.php and the four files using what Other.stub declares
+	assert_contains 'Result cache restored. 5 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'UseBuiltInClass::run() should return string but returns false.' "$OUTPUT"
+	assert_contains 'UseBuiltInFunction::run() should return string but returns int<0, max>|false.' "$OUTPUT"
+	assert_contains 'UsePhpDocOnly::run() should return bool but returns string.' "$OUTPUT"
+	assert_contains 'UseDynamicName::run() should return bool but returns string.' "$OUTPUT"
 	# A class the stub file did not declare before: the files using it depend only on the file
 	# declaring it, so the whole result cache is invalidated.
 	patch -p0 < new-symbol.patch

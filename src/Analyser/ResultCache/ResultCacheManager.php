@@ -1572,7 +1572,9 @@ final class ResultCacheManager
 	{
 		$errorsByFile = $resultCache->getErrors();
 		if ($resultCache->hasChangedStubFiles()) {
-			// all project stub files were validated again: the errors of one depend on the others
+			// The cached errors of the project stub files are as outdated as after a full analysis:
+			// the errors of one depend on the others. AnalyseApplication validated them all again.
+			// An analysis of only some files never gets here, restore() does not read the cache then.
 			foreach ($this->stubFilesProvider->getProjectStubFiles() as $stubFile) {
 				unset($errorsByFile[$stubFile]);
 				if (!array_key_exists($stubFile, $freshErrorsByFile)) {

@@ -83,3 +83,21 @@ class OtherCaseAfterInit
 	}
 
 }
+
+class UpperCaseConstructor
+{
+
+	private int $x;
+
+	public function __CONSTRUCT()
+	{
+		$this->show();
+		$this->x = 1;
+	}
+
+	private function show(): void
+	{
+		echo $this->x;
+	}
+
+}

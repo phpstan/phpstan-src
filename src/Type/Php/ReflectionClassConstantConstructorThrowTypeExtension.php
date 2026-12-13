@@ -7,10 +7,9 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicStaticMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use ReflectionClassConstant;
 use function count;
 
@@ -34,33 +33,23 @@ final class ReflectionClassConstantConstructorThrowTypeExtension implements Dyna
 			return $methodReflection->getThrowType();
 		}
 
-		$valueType = $scope->getType($args[0]->value);
 		$constantType = $scope->getType($args[1]->value);
-		foreach ($valueType->getConstantStrings() as $constantString) {
-			if (!$this->reflectionProvider->hasClass($constantString->getValue())) {
-				return $methodReflection->getThrowType();
+		$reflectionProvider = $this->reflectionProvider;
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString) use ($reflectionProvider, $constantType): bool {
+			if (!$reflectionProvider->hasClass($constantString->getValue())) {
+				return false;
 			}
 
-			$classReflection = $this->reflectionProvider->getClass($constantString->getValue());
+			$classReflection = $reflectionProvider->getClass($constantString->getValue());
 			foreach ($constantType->getConstantStrings() as $constantConstantString) {
 				if (!$classReflection->hasConstant($constantConstantString->getValue())) {
-					return $methodReflection->getThrowType();
+					return false;
 				}
 			}
 
-			$valueType = TypeCombinator::remove($valueType, $constantString);
-		}
-
-		if (!$valueType instanceof NeverType) {
-			return $methodReflection->getThrowType();
-		}
-
-		// Look for non constantStrings value.
-		foreach ($constantType->getConstantStrings() as $constantConstantString) {
-			$constantType = TypeCombinator::remove($constantType, $constantConstantString);
-		}
-
-		if (!$constantType instanceof NeverType) {
+			return true;
+		});
+		if (!$accepted || $constantType->getConstantStrings() === []) {
 			return $methodReflection->getThrowType();
 		}
 

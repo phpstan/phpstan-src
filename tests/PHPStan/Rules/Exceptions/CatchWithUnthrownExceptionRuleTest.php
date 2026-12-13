@@ -416,6 +416,20 @@ class CatchWithUnthrownExceptionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testDateTimeInvalidLiteral(): void
+	{
+		$this->analyse([__DIR__ . '/data/date-time-invalid-literal.php'], [
+			[
+				'Dead catch - Exception is never thrown in the try block.',
+				12,
+			],
+			[
+				'Dead catch - Exception is never thrown in the try block.',
+				30,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testPartialFunctionApplication(): void
 	{

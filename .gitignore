@@ -4,6 +4,7 @@
 /conf/config.local.yml
 /build-cs
 /infection.json5
+/test.php
 /build-infection
 /vendor
 /.idea/*

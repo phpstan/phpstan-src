@@ -1482,6 +1482,7 @@ public:
 
 		zv::Arr arrayKeys = zv::Arr::create(8);
 		zv::Arr arrayValues = zv::Arr::create(8);
+		zv::ScratchTable seenKeyNames(8);
 
 		bool isFinal;
 		if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(classReflection.raw()), PT_LC("isfinal"), 0, NULL, isFinal))) return zv::Val();
@@ -1541,6 +1542,10 @@ public:
 					smart_str_0(&mangled);
 					keyName = zv::Str::adopt(mangled.s);
 				}
+
+				/* getProperties() lists the inherited public and protected
+				 * properties again, the class that declares them lists them too */
+				if (zend_hash_add_empty_element(seenKeyNames.table(), keyName.get()) == NULL) continue;
 
 				zval key;
 				if (UNEXPECTED(!pt_constant_string_type_new(&key, keyName.get()))) return zv::Val();

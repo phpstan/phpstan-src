@@ -977,6 +977,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 		$arrayKeys = [];
 		$arrayValues = [];
+		$seenKeyNames = [];
 
 		$isFinal = $classReflection->isFinal();
 
@@ -1002,6 +1003,13 @@ class ObjectType implements TypeWithClassName, SubtractableType
 						$keyName,
 					);
 				}
+
+				// getProperties() lists the inherited public and protected properties
+				// again, the class that declares them lists them too
+				if (isset($seenKeyNames[$keyName])) {
+					continue;
+				}
+				$seenKeyNames[$keyName] = true;
 
 				$arrayKeys[] = new ConstantStringType($keyName);
 				$arrayValues[] = $property->getReadableType();

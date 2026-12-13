@@ -1909,6 +1909,18 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertNoErrors($errors);
 	}
 
+	public function testBug16020(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16020.php');
+		$this->assertCount(16, $errors);
+		for ($i = 1; $i <= 15; $i++) {
+			$this->assertSame(sprintf('Property Bug16020\\Child::$p%d is never read, only written.', $i), $errors[$i - 1]->getMessage());
+			$this->assertSame($i + 11, $errors[$i - 1]->getLine());
+		}
+		$this->assertSame('Value assigned to $body[$key] is never read.', $errors[15]->getMessage());
+		$this->assertSame(32, $errors[15]->getLine());
+	}
+
 	public function testReflectionMethodOfClassStringOfNonExistentClass(): void
 	{
 		$errors = $this->runAnalyse(__DIR__ . '/data/reflection-method-of-class-string-of-non-existent-class.php');

@@ -83,7 +83,7 @@ final class ExportedNodeResolverTest extends PHPStanTestCase
 		$this->assertUsesStoredOnce($decodedNodes);
 	}
 
-	public function testMemberOrderDoesNotMatter(): void
+	public function testMethodAndConstantOrderDoesNotMatter(): void
 	{
 		$reflectionProvider = new CountingReflectionProvider(new DummyReflectionProvider());
 		$nodes = $this->fetchNodes(__DIR__ . '/data/exported-member-order-a.php', $reflectionProvider);
@@ -92,6 +92,17 @@ final class ExportedNodeResolverTest extends PHPStanTestCase
 		$this->assertCount(1, $nodes);
 		$this->assertCount(1, $reorderedNodes);
 		$this->assertTrue($nodes[0]->equals($reorderedNodes[0]));
+	}
+
+	public function testPropertyOrderMatters(): void
+	{
+		$reflectionProvider = new CountingReflectionProvider(new DummyReflectionProvider());
+		$nodes = $this->fetchNodes(__DIR__ . '/data/exported-member-order-a.php', $reflectionProvider);
+		$reorderedNodes = $this->fetchNodes(__DIR__ . '/data/exported-property-order-b.php', $reflectionProvider);
+
+		$this->assertCount(1, $nodes);
+		$this->assertCount(1, $reorderedNodes);
+		$this->assertFalse($nodes[0]->equals($reorderedNodes[0]));
 	}
 
 	#[RequiresPhp('>= 8.1.0')]

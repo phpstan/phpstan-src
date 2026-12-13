@@ -9,7 +9,7 @@ class Foo
 	{
 	}
 
-	public string $b = 'b';
+	public int $a = 1;
 
 	public const B = 2;
 
@@ -17,7 +17,7 @@ class Foo
 	{
 	}
 
-	public int $a = 1;
+	public string $b = 'b';
 
 	public const A = 1;
 

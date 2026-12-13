@@ -309,12 +309,14 @@ final class ExportedNodeResolver
 
 	private function getClassStatementSortKey(Node\Stmt $node): string
 	{
-		if ($node instanceof ClassMethod) {
-			return 'method ' . $node->name->toString();
+		// the same key for all properties keeps their order, which is the order of the keys
+		// of the object cast to an array; a constructor declares its promoted properties in place
+		if ($node instanceof Node\Stmt\Property || ($node instanceof ClassMethod && $this->declaresPromotedProperties($node))) {
+			return 'property';
 		}
 
-		if ($node instanceof Node\Stmt\Property) {
-			return 'property ' . implode(',', array_map(static fn (Node\PropertyItem $prop): string => $prop->name->toString(), $node->props));
+		if ($node instanceof ClassMethod) {
+			return 'method ' . $node->name->toString();
 		}
 
 		if ($node instanceof Node\Stmt\ClassConst) {

@@ -33,7 +33,7 @@ function test_result_cache_reordered_symbols() {
 	assert_same "1" "$CODE"
 	assert_contains 'Result cache restored. 2 files will be reanalysed.' "$OUTPUT"
 	assert_contains 'ReadsDuplicate.php:10:Method ResultCacheE2EReorderedSymbols\ReadsDuplicate::doRead() should return int but returns string.' "$OUTPUT"
-	# Moving the methods and properties of a class re-analyses only its own file.
+	# Moving the methods of a class re-analyses only its own file.
 	# src/UsesMembers.php keeps its error from the result cache.
 	patch -p0 < member-reorder.patch
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
@@ -41,4 +41,13 @@ function test_result_cache_reordered_symbols() {
 	assert_same "1" "$CODE"
 	assert_contains 'Result cache restored. 1 file will be reanalysed.' "$OUTPUT"
 	assert_contains 'UsesMembers.php:10:Method ResultCacheE2EReorderedSymbols\UsesMembers::doUse() should return string but returns int.' "$OUTPUT"
+	assert_not_contains 'UsesMembers::doCast()' "$OUTPUT"
+	# The order of the properties is the order of the keys of the object cast to an array,
+	# so moving a property re-analyses src/UsesMembers.php as well.
+	patch -p0 < property-reorder.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 2 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'UsesMembers::doCast() should return int but returns string.' "$OUTPUT"
 }

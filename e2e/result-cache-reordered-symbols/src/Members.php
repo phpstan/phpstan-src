@@ -2,7 +2,7 @@
 
 namespace ResultCacheE2EReorderedSymbols;
 
-class Members
+final class Members
 {
 
 	public int $first = 1;

@@ -10,4 +10,11 @@ class UsesMembers
 		return $members->getFirst();
 	}
 
+	public function doCast(Members $members): int
+	{
+		[$first] = array_values((array) $members);
+
+		return $first;
+	}
+
 }

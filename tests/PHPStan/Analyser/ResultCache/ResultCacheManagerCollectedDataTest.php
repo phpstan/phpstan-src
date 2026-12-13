@@ -5,6 +5,7 @@ namespace PHPStan\Analyser\ResultCache;
 use Nette\Utils\Strings;
 use Override;
 use PHPStan\Analyser\AnalyserResult;
+use PHPStan\Analyser\CollectedDataRuleResult;
 use PHPStan\Analyser\Error;
 use PHPStan\Analyser\FinalizerResult;
 use PHPStan\Analyser\ValueDependencyCollector;
@@ -38,6 +39,7 @@ use function clearstatcache;
 use function count;
 use function file_get_contents;
 use function file_put_contents;
+use function filemtime;
 use function is_file;
 use function iterator_to_array;
 use function max;
@@ -51,6 +53,7 @@ use function strlen;
 use function strpos;
 use function substr;
 use function sys_get_temp_dir;
+use function touch;
 use function uniqid;
 use function unlink;
 use function usleep;
@@ -128,6 +131,32 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 		$this->assertTrue($processed->save(new FinalizerResult($processed->getAnalyserResult(), [], [])));
 		$this->assertSame($before, md5_file($this->cacheFilePath()));
 		$this->assertSame($this->collectedData(['a', 'b', 'c']), $this->savedCollectedData($processed));
+	}
+
+	public function testRecomputedRuleErrorsAreComparedByValue(): void
+	{
+		$this->waitUntilTheFilesAreInThePast();
+		$this->saveFullAnalysis($this->collectedData(['a']));
+
+		// The last two messages compare equal with PHP's loose comparison.
+		$oldTime = 946684800;
+		foreach (['01', '01', '1'] as $i => $message) {
+			$this->assertTrue(touch($this->cacheFilePath(), $oldTime));
+			$manager = $this->createManager();
+			$cache = $manager->restore($this->files, false, false, null, $this->nullOutput());
+			$this->assertSame([], $cache->getFilesToAnalyse());
+			$processed = $manager->process($this->analyserResult([]), $cache, $this->nullOutput(), false, true);
+			$ruleResult = new CollectedDataRuleResult(
+				[MethodWithoutImpurePointsCollector::class => 'hash'],
+				null,
+				[new Error($message, $this->files[0], 1)],
+			);
+			$this->assertTrue($processed->save(new FinalizerResult($processed->getAnalyserResult(), [], [], ['rule' => $ruleResult])));
+			clearstatcache(true, $this->cacheFilePath());
+			$this->assertSame($i === 1, filemtime($this->cacheFilePath()) === $oldTime);
+			$restored = $this->createManager()->restore($this->files, false, false, null, $this->nullOutput());
+			$this->assertSame($message, $restored->getCollectedDataRuleResults()['rule']->getErrors()[0]->getMessage());
+		}
 	}
 
 	public function testPartialSaveEqualsFreshSaveOfMergedData(): void

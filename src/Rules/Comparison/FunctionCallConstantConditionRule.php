@@ -7,6 +7,7 @@ use PHPStan\Analyser\Error;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\CollectedDataNode;
+use PHPStan\Rules\ReusableCollectedDataRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrors\TransformedRuleError;
 use function array_key_exists;
@@ -25,7 +26,7 @@ use function var_export;
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 4)]
-final class FunctionCallConstantConditionRule implements Rule
+final class FunctionCallConstantConditionRule implements Rule, ReusableCollectedDataRule
 {
 
 	private const NULL_TRAIT_KEY = "\0null-trait";

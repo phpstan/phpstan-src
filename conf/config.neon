@@ -65,7 +65,7 @@ parameters:
 		backedEnumFromParameterType: false
 		unusedVariable: false
 		unusedParameters: false
-		reuseCollectedDataRuleErrors: false
+		reuseCollectedDataRuleErrors: null # Only rules marked as reusable by default.
 		checkWholePhpVersionRange: false
 		replaceCountMismatch: false
 		checkMoreParameterCastableToStringFunctions: false

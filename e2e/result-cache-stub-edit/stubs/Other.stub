@@ -8,6 +8,9 @@ namespace ResultCacheE2EStubEdit {
 		/** @return int */
 		public function get() {}
 
+		/** @return int */
+		private function helper() {}
+
 	}
 
 }

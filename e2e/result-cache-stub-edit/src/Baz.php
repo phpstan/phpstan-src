@@ -11,4 +11,15 @@ class Baz
 		return 1;
 	}
 
+	public function run(): int
+	{
+		return $this->helper();
+	}
+
+	/** @return mixed */
+	private function helper()
+	{
+		return 1;
+	}
+
 }

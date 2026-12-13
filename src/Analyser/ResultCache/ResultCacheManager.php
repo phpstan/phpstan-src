@@ -968,7 +968,10 @@ final class ResultCacheManager
 				$exportedNodesChanged = $cachedFileExportedNodes !== null
 					? $this->compareExportedNodes($cachedFileExportedNodes, $fileExportedNodes)
 					: true;
-				if ($exportedNodesChanged === null) {
+				// A stub file is the exception: the PHPDoc of a private member is not exported, and it
+				// still changes the analysis of the file declaring the class. So any edit of a stub
+				// file re-analyses the files depending on it.
+				if ($exportedNodesChanged === null && !array_key_exists($notAnalysedFile, $changedStubFiles)) {
 					if (!$this->hasTraitNode($fileExportedNodes)) {
 						continue;
 					}
@@ -982,7 +985,7 @@ final class ResultCacheManager
 					continue;
 				}
 
-				if (array_key_exists($notAnalysedFile, $scannedFiles)) {
+				if ($exportedNodesChanged !== null && array_key_exists($notAnalysedFile, $scannedFiles)) {
 					$scannedFilesWithChangedSymbols[$notAnalysedFile] = true;
 				}
 

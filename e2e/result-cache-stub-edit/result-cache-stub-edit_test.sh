@@ -24,12 +24,13 @@ function test_result_cache_stub_edit() {
 	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	assert_contains 'UseChild::run() should return int but returns string.' "$OUTPUT"
 	assert_not_contains 'UseFoo::run()' "$OUTPUT"
-	# A comment outside the PHPDocs changes nothing the analysed files see.
+	# Any other edit re-analyses the same files: the exported nodes of the stub file cannot tell,
+	# they leave out the PHPDocs of private members.
 	patch -p0 < comment-change.patch
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
 	echo "$OUTPUT"
 	assert_same "1" "$CODE"
-	assert_contains 'Result cache restored. 0 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'Result cache restored. 4 files will be reanalysed.' "$OUTPUT"
 	# The stub files are validated again, as in a full analysis.
 	patch -p0 < invalid-phpdoc.patch
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
@@ -61,6 +62,15 @@ function test_result_cache_stub_edit() {
 	assert_contains 'UseBuiltInFunction::run() should return string but returns int<0, max>|false.' "$OUTPUT"
 	assert_contains 'UsePhpDocOnly::run() should return bool but returns string.' "$OUTPUT"
 	assert_contains 'UseDynamicName::run() should return bool but returns string.' "$OUTPUT"
+	# The PHPDoc of a private method is not among the exported nodes of the stub file, and it still
+	# changes what the file declaring the class reports.
+	assert_not_contains 'Baz::run()' "$OUTPUT"
+	patch -p0 < private-phpdoc-change.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	assert_contains 'Result cache restored. 5 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'Baz::run() should return int but returns string.' "$OUTPUT"
 	# A class the stub file did not declare before: the files using it depend only on the file
 	# declaring it, so the whole result cache is invalidated.
 	patch -p0 < new-symbol.patch

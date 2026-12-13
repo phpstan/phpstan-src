@@ -9,7 +9,7 @@
  		public function get() {}
  
  	}
-@@ -17,12 +17,12 @@
+@@ -20,12 +20,12 @@
  	class Collator
  	{
  

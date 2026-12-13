@@ -25,6 +25,7 @@ class ReadOnlyPropertyAssignRuleTest extends RuleTestCase
 				[
 					'ReadonlyPropertyAssign\\TestCase::setUp',
 					'Bug9326\\TestCase::setUp',
+					'ReadonlyAssignAdditionalConstructorCase\\TestCase::SETUP',
 				],
 			),
 		);
@@ -358,6 +359,12 @@ class ReadOnlyPropertyAssignRuleTest extends RuleTestCase
 				348,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testAdditionalConstructorInOtherCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/readonly-assign-additional-constructor-case.php'], []);
 	}
 
 }

@@ -26,6 +26,9 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 					'Bug9619\\AdminPresenter2::startup',
 					'Bug9619\\AdminPresenter3::startup',
 					'Bug9619\\AdminPresenter3::startup2',
+					'ConstructorCallMethodCase\\AdditionalConstructorSameCaseNested::setUp',
+					'ConstructorCallMethodCase\\AdditionalConstructorOtherCaseNested::setup',
+					'ConstructorCallMethodCase\\AdditionalConstructorOtherCaseReadsFirst::SETUP',
 				],
 			),
 		);
@@ -217,6 +220,14 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 			[
 				'Access to an uninitialized property ConstructorCallMethodCase\UpperCaseConstructor::$x.',
 				100,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\StaticCallOtherCase::$x.',
+				119,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\AdditionalConstructorOtherCaseReadsFirst::$x.',
+				177,
 			],
 		]);
 	}

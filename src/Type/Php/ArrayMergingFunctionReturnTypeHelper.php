@@ -27,6 +27,7 @@ use function count;
 use function in_array;
 use function is_int;
 use function is_string;
+use function max;
 
 /**
  * The return type of array_merge() and array_replace(). Both copy their arrays
@@ -54,6 +55,7 @@ final class ArrayMergingFunctionReturnTypeHelper
 				'types' => [],
 				'optional' => [],
 				'repeated' => [],
+				'unordered' => [],
 			],
 		];
 		foreach ($args as $arg) {
@@ -66,20 +68,26 @@ final class ArrayMergingFunctionReturnTypeHelper
 			}
 
 			$constantArrays = $argType->getConstantArrays();
+			$inKnownOrder = self::passArgumentsInKnownOrder($constantArrays);
 			if (
 				$argType->isConstantArray()->yes()
 				&& count($argumentLists) * count($constantArrays) <= self::UNPACKED_ARGUMENT_LISTS_LIMIT
-				&& self::passArgumentsInKnownOrder($constantArrays)
+				&& ($inKnownOrder || self::passOrderIndependentArguments($constantArrays))
 			) {
 				$newArgumentLists = [];
 				foreach ($argumentLists as $argumentList) {
 					foreach ($constantArrays as $constantArray) {
 						$newArgumentList = $argumentList;
+						$start = count($newArgumentList['types']);
 						foreach ($constantArray->getValueTypes() as $i => $valueType) {
 							if ($constantArray->isOptionalKey($i)) {
 								$newArgumentList['optional'][] = count($newArgumentList['types']);
 							}
 							$newArgumentList['types'][] = $valueType;
+						}
+						if (!$inKnownOrder) {
+							// each value is passed once, in an order the type does not know
+							$newArgumentList['unordered'][] = [$start, count($newArgumentList['types']), $argType];
 						}
 						$newArgumentLists[] = $newArgumentList;
 					}
@@ -103,7 +111,7 @@ final class ArrayMergingFunctionReturnTypeHelper
 
 		$types = [];
 		foreach ($argumentLists as $argumentList) {
-			$types[] = self::getTypeForArguments($argumentList['types'], $argumentList['optional'], $argumentList['repeated'], $renumbersIntegerKeys);
+			$types[] = self::getTypeForArgumentList($argumentList, $renumbersIntegerKeys);
 		}
 
 		return TypeCombinator::union(...$types);
@@ -478,6 +486,129 @@ final class ArrayMergingFunctionReturnTypeHelper
 		}
 
 		return $newArrayBuilder->getArray();
+	}
+
+	/**
+	 * @param array{types: list<Type>, optional: list<int>, repeated: list<int>, unordered: list<array{int, int, Type}>} $argumentList
+	 */
+	private static function getTypeForArgumentList(array $argumentList, bool $renumbersIntegerKeys): Type
+	{
+		$type = self::getTypeForArguments($argumentList['types'], $argumentList['optional'], $argumentList['repeated'], $renumbersIntegerKeys);
+		if ($argumentList['unordered'] === []) {
+			return $type;
+		}
+
+		// the type was inferred with the values passed in the listed order: the
+		// keys they set are the same in any order, only their values and order change
+		if ($type->isConstantArray()->yes()) {
+			$unorderedTypes = [];
+			foreach ($type->getConstantArrays() as $constantArray) {
+				$unorderedTypes[] = self::forgetArgumentOrder($constantArray, $argumentList);
+			}
+
+			return TypeCombinator::union(...$unorderedTypes);
+		}
+
+		// each unordered group stands for any number of arrays, as when its order was not used
+		$types = [];
+		$optional = [];
+		$repeated = [];
+		$groupStarts = [];
+		foreach ($argumentList['unordered'] as [$start, $end, $unpackedType]) {
+			$groupStarts[$start] = [$end, $unpackedType];
+		}
+		$count = count($argumentList['types']);
+		for ($i = 0; $i < $count;) {
+			$index = count($types);
+			if (isset($groupStarts[$i])) {
+				[$end, $unpackedType] = $groupStarts[$i];
+				$types[] = $unpackedType->getIterableValueType();
+				$repeated[] = $index;
+				if (!$unpackedType->isIterableAtLeastOnce()->yes()) {
+					$optional[] = $index;
+				}
+				$i = $end;
+				continue;
+			}
+
+			$types[] = $argumentList['types'][$i];
+			if (in_array($i, $argumentList['optional'], true)) {
+				$optional[] = $index;
+			}
+			if (in_array($i, $argumentList['repeated'], true)) {
+				$repeated[] = $index;
+			}
+			$i++;
+		}
+
+		return self::getTypeForArguments($types, $optional, $repeated, $renumbersIntegerKeys);
+	}
+
+	/**
+	 * @param array{types: list<Type>, optional: list<int>, repeated: list<int>, unordered: list<array{int, int, Type}>} $argumentList
+	 */
+	private static function forgetArgumentOrder(ConstantArrayType $constantArray, array $argumentList): Type
+	{
+		$groupsEnd = 0;
+		foreach ($argumentList['unordered'] as [, $end]) {
+			$groupsEnd = max($groupsEnd, $end);
+		}
+
+		// the unsealed slot and which keys are optional stay as they are
+		$builder = ConstantArrayTypeBuilder::createFromConstantArray($constantArray);
+		$builder->forgetKeyOrder();
+		foreach ($constantArray->getKeyTypes() as $i => $keyType) {
+			$valueTypes = [$constantArray->getValueTypes()[$i]];
+			foreach ($argumentList['types'] as $argIndex => $argType) {
+				if ($argIndex >= $groupsEnd && $argType->hasOffsetValueType($keyType)->yes()) {
+					// a later argument sets the key last in every order
+					continue 2;
+				}
+			}
+			foreach ($argumentList['unordered'] as [$start, $end]) {
+				for ($argIndex = $start; $argIndex < $end; $argIndex++) {
+					$argType = $argumentList['types'][$argIndex];
+					if ($argType->hasOffsetValueType($keyType)->no()) {
+						continue;
+					}
+					$valueTypes[] = $argType->getOffsetValueType($keyType);
+				}
+			}
+			$builder->setOffsetValueType($keyType, TypeCombinator::union(...$valueTypes), $constantArray->isOptionalKey($i));
+		}
+		return $builder->getArray();
+	}
+
+	/**
+	 * Whether unpacking passes each value of the arrays once, in an order that changes only which value
+	 * a key gets: every value is a sealed shape with string keys, so no integer key is renumbered.
+	 *
+	 * @param list<ConstantArrayType> $constantArrays
+	 */
+	private static function passOrderIndependentArguments(array $constantArrays): bool
+	{
+		foreach ($constantArrays as $constantArray) {
+			if ($constantArray->isUnsealed()->yes()) {
+				return false;
+			}
+			foreach ($constantArray->getValueTypes() as $valueType) {
+				if (!$valueType->isConstantArray()->yes()) {
+					return false;
+				}
+				foreach ($valueType->getConstantArrays() as $valueArray) {
+					if (!$valueArray->isUnsealed()->no()) {
+						return false;
+					}
+					foreach ($valueArray->getKeyTypes() as $keyType) {
+						if (!$keyType->isString()->yes()) {
+							return false;
+						}
+					}
+				}
+			}
+		}
+
+		return true;
 	}
 
 	/**

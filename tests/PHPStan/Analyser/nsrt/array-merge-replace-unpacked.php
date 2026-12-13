@@ -54,7 +54,7 @@ function optionalArgumentAfterGeneralArray(bool $b, array $strings, array $gener
 function argumentsInNoKnownOrder(array $unknownOrder, array $unsealed): void
 {
 	// the shape does not say in which order its entries come
-	assertType("'a'|'b'|null", array_key_first(array_merge(...$unknownOrder)));
+	assertType("'a'|'b'", array_key_first(array_merge(...$unknownOrder)));
 	assertType('array{a?: 1, b?: 2}', array_merge(...$unsealed));
 }
 
@@ -85,4 +85,31 @@ function anyNumberOfArrays(array $lists, array $shapes, array $mixedShapes, arra
 	assertType("non-empty-array<string, int>&hasOffsetValue('z', int)", array_merge(['z' => 0], ...$general));
 	assertType('non-empty-array<0|1|string, int>', array_merge([1, 2], ...$general));
 	assertType("non-empty-array<int<0, max>|string, 'a'|int>", array_merge([5 => 'a'], ...$general));
+}
+
+/**
+ * @param array{0: array{a: 1}, 1: array{b: 2}} $shapes
+ * @param array{0: array{a: 1}, 1: array{a: 2, b: 3}} $overlap
+ * @param array{0?: array{a: 1}, 1: array{b: 2}} $optional
+ * @param array{0: array<string, int>, 1: array{b: 2}} $general
+ * @param array{0: array{1: 'x'}, 1: array{b: 2}} $intKeys
+ * @param array{0: array{a: 1, ...<string, int>}, 1: array{b: 2}} $unsealedValue
+ * @param array<string, int> $plain
+ */
+function shapeOfUnknownKeyOrder(array $shapes, array $overlap, array $optional, array $general, array $intKeys, array $unsealedValue, array $plain): void
+{
+	// a shape does not fix the order of its keys, so the arrays can come in either order
+	assertType('array{a: 1, b: 2}', array_merge(...$shapes));
+	assertType("'a'|'b'", array_key_first(array_merge(...$shapes)));
+	assertType('array{a: 1, b: 2}', array_replace(...$shapes));
+	assertType('array{a: 1|2, b: 3}', array_merge(...$overlap));
+	assertType('array{a: 9, b: 3}', array_merge(...$overlap, ...[['a' => 9]]));
+	assertType('array{a?: 1, b: 2}', array_merge(...$optional));
+	assertType('array<string, int>', array_merge(...$general));
+	assertType('array{a: int, b: int, ...<string, int>}', array_merge(...$shapes, ...[$plain]));
+
+	// the order of integer keys and of unsealed values is still not used
+	assertType("non-empty-array<'b'|int<0, max>, 2|'x'>", array_merge(...$intKeys));
+	assertType("array{1?: 'x', b?: 2}", array_replace(...$intKeys));
+	assertType('array{a?: 1, ...<string, int>}', array_merge(...$unsealedValue));
 }

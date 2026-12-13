@@ -93,6 +93,26 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 		@rmdir($this->directory);
 	}
 
+	public function testDependentFilesAreSortedRegardlessOfAnalysisOrder(): void
+	{
+		[$a, $b, $c] = $this->files;
+		$manager = $this->createManager();
+		$cache = $manager->restore($this->files, false, false, null, $this->nullOutput());
+		$result = $this->analyserResult([], [$c => [$a], $b => [$a]], usedTraitDependencies: [$c => [$b], $a => [$b]]);
+		$processed = $manager->process($result, $cache, $this->nullOutput(), false, true);
+		$this->assertTrue($processed->save(new FinalizerResult($processed->getAnalyserResult(), [], [])));
+
+		$manager = $this->createManager();
+		$restored = $manager->restore($this->files, false, false, null, $this->nullOutput());
+		$this->assertSame([], $restored->getFilesToAnalyse());
+		$this->assertSame([$a => [$b, $c], $b => [], $c => []], $restored->getDependencies());
+		$this->assertSame([$b => [$a, $c]], $restored->getUsedTraitDependencies());
+
+		$merged = $manager->process($this->analyserResult([]), $restored, $this->nullOutput(), false, true)->getAnalyserResult();
+		$this->assertSame([$b => [$a], $c => [$a], $a => []], $merged->getDependencies());
+		$this->assertSame([$a => [$b], $c => [$b], $b => []], $merged->getUsedTraitDependencies());
+	}
+
 	public function testCachedEntriesAreIndexedAndReadBack(): void
 	{
 		$data = $this->collectedData(['a', 'b', 'c']);
@@ -494,8 +514,9 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 	 * @param array<string, list<string>> $dependencies of the files that depend on others
 	 * @param list<string> $filesWithExportedNodes analysed files whose exported nodes are read now
 	 * @param list<string> $filesWithErrors
+	 * @param array<string, list<string>> $usedTraitDependencies
 	 */
-	private function analyserResult(array|LazyCollectedData $collectedData, array $dependencies = [], array $filesWithExportedNodes = [], array $filesWithErrors = []): AnalyserResult
+	private function analyserResult(array|LazyCollectedData $collectedData, array $dependencies = [], array $filesWithExportedNodes = [], array $filesWithErrors = [], array $usedTraitDependencies = []): AnalyserResult
 	{
 		foreach ($this->files as $file) {
 			$dependencies[$file] ??= [];
@@ -522,7 +543,7 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 			internalErrors: [],
 			collectedData: $collectedData instanceof LazyCollectedData ? $collectedData : LazyCollectedData::fromArray($collectedData),
 			dependencies: $dependencies,
-			usedTraitDependencies: [],
+			usedTraitDependencies: $usedTraitDependencies,
 			valueDependencies: ['values' => [], 'dependents' => []],
 			packageDependencies: [],
 			exportedNodes: $exportedNodes,

@@ -1981,8 +1981,11 @@ final class ResultCacheManager
 	{
 		$invertedDependencies = [];
 		$filesNoOneIsDependingOn = array_fill_keys(array_keys($dependencies), true);
-		foreach ($dependencies as $file => $fileDependencies) {
-			foreach ($fileDependencies as $fileDep) {
+
+		$files = array_keys($dependencies);
+		sort($files);
+		foreach ($files as $file) {
+			foreach ($dependencies[$file] as $fileDep) {
 				if (!array_key_exists($fileDep, $invertedDependencies)) {
 					$invertedDependencies[$fileDep] = $this->createDependencyEntry($fileDep, $currentFileHashes);
 					unset($filesNoOneIsDependingOn[$fileDep]);
@@ -1991,8 +1994,10 @@ final class ResultCacheManager
 			}
 		}
 
-		foreach ($usedTraitDependencies as $file => $fileUsedTraitDependencies) {
-			foreach ($fileUsedTraitDependencies as $usedTraitFileDep) {
+		$traitUsers = array_keys($usedTraitDependencies);
+		sort($traitUsers);
+		foreach ($traitUsers as $file) {
+			foreach ($usedTraitDependencies[$file] as $usedTraitFileDep) {
 				if (!array_key_exists($usedTraitFileDep, $invertedDependencies)) {
 					$invertedDependencies[$usedTraitFileDep] = $this->createDependencyEntry($usedTraitFileDep, $currentFileHashes) + ['usedTraitDependentFiles' => []];
 					unset($filesNoOneIsDependingOn[$usedTraitFileDep]);
@@ -2018,21 +2023,6 @@ final class ResultCacheManager
 		ksort($linesToIgnore);
 		ksort($unmatchedLineIgnores);
 		ksort($invertedDependencies);
-
-		foreach ($invertedDependencies as $file => $fileData) {
-			$dependentFiles = $fileData['dependentFiles'];
-			sort($dependentFiles);
-			$invertedDependencies[$file]['dependentFiles'] = $dependentFiles;
-
-			$usedTraitDependentFiles = $fileData['usedTraitDependentFiles'] ?? [];
-			if (count($usedTraitDependentFiles) === 0) {
-				continue;
-			}
-
-			sort($usedTraitDependentFiles);
-			$invertedDependencies[$file]['usedTraitDependentFiles'] = $usedTraitDependentFiles;
-		}
-
 		ksort($exportedNodes);
 		ksort($collectedDataRuleResults);
 

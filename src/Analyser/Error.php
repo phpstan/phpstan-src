@@ -96,21 +96,11 @@ final class Error implements JsonSerializable
 
 	public function changeTraitFilePath(string $newFilePath): self
 	{
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			$this->canBeIgnored,
-			$this->filePath,
-			$newFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$this->metadata,
-			$this->traitFilePath === null ? $this->fixedErrorDiffs : $this->renameFixedFile($this->traitFilePath, $newFilePath),
-			$this->traitContexts,
-		);
+		$self = clone $this;
+		$self->traitFilePath = $newFilePath;
+		$self->fixedErrorDiffs = $this->traitFilePath === null ? $this->fixedErrorDiffs : $this->renameFixedFile($this->traitFilePath, $newFilePath);
+
+		return $self;
 	}
 
 	public function removeTraitContext(): self
@@ -119,21 +109,11 @@ final class Error implements JsonSerializable
 			throw new ShouldNotHappenException();
 		}
 
-		return new self(
-			$this->message,
-			$this->traitFilePath,
-			$this->line,
-			$this->canBeIgnored,
-			$this->traitFilePath,
-			$this->traitFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$this->metadata,
-			$this->fixedErrorDiffs,
-			$this->traitContexts,
-		);
+		$self = clone $this;
+		$self->file = $this->traitFilePath;
+		$self->filePath = $this->traitFilePath;
+
+		return $self;
 	}
 
 	public function getTraitFilePath(): ?string
@@ -160,21 +140,10 @@ final class Error implements JsonSerializable
 	 */
 	public function withTraitContexts(array $traitContexts): self
 	{
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			$this->canBeIgnored,
-			$this->filePath,
-			$this->traitFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$this->metadata,
-			$this->fixedErrorDiffs,
-			$traitContexts,
-		);
+		$self = clone $this;
+		$self->traitContexts = $traitContexts;
+
+		return $self;
 	}
 
 	/**
@@ -208,6 +177,11 @@ final class Error implements JsonSerializable
 	 * owns the transformation - see ResultCachePathTransformer, which passes relativizePath() when
 	 * storing and absolutizePath() when loading - so both directions apply exactly the same rules
 	 * to the error's paths as to the cache's file-path keys.
+	 *
+	 * Unlike the other withers it rebuilds the error instead of cloning it: reading every property
+	 * is what makes a cached error that cannot be read back (a property the cache payload does not
+	 * carry stays uninitialized) throw while the result cache is being restored, so the cache is
+	 * discarded instead of the error failing later in an error formatter.
 	 *
 	 * @param callable(string): string $transformPath
 	 */
@@ -256,21 +230,10 @@ final class Error implements JsonSerializable
 			return $this;
 		}
 
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			$this->canBeIgnored,
-			$this->filePath,
-			$this->traitFilePath,
-			null,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$this->metadata,
-			$this->fixedErrorDiffs,
-			$this->traitContexts,
-		);
+		$self = clone $this;
+		$self->tip = null;
+
+		return $self;
 	}
 
 	public function doNotIgnore(): self
@@ -279,21 +242,10 @@ final class Error implements JsonSerializable
 			return $this;
 		}
 
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			false,
-			$this->filePath,
-			$this->traitFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$this->metadata,
-			$this->fixedErrorDiffs,
-			$this->traitContexts,
-		);
+		$self = clone $this;
+		$self->canBeIgnored = false;
+
+		return $self;
 	}
 
 	public function withIdentifier(string $identifier): self
@@ -302,21 +254,14 @@ final class Error implements JsonSerializable
 			throw new ShouldNotHappenException(sprintf('Error already has an identifier: %s', $this->identifier));
 		}
 
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			$this->canBeIgnored,
-			$this->filePath,
-			$this->traitFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$identifier,
-			$this->metadata,
-			$this->fixedErrorDiffs,
-			$this->traitContexts,
-		);
+		if (!self::validateIdentifier($identifier)) {
+			throw new ShouldNotHappenException(sprintf('Invalid identifier: %s', $identifier));
+		}
+
+		$self = clone $this;
+		$self->identifier = $identifier;
+
+		return $self;
 	}
 
 	/**
@@ -328,21 +273,10 @@ final class Error implements JsonSerializable
 			throw new ShouldNotHappenException('Error already has metadata');
 		}
 
-		return new self(
-			$this->message,
-			$this->file,
-			$this->line,
-			$this->canBeIgnored,
-			$this->filePath,
-			$this->traitFilePath,
-			$this->tip,
-			$this->nodeLine,
-			$this->nodeType,
-			$this->identifier,
-			$metadata,
-			$this->fixedErrorDiffs,
-			$this->traitContexts,
-		);
+		$self = clone $this;
+		$self->metadata = $metadata;
+
+		return $self;
 	}
 
 	public function getNodeLine(): ?int

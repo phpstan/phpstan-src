@@ -44,6 +44,15 @@ final class AnalysisResult
 		private array $fixableIgnoredErrors = [],
 	)
 	{
+		$this->fileSpecificErrors = self::sortFileSpecificErrors($fileSpecificErrors);
+	}
+
+	/**
+	 * @param list<Error> $fileSpecificErrors
+	 * @return list<Error>
+	 */
+	private static function sortFileSpecificErrors(array $fileSpecificErrors): array
+	{
 		usort(
 			$fileSpecificErrors,
 			static fn (Error $a, Error $b): int => [
@@ -57,7 +66,7 @@ final class AnalysisResult
 			],
 		);
 
-		$this->fileSpecificErrors = $fileSpecificErrors;
+		return $fileSpecificErrors;
 	}
 
 	public function hasErrors(): bool
@@ -191,22 +200,10 @@ final class AnalysisResult
 	 */
 	public function withFileSpecificErrors(array $fileSpecificErrors): self
 	{
-		return new self(
-			$fileSpecificErrors,
-			$this->notFileSpecificErrors,
-			$this->internalErrors,
-			$this->warnings,
-			$this->collectedData,
-			$this->defaultLevelUsed,
-			$this->projectConfigFile,
-			$this->savedResultCache,
-			$this->peakMemoryUsageBytes,
-			$this->isResultCacheUsed,
-			$this->processedFiles,
-			$this->resultCacheExisted,
-			$this->workerCount,
-			$this->fixableIgnoredErrors,
-		);
+		$self = clone $this;
+		$self->fileSpecificErrors = self::sortFileSpecificErrors($fileSpecificErrors);
+
+		return $self;
 	}
 
 	/**

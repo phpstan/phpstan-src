@@ -42,10 +42,12 @@ final class DateTimeModifyMethodThrowTypeExtension implements DynamicMethodThrow
 			// so detect the failure through the return value instead of the exception.
 			try {
 				$dateTime = new DateTime();
-				return @$dateTime->modify($constantString->getValue()) !== false;
+				$result = @$dateTime->modify($constantString->getValue());
 			} catch (Throwable) {
-				return false;
+				$result = false;
 			}
+
+			return $result !== false;
 		});
 
 		return $accepted ? null : $this->exceptionType($scope);

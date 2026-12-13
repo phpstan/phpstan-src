@@ -39,10 +39,12 @@ final class DateIntervalCreateFromDateStringThrowTypeExtension implements Dynami
 			// The analysed version can be 8.3+ while this process runs on an older one,
 			// so detect the failure through the return value instead of the exception.
 			try {
-				return @DateInterval::createFromDateString($constantString->getValue()) !== false;
+				$result = @DateInterval::createFromDateString($constantString->getValue());
 			} catch (Throwable) {
-				return false;
+				$result = false;
 			}
+
+			return $result !== false;
 		});
 
 		return $accepted ? null : $methodReflection->getThrowType();

@@ -22,10 +22,10 @@ function foo(): void
  */
 function unpackingArrays(array $foo, array $bar1, array $bar2, array $bar3): void
 {
-	assertType('array<int<0, max>|string, string>', array_merge([], ...$foo));
-	assertType('array<int<0, max>|string, int>', array_merge([], ...$bar1));
-	assertType('non-empty-array<int<0, max>|string, int>', array_merge([], ...$bar2));
-	assertType('array<int<0, max>|string, int>', array_merge([], ...$bar3));
+	assertType('array<string>', array_merge([], ...$foo));
+	assertType('array<int>', array_merge([], ...$bar1));
+	assertType('non-empty-array<int>', array_merge([], ...$bar2));
+	assertType('array<int>', array_merge([], ...$bar3));
 }
 
 function unpackingConstantArrays(): void

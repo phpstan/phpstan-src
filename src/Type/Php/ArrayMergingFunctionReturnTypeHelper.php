@@ -498,6 +498,12 @@ final class ArrayMergingFunctionReturnTypeHelper
 
 	private static function renumberIntegerKeys(Type $keyType): Type
 	{
+		$integerKeyType = TypeCombinator::intersect($keyType, new IntegerType());
+		if ($integerKeyType instanceof NeverType || $integerKeyType->equals(new IntegerType())) {
+			// any integer key, as of a plain array, can stay as it is
+			return $keyType;
+		}
+
 		return TypeCombinator::union(
 			TypeCombinator::remove($keyType, new IntegerType()),
 			IntegerRangeType::fromInterval(0, null),

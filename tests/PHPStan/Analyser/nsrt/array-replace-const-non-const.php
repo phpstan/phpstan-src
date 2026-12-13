@@ -123,3 +123,12 @@ function doUnions(array $arr1, array $arr2): void {
 	assertType('array{foo: mixed, ...}', array_replace($arr1, $arr2));
 	assertType('array{foo: int|string, ...}', array_replace($arr2, $arr1));
 }
+
+/**
+ * @param iterable<string, int> $iterable
+ * @param iterable<array{b: 2}> $iterableOfShapes
+ */
+function maybeArrays(iterable $iterable, iterable $iterableOfShapes): void {
+	assertType('array{a: int, ...<string, int>}', array_replace(['a' => 1], $iterable));
+	assertType('array{a: 1, b?: 2}', array_replace(['a' => 1], ...$iterableOfShapes));
+}

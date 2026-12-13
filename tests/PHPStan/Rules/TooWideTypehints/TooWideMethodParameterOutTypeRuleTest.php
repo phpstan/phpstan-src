@@ -191,4 +191,12 @@ class TooWideMethodParameterOutTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16019(): void
+	{
+		$this->projectType = 'closed';
+		$this->checkProtectedAndPublicMethods = false;
+		$this->analyse([__DIR__ . '/data/bug-16019.php'], []);
+	}
+
 }

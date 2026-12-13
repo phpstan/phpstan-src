@@ -1281,4 +1281,42 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-16004.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testCallOnConcreteClass(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/call-on-concrete-class.php'], [
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				23,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				69,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\AbstractChild.',
+				70,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\UsesFactoryTrait::create() on abstract class CallOnConcreteClass\\UsesFactoryTrait.',
+				73,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				118,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				123,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+		]);
+	}
+
 }

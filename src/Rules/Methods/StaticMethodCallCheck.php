@@ -11,6 +11,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\Dummy\DummyMethodReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\MethodReflection;
@@ -70,6 +71,7 @@ final class StaticMethodCallCheck
 	{
 		$errors = [];
 		$isAbstract = false;
+		$calledClassReflection = null;
 		if ($class instanceof Name) {
 			$classStringType = $scope->getType(new Expr\ClassConstFetch($class, 'class'));
 			if ($classStringType->hasMethod($methodName)->yes()) {
@@ -162,6 +164,7 @@ final class StaticMethodCallCheck
 
 				$locationData = [];
 				$locationClassReflection = $this->reflectionProvider->getClass($className);
+				$calledClassReflection = $locationClassReflection;
 				if ($locationClassReflection->hasMethod($methodName)) {
 					$locationData['method'] = $locationClassReflection->getMethod($methodName, $scope);
 				}
@@ -209,9 +212,26 @@ final class StaticMethodCallCheck
 				return [[], null];
 			}
 		} elseif ($classType->isString()->yes()) {
+			foreach ($classType->getConstantStrings() as $constantString) {
+				if (!$this->reflectionProvider->hasClass($constantString->getValue())) {
+					continue;
+				}
+
+				$stringClassReflection = $this->reflectionProvider->getClass($constantString->getValue());
+				if (!$stringClassReflection->hasMethod($methodName)) {
+					continue;
+				}
+
+				$errors = array_merge($errors, $this->checkCallOnAbstractClass(
+					$stringClassReflection,
+					$stringClassReflection->getMethod($methodName, $scope),
+					$astName,
+				));
+			}
+
 			$classType = $classType->getObjectTypeOrClassStringObjectType();
 			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
-				return [[], null];
+				return [$errors, null];
 			}
 		}
 
@@ -339,6 +359,10 @@ final class StaticMethodCallCheck
 			];
 		}
 
+		if ($calledClassReflection !== null) {
+			$errors = array_merge($errors, $this->checkCallOnAbstractClass($calledClassReflection, $method, $astName));
+		}
+
 		$lowercasedMethodName = SprintfHelper::escapeFormatString(sprintf(
 			'%s %s',
 			$method->isStatic() ? 'static method' : 'method',
@@ -385,6 +409,34 @@ final class StaticMethodCallCheck
 		}
 
 		return null;
+	}
+
+	/**
+	 * @return list<IdentifierRuleError>
+	 */
+	private function checkCallOnAbstractClass(ClassReflection $calledClassReflection, ExtendedMethodReflection $method, Identifier|Expr $astName): array
+	{
+		if (!$calledClassReflection->isAbstract() || !$method->isStatic()) {
+			return [];
+		}
+
+		$resolvedPhpDoc = $method->getResolvedPhpDoc();
+		if ($resolvedPhpDoc === null || !$resolvedPhpDoc->isCallOnConcreteClass()) {
+			return [];
+		}
+
+		return [
+			RuleErrorBuilder::message(sprintf(
+				'Call to static method %s::%s() on abstract class %s.',
+				$method->getDeclaringClass()->getDisplayName(),
+				$method->getName(),
+				$calledClassReflection->getDisplayName(),
+			))
+				->line($astName->getStartLine())
+				->identifier('staticMethod.callOnAbstractClass')
+				->tip('The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.')
+				->build(),
+		];
 	}
 
 }

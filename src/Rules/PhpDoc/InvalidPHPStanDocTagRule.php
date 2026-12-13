@@ -48,6 +48,7 @@ final class InvalidPHPStanDocTagRule implements MultipleNodeTypesRule
 		'@phpstan-property-read',
 		'@phpstan-property-write',
 		'@phpstan-consistent-constructor',
+		'@phpstan-call-on-concrete-class',
 		'@phpstan-assert',
 		'@phpstan-assert-if-true',
 		'@phpstan-assert-if-false',

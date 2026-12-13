@@ -192,4 +192,21 @@ class StaticMethodCallableRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/static-method-callable-php-versions.php'], $errors);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testCallOnConcreteClass(): void
+	{
+		$this->analyse([__DIR__ . '/data/call-on-concrete-class.php'], [
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				75,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+			[
+				'Call to static method CallOnConcreteClass\\Factory::make() on abstract class CallOnConcreteClass\\Factory.',
+				119,
+				'The method is tagged @phpstan-call-on-concrete-class. Call it on a concrete subclass.',
+			],
+		]);
+	}
+
 }

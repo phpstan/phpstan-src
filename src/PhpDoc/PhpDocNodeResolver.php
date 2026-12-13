@@ -742,6 +742,11 @@ final class PhpDocNodeResolver
 		return false;
 	}
 
+	public function resolveIsCallOnConcreteClass(PhpDocNode $phpDocNode): bool
+	{
+		return count($phpDocNode->getTagsByName('@phpstan-call-on-concrete-class')) > 0;
+	}
+
 	public function resolveAcceptsNamedArguments(PhpDocNode $phpDocNode): bool
 	{
 		return count($phpDocNode->getTagsByName('@no-named-arguments')) === 0;

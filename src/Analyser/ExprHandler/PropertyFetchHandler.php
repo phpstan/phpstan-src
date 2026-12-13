@@ -158,9 +158,18 @@ final class PropertyFetchHandler implements ExprHandler
 				// comes from beforeScope; the scope-dependent receiver type is read
 				// from the operand result above.
 				$reflectionScope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
-				$resolveProperty = function (string $propertyName) use ($nativeTypesPromoted, $reflectionScope, $receiverType, $expr): Type {
+				$resolveProperty = function (string $propertyName) use ($nativeTypesPromoted, $reflectionScope, $receiverType, $expr, $varResult): Type {
 					if ($nativeTypesPromoted) {
-						$propertyReflection = $reflectionScope->getInstancePropertyReflection($receiverType, $propertyName);
+						// every member of the native receiver must have the property:
+						// on null or on a class without it the fetch fails at runtime.
+						// A nullsafe chain is the exception: it short-circuits on null,
+						// and $shortCircuit adds the null back, so the null is left out.
+						$propertyHolderType = $varResult->containsNullsafe() ? TypeCombinator::removeNull($receiverType) : $receiverType;
+						if (!$propertyHolderType->hasInstanceProperty($propertyName)->yes()) {
+							return new ErrorType();
+						}
+
+						$propertyReflection = $reflectionScope->getInstancePropertyReflection($propertyHolderType, $propertyName);
 						if ($propertyReflection === null) {
 							return new ErrorType();
 						}

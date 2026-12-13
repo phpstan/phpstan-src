@@ -704,6 +704,34 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15852.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15424(): void
+	{
+		$this->treatPhpDocTypesAsCertain = false;
+		$this->analyse([__DIR__ . '/data/bug-15424.php'], [
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				23,
+			],
+			[
+				'Strict comparison using === between 0.0 and null will always evaluate to false.',
+				63,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				76,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				81,
+			],
+			[
+				'Strict comparison using === between float and null will always evaluate to false.',
+				95,
+			],
+		]);
+	}
+
 	public function testBug8736(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-8736.php'], []);

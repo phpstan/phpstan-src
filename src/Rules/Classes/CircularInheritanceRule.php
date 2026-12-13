@@ -118,7 +118,6 @@ final class CircularInheritanceRule implements Rule
 		return [
 			RuleErrorBuilder::message($message)
 				->identifier($identifier)
-				->nonIgnorable()
 				->build(),
 		];
 	}

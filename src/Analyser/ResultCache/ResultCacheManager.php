@@ -1981,7 +1981,7 @@ final class ResultCacheManager
 	{
 		$invertedDependencies = [];
 		$filesNoOneIsDependingOn = array_fill_keys(array_keys($dependencies), true);
-		
+
 		$files = array_keys($dependencies);
 		sort($files);
 		foreach ($files as $file) {

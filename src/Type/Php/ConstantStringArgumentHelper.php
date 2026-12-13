@@ -12,7 +12,7 @@ final class ConstantStringArgumentHelper
 
 	/**
 	 * Whether the type holds only constant strings and the callback accepts each
-	 * of them. A type that can hold any other value is never accepted.
+	 * of them.
 	 *
 	 * @param callable(ConstantStringType): bool $accepts
 	 */
@@ -27,6 +27,11 @@ final class ConstantStringArgumentHelper
 		}
 
 		return $type instanceof NeverType;
+	}
+
+	public static function holdsOnlyConstantStrings(Type $type): bool
+	{
+		return self::acceptsEveryConstantString($type, static fn (): bool => true);
 	}
 
 }

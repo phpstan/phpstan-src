@@ -989,7 +989,7 @@ final class ResultCacheManager
 					$scannedFilesWithChangedSymbols[$notAnalysedFile] = true;
 				}
 
-				if ($exportedNodesChanged && array_key_exists($notAnalysedFile, $changedStubFiles)) {
+				if ($exportedNodesChanged === true && array_key_exists($notAnalysedFile, $changedStubFiles)) {
 					// A symbol the stub file did not declare before changes the PHPDocs of a symbol
 					// whose users recorded no edge to the stub file.
 					$stubFileWithChangedSymbols ??= $notAnalysedFile;

@@ -99,7 +99,7 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 		$manager = $this->createManager();
 		$cache = $manager->restore($this->files, false, false, null, $this->nullOutput());
 		// c is listed before b, so the dependents of a and the trait users of b are found out of order
-		$result = $this->analyserResult([], [$c => [$a], $b => [$a]], usedTraitDependencies: [$c => [$b], $a => [$b]]);
+		$result = $this->analyserResult([], [$c => [$a], $b => [$a]], [], [], [$c => [$b], $a => [$b]]);
 		$processed = $manager->process($result, $cache, $this->nullOutput(), false, true);
 		$this->assertTrue($processed->save(new FinalizerResult($processed->getAnalyserResult(), [], [])));
 

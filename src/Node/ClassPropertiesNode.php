@@ -382,7 +382,12 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				}
 			}
 
-			$methodName = self::findKnownMethodName($methodCallNode->name->toString(), $initializedProperties);
+			// the map is keyed by declared names, and a call can spell the name in another case
+			$methodName = $methodCallNode->name->toString();
+			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
+			if ($methodReflection !== null) {
+				$methodName = $methodReflection->getName();
+			}
 			if (array_key_exists($methodName, $initializedProperties)) {
 				foreach ($this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties) as $propertyName => $isInitialized) {
 					if (in_array($methodName, $originalConstructors, true)) {
@@ -395,15 +400,12 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				}
 				continue;
 			}
-			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
 			if ($methodReflection === null) {
 				continue;
 			}
 			if ($methodReflection->getDeclaringClass()->getName() !== $classReflection->getName()) {
 				continue;
 			}
-			// the map is keyed by declared names, and a call can spell the name in another case
-			$methodName = $methodReflection->getName();
 			$initializedProperties[$methodName] = $this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties);
 			$methods[] = $methodName;
 		}
@@ -413,28 +415,6 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 		}
 
 		return $this->getMethodsCalledFromConstructor($classReflection, $initialInitializedProperties, $initializedProperties, $methods, $initializedInConstructorProperties, $originalConstructors);
-	}
-
-	/**
-	 * The declared name of a method the map already holds, for a call that spells
-	 * it in another case: PHP method names are case-insensitive.
-	 *
-	 * @param array<string, array<string, TrinaryLogic>> $initializedProperties
-	 */
-	private static function findKnownMethodName(string $calledName, array $initializedProperties): string
-	{
-		if (array_key_exists($calledName, $initializedProperties)) {
-			return $calledName;
-		}
-
-		$lowercasedName = strtolower($calledName);
-		foreach (array_keys($initializedProperties) as $knownName) {
-			if (strtolower($knownName) === $lowercasedName) {
-				return $knownName;
-			}
-		}
-
-		return $calledName;
 	}
 
 	/**

@@ -22,6 +22,7 @@ class ReadOnlyByPhpDocPropertyAssignRuleTest extends RuleTestCase
 				self::getContainer()->getExtensionsCollection(AdditionalConstructorsExtension::class),
 				[
 					'ReadonlyPropertyAssignPhpDoc\\TestCase::setUp',
+					'ReadonlyAssignPhpDocAdditionalConstructorCase\\TestCase::SETUP',
 				],
 			),
 		);
@@ -200,6 +201,11 @@ class ReadOnlyByPhpDocPropertyAssignRuleTest extends RuleTestCase
 				38,
 			],
 		]);
+	}
+
+	public function testAdditionalConstructorInOtherCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/readonly-assign-phpdoc-additional-constructor-case.php'], []);
 	}
 
 }

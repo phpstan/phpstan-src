@@ -101,3 +101,81 @@ class UpperCaseConstructor
 	}
 
 }
+
+class StaticCallOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		self::SHOW();
+		static::Show();
+		$this->x = 1;
+	}
+
+	private function show(): void
+	{
+		echo $this->x;
+	}
+
+}
+
+class AdditionalConstructorSameCaseNested
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		$this->setUp();
+		$this->x = 1;
+	}
+
+	public function setUp(): void
+	{
+		$this->show();
+	}
+
+	private function show(): void
+	{
+		echo $this->x;
+	}
+
+}
+
+class AdditionalConstructorOtherCaseNested
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		$this->setUp();
+		$this->x = 1;
+	}
+
+	public function setUp(): void
+	{
+		$this->show();
+	}
+
+	private function show(): void
+	{
+		echo $this->x;
+	}
+
+}
+
+class AdditionalConstructorOtherCaseReadsFirst
+{
+
+	private int $x;
+
+	public function setUp(): void
+	{
+		echo $this->x;
+		$this->x = 1;
+	}
+
+}

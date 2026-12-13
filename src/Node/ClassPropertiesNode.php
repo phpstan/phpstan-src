@@ -376,7 +376,7 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				continue;
 			}
 
-			if ($inMethod->getName() !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
+			if (strtolower($inMethod->getName()) !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
 				foreach (array_keys($initializedInConstructorProperties) as $propertyName) {
 					$initializedProperties[$inMethod->getName()][$propertyName] = TrinaryLogic::createYes();
 				}

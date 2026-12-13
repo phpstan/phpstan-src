@@ -49,7 +49,7 @@ final class ReflectionPropertyConstructorThrowTypeExtension implements DynamicSt
 
 			return true;
 		});
-		if (!$accepted || !ConstantStringArgumentHelper::holdsOnlyConstantStrings($propertyType)) {
+		if (!$accepted || $propertyType->getConstantStrings() === []) {
 			return $methodReflection->getThrowType();
 		}
 

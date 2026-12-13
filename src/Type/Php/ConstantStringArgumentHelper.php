@@ -29,9 +29,4 @@ final class ConstantStringArgumentHelper
 		return $type instanceof NeverType;
 	}
 
-	public static function holdsOnlyConstantStrings(Type $type): bool
-	{
-		return self::acceptsEveryConstantString($type, static fn (): bool => true);
-	}
-
 }

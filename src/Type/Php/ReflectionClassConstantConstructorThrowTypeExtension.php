@@ -49,7 +49,7 @@ final class ReflectionClassConstantConstructorThrowTypeExtension implements Dyna
 
 			return true;
 		});
-		if (!$accepted || !ConstantStringArgumentHelper::holdsOnlyConstantStrings($constantType)) {
+		if (!$accepted || $constantType->getConstantStrings() === []) {
 			return $methodReflection->getThrowType();
 		}
 

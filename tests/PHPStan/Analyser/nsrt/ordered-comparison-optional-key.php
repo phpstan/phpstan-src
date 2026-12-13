@@ -49,3 +49,13 @@ function looseComparisonWithOptionalKey(bool $b): void
 	assertType('bool', $a == ['b' => 2]);
 	assertType('false', $a == ['c' => 2]);
 }
+
+function looseComparisonWithUnknownValue(int $i): void
+{
+	$x = ['a' => $i, 'b' => 2];
+
+	// equal only when $i is 1
+	assertType('bool', $x == ['a' => 1, 'b' => 2]);
+	assertType('bool', $x == ['b' => 2, 'a' => 1]);
+	assertType('false', $x == ['a' => 1, 'b' => 3]);
+}

@@ -39,6 +39,9 @@
 		"../tests/PHPStan/Rules/Classes/data/instantiation-partial-function-application.php",
 		"../tests/PHPStan/Analyser/nsrt/partial-function-application-pipe.php",
 		"../tests/PHPStan/Analyser/nsrt/pipe-operator-narrowing.php",
+		"../tests/PHPStan/Analyser/nsrt/partial-application-bound.php",
+		"../tests/PHPStan/Analyser/nsrt/partial-application-bound-assert-param.php",
+		"../tests/PHPStan/Analyser/nsrt/pipe-named-before-variadic-placeholder.php",
 		"../tests/PHPStan/Rules/Functions/data/bug-15976.php",
 		"../tests/PHPStan/Rules/Operators/data/pipe-operator-partial-function-application.php"
     ]

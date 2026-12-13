@@ -178,18 +178,30 @@ final class Error implements JsonSerializable
 	 * storing and absolutizePath() when loading - so both directions apply exactly the same rules
 	 * to the error's paths as to the cache's file-path keys.
 	 *
+	 * Unlike the other withers it rebuilds the error instead of cloning it: reading every property
+	 * is what makes a cached error that cannot be read back (a property the cache payload does not
+	 * carry stays uninitialized) throw while the result cache is being restored, so the cache is
+	 * discarded instead of the error failing later in an error formatter.
+	 *
 	 * @param callable(string): string $transformPath
 	 */
 	public function transformPaths(callable $transformPath): self
 	{
-		$self = clone $this;
-		$self->file = $transformPath($this->file);
-		$self->filePath = $this->filePath === null ? null : $transformPath($this->filePath);
-		$self->traitFilePath = $this->traitFilePath === null ? null : $transformPath($this->traitFilePath);
-		$self->fixedErrorDiffs = array_map(static fn (FixedErrorDiff $diff): FixedErrorDiff => new FixedErrorDiff($transformPath($diff->file), $diff->originalHash, $diff->diff), $this->fixedErrorDiffs);
-		$self->traitContexts = $this->transformTraitContexts($transformPath);
-
-		return $self;
+		return new self(
+			$this->message,
+			$transformPath($this->file),
+			$this->line,
+			$this->canBeIgnored,
+			$this->filePath === null ? null : $transformPath($this->filePath),
+			$this->traitFilePath === null ? null : $transformPath($this->traitFilePath),
+			$this->tip,
+			$this->nodeLine,
+			$this->nodeType,
+			$this->identifier,
+			$this->metadata,
+			array_map(static fn (FixedErrorDiff $diff): FixedErrorDiff => new FixedErrorDiff($transformPath($diff->file), $diff->originalHash, $diff->diff), $this->fixedErrorDiffs),
+			$this->transformTraitContexts($transformPath),
+		);
 	}
 
 	public function getLine(): ?int

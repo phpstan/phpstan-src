@@ -25,6 +25,8 @@ class NoBleedingEdgeTypeInferenceTest extends TypeInferenceTestCase
 		// a shape whose keys come in any order lists them in the order the merges building it come to
 		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-15870-no-bleeding-edge.php');
 		yield from self::gatherAssertTypes(__DIR__ . '/data/dependent-array-unions.php');
+		// a shape that does not say whether it is sealed gives a general array with offsets
+		yield from self::gatherAssertTypes(__DIR__ . '/data/array-merge-replace-integer-offsets-no-bleeding-edge.php');
 	}
 
 	/**

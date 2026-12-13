@@ -12,7 +12,7 @@ use function PHPStan\Testing\assertType;
 function testMergeUnpackUnionWithEmpty(array $values): void
 {
 	$result = array_merge(...$values);
-	assertType('array<string, int>', $result);
+	assertType('array{foo?: int, ...<string, int>}', $result);
 }
 
 /**
@@ -37,14 +37,14 @@ function testMergeUnpackConstantUnionWithEmpty(): void
 {
 	$values = rand(0, 1) ? [['a' => 1], ['b' => 2]] : [];
 	$result = array_merge(...$values);
-	assertType('array{a?: 1, b?: 2}', $result);
+	assertType('array{}|array{a: 1, b: 2}', $result);
 }
 
 function testMergeUnpackConstantUnionWithEmptyThreeElements(): void
 {
 	$values = rand(0, 1) ? [['a' => 1], ['b' => 2], ['c' => 3]] : [];
 	$result = array_merge(...$values);
-	assertType('array{a?: 1, b?: 2, c?: 3}', $result);
+	assertType('array{}|array{a: 1, b: 2, c: 3}', $result);
 }
 
 /**
@@ -53,7 +53,7 @@ function testMergeUnpackConstantUnionWithEmptyThreeElements(): void
 function testReplaceUnpackUnionWithEmpty(array $values): void
 {
 	$result = array_replace(...$values);
-	assertType('array<string, int>', $result);
+	assertType('array{foo?: int, ...<string, int>}', $result);
 }
 
 /**
@@ -69,5 +69,5 @@ function testReplaceUnpackConstantUnionWithEmpty(): void
 {
 	$values = rand(0, 1) ? [['a' => 1], ['b' => 2]] : [];
 	$result = array_replace(...$values);
-	assertType('array{a?: 1, b?: 2}', $result);
+	assertType('array{}|array{a: 1, b: 2}', $result);
 }

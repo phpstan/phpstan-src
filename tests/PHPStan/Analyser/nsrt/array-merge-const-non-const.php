@@ -132,3 +132,12 @@ function doAllOptional(array $allOptional, array $arr2): void {
 	assertType("array", array_merge($arr2, $allOptional));
 	assertType("array", array_merge($allOptional, $arr2));
 }
+
+/**
+ * @param iterable<string, int> $iterable
+ * @param iterable<array{b: 2}> $iterableOfShapes
+ */
+function maybeArrays(iterable $iterable, iterable $iterableOfShapes): void {
+	assertType('array{a: int, ...<string, int>}', array_merge(['a' => 1], $iterable));
+	assertType('array{a: 1, b?: 2}', array_merge(['a' => 1], ...$iterableOfShapes));
+}

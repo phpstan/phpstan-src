@@ -3,9 +3,7 @@
 namespace PHPStan\Type\Php;
 
 use PHPStan\Type\Constant\ConstantStringType;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 
 final class ConstantStringArgumentHelper
 {
@@ -18,15 +16,18 @@ final class ConstantStringArgumentHelper
 	 */
 	public static function acceptsEveryConstantString(Type $type, callable $accepts): bool
 	{
-		foreach ($type->getConstantStrings() as $constantString) {
+		$constantStrings = $type->getConstantStrings();
+		if ($constantStrings === []) {
+			return false;
+		}
+
+		foreach ($constantStrings as $constantString) {
 			if (!$accepts($constantString)) {
 				return false;
 			}
-
-			$type = TypeCombinator::remove($type, $constantString);
 		}
 
-		return $type instanceof NeverType;
+		return true;
 	}
 
 }

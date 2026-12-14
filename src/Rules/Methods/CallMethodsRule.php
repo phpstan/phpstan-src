@@ -22,8 +22,10 @@ use PHPStan\Rules\Rule;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\UnionType;
+use function array_column;
 use function array_merge;
 use function array_values;
+use function count;
 
 /**
  * @implements Rule<Node\Expr\MethodCall>
@@ -93,25 +95,34 @@ final class CallMethodsRule implements Rule
 		// or ones assigned in the same branches, are then read as what they are for that member
 		$receiverType = $scope->getType($node->var);
 		if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
-			$memberErrors = [];
-			$checkedDeclaringClasses = [];
-			// the union's variants combine those of every member, so they are combined once, not once per member
-			$wholeCalleeVariants = $methodReflection->getVariants();
+			$memberMethods = [];
 			foreach ($receiverType->getTypes() as $memberType) {
-				$memberScope = $scope->filterByTruthyValue(new Identical($node->var, new TypeExpr($memberType)));
-				$memberMethodReflection = $memberScope->getMethodReflection($memberType, $methodName);
+				$memberMethodReflection = $scope->getMethodReflection($memberType, $methodName);
 				if ($memberMethodReflection === null) {
 					continue;
 				}
 
-				$declaringClassName = $memberMethodReflection->getDeclaringClass()->getName();
-				foreach ($this->checkParameters($memberScope, $node, $memberMethodReflection, !isset($checkedDeclaringClasses[$declaringClassName]), $wholeCalleeVariants) as $error) {
-					$memberErrors[$error->getMessage()] = $error;
-				}
-				$checkedDeclaringClasses[$declaringClassName] = true;
+				$memberMethods[] = [$memberType, $memberMethodReflection];
 			}
 
-			if ($checkedDeclaringClasses !== []) {
+			if ($memberMethods !== []) {
+				if (count($memberMethods) === count($receiverType->getTypes()) && UnionMemberMethods::haveSameSignature(array_column($memberMethods, 1))) {
+					return array_merge($errors, $this->checkParameters($scope, $node, $memberMethods[0][1], true, []));
+				}
+
+				$memberErrors = [];
+				$checkedDeclaringClasses = [];
+				// the union's variants combine those of every member, so they are combined once, not once per member
+				$wholeCalleeVariants = $methodReflection->getVariants();
+				foreach ($memberMethods as [$memberType, $memberMethodReflection]) {
+					$memberScope = $scope->filterByTruthyValue(new Identical($node->var, new TypeExpr($memberType)));
+					$declaringClassName = $memberMethodReflection->getDeclaringClass()->getName();
+					foreach ($this->checkParameters($memberScope, $node, $memberMethodReflection, !isset($checkedDeclaringClasses[$declaringClassName]), $wholeCalleeVariants) as $error) {
+						$memberErrors[$error->getMessage()] = $error;
+					}
+					$checkedDeclaringClasses[$declaringClassName] = true;
+				}
+
 				return array_merge($errors, array_values($memberErrors));
 			}
 		}

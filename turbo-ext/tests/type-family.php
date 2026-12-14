@@ -76,7 +76,7 @@ $view = static function (mixed $v) use (&$view): mixed {
 		return (string) $v;
 	}
 	if ($v instanceof \PHPStan\Type\Generic\TemplateTypeMap) {
-		return count($v->getTypes());
+		return array_map($view, $v->getTypes());
 	}
 	if ($v instanceof \PHPStan\Type\ClassNameToObjectTypeResult) {
 		return [$view($v->type), $v->uncertainty];
@@ -6341,7 +6341,7 @@ $templateMapView = static fn (\PHPStan\Type\Generic\TemplateTypeMap $map) => arr
 				try {
 					$b = $scenario();
 				} catch (\Throwable $e) {
-					return ['throws', get_class($e)];
+					return ['throws', get_class($e), preg_replace('~, called in .+ on line \d+$~', '', $e->getMessage())];
 				}
 				return [$view($b->getArray()), $b->isList()];
 			});
@@ -6581,7 +6581,7 @@ $templateMapView = static fn (\PHPStan\Type\Generic\TemplateTypeMap $map) => arr
 		try {
 			return $view($cb());
 		} catch (\Throwable $e) {
-			return ['throws', get_class($e)];
+			return ['throws', get_class($e), preg_replace('~, called in .+ on line \d+$~', '', $e->getMessage())];
 		}
 	};
 	foreach ($subjects as $name => $subject) {
@@ -8171,7 +8171,7 @@ $observations['native PHPStan\Type\ValueSet'] = (new ReflectionMethod(\PHPStan\T
 		try {
 			return $view($cb());
 		} catch (\Throwable $e) {
-			return ['throws', get_class($e)];
+			return ['throws', get_class($e), preg_replace('~, called in .+ on line \d+$~', '', $e->getMessage())];
 		}
 	};
 	$viewResult = static fn (\PHPStan\Type\TypeResult $result): array => [$view($result->type), $result->reasons];

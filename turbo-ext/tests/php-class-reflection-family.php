@@ -74,7 +74,7 @@ final class Describer
 			return $out;
 		}
 		if ($value instanceof \PHPStan\Type\Type) {
-			return 'type:' . $value->describe(VerbosityLevel::precise());
+			return 'type:' . $this->typeView($value);
 		}
 		if ($value instanceof \PHPStan\TrinaryLogic) {
 			return 'tri:' . $value->describe();
@@ -86,7 +86,7 @@ final class Describer
 		// (a native function variant's empty resolved map) describe alike
 		if ($value instanceof \PHPStan\Type\Generic\TemplateTypeMap || $value instanceof \PHPStanTurbo\TemplateTypeMap) {
 			return 'map:' . implode(',', array_map(
-				static fn (string $name, \PHPStan\Type\Type $type): string => $name . '=' . $type->describe(VerbosityLevel::precise()),
+				fn (string $name, \PHPStan\Type\Type $type): string => $name . '=' . $this->typeView($type),
 				array_keys($value->getTypes()),
 				array_values($value->getTypes()),
 			));
@@ -106,7 +106,7 @@ final class Describer
 		}
 		if ($value instanceof \PHPStan\Reflection\AttributeReflection) {
 			return 'attr:' . $value->getName() . '(' . implode(',', array_map(
-				static fn (string $name, \PHPStan\Type\Type $type): string => $name . '=' . $type->describe(VerbosityLevel::precise()),
+				fn (string $name, \PHPStan\Type\Type $type): string => $name . '=' . $this->typeView($type),
 				array_keys($value->getArgumentTypes()),
 				array_values($value->getArgumentTypes()),
 			)) . ')';
@@ -148,12 +148,12 @@ final class Describer
 			'static' => $property->isStatic(),
 			'private' => $property->isPrivate(),
 			'public' => $property->isPublic(),
-			'readableType' => $property->getReadableType()->describe(VerbosityLevel::precise()),
-			'writableType' => $property->getWritableType()->describe(VerbosityLevel::precise()),
+			'readableType' => $this->typeView($property->getReadableType()),
+			'writableType' => $this->typeView($property->getWritableType()),
 			'hasPhpDocType' => $property->hasPhpDocType(),
-			'phpDocType' => $property->getPhpDocType()->describe(VerbosityLevel::precise()),
+			'phpDocType' => $this->typeView($property->getPhpDocType()),
 			'hasNativeType' => $property->hasNativeType(),
-			'nativeType' => $property->getNativeType()->describe(VerbosityLevel::precise()),
+			'nativeType' => $this->typeView($property->getNativeType()),
 			'readable' => $property->isReadable(),
 			'writable' => $property->isWritable(),
 			'canChangeTypeAfterAssignment' => $property->canChangeTypeAfterAssignment(),
@@ -197,7 +197,7 @@ final class Describer
 			'final' => $method->isFinal()->describe(),
 			'finalByKeyword' => $method->isFinalByKeyword()->describe(),
 			'internal' => $method->isInternal()->describe(),
-			'throwType' => $method->getThrowType() === null ? null : $method->getThrowType()->describe(VerbosityLevel::precise()),
+			'throwType' => $method->getThrowType() === null ? null : $this->typeView($method->getThrowType()),
 			'hasSideEffects' => $method->hasSideEffects()->describe(),
 			'effects' => $method instanceof \PHPStan\Reflection\Native\NativeMethodReflection ? (new \ReflectionProperty($method, 'effects'))->getValue($method) : '(not native)',
 			'sideEffects' => $method instanceof \PHPStan\Reflection\ExtendedMethodReflection ? [$method->getSideEffects()->hasAny()->describe(), $method->getSideEffects()->getEffectNames()] : null,
@@ -206,7 +206,7 @@ final class Describer
 			'returnsByReference' => $method->returnsByReference()->describe(),
 			'abstract' => $method->isAbstract() instanceof \PHPStan\TrinaryLogic ? $method->isAbstract()->describe() : $method->isAbstract(),
 			'builtin' => $method->isBuiltin() instanceof \PHPStan\TrinaryLogic ? $method->isBuiltin()->describe() : $method->isBuiltin(),
-			'selfOutType' => $method->getSelfOutType() === null ? null : $method->getSelfOutType()->describe(VerbosityLevel::precise()),
+			'selfOutType' => $method->getSelfOutType() === null ? null : $this->typeView($method->getSelfOutType()),
 			'asserts' => $this->describe($method->getAsserts(), $depth + 1),
 			'attributes' => $this->describe($method->getAttributes(), $depth + 1),
 			'pureUnlessCallableIsImpureParameters' => $method->getPureUnlessCallableIsImpureParameters(),
@@ -225,9 +225,9 @@ final class Describer
 			'templateTypeMap' => $this->describe($variant->getTemplateTypeMap(), $depth + 1),
 			'resolvedTemplateTypeMap' => $this->describe($variant->getResolvedTemplateTypeMap(), $depth + 1),
 			'variadic' => $variant->isVariadic(),
-			'returnType' => $variant->getReturnType()->describe(VerbosityLevel::precise()),
-			'phpDocReturnType' => $variant->getPhpDocReturnType()->describe(VerbosityLevel::precise()),
-			'nativeReturnType' => $variant->getNativeReturnType()->describe(VerbosityLevel::precise()),
+			'returnType' => $this->typeView($variant->getReturnType()),
+			'phpDocReturnType' => $this->typeView($variant->getPhpDocReturnType()),
+			'nativeReturnType' => $this->typeView($variant->getNativeReturnType()),
 			'parameters' => array_map(fn ($parameter) => $this->describeParameter($parameter, $depth + 1), $variant->getParameters()),
 		];
 	}
@@ -239,21 +239,30 @@ final class Describer
 			'class' => $this->normalizeClass(get_class($parameter)),
 			'name' => $parameter->getName(),
 			'optional' => $parameter->isOptional(),
-			'type' => $parameter->getType()->describe(VerbosityLevel::precise()),
-			'phpDocType' => $parameter->getPhpDocType()->describe(VerbosityLevel::precise()),
+			'type' => $this->typeView($parameter->getType()),
+			'phpDocType' => $this->typeView($parameter->getPhpDocType()),
 			'hasNativeType' => $parameter->hasNativeType(),
-			'nativeType' => $parameter->getNativeType()->describe(VerbosityLevel::precise()),
+			'nativeType' => $this->typeView($parameter->getNativeType()),
 			'byRef' => $this->describe($parameter->passedByReference(), $depth + 1),
 			'variadic' => $parameter->isVariadic(),
-			'defaultValue' => $parameter->getDefaultValue() === null ? null : $parameter->getDefaultValue()->describe(VerbosityLevel::precise()),
-			'outType' => $parameter->getOutType() === null ? null : $parameter->getOutType()->describe(VerbosityLevel::precise()),
+			'defaultValue' => $parameter->getDefaultValue() === null ? null : $this->typeView($parameter->getDefaultValue()),
+			'outType' => $parameter->getOutType() === null ? null : $this->typeView($parameter->getOutType()),
 			'immediatelyInvokedCallable' => $parameter->isImmediatelyInvokedCallable()->describe(),
-			'closureThisType' => $parameter->getClosureThisType() === null ? null : $parameter->getClosureThisType()->describe(VerbosityLevel::precise()),
+			'closureThisType' => $parameter->getClosureThisType() === null ? null : $this->typeView($parameter->getClosureThisType()),
 			'attributes' => $this->describe($parameter->getAttributes(), $depth + 1),
 			'allowedConstants' => $parameter->getAllowedConstants() === null ? null : 'allowedConstants',
 			'pureUnlessCallableIsImpure' => $parameter->isPureUnlessCallableIsImpureParameter()->describe(),
 			'pureUnlessParameterPassed' => $parameter->isPureUnlessParameterPassedParameter()->describe(),
 		];
+	}
+
+	/**
+	 * A type by its class and its precise description: types of different
+	 * classes can describe alike.
+	 */
+	public function typeView(\PHPStan\Type\Type $type): string
+	{
+		return $this->normalizeClass(get_class($type)) . ':' . $type->describe(VerbosityLevel::precise());
 	}
 
 	/**

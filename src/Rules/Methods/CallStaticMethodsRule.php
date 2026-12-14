@@ -23,8 +23,10 @@ use PHPStan\Rules\Rule;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\UnionType;
+use function array_column;
 use function array_merge;
 use function array_values;
+use function count;
 use function sprintf;
 
 /**
@@ -94,23 +96,30 @@ final class CallStaticMethodsRule implements Rule
 		// to it - see CallMethodsRule
 		$classType = $node->class instanceof Expr ? $scope->getType($node->class) : null;
 		if ($classType instanceof UnionType && !$classType instanceof BenevolentUnionType && !$classType instanceof TemplateType) {
-			$memberErrors = [];
-			$checked = false;
-			$wholeCalleeVariants = $method->getVariants();
+			$memberMethods = [];
 			foreach ($classType->getTypes() as $memberType) {
-				$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
-				$memberMethod = $memberScope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
+				$memberMethod = $scope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
 				if ($memberMethod === null) {
 					continue;
 				}
 
-				foreach ($this->checkParameters($memberScope, $node, $memberMethod, $wholeCalleeVariants) as $error) {
-					$memberErrors[$error->getMessage()] = $error;
-				}
-				$checked = true;
+				$memberMethods[] = [$memberType, $memberMethod];
 			}
 
-			if ($checked) {
+			if ($memberMethods !== []) {
+				if (count($memberMethods) === count($classType->getTypes()) && UnionMemberMethods::haveSameSignature(array_column($memberMethods, 1))) {
+					return array_merge($errors, $this->checkParameters($scope, $node, $memberMethods[0][1], []));
+				}
+
+				$memberErrors = [];
+				$wholeCalleeVariants = $method->getVariants();
+				foreach ($memberMethods as [$memberType, $memberMethod]) {
+					$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
+					foreach ($this->checkParameters($memberScope, $node, $memberMethod, $wholeCalleeVariants) as $error) {
+						$memberErrors[$error->getMessage()] = $error;
+					}
+				}
+
 				return array_merge($errors, array_values($memberErrors));
 			}
 		}

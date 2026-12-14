@@ -48,8 +48,8 @@ final class PropertyReflectionFinder
 					new String_($name),
 				)) : $scope;
 				$memberReflections = [];
-				foreach ($this->splitPropertyHolder($propertyFetch->var, $name, $nameScope) as [$propertyHolderType, $holderScope]) {
-					$reflection = $this->findInstancePropertyReflection($propertyHolderType, $name, $holderScope);
+				foreach ($this->splitPropertyHolder($propertyFetch->var, $name, $nameScope) as [$propertyHolderType, $holderCondition]) {
+					$reflection = $this->findInstancePropertyReflection($propertyHolderType, $name, $nameScope, $holderCondition);
 					if ($reflection === null) {
 						continue;
 					}
@@ -110,9 +110,9 @@ final class PropertyReflectionFinder
 	 * A property of a union of objects is found once per member, with the scope narrowed
 	 * to it, like a dynamic name is found once per name: a value that varies together
 	 * with the object, such as one assigned in the same branches, is then read as what
-	 * it is for that member.
+	 * it is for that member. The scope is narrowed only when a caller asks for it.
 	 *
-	 * @return list<array{Type, Scope}>
+	 * @return list<array{Type, Expr|null}>
 	 */
 	private function splitPropertyHolder(Expr $holder, string $propertyName, Scope $scope): array
 	{
@@ -123,11 +123,11 @@ final class PropertyReflectionFinder
 			|| $holderType instanceof TemplateType
 			|| !$holderType->hasInstanceProperty($propertyName)->yes()
 		) {
-			return [[$holderType, $scope]];
+			return [[$holderType, null]];
 		}
 
 		return array_map(
-			static fn (Type $memberType): array => [$memberType, $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($holder, new TypeExpr($memberType)))],
+			static fn (Type $memberType): array => [$memberType, new Expr\BinaryOp\Identical($holder, new TypeExpr($memberType))],
 			$holderType->getTypes(),
 		);
 	}
@@ -195,7 +195,7 @@ final class PropertyReflectionFinder
 		return $this->findStaticPropertyReflection($propertyHolderType, $propertyFetch->name->name, $scope);
 	}
 
-	private function findInstancePropertyReflection(Type $propertyHolderType, string $propertyName, Scope $scope): ?FoundPropertyReflection
+	private function findInstancePropertyReflection(Type $propertyHolderType, string $propertyName, Scope $scope, ?Expr $scopeCondition = null): ?FoundPropertyReflection
 	{
 		if (!$propertyHolderType->hasInstanceProperty($propertyName)->yes()) {
 			return null;
@@ -209,6 +209,7 @@ final class PropertyReflectionFinder
 			$propertyName,
 			$originalProperty->getReadableType(),
 			$originalProperty->getWritableType(),
+			$scopeCondition,
 		);
 	}
 

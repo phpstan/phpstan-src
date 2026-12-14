@@ -4998,6 +4998,20 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testUnionReceiverSameSignature(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/union-receiver-same-signature.php'], [
+			[
+				'Parameter #1 $pad of method UnionReceiverSameSignature\\E::label() expects int, string given.',
+				46,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug16005(): void
 	{

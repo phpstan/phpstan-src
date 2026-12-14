@@ -25,6 +25,9 @@ use function is_bool;
 final class UnionTypeMethodReflection implements ExtendedMethodReflection
 {
 
+	/** @var list<ExtendedParametersAcceptor>|null */
+	private ?array $variants = null;
+
 	/**
 	 * @param non-empty-list<ExtendedMethodReflection> $methods
 	 */
@@ -78,10 +81,14 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getVariants(): array
 	{
+		if ($this->variants !== null) {
+			return $this->variants;
+		}
+
 		// the call has to suit the method of every member, any variant of each one
 		$acceptors = array_map(static fn (MethodReflection $method) => ParametersAcceptorSelector::combineAcceptors($method->getVariants()), $this->methods);
 
-		return [ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors)];
+		return $this->variants = [ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors)];
 	}
 
 	public function getOnlyVariant(): ExtendedParametersAcceptor

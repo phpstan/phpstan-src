@@ -2,6 +2,7 @@
 
 namespace PHPStan\Rules\Properties;
 
+use PhpParser\Node\Expr;
 use PHPStan\Analyser\Scope;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
@@ -14,18 +15,29 @@ use PHPStan\Type\Type;
 final class FoundPropertyReflection implements ExtendedPropertyReflection
 {
 
+	/**
+	 * @param Expr|null $scopeCondition narrows the scope when it is first asked for, such as
+	 *                                  to one member of a union holder, so callers that only
+	 *                                  ask about the property do not pay for the narrowing
+	 */
 	public function __construct(
 		private ExtendedPropertyReflection $originalPropertyReflection,
 		private Scope $scope,
 		private string $propertyName,
 		private Type $readableType,
 		private Type $writableType,
+		private ?Expr $scopeCondition = null,
 	)
 	{
 	}
 
 	public function getScope(): Scope
 	{
+		if ($this->scopeCondition !== null) {
+			$this->scope = $this->scope->filterByTruthyValue($this->scopeCondition);
+			$this->scopeCondition = null;
+		}
+
 		return $this->scope;
 	}
 

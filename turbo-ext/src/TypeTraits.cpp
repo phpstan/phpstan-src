@@ -5903,3 +5903,26 @@ void pt_type_trait_operator(reg::Class &cls)
 }
 
 /* }}} */
+
+/* BleedingEdgeToggle::isBleedingEdge(): the private static the final class
+ * returns, read through the engine's static-property path under the
+ * class's own scope (the same value the method returns, without the
+ * userland frame); false = pending exception */
+bool pt_is_bleeding_edge(bool &out)
+{
+	zend_class_entry *ce = pt_class(PT_CLASS_BLEEDING_EDGE_TOGGLE);
+	if (UNEXPECTED(ce == NULL)) return false;
+	auto previousScope = EG(fake_scope); /* const from PHP 8.4 */
+	EG(fake_scope) = ce;
+	zval *value = zend_read_static_property(ce, PT_LC("bleedingEdge"), 1);
+	EG(fake_scope) = previousScope;
+	if (EXPECTED(value != NULL && (Z_TYPE_P(value) == IS_TRUE || Z_TYPE_P(value) == IS_FALSE))) {
+		out = Z_TYPE_P(value) == IS_TRUE;
+		return true;
+	}
+	if (UNEXPECTED(EG(exception))) return false;
+	zv::Val result = pt_type_call_static(PT_CLASS_BLEEDING_EDGE_TOGGLE, PT_LC("isbleedingedge"), 0, NULL);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
+}

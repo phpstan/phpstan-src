@@ -2,6 +2,7 @@
 
 namespace PHPStan\Reflection\Type;
 
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
 use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\ClassMemberReflection;
@@ -17,6 +18,7 @@ use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
+use function array_merge;
 use function count;
 use function implode;
 use function is_bool;
@@ -45,6 +47,10 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getDeclaringClass(): ClassReflection
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->methods[0]->getDeclaringClass();
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->getDeclaringClass();
 	}
 
@@ -61,11 +67,31 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function isPrivate(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			foreach ($this->methods as $method) {
+				if ($method->isPrivate()) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			foreach ($this->methods as $method) {
+				if (!$method->isPublic()) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPublic();
 	}
 
@@ -81,6 +107,12 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getVariants(): array
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			$variants = array_merge(...array_map(static fn (MethodReflection $method) => $method->getVariants(), $this->methods));
+
+			return [ParametersAcceptorSelector::combineAcceptors($variants)];
+		}
+
 		if ($this->variants !== null) {
 			return $this->variants;
 		}

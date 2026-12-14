@@ -14,7 +14,7 @@ class ReadOnlyByPhpDocPropertyAssignRefRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new ReadOnlyByPhpDocPropertyAssignRefRule(new PropertyReflectionFinder());
+		return new ReadOnlyByPhpDocPropertyAssignRefRule(new PropertyReflectionFinder(checkUnionReceiverMembers: true));
 	}
 
 	public function testRule(): void

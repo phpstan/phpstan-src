@@ -77,6 +77,8 @@ parametersSchema:
 		reportRedeclaredBuiltins: bool()
 		reportAbstractMethodPurity: bool()
 		instanceofStarProjections: bool()
+		checkStaticAccessThroughStrings: bool()
+		checkUnionReceiverMembers: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

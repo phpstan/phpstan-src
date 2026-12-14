@@ -34,9 +34,10 @@ class MethodCallWithPossiblyRenamedNamedArgumentRuleTest extends RuleTestCase
 		// @phpstan-ignore argument.type
 		return new CompositeRule([
 			new CallMethodsRule(
-				new MethodCallCheck($reflectionProvider, $ruleLevelHelper, true, true),
-				new FunctionCallParametersCheck($ruleLevelHelper, new NullsafeCheck(), new UnresolvableTypeHelper(), new PropertyReflectionFinder(), $reflectionProvider, self::getContainer()->getByType(ParameterClosureTypeHelper::class), true, true, true, true),
+				new MethodCallCheck($reflectionProvider, $ruleLevelHelper, true, true, true),
+				new FunctionCallParametersCheck($ruleLevelHelper, new NullsafeCheck(), new UnresolvableTypeHelper(), new PropertyReflectionFinder(checkUnionReceiverMembers: true), $reflectionProvider, self::getContainer()->getByType(ParameterClosureTypeHelper::class), true, true, true, true),
 				new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
+				true,
 			),
 			new OverridingMethodRule(
 				$phpVersion,

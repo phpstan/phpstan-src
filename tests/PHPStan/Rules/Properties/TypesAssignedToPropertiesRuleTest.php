@@ -34,7 +34,7 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 				checkBenevolentUnionTypes: false,
 				discoveringSymbolsTip: true,
 			),
-			new PropertyReflectionFinder(),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true),
 		);
 	}
 

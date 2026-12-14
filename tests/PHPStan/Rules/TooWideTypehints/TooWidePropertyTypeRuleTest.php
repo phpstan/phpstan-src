@@ -22,7 +22,7 @@ class TooWidePropertyTypeRuleTest extends RuleTestCase
 	{
 		return new TooWidePropertyTypeRule(
 			new DirectExtensionsCollection([]),
-			new TooWideTypeCheck(new PropertyReflectionFinder(), $this->reportTooWideBool, $this->reportNestedTooWideType),
+			new TooWideTypeCheck(new PropertyReflectionFinder(checkUnionReceiverMembers: true), $this->reportTooWideBool, $this->reportNestedTooWideType),
 		);
 	}
 

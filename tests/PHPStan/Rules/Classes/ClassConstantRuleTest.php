@@ -47,6 +47,8 @@ class ClassConstantRuleTest extends RuleTestCase
 				$container->getExtensionsCollection(RestrictedClassNameUsageExtension::class),
 			),
 			new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
+			checkStaticAccessThroughStrings: true,
+			checkUnionReceiverMembers: true,
 		);
 	}
 

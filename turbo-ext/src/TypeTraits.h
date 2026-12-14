@@ -166,6 +166,9 @@ zv::Val pt_type_call_parent(zend_class_entry *scope, zend_object *object, const 
 /* Class::method(...$args) on a class-map class; UNDEF = pending exception */
 zv::Val pt_type_call_static(int classIdx, const char *lcname, size_t len, uint32_t argc, zval *argv);
 
+/* BleedingEdgeToggle::isBleedingEdge(); false = pending exception */
+[[nodiscard]] bool pt_is_bleeding_edge(bool &out);
+
 /* new Class(...$args) on a class-map class, its constructor called when it
  * declares one; UNDEF = pending exception */
 zv::Val pt_type_new(int classIdx, uint32_t argc, zval *argv);

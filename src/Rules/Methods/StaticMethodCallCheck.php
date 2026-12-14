@@ -53,6 +53,10 @@ final class StaticMethodCallCheck
 		private bool $discoveringSymbolsTip,
 		#[AutowiredParameter]
 		private bool $reportMagicMethods,
+		#[AutowiredParameter(ref: '%featureToggles.checkStaticAccessThroughStrings%')]
+		private bool $checkStaticAccessThroughStrings,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -190,9 +194,9 @@ final class StaticMethodCallCheck
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $class),
 				sprintf('Call to static method %s() on an unknown class %%s.', SprintfHelper::escapeFormatString($methodName)),
-				static function (Type $type) use ($methodName): bool {
+				function (Type $type) use ($methodName): bool {
 					if ($type->isString()->yes()) {
-						$type = $type->getObjectTypeOrClassStringObjectType();
+						$type = $this->checkStaticAccessThroughStrings ? $type->getObjectTypeOrClassStringObjectType() : $type;
 					}
 					return $type->canCallMethods()->yes() && $type->hasMethod($methodName)->yes();
 				},
@@ -209,6 +213,10 @@ final class StaticMethodCallCheck
 				return [[], null];
 			}
 		} elseif ($classType->isString()->yes()) {
+			if (!$this->checkStaticAccessThroughStrings) {
+				return [[], null];
+			}
+
 			$classType = $classType->getObjectTypeOrClassStringObjectType();
 			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
 				return [[], null];
@@ -267,7 +275,11 @@ final class StaticMethodCallCheck
 		}
 
 		$method = $classType->getMethod($methodName, $scope);
-		$instanceMethod = $this->findDeclaredInstanceMethod($classType, $methodName, $scope);
+		if ($this->checkUnionReceiverMembers) {
+			$instanceMethod = $this->findDeclaredInstanceMethod($classType, $methodName, $scope);
+		} else {
+			$instanceMethod = $method->isStatic() ? null : $method;
+		}
 		if ($instanceMethod !== null) {
 			$function = $scope->getFunction();
 
@@ -305,7 +317,7 @@ final class StaticMethodCallCheck
 		}
 
 		if (!$scope->canCallMethod($method)) {
-			$inaccessibleMethod = InaccessibleClassMemberFinder::findMethod($scope, $method);
+			$inaccessibleMethod = $this->checkUnionReceiverMembers ? InaccessibleClassMemberFinder::findMethod($scope, $method) : $method;
 			$errors = array_merge($errors, [
 				RuleErrorBuilder::message(sprintf(
 					'Call to %s %s %s() of class %s.',

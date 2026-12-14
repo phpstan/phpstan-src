@@ -15,7 +15,7 @@ class ReadOnlyPropertyAssignRefRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new ReadOnlyPropertyAssignRefRule(new PropertyReflectionFinder());
+		return new ReadOnlyPropertyAssignRefRule(new PropertyReflectionFinder(checkUnionReceiverMembers: true));
 	}
 
 	#[RequiresPhp('>= 8.1.0')]

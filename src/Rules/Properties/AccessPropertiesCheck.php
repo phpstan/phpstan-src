@@ -46,6 +46,8 @@ final class AccessPropertiesCheck
 		private bool $reportMagicProperties,
 		#[AutowiredParameter]
 		private bool $checkDynamicProperties,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -238,7 +240,9 @@ final class AccessPropertiesCheck
 			return [];
 		}
 
-		$propertyReflection = InaccessibleClassMemberFinder::findProperty($scope, $propertyReflection, $write);
+		if ($this->checkUnionReceiverMembers) {
+			$propertyReflection = InaccessibleClassMemberFinder::findProperty($scope, $propertyReflection, $write);
+		}
 
 		if (
 			!$this->phpVersion->supportsAsymmetricVisibility()

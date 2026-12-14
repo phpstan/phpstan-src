@@ -40,7 +40,7 @@ class CallCallablesRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,
@@ -51,6 +51,7 @@ class CallCallablesRuleTest extends RuleTestCase
 			$ruleLevelHelper,
 			$reflectionProvider,
 			reportMaybes: true,
+			checkUnionReceiverMembers: true,
 		);
 	}
 

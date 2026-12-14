@@ -7083,7 +7083,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function canAccessProperty(PropertyReflection $propertyReflection): bool
 	{
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canAccessProperty($memberPropertyReflection)) {
 					return false;
@@ -7100,7 +7100,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	public function canReadProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
 		// the property of a union is accessed on any one of its members
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canReadProperty($memberPropertyReflection)) {
 					return false;
@@ -7116,7 +7116,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canWriteProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canWriteProperty($memberPropertyReflection)) {
 					return false;
@@ -7173,7 +7173,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canCallMethod(MethodReflection $methodReflection): bool
 	{
-		if ($methodReflection instanceof UnionTypeMethodReflection) {
+		if ($methodReflection instanceof UnionTypeMethodReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($methodReflection->getMethods() as $memberMethodReflection) {
 				if (!$this->canCallMethod($memberMethodReflection)) {
 					return false;
@@ -7193,7 +7193,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canAccessConstant(ClassConstantReflection $constantReflection): bool
 	{
-		if ($constantReflection instanceof UnionTypeClassConstantReflection) {
+		if ($constantReflection instanceof UnionTypeClassConstantReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($constantReflection->getConstants() as $memberConstantReflection) {
 				if (!$this->canAccessConstant($memberConstantReflection)) {
 					return false;

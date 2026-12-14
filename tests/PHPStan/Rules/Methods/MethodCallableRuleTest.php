@@ -35,6 +35,7 @@ class MethodCallableRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				checkFunctionNameCase: true,
 				reportMagicMethods: true,
+				checkUnionReceiverMembers: true,
 			),
 			self::getContainer()->getByType(FunctionCallParametersCheck::class),
 		);

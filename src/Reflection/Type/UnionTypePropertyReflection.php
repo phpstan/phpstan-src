@@ -2,6 +2,7 @@
 
 namespace PHPStan\Reflection\Type;
 
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedPropertyReflection;
@@ -42,6 +43,10 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function getDeclaringClass(): ClassReflection
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->properties[0]->getDeclaringClass();
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->getDeclaringClass();
 	}
 
@@ -52,11 +57,19 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function isPrivate(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivate());
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPublic());
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPublic();
 	}
 
@@ -125,6 +138,10 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 	public function getWritableType(): Type
 	{
 		$writableTypes = array_map(static fn (ExtendedPropertyReflection $property): Type => $property->getWritableType(), $this->properties);
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return TypeCombinator::union(...$writableTypes);
+		}
+
 		foreach ($writableTypes as $type) {
 			if ($type instanceof NeverType) {
 				return TypeCombinator::intersect(...$writableTypes);
@@ -223,11 +240,19 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 
 	public function isProtectedSet(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isProtectedSet());
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isProtectedSet();
 	}
 
 	public function isPrivateSet(): bool
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivateSet());
+		}
+
 		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivateSet();
 	}
 

@@ -36,6 +36,8 @@ final class MethodCallCheck
 		private bool $checkFunctionNameCase,
 		#[AutowiredParameter]
 		private bool $reportMagicMethods,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -154,7 +156,7 @@ final class MethodCallCheck
 		$messagesMethodName = SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()');
 		$errors = [];
 		if (!$scope->canCallMethod($methodReflection)) {
-			$inaccessibleMethod = InaccessibleClassMemberFinder::findMethod($scope, $methodReflection);
+			$inaccessibleMethod = $this->checkUnionReceiverMembers ? InaccessibleClassMemberFinder::findMethod($scope, $methodReflection) : $methodReflection;
 			$errors[] = RuleErrorBuilder::message(sprintf(
 				'Call to %s method %s() of class %s.',
 				$inaccessibleMethod->isPrivate() ? 'private' : 'protected',

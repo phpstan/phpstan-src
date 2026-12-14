@@ -127,7 +127,7 @@ abstract class PHPStanTestCase extends TestCase
 				$container->getExtensionsCollection(ExpressionTypeResolverExtension::class),
 				$container->getByType(ExprPrinter::class),
 				$typeSpecifier,
-				new PropertyReflectionFinder(),
+				$container->getByType(PropertyReflectionFinder::class),
 				self::getParser(),
 				$container->getByType(PhpVersion::class),
 				$container->getByType(AttributeReflectionFactory::class),

@@ -9,6 +9,7 @@ use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Node\Expr\TypeExpr;
@@ -38,6 +39,8 @@ final class CallMethodsRule implements Rule
 		private MethodCallCheck $methodCallCheck,
 		private FunctionCallParametersCheck $parametersCheck,
 		private NonStringableDynamicAccessCheck $nonStringableDynamicAccessCheck,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -93,7 +96,7 @@ final class CallMethodsRule implements Rule
 		// a method of a union of objects is checked once per member, with the scope narrowed
 		// to it: arguments that vary together with the object, like $c->remove($c->getFirst())
 		// or ones assigned in the same branches, are then read as what they are for that member
-		$receiverType = $scope->getType($node->var);
+		$receiverType = $this->checkUnionReceiverMembers ? $scope->getType($node->var) : null;
 		if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
 			$memberMethods = [];
 			foreach ($receiverType->getTypes() as $memberType) {

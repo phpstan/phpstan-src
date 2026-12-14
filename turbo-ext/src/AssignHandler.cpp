@@ -3835,7 +3835,7 @@ private:
 
 		zend_long lastDimKey = (zend_long) zend_hash_num_elements(dimFetchStack) - 1;
 		zend_long firstKeyReadingRoot;
-		AH_OKB(findFirstKeyReadingWrittenRoot(dimFetchStack, scope, firstKeyReadingRoot));
+		AH_OKB(findFirstKeyReadingWrittenRoot(nsr, dimFetchStack, scope, storage, firstKeyReadingRoot));
 		zv::Val computedContainerValues = ahEmptyArray();
 		zv::Val writeBases = ahEmptyArray();
 		HashTable *stack = offsetValueTypeStack.table();
@@ -3998,7 +3998,7 @@ private:
 	 * innermost link first, of the first link whose key reads the variable or
 	 * property the write changes, like `$list[count($list)]`; -1 where the twin
 	 * returns null; false = pending exception */
-	[[nodiscard]] bool findFirstKeyReadingWrittenRoot(HashTable *dimFetchStack, zval *scope, zend_long &out) const
+	[[nodiscard]] bool findFirstKeyReadingWrittenRoot(zval *nsr, HashTable *dimFetchStack, zval *scope, zval *storage, zend_long &out) const
 	{
 		out = -1;
 		zval *root = AH_PROP(zend_hash_index_find(dimFetchStack, 0), var);
@@ -4008,6 +4008,11 @@ private:
 		for (auto entry : zv::TableRef(dimFetchStack)) {
 			zval *dim = AH_PROP(entry.value().deref().raw(), dim);
 			if (Z_TYPE_P(dim) == IS_NULL || ahIs(dim, PT_CLASS_SCALAR_STRING) || ahIs(dim, PT_CLASS_SCALAR_INT)) continue;
+			if (entry.indexKey() == 0) {
+				bool existing;
+				AH_OKB(keyDenotesExistingOffsetOf(nsr, dim, root, scope, storage, existing));
+				if (existing) continue;
+			}
 			zv::Str dimKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(dim), exprPrinter));
 			AH_OKB(!dimKey.isNull());
 			bool failed = false;
@@ -4019,6 +4024,58 @@ private:
 			}
 		}
 
+		return true;
+	}
+
+	/* (twin) whether the key is `count($array) - 1` of a non-empty list, or
+	 * `array_key_first($array)` or `array_key_last($array)` of a non-empty
+	 * array: overwriting the offset it denotes keeps it denoting that offset;
+	 * false = pending exception */
+	[[nodiscard]] static bool keyDenotesExistingOffsetOf(zval *nsr, zval *dim, zval *array, zval *scope, zval *storage, bool &out)
+	{
+		out = false;
+		zval *call;
+		bool countMinusOne = ahIs(dim, PT_CLASS_BINARY_OP_MINUS) && ahIs(AH_PROP(dim, right), PT_CLASS_SCALAR_INT) && isIntOne(AH_PROP(dim, right));
+		if (countMinusOne) {
+			call = AH_PROP(dim, left);
+		} else {
+			call = dim;
+		}
+
+		if (!ahIs(call, PT_CLASS_FUNC_CALL) || !ahIs(AH_PROP(call, name), PT_CLASS_NAME)) return true;
+		bool partial = false;
+		AH_OKB(pt_call_like_is_partial_function_application(Z_OBJ_P(call), partial));
+		if (partial) return true;
+		zval *name = AH_PROP(call, name);
+		bool nameMatches = countMinusOne
+			? ahNameIs(name, PT_LC("count")) || ahNameIs(name, PT_LC("sizeof"))
+			: ahNameIs(name, PT_LC("array_key_first")) || ahNameIs(name, PT_LC("array_key_last"));
+		if (!nameMatches || ahArgCount(call) != 1) return true;
+
+		zval *arg = zend_hash_index_find(ahArgs(call), 0);
+		ZVAL_DEREF(arg);
+		if (zend_is_true(AH_PROP(arg, unpack))) return true;
+		bool same;
+		zval *argValue = AH_PROP(arg, value);
+		AH_OKB(isSameVariable(array, argValue, same));
+		if (!same) return true;
+
+		// the argument was walked as part of the key
+		AH_VALB(argResult, nsrReadStoredResult(nsr, argValue, storage));
+		AH_VALB(arrayType, ahTypeOnScope(argResult.raw(), scope));
+		zend_long isArray = ahTypeOpTri(arrayType.raw(), PT_OP_IS_ARRAY, 0, NULL);
+		AH_OKB(isArray >= 0);
+		if (isArray != PT_TRI_YES) return true;
+		zend_long nonEmpty = ahTypeOpTri(arrayType.raw(), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
+		AH_OKB(nonEmpty >= 0);
+		if (nonEmpty != PT_TRI_YES) return true;
+		if (!countMinusOne) {
+			out = true;
+			return true;
+		}
+		zend_long isList = ahTypeOpTri(arrayType.raw(), PT_OP_IS_LIST, 0, NULL);
+		AH_OKB(isList >= 0);
+		out = isList == PT_TRI_YES;
 		return true;
 	}
 

@@ -96,17 +96,6 @@ public:
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 		}
 
-		{
-			bool analysed;
-			if (UNEXPECTED(!pt_closure_signature_inference_analyses_closure_invocations(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, analysed))) return zv::Val();
-			if (!analysed) {
-				zv::Val exitTypes = pt_process_closure_result_get_by_ref_use_exit_types(processClosureResult.raw());
-				if (UNEXPECTED(exitTypes.isUndef())) return zv::Val();
-				type = withByRefUseExitTypes(std::move(type), exitTypes.raw());
-				if (UNEXPECTED(type.isUndef())) return zv::Val();
-			}
-		}
-
 		zv::Val resultScope;
 		{
 			zv::Val scopeHold;
@@ -115,6 +104,34 @@ public:
 			zv::Val closureScopeHold = zv::Val::copyOf(zv::Ref(closureScope));
 			resultScope = pt_process_closure_result_apply_by_ref_use_scope(processClosureResult.raw(), closureScopeHold.raw());
 			if (UNEXPECTED(resultScope.isUndef())) return zv::Val();
+		}
+
+		{
+			bool analysed;
+			if (UNEXPECTED(!pt_closure_signature_inference_analyses_closure_invocations(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, analysed))) return zv::Val();
+			if (!analysed) {
+				zv::Val exitTypes = pt_process_closure_result_get_by_ref_use_exit_types(processClosureResult.raw());
+				if (UNEXPECTED(exitTypes.isUndef())) return zv::Val();
+				type = withByRefUseExitTypes(std::move(type), exitTypes.raw());
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+				if (exitTypes.ref().isArray()) {
+					for (zv::ArrayEntry entry : zv::ArrRef(exitTypes.raw())) {
+						zend_string *name = entry.stringKeyOrNull();
+						if (name == NULL) continue;
+						zv::Val marker = pt_closure_by_ref_use_expr_new(name);
+						if (UNEXPECTED(marker.isUndef())) return zv::Val();
+						zv::Val mixed = pt_type_new_mixed_type();
+						if (UNEXPECTED(mixed.isUndef())) return zv::Val();
+						zv::Val nativeMixed = pt_type_new_mixed_type();
+						if (UNEXPECTED(nativeMixed.isUndef())) return zv::Val();
+						resultScope = pt_mutating_scope_assign_expression(Z_OBJ_P(resultScope.raw()), Z_OBJ_P(marker.raw()), mixed.raw(), nativeMixed.raw());
+						if (UNEXPECTED(resultScope.isUndef())) return zv::Val();
+					}
+				}
+			}
+		}
+
+		{
 			zv::Val sites = ptclosure::inferenceCollectSites(OBJ_PROP_NUM(self, slots::closureSignatureInference), scope, type.raw());
 			if (UNEXPECTED(sites.isUndef())) return zv::Val();
 			resultScope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(resultScope.raw()), sites.raw());
@@ -205,6 +222,19 @@ using phpstanturbo::ClosureHandler;
 zv::Val pt_closure_handler_get_variable_flow(zval *expr)
 {
 	return ClosureHandler::getVariableFlow(expr);
+}
+
+zv::Val pt_closure_by_ref_use_expr_new(zend_string *variableName)
+{
+	zv::Args argv{variableName};
+	return pt_type_new(PT_CLASS_CLOSURE_BY_REF_USE_EXPR, 1, argv);
+}
+
+zv::Val pt_mutating_scope_invalidate_closure_by_ref_use(zend_object *scope, zend_string *variableName)
+{
+	zv::Val marker = pt_closure_by_ref_use_expr_new(variableName);
+	if (UNEXPECTED(marker.isUndef())) return zv::Val();
+	return pt_mutating_scope_invalidate_expression(scope, marker.raw());
 }
 
 /* {{{ engine ABI glue: parameter parsing + registration */

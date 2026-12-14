@@ -1239,6 +1239,11 @@ public:
 		}
 		AH_VAL(scope, ahResultScope(result.raw()));
 
+		if (isAssignRef && varName != NULL) {
+			// bound to another reference, the variable no longer is the one a closure's by-ref use writes to
+			AH_SET(scope, pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), varName));
+		}
+
 		zend_string *refName = isAssignRef && varName != NULL ? ahStringVariableName(exprExpr) : NULL;
 		if (refName != NULL) {
 			// a plain variable read is scope state - no result or walk needed

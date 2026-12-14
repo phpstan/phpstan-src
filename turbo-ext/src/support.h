@@ -447,6 +447,8 @@ enum {
 	/* ForeachHandler.cpp */
 	PT_CLASS_IN_FOREACH_NODE,
 	PT_CLASS_FOREACH_VALUE_BY_REF_EXPR,
+	/* ClosureHandler.cpp, FuncCallHandler.cpp, and the handlers rebinding a variable */
+	PT_CLASS_CLOSURE_BY_REF_USE_EXPR,
 	PT_CLASS_PROPERTY_HOOK,
 	PT_CLASS_IN_PROPERTY_HOOK_NODE,
 	PT_CLASS_PROPERTY_HOOK_RETURN_STATEMENTS_NODE,
@@ -3557,6 +3559,11 @@ zv::Val pt_closure_processor_process_deferred_by_ref_closure_body(zval *processo
 /* ClosureHandler::getVariableFlow($closure) / ArrowFunctionHandler::getVariableFlow($arrowFunction,
  * $bodyResult) (the flow or null); UNDEF = pending exception */
 zv::Val pt_closure_handler_get_variable_flow(zval *expr);
+/* new ClosureByRefUseExpr($variableName) / $scope->invalidateExpression(new
+ * ClosureByRefUseExpr($variableName)) - the variable no longer is the one a
+ * closure's by-ref use writes to; UNDEF = pending exception */
+zv::Val pt_closure_by_ref_use_expr_new(zend_string *variableName);
+zv::Val pt_mutating_scope_invalidate_closure_by_ref_use(zend_object *scope, zend_string *variableName);
 zv::Val pt_arrow_function_handler_get_variable_flow(zval *expr, zval *bodyResult);
 /* MutatingScope.cpp — ->enterAnonymousFunction(...) / ->enterArrowFunction(...)
  * / ->processClosureScope($closureScope, $prevScope, $byRefUses) /

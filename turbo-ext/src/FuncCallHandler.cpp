@@ -626,12 +626,20 @@ public:
 		}
 		// an invocation that is not followed leaves the by-ref variables
 		// somewhere in what the closure's invocations leave them as,
-		// wherever they were narrowed to before it
+		// wherever they were narrowed to before it - if the variable here
+		// still is the one a closure created in this scope binds
 		for (zv::ArrayEntry exitEntry : zv::ArrRef(exitTypes.raw())) {
 			zend_string *name = exitEntry.stringKey();
 			zv::Val has = pt_mutating_scope_has_variable_type(Z_OBJ_P(scope.raw()), name);
 			if (UNEXPECTED(has.isUndef())) return zv::Val();
 			if (pt_type_trinary_value(has.raw()) != PT_TRI_YES) continue;
+			{
+				zv::Val marker = pt_closure_by_ref_use_expr_new(name);
+				if (UNEXPECTED(marker.isUndef())) return zv::Val();
+				zend_long bound = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope.raw()), marker.raw());
+				if (UNEXPECTED(bound < 0)) return zv::Val();
+				if (bound == PT_TRI_NO) continue;
+			}
 			zv::Val current = pt_mutating_scope_get_variable_type(Z_OBJ_P(scope.raw()), name);
 			if (UNEXPECTED(current.isUndef())) return zv::Val();
 			zv::Args unionArgs{current.raw(), exitEntry.value().deref().raw()};

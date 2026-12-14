@@ -46,6 +46,7 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OriginalForeachKeyExpr;
@@ -608,6 +609,10 @@ final class ForeachHandler implements StmtHandler
 				$keyVarName,
 				$stmt->byRef,
 			);
+			if ($stmt->byRef) {
+				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
+				$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($stmt->valueVar->name));
+			}
 			$vars = [$stmt->valueVar->name];
 			if ($keyVarName !== null) {
 				$vars[] = $keyVarName;

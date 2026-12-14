@@ -1369,6 +1369,11 @@ private:
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			if (parts.byRef) {
+				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
+				scope = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), parts.valueVarName);
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			}
 			vars = zv::Arr::create(2);
 			vars.push(zv::Val::string(parts.valueVarName));
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {

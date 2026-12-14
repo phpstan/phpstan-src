@@ -314,6 +314,20 @@ private:
 				zv::Val impurePoint = pt_impure_point_new(state.scope.raw(), var, pt_uh_property_unset, pt_uh_property_unset_description, true);
 				if (UNEXPECTED(impurePoint.isUndef())) return false;
 				state.impurePoints.push(std::move(impurePoint));
+			} else {
+				bool isVariable = ptsh::isInstanceOf(var, PT_CLASS_VARIABLE, error);
+				if (UNEXPECTED(error)) return false;
+				if (isVariable) {
+					zval *name = ptsh::readNodeProperty(pt_uh_variable_name_site, var, PT_LC("name"));
+					if (UNEXPECTED(name == NULL)) return false;
+					if (Z_TYPE_P(name) == IS_STRING) {
+						// the reference is broken: a closure's by-ref use no longer writes to the variable
+						zv::Val nameHold = zv::Val::copyOf(zv::Ref(name));
+						zv::Val unbound = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(state.scope.raw()), Z_STR_P(nameHold.raw()));
+						if (UNEXPECTED(unbound.isUndef())) return false;
+						state.scope = std::move(unbound);
+					}
+				}
 			}
 		}
 

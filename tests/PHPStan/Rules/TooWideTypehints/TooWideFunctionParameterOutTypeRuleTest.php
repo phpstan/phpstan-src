@@ -16,7 +16,7 @@ class TooWideFunctionParameterOutTypeRuleTest extends RuleTestCase
 	protected function getRule(): TRule
 	{
 		return new TooWideFunctionParameterOutTypeRule(new TooWideParameterOutTypeCheck(
-			new TooWideTypeCheck(new PropertyReflectionFinder(checkUnionReceiverMembers: true), true, true),
+			new TooWideTypeCheck(new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true), true, true),
 		));
 	}
 

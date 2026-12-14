@@ -64,7 +64,7 @@ class CallStaticMethodsRuleBleedingEdgeOffTest extends RuleTestCase
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(checkUnionReceiverMembers: false),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: false, checkStaticAccessThroughStrings: false),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,

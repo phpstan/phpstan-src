@@ -27,7 +27,7 @@ class TypesAssignedToPropertiesRuleBleedingEdgeOffTest extends RuleTestCase
 				checkBenevolentUnionTypes: false,
 				discoveringSymbolsTip: true,
 			),
-			new PropertyReflectionFinder(checkUnionReceiverMembers: false),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: false, checkStaticAccessThroughStrings: false),
 		);
 	}
 

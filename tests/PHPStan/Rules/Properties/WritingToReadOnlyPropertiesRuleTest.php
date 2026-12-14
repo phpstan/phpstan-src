@@ -30,7 +30,7 @@ class WritingToReadOnlyPropertiesRuleTest extends RuleTestCase
 				discoveringSymbolsTip: true,
 			),
 			new PropertyDescriptor(),
-			new PropertyReflectionFinder(checkUnionReceiverMembers: true),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 			checkThisOnly: $this->checkThisOnly,
 		);
 	}

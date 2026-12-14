@@ -19,7 +19,7 @@ class ReadOnlyPropertyAssignRuleTest extends RuleTestCase
 	protected function getRule(): Rule
 	{
 		return new ReadOnlyPropertyAssignRule(
-			new PropertyReflectionFinder(checkUnionReceiverMembers: true),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 			new ConstructorsHelper(
 				self::getContainer()->getExtensionsCollection(AdditionalConstructorsExtension::class),
 				[

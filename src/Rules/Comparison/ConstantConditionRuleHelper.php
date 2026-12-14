@@ -3,10 +3,12 @@
 namespace PHPStan\Rules\Comparison;
 
 use PhpParser\Node\Expr;
+use PhpParser\Node\Name;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Type\BooleanType;
+use function strtolower;
 
 #[AutowiredService]
 final class ConstantConditionRuleHelper
@@ -44,6 +46,15 @@ final class ConstantConditionRuleHelper
 			|| $expr instanceof Expr\BinaryOp\SmallerOrEqual
 		) {
 			// already checked by different rules
+			return true;
+		}
+
+		// assert() always returns true - ImpossibleCheckTypeFunctionCallRule judges it by its argument
+		if (
+			$expr instanceof Expr\FuncCall
+			&& $expr->name instanceof Name
+			&& strtolower($expr->name->toString()) === 'assert'
+		) {
 			return true;
 		}
 

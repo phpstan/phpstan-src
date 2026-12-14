@@ -39,6 +39,7 @@ function narrow(object $object, Box $box, mixed $mixed): void
 	if ($box instanceof Pair) {
 		assertType('InstanceofUninferredTypeArguments\\Pair<int, mixed>', $box);
 	}
+	assertType('InstanceofUninferredTypeArguments\\Box<int>', $box);
 	if ($mixed instanceof ReadOnlyBox) {
 		assertType('InstanceofUninferredTypeArguments\\ReadOnlyBox', $mixed);
 	}

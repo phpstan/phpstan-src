@@ -2114,6 +2114,11 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		return $this->cachedInterfaces = array_map(static fn (ClassReflection $interfaceReflection): self => $interfaceReflection->getObjectType(), $thisReflection->getInterfaces());
 	}
 
+	public function tryIntersect(Type $otherType): ?Type
+	{
+		return ObjectAlgebra::tryIntersect($this, $otherType);
+	}
+
 	public function tryRemove(Type $typeToRemove): ?Type
 	{
 		if ($typeToRemove instanceof ObjectType) {

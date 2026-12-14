@@ -3925,8 +3925,8 @@ class TypeCombinatorTest extends PHPStanTestCase
 					new IterableType(new MixedType(true), new StringType()),
 					new ObjectType('Iterator'),
 				],
-				IntersectionType::class,
-				'iterable<string>&Iterator',
+				GenericObjectType::class,
+				'Iterator<mixed, string>',
 			],
 			[
 				[
@@ -3941,8 +3941,8 @@ class TypeCombinatorTest extends PHPStanTestCase
 						),
 					),
 				],
-				IntersectionType::class,
-				'iterable<T (function _(), parameter)>&Iterator',
+				GenericObjectType::class,
+				'Iterator<mixed, T (function _(), parameter)>',
 			],
 			[
 				[

@@ -3,6 +3,7 @@
 namespace PHPStan\Type\Generic;
 
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\ObjectAlgebra;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\SubtractionAlgebra;
 use PHPStan\Type\Type;
@@ -35,7 +36,8 @@ final class GenericObjectAlgebra
 	/** @see Type::tryIntersect() */
 	public static function tryIntersect(GenericObjectType $type, Type $otherType): ?Type
 	{
-		return SubtractionAlgebra::tryIntersect($type, $otherType) ?? self::pickEquivalent($type, $otherType, false);
+		// a star projection takes the type arguments the other side determines first
+		return ObjectAlgebra::tryIntersect($type, $otherType) ?? self::pickEquivalent($type, $otherType, false);
 	}
 
 	private static function pickEquivalent(GenericObjectType $type, Type $otherType, bool $union): ?Type

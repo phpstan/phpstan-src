@@ -80,6 +80,18 @@ class ParamAttributesRuleTest extends RuleTestCase
 				'Attribute class ParamAttributes\Qux does not have the parameter target.',
 				82,
 			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				111,
+			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				117,
+			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				118,
+			],
 		]);
 	}
 

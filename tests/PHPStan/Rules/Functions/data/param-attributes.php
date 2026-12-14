@@ -87,3 +87,32 @@ class Sit
 	}
 
 }
+
+/** @deprecated */
+#[\Attribute(\Attribute::TARGET_PARAMETER)]
+class LegacyAttribute
+{
+
+}
+
+/** @deprecated */
+function legacy(#[LegacyAttribute] $value): void
+{
+}
+
+class Service
+{
+
+	#[\Deprecated]
+	public function legacy(#[LegacyAttribute] $value): void
+	{
+	}
+
+	public function current(#[LegacyAttribute] $value): void
+	{
+	}
+
+}
+
+$closure = function (#[LegacyAttribute] $value): void {};
+$arrow = fn (#[LegacyAttribute] $value) => $value;

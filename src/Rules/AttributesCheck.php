@@ -115,7 +115,7 @@ final class AttributesCheck
 					$alreadyPresent[$loweredName] = true;
 				}
 
-				if ($this->deprecationRulesInstalled && $attributeClass->isDeprecated() && !$this->isInDeprecatedClassOrTrait($scope)) {
+				if ($this->deprecationRulesInstalled && $attributeClass->isDeprecated() && !$this->isInDeprecatedScope($scope)) {
 					if ($attributeClass->getDeprecatedDescription() !== null) {
 						$deprecatedError = sprintf('Attribute class %s is deprecated: %s', $name, $attributeClass->getDeprecatedDescription());
 					} else {
@@ -193,7 +193,7 @@ final class AttributesCheck
 		return $errors;
 	}
 
-	private function isInDeprecatedClassOrTrait(Scope $scope): bool
+	private function isInDeprecatedScope(Scope $scope): bool
 	{
 		$class = $scope->getClassReflection();
 		if ($class !== null && $class->isDeprecated()) {
@@ -201,7 +201,12 @@ final class AttributesCheck
 		}
 
 		$trait = $scope->getTraitReflection();
-		return $trait !== null && $trait->isDeprecated();
+		if ($trait !== null && $trait->isDeprecated()) {
+			return true;
+		}
+
+		$function = $scope->getFunction();
+		return $function !== null && $function->isDeprecated()->yes();
 	}
 
 	private function isApi(ClassReflection $attributeClass): bool

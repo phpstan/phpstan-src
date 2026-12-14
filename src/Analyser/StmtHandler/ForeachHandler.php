@@ -70,7 +70,6 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use Traversable;
 use function array_fill_keys;
-use function array_intersect_key;
 use function array_keys;
 use function array_merge;
 use function array_values;
@@ -755,23 +754,21 @@ final class ForeachHandler implements StmtHandler
 			return $scope;
 		}
 
-		// the loop writes its variables, conditions on them are stale
-		$loopVariables = ['$' . $valueVarName => true];
-		if ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)) {
-			$loopVariables['$' . $stmt->keyVar->name] = true;
-		}
+		// a condition the loop can change - on its own key or value, or on a
+		// variable the body assigns - no longer holds in the scope it enters the body with
+		$entryHolders = $scope->getConditionalExpressions()[$originalScope->getNodeKey($stmt->expr)] ?? [];
 		$valueType = $originalScope->getIterableValueType($iterateeType);
 		$valueHolders = [];
-		foreach ($iterateeHolders as $holder) {
+		foreach ($iterateeHolders as $holderKey => $holder) {
+			if (!isset($entryHolders[$holderKey])) {
+				continue;
+			}
 			$consequent = $holder->getTypeHolder();
 			// an iteratee that might not be defined has its values in the loop body
 			if ($consequent->getCertainty()->no()) {
 				continue;
 			}
 			$conditions = $holder->getConditionExpressionTypeHolders();
-			if (array_intersect_key($conditions, $loopVariables) !== []) {
-				continue;
-			}
 			$conditionalValueType = $originalScope->getIterableValueType($consequent->getType());
 			if ($conditionalValueType->equals($valueType)) {
 				continue;

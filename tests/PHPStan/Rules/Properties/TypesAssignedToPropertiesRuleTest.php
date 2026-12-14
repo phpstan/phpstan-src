@@ -34,7 +34,7 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 				checkBenevolentUnionTypes: false,
 				discoveringSymbolsTip: true,
 			),
-			new PropertyReflectionFinder(checkUnionReceiverMembers: true),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 		);
 	}
 
@@ -1427,6 +1427,30 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 			[
 				'Static property UnionStatic\\A::$count (int) does not accept string.',
 				46,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				52,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				63,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				65,
+			],
+			[
+				'Static property UnionStatic\\C::$items (list<int>|list<string>) does not accept non-empty-list<int|string>.',
+				75,
+			],
+			[
+				'Static property UnionStatic\\A::$count (int) does not accept string.',
+				89,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				102,
 			],
 		]);
 	}

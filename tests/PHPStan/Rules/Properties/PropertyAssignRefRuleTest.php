@@ -14,7 +14,7 @@ class PropertyAssignRefRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new PropertyAssignRefRule(new PropertyReflectionFinder(checkUnionReceiverMembers: true), true);
+		return new PropertyAssignRefRule(new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true), true);
 	}
 
 	#[RequiresPhp('>= 8.4.0')]

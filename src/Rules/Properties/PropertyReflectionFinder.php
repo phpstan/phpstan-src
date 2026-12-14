@@ -27,6 +27,8 @@ final class PropertyReflectionFinder
 	public function __construct(
 		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
 		private bool $checkUnionReceiverMembers,
+		#[AutowiredParameter(ref: '%featureToggles.checkStaticAccessThroughStrings%')]
+		private bool $checkStaticAccessThroughStrings,
 	)
 	{
 	}
@@ -36,6 +38,9 @@ final class PropertyReflectionFinder
 	 * Pass $splitUnionHolder false for a value computed from the whole union's property, such
 	 * as the array a dim write puts back: it is the union of the values each member gets, so
 	 * it is found once, writable with any type one of the members takes.
+	 *
+	 * A static property accessed through a string, such as `$class::$count`, is found
+	 * on the class the string names.
 	 *
 	 * @param Node\Expr\PropertyFetch|Node\Expr\StaticPropertyFetch $propertyFetch
 	 * @return FoundPropertyReflection[]
@@ -65,7 +70,7 @@ final class PropertyReflectionFinder
 			$propertyHolderType = $holder instanceof Node\Name ? $scope->resolveTypeByName($holder) : $scope->getType($holder);
 			foreach ($names as $name) {
 				$reflection = $this->findPropertyReflection(
-					$propertyHolderType,
+					$this->resolveClassString($propertyHolderType, $isStatic),
 					$name,
 					$isStatic,
 					$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
@@ -91,7 +96,7 @@ final class PropertyReflectionFinder
 			$holderType = $holder instanceof Node\Name ? $nameScope->resolveTypeByName($holder) : $nameScope->getType($holder);
 			$memberReflections = [];
 			foreach ($this->splitPropertyHolder($holder, $holderType, $name, $isStatic) as [$propertyHolderType, $holderCondition]) {
-				$reflection = $this->findPropertyReflection($propertyHolderType, $name, $isStatic, $nameScope, $holderCondition);
+				$reflection = $this->findPropertyReflection($this->resolveClassString($propertyHolderType, $isStatic), $name, $isStatic, $nameScope, $holderCondition);
 				if ($reflection === null) {
 					continue;
 				}
@@ -100,7 +105,8 @@ final class PropertyReflectionFinder
 			}
 
 			if (!$splitUnionHolder && count($memberReflections) > 1) {
-				$unionProperty = $isStatic ? $holderType->getStaticProperty($name, $nameScope) : $holderType->getInstanceProperty($name, $nameScope);
+				$unionHolderType = $this->resolveClassString($holderType, $isStatic);
+				$unionProperty = $isStatic ? $unionHolderType->getStaticProperty($name, $nameScope) : $unionHolderType->getInstanceProperty($name, $nameScope);
 				$memberReflections = [new FoundPropertyReflection(
 					$unionProperty,
 					$nameScope,
@@ -121,6 +127,8 @@ final class PropertyReflectionFinder
 	 * to it, like a dynamic name is found once per name: a value that varies together
 	 * with the object, such as one assigned in the same branches, is then read as what
 	 * it is for that member. The scope is narrowed only when a caller asks for it.
+	 * A union of class-strings is split into its strings, so the scope is narrowed to
+	 * the string the value was read through.
 	 *
 	 * @return list<array{Type, Expr|null}>
 	 */
@@ -131,7 +139,7 @@ final class PropertyReflectionFinder
 			|| !$holderType instanceof UnionType
 			|| $holderType instanceof BenevolentUnionType
 			|| $holderType instanceof TemplateType
-			|| !($isStatic ? $holderType->hasStaticProperty($propertyName) : $holderType->hasInstanceProperty($propertyName))->yes()
+			|| !($isStatic ? $this->resolveClassString($holderType, $isStatic)->hasStaticProperty($propertyName) : $holderType->hasInstanceProperty($propertyName))->yes()
 		) {
 			return [[$holderType, null]];
 		}
@@ -142,10 +150,21 @@ final class PropertyReflectionFinder
 		);
 	}
 
+	private function resolveClassString(Type $propertyHolderType, bool $isStatic): Type
+	{
+		if (!$isStatic || !$this->checkStaticAccessThroughStrings || $propertyHolderType->isString()->no()) {
+			return $propertyHolderType;
+		}
+
+		return $propertyHolderType->getObjectTypeOrClassStringObjectType();
+	}
+
 	/**
 	 * Variant of findPropertyReflectionFromNode() for callers that already hold
 	 * the property holder's type (e.g. from an ExpressionResult) - the receiver
 	 * is not re-read through Scope::getType().
+	 * Like findPropertyReflectionsFromNode(), it finds a static property accessed
+	 * through a string on the class the string names.
 	 *
 	 * @param Node\Expr\PropertyFetch|Node\Expr\StaticPropertyFetch $propertyFetch
 	 */
@@ -169,7 +188,7 @@ final class PropertyReflectionFinder
 			return null;
 		}
 
-		return $this->findPropertyReflection($propertyHolderType, $propertyFetch->name->name, true, $scope);
+		return $this->findPropertyReflection($this->resolveClassString($propertyHolderType, true), $propertyFetch->name->name, true, $scope);
 	}
 
 	/**

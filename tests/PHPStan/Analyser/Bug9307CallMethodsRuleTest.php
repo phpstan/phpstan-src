@@ -45,7 +45,7 @@ class Bug9307CallMethodsRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(checkUnionReceiverMembers: true),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,

@@ -858,4 +858,23 @@ class InvalidBinaryOperationRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-1452.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16040(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-16040.php'], [
+			[
+				'Binary operation "+" between 0|1|\'string\' and 1 results in an error.',
+				24,
+			],
+			[
+				'Binary operation "+" between 0|1|\'string\' and 1 results in an error.',
+				32,
+			],
+			[
+				'Binary operation "+" between 0|1|\'string\' and 1 results in an error.',
+				42,
+			],
+		]);
+	}
+
 }

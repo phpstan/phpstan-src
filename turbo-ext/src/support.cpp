@@ -1451,8 +1451,21 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 				if (UNEXPECTED(changed.isUndef())) return false;
 				type = std::move(changed);
 			}
-			/* not widened: the narrowings join back into a part of the value the
-			 * scope already held, so unlike joined values, they cannot grow */
+			/* the narrowings join back into a part of the value the scope already
+			 * held, but each condition splits every part again, so past the
+			 * widening limit the value they were narrowed from stands for them,
+			 * which unlike widening keeps that value as it was */
+			zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, type.raw());
+			if (UNEXPECTED(widened.isUndef())) return false;
+			if (Z_OBJ_P(widened.raw()) != Z_OBJ_P(type.raw())) {
+				zend_long covers = pt_type_call_result_trinary(Z_OBJ_P(a_origin), PT_LC("issupertypeof"), 1, type.raw());
+				if (UNEXPECTED(covers < 0)) return false;
+				if (covers == PT_TRI_YES) {
+					pt_holder_create(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), a_origin, ac & bc);
+					return true;
+				}
+				type = std::move(widened);
+			}
 			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), type.raw(), ac & bc, a_origin);
 			return true;
 		}

@@ -122,9 +122,13 @@ class Assertions
 public:
 	explicit Assertions(zend_object *self) : self(self) {}
 
-	void construct(zval *asserts) const
+	/* $branches NULL = null */
+	void construct(zval *asserts, zval *branches) const
 	{
 		pt_write_slot(self, slots::asserts, asserts);
+		zval null;
+		ZVAL_NULL(&null);
+		pt_write_slot(self, slots::branches, branches != NULL ? branches : &null);
 	}
 
 	zv::Val getAll() const
@@ -137,14 +141,20 @@ public:
 	 * $assert->getIf() === AssertTag::NULL) */
 	zv::Val getAsserts() const
 	{
+		zval *branches = branchesSlot();
+		if (UNEXPECTED(branches == NULL)) return zv::Val();
+		if (Z_TYPE_P(branches) == IS_ARRAY) return branch(branches, 0);
 		zval *asserts = slot();
 		if (UNEXPECTED(asserts == NULL)) return zv::Val();
-		return filterByIf(asserts, "", 0, false, PT_AS_CLOSURE("getAsserts", "60"));
+		return filterByIf(asserts, "", 0, false, PT_AS_CLOSURE("getAsserts", "68"));
 	}
 
 	/* foreach: collect IF_TRUE tags and the negation of the IF_FALSE non-equality tags */
 	zv::Val getAssertsIfTrue() const
 	{
+		zval *branches = branchesSlot();
+		if (UNEXPECTED(branches == NULL)) return zv::Val();
+		if (Z_TYPE_P(branches) == IS_ARRAY) return branch(branches, 1);
 		zval *asserts = slot();
 		if (UNEXPECTED(asserts == NULL)) return zv::Val();
 		return assertsIf(asserts, PT_LC("true"), PT_LC("false"));
@@ -153,6 +163,9 @@ public:
 	/* foreach: collect IF_FALSE tags and the negation of the IF_TRUE non-equality tags */
 	zv::Val getAssertsIfFalse() const
 	{
+		zval *branches = branchesSlot();
+		if (UNEXPECTED(branches == NULL)) return zv::Val();
+		if (Z_TYPE_P(branches) == IS_ARRAY) return branch(branches, 2);
 		zval *asserts = slot();
 		if (UNEXPECTED(asserts == NULL)) return zv::Val();
 		return assertsIf(asserts, PT_LC("false"), PT_LC("true"));
@@ -162,23 +175,24 @@ public:
 	 * $tag->withType($callable($tag->getType())), $this->asserts)) */
 	zv::Val mapTypes(zval *callable) const
 	{
+		zval *branches = branchesSlot();
+		if (UNEXPECTED(branches == NULL)) return zv::Val();
+		if (Z_TYPE_P(branches) == IS_ARRAY) {
+			/* self::createFromBranches(array_map(...), array_map(...), array_map(...)) */
+			zv::Val mapped[3];
+			for (zend_ulong i = 0; i < 3; i++) {
+				zv::Val tags = branch(branches, i);
+				if (UNEXPECTED(tags.isUndef())) return zv::Val();
+				mapped[i] = mapTags(tags.raw(), callable);
+				if (UNEXPECTED(mapped[i].isUndef())) return zv::Val();
+			}
+			return createFromBranches(mapped[0].raw(), mapped[1].raw(), mapped[2].raw());
+		}
 		zval *asserts = slot();
 		if (UNEXPECTED(asserts == NULL)) return zv::Val();
-		HashTable *table = Z_ARRVAL_P(asserts);
-		zv::Arr mapped = zv::Arr::create(zend_hash_num_elements(table));
-		for (zv::ArrayEntry entry : zv::TableRef(table)) {
-			zval *tag = entry.value().deref().raw();
-			if (UNEXPECTED(!requireAssertTag(tag, PT_AS_CLOSURE("mapTypes", "106"), "tag"))) return zv::Val();
-			zv::Val type = tagCall(pt_as_get_type_site, tag, PT_LC("gettype"));
-			if (UNEXPECTED(type.isUndef())) return zv::Val();
-			zv::Val mappedType = pt_type_call_callable(callable, 1, type.raw());
-			if (UNEXPECTED(mappedType.isUndef())) return zv::Val();
-			zv::Val withType = tagCall(pt_as_with_type_site, tag, PT_LC("withtype"), 1, mappedType.raw());
-			if (UNEXPECTED(withType.isUndef())) return zv::Val();
-			setKeyed(mapped, entry, std::move(withType));
-		}
-		zv::Val mappedValue(std::move(mapped));
-		return create(mappedValue.raw());
+		zv::Val mapped = mapTags(asserts, callable);
+		if (UNEXPECTED(mapped.isUndef())) return zv::Val();
+		return create(mapped.raw());
 	}
 
 	/* $this === self::$empty ? $other : ($other === self::$empty ? $this :
@@ -188,58 +202,120 @@ public:
 		zval *empty = emptySlot();
 		if (Z_TYPE_P(empty) == IS_OBJECT && Z_OBJ_P(empty) == self) return objectValue(other);
 		if (Z_TYPE_P(empty) == IS_OBJECT && Z_OBJ_P(empty) == other) return objectValue(self);
-		zv::Val thisAll = getAll();
-		if (UNEXPECTED(thisAll.isUndef())) return zv::Val();
-		zv::Val otherAll = Assertions(other).getAll();
-		if (UNEXPECTED(otherAll.isUndef())) return zv::Val();
-		zv::Val merged = ptcall::arrayMerge(thisAll.raw(), otherAll.raw());
-		return create(merged.raw());
+		Assertions otherAssertions(other);
+		zval *thisBranchesSlot = branchesSlot();
+		if (UNEXPECTED(thisBranchesSlot == NULL)) return zv::Val();
+		bool plain = Z_TYPE_P(thisBranchesSlot) == IS_NULL;
+		if (plain) {
+			zval *otherBranchesSlot = otherAssertions.branchesSlot();
+			if (UNEXPECTED(otherBranchesSlot == NULL)) return zv::Val();
+			plain = Z_TYPE_P(otherBranchesSlot) == IS_NULL;
+		}
+		if (plain) {
+			zv::Val thisAll = getAll();
+			if (UNEXPECTED(thisAll.isUndef())) return zv::Val();
+			zv::Val otherAll = otherAssertions.getAll();
+			if (UNEXPECTED(otherAll.isUndef())) return zv::Val();
+			zv::Val merged = ptcall::arrayMerge(thisAll.raw(), otherAll.raw());
+			return create(merged.raw());
+		}
+
+		zv::Val thisBranches[3];
+		if (UNEXPECTED(!getBranches(thisBranches))) return zv::Val();
+		zv::Val otherBranches[3];
+		if (UNEXPECTED(!otherAssertions.getBranches(otherBranches))) return zv::Val();
+		zv::Val merged[3];
+		for (int i = 0; i < 3; i++) {
+			merged[i] = ptcall::arrayMerge(thisBranches[i].raw(), otherBranches[i].raw());
+			if (UNEXPECTED(merged[i].isUndef())) return zv::Val();
+		}
+		return createFromBranches(merged[0].raw(), merged[1].raw(), merged[2].raw());
 	}
 
 	/* Mirrors intersect(). */
 	zv::Val intersect(zend_object *other) const
 	{
 		zval *empty = emptySlot();
-		if (Z_TYPE_P(empty) == IS_OBJECT && Z_OBJ_P(empty) == self) return objectValue(other);
-		if (Z_TYPE_P(empty) == IS_OBJECT && Z_OBJ_P(empty) == other) return objectValue(self);
-		zv::Val otherAsserts = Assertions(other).getAll();
-		if (UNEXPECTED(otherAsserts.isUndef())) return zv::Val();
-		zv::Val thisAsserts = getAll();
-		if (UNEXPECTED(thisAsserts.isUndef())) return zv::Val();
+		if (Z_TYPE_P(empty) == IS_OBJECT && (Z_OBJ_P(empty) == self || Z_OBJ_P(empty) == other)) return createEmpty();
+		zv::Val thisBranches[3];
+		if (UNEXPECTED(!getBranches(thisBranches))) return zv::Val();
+		zv::Val otherBranches[3];
+		if (UNEXPECTED(!Assertions(other).getBranches(otherBranches))) return zv::Val();
+		zv::Val merged[3];
+		for (int i = 0; i < 3; i++) {
+			merged[i] = intersectBranch(thisBranches[i].raw(), otherBranches[i].raw());
+			if (UNEXPECTED(merged[i].isUndef())) return zv::Val();
+		}
+		return createFromBranches(merged[0].raw(), merged[1].raw(), merged[2].raw());
+	}
 
+	/* Mirrors getBranches(); false = pending exception. */
+	bool getBranches(zv::Val out[3]) const
+	{
+		zval *branches = branchesSlot();
+		if (UNEXPECTED(branches == NULL)) return false;
+		if (Z_TYPE_P(branches) == IS_ARRAY) {
+			for (zend_ulong i = 0; i < 3; i++) {
+				out[i] = branch(branches, i);
+				if (UNEXPECTED(out[i].isUndef())) return false;
+			}
+			return true;
+		}
+		zv::Val asserts = getAsserts();
+		if (UNEXPECTED(asserts.isUndef())) return false;
+		zv::Val ifTrue = getAssertsIfTrue();
+		if (UNEXPECTED(ifTrue.isUndef())) return false;
+		out[1] = ptcall::arrayMerge(asserts.raw(), ifTrue.raw());
+		if (UNEXPECTED(out[1].isUndef())) return false;
+		zv::Val ifFalse = getAssertsIfFalse();
+		if (UNEXPECTED(ifFalse.isUndef())) return false;
+		out[2] = ptcall::arrayMerge(asserts.raw(), ifFalse.raw());
+		if (UNEXPECTED(out[2].isUndef())) return false;
+		out[0] = std::move(asserts);
+		return true;
+	}
+
+	/* Mirrors intersectBranch(). */
+	static zv::Val intersectBranch(zval *thisAsserts, zval *otherAsserts)
+	{
 		zv::Arr merged = zv::Arr::create(0);
-		for (zv::ArrayEntry thisEntry : zv::ArrRef(thisAsserts.raw())) {
+		for (zv::ArrayEntry thisEntry : zv::ArrRef(thisAsserts)) {
 			zval *thisAssert = thisEntry.value().deref().raw();
 			zv::Val key = getAssertKey(thisAssert);
 			if (UNEXPECTED(key.isUndef())) return zv::Val();
-			for (zv::ArrayEntry otherEntry : zv::ArrRef(otherAsserts.raw())) {
+			for (zv::ArrayEntry otherEntry : zv::ArrRef(otherAsserts)) {
 				zval *otherAssert = otherEntry.value().deref().raw();
 				zv::Val otherKey = getAssertKey(otherAssert);
 				if (UNEXPECTED(otherKey.isUndef())) return zv::Val();
 				if (!zend_string_equals(Z_STR_P(otherKey.raw()), Z_STR_P(key.raw()))) continue;
-				/* $thisAssert->withType(TypeCombinator::union($thisAssert->getType(), $otherAssert->getType())) */
-				if (UNEXPECTED(Z_TYPE_P(thisAssert) != IS_OBJECT)) {
-					zend_throw_error(NULL, "Call to a member function withType() on %s", zend_zval_value_name(thisAssert));
-					return zv::Val();
-				}
+				bool negated;
+				if (UNEXPECTED(!tagBool(pt_as_is_negated_site, thisAssert, PT_LC("isnegated"), negated))) return zv::Val();
 				zv::Val thisType = tagCall(pt_as_get_type_site, thisAssert, PT_LC("gettype"));
 				if (UNEXPECTED(thisType.isUndef())) return zv::Val();
 				zv::Val otherType = tagCall(pt_as_get_type_site, otherAssert, PT_LC("gettype"));
 				if (UNEXPECTED(otherType.isUndef())) return zv::Val();
-				zv::Args unionArgs{thisType.raw(), otherType.raw()};
-				zv::Val unionType = pt_type_combinator_call(PT_LC("union"), 2, unionArgs);
-				if (UNEXPECTED(unionType.isUndef())) return zv::Val();
-				zv::Val withType = tagCall(pt_as_with_type_site, thisAssert, PT_LC("withtype"), 1, unionType.raw());
+				zv::Args typeArgs{thisType.raw(), otherType.raw()};
+				zv::Val type;
+				if (!negated) {
+					/* the subject is either type */
+					type = pt_type_combinator_call(PT_LC("union"), 2, typeArgs);
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
+				} else {
+					/* the subject is not a type both of them rule out - when there is none, nothing */
+					type = pt_type_combinator_intersect(2, typeArgs);
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
+					if (type.ref().instanceOf(pt_ce_never_type)) continue;
+				}
+				zv::Val withType = tagCall(pt_as_with_type_site, thisAssert, PT_LC("withtype"), 1, type.raw());
 				if (UNEXPECTED(withType.isUndef())) return zv::Val();
 				merged.push(std::move(withType));
 			}
 		}
-		zv::Val mergedValue(std::move(merged));
-		return create(mergedValue.raw());
+		return zv::Val(std::move(merged));
 	}
 
-	/* sprintf('%s-%s-%s', $assert->getParameter()->describe(),
-	 * $assert->getIf(), $assert->isNegated() ? '1' : '0') */
+	/* sprintf('%s-%s', $assert->getParameter()->describe(),
+	 * $assert->isNegated() ? '1' : '0') */
 	static zv::Val getAssertKey(zval *assert)
 	{
 		if (UNEXPECTED(!requireAssertTagArgument(assert))) return zv::Val();
@@ -247,20 +323,14 @@ public:
 		if (UNEXPECTED(parameter.isUndef())) return zv::Val();
 		zv::Val description = tagCall(pt_as_parameter_describe_site, parameter.raw(), PT_LC("describe"));
 		if (UNEXPECTED(description.isUndef())) return zv::Val();
-		zv::Val condition = tagCall(pt_as_get_if_site, assert, PT_LC("getif"));
-		if (UNEXPECTED(condition.isUndef())) return zv::Val();
 		bool negated;
 		if (UNEXPECTED(!tagBool(pt_as_is_negated_site, assert, PT_LC("isnegated"), negated))) return zv::Val();
 		smart_str key = {NULL, 0};
 		zend_string *descriptionString = zval_get_string(description.raw());
-		zend_string *conditionString = zval_get_string(condition.raw());
 		smart_str_append(&key, descriptionString);
-		smart_str_appendc(&key, '-');
-		smart_str_append(&key, conditionString);
 		smart_str_appendc(&key, '-');
 		smart_str_appendc(&key, negated ? '1' : '0');
 		zend_string_release(descriptionString);
-		zend_string_release(conditionString);
 		zval value;
 		ZVAL_STR(&value, smart_str_extract(&key));
 		return zv::Val::adopt(value);
@@ -272,7 +342,27 @@ public:
 		if (zend_hash_num_elements(Z_ARRVAL_P(asserts)) == 0) return createEmpty();
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_assertions) != SUCCESS)) return zv::Val();
-		Assertions(Z_OBJ(object)).construct(asserts);
+		Assertions(Z_OBJ(object)).construct(asserts, NULL);
+		return zv::Val::adopt(object);
+	}
+
+	/* Mirrors createFromBranches(). */
+	static zv::Val createFromBranches(zval *asserts, zval *assertsIfTrue, zval *assertsIfFalse)
+	{
+		if (zend_hash_num_elements(Z_ARRVAL_P(asserts)) == 0 && zend_hash_num_elements(Z_ARRVAL_P(assertsIfTrue)) == 0 && zend_hash_num_elements(Z_ARRVAL_P(assertsIfFalse)) == 0) return createEmpty();
+		/* array_merge($asserts, $assertsIfTrue, $assertsIfFalse) */
+		zv::Val all = ptcall::arrayMerge(asserts, assertsIfTrue);
+		if (UNEXPECTED(all.isUndef())) return zv::Val();
+		all = ptcall::arrayMerge(all.raw(), assertsIfFalse);
+		if (UNEXPECTED(all.isUndef())) return zv::Val();
+		zv::Arr branches = zv::Arr::create(3);
+		branches.push(zv::Ref(asserts));
+		branches.push(zv::Ref(assertsIfTrue));
+		branches.push(zv::Ref(assertsIfFalse));
+		zv::Val branchesValue(std::move(branches));
+		zval object;
+		if (UNEXPECTED(object_init_ex(&object, pt_ce_assertions) != SUCCESS)) return zv::Val();
+		Assertions(Z_OBJ(object)).construct(all.raw(), branchesValue.raw());
 		return zv::Val::adopt(object);
 	}
 
@@ -285,7 +375,7 @@ public:
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_assertions) != SUCCESS)) return zv::Val();
 		zval asserts;
 		ZVAL_EMPTY_ARRAY(&asserts);
-		Assertions(Z_OBJ(object)).construct(&asserts);
+		Assertions(Z_OBJ(object)).construct(&asserts, NULL);
 		zval previous;
 		ZVAL_COPY_VALUE(&previous, empty);
 		ZVAL_COPY(empty, &object);
@@ -311,6 +401,40 @@ private:
 	zval *slot() const
 	{
 		return pt_typed_slot(self, slots::asserts, pt_ce_assertions, "asserts");
+	}
+
+	/* $this->branches (borrowed; an array or null); NULL = pending exception */
+	zval *branchesSlot() const
+	{
+		return pt_typed_slot(self, slots::branches, pt_ce_assertions, "branches");
+	}
+
+	/* $branches[$i] */
+	static zv::Val branch(zval *branches, zend_ulong i)
+	{
+		zval *tags = zend_hash_index_find(Z_ARRVAL_P(branches), i);
+		ZEND_ASSERT(tags != NULL);
+		return zv::Val::copyOf(zv::Ref(tags));
+	}
+
+	/* array_map(static fn (AssertTag $tag): AssertTag =>
+	 * $tag->withType($callable($tag->getType())), $tags) */
+	static zv::Val mapTags(zval *tags, zval *callable)
+	{
+		HashTable *table = Z_ARRVAL_P(tags);
+		zv::Arr mapped = zv::Arr::create(zend_hash_num_elements(table));
+		for (zv::ArrayEntry entry : zv::TableRef(table)) {
+			zval *tag = entry.value().deref().raw();
+			if (UNEXPECTED(!requireAssertTag(tag, PT_AS_CLOSURE("mapTypes", "122"), "tag"))) return zv::Val();
+			zv::Val type = tagCall(pt_as_get_type_site, tag, PT_LC("gettype"));
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			zv::Val mappedType = pt_type_call_callable(callable, 1, type.raw());
+			if (UNEXPECTED(mappedType.isUndef())) return zv::Val();
+			zv::Val withType = tagCall(pt_as_with_type_site, tag, PT_LC("withtype"), 1, mappedType.raw());
+			if (UNEXPECTED(withType.isUndef())) return zv::Val();
+			setKeyed(mapped, entry, std::move(withType));
+		}
+		return zv::Val(std::move(mapped));
 	}
 
 	static zv::Val objectValue(zend_object *object)
@@ -504,10 +628,13 @@ PT_MINIT_REGISTRATION(pt_register_assertions)
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *asserts;
-		ZEND_PARSE_PARAMETERS_START(1, 1)
+		zval *branches = NULL;
+		ZEND_PARSE_PARAMETERS_START(1, 2)
 			Z_PARAM_ARRAY(asserts)
+			Z_PARAM_OPTIONAL
+			Z_PARAM_ARRAY_OR_NULL(branches)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_AS_THIS.construct(asserts);
+		PT_AS_THIS.construct(asserts, branches);
 	});
 
 	cls.method<&Assertions::getAll>(sigs::getAll);
@@ -557,6 +684,34 @@ PT_MINIT_REGISTRATION(pt_register_assertions)
 			Z_PARAM_OBJECT_OF_CLASS(assert, pt_class(PT_CLASS_ASSERT_TAG))
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(Assertions::getAssertKey(assert));
+	});
+
+	cls.method(sigs::getBranches, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		zv::Val branches[3];
+		if (UNEXPECTED(!PT_AS_THIS.getBranches(branches))) RETURN_THROWS();
+		zv::Arr result = zv::Arr::create(3);
+		for (zv::Val &branch : branches) result.push(std::move(branch));
+		PT_RETURN_VAL(zv::Val(std::move(result)));
+	});
+
+	cls.method(sigs::intersectBranch, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *thisAsserts, *otherAsserts;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_ARRAY(thisAsserts)
+			Z_PARAM_ARRAY(otherAsserts)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(Assertions::intersectBranch(thisAsserts, otherAsserts));
+	});
+
+	cls.method(sigs::createFromBranches, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *asserts, *assertsIfTrue, *assertsIfFalse;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
+			Z_PARAM_ARRAY(asserts)
+			Z_PARAM_ARRAY(assertsIfTrue)
+			Z_PARAM_ARRAY(assertsIfFalse)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(Assertions::createFromBranches(asserts, assertsIfTrue, assertsIfFalse));
 	});
 
 	cls.method(sigs::create, [](INTERNAL_FUNCTION_PARAMETERS) {

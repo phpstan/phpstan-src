@@ -232,10 +232,9 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getAsserts(): Assertions
 	{
-		$assertions = Assertions::createEmpty();
-
+		$assertions = null;
 		foreach ($this->methods as $method) {
-			$assertions = $assertions->intersect($method->getAsserts());
+			$assertions = $assertions === null ? $method->getAsserts() : $assertions->intersect($method->getAsserts());
 		}
 
 		return $assertions;
@@ -248,7 +247,19 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getSelfOutType(): ?Type
 	{
-		return null;
+		// the receiver is now what one of the members left it as; a member without
+		// @phpstan-self-out leaves its own part as it was, which no type here describes
+		$types = [];
+		foreach ($this->methods as $method) {
+			$type = $method->getSelfOutType();
+			if ($type === null) {
+				return null;
+			}
+
+			$types[] = $type;
+		}
+
+		return TypeCombinator::union(...$types);
 	}
 
 	public function returnsByReference(): TrinaryLogic

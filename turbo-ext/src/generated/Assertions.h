@@ -11,6 +11,7 @@ namespace ptdecl::Assertions {
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
 inline constexpr uint32_t asserts = 0;
+inline constexpr uint32_t branches = 1;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -23,78 +24,100 @@ inline void declareProperties(reg::Class &cls)
 {
 	cls.property("empty", ZEND_ACC_PRIVATE | ZEND_ACC_STATIC, reg::PropertyKind::TypedNull, MAY_BE_NULL, "PHPStan\\Reflection\\Assertions");
 	cls.property("asserts", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_ARRAY);
+	cls.property("branches", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL | MAY_BE_ARRAY);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
 namespace sigtab {
 inline constexpr char strings[] =
 	"asserts\0" /* 0 */
-	"__construct\0" /* 8 */
-	"\0" /* 20 */
-	"getAll\0" /* 21 */
-	"getAsserts\0" /* 28 */
-	"getAssertsIfTrue\0" /* 39 */
-	"getAssertsIfFalse\0" /* 56 */
-	"callable\0" /* 74 */
-	"PHPStan\\Reflection\\Assertions\0" /* 83 */
-	"mapTypes\0" /* 113 */
-	"other\0" /* 122 */
-	"intersectWith\0" /* 128 */
-	"union\0" /* 142 */
-	"intersect\0" /* 148 */
-	"assert\0" /* 158 */
-	"PHPStan\\PhpDoc\\Tag\\AssertTag\0" /* 165 */
-	"getAssertKey\0" /* 194 */
-	"create\0" /* 207 */
-	"createEmpty\0" /* 214 */
-	"phpDocBlock\0" /* 226 */
-	"PHPStan\\PhpDoc\\ResolvedPhpDocBlock\0" /* 238 */
-	"createFromResolvedPhpDocBlock\0" /* 273 */
-	"assertTags\0" /* 303 */
-	"createFromAssertTags"; /* 314 */
+	"branches\0" /* 8 */
+	"null\0" /* 17 */
+	"__construct\0" /* 22 */
+	"\0" /* 34 */
+	"getAll\0" /* 35 */
+	"getAsserts\0" /* 42 */
+	"getAssertsIfTrue\0" /* 53 */
+	"getAssertsIfFalse\0" /* 70 */
+	"callable\0" /* 88 */
+	"PHPStan\\Reflection\\Assertions\0" /* 97 */
+	"mapTypes\0" /* 127 */
+	"other\0" /* 136 */
+	"intersectWith\0" /* 142 */
+	"union\0" /* 156 */
+	"intersect\0" /* 162 */
+	"getBranches\0" /* 172 */
+	"thisAsserts\0" /* 184 */
+	"otherAsserts\0" /* 196 */
+	"intersectBranch\0" /* 209 */
+	"assert\0" /* 225 */
+	"PHPStan\\PhpDoc\\Tag\\AssertTag\0" /* 232 */
+	"getAssertKey\0" /* 261 */
+	"assertsIfTrue\0" /* 274 */
+	"assertsIfFalse\0" /* 288 */
+	"createFromBranches\0" /* 303 */
+	"create\0" /* 322 */
+	"createEmpty\0" /* 329 */
+	"phpDocBlock\0" /* 341 */
+	"PHPStan\\PhpDoc\\ResolvedPhpDocBlock\0" /* 353 */
+	"createFromResolvedPhpDocBlock\0" /* 388 */
+	"assertTags\0" /* 418 */
+	"createFromAssertTags"; /* 429 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* __construct $asserts */
-	reg::packed(20, MAY_BE_ARRAY), /* getAll return */
-	reg::packed(20, MAY_BE_ARRAY), /* getAsserts return */
-	reg::packed(20, MAY_BE_ARRAY), /* getAssertsIfTrue return */
-	reg::packed(20, MAY_BE_ARRAY), /* getAssertsIfFalse return */
-	reg::packed(74, MAY_BE_CALLABLE), /* mapTypes $callable */
-	reg::packed(20, 0, 83), /* mapTypes return */
-	reg::packed(122, 0, 83), /* intersectWith $other */
-	reg::packed(20, 0, 83), /* intersectWith return */
-	reg::packed(122, 0, 83), /* union $other */
-	reg::packed(20, 0, 83), /* union return */
-	reg::packed(122, 0, 83), /* intersect $other */
-	reg::packed(20, 0, 83), /* intersect return */
-	reg::packed(158, 0, 165), /* getAssertKey $assert */
-	reg::packed(20, MAY_BE_STRING), /* getAssertKey return */
+	reg::packed(8, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 17), /* __construct $branches */
+	reg::packed(34, MAY_BE_ARRAY), /* getAll return */
+	reg::packed(34, MAY_BE_ARRAY), /* getAsserts return */
+	reg::packed(34, MAY_BE_ARRAY), /* getAssertsIfTrue return */
+	reg::packed(34, MAY_BE_ARRAY), /* getAssertsIfFalse return */
+	reg::packed(88, MAY_BE_CALLABLE), /* mapTypes $callable */
+	reg::packed(34, 0, 97), /* mapTypes return */
+	reg::packed(136, 0, 97), /* intersectWith $other */
+	reg::packed(34, 0, 97), /* intersectWith return */
+	reg::packed(136, 0, 97), /* union $other */
+	reg::packed(34, 0, 97), /* union return */
+	reg::packed(136, 0, 97), /* intersect $other */
+	reg::packed(34, 0, 97), /* intersect return */
+	reg::packed(34, MAY_BE_ARRAY), /* getBranches return */
+	reg::packed(184, MAY_BE_ARRAY), /* intersectBranch $thisAsserts */
+	reg::packed(196, MAY_BE_ARRAY), /* intersectBranch $otherAsserts */
+	reg::packed(34, MAY_BE_ARRAY), /* intersectBranch return */
+	reg::packed(225, 0, 232), /* getAssertKey $assert */
+	reg::packed(34, MAY_BE_STRING), /* getAssertKey return */
+	reg::packed(0, MAY_BE_ARRAY), /* createFromBranches $asserts */
+	reg::packed(274, MAY_BE_ARRAY), /* createFromBranches $assertsIfTrue */
+	reg::packed(288, MAY_BE_ARRAY), /* createFromBranches $assertsIfFalse */
+	reg::packed(34, 0, 97), /* createFromBranches return */
 	reg::packed(0, MAY_BE_ARRAY), /* create $asserts */
-	reg::packed(20, 0, 83), /* create return */
-	reg::packed(20, 0, 83), /* createEmpty return */
-	reg::packed(226, 0, 238), /* createFromResolvedPhpDocBlock $phpDocBlock */
-	reg::packed(20, 0, 83), /* createFromResolvedPhpDocBlock return */
-	reg::packed(303, MAY_BE_ARRAY), /* createFromAssertTags $assertTags */
-	reg::packed(20, 0, 83), /* createFromAssertTags return */
+	reg::packed(34, 0, 97), /* create return */
+	reg::packed(34, 0, 97), /* createEmpty return */
+	reg::packed(341, 0, 353), /* createFromResolvedPhpDocBlock $phpDocBlock */
+	reg::packed(34, 0, 97), /* createFromResolvedPhpDocBlock return */
+	reg::packed(418, MAY_BE_ARRAY), /* createFromAssertTags $assertTags */
+	reg::packed(34, 0, 97), /* createFromAssertTags return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 8 /* __construct */, 1, 0, 1, reg::NoArg, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getAll = { { 21 /* getAll */, 0, 1, 0, 1, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAsserts = { { 28 /* getAsserts */, 0, 2, 0, 2, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAssertsIfTrue = { { 39 /* getAssertsIfTrue */, 0, 3, 0, 3, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAssertsIfFalse = { { 56 /* getAssertsIfFalse */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig mapTypes = { { 113 /* mapTypes */, 1, 5, 1, 6, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig intersectWith = { { 128 /* intersectWith */, 1, 7, 1, 8, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig union_ = { { 142 /* union */, 1, 9, 1, 10, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig intersect = { { 148 /* intersect */, 1, 11, 1, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAssertKey = { { 194 /* getAssertKey */, 1, 13, 1, 14, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig create = { { 207 /* create */, 1, 15, 1, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createEmpty = { { 214 /* createEmpty */, 0, 17, 0, 17, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createFromResolvedPhpDocBlock = { { 273 /* createFromResolvedPhpDocBlock */, 1, 18, 1, 19, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createFromAssertTags = { { 314 /* createFromAssertTags */, 1, 20, 1, 21, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig __construct = { { 22 /* __construct */, 1, 0, 2, reg::NoArg, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getAll = { { 35 /* getAll */, 0, 2, 0, 2, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAsserts = { { 42 /* getAsserts */, 0, 3, 0, 3, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAssertsIfTrue = { { 53 /* getAssertsIfTrue */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAssertsIfFalse = { { 70 /* getAssertsIfFalse */, 0, 5, 0, 5, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig mapTypes = { { 127 /* mapTypes */, 1, 6, 1, 7, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig intersectWith = { { 142 /* intersectWith */, 1, 8, 1, 9, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig union_ = { { 156 /* union */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig intersect = { { 162 /* intersect */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getBranches = { { 172 /* getBranches */, 0, 14, 0, 14, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig intersectBranch = { { 209 /* intersectBranch */, 2, 15, 2, 17, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getAssertKey = { { 261 /* getAssertKey */, 1, 18, 1, 19, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createFromBranches = { { 303 /* createFromBranches */, 3, 20, 3, 23, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig create = { { 322 /* create */, 1, 24, 1, 25, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createEmpty = { { 329 /* createEmpty */, 0, 26, 0, 26, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createFromResolvedPhpDocBlock = { { 388 /* createFromResolvedPhpDocBlock */, 1, 27, 1, 28, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createFromAssertTags = { { 429 /* createFromAssertTags */, 1, 29, 1, 30, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::Assertions

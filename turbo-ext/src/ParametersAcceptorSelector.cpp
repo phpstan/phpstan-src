@@ -1325,6 +1325,38 @@ private:
 			closureThisType = zv::Val::null();
 		}
 
+		zv::Val passedByReference;
+		{
+			zv::Val existingByRef = parameterGet(existing, PG_PASSED_BY_REFERENCE);
+			if (UNEXPECTED(existingByRef.isUndef())) return zv::Val();
+			zv::Val parameterByRef = parameterGet(parameter, PG_PASSED_BY_REFERENCE);
+			if (UNEXPECTED(parameterByRef.isUndef())) return zv::Val();
+			passedByReference = pt_passed_by_reference_combine(existingByRef.raw(), parameterByRef.raw());
+			if (UNEXPECTED(passedByReference.isUndef())) return zv::Val();
+		}
+		if (forEveryAcceptor) {
+			zend_long passedByReferenceMode = pt_passed_by_reference_mode(passedByReference.raw());
+			if (UNEXPECTED(passedByReferenceMode < 0)) return zv::Val();
+			if (passedByReferenceMode == PT_PASSED_BY_REFERENCE_CREATES_NEW_VARIABLE) {
+				// what an argument has to be is intersected, but what the call leaves
+				// in a by-reference argument is what one of the members wrote into it
+				zv::Val leftOutType = parameterGet(existing, PG_OUT_TYPE);
+				if (UNEXPECTED(leftOutType.isUndef())) return zv::Val();
+				if (leftOutType.isNull()) {
+					leftOutType = parameterGet(existing, PG_TYPE);
+					if (UNEXPECTED(leftOutType.isUndef())) return zv::Val();
+				}
+				zv::Val rightOutType = isExtended ? parameterGet(parameter, PG_OUT_TYPE) : zv::Val::null();
+				if (UNEXPECTED(rightOutType.isUndef())) return zv::Val();
+				if (rightOutType.isNull()) {
+					rightOutType = parameterGet(parameter, PG_TYPE);
+					if (UNEXPECTED(rightOutType.isUndef())) return zv::Val();
+				}
+				outType = union2(leftOutType.raw(), rightOutType.raw());
+				if (UNEXPECTED(outType.isUndef())) return zv::Val();
+			}
+		}
+
 		if (isParameterVariadic) {
 			// the variadic parameter swallows every parameter behind it,
 			// so their types have to be merged into it before they're dropped:
@@ -1426,14 +1458,7 @@ private:
 		}
 		values[1] = std::move(type);
 		values[2] = zv::Val::boolean(optional);
-		{
-			zv::Val existingByRef = parameterGet(existing, PG_PASSED_BY_REFERENCE);
-			if (UNEXPECTED(existingByRef.isUndef())) return zv::Val();
-			zv::Val parameterByRef = parameterGet(parameter, PG_PASSED_BY_REFERENCE);
-			if (UNEXPECTED(parameterByRef.isUndef())) return zv::Val();
-			values[3] = pt_passed_by_reference_combine(existingByRef.raw(), parameterByRef.raw());
-			if (UNEXPECTED(values[3].isUndef())) return zv::Val();
-		}
+		values[3] = std::move(passedByReference);
 		values[4] = zv::Val::boolean(isVariadic);
 		values[5] = std::move(defaultValue);
 		values[6] = std::move(nativeType);

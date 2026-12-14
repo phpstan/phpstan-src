@@ -25,6 +25,15 @@ interface ReadOnlyBox
 {
 }
 
+/**
+ * @template-covariant K
+ * @template-covariant V
+ * @extends \Iterator<K, V>
+ */
+interface Cursor extends \Iterator
+{
+}
+
 /** @template T of object */
 interface Meta
 {
@@ -48,14 +57,22 @@ function narrow(object $object, Box $box, mixed $mixed): void
 /**
  * @param Box<int> $box
  * @param Meta $meta
+ * @param iterable<string> $iterable
+ * @param Cursor<*, *> $cursor
  */
-function narrowFurther(object $object, Box $box, Meta $meta): void
+function narrowFurther(object $object, Box $box, Meta $meta, iterable $iterable, Cursor $cursor): void
 {
 	if (!($box instanceof Pair) === true) {
 		assertType('InstanceofUninferredTypeArguments\\Box~InstanceofUninferredTypeArguments\\Pair<int>', $box);
 	}
 	if ($object instanceof \IteratorAggregate) {
 		assertType('IteratorAggregate', $object);
+	}
+	if (method_exists($cursor, 'rewindTo')) {
+		assertType('InstanceofUninferredTypeArguments\\Cursor<*, *>&hasMethod(rewindTo)', $cursor);
+	}
+	if ($iterable instanceof Cursor) {
+		assertType('InstanceofUninferredTypeArguments\\Cursor<mixed, string>', $iterable);
 	}
 	if ($meta instanceof Meta) {
 		assertType('InstanceofUninferredTypeArguments\\Meta', $meta);

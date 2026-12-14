@@ -1667,6 +1667,42 @@ private:
 		return result;
 	}
 
+	/* findFollowingConstantNames() over the lookahead `(?=(?P<crest>(?:[^;?]++|\?(?!>))*+))`:
+	 * the rest of the statement from `from` up to its first `;` or `?>`. A comma outside
+	 * brackets starts the next constant, whose name `=` must follow */
+	void appendFollowingConstantNames(size_t from, Symbols &out) const
+	{
+		long depth = 0;
+		for (size_t at = from; at < len && contents[at] != ';'; at++) {
+			char c = contents[at];
+			if (c == '?' && at + 1 < len && contents[at + 1] == '>') {
+				break;
+			}
+			if (c == '(' || c == '[' || c == '{') {
+				depth++;
+				continue;
+			}
+			if (c == ')' || c == ']' || c == '}') {
+				depth--;
+				continue;
+			}
+			if (c != ',' || depth != 0) {
+				continue;
+			}
+
+			size_t nameStart = skipSpaces(at + 1);
+			size_t nameEnd = readName(nameStart);
+			if (nameEnd == 0) {
+				continue;
+			}
+			size_t equals = skipSpaces(nameEnd);
+			if (equals >= len || contents[equals] != '=') {
+				continue;
+			}
+			out.constants.push_back(normalizeConstantName(qualifiedConstant(contents + nameStart, nameEnd - nameStart)));
+		}
+	}
+
 	/* ltrim($namespace . $name, '\\') without the lowercasing */
 	std::string qualifiedConstant(const char *name, size_t nameLen) const
 	{
@@ -1748,6 +1784,7 @@ inline void SymbolMatcher::match(Symbols &out)
 					size_t tail = skipSpaces(nameEnd);
 					if (tail < len && contents[tail] != ';') {
 						out.constants.push_back(normalizeConstantName(qualifiedConstant(contents + p, nameEnd - p)));
+						appendFollowingConstantNames(tail, out);
 						i = tail + 1;
 						continue;
 					}

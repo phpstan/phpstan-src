@@ -31,6 +31,43 @@ final class SymbolFinderInFilesTest extends PHPStanTestCase
 			],
 		];
 
+		yield 'every constant of a const statement' => [
+			__DIR__ . '/data/symbol-finder/constant-lists.php',
+			[
+				['symbolfindertest\\constantlists\\classwithconstantlist'],
+				[],
+				[
+					'symbolfindertest\\constantlists\\FIRST',
+					'symbolfindertest\\constantlists\\SECOND',
+					'symbolfindertest\\constantlists\\IN_ARRAY',
+					'symbolfindertest\\constantlists\\AFTER_ARRAY',
+					'symbolfindertest\\constantlists\\IN_CALL',
+					'symbolfindertest\\constantlists\\AFTER_CALL',
+					'symbolfindertest\\constantlists\\IN_STRING',
+					'symbolfindertest\\constantlists\\AFTER_STRING',
+					'symbolfindertest\\constantlists\\IN_TERNARY',
+					'symbolfindertest\\constantlists\\AFTER_TERNARY',
+					'symbolfindertest\\constantlists\\ON_ITS_OWN_LINE',
+					'symbolfindertest\\constantlists\\ON_NEXT_LINE',
+					'symbolfindertest\\constantlists\\AFTER_CLASS',
+					'symbolfindertest\\constantlists\\ALSO_AFTER_CLASS',
+				],
+			],
+		];
+
+		yield 'a closing tag ends a const statement' => [
+			__DIR__ . '/data/symbol-finder/constant-list-closing-tag.php',
+			[
+				[],
+				[],
+				[
+					'BEFORE_TAG',
+					'symbolfindertest\\closingtag\\FIRST',
+					'symbolfindertest\\closingtag\\SECOND',
+				],
+			],
+		];
+
 		yield 'global constants and defines' => [
 			__DIR__ . '/data/symbol-finder/global-constants.php',
 			[

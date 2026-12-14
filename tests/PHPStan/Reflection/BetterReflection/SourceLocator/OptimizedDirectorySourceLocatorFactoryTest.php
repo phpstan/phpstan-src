@@ -149,7 +149,7 @@ final class OptimizedDirectorySourceLocatorFactoryTest extends PHPStanTestCase
 
 	private function getVariableCacheKey(): string
 	{
-		return sprintf('v2-%s', self::getContainer()->getByType(PhpVersion::class)->supportsEnums() ? 'enums' : 'no-enums');
+		return sprintf('v3-%s', self::getContainer()->getByType(PhpVersion::class)->supportsEnums() ? 'enums' : 'no-enums');
 	}
 
 	private function waitUntilInThePast(string $file): void

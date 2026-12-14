@@ -5,9 +5,13 @@ namespace PHPStan\Reflection\BetterReflection\SourceLocator;
 use OptimizedDirectory\BFoo;
 use PHPStan\BetterReflection\Identifier\IdentifierType;
 use PHPStan\BetterReflection\Reflection\Reflection;
+use PHPStan\BetterReflection\Reflection\ReflectionConstant;
 use PHPStan\BetterReflection\Reflector\DefaultReflector;
 use PHPStan\BetterReflection\Reflector\Exception\IdentifierNotFound;
+use PHPStan\Reflection\InitializerExprContext;
+use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Testing\PHPStanTestCase;
+use PHPStan\Type\VerbosityLevel;
 use PHPUnit\Framework\Attributes\DataProvider;
 use TestDirectorySourceLocator\AFoo;
 use TestDirectorySourceLocator\EmptyClass;
@@ -218,6 +222,26 @@ class OptimizedDirectorySourceLocatorTest extends PHPStanTestCase
 		}
 	}
 
+	public function testConstantInList(): void
+	{
+		$factory = self::getContainer()->getByType(OptimizedDirectorySourceLocatorFactory::class);
+		$locator = $factory->createByDirectory(__DIR__ . '/data/directory');
+		$reflector = new DefaultReflector($locator);
+
+		$this->assertSame("'first'", $this->describeConstantValue($reflector->reflectConstant('TestDirectorySourceLocator\\Something\\FIRST_IN_LIST')));
+		$this->assertSame("'second'", $this->describeConstantValue($reflector->reflectConstant('TestDirectorySourceLocator\\Something\\SECOND_IN_LIST')));
+	}
+
+	private function describeConstantValue(ReflectionConstant $constant): string
+	{
+		$initializerExprTypeResolver = self::getContainer()->getByType(InitializerExprTypeResolver::class);
+
+		return $initializerExprTypeResolver->getType(
+			$constant->getValueExpression(),
+			InitializerExprContext::fromGlobalConstant($constant),
+		)->describe(VerbosityLevel::precise());
+	}
+
 	public function testLocateIdentifiersByType(): void
 	{
 		/** @var OptimizedDirectorySourceLocatorFactory $factory */
@@ -270,6 +294,14 @@ class OptimizedDirectorySourceLocatorTest extends PHPStanTestCase
 
 		$actualConstants = array_map(static fn (Reflection $reflection) => $reflection->getName(), $constantIdentifiers);
 
+		foreach ($constantIdentifiers as $constantIdentifier) {
+			if (!$constantIdentifier instanceof ReflectionConstant || $constantIdentifier->getName() !== 'TestDirectorySourceLocator\\Something\\SECOND_IN_LIST') {
+				continue;
+			}
+
+			$this->assertSame("'second'", $this->describeConstantValue($constantIdentifier));
+		}
+
 		$this->assertEqualsCanonicalizing([
 			'NOTHING',
 			'OptimizedDirectory\SOMETHING',
@@ -277,6 +309,8 @@ class OptimizedDirectorySourceLocatorTest extends PHPStanTestCase
 			'TestDirectorySourceLocator\Something\CONSTANT',
 			'TestDirectorySourceLocator\Something\PUBLIC_CONSTANT',
 			'TestDirectorySourceLocator\Something\FINAL_PUBLIC_CONSTANT',
+			'TestDirectorySourceLocator\Something\FIRST_IN_LIST',
+			'TestDirectorySourceLocator\Something\SECOND_IN_LIST',
 			'DEFINE_CONST',
 			'FQN_DEFINE_CONST',
 			'DOUBLE_QUOTES_DEFINE_CONST',

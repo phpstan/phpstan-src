@@ -62,6 +62,33 @@ class ExistingClassesInInterfaceExtendsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testRuleMultipleExtends(): void
+	{
+		$this->analyse([__DIR__ . '/data/interface-extends-multiple.php'], [
+			[
+				'Interface InterfaceExtendsMultiple\ExtendsGoodAndClass extends class InterfaceExtendsMultiple\BazClass.',
+				20,
+			],
+			[
+				'Interface InterfaceExtendsMultiple\ExtendsGoodAndTrait extends trait InterfaceExtendsMultiple\DolorTrait.',
+				25,
+			],
+			[
+				'Interface InterfaceExtendsMultiple\ExtendsGoodAndUnknown extends unknown interface InterfaceExtendsMultiple\UnknownInterface.',
+				30,
+				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+			[
+				'Interface InterfaceExtendsMultiple\ExtendsClassAndTrait extends class InterfaceExtendsMultiple\BazClass.',
+				35,
+			],
+			[
+				'Interface InterfaceExtendsMultiple\ExtendsClassAndTrait extends trait InterfaceExtendsMultiple\DolorTrait.',
+				35,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testEnums(): void
 	{

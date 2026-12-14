@@ -21,9 +21,12 @@ use PHPStan\Analyser\VariableFlow;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ClosureType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
+use function array_keys;
 use function is_string;
 
 /**
@@ -80,13 +83,18 @@ final class ClosureHandler implements ExprHandler
 			$context->getPassedToType(),
 			$context->getNativePassedToType(),
 		);
+		$resultScope = $processClosureResult->applyByRefUseScope($processClosureResult->getScope());
 		if (!$this->closureSignatureInference->analysesClosureInvocations($scope)) {
-			$type = self::withByRefUseExitTypes($type, $processClosureResult->getByRefUseExitTypes());
+			$byRefUseExitTypes = $processClosureResult->getByRefUseExitTypes();
+			$type = self::withByRefUseExitTypes($type, $byRefUseExitTypes);
+			foreach (array_keys($byRefUseExitTypes) as $name) {
+				$resultScope = $resultScope->assignExpression(new ClosureByRefUseExpr($name), new MixedType(), new MixedType());
+			}
 		}
 		$nativeType = $type;
 
 		return $this->expressionResultFactory->create(
-			$processClosureResult->applyByRefUseScope($processClosureResult->getScope())->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
+			$resultScope->addTemplateArgumentConstraints($this->closureSignatureInference->collectSites($scope, $type)),
 			beforeScope: $scope,
 			expr: $expr,
 			variableFlow: self::getVariableFlow($expr),
@@ -108,7 +116,10 @@ final class ClosureHandler implements ExprHandler
 	 * variables at the fixpoint of any number of invocations from its creation.
 	 * Its type carries what an invocation leaves them as, so that the call
 	 * widens them back, undoing what was narrowed since
-	 * (FuncCallHandler::processByRefInvocations()).
+	 * (FuncCallHandler::processByRefInvocations()). The call widens only a
+	 * variable the scope still tracks a ClosureByRefUseExpr of: one of the same
+	 * name in another function, or created after an unset(), is not the one the
+	 * closure writes to.
 	 *
 	 * @param array<string, Type> $byRefUseExitTypes
 	 */

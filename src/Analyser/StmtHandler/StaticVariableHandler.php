@@ -17,6 +17,7 @@ use PHPStan\Analyser\VarAnnotationProcessor;
 use PHPStan\Analyser\VariableFlow;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -96,6 +97,8 @@ final class StaticVariableHandler implements StmtHandler
 			}
 			[$type, $nativeType] = $types ?? [new MixedType(), new MixedType()];
 			$scope = $scope->assignVariable($var->var->name, $type, $nativeType, TrinaryLogic::createYes());
+			// bound to the static variable, the variable no longer is the one a closure's by-ref use writes to
+			$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($var->var->name));
 			$vars[] = $var->var->name;
 		}
 

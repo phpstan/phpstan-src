@@ -48,6 +48,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\Node\ClosureReturnStatementsNode;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Parser\ImmediatelyInvokedClosureVisitor;
@@ -653,9 +654,13 @@ final class FuncCallHandler implements ExprHandler
 		}
 		// an invocation that is not followed leaves the by-ref variables
 		// somewhere in what the closure's invocations leave them as,
-		// wherever they were narrowed to before it
+		// wherever they were narrowed to before it - if the variable here
+		// still is the one a closure created in this scope binds
 		foreach ($exitTypes as $name => $exitType) {
 			if (!$scope->hasVariableType($name)->yes()) {
+				continue;
+			}
+			if ($scope->hasExpressionType(new ClosureByRefUseExpr($name))->no()) {
 				continue;
 			}
 			$type = TypeCombinator::union($scope->getVariableType($name), $exitType);

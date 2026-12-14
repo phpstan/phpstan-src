@@ -58,6 +58,7 @@ use PHPStan\Analyser\VirtualAssignNodeCallback;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ExistingArrayDimFetch;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
@@ -262,6 +263,11 @@ final class AssignHandler implements ExprHandler
 			$context,
 		);
 		$scope = $result->getScope();
+
+		if ($expr instanceof AssignRef && $expr->var instanceof Variable && is_string($expr->var->name)) {
+			// bound to another reference, the variable no longer is the one a closure's by-ref use writes to
+			$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($expr->var->name));
+		}
 
 		if (
 			$expr instanceof AssignRef

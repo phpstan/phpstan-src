@@ -21,6 +21,7 @@ class ClosureSignatureFromUsagesToggleOffTest extends TypeInferenceTestCase
 		yield from self::gatherAssertTypes(__DIR__ . '/data/closure-byref-uses-at-invocation-off.php');
 		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-15965.php');
 		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-11468.php');
+		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-16032.php');
 	}
 
 	/**

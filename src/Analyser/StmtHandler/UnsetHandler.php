@@ -26,6 +26,7 @@ use PHPStan\Analyser\VariableWriteOffset;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ExistingArrayDimFetch;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\TypeExpr;
@@ -145,6 +146,10 @@ final class UnsetHandler implements StmtHandler
 				);
 			} else {
 				$scope = $scope->invalidateExpression($var);
+				if ($var instanceof Expr\Variable && is_string($var->name)) {
+					// the reference is broken: a closure's by-ref use no longer writes to the variable
+					$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($var->name));
+				}
 			}
 
 			$scope = $scope->invalidateExpression(new ForeachValueByRefExpr($var));

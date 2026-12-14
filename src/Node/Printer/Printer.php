@@ -12,6 +12,7 @@ use PHPStan\Node\BooleanAndNode;
 use PHPStan\Node\BooleanOrNode;
 use PHPStan\Node\Expr\AlwaysRememberedExpr;
 use PHPStan\Node\Expr\CloneReinitializationExpr;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ExistingArrayDimFetch;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
@@ -154,6 +155,11 @@ final class Printer extends Standard
 	protected function pPHPStan_Node_ForeachValueByRefExpr(ForeachValueByRefExpr $expr): string // phpcs:ignore
 	{
 		return sprintf('__phpstanForeachValueByRef(%s)', $this->p($expr->getExpr()));
+	}
+
+	protected function pPHPStan_Node_ClosureByRefUseExpr(ClosureByRefUseExpr $expr): string // phpcs:ignore
+	{
+		return sprintf('__phpstanClosureByRefUse(%s)', $expr->getVariableName());
 	}
 
 	protected function pPHPStan_Node_ParameterVariableOriginalValueExpr(ParameterVariableOriginalValueExpr $expr): string // phpcs:ignore

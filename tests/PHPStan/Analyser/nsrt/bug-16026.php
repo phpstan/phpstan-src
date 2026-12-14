@@ -67,6 +67,7 @@ function shapes(Query $query, Query $union, ReadOnlyQuery $readOnly, Pair $pair)
 	assertType('Bug16026\Query<int>|Bug16026\Query<string>', $union);
 
 	if ($readOnly instanceof Cell) {
+		assertType('Bug16026\Cell<covariant string>', $readOnly);
 	}
 	assertType('Bug16026\ReadOnlyQuery<string>', $readOnly);
 
@@ -77,4 +78,14 @@ function shapes(Query $query, Query $union, ReadOnlyQuery $readOnly, Pair $pair)
 		// a Query<int> can still be a Pair<int, X> other than Pair<int, string>
 		assertType('Bug16026\Query~(Bug16026\Pair~Bug16026\Pair<int, string>)<int>', $query);
 	}
+}
+
+/** @return Box<covariant Query<int>> */
+function covariantBox(): Box {
+	return new Box(new CacheableQuery());
+}
+
+function closureReturningCovariantBox(): void {
+	$f = static fn (): Box => covariantBox();
+	assertType('static-Closure(): Bug16026\Box<covariant Bug16026\Query<int>>', $f);
 }

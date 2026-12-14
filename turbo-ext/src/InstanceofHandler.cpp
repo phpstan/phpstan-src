@@ -716,13 +716,18 @@ private:
 				zv::Args intersectArgv{type.raw(), objectWithoutClass.raw()};
 				type = pt_type_combinator_intersect(2, intersectArgv);
 				if (UNEXPECTED(type.isUndef())) return zv::Val();
-				// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
-				// although it and raw Foo are supertypes of each other
+				// Foo<*> and raw Foo hold the same objects, but intersecting them keeps raw Foo;
+				// a subject that holds fewer, like a PHPDoc subtype, still narrows to the class,
+				// because the narrowed type applies to the native type too
 				zv::Val exprType = pt_expression_result_get_type_on_scope(exprResult, s, nativeTypesPromoted);
 				if (UNEXPECTED(exprType.isUndef())) return zv::Val();
 				zend_long isSuperType = isSuperTypeOfValue(type.raw(), exprType.raw());
 				if (UNEXPECTED(isSuperType < 0)) return zv::Val();
-				if (isSuperType == PT_TRI_YES) type = std::move(exprType);
+				if (isSuperType == PT_TRI_YES) {
+					zend_long isSubType = isSuperTypeOfValue(exprType.raw(), type.raw());
+					if (UNEXPECTED(isSubType < 0)) return zv::Val();
+					if (isSubType == PT_TRI_YES) type = std::move(exprType);
+				}
 				zv::Val subjectTypes = pt_default_narrowing_helper_create_subject_types(defaultNarrowingHelper, s, exprNode, exprResult, type.raw(), context);
 				return setRootExpr(subjectTypes, expr);
 			}

@@ -217,9 +217,10 @@ final class InstanceofHandler implements ExprHandler
 							$type,
 							new ObjectWithoutClassType(),
 						);
-						// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
-						// although it and raw Foo are supertypes of each other
-						if ($type->isSuperTypeOf($exprType)->yes()) {
+						// Foo<*> and raw Foo hold the same objects, but intersecting them keeps raw Foo;
+						// a subject that holds fewer, like a PHPDoc subtype, still narrows to the class,
+						// because the narrowed type applies to the native type too
+						if ($type->isSuperTypeOf($exprType)->yes() && $exprType->isSuperTypeOf($type)->yes()) {
 							$type = $exprType;
 						}
 						return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $type, $context)->setRootExpr($expr);

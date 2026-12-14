@@ -156,6 +156,7 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 			$this->assertSame($i === 1, filemtime($this->cacheFilePath()) === $oldTime);
 			$restored = $this->createManager()->restore($this->files, false, false, null, $this->nullOutput());
 			$this->assertSame($message, $restored->getCollectedDataRuleResults()['rule']->getErrors()[0]->getMessage());
+			$restored->getCachedExportedNodes()->close();
 		}
 	}
 

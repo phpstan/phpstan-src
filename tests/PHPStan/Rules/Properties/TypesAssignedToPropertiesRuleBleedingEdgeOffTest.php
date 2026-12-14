@@ -46,6 +46,11 @@ class TypesAssignedToPropertiesRuleBleedingEdgeOffTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16029(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16029.php'], []);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [];

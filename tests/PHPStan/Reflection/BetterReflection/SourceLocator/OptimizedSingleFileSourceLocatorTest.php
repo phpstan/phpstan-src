@@ -107,6 +107,8 @@ class OptimizedSingleFileSourceLocatorTest extends PHPStanTestCase
 					'ANOTHER_NAME',
 					'ConstFile\ANOTHER_NAME',
 					'ConstFile\TABLE_NAME',
+					'ConstFile\FIRST_IN_LIST',
+					'ConstFile\SECOND_IN_LIST',
 					'OPTIMIZED_SFSL_OBJECT_CONSTANT',
 					'const_with_dir_const',
 				],
@@ -181,6 +183,14 @@ class OptimizedSingleFileSourceLocatorTest extends PHPStanTestCase
 			[
 				'ConstFile\\TABLE_NAME',
 				"'resized_images'",
+			],
+			[
+				'ConstFile\\FIRST_IN_LIST',
+				"'first'",
+			],
+			[
+				'ConstFile\\SECOND_IN_LIST',
+				"'second'",
 			],
 			[
 				'ANOTHER_NAME',

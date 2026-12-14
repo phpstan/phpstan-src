@@ -8,40 +8,68 @@ use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
+use PHPStan\Node\InArrowFunctionNode;
+use PHPStan\Node\InClassMethodNode;
+use PHPStan\Node\InClosureNode;
+use PHPStan\Node\InFunctionNode;
+use PHPStan\Node\InPropertyHookNode;
+use PHPStan\Node\VirtualNode;
 use PHPStan\Rules\AttributesCheck;
-use PHPStan\Rules\Rule;
+use PHPStan\Rules\MultipleNodeTypesRule;
 
 /**
- * @implements Rule<Node\Param>
+ * @implements MultipleNodeTypesRule<VirtualNode>
  */
 #[RegisteredRule(level: 0)]
-final class ParamAttributesRule implements Rule
+final class ParamAttributesRule implements MultipleNodeTypesRule
 {
 
 	public function __construct(private AttributesCheck $attributesCheck)
 	{
 	}
 
+	public function getNodeTypes(): array
+	{
+		return [InFunctionNode::class, InClassMethodNode::class, InClosureNode::class, InArrowFunctionNode::class, InPropertyHookNode::class];
+	}
+
 	public function getNodeType(): string
 	{
-		return Node\Param::class;
+		return VirtualNode::class;
 	}
 
 	public function processNode(Node $node, Scope&NodeCallbackInvoker&CollectedDataEmitter $scope): array
 	{
-		$targetName = 'parameter';
-		$targetType = Attribute::TARGET_PARAMETER;
-		if ($node->flags !== 0) {
-			$targetName = 'parameter or property';
-			$targetType |= Attribute::TARGET_PROPERTY;
+		// Parameters are visited before the function scope knows whether the declaration is deprecated.
+		if (
+			!$node instanceof InFunctionNode
+			&& !$node instanceof InClassMethodNode
+			&& !$node instanceof InClosureNode
+			&& !$node instanceof InArrowFunctionNode
+			&& !$node instanceof InPropertyHookNode
+		) {
+			return [];
 		}
 
-		return $this->attributesCheck->check(
-			$scope,
-			$node->attrGroups,
-			$targetType,
-			$targetName,
-		);
+		$errors = [];
+		foreach ($node->getOriginalNode()->getParams() as $param) {
+			if ($param->attrGroups === []) {
+				continue;
+			}
+
+			$targetName = 'parameter';
+			$targetType = Attribute::TARGET_PARAMETER;
+			if ($param->flags !== 0) {
+				$targetName = 'parameter or property';
+				$targetType |= Attribute::TARGET_PROPERTY;
+			}
+
+			foreach ($this->attributesCheck->check($scope, $param->attrGroups, $targetType, $targetName) as $error) {
+				$errors[] = $error;
+			}
+		}
+
+		return $errors;
 	}
 
 }

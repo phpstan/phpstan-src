@@ -212,6 +212,54 @@ return ['parameters' => ['ignoreErrors' => \$ignoreErrors]];
 return ['parameters' => ['ignoreErrors' => \$ignoreErrors]];
 ",
 		];
+		yield [
+			[
+				new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					5,
+				),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					6,
+				))->withIdentifier('argument.type'),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					7,
+				))->withIdentifier('argument.type'),
+				(new Error(
+					'Foo with and without identifier',
+					__DIR__ . '/Foo.php',
+					8,
+				))->withIdentifier('argument.byRef'),
+			],
+			false,
+			"<?php declare(strict_types = 1);
+
+\$ignoreErrors = [];
+\$ignoreErrors[] = [
+	'message' => '#^Foo with and without identifier$#',
+	'identifier' => 'argument.byRef',
+	'count' => 1,
+	'path' => __DIR__ . '/Foo.php',
+];
+\$ignoreErrors[] = [
+	'message' => '#^Foo with and without identifier$#',
+	'identifier' => 'argument.type',
+	'count' => 2,
+	'path' => __DIR__ . '/Foo.php',
+];
+\$ignoreErrors[] = [
+	'message' => '#^Foo with and without identifier$#',
+	'count' => 1,
+	'path' => __DIR__ . '/Foo.php',
+];
+
+return ['parameters' => ['ignoreErrors' => \$ignoreErrors]];
+",
+		];
 	}
 
 	/**

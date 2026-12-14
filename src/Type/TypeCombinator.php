@@ -772,7 +772,7 @@ final class TypeCombinator
 				// a member the rules would merge with the operand into another type,
 				// as a star projection with its class written without type arguments
 				$merged = $member->tryUnion($other) ?? $other->tryUnion($member);
-				if ($merged !== null && $merged !== $member) {
+				if ($merged !== null && $merged !== $member && !$member->equals($merged)) {
 					return null;
 				}
 

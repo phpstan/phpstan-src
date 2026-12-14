@@ -3633,6 +3633,12 @@ class TypeCombinatorTest extends PHPStanTestCase
 			GenericObjectType::class,
 			'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant>',
 		];
+		// a generic object holding the other without being held by it keeps holding it
+		yield [
+			['PHPStan\Type\Test\C\Contravariant<DateTime>|null', 'PHPStan\Type\Test\C\Contravariant<DateTimeInterface>'],
+			UnionType::class,
+			'PHPStan\Type\Test\C\Contravariant<DateTime>|null',
+		];
 	}
 
 	/** A subclass of StringType holding the names of the properties of a class, as Larastan's model property of X. */
@@ -3881,6 +3887,16 @@ class TypeCombinatorTest extends PHPStanTestCase
 			))),
 		);
 		$this->assertInstanceOf($expectedTypeClass, $actualType);
+	}
+
+	public function testUnionHoldingOperandKeepsOrderOfItsMembers(): void
+	{
+		// a member merging with the operand into an equal type, as int<0, max> with
+		// another int<0, max>, holds it like before; rebuilding the union would put
+		// int<0, max> before float and change the order code generators print them in
+		$union = new UnionType([new FloatType(), IntegerRangeType::fromInterval(0, null)], true);
+		$this->assertSame($union, TypeCombinator::union($union, IntegerRangeType::fromInterval(0, null)));
+		$this->assertSame($union, TypeCombinator::union(IntegerRangeType::fromInterval(0, null), $union));
 	}
 
 	public static function dataIntersect(): iterable
@@ -6621,6 +6637,12 @@ class TypeCombinatorTest extends PHPStanTestCase
 			['PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant>', 'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant<*>>'],
 			GenericObjectType::class,
 			'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant<*>>',
+		];
+		// a generic object held by the other without holding it is the intersection
+		yield [
+			['PHPStan\Type\Test\C\Contravariant<DateTime>', 'PHPStan\Type\Test\C\Contravariant<DateTimeInterface>'],
+			GenericObjectType::class,
+			'PHPStan\Type\Test\C\Contravariant<DateTimeInterface>',
 		];
 	}
 

@@ -17,6 +17,7 @@ use function array_flip;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
+use function array_pop;
 use function count;
 use function get_class;
 use function min;
@@ -39,34 +40,65 @@ final class ArrayAlgebra
 	/** The most optional keys whose sets tryUnionConstantArrayBesideEmptyArray() counts in an integer. */
 	private const KEY_SETS_COUNTED_LIMIT = 62;
 
-	/** The most shapes splitConstantArrayAtFiniteValue() splits a shape into, over all of its keys. */
+	/** The most shapes acceptsSplitConstantArray() splits a shape into. */
 	private const SPLIT_SHAPES_LIMIT = 64;
 
 	/**
-	 * The shapes of a shape, one per value of its first key whose value is a
-	 * union or has finitely many values, or one per member of the union when it
-	 * is not of finitely many values: `array{type: 'a'|'b', x: int}` is
-	 * `array{type: 'a', x: int}` and `array{type: 'b', x: int}`,
-	 * `array{bool}` is `array{true}` and `array{false}`, and
-	 * `array{int|string}` is `array{int}` and `array{string}`.
+	 * Whether the union accepts each of the shapes the shape splits into, where
+	 * no member accepts the shape itself.
 	 *
 	 * tryUnionConstantArray() merges shapes that differ at one key into one
 	 * shape, which a union of the shapes it merged no longer accepts member by
 	 * member - UnionType::accepts() splits it back with this, as it accepts
-	 * `array{int|string}` by `list<int>|list<string>`. The values it unions
-	 * at that key can normalize to a type that is not a union, such as `bool`
-	 * from `true` and `false`, or `int<1, 3>` from `int<1, 2>` and `3`. Null when no key
-	 * has such a value, or when the shape splits into more than
-	 * SPLIT_SHAPES_LIMIT shapes over all of its keys.
+	 * `array{int|string}` by `list<int>|list<string>`. Only a shape no member
+	 * accepts is split again, at its next key, so the shapes counted against
+	 * SPLIT_SHAPES_LIMIT are those it builds, not the product over all keys:
+	 * `array{type: 'a'|'b', f1: bool, f2: int<0, 100>}` is accepted by
+	 * `array{type: 'a', f1: bool, f2: int<0, 100>}|array{type: 'b', f1: bool, f2: int<0, 100>}`
+	 * once split at `type`.
+	 */
+	public static function acceptsSplitConstantArray(UnionType $union, ConstantArrayType $array, bool $strictTypes): bool
+	{
+		$pending = [$array];
+		$shapesCount = 1;
+		while (($shape = array_pop($pending)) !== null) {
+			$parts = self::splitConstantArrayAtFiniteValue($shape, self::SPLIT_SHAPES_LIMIT - $shapesCount + 1);
+			if ($parts === null) {
+				return false;
+			}
+			$shapesCount += count($parts) - 1;
+			foreach ($parts as $part) {
+				foreach ($union->getTypes() as $innerType) {
+					if ($innerType->accepts($part, $strictTypes)->yes()) {
+						continue 2;
+					}
+				}
+				$pending[] = $part;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * The shapes of a shape, one per value of its first key whose value is a
+	 * union or has finitely many values, at most $maxShapes of them, or one per
+	 * member of the union when it is not of finitely many values:
+	 * `array{type: 'a'|'b', x: int}` is `array{type: 'a', x: int}` and
+	 * `array{type: 'b', x: int}`, `array{bool}` is `array{true}` and
+	 * `array{false}`, and `array{int|string}` is `array{int}` and `array{string}`.
+	 *
+	 * The values tryUnionConstantArray() unions at a key can normalize to a type
+	 * that is not a union, such as `bool` from `true` and `false`, or
+	 * `int<1, 3>` from `int<1, 2>` and `3`. Null when no key has such a value.
 	 *
 	 * @return list<ConstantArrayType>|null
 	 */
-	public static function splitConstantArrayAtFiniteValue(ConstantArrayType $array): ?array
+	private static function splitConstantArrayAtFiniteValue(ConstantArrayType $array, int $maxShapes): ?array
 	{
 		$valueTypes = $array->getValueTypes();
 		$splitIndex = null;
 		$splitValues = [];
-		$shapesCount = 1;
 		foreach ($valueTypes as $i => $valueType) {
 			// a split shape is accepted member by member, which splits the
 			// arrays among its values again: arrays nested in each other
@@ -82,18 +114,12 @@ final class ArrayAlgebra
 			} else {
 				$finiteTypes = $valueType->getFiniteTypes();
 			}
-			if (count($finiteTypes) < 2) {
-				continue;
-			}
-			$shapesCount *= count($finiteTypes);
-			if ($shapesCount > self::SPLIT_SHAPES_LIMIT) {
-				return null;
-			}
-			if ($splitIndex !== null) {
+			if (count($finiteTypes) < 2 || count($finiteTypes) > $maxShapes) {
 				continue;
 			}
 			$splitIndex = $i;
 			$splitValues = $finiteTypes;
+			break;
 		}
 		if ($splitIndex === null) {
 			return null;

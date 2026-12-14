@@ -4919,6 +4919,25 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15964.php'], $expectedErrors);
 	}
 
+	public function testBug16033(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16033.php'], [
+			[
+				'Parameter #1 $p of method Bug16033\X::range() expects array{type: \'a\', n: int<0, 100>}|array{type: \'b\', n: int<0, 100>, extra?: int}, array{type: \'a\'|\'c\', n: int<0, 100>} given.',
+				31,
+				"• Type #1 from the union: Offset 'type' ('a') does not accept type 'a'|'c'.\n• Type #2 from the union: Offset 'type' ('b') does not accept type 'a'|'c'.",
+			],
+			[
+				'Parameter #1 $p of method Bug16033\X::narrow() expects array{type: \'a\', n: int<0, 5>}|array{type: \'b\', n: int<0, 5>, extra?: int}, array{type: \'a\'|\'b\', n: int} given.',
+				41,
+				"• Type #1 from the union: Offset 'n' (int<0, 5>) does not accept type int.\n• Type #2 from the union: Offset 'n' (int<0, 5>) does not accept type int.",
+			],
+		]);
+	}
+
 	public function testUnionReceiverGenericParameter(): void
 	{
 		$this->checkThisOnly = false;

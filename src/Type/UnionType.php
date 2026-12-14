@@ -335,18 +335,8 @@ class UnionType implements CompoundType
 		// each of the shapes it holds is, even when no single member accepts all of them.
 		$constantArrays = $type->getConstantArrays();
 		if (count($constantArrays) === 1 && !$type instanceof TemplateType && $type->isConstantArray()->yes()) {
-			$shapes = ArrayAlgebra::splitConstantArrayAtFiniteValue($constantArrays[0]);
-			if ($shapes !== null) {
-				$acceptsShapes = true;
-				foreach ($shapes as $shape) {
-					if (!$this->accepts($shape, $strictTypes)->yes()) {
-						$acceptsShapes = false;
-						break;
-					}
-				}
-				if ($acceptsShapes) {
-					return AcceptsResult::createYes();
-				}
+			if (ArrayAlgebra::acceptsSplitConstantArray($this, $constantArrays[0], $strictTypes)) {
+				return AcceptsResult::createYes();
 			}
 		}
 

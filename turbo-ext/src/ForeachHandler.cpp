@@ -1497,11 +1497,14 @@ private:
 		ZVAL_DEREF(iterateeHolders);
 		if (Z_TYPE_P(iterateeHolders) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(iterateeHolders)) == 0) return scope;
 
-		// the loop writes its variables, conditions on them are stale
-		zv::Str keyExprString;
-		if (parts.keyVarName != NULL) {
-			keyExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.keyVarName), ZSTR_LEN(parts.keyVarName)));
-		}
+		// a condition the loop can change - on its own key or value, or on a
+		// variable the body assigns - no longer holds in the scope it enters the body with
+		zv::Val entryConditionalExpressions = pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(scope.raw()));
+		if (UNEXPECTED(entryConditionalExpressions.isUndef())) return zv::Val();
+		zval *entryHolders = zend_symtable_find(Z_ARRVAL_P(entryConditionalExpressions.raw()), Z_STR_P(iterateeExprString.raw()));
+		if (entryHolders == NULL) return scope;
+		ZVAL_DEREF(entryHolders);
+		if (Z_TYPE_P(entryHolders) != IS_ARRAY) return scope;
 		zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
 		zv::Val valueVar = newVariable(parts.valueVarName);
 		if (UNEXPECTED(valueVar.isUndef())) return zv::Val();
@@ -1509,15 +1512,12 @@ private:
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		zv::Arr valueHolders = zv::Arr::empty();
 		for (auto holderEntry : zv::ArrRef(iterateeHolders)) {
+			if (!pt_ht_exists(Z_ARRVAL_P(entryHolders), holderEntry.stringKeyOrNull(), holderEntry.indexKey())) continue;
 			zval *holder = holderEntry.value().deref().raw();
 			zval *consequent = zv::ObjRef(holder).propAt(PT_CEH_PROP_TYPEHOLDER).deref().raw();
 			// an iteratee that might not be defined has its values in the loop body
 			if (pt_holder_certainty_value(Z_OBJ_P(consequent)) == PT_TRI_NO) continue;
 			zval *conditions = zv::ObjRef(holder).propAt(PT_CEH_PROP_CONDS).deref().raw();
-			if (zend_symtable_find(Z_ARRVAL_P(conditions), valueExprString.get()) != NULL
-				|| (!keyExprString.isNull() && zend_symtable_find(Z_ARRVAL_P(conditions), keyExprString.get()) != NULL)) {
-				continue;
-			}
 			zv::Val conditionalValueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), OBJ_PROP_NUM(Z_OBJ_P(consequent), PT_ETH_PROP_TYPE));
 			if (UNEXPECTED(conditionalValueType.isUndef())) return zv::Val();
 			zv::Val equals = typeOp(conditionalValueType.raw(), PT_OP_EQUALS, "equals", 1, valueType.raw());

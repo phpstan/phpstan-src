@@ -5078,6 +5078,32 @@ class CallMethodsRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16027(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16027.php'], [
+			[
+				'Parameter #1 $other of method Bug16027Methods\\A::equals() expects Bug16027Methods\\A, Bug16027Methods\\A|Bug16027Methods\\B given.',
+				26,
+			],
+			[
+				'Parameter #1 $other of method Bug16027Methods\\B::equals() expects Bug16027Methods\\B, Bug16027Methods\\A|Bug16027Methods\\B given.',
+				26,
+			],
+			[
+				'Parameter #1 $v of method Bug16027Methods\\IntBox::take() expects int, int|string given.',
+				61,
+			],
+			[
+				'Parameter #1 $v of method Bug16027Methods\\StringBox::take() expects string, int|string given.',
+				61,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
 	public function testBug16013(): void
 	{
 		$this->checkThisOnly = false;

@@ -1455,4 +1455,27 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16027(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16027.php'], [
+			[
+				'Property Bug16027Properties\\A::$n (int) does not accept int|string.',
+				35,
+			],
+			[
+				'Property Bug16027Properties\\B::$n (string) does not accept int|string.',
+				35,
+			],
+			[
+				'Property Bug16027Properties\\A::$n (int) does not accept int|string.',
+				43,
+			],
+			[
+				'Property Bug16027Properties\\B::$n (string) does not accept int|string.',
+				43,
+			],
+		]);
+	}
+
 }

@@ -693,6 +693,36 @@ class ClassConstantRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16035(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16035.php'], [
+			[
+				'Access to undefined constant Bug16035\\P1|Bug16035\\P2::EXTRA.',
+				22,
+			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				36,
+			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				39,
+			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				42,
+			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				45,
+			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				50,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.3.0')]
 	public function testBug12387(): void
 	{

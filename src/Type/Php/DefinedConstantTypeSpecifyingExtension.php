@@ -2,10 +2,14 @@
 
 namespace PHPStan\Type\Php;
 
+use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\InterpolatedStringPart;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
 use PHPStan\Analyser\SpecifiedTypes;
@@ -17,6 +21,7 @@ use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\FunctionTypeSpecifyingExtension;
 use PHPStan\Type\MixedType;
 use function count;
+use function str_contains;
 use function str_starts_with;
 use function substr;
 
@@ -53,38 +58,85 @@ final class DefinedConstantTypeSpecifyingExtension implements FunctionTypeSpecif
 		TypeSpecifierContext $context,
 	): SpecifiedTypes
 	{
-		$args = $node->getArgs();
-		$constantNames = $scope->getType($args[0]->value)->getConstantStrings();
+		$name = $node->getArgs()[0]->value;
+		$specifiedTypes = new SpecifiedTypes([], []);
 
-		if (count($constantNames) !== 1 || $constantNames[0]->getValue() === '') {
-			// defined($class . '::NAME') tells that $class::NAME exists
-			$name = $args[0]->value;
-			if ($name instanceof Concat && $name->right instanceof String_ && str_starts_with($name->right->value, '::')) {
-				$classConstantName = substr($name->right->value, 2);
-				if ($classConstantName !== '') {
-					return $this->typeSpecifier->create(
-						new ClassConstFetch($name->left, new Identifier($classConstantName)),
-						new MixedType(),
-						$context,
-						$scope,
-					);
-				}
-			}
+		// defined($class . '::NAME') tells that $class::NAME exists
+		$classConstFetch = $this->createClassConstFetchFromNameExpr($name);
+		if ($classConstFetch !== null) {
+			$specifiedTypes = $this->typeSpecifier->create(
+				$classConstFetch,
+				new MixedType(),
+				$context,
+				$scope,
+			);
+		}
 
-			return new SpecifiedTypes([], []);
+		$constantNames = $scope->getType($name)->getConstantStrings();
+		if (count($constantNames) !== 1) {
+			return $specifiedTypes;
 		}
 
 		$expr = $this->constantHelper->createExprFromConstantName($constantNames[0]->getValue());
 		if ($expr === null) {
-			return new SpecifiedTypes([], []);
+			return $specifiedTypes;
 		}
 
-		return $this->typeSpecifier->create(
+		return $specifiedTypes->unionWith($this->typeSpecifier->create(
 			$expr,
 			new MixedType(),
 			$context,
 			$scope,
-		);
+		));
+	}
+
+	/**
+	 * Matches $class . '::NAME', "$class::NAME" and sprintf('%s::NAME', $class).
+	 */
+	private function createClassConstFetchFromNameExpr(Expr $name): ?ClassConstFetch
+	{
+		$classExpr = null;
+		$suffix = null;
+		if ($name instanceof Concat && $name->right instanceof String_) {
+			$classExpr = $name->left;
+			$suffix = $name->right->value;
+		} elseif (
+			$name instanceof InterpolatedString
+			&& count($name->parts) === 2
+			&& $name->parts[0] instanceof Expr
+			&& $name->parts[1] instanceof InterpolatedStringPart
+		) {
+			$classExpr = $name->parts[0];
+			$suffix = $name->parts[1]->value;
+		} elseif (
+			$name instanceof FuncCall
+			&& $name->name instanceof Name
+			&& $name->name->toLowerString() === 'sprintf'
+			&& !$name->isFirstClassCallable()
+		) {
+			$sprintfArgs = $name->getArgs();
+			if (
+				count($sprintfArgs) === 2
+				&& !$sprintfArgs[1]->unpack
+				&& $sprintfArgs[0]->value instanceof String_
+				&& str_starts_with($sprintfArgs[0]->value->value, '%s::')
+				&& !str_contains(substr($sprintfArgs[0]->value->value, 2), '%')
+			) {
+				$classExpr = $sprintfArgs[1]->value;
+				$suffix = substr($sprintfArgs[0]->value->value, 2);
+			}
+		}
+
+		if ($classExpr === null || !str_starts_with($suffix, '::')) {
+			return null;
+		}
+
+		$classConstantName = substr($suffix, 2);
+		if ($classConstantName === '') {
+			return null;
+		}
+
+		return new ClassConstFetch($classExpr, new Identifier($classConstantName));
 	}
 
 }

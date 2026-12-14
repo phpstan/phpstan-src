@@ -5074,4 +5074,25 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16037(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16037.php'], [
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<*>::set() expects never, int given.',
+				18,
+			],
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<*>::set() expects never, int given.',
+				25,
+			],
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<covariant Bug16037Rule\Animal>::set() expects never, Bug16037Rule\Dog given.',
+				31,
+			],
+		]);
+	}
+
 }

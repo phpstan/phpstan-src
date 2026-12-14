@@ -4160,9 +4160,14 @@ $compoundOthers = static fn (string $union, string $benevolent, string $intersec
 		'ArrayAccess<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\ArrayAccess::class, [$int, $string]))->getClassReflection(),
 		'ArrayObject<int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\ArrayObject::class, [$int, $string]))->getClassReflection(),
 		'Iterator' => (new \PHPStan\Type\ObjectType(\Iterator::class))->getClassReflection(),
+		'Traversable<covariant int, *>' => (new \PHPStan\Type\Generic\GenericObjectType(\Traversable::class, [$int, new \PHPStan\Type\MixedType()], variances: [\PHPStan\Type\Generic\TemplateTypeVariance::createCovariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createBivariant()]))->getClassReflection(),
+		'ArrayAccess<contravariant int, string>' => (new \PHPStan\Type\Generic\GenericObjectType(\ArrayAccess::class, [$int, $string], variances: [\PHPStan\Type\Generic\TemplateTypeVariance::createContravariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()]))->getClassReflection(),
 		'stdClass' => $stringReflectionProvider->getClass(\stdClass::class),
 	];
-	$describeTypeMap = static fn (array $types): array => array_map(static fn (\PHPStan\Type\Type $type): string => $type->describe(\PHPStan\Type\VerbosityLevel::precise()), $types);
+	$describeTypeMap = static fn (array $inferred): array => [
+		array_map(static fn (\PHPStan\Type\Type $type): string => $type->describe(\PHPStan\Type\VerbosityLevel::precise()), $inferred[0]),
+		array_map(static fn (\PHPStan\Type\Generic\TemplateTypeVariance $variance): string => $variance->describe(), $inferred[1]),
+	];
 	foreach ([\ArrayObject::class, \ArrayIterator::class, \Generator::class, \Iterator::class, \stdClass::class] as $inferClassName) {
 		$inferClass = $stringReflectionProvider->getClass($inferClassName);
 		foreach ($inferAncestors as $label => $inferAncestor) {

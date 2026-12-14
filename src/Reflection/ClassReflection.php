@@ -2010,21 +2010,23 @@ final class ClassReflection
 	 * determines U = int. $mapArgument transforms each argument of the ancestor first.
 	 * An argument the ancestor was not given, as when it is written without type
 	 * arguments, determines nothing, nor does an argument outside the template's bound.
+	 * Each template also gets the call-site variance of its argument, so that
+	 * P<covariant int> determines U = covariant int and P<*> a star projection.
 	 * A template the ancestor receives in several positions gets the union of their
-	 * arguments.
+	 * arguments, and is invariant unless their variances agree.
 	 *
 	 * @param (callable(Type, TemplateType): Type)|null $mapArgument
-	 * @return array<string, Type>
+	 * @return array{array<string, Type>, array<string, TemplateTypeVariance>}
 	 */
 	public function inferTemplateTypesFromAncestor(self $resolvedAncestor, ?callable $mapArgument = null): array
 	{
 		$ancestorType = (new GenericObjectType($this->getName(), $this->typeMapToList($this->getTemplateTypeMap())))->getAncestorWithClassName($resolvedAncestor->getName());
 		if ($ancestorType === null) {
-			return [];
+			return [[], []];
 		}
 		$ancestorClassReflections = $ancestorType->getObjectClassReflections();
 		if (count($ancestorClassReflections) !== 1) {
-			return [];
+			return [[], []];
 		}
 
 		$ancestorMapping = [];
@@ -2037,7 +2039,9 @@ final class ClassReflection
 		}
 
 		$givenTypes = $resolvedAncestor->getPossiblyIncompleteActiveTemplateTypeMap()->getTypes();
+		$callSiteVariances = $resolvedAncestor->getCallSiteVarianceMap()->getVariances();
 		$resolvedTypeMap = [];
+		$resolvedVarianceMap = [];
 		foreach ($resolvedAncestor->getActiveTemplateTypeMap()->getTypes() as $typeName => $type) {
 			if (!array_key_exists($typeName, $ancestorMapping)) {
 				continue;
@@ -2047,22 +2051,35 @@ final class ClassReflection
 			}
 
 			$templateType = $ancestorMapping[$typeName];
-			if ($mapArgument !== null) {
-				$type = $mapArgument($type, $templateType);
+			$variance = $callSiteVariances[$typeName] ?? TemplateTypeVariance::createInvariant();
+			if ($variance->bivariant()) {
+				// a star projection stands for any argument up to this class's bound, whatever its placeholder type
+				$type = $templateType->getBound();
+			} else {
+				if ($mapArgument !== null) {
+					$type = $mapArgument($type, $templateType);
+				}
+				if (!$templateType->getBound()->isSuperTypeOf($type)->yes()) {
+					continue;
+				}
 			}
-			if (!$templateType->getBound()->isSuperTypeOf($type)->yes()) {
+
+			$name = $templateType->getName();
+			if (!array_key_exists($name, $resolvedTypeMap)) {
+				$resolvedTypeMap[$name] = $type;
+				$resolvedVarianceMap[$name] = $variance;
 				continue;
 			}
 
-			if (!array_key_exists($templateType->getName(), $resolvedTypeMap)) {
-				$resolvedTypeMap[$templateType->getName()] = $type;
+			$resolvedTypeMap[$name] = TypeCombinator::union($resolvedTypeMap[$name], $type);
+			if ($resolvedVarianceMap[$name]->equals($variance)) {
 				continue;
 			}
 
-			$resolvedTypeMap[$templateType->getName()] = TypeCombinator::union($resolvedTypeMap[$templateType->getName()], $type);
+			$resolvedVarianceMap[$name] = TemplateTypeVariance::createInvariant();
 		}
 
-		return $resolvedTypeMap;
+		return [$resolvedTypeMap, $resolvedVarianceMap];
 	}
 
 	/** @return list<TemplateTypeVariance> */

@@ -1675,11 +1675,17 @@ private:
 			RekeyContext *c = static_cast<RekeyContext *>(context);
 			return rekeyParentTemplateArgument(type, c->node, templateType, c->frame, c->allowUnresolved);
 		};
-		zv::Val resolvedTypeMap = pt_class_reflection_infer_template_types_from_ancestor(Z_OBJ_P(classReflection), newParentTypeClassReflectionHold.raw(), rekey, &rekeyContext);
-		if (UNEXPECTED(resolvedTypeMap.isUndef())) return zv::Val();
+		zv::Val inferred = pt_class_reflection_infer_template_types_from_ancestor(Z_OBJ_P(classReflection), newParentTypeClassReflectionHold.raw(), rekey, &rekeyContext);
+		if (UNEXPECTED(inferred.isUndef())) return zv::Val();
+		// [$resolvedTypeMap] = ...
+		zval *resolvedTypeMap = zend_hash_index_find(Z_ARRVAL_P(inferred.raw()), 0);
+		if (UNEXPECTED(resolvedTypeMap == NULL)) {
+			pt_throw_should_not_happen();
+			return zv::Val();
+		}
 
 		zval templateTypeMapZv;
-		if (UNEXPECTED(!pt_template_type_map_new(&templateTypeMapZv, resolvedTypeMap.raw()))) return zv::Val();
+		if (UNEXPECTED(!pt_template_type_map_new(&templateTypeMapZv, resolvedTypeMap))) return zv::Val();
 		zv::Val templateTypeMap = zv::Val::adopt(templateTypeMapZv);
 		zv::Val types = pt_class_reflection_type_map_to_list(Z_OBJ_P(classReflection), templateTypeMap.raw());
 		if (UNEXPECTED(types.isUndef())) return zv::Val();

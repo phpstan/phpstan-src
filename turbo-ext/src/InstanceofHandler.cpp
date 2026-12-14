@@ -485,21 +485,41 @@ private:
 			}
 
 			zv::Arr typeMap = zv::Arr::empty();
+			zv::Arr varianceMap = zv::Arr::empty();
 			for (auto known : zv::ArrRef(knownClassReflections.raw())) {
 				zv::Val inferred = pt_class_reflection_infer_template_types_from_ancestor(classReflectionObj, known.value().deref().raw(), NULL, NULL);
 				if (UNEXPECTED(inferred.isUndef())) return zv::Val();
-				for (auto entry : zv::ArrRef(inferred.raw())) {
+				// [$inferredTypes, $inferredVariances] = ...
+				zval *inferredTypes = zend_hash_index_find(Z_ARRVAL_P(inferred.raw()), 0);
+				zval *inferredVariances = zend_hash_index_find(Z_ARRVAL_P(inferred.raw()), 1);
+				if (UNEXPECTED(inferredTypes == NULL || inferredVariances == NULL)) {
+					pt_throw_should_not_happen();
+					return zv::Val();
+				}
+				for (auto entry : zv::ArrRef(inferredTypes)) {
 					zend_string *key = entry.stringKeyOrNull();
 					if (key == NULL) continue;
+					zval *inferredVariance = zend_hash_find(Z_ARRVAL_P(inferredVariances), key);
+					if (UNEXPECTED(inferredVariance == NULL)) {
+						pt_throw_should_not_happen();
+						return zv::Val();
+					}
 					zval *existing = zend_hash_find(typeMap.table(), key);
 					if (existing == NULL) {
 						typeMap.set(key, zv::Val::copyOf(entry.value().deref()));
+						varianceMap.set(key, zv::Val::copyOf(zv::Ref(inferredVariance).deref()));
 						continue;
 					}
 					zv::Args unionArgv{existing, entry.value().deref().raw()};
 					zv::Val united = pt_type_combinator_union(2, unionArgv);
 					if (UNEXPECTED(united.isUndef())) return zv::Val();
 					typeMap.set(key, std::move(united));
+					zend_long existingVarianceValue, inferredVarianceValue;
+					if (UNEXPECTED(!pt_template_type_variance_value_of(zend_hash_find(varianceMap.table(), key), existingVarianceValue))) return zv::Val();
+					if (UNEXPECTED(!pt_template_type_variance_value_of(zv::Ref(inferredVariance).deref().raw(), inferredVarianceValue))) return zv::Val();
+					if (existingVarianceValue == inferredVarianceValue) continue;
+
+					varianceMap.set(key, zv::Val::copyOf(invariant.ref()));
 				}
 			}
 
@@ -523,7 +543,7 @@ private:
 					break;
 				}
 				types.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(inferredType) : entry.value().deref()));
-				variances.push(zv::Val::copyOf(zv::Ref(inferredType != NULL ? invariant.raw() : uninferredVariance)));
+				variances.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(zend_hash_find(varianceMap.table(), templateName)) : zv::Ref(uninferredVariance)));
 			}
 			if (rawClass) {
 				zv::Val raw = newObjectType(name.raw());
@@ -696,6 +716,13 @@ private:
 				zv::Args intersectArgv{type.raw(), objectWithoutClass.raw()};
 				type = pt_type_combinator_intersect(2, intersectArgv);
 				if (UNEXPECTED(type.isUndef())) return zv::Val();
+				// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
+				// although it and raw Foo are supertypes of each other
+				zv::Val exprType = pt_expression_result_get_type_on_scope(exprResult, s, nativeTypesPromoted);
+				if (UNEXPECTED(exprType.isUndef())) return zv::Val();
+				zend_long isSuperType = isSuperTypeOfValue(type.raw(), exprType.raw());
+				if (UNEXPECTED(isSuperType < 0)) return zv::Val();
+				if (isSuperType == PT_TRI_YES) type = std::move(exprType);
 				zv::Val subjectTypes = pt_default_narrowing_helper_create_subject_types(defaultNarrowingHelper, s, exprNode, exprResult, type.raw(), context);
 				return setRootExpr(subjectTypes, expr);
 			}

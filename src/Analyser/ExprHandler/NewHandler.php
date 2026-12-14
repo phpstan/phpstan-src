@@ -722,7 +722,7 @@ final class NewHandler implements ExprHandler
 			if (count($newParentTypeClassReflections) !== 1) {
 				return $unresolvedArguments();
 			}
-			$resolvedTypeMap = $classReflection->inferTemplateTypesFromAncestor(
+			[$resolvedTypeMap] = $classReflection->inferTemplateTypesFromAncestor(
 				$newParentTypeClassReflections[0],
 				// inferred by the parent constructor under the synthetic node:
 				// this node is the site, the child's template the argument

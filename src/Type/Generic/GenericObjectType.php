@@ -274,6 +274,16 @@ class GenericObjectType extends ObjectType
 		return $result;
 	}
 
+	public function tryUnion(Type $otherType): ?Type
+	{
+		return GenericObjectAlgebra::tryUnion($this, $otherType);
+	}
+
+	public function tryIntersect(Type $otherType): ?Type
+	{
+		return GenericObjectAlgebra::tryIntersect($this, $otherType);
+	}
+
 	public function hasOffsetValueType(Type $offsetType): TrinaryLogic
 	{
 		foreach (array_keys($this->types) as $i) {

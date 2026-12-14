@@ -260,6 +260,16 @@ void ZEND_FASTCALL pt_type_generic_class_string_try_intersect_handler(INTERNAL_F
 	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_CLASS_STRING_ALGEBRA, PT_LC("tryintersect"));
 }
 
+void ZEND_FASTCALL pt_type_generic_object_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
+{
+	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_GENERIC_OBJECT_ALGEBRA, PT_LC("tryunion"));
+}
+
+void ZEND_FASTCALL pt_type_generic_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
+{
+	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_GENERIC_OBJECT_ALGEBRA, PT_LC("tryintersect"));
+}
+
 void ZEND_FASTCALL pt_type_constant_array_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
 	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_ARRAY_ALGEBRA, PT_LC("tryintersectconstantarray"));

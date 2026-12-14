@@ -432,6 +432,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_ARRAY_ALGEBRA */ {"arrayAlgebra", "PHPStan\\Type\\ArrayAlgebra"},
 	/* PT_CLASS_INTERSECTION_ALGEBRA */ {"intersectionAlgebra", "PHPStan\\Type\\IntersectionAlgebra"},
 	/* PT_CLASS_CLASS_STRING_ALGEBRA */ {"classStringAlgebra", "PHPStan\\Type\\ClassStringAlgebra"},
+	/* PT_CLASS_GENERIC_OBJECT_ALGEBRA */ {"genericObjectAlgebra", "PHPStan\\Type\\Generic\\GenericObjectAlgebra"},
 	/* PT_CLASS_OBJECT_ALIAS_EXPR */ {"objectAliasExpr", "PHPStan\\Node\\Expr\\ObjectAliasExpr"},
 	/* PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE */ {"templateDeclarationTypeNode", "PHPStan\\PhpDocParser\\Ast\\Type\\TemplateDeclarationTypeNode"},
 	/* PT_CLASS_OFFSET_WRITE_BASE_EXPR */ {"offsetWriteBaseExpr", "PHPStan\\Node\\Expr\\OffsetWriteBaseExpr"},

@@ -3616,6 +3616,23 @@ class TypeCombinatorTest extends PHPStanTestCase
 			ConstantArrayType::class,
 			'array{int, string}',
 		];
+		// a class written without type arguments and its star projection hold each other,
+		// the union keeps the class in either order
+		yield [
+			['PHPStan\Type\Variance\Invariant', 'PHPStan\Type\Variance\Invariant<*>'],
+			ObjectType::class,
+			'PHPStan\Type\Variance\Invariant',
+		];
+		yield [
+			['PHPStan\Type\Variance\Invariant<*>|null', 'PHPStan\Type\Variance\Invariant'],
+			UnionType::class,
+			'PHPStan\Type\Variance\Invariant|null',
+		];
+		yield [
+			['PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant>', 'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant<*>>'],
+			GenericObjectType::class,
+			'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant>',
+		];
 	}
 
 	/** A subclass of StringType holding the names of the properties of a class, as Larastan's model property of X. */
@@ -6592,6 +6609,18 @@ class TypeCombinatorTest extends PHPStanTestCase
 			],
 			ConstantArrayType::class,
 			'array{a: int, b: int, c: int, ...<string, int>} (unordered)',
+		];
+		// a class written without type arguments and its star projection hold each other,
+		// the intersection keeps the star projection in either order
+		yield [
+			['PHPStan\Type\Variance\Invariant', 'PHPStan\Type\Variance\Invariant<*>'],
+			GenericObjectType::class,
+			'PHPStan\Type\Variance\Invariant<*>',
+		];
+		yield [
+			['PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant>', 'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant<*>>'],
+			GenericObjectType::class,
+			'PHPStan\Type\Variance\Covariant<PHPStan\Type\Variance\Invariant<*>>',
 		];
 	}
 

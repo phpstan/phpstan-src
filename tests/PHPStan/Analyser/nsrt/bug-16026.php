@@ -67,7 +67,7 @@ function shapes(Query $query, Query $union, ReadOnlyQuery $readOnly, Pair $pair)
 	assertType('Bug16026\Query<int>|Bug16026\Query<string>', $union);
 
 	if ($readOnly instanceof Cell) {
-		assertType('Bug16026\Cell<covariant string>', $readOnly);
+		assertType('Bug16026\Cell<string>', $readOnly);
 	}
 	assertType('Bug16026\ReadOnlyQuery<string>', $readOnly);
 

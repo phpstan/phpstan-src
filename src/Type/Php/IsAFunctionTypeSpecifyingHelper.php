@@ -30,9 +30,12 @@ final class IsAFunctionTypeSpecifyingHelper
 				return null;
 			}
 
-			// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
-			// although it and raw Foo are supertypes of each other
-			return $objectOrClassType;
+			// Foo<*> and raw Foo hold the same objects, but intersecting them keeps raw Foo;
+			// a subject that holds fewer, like a PHPDoc subtype, still narrows to the class,
+			// because the narrowed type applies to the native type too
+			if ($objectOrClassType->isSuperTypeOf($result->type)->yes()) {
+				return $objectOrClassType;
+			}
 		}
 
 		return $result->type;

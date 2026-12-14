@@ -2,6 +2,7 @@
 
 namespace Bug16037;
 
+use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;
 
 class Animal {}
@@ -55,6 +56,22 @@ function viaDynamicInstanceof(Inv $star): void {
 	$class = Inv::class;
 	if ($star instanceof $class) {
 		assertType('Bug16037\Inv<*>', $star);
+	}
+}
+
+/**
+ * @param class-string<Dog> $dogClass
+ * @param Dog $dog
+ */
+function narrowerPhpDocDoesNotReachNativeType(string $dogClass, Animal $dog): void {
+	if (is_a($dogClass, Animal::class, true)) {
+		assertType('class-string<Bug16037\Dog>', $dogClass);
+		assertNativeType('class-string<Bug16037\Animal>', $dogClass);
+	}
+	$class = Animal::class;
+	if ($dog instanceof $class) {
+		assertType('Bug16037\Dog', $dog);
+		assertNativeType('Bug16037\Animal', $dog);
 	}
 }
 

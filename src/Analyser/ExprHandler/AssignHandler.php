@@ -2679,8 +2679,10 @@ final class AssignHandler implements ExprHandler
 
 	/**
 	 * A value read through a variable that picks among a few members is what the read gives
-	 * for the member the variable is. Such a variable is the receiver of the call read, as
-	 * `$box` in `$box->first()` on `IntBox|StringBox`, or the array or the key an offset is
+	 * for the member the variable is. Such a variable is the receiver the value is read
+	 * through by a call, a property or `clone`, optionally followed by further calls,
+	 * properties, offsets and `??`, as `$box` in `$box->first()` on `IntBox|StringBox` or
+	 * in `$box->all()[0] ?? null`, or the array or the key an offset is
 	 * read by, as `$entry` in `$entry['elements']` on a union of constant arrays or `$type`
 	 * in `$types[$type]['class']` with `$type` one of a few values. After
 	 * `$value = $box->first()`, `$value` is int wherever `$box` is IntBox, so a call checked
@@ -2709,17 +2711,11 @@ final class AssignHandler implements ExprHandler
 
 		/** @var array<string, list<Type>> $pickers */
 		$pickers = [];
-		// the receiver a call on it is checked against the members of - see CallMethodsRule
-		$receiver = null;
-		if ($readExpr instanceof MethodCall) {
-			$receiver = $readExpr->var;
-		} elseif ($readExpr instanceof StaticCall && $readExpr->class instanceof Expr) {
-			$receiver = $readExpr->class;
-		}
+		// the receiver a call or a property write on it is checked against the members of - see CallMethodsRule
+		$receiver = self::findReadReceiver($readExpr);
 		if (
-			$receiver instanceof Variable
+			$receiver !== null
 			&& is_string($receiver->name)
-			&& $readExpr->name instanceof Node\Identifier
 			&& !$scope->hasVariableType($receiver->name)->no()
 		) {
 			$receiverType = $scope->getVariableType($receiver->name);
@@ -2781,6 +2777,36 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return $holders;
+	}
+
+	private static function findReadReceiver(Expr $expr): ?Variable
+	{
+		while (true) {
+			if ($expr instanceof ArrayDimFetch) {
+				$inner = $expr->var;
+			} elseif ($expr instanceof Expr\BinaryOp\Coalesce) {
+				$inner = $expr->left;
+			} elseif (
+				$expr instanceof MethodCall
+				|| $expr instanceof NullsafeMethodCall
+				|| $expr instanceof PropertyFetch
+				|| $expr instanceof Expr\NullsafePropertyFetch
+			) {
+				$inner = $expr->var;
+			} elseif (($expr instanceof StaticCall || $expr instanceof StaticPropertyFetch) && $expr->class instanceof Expr) {
+				$inner = $expr->class;
+			} elseif ($expr instanceof Expr\Clone_) {
+				$inner = $expr->expr;
+			} else {
+				return null;
+			}
+
+			if ($inner instanceof Variable) {
+				// the per-member check splits only the receiver of a call or a property
+				return $expr instanceof ArrayDimFetch || $expr instanceof Expr\BinaryOp\Coalesce ? null : $inner;
+			}
+			$expr = $inner;
+		}
 	}
 
 	/**

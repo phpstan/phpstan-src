@@ -43,93 +43,74 @@ final class PropertyReflectionFinder
 	public function findPropertyReflectionsFromNode($propertyFetch, Scope $scope, bool $splitUnionHolder = true): array
 	{
 		if ($propertyFetch instanceof Node\Expr\PropertyFetch) {
+			$isStatic = false;
+			$holder = $propertyFetch->var;
 			if ($propertyFetch->name instanceof Node\Identifier) {
 				$names = [$propertyFetch->name->name];
 			} else {
 				$names = array_map(static fn (ConstantStringType $name): string => $name->getValue(), $scope->getType($propertyFetch->name)->getConstantStrings());
 			}
-
-			$reflections = [];
-			if (!$this->checkUnionReceiverMembers) {
-				$propertyHolderType = $scope->getType($propertyFetch->var);
-				foreach ($names as $name) {
-					$reflection = $this->findInstancePropertyReflection(
-						$propertyHolderType,
-						$name,
-						$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
-							$propertyFetch->name,
-							new String_($name),
-						)) : $scope,
-					);
-					if ($reflection === null) {
-						continue;
-					}
-
-					$reflections[] = $reflection;
-				}
-
-				return $reflections;
+		} else {
+			$isStatic = true;
+			$holder = $propertyFetch->class;
+			if ($propertyFetch->name instanceof VarLikeIdentifier) {
+				$names = [$propertyFetch->name->name];
+			} else {
+				$names = array_map(static fn (ConstantStringType $name): string => $name->getValue(), $scope->getType($propertyFetch->name)->getConstantStrings());
 			}
+		}
 
+		$reflections = [];
+		if (!$this->checkUnionReceiverMembers) {
+			$propertyHolderType = $holder instanceof Node\Name ? $scope->resolveTypeByName($holder) : $scope->getType($holder);
 			foreach ($names as $name) {
-				$nameScope = $propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
-					$propertyFetch->name,
-					new String_($name),
-				)) : $scope;
-				$memberReflections = [];
-				foreach ($this->splitPropertyHolder($propertyFetch->var, $name, $nameScope) as [$propertyHolderType, $holderCondition]) {
-					$reflection = $this->findInstancePropertyReflection($propertyHolderType, $name, $nameScope, $holderCondition);
-					if ($reflection === null) {
-						continue;
-					}
-
-					$memberReflections[] = $reflection;
+				$reflection = $this->findPropertyReflection(
+					$propertyHolderType,
+					$name,
+					$isStatic,
+					$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
+						$propertyFetch->name,
+						new String_($name),
+					)) : $scope,
+				);
+				if ($reflection === null) {
+					continue;
 				}
 
-				if (!$splitUnionHolder && count($memberReflections) > 1) {
-					$unionProperty = $nameScope->getType($propertyFetch->var)->getInstanceProperty($name, $nameScope);
-					$memberReflections = [new FoundPropertyReflection(
-						$unionProperty,
-						$nameScope,
-						$name,
-						$unionProperty->getReadableType(),
-						TypeCombinator::union(...array_map(static fn (FoundPropertyReflection $reflection): Type => $reflection->getWritableType(), $memberReflections)),
-					)];
-				}
-
-				$reflections = array_merge($reflections, $memberReflections);
+				$reflections[] = $reflection;
 			}
 
 			return $reflections;
 		}
 
-		if ($propertyFetch->class instanceof Node\Name) {
-			$propertyHolderType = $scope->resolveTypeByName($propertyFetch->class);
-		} else {
-			$propertyHolderType = $scope->getType($propertyFetch->class);
-		}
-
-		if ($propertyFetch->name instanceof VarLikeIdentifier) {
-			$names = [$propertyFetch->name->name];
-		} else {
-			$names = array_map(static fn (ConstantStringType $name): string => $name->getValue(), $scope->getType($propertyFetch->name)->getConstantStrings());
-		}
-
-		$reflections = [];
 		foreach ($names as $name) {
-			$reflection = $this->findStaticPropertyReflection(
-				$propertyHolderType,
-				$name,
-				$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
-					$propertyFetch->name,
-					new String_($name),
-				)) : $scope,
-			);
-			if ($reflection === null) {
-				continue;
+			$nameScope = $propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
+				$propertyFetch->name,
+				new String_($name),
+			)) : $scope;
+			$holderType = $holder instanceof Node\Name ? $nameScope->resolveTypeByName($holder) : $nameScope->getType($holder);
+			$memberReflections = [];
+			foreach ($this->splitPropertyHolder($holder, $holderType, $name, $isStatic) as [$propertyHolderType, $holderCondition]) {
+				$reflection = $this->findPropertyReflection($propertyHolderType, $name, $isStatic, $nameScope, $holderCondition);
+				if ($reflection === null) {
+					continue;
+				}
+
+				$memberReflections[] = $reflection;
 			}
 
-			$reflections[] = $reflection;
+			if (!$splitUnionHolder && count($memberReflections) > 1) {
+				$unionProperty = $isStatic ? $holderType->getStaticProperty($name, $nameScope) : $holderType->getInstanceProperty($name, $nameScope);
+				$memberReflections = [new FoundPropertyReflection(
+					$unionProperty,
+					$nameScope,
+					$name,
+					$unionProperty->getReadableType(),
+					TypeCombinator::union(...array_map(static fn (FoundPropertyReflection $reflection): Type => $reflection->getWritableType(), $memberReflections)),
+				)];
+			}
+
+			$reflections = array_merge($reflections, $memberReflections);
 		}
 
 		return $reflections;
@@ -143,14 +124,14 @@ final class PropertyReflectionFinder
 	 *
 	 * @return list<array{Type, Expr|null}>
 	 */
-	private function splitPropertyHolder(Expr $holder, string $propertyName, Scope $scope): array
+	private function splitPropertyHolder(Expr|Node\Name $holder, Type $holderType, string $propertyName, bool $isStatic): array
 	{
-		$holderType = $scope->getType($holder);
 		if (
-			!$holderType instanceof UnionType
+			$holder instanceof Node\Name
+			|| !$holderType instanceof UnionType
 			|| $holderType instanceof BenevolentUnionType
 			|| $holderType instanceof TemplateType
-			|| !$holderType->hasInstanceProperty($propertyName)->yes()
+			|| !($isStatic ? $holderType->hasStaticProperty($propertyName) : $holderType->hasInstanceProperty($propertyName))->yes()
 		) {
 			return [[$holderType, null]];
 		}
@@ -172,13 +153,13 @@ final class PropertyReflectionFinder
 	{
 		if ($propertyFetch instanceof Node\Expr\PropertyFetch) {
 			if ($propertyFetch->name instanceof Node\Identifier) {
-				return $this->findInstancePropertyReflection($propertyHolderType, $propertyFetch->name->name, $scope);
+				return $this->findPropertyReflection($propertyHolderType, $propertyFetch->name->name, false, $scope);
 			}
 
 			$nameType = $scope->getType($propertyFetch->name);
 			$nameTypeConstantStrings = $nameType->getConstantStrings();
 			if (count($nameTypeConstantStrings) === 1) {
-				return $this->findInstancePropertyReflection($propertyHolderType, $nameTypeConstantStrings[0]->getValue(), $scope);
+				return $this->findPropertyReflection($propertyHolderType, $nameTypeConstantStrings[0]->getValue(), false, $scope);
 			}
 
 			return null;
@@ -188,7 +169,7 @@ final class PropertyReflectionFinder
 			return null;
 		}
 
-		return $this->findStaticPropertyReflection($propertyHolderType, $propertyFetch->name->name, $scope);
+		return $this->findPropertyReflection($propertyHolderType, $propertyFetch->name->name, true, $scope);
 	}
 
 	/**
@@ -199,13 +180,13 @@ final class PropertyReflectionFinder
 		if ($propertyFetch instanceof Node\Expr\PropertyFetch) {
 			$propertyHolderType = $scope->getType($propertyFetch->var);
 			if ($propertyFetch->name instanceof Node\Identifier) {
-				return $this->findInstancePropertyReflection($propertyHolderType, $propertyFetch->name->name, $scope);
+				return $this->findPropertyReflection($propertyHolderType, $propertyFetch->name->name, false, $scope);
 			}
 
 			$nameType = $scope->getType($propertyFetch->name);
 			$nameTypeConstantStrings = $nameType->getConstantStrings();
 			if (count($nameTypeConstantStrings) === 1) {
-				return $this->findInstancePropertyReflection($propertyHolderType, $nameTypeConstantStrings[0]->getValue(), $scope);
+				return $this->findPropertyReflection($propertyHolderType, $nameTypeConstantStrings[0]->getValue(), false, $scope);
 			}
 
 			return null;
@@ -221,16 +202,24 @@ final class PropertyReflectionFinder
 			$propertyHolderType = $scope->getType($propertyFetch->class);
 		}
 
-		return $this->findStaticPropertyReflection($propertyHolderType, $propertyFetch->name->name, $scope);
+		return $this->findPropertyReflection($propertyHolderType, $propertyFetch->name->name, true, $scope);
 	}
 
-	private function findInstancePropertyReflection(Type $propertyHolderType, string $propertyName, Scope $scope, ?Expr $scopeCondition = null): ?FoundPropertyReflection
+	private function findPropertyReflection(Type $propertyHolderType, string $propertyName, bool $isStatic, Scope $scope, ?Expr $scopeCondition = null): ?FoundPropertyReflection
 	{
-		if (!$propertyHolderType->hasInstanceProperty($propertyName)->yes()) {
-			return null;
-		}
+		if ($isStatic) {
+			if (!$propertyHolderType->hasStaticProperty($propertyName)->yes()) {
+				return null;
+			}
 
-		$originalProperty = $propertyHolderType->getInstanceProperty($propertyName, $scope);
+			$originalProperty = $propertyHolderType->getStaticProperty($propertyName, $scope);
+		} else {
+			if (!$propertyHolderType->hasInstanceProperty($propertyName)->yes()) {
+				return null;
+			}
+
+			$originalProperty = $propertyHolderType->getInstanceProperty($propertyName, $scope);
+		}
 
 		return new FoundPropertyReflection(
 			$originalProperty,
@@ -239,23 +228,6 @@ final class PropertyReflectionFinder
 			$originalProperty->getReadableType(),
 			$originalProperty->getWritableType(),
 			$scopeCondition,
-		);
-	}
-
-	private function findStaticPropertyReflection(Type $propertyHolderType, string $propertyName, Scope $scope): ?FoundPropertyReflection
-	{
-		if (!$propertyHolderType->hasStaticProperty($propertyName)->yes()) {
-			return null;
-		}
-
-		$originalProperty = $propertyHolderType->getStaticProperty($propertyName, $scope);
-
-		return new FoundPropertyReflection(
-			$originalProperty,
-			$scope,
-			$propertyName,
-			$originalProperty->getReadableType(),
-			$originalProperty->getWritableType(),
 		);
 	}
 

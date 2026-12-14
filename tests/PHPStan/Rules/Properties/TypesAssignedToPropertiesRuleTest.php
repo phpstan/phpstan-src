@@ -1413,4 +1413,22 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16029(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16029.php'], [
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				15,
+			],
+			[
+				'Static property UnionStatic\\C::$items (list<int>|list<string>) does not accept non-empty-list<int|string>.',
+				32,
+			],
+			[
+				'Static property UnionStatic\\A::$count (int) does not accept string.',
+				46,
+			],
+		]);
+	}
+
 }

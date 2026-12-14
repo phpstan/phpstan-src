@@ -229,6 +229,36 @@ foreach ($pGeneralize as $a => $pA) {
 		check($narrowedFromOf($pg) === $narrowedFromOf($ng), "ETH generalize narrowedFrom $a/$b: " . var_export($narrowedFromOf($pg), true) . ' vs ' . var_export($narrowedFromOf($ng), true));
 	}
 }
+// and(): narrowings joined past the widening limit become the value they were
+// narrowed from when it holds them, and are widened when it does not
+$ethJoinPastLimit = static function (string $side, bool $covered) use ($pH, $nH, $pAll, $nAll, $expr1): array {
+	$ns = $side === 'php'
+		? ['array' => \PHPStan\Type\Constant\ConstantArrayType::class, 'intConst' => \PHPStan\Type\Constant\ConstantIntegerType::class, 'int' => \PHPStan\Type\IntegerType::class, 'trinary' => \PHPStan\TrinaryLogic::class]
+		: ['array' => \PHPStanTurbo\ConstantArrayType::class, 'intConst' => \PHPStanTurbo\ConstantIntegerType::class, 'int' => \PHPStanTurbo\IntegerType::class, 'trinary' => \PHPStanTurbo\TrinaryLogic::class];
+	$h = $side === 'php' ? $pH : $nH;
+	$yes = ($side === 'php' ? $pAll : $nAll)['yes'];
+	$keys = [];
+	$values = [];
+	for ($i = 0; $i <= 16; $i++) {
+		$keys[] = new $ns['intConst']($i);
+		$values[] = new $ns['int']();
+	}
+	// list{0?: int, ..., 16?: int} and its narrowings array{} and list{0: int, 1?: int, ..., 16?: int}: 18 shapes, one per length
+	$optionalList = new $ns['array']($keys, $values, range(0, 17), range(0, 16), $ns['trinary']::createYes());
+	$nonEmptyList = new $ns['array']($keys, $values, range(1, 17), range(1, 16), $ns['trinary']::createYes());
+	$origin = $covered ? $optionalList : new $ns['int']();
+	$joined = $h($expr1, $origin, $yes)->narrow($expr1, new $ns['array']([], []), $yes)
+		->and($h($expr1, $origin, $yes)->narrow($expr1, $nonEmptyList, $yes));
+
+	return [$joined, $joined->getType() === $optionalList];
+};
+foreach (['covered' => true, 'not covered' => false] as $ethLabel => $ethCovered) {
+	[$ethPhp, $ethPhpIsOrigin] = $ethJoinPastLimit('php', $ethCovered);
+	[$ethNative, $ethNativeIsOrigin] = $ethJoinPastLimit('native', $ethCovered);
+	check($ethPhp->getType()->describe(\PHPStan\Type\VerbosityLevel::precise()) === $ethNative->getType()->describe(\PHPStan\Type\VerbosityLevel::precise()), "ETH and past the widening limit, $ethLabel: type");
+	check($narrowedFromOf($ethPhp) === $narrowedFromOf($ethNative), "ETH and past the widening limit, $ethLabel: narrowedFrom");
+	check($ethPhpIsOrigin === $ethCovered && $ethNativeIsOrigin === $ethCovered, "ETH and past the widening limit, $ethLabel: the origin stands for the narrowings only when it holds them");
+}
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['origin'], $int2)) === 'int', 'ETH generalize keeps a shared origin');
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['otherNarrowed'], $int2)) === null, 'ETH generalize drops differing origins');
 // identity semantics of and(): same type object, certainty yes+yes -> $this

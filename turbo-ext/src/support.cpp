@@ -442,6 +442,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION */ {"unionTypeClassConstantReflection", "PHPStan\\Reflection\\Type\\UnionTypeClassConstantReflection"},
 	/* PT_CLASS_UNION_TYPE_METHOD_REFLECTION */ {"unionTypeMethodReflection", "PHPStan\\Reflection\\Type\\UnionTypeMethodReflection"},
 	/* PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION */ {"unionTypePropertyReflection", "PHPStan\\Reflection\\Type\\UnionTypePropertyReflection"},
+	/* PT_CLASS_UNPACKED_ARGUMENT_TYPES */ {"unpackedArgumentTypes", "PHPStan\\Reflection\\UnpackedArgumentTypes"},
 };
 
 zend_class_entry *pt_class(int idx)

@@ -1258,6 +1258,8 @@ PT_MINIT_REGISTRATION(pt_register_generic_object_type)
 		pt_got_value_of(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::isSuperTypeOf);
 	});
 	cls.op<PT_OP_IS_SUPER_TYPE_OF, &GenericObjectType::isSuperTypeOf>();
+	cls.method(sigs::tryUnion, pt_type_generic_object_try_union_handler);
+	cls.method(sigs::tryIntersect, pt_type_generic_object_try_intersect_handler);
 	cls.method(sigs::hasOffsetValueType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *offsetType;
 		if (!zp::parse<zp::Obj>(execute_data, offsetType)) RETURN_THROWS();

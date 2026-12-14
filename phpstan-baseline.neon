@@ -1210,6 +1210,18 @@ parameters:
 		-
 			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
 			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Generic/GenericObjectAlgebra.php
+
+		-
+			rawMessage: 'Doing instanceof PHPStan\Type\ObjectType is error-prone and deprecated. Use Type::isObject() or Type::getObjectClassNames() instead.'
+			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Generic/GenericObjectAlgebra.php
+
+		-
+			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
+			identifier: phpstanApi.instanceofType
 			count: 4
 			path: src/Type/Generic/GenericObjectType.php
 

@@ -769,6 +769,13 @@ final class TypeCombinator
 				// two values SingleValueUnionRule keeps apart, as -0.0 and 0.0
 				&& ($otherKey === null || (SingleValueUnionRule::getValueKey($member) ?? $otherKey) === $otherKey)
 			) {
+				// a member the rules would merge with the operand into another type,
+				// as a star projection with its class written without type arguments
+				$merged = $member->tryUnion($other) ?? $other->tryUnion($member);
+				if ($merged !== null && $merged !== $member) {
+					return null;
+				}
+
 				return $union;
 			}
 			$canAdd = $canAdd && $member->isConstantScalarValue()->yes() && SingleValueUnionRule::isSingleValue($member);

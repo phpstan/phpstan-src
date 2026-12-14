@@ -24,9 +24,15 @@ final class IsAFunctionTypeSpecifyingHelper
 		// suppression below identical.
 		$isUncertain = $result->uncertainty || $classType->getConstantStrings() === [];
 
-		// prevent false-positives
-		if ($isUncertain && $result->type->isSuperTypeOf($objectOrClassType)->yes()) {
-			return null;
+		if ($result->type->isSuperTypeOf($objectOrClassType)->yes()) {
+			// prevent false-positives
+			if ($isUncertain) {
+				return null;
+			}
+
+			// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
+			// although it and raw Foo are supertypes of each other
+			return $objectOrClassType;
 		}
 
 		return $result->type;

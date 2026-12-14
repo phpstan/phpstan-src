@@ -211,14 +211,19 @@ final class InstanceofHandler implements ExprHandler
 				$uncertainty = $result->uncertainty;
 
 				if (!$type->isSuperTypeOf(new MixedType())->yes()) {
+					$exprType = $exprResult->getTypeOnScope($s, $nativeTypesPromoted);
 					if ($context->true()) {
 						$type = TypeCombinator::intersect(
 							$type,
 							new ObjectWithoutClassType(),
 						);
+						// a check that is sure to pass tells nothing new: Foo<*> stays Foo<*>,
+						// although it and raw Foo are supertypes of each other
+						if ($type->isSuperTypeOf($exprType)->yes()) {
+							$type = $exprType;
+						}
 						return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $type, $context)->setRootExpr($expr);
 					} elseif ($context->false() && !$uncertainty) {
-						$exprType = $exprResult->getTypeOnScope($s, $nativeTypesPromoted);
 						if (!$type->isSuperTypeOf($exprType)->yes()) {
 							return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $type, $context)->setRootExpr($expr);
 						}
@@ -236,7 +241,8 @@ final class InstanceofHandler implements ExprHandler
 
 	/**
 	 * The generic class with the type arguments that the subject's known supertypes
-	 * determine, like CacheableQuery<T> from Query<T>. The rest have $uninferredVariance:
+	 * determine, like CacheableQuery<T> from Query<T>, with their call-site variance,
+	 * like CacheableQuery<covariant T> from Query<covariant T>. The rest have $uninferredVariance:
 	 * bivariant makes them star projections, invariant leaves what the class alone
 	 * stands for, its defaults or bounds. Each member of a union subject is narrowed
 	 * on its own, so that Query<A>|Query<B> gives CacheableQuery<A>|CacheableQuery<B>.
@@ -257,9 +263,22 @@ final class InstanceofHandler implements ExprHandler
 			}
 
 			$typeMap = [];
+			$varianceMap = [];
 			foreach ($knownClassReflections as $knownClassReflection) {
-				foreach ($classReflection->inferTemplateTypesFromAncestor($knownClassReflection) as $name => $type) {
-					$typeMap[$name] = array_key_exists($name, $typeMap) ? TypeCombinator::union($typeMap[$name], $type) : $type;
+				[$inferredTypes, $inferredVariances] = $classReflection->inferTemplateTypesFromAncestor($knownClassReflection);
+				foreach ($inferredTypes as $name => $type) {
+					if (!array_key_exists($name, $typeMap)) {
+						$typeMap[$name] = $type;
+						$varianceMap[$name] = $inferredVariances[$name];
+						continue;
+					}
+
+					$typeMap[$name] = TypeCombinator::union($typeMap[$name], $type);
+					if ($varianceMap[$name]->equals($inferredVariances[$name])) {
+						continue;
+					}
+
+					$varianceMap[$name] = TemplateTypeVariance::createInvariant();
 				}
 			}
 
@@ -273,7 +292,7 @@ final class InstanceofHandler implements ExprHandler
 			foreach ($defaultTypes as $name => $defaultType) {
 				if (array_key_exists($name, $typeMap)) {
 					$types[] = $typeMap[$name];
-					$variances[] = TemplateTypeVariance::createInvariant();
+					$variances[] = $varianceMap[$name];
 					continue;
 				}
 

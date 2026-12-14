@@ -3844,7 +3844,7 @@ public:
 		return zv::Val(std::move(list));
 	}
 
-	/* array<string, Type>; mapArgument NULL = no $mapArgument */
+	/* [array<string, Type>, array<string, TemplateTypeVariance>]; mapArgument NULL = no $mapArgument */
 	zv::Val inferTemplateTypesFromAncestor(zv::Ref resolvedAncestor, pt_ancestor_argument_mapper mapArgument, void *context)
 	{
 		zv::Val name = getName();
@@ -3864,10 +3864,10 @@ public:
 		if (UNEXPECTED(ancestorName.isUndef())) return zv::Val();
 		zv::Val ancestorType = pt_type_op(Z_OBJ_P(selfType.raw()), PT_OP_GET_ANCESTOR_WITH_CLASS_NAME, 1, ancestorName.raw());
 		if (UNEXPECTED(ancestorType.isUndef())) return zv::Val();
-		if (ancestorType.isNull()) return zv::Val(zv::Arr::empty());
+		if (ancestorType.isNull()) return inferredTemplateTypes(zv::Arr::empty(), zv::Arr::empty());
 		zv::Val ancestorClassReflections = callOn(ancestorType.ref(), PT_LC("getobjectclassreflections"), 0, NULL);
 		if (UNEXPECTED(ancestorClassReflections.isUndef())) return zv::Val();
-		if (countOf(ancestorClassReflections.ref()) != 1) return zv::Val(zv::Arr::empty());
+		if (countOf(ancestorClassReflections.ref()) != 1) return inferredTemplateTypes(zv::Arr::empty(), zv::Arr::empty());
 
 		zv::Arr ancestorMapping = zv::Arr::empty();
 		for (auto ancestorClassReflection : zv::ArrRef(ancestorClassReflections.raw())) {
@@ -3887,7 +3887,16 @@ public:
 		if (UNEXPECTED(givenTemplateTypeMap.isUndef())) return zv::Val();
 		zv::Val givenTypes = pt_template_type_map_get_types(givenTemplateTypeMap.raw());
 		if (UNEXPECTED(givenTypes.isUndef())) return zv::Val();
+		zv::Val callSiteVarianceMap = crGetCallSiteVarianceMap(resolvedAncestor);
+		if (UNEXPECTED(callSiteVarianceMap.isUndef())) return zv::Val();
+		zv::Val callSiteVariances = callOn(callSiteVarianceMap.ref(), PT_LC("getvariances"), 0, NULL);
+		if (UNEXPECTED(callSiteVariances.isUndef())) return zv::Val();
+		// a copy: the singleton lives in the variance registry, which creating another variance may reallocate
+		zval *invariantSingleton = pt_template_type_variance_singleton(PT_TEMPLATE_TYPE_VARIANCE_INVARIANT);
+		if (UNEXPECTED(invariantSingleton == NULL)) return zv::Val();
+		zv::Val invariant = zv::Val::copyOf(zv::Ref(invariantSingleton));
 		zv::Arr resolvedTypeMap = zv::Arr::empty();
+		zv::Arr resolvedVarianceMap = zv::Arr::empty();
 		zv::Val resolvedActiveTemplateTypeMap = callOn(resolvedAncestor, PT_LC("getactivetemplatetypemap"), 0, NULL);
 		if (UNEXPECTED(resolvedActiveTemplateTypeMap.isUndef())) return zv::Val();
 		zv::Val resolvedTypes = pt_template_type_map_get_types(resolvedActiveTemplateTypeMap.raw());
@@ -3900,22 +3909,33 @@ public:
 			zval *givenType = zend_hash_find(Z_ARRVAL_P(givenTypes.raw()), entry.stringKeyOrNull());
 			if (givenType != NULL && zv::Ref(givenType).deref().instanceOf(pt_ce_error_type)) continue;
 
-			zv::Val type = zv::Val::copyOf(entry.value().deref());
-			if (mapArgument != NULL) {
-				type = mapArgument(context, type.raw(), templateType);
+			zval *variance = callSiteVariances.ref().isArray() ? zend_hash_find(Z_ARRVAL_P(callSiteVariances.raw()), entry.stringKeyOrNull()) : NULL;
+			if (variance == NULL || Z_TYPE_P(variance) == IS_NULL) variance = invariant.raw();
+			zend_long varianceValue;
+			if (UNEXPECTED(!pt_template_type_variance_value_of(variance, varianceValue))) return zv::Val();
+			zv::Val type;
+			if (varianceValue == PT_TEMPLATE_TYPE_VARIANCE_BIVARIANT) {
+				// a star projection stands for any argument up to this class's bound, whatever its placeholder type
+				type = callOn(zv::Ref(templateType), PT_LC("getbound"), 0, NULL);
 				if (UNEXPECTED(type.isUndef())) return zv::Val();
+			} else {
+				type = zv::Val::copyOf(entry.value().deref());
+				if (mapArgument != NULL) {
+					type = mapArgument(context, type.raw(), templateType);
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
+				}
+				zv::Val bound = callOn(zv::Ref(templateType), PT_LC("getbound"), 0, NULL);
+				if (UNEXPECTED(bound.isUndef())) return zv::Val();
+				if (UNEXPECTED(!bound.ref().isObject())) {
+					zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(bound.raw()));
+					return zv::Val();
+				}
+				zv::Val isSuperType = pt_type_op(Z_OBJ_P(bound.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, type.raw());
+				if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
+				zend_long isSuperTypeValue = pt_type_result_trinary(isSuperType.raw());
+				if (UNEXPECTED(isSuperTypeValue < 0)) return zv::Val();
+				if (isSuperTypeValue != PT_TRI_YES) continue;
 			}
-			zv::Val bound = callOn(zv::Ref(templateType), PT_LC("getbound"), 0, NULL);
-			if (UNEXPECTED(bound.isUndef())) return zv::Val();
-			if (UNEXPECTED(!bound.ref().isObject())) {
-				zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(bound.raw()));
-				return zv::Val();
-			}
-			zv::Val isSuperType = pt_type_op(Z_OBJ_P(bound.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, type.raw());
-			if (UNEXPECTED(isSuperType.isUndef())) return zv::Val();
-			zend_long isSuperTypeValue = pt_type_result_trinary(isSuperType.raw());
-			if (UNEXPECTED(isSuperTypeValue < 0)) return zv::Val();
-			if (isSuperTypeValue != PT_TRI_YES) continue;
 
 			zv::Val templateName = callOn(zv::Ref(templateType), PT_LC("getname"), 0, NULL);
 			if (UNEXPECTED(templateName.isUndef())) return zv::Val();
@@ -3926,6 +3946,7 @@ public:
 			zval *existing = zend_symtable_find(resolvedTypeMap.table(), Z_STR_P(templateName.raw()));
 			if (existing == NULL) {
 				resolvedTypeMap.set(Z_STR_P(templateName.raw()), std::move(type));
+				resolvedVarianceMap.set(Z_STR_P(templateName.raw()), zv::Val::copyOf(zv::Ref(variance)));
 				continue;
 			}
 
@@ -3933,9 +3954,24 @@ public:
 			zv::Val united = pt_type_combinator_union(2, unionArgv);
 			if (UNEXPECTED(united.isUndef())) return zv::Val();
 			resolvedTypeMap.set(Z_STR_P(templateName.raw()), std::move(united));
+			zval *existingVariance = zend_symtable_find(resolvedVarianceMap.table(), Z_STR_P(templateName.raw()));
+			zend_long existingVarianceValue;
+			if (UNEXPECTED(!pt_template_type_variance_value_of(existingVariance, existingVarianceValue))) return zv::Val();
+			if (existingVarianceValue == varianceValue) continue;
+
+			resolvedVarianceMap.set(Z_STR_P(templateName.raw()), zv::Val::copyOf(invariant.ref()));
 		}
 
-		return zv::Val(std::move(resolvedTypeMap));
+		return inferredTemplateTypes(std::move(resolvedTypeMap), std::move(resolvedVarianceMap));
+	}
+
+	/* [$resolvedTypeMap, $resolvedVarianceMap] */
+	static zv::Val inferredTemplateTypes(zv::Arr types, zv::Arr variances)
+	{
+		zv::Arr pair = zv::Arr::create(2);
+		pair.push(zv::Val(std::move(types)));
+		pair.push(zv::Val(std::move(variances)));
+		return zv::Val(std::move(pair));
 	}
 
 	/* list<TemplateTypeVariance> */

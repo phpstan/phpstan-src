@@ -98,6 +98,9 @@ final class SubtractionAlgebra
 				if (
 					$stillSubtractedType instanceof NeverType
 					|| !$stillSubtractedType->isSuperTypeOf($readmittedType)->no()
+					// what is left is nothing the type holds, like CacheableQuery~CacheableQuery<A>
+					// of a Query<A> that CacheableQuery<T> implements as Query<T>
+					|| TypeCombinator::intersect($type->getTypeWithoutSubtractedType(), $stillSubtractedType) instanceof NeverType
 				) {
 					$stillSubtractedType = null;
 				}

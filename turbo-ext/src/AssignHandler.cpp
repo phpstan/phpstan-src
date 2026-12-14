@@ -4063,9 +4063,6 @@ private:
 		// the argument was walked as part of the key
 		AH_VALB(argResult, nsrReadStoredResult(nsr, argValue, storage));
 		AH_VALB(arrayType, ahTypeOnScope(argResult.raw(), scope));
-		zend_long isArray = ahTypeOpTri(arrayType.raw(), PT_OP_IS_ARRAY, 0, NULL);
-		AH_OKB(isArray >= 0);
-		if (isArray != PT_TRI_YES) return true;
 		zend_long nonEmpty = ahTypeOpTri(arrayType.raw(), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, 0, NULL);
 		AH_OKB(nonEmpty >= 0);
 		if (nonEmpty != PT_TRI_YES) return true;

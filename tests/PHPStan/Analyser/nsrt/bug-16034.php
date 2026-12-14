@@ -61,6 +61,14 @@ function maybeEmpty(array $stack, Box $box): void
 	assertType('Bug16034\Box|null', $stack[count($stack) - 1]);
 }
 
+/** @param non-empty-array<int, Box|null> $a */
+function notList(array $a, Box $box): void
+{
+	// [5 => null] makes the key 0, and the write adds an offset
+	$a[count($a) - 1] = $box;
+	assertType('Bug16034\Box|null', $a[count($a) - 1]);
+}
+
 /** @param non-empty-list<list<int>> $stack */
 function countsValues(array $stack): void
 {

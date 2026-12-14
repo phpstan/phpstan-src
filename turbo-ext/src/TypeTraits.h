@@ -1768,6 +1768,8 @@ void ZEND_FASTCALL pt_type_generic_class_string_try_intersect_handler(INTERNAL_F
  * GenericObjectAlgebra::tryUnion($this, $otherType) / ::tryIntersect() */
 void ZEND_FASTCALL pt_type_generic_object_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_generic_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
+/* tryIntersect() of ObjectType: ObjectAlgebra::tryIntersect($this, $otherType) */
+void ZEND_FASTCALL pt_type_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 
 /* tryIntersect() of ConstantArrayType and OversizedArrayType:
  * ArrayAlgebra::tryIntersectConstantArray($this, $otherType) / ::tryIntersectOversizedArray() */

@@ -55,13 +55,11 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ExpressionContext\0" /* 405 */
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 440 */
 	"processExpr\0" /* 474 */
-	"classReflection\0" /* 486 */
-	"PHPStan\\Reflection\\ClassReflection\0" /* 502 */
-	"uninferredVariance\0" /* 537 */
-	"PHPStan\\Type\\Generic\\TemplateTypeVariance\0" /* 556 */
-	"subjectType\0" /* 598 */
-	"PHPStan\\Type\\Type\0" /* 610 */
-	"inferTypeArguments"; /* 628 */
+	"classType\0" /* 486 */
+	"PHPStan\\Type\\Type\0" /* 496 */
+	"starProjectionType\0" /* 514 */
+	"subjectType\0" /* 533 */
+	"narrowToStarProjection"; /* 545 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 24), /* __construct $expressionResultFactory */
 	reg::packed(65, 0, 88), /* __construct $defaultNarrowingHelper */
@@ -76,10 +74,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(384, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
 	reg::packed(397, 0, 405), /* processExpr $context */
 	reg::packed(210, 0, 440), /* processExpr return */
-	reg::packed(486, 0, 502), /* inferTypeArguments $classReflection */
-	reg::packed(537, 0, 556), /* inferTypeArguments $uninferredVariance */
-	reg::packed(598, 0, 610), /* inferTypeArguments $subjectType */
-	reg::packed(210, 0, 610), /* inferTypeArguments return */
+	reg::packed(486, 0, 496), /* narrowToStarProjection $classType */
+	reg::packed(514, 0, 496), /* narrowToStarProjection $starProjectionType */
+	reg::packed(533, 0, 496), /* narrowToStarProjection $subjectType */
+	reg::packed(210, 0, 496), /* narrowToStarProjection return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -89,7 +87,7 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 173 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 211 /* supports */, 1, 3, 1, 4, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 474 /* processExpr */, 7, 5, 7, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig inferTypeArguments = { { 628 /* inferTypeArguments */, 3, 13, 3, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig narrowToStarProjection = { { 545 /* narrowToStarProjection */, 3, 13, 3, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::InstanceofHandler

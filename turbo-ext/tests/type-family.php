@@ -8108,6 +8108,25 @@ $observations['native ' . \PHPStan\Reflection\Assertions::class] = (new Reflecti
 			});
 		}
 	}
+	// intersect()'s results keep each branch apart: mapTypes() / union() /
+	// intersect() over them, against plain sets and each other
+	$branched = [
+		'allOther' => $sets['all']->intersect($sets['other']),
+		'keyedSparse' => $sets['keyed']->intersect($sets['sparse']),
+		'oneAll' => $sets['one']->intersect($sets['all']),
+	];
+	foreach ($branched as $name => $set) {
+		foreach ($mappers as $mapperName => $mapper) {
+			$r["branched $name mapTypes $mapperName"] = $catching(static fn () => $viewAssertions($set->mapTypes($mapper)));
+		}
+		foreach ($branched + ['all' => $sets['all'], 'other' => $sets['other'], 'empty' => $sets['empty']] as $otherName => $other) {
+			$r["branched $name union $otherName"] = $catching(static fn () => $viewAssertions($set->union($other)));
+			$r["branched $otherName union $name"] = $catching(static fn () => $viewAssertions($other->union($set)));
+			$r["branched $name intersect $otherName"] = $catching(static fn () => $viewAssertions($set->intersect($other)));
+			$r["branched $otherName intersect $name"] = $catching(static fn () => $viewAssertions($other->intersect($set)));
+		}
+	}
+
 	// the prototypes' and method reflections' mapTypes() with native callbacks
 	$prototypeFixture = $stringReflectionProvider->getClass(\PHPStanTurboTests\PrototypeFixture::class);
 	$prototype = new \PHPStan\Reflection\Type\CalledOnTypeUnresolvedMethodPrototypeReflection($prototypeFixture->getNativeMethod('assertStatic'), $prototypeFixture, true, new \PHPStan\Type\ObjectType(\PHPStanTurboTests\PrototypeSubFixture::class));

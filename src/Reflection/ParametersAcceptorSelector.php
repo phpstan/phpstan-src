@@ -976,6 +976,16 @@ final class ParametersAcceptorSelector
 					$closureThisType = null;
 				}
 
+				$passedByReference = $parameters[$i]->passedByReference()->combine($parameter->passedByReference());
+				if ($forEveryAcceptor && $passedByReference->createsNewVariable()) {
+					// what an argument has to be is intersected, but what the call leaves
+					// in a by-reference argument is what one of the members wrote into it
+					$outType = TypeCombinator::union(
+						$parameters[$i]->getOutType() ?? $parameters[$i]->getType(),
+						($parameter instanceof ExtendedParameterReflection ? $parameter->getOutType() : null) ?? $parameter->getType(),
+					);
+				}
+
 				if ($isParameterVariadic) {
 					// the variadic parameter swallows every parameter behind it,
 					// so their types have to be merged into it before they're dropped
@@ -1016,7 +1026,7 @@ final class ParametersAcceptorSelector
 					$parameters[$i]->getName() !== $parameter->getName() ? sprintf('%s|%s', $parameters[$i]->getName(), $parameter->getName()) : $parameter->getName(),
 					$type,
 					$i + 1 > $minimumNumberOfParameters,
-					$parameters[$i]->passedByReference()->combine($parameter->passedByReference()),
+					$passedByReference,
 					$isParameterVariadic,
 					$defaultValue,
 					$nativeType,

@@ -51,7 +51,7 @@ function test(Foo|Bar $fooOrBar): void
 	assertType('int|string|null', $fooOrBar->getParam());
 
 	if ($fooOrBar->narrowGetParam()) {
-		assertType('int|string|null', $fooOrBar->getParam()); // could be 'int|string'
+		assertType('int|string', $fooOrBar->getParam());
 	} else {
 		assertType('int|string|null', $fooOrBar->getParam());
 	}

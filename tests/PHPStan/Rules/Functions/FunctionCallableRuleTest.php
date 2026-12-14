@@ -42,7 +42,7 @@ class FunctionCallableRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,

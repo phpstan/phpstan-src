@@ -80,6 +80,8 @@ parameters:
 		reportRedeclaredBuiltins: false
 		reportAbstractMethodPurity: false
 		instanceofStarProjections: false
+		checkStaticAccessThroughStrings: false
+		checkUnionReceiverMembers: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

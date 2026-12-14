@@ -52,6 +52,8 @@ class StaticMethodCallableRuleTest extends RuleTestCase
 				checkFunctionNameCase: true,
 				discoveringSymbolsTip: true,
 				reportMagicMethods: true,
+				checkStaticAccessThroughStrings: true,
+				checkUnionReceiverMembers: true,
 			),
 			self::getContainer()->getByType(FunctionCallParametersCheck::class),
 		);

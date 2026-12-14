@@ -45,6 +45,7 @@ final class ScopeServices
 		public readonly ConfiguredPhpVersionRangeHelper $configuredPhpVersionRangeHelper,
 		public readonly bool $checkWholePhpVersionRange,
 		public readonly bool $recursiveLoopTypes,
+		public readonly bool $checkUnionReceiverMembers,
 		public readonly mixed $nodeCallback,
 	)
 	{

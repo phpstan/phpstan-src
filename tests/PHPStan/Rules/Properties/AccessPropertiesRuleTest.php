@@ -45,6 +45,7 @@ class AccessPropertiesRuleTest extends RuleTestCase
 				new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
 				reportMagicProperties: true,
 				checkDynamicProperties: $this->checkDynamicProperties,
+				checkUnionReceiverMembers: true,
 			),
 		);
 	}

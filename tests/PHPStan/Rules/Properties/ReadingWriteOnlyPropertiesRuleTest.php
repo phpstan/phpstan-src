@@ -19,7 +19,7 @@ class ReadingWriteOnlyPropertiesRuleTest extends RuleTestCase
 	{
 		return new ReadingWriteOnlyPropertiesRule(
 			new PropertyDescriptor(),
-			new PropertyReflectionFinder(),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true),
 			new RuleLevelHelper(
 				self::createReflectionProvider(),
 				checkNullables: true,

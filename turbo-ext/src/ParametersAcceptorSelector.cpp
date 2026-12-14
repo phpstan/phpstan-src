@@ -947,6 +947,11 @@ public:
 			return wrapAcceptor(acceptor);
 		}
 
+		/* without bleeding edge, the members of a union are combined like alternatives */
+		if (forEveryAcceptor) {
+			if (UNEXPECTED(!pt_is_bleeding_edge(forEveryAcceptor))) return zv::Val();
+		}
+
 		zend_class_entry *extendedParameterCe = pt_class(PT_CLASS_EXTENDED_PARAMETER_REFLECTION);
 		zend_class_entry *extendedAcceptorCe = pt_class(PT_CLASS_EXTENDED_PARAMETERS_ACCEPTOR);
 		zend_class_entry *callableAcceptorCe = pt_class(PT_CLASS_CALLABLE_PARAMETERS_ACCEPTOR);

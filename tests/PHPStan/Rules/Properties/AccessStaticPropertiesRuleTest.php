@@ -47,6 +47,8 @@ class AccessStaticPropertiesRuleTest extends RuleTestCase
 				new PhpVersion(PHP_VERSION_ID),
 				new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
 				discoveringSymbolsTip: true,
+				checkStaticAccessThroughStrings: true,
+				checkUnionReceiverMembers: true,
 			),
 		);
 	}

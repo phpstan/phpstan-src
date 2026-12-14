@@ -8,6 +8,7 @@ use PhpParser\Node\Expr;
 use PHPStan\Analyser\ArgumentsNormalizer;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Node\Expr\ParameterVariableOriginalValueExpr;
 use PHPStan\Parser\ArrayFilterArgVisitor;
 use PHPStan\Parser\ArrayFindArgVisitor;
@@ -832,6 +833,9 @@ final class ParametersAcceptorSelector
 		if (count($acceptors) === 1) {
 			return self::wrapAcceptor($acceptors[0]);
 		}
+
+		// without bleeding edge, the members of a union are combined like alternatives
+		$forEveryAcceptor = $forEveryAcceptor && BleedingEdgeToggle::isBleedingEdge();
 
 		$minimumNumberOfParameters = null;
 		foreach ($acceptors as $acceptor) {

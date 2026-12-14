@@ -45,6 +45,8 @@ final class CallCallablesRule implements Rule
 		private ReflectionProvider $reflectionProvider,
 		#[AutowiredParameter]
 		private bool $reportMaybes,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -102,7 +104,10 @@ final class CallCallablesRule implements Rule
 			count($parametersAcceptors) === 1
 			&& $parametersAcceptors[0] instanceof InaccessibleMethod
 		) {
-			$method = InaccessibleClassMemberFinder::findMethod($scope, $parametersAcceptors[0]->getMethod());
+			$method = $parametersAcceptors[0]->getMethod();
+			if ($this->checkUnionReceiverMembers) {
+				$method = InaccessibleClassMemberFinder::findMethod($scope, $method);
+			}
 			$messages[] = RuleErrorBuilder::message(sprintf(
 				'Call to %s method %s() of class %s.',
 				$method->isPrivate() ? 'private' : 'protected',

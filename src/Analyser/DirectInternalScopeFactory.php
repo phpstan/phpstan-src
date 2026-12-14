@@ -94,6 +94,7 @@ final class DirectInternalScopeFactory implements InternalScopeFactory
 			$this->configuredPhpVersionRangeHelper,
 			$this->container->getParameter('featureToggles')['checkWholePhpVersionRange'],
 			$this->container->getParameter('featureToggles')['recursiveLoopTypes'],
+			$this->container->getParameter('featureToggles')['checkUnionReceiverMembers'],
 			$this->nodeCallback,
 		);
 

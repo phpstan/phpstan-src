@@ -349,6 +349,7 @@ enum : uint32_t
 	PT_MSS_CONFIGURED_PHP_VERSION_RANGE_HELPER,
 	PT_MSS_CHECK_WHOLE_PHP_VERSION_RANGE,
 	PT_MSS_RECURSIVE_LOOP_TYPES,
+	PT_MSS_CHECK_UNION_RECEIVER_MEMBERS,
 	PT_MSS_NODE_CALLBACK,
 	PT_MSS_COUNT,
 };
@@ -369,6 +370,7 @@ static const char *const pt_mss_names[PT_MSS_COUNT] = {
 	"configuredPhpVersionRangeHelper",
 	"checkWholePhpVersionRange",
 	"recursiveLoopTypes",
+	"checkUnionReceiverMembers",
 	"nodeCallback",
 };
 
@@ -12642,12 +12644,17 @@ public:
 	 * classIdx; out is whether check() allows each of the members its
 	 * getter returns; false = pending exception */
 	template<typename Check>
-	[[nodiscard]] static bool everyUnionMember(zend_object *reflection, int classIdx, const char *getterLcname, size_t getterLen, bool &isUnion, bool &out, Check check)
+	[[nodiscard]] bool everyUnionMember(zend_object *reflection, int classIdx, const char *getterLcname, size_t getterLen, bool &isUnion, bool &out, Check check) const
 	{
 		zval reflectionZv;
 		ZVAL_OBJ(&reflectionZv, reflection);
 		if (UNEXPECTED(!isInstance(zv::Ref(&reflectionZv), classIdx, isUnion))) return false;
 		if (!isUnion) return true;
+		/* && $this->services->checkUnionReceiverMembers */
+		if (Z_TYPE_P(service(PT_MSS_CHECK_UNION_RECEIVER_MEMBERS).raw()) != IS_TRUE) {
+			isUnion = false;
+			return true;
+		}
 		zv::Val members = pt_type_call(reflection, getterLcname, getterLen, 0, NULL);
 		if (UNEXPECTED(members.isUndef())) return false;
 		for (zv::ArrayEntry entry : zv::ArrRef(members.raw())) {

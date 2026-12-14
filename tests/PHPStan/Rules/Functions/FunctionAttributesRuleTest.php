@@ -44,7 +44,7 @@ class FunctionAttributesRuleTest extends RuleTestCase
 					),
 					new NullsafeCheck(),
 					new UnresolvableTypeHelper(),
-					new PropertyReflectionFinder(),
+					new PropertyReflectionFinder(checkUnionReceiverMembers: true),
 					$reflectionProvider,
 					self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 					checkArgumentTypes: true,

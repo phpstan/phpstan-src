@@ -1447,9 +1447,12 @@ public:
 	}
 
 	/* getConstant(): the constants of the members having it; none throws,
-	 * one is returned as is, more are combined; UNDEF = pending exception */
+	 * one is returned as is, more are combined (the first one without
+	 * bleeding edge); UNDEF = pending exception */
 	zv::Val getConstant(zval *constantName) const
 	{
+		bool bleedingEdge = false;
+		if (UNEXPECTED(!pt_is_bleeding_edge(bleedingEdge))) return zv::Val();
 		zval *types = this->types();
 		if (UNEXPECTED(types == NULL)) return zv::Val();
 		zv::Val typesCopy = zv::Val::copyOf(zv::Ref(types));
@@ -1461,6 +1464,8 @@ public:
 			if (has != PT_TRI_YES) continue;
 			zv::Val constant = pt_type_call(type, PT_LC("getconstant"), 1, constantName);
 			if (UNEXPECTED(constant.isUndef())) return zv::Val();
+			/* without bleeding edge, the constant of the first member having it */
+			if (!bleedingEdge) return constant;
 			constants.push(std::move(constant));
 		}
 		uint32_t constantsCount = zend_hash_num_elements(constants.table());

@@ -7,6 +7,7 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\Node\VarLikeIdentifier;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Type\BenevolentUnionType;
@@ -22,6 +23,13 @@ use function count;
 #[AutowiredService]
 final class PropertyReflectionFinder
 {
+
+	public function __construct(
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
+	)
+	{
+	}
 
 	/**
 	 * A property of a union of objects is found once per member (see splitPropertyHolder()).
@@ -42,6 +50,27 @@ final class PropertyReflectionFinder
 			}
 
 			$reflections = [];
+			if (!$this->checkUnionReceiverMembers) {
+				$propertyHolderType = $scope->getType($propertyFetch->var);
+				foreach ($names as $name) {
+					$reflection = $this->findInstancePropertyReflection(
+						$propertyHolderType,
+						$name,
+						$propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
+							$propertyFetch->name,
+							new String_($name),
+						)) : $scope,
+					);
+					if ($reflection === null) {
+						continue;
+					}
+
+					$reflections[] = $reflection;
+				}
+
+				return $reflections;
+			}
+
 			foreach ($names as $name) {
 				$nameScope = $propertyFetch->name instanceof Expr ? $scope->filterByTruthyValue(new Expr\BinaryOp\Identical(
 					$propertyFetch->name,

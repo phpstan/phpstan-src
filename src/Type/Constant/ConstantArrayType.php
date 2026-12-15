@@ -1801,7 +1801,7 @@ class ConstantArrayType implements Type
 					$newIsList = $newIsList->and(TrinaryLogic::createMaybe());
 				} elseif ($this->isList->yes() && $newIsList->no()) {
 					return new NeverType();
-				} elseif ($this->isList->yes() && $newIsList->yes() && $offsetInt !== null && $offsetInt >= 0) {
+				} elseif ($newIsList->yes() && $offsetInt !== null && $offsetInt >= 0) {
 					// A list lacking integer key N cannot contain any key >= N (nor negative/string keys or extras beyond N).
 					$truncatedKeyTypes = [];
 					$truncatedValueTypes = [];
@@ -1822,7 +1822,7 @@ class ConstantArrayType implements Type
 					$newKeyTypes = $truncatedKeyTypes;
 					$newValueTypes = $truncatedValueTypes;
 					$newOptionalKeys = $truncatedOptionalKeys;
-					if (count($newKeyTypes) === $offsetInt && $this->unsealed !== null && $this->isUnsealed()->yes()) {
+					if (count($newKeyTypes) === $offsetInt && $this->isUnsealed()->yes()) {
 						$never = new NeverType(true);
 						$newUnsealed = [$never, $never];
 					}
@@ -3508,7 +3508,8 @@ class ConstantArrayType implements Type
 		}
 
 		$unsetConstantArrays = $unsetResult->getConstantArrays();
-		if ($unsetConstantArrays === [$unsetResult] && !$unsetConstantArrays[0]->isUnsealed()->yes()) {
+		// When narrowing sealed the list, its extras can no longer supply the removed offset.
+		if ($unsetConstantArrays === [$unsetResult] && !$unsetConstantArrays[0]->isUnsealed()->equals($this->isUnsealed())) {
 			return $unsetResult;
 		}
 

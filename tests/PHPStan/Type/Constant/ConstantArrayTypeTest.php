@@ -1955,6 +1955,20 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$this->assertSame("array{0: string, 2?: 'x'}", $narrowedNonList->describe(VerbosityLevel::precise()));
 	}
 
+	public function testNarrowingOptionalKeyPreservesImplicitSealing(): void
+	{
+		$list = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+			[new StringType(), new IntegerType()],
+			[1, 2],
+			[1],
+			TrinaryLogic::createYes(),
+		);
+		$narrowed = $list->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $narrowed);
+		$this->assertTrue($narrowed->isUnsealed()->maybe());
+	}
+
 	public function testUnsetOffsetWithPreserveListCertaintyTruncatesAllOptionalListAndUnsealedList(): void
 	{
 		$builder = ConstantArrayTypeBuilder::createEmpty();

@@ -78,6 +78,8 @@ zend_string *markerKey(zval *marker)
 }
 
 void collectKeysCallback(zval *keys, zval *state1, uint32_t argc, zval *argv, zval *return_value);
+void collectMarkersCallback(zval *markers, zval *state1, uint32_t argc, zval *argv, zval *return_value);
+void siteArgumentsCallback(zval *markers, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 void containsErrorTypeCallback(zval *contains, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 
 /* containsErrorType(); false = pending exception */
@@ -191,6 +193,25 @@ public:
 		zv::Val callback = pt_type_native_callback(reachingWritesCallback, &selfValue, stateValue.raw());
 		if (UNEXPECTED(callback.isUndef())) return zv::Val();
 		return pt_type_traverser_map_of(object, callback.raw());
+	}
+
+	/* Mirrors withSiteArguments(); UNDEF = pending exception */
+	static zv::Val withSiteArguments(zval *readType, zval *object)
+	{
+		int hasMarker = pt_type_has_unresolved_template_argument(readType);
+		if (UNEXPECTED(hasMarker < 0)) return zv::Val();
+		if (hasMarker == 0) return zv::Val::copyOf(zv::Ref(readType));
+
+		zv::Val markers(zv::Arr::create(0));
+		zv::Val markersCallback = pt_type_native_callback(collectMarkersCallback, markers.raw(), NULL);
+		if (UNEXPECTED(markersCallback.isUndef())) return zv::Val();
+		zv::Val traversed = pt_type_traverser_map_of(object, markersCallback.raw());
+		if (UNEXPECTED(traversed.isUndef())) return zv::Val();
+		zval *collected = pt_type_native_callback_state(markersCallback.raw(), 0);
+
+		zv::Val callback = pt_type_native_callback(siteArgumentsCallback, collected, NULL);
+		if (UNEXPECTED(callback.isUndef())) return zv::Val();
+		return pt_type_traverser_map_of(readType, callback.raw());
 	}
 
 	/* the traversal of withReachingWrites() at a marker of the object: the
@@ -335,6 +356,54 @@ void collectKeysCallback(zval *keys, zval *state1, uint32_t argc, zval *argv, zv
 	traversed.intoReturnValue(return_value);
 }
 
+/* withSiteArguments()'s first traversal: static function (Type $type,
+ * callable $traverse) use (&$markers): Type — the markers by key in the
+ * first state slot */
+void collectMarkersCallback(zval *markers, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) state1;
+	if (UNEXPECTED(argc < 2 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+		zend_type_error("FlowSensitiveReads traversal: expected (Type $type, callable $traverse)");
+		return;
+	}
+	zval *type = &argv[0];
+	if (instanceof_function(Z_OBJCE_P(type), pt_ce_unresolved_template_argument_type)) {
+		zv::Str key = zv::Str::adopt(markerKey(type));
+		if (UNEXPECTED(key.get() == NULL)) return;
+		SEPARATE_ARRAY(markers);
+		Z_TRY_ADDREF_P(type);
+		zend_symtable_update(Z_ARRVAL_P(markers), key.get(), type);
+		ZVAL_COPY(return_value, type);
+		return;
+	}
+	zv::Val traversed = pt_type_call_callable(&argv[1], 1, type);
+	if (UNEXPECTED(traversed.isUndef())) return;
+	traversed.intoReturnValue(return_value);
+}
+
+/* withSiteArguments()'s second traversal: static function (Type $type,
+ * callable $traverse) use ($markers): Type — the markers by key in the first
+ * state slot */
+void siteArgumentsCallback(zval *markers, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) state1;
+	if (UNEXPECTED(argc < 2 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+		zend_type_error("FlowSensitiveReads traversal: expected (Type $type, callable $traverse)");
+		return;
+	}
+	zval *type = &argv[0];
+	if (instanceof_function(Z_OBJCE_P(type), pt_ce_unresolved_template_argument_type)) {
+		zv::Str key = zv::Str::adopt(markerKey(type));
+		if (UNEXPECTED(key.get() == NULL)) return;
+		zval *marker = zend_symtable_find(Z_ARRVAL_P(markers), key.get());
+		ZVAL_COPY(return_value, marker != NULL ? marker : type);
+		return;
+	}
+	zv::Val traversed = pt_type_call_callable(&argv[1], 1, type);
+	if (UNEXPECTED(traversed.isUndef())) return;
+	traversed.intoReturnValue(return_value);
+}
+
 /* containsErrorType()'s traversal: static function (Type $type, callable
  * $traverse) use (&$contains): Type — $contains in the first state slot */
 void containsErrorTypeCallback(zval *contains, zval *state1, uint32_t argc, zval *argv, zval *return_value)
@@ -441,6 +510,11 @@ zv::Val pt_flow_sensitive_reads_with_reaching_writes(zval *reads, zval *object, 
 	return FlowSensitiveReads(Z_OBJ_P(reads)).withReachingWrites(object, scope);
 }
 
+zv::Val pt_flow_sensitive_reads_with_site_arguments(zval *readType, zval *object)
+{
+	return FlowSensitiveReads::withSiteArguments(readType, object);
+}
+
 bool pt_flow_sensitive_reads_record(zval *reads, zval *call, zval *type)
 {
 	FlowSensitiveReads(Z_OBJ_P(reads)).record(call, type);
@@ -492,6 +566,12 @@ PT_MINIT_REGISTRATION(pt_register_flow_sensitive_reads)
 		zval *object, *scope;
 		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, object, scope)) RETURN_THROWS();
 		PT_RETURN_VAL(FlowSensitiveReads(Z_OBJ_P(ZEND_THIS)).withReachingWrites(object, scope));
+	});
+
+	cls.method(sigs::withSiteArguments, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *readType, *object;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, readType, object)) RETURN_THROWS();
+		PT_RETURN_VAL(FlowSensitiveReads::withSiteArguments(readType, object));
 	});
 
 	cls.method(sigs::record, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -20,6 +20,11 @@ final class Box
 	 * @return (T is int ? 'int' : 'other')
 	 */
 	public function put(mixed $v): string { $this->v = $v; return is_int($v) ? 'int' : 'other'; }
+	/**
+	 * @param T $v
+	 * @return $this
+	 */
+	public function with(mixed $v): self { $this->v = $v; return $this; }
 }
 
 /** @template U */
@@ -72,6 +77,14 @@ function readSeesTheWriteOfItsOwnArgument(): void
 	$b = new Box('a');
 	assertType("'int'|'other'", $b->put(1));
 	assertType("Bug16041\Box<1|'a'>", $b);
+}
+
+function returnedObjectIsNotWhatTheReadSaw(): void
+{
+	$b = new Box(0);
+	$b->with('x');
+	fill($b);
+	assertType('Bug16041\Box<int>', $b);
 }
 
 function writtenWhereTheReadDoesNotSeeIt(): void

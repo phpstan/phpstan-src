@@ -4514,8 +4514,9 @@ check(($vapResults['php']['file / named / a / by ref'][1] ?? null) === true && (
 // ---- FlowSensitiveReads ----
 // isStraightLine() over statements in and out of loops, with the parent
 // types the ParentStmtTypesVisitor sets, and the bookkeeping of record() and
-// forget() across walks. withReachingWrites() needs an observing walk: the
-// NSRT corpus of walk-trace.php runs it.
+// forget() across walks. withReachingWrites() and withSiteArguments() need
+// the markers of an observing walk: the NSRT corpus of walk-trace.php runs
+// them.
 $fsrStmt = static function (string $class, mixed $parentTypes): \PhpParser\Node\Stmt {
 	$stmt = match ($class) {
 		\PhpParser\Node\Stmt\While_::class => new \PhpParser\Node\Stmt\While_(new \PhpParser\Node\Expr\Variable('x')),

@@ -478,9 +478,12 @@ final class MethodCallHandler implements ExprHandler
 				&& FlowSensitiveReads::isStraightLine($stmt, $reflectionScope)
 			) {
 				// the call's own arguments are written before it returns
-				$readObject = $flowSensitiveReads->withReachingWrites($calledOnType, $argsResult?->getScope() ?? $reflectionScope);
+				$readObject = $flowSensitiveReads->withReachingWrites($calledOnType, $argsResult !== null ? $argsResult->getScope() : $reflectionScope);
 				if ($readObject !== $calledOnType) {
-					$readType = $this->methodCallReturnTypeHelper->methodCallReturnType($reflectionScope, $readObject, $methodName, $expr, null, $argsResult) ?? new ErrorType();
+					$readType = FlowSensitiveReads::withSiteArguments(
+						$this->methodCallReturnTypeHelper->methodCallReturnType($reflectionScope, $readObject, $methodName, $expr, null, $argsResult) ?? new ErrorType(),
+						$calledOnType,
+					);
 					$flowSensitiveReads->record($expr, $readType);
 
 					return $shortCircuit($readType);

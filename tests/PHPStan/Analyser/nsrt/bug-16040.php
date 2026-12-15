@@ -22,8 +22,8 @@ function stringThenCounter(): void
 	$b = new Box(0);
 	$b->set('string');
 	$b->set($b->get() + 1); // TypeError at runtime: Unsupported operand types: string + int
-	assertType('Bug16040\\Box<0|1|\'string\'>', $b);
-	assertType('0|1|\'string\'', $b->get());
+	assertType('Bug16040\\Box<0|\'string\'>', $b);
+	assertType('0|\'string\'', $b->get());
 }
 
 function counterThenString(): void
@@ -40,5 +40,5 @@ function nestedCounter(): void
 	$b = new Box([0]);
 	$b->set(['string']);
 	$b->set([$b->get()[0] + 1]);
-	assertType('Bug16040\\Box<array{\'string\'}|array{0}|array{1}>', $b);
+	assertType('Bug16040\\Box<array{\'string\'}|array{0}>', $b);
 }

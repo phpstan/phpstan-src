@@ -139,6 +139,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(891, 0, 1121), /* processExpr return */
 	reg::packed(1167, 0, 985), /* resolveReturnType $reflectionScope */
 	reg::packed(1183, MAY_BE_BOOL), /* resolveReturnType $nativeTypesPromoted */
+	reg::packed(954, 0, 959), /* resolveReturnType $stmt */
 	reg::packed(866, 0, 1203), /* resolveReturnType $expr */
 	reg::packed(1234, 0, 1121), /* resolveReturnType $varResult */
 	reg::packed(1244, MAY_BE_NULL, 1121), /* resolveReturnType $nameResult */
@@ -175,10 +176,10 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 854 /* __construct */, 12, 0, 12, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 892 /* supports */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 1155 /* processExpr */, 7, 14, 7, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveReturnType = { { 1370 /* resolveReturnType */, 7, 22, 7, 29, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyTypes = { { 1617 /* specifyTypes */, 8, 30, 9, 39, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig defaultMethodCallNarrowing = { { 1630 /* defaultMethodCallNarrowing */, 5, 40, 5, 45, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isMethodCallNarrowable = { { 1657 /* isMethodCallNarrowable */, 4, 46, 4, 50, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveReturnType = { { 1370 /* resolveReturnType */, 8, 22, 8, 30, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyTypes = { { 1617 /* specifyTypes */, 8, 31, 9, 40, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig defaultMethodCallNarrowing = { { 1630 /* defaultMethodCallNarrowing */, 5, 41, 5, 46, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isMethodCallNarrowable = { { 1657 /* isMethodCallNarrowable */, 4, 47, 4, 51, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::MethodCallHandler

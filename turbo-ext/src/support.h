@@ -1415,6 +1415,14 @@ bool pt_unresolved_template_argument_type_new(zval *out, zval *site, zval *templ
 /* $marker->getSite() (borrowed; NULL = pending exception) / ->getTemplateName() (UNDEF = pending exception) */
 zval *pt_unresolved_template_argument_type_site(zval *marker);
 zv::Val pt_unresolved_template_argument_type_get_template_name(zval *marker);
+/* $marker->getInitialType() (the type or PHP null) / ->getDelegate() /
+ * ->withInitialType($initialType) ($initialType NULL for null) and
+ * UnresolvedTemplateArgumentType::unwrapBare($type), on instances of the
+ * shadowing class; UNDEF = pending exception */
+zv::Val pt_unresolved_template_argument_type_get_initial_type(zval *marker);
+zv::Val pt_unresolved_template_argument_type_get_delegate(zval *marker);
+zv::Val pt_unresolved_template_argument_type_with_initial_type(zval *marker, zval *initialType);
+zv::Val pt_unresolved_template_argument_type_unwrap_bare(zval *type);
 
 
 /* merged from the parallel port branch */
@@ -2205,7 +2213,7 @@ zv::Val pt_template_argument_frame_return_type_of_call(zval *acceptor, zval *sco
 /* new TemplateArgumentFrame($parent, $resolutions, $siteStatementIndexes)
  * ($parent / $resolutions NULL or IS_NULL for null, $siteStatementIndexes
  * NULL for []) */
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL);
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL, zval *flowSensitiveReads = NULL);
 /* $frame->observedInitialType($site, $templateName) (the type or PHP null) /
  * ->getWidenedTemplateArguments(); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_observed_initial_type(zval *frame, zval *site, zend_string *templateName);
@@ -2253,6 +2261,27 @@ zv::Val pt_template_argument_frame_resolve_unconstrained(zval *frame, zval *site
 zv::Val pt_template_argument_frame_resolution_cache_key_suffix(zval *frame);
 /* $frame->substituteResolutions($type); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_substitute_resolutions(zval *frame, zval *type);
+/* $frame->getFlowSensitiveReads() (the object or PHP null) /
+ * ->withFlowReadTypes($reads) / ->getFlowReadType($call) (the type or PHP
+ * null); UNDEF = pending exception */
+zv::Val pt_template_argument_frame_get_flow_sensitive_reads(zval *frame);
+zv::Val pt_template_argument_frame_with_flow_read_types(zval *frame, zval *reads);
+zv::Val pt_template_argument_frame_get_flow_read_type(zval *frame, zval *call);
+/* FlowSensitiveReads.cpp — new FlowSensitiveReads() / $reads->startWalk() /
+ * FlowSensitiveReads::isStraightLine($stmt, $scope) (false = pending
+ * exception) / $reads->withReachingWrites($object, $scope) / ->record($call,
+ * $type) (false = pending exception) / ->forget($call) / ->getReads() /
+ * whether getReads() is not []; on instances of the shadowing class (it is
+ * final); UNDEF = pending exception */
+extern zend_class_entry *pt_ce_flow_sensitive_reads;
+zv::Val pt_flow_sensitive_reads_new();
+void pt_flow_sensitive_reads_start_walk(zval *reads);
+[[nodiscard]] bool pt_flow_sensitive_reads_is_straight_line(zval *stmt, zval *scope, bool &out);
+zv::Val pt_flow_sensitive_reads_with_reaching_writes(zval *reads, zval *object, zval *scope);
+[[nodiscard]] bool pt_flow_sensitive_reads_record(zval *reads, zval *call, zval *type);
+void pt_flow_sensitive_reads_forget(zval *reads, zval *call);
+zv::Val pt_flow_sensitive_reads_get_reads(zval *reads);
+bool pt_flow_sensitive_reads_has_reads(zval *reads);
 
 /* MutatingScope.cpp — $scope->getCurrentTemplateArgumentFrame() / the
  * $scope->nativeTypesPromoted property */

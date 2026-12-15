@@ -72,6 +72,8 @@ final class TemplateArgumentFrame
 	 * @param array<string, Type> $sentResolutions the resolutions decided by where the values are sent - see resolveSent()
 	 * @param array<string, Type> $initialTypes while observing: the types the body's sites start their template arguments from instead of what they are inferred from - see observedInitialType()
 	 * @param array<string, array{Expr, TemplateType, int}> $widenedTemplateArguments resolved: the template arguments of the body's sites resolved to more than what was read out of their objects - the site, its template and its statement index, see getWidenedTemplateArguments()
+	 * @param FlowSensitiveReads|null $flowSensitiveReads while observing: where the reads outside of loops are recorded
+	 * @param array<int, array{Expr, Type}> $flowReadTypes resolved: spl_object_id() of a call => the call, what it reads - see getFlowReadType()
 	 */
 	public function __construct(
 		private readonly ?self $parent,
@@ -88,6 +90,8 @@ final class TemplateArgumentFrame
 		private readonly array $sentResolutions = [],
 		private readonly array $initialTypes = [],
 		private readonly array $widenedTemplateArguments = [],
+		private readonly ?FlowSensitiveReads $flowSensitiveReads = null,
+		private readonly array $flowReadTypes = [],
 	)
 	{
 	}
@@ -155,6 +159,8 @@ final class TemplateArgumentFrame
 			$this->sentResolutions,
 			$this->initialTypes,
 			$this->widenedTemplateArguments,
+			$this->flowSensitiveReads,
+			$this->flowReadTypes,
 		);
 	}
 
@@ -172,6 +178,59 @@ final class TemplateArgumentFrame
 		}
 
 		return $this->initialTypes[self::key($site, $templateName)] ?? null;
+	}
+
+	public function getFlowSensitiveReads(): ?FlowSensitiveReads
+	{
+		return $this->flowSensitiveReads;
+	}
+
+	/**
+	 * The resolved frame with what the reads outside of loops saw, with the
+	 * template arguments in it resolved.
+	 *
+	 * @param array<int, array{Expr, Type, int}> $reads
+	 */
+	public function withFlowReadTypes(array $reads): self
+	{
+		$flowReadTypes = [];
+		foreach ($reads as $id => [$call, $type]) {
+			$flowReadTypes[$id] = [$call, $this->substituteResolutions($type)];
+		}
+
+		return new self(
+			$this->parent,
+			$this->resolutions,
+			$this->siteStatementIndexes,
+			$this->closureSignatureBody,
+			$this->closureSignatureStmts,
+			$this->settledClosureSites,
+			$this->observingClosures,
+			$this->byRefSites,
+			$this->staticVariableTypes,
+			$this->staticVariableConditionalExpressions,
+			$this->resolvesTemplateArguments,
+			$this->sentResolutions,
+			$this->initialTypes,
+			$this->widenedTemplateArguments,
+			$this->flowSensitiveReads,
+			$flowReadTypes,
+		);
+	}
+
+	/**
+	 * What the call read out of an object while observing, when no write after
+	 * it reaches it - see FlowSensitiveReads. Null for a call that read the whole
+	 * template argument.
+	 */
+	public function getFlowReadType(Expr $call): ?Type
+	{
+		$read = $this->flowReadTypes[spl_object_id($call)] ?? null;
+		if ($read === null || $read[0] !== $call) {
+			return null;
+		}
+
+		return $read[1];
 	}
 
 	/**
@@ -244,6 +303,7 @@ final class TemplateArgumentFrame
 			staticVariableConditionalExpressions: $this->staticVariableConditionalExpressions,
 			resolvesTemplateArguments: $this->resolvesTemplateArguments,
 			sentResolutions: $this->sentResolutions,
+			flowReadTypes: $this->flowReadTypes,
 		);
 	}
 

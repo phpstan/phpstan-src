@@ -4511,6 +4511,85 @@ check(
 );
 check(($vapResults['php']['file / named / a / by ref'][1] ?? null) === true && ($vapResults['php']['class / positional / b / by ref'][2][0][1] ?? null) === 'string', 'VarAnnotationProcessor: the fixture assigns through named and positional tags: ' . json_encode([$vapResults['php']['file / named / a / by ref'] ?? null, $vapResults['php']['class / positional / b / by ref'] ?? null]));
 
+// ---- FlowSensitiveReads ----
+// isStraightLine() over statements in and out of loops, with the parent
+// types the ParentStmtTypesVisitor sets, and the bookkeeping of record() and
+// forget() across walks. withReachingWrites() needs an observing walk: the
+// NSRT corpus of walk-trace.php runs it.
+$fsrStmt = static function (string $class, mixed $parentTypes): \PhpParser\Node\Stmt {
+	$stmt = match ($class) {
+		\PhpParser\Node\Stmt\While_::class => new \PhpParser\Node\Stmt\While_(new \PhpParser\Node\Expr\Variable('x')),
+		default => new \PhpParser\Node\Stmt\Expression(new \PhpParser\Node\Expr\Variable('x')),
+	};
+	if ($parentTypes !== null) {
+		$stmt->setAttribute(\PHPStan\Parser\ParentStmtTypesVisitor::ATTRIBUTE_NAME, $parentTypes);
+	}
+	return $stmt;
+};
+$fsrStmts = [
+	'top level' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, null),
+	'in a method' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Class_::class, \PhpParser\Node\Stmt\ClassMethod::class]),
+	'in an if' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Stmt\If_::class]),
+	'in a foreach' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Stmt\Foreach_::class, \PhpParser\Node\Stmt\If_::class]),
+	'in a for' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\For_::class]),
+	'in a do' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Do_::class]),
+	'in a closure' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Expr\Closure::class]),
+	'a while' => $fsrStmt(\PhpParser\Node\Stmt\While_::class, [\PhpParser\Node\Stmt\Function_::class]),
+	'lowercase name' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, ['phpparser\node\stmt\while_']),
+	'foreign entries' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [1, null, ['x']]),
+	'not an array' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, 'PhpParser\Node\Stmt\While_'),
+];
+$fsrCalls = ['a' => new \PhpParser\Node\Expr\Variable('a'), 'b' => new \PhpParser\Node\Expr\Variable('b')];
+$fsrResults = [];
+foreach (['php' => \PHPStan\Analyser\Generics\FlowSensitiveReads::class, 'native' => \PHPStanTurbo\FlowSensitiveReads::class] as $side => $fsrClass) {
+	// each side unions and describes its own types
+	$fsrType = static fn (string $class, mixed ...$args) => $side === 'php' ? new $class(...$args) : new ('PHPStanTurbo\\' . substr($class, strrpos($class, '\\') + 1))(...$args);
+	$fsrPrecise = $side === 'php' ? \PHPStan\Type\VerbosityLevel::precise() : \PHPStanTurbo\VerbosityLevel::precise();
+	$r = [];
+	foreach ($fsrStmts as $label => $stmt) {
+		$r['isStraightLine ' . $label] = $fsrClass::isStraightLine($stmt, $vehScope);
+	}
+	$describeReads = static function (array $reads) use ($fsrCalls, $fsrPrecise): array {
+		$described = [];
+		foreach ($reads as $id => [$call, $type, $walk]) {
+			$described[array_search($call, $fsrCalls, true) . ($id === spl_object_id($call) ? '' : ' (foreign id)')] = [$type->describe($fsrPrecise), $walk];
+		}
+		ksort($described);
+		return $described;
+	};
+	$reads = new $fsrClass();
+	$steps = [
+		'walk 1' => static fn () => $reads->startWalk(),
+		'record a int' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\IntegerType::class)),
+		'record a string, same walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\StringType::class)),
+		'forget a, same walk' => static fn () => $reads->forget($fsrCalls['a']),
+		'record b null' => static fn () => $reads->record($fsrCalls['b'], $fsrType(\PHPStan\Type\NullType::class)),
+		'walk 2' => static fn () => $reads->startWalk(),
+		'forget b, later walk' => static fn () => $reads->forget($fsrCalls['b']),
+		'forget b again' => static fn () => $reads->forget($fsrCalls['b']),
+		'record a float, later walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\FloatType::class)),
+		'record a true, same walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\Constant\ConstantBooleanType::class, true)),
+	];
+	foreach ($steps as $label => $step) {
+		$step();
+		$r[$label] = $describeReads($reads->getReads());
+	}
+	$fsrResults[$side] = $r;
+}
+foreach ($fsrResults['php'] as $label => $described) {
+	check($described === ($fsrResults['native'][$label] ?? null), "FlowSensitiveReads parity ($label): " . json_encode($described) . ' vs ' . json_encode($fsrResults['native'][$label] ?? null));
+}
+check(
+	$fsrResults['php']['isStraightLine in a method'] === true
+	&& $fsrResults['php']['isStraightLine in a foreach'] === false
+	&& $fsrResults['php']['isStraightLine a while'] === false
+	&& $fsrResults['php']['record a string, same walk']['a'] === ['int|string', 1]
+	&& $fsrResults['php']['forget b, later walk'] === ['a' => ['int|string', 1]]
+	&& $fsrResults['php']['record a true, same walk']['a'] === ['float|true', 2],
+	'FlowSensitiveReads: the fixture exercises every arm: ' . json_encode($fsrResults['php']),
+);
+$covered[\PHPStan\Analyser\Generics\FlowSensitiveReads::class] = true;
+
 // ---- the analyser value classes ----
 // analyser-values.php builds the value objects on both sides from the same
 // scopes, nodes and types and compares every method's answer and the state.

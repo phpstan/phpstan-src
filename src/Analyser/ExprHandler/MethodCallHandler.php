@@ -21,6 +21,7 @@ use PHPStan\Analyser\ExprHandler\Helper\EarlyTerminatingCallHelper;
 use PHPStan\Analyser\ExprHandler\Helper\MethodCallReturnTypeHelper;
 use PHPStan\Analyser\ExprHandler\Helper\MethodThrowPointHelper;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
+use PHPStan\Analyser\Generics\FlowSensitiveReads;
 use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\MutatingScope;
@@ -227,6 +228,7 @@ final class MethodCallHandler implements ExprHandler
 			: fn (bool $nativeTypesPromoted): Type => $this->resolveReturnType(
 				$beforeScope,
 				$nativeTypesPromoted,
+				$stmt,
 				$expr,
 				$varResult,
 				$nameResult,
@@ -425,7 +427,7 @@ final class MethodCallHandler implements ExprHandler
 	 * branch builds a synthetic MethodCall priced on demand by the resolver.
 	 *
 	 */
-	private function resolveReturnType(MutatingScope $reflectionScope, bool $nativeTypesPromoted, MethodCall $expr, ExpressionResult $varResult, ?ExpressionResult $nameResult, ?ParametersAcceptor $preResolvedAcceptor, ?ArgsResult $argsResult): Type
+	private function resolveReturnType(MutatingScope $reflectionScope, bool $nativeTypesPromoted, Stmt $stmt, MethodCall $expr, ExpressionResult $varResult, ?ExpressionResult $nameResult, ?ParametersAcceptor $preResolvedAcceptor, ?ArgsResult $argsResult): Type
 	{
 		// the receiver (scope-dependent) is read from the operand result; the
 		// method reflection and dynamic-return-type extensions run on the
@@ -459,7 +461,34 @@ final class MethodCallHandler implements ExprHandler
 		};
 
 		if ($expr->name instanceof Identifier) {
-			return $shortCircuit($resolveMethod($expr->name->name, $expr));
+			$methodName = $expr->name->name;
+			$frame = $nativeTypesPromoted ? null : $reflectionScope->getCurrentTemplateArgumentFrame();
+			if ($frame !== null && !$frame->isObserving()) {
+				// what the read saw while observing, with the writes reaching it
+				$flowReadType = $frame->getFlowReadType($expr);
+				if ($flowReadType !== null) {
+					return $shortCircuit($flowReadType);
+				}
+			}
+			$flowSensitiveReads = $frame?->getFlowSensitiveReads();
+			if (
+				$flowSensitiveReads !== null
+				&& $frame->isObserving()
+				&& $calledOnType->hasUnresolvedTemplateArgumentType()
+				&& FlowSensitiveReads::isStraightLine($stmt, $reflectionScope)
+			) {
+				// the call's own arguments are written before it returns
+				$readObject = $flowSensitiveReads->withReachingWrites($calledOnType, $argsResult?->getScope() ?? $reflectionScope);
+				if ($readObject !== $calledOnType) {
+					$readType = $this->methodCallReturnTypeHelper->methodCallReturnType($reflectionScope, $readObject, $methodName, $expr, null, $argsResult) ?? new ErrorType();
+					$flowSensitiveReads->record($expr, $readType);
+
+					return $shortCircuit($readType);
+				}
+				$flowSensitiveReads->forget($expr);
+			}
+
+			return $shortCircuit($resolveMethod($methodName, $expr));
 		}
 
 		// dynamic method call $obj->$name(): resolve each possible name on the

@@ -109,7 +109,7 @@ function straightLine(): void
 {
 	$count = new Box(0);
 	$count->set($count->get() + 1);
-	assertType('Bug15430\Box<int<0, max>>', $count);
+	assertType('Bug15430\Box<0|1>', $count);
 }
 
 function loop(): void
@@ -127,7 +127,7 @@ function readIntoVariable(): void
 	$value = $name->get();
 	$value .= 'b';
 	$name->set($value);
-	assertType('Bug15430\Box<literal-string&lowercase-string&non-falsy-string>', $name);
+	assertType("Bug15430\\Box<'a'|'ab'>", $name);
 }
 
 function readThroughGenericFunction(): void
@@ -151,14 +151,14 @@ function emptyCollection(): void
 	$items = new Coll([]);
 	$items->add(1);
 	$items->add(($items->last() ?? 0) + 1);
-	assertType('Bug15430\Coll<int<1, max>>', $items);
+	assertType('Bug15430\Coll<1|2>', $items);
 }
 
 function withinTheBound(): void
 {
 	$count = new PositiveBox(1);
 	$count->set($count->get() + 1);
-	assertType('Bug15430\PositiveBox<int<1, max>>', $count);
+	assertType('Bug15430\PositiveBox<1|2>', $count);
 }
 
 function appendToList(): void
@@ -167,7 +167,7 @@ function appendToList(): void
 	$items = $list->get();
 	$items[] = 1;
 	$list->set($items);
-	assertType('Bug15430\Box<list<1>>', $list);
+	assertType('Bug15430\Box<array{}|array{1}>', $list);
 }
 
 function writtenBackUnchanged(): void

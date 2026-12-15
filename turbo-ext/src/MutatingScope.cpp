@@ -2674,28 +2674,32 @@ public:
 
 		zv::Val exprResult = storageFind(storage, expr);
 		if (UNEXPECTED(exprResult.isUndef())) return zv::Val();
+		bool containsNullsafe = false;
+		if (!exprResult.isNull()) {
+			if (UNEXPECTED(!pt_expression_result_contains_nullsafe(exprResult.raw(), containsNullsafe))) return zv::Val();
+		}
 		bool narrowable;
 		if (UNEXPECTED(!isNarrowableSpecifiedExpr(expr, narrowable))) return zv::Val();
-		if (narrowable) {
-			bool containsNullsafe = false;
-			if (!exprResult.isNull()) {
-				zend_object *resultObject = requireObject(exprResult, "containsNullsafe");
-				if (UNEXPECTED(resultObject == NULL)) return zv::Val();
-				if (UNEXPECTED(!pt_expression_result_contains_nullsafe(exprResult.raw(), containsNullsafe))) return zv::Val();
-			}
-			if (!containsNullsafe) {
-				if (UNEXPECTED(!requireSlot(PT_MS_PROP_NATIVE_TYPES_PROMOTED, "nativeTypesPromoted"))) return zv::Val();
-				zv::Val phpDoc = resolveScopeStateType(expr, slotBool(PT_MS_PROP_NATIVE_TYPES_PROMOTED));
-				if (UNEXPECTED(phpDoc.isUndef())) return zv::Val();
-				zv::Val native = resolveScopeStateType(expr, true);
-				if (UNEXPECTED(native.isUndef())) return zv::Val();
-				return typePair(std::move(phpDoc), std::move(native));
+		if (narrowable && !containsNullsafe) {
+			if (UNEXPECTED(!requireSlot(PT_MS_PROP_NATIVE_TYPES_PROMOTED, "nativeTypesPromoted"))) return zv::Val();
+			zv::Val phpDoc = resolveScopeStateType(expr, slotBool(PT_MS_PROP_NATIVE_TYPES_PROMOTED));
+			if (UNEXPECTED(phpDoc.isUndef())) return zv::Val();
+			zv::Val native = resolveScopeStateType(expr, true);
+			if (UNEXPECTED(native.isUndef())) return zv::Val();
+			return typePair(std::move(phpDoc), std::move(native));
+		}
+
+		bool answers = !exprResult.isNull();
+		if (answers && !containsNullsafe) {
+			if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), false, answers))) return zv::Val();
+			if (answers) {
+				if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), true, answers))) return zv::Val();
 			}
 		}
 
-		if (exprResult.isNull()) {
-			/* a call subject (or a synthetic plain-chain variant) is priced
-			 * on demand: one walk answers both flavours */
+		if (!answers) {
+			/* Reprocess a call evaluated on a narrower branch, or a synthetic
+			 * subject, on the application scope. One walk answers both flavours. */
 			zv::Val scope = thisToWalkScope();
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			if (UNEXPECTED(requireObject(scope, "toWalkScope") == NULL)) return zv::Val();

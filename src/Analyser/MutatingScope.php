@@ -1157,6 +1157,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// receiver state an active isset/?? ensure devices non-null, losing the
 		// short-circuit's null - its stored result keeps it.
 		$exprResult = $storage->findExpressionResult($expr);
+		$containsNullsafe = $exprResult !== null && $exprResult->containsNullsafe();
 		if (
 			(
 				($expr instanceof Expr\Variable && is_string($expr->name))
@@ -1168,7 +1169,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				// application otherwise)
 				|| ($expr instanceof Expr\MethodCall && $expr->name instanceof Identifier && !$expr->isPartialFunctionApplication() && $expr->getArgs() === [])
 			)
-			&& ($exprResult === null || !$exprResult->containsNullsafe())
+			&& !$containsNullsafe
 		) {
 			return [
 				$this->resolveScopeStateType($expr, $this->nativeTypesPromoted),
@@ -1177,11 +1178,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		$result = $exprResult;
-		if ($result === null) {
-			// a call subject (or a synthetic plain-chain variant) is priced on
-			// demand: one walk answers both flavours. Not memoized - a census
-			// showed repeat asks for the same unstored subject on one scope
-			// never happen (0 hits across corpora)
+		if ($result === null || (!$containsNullsafe && (!$result->answersOnScope($this, false) || !$result->answersOnScope($this, true)))) {
+			// A call may have been evaluated on a narrower branch. Reprocess it
+			// on the application scope when the result cannot answer there.
+			// One walk answers both flavours, including for synthetic subjects.
 			$scope = $this->toWalkScope();
 			$result = $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
 				$expr,

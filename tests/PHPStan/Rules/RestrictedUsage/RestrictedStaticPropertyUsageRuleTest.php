@@ -13,6 +13,8 @@ use PHPUnit\Framework\Attributes\RequiresPhp;
 class RestrictedStaticPropertyUsageRuleTest extends RuleTestCase
 {
 
+	private bool $checkUnionTypes = true;
+
 	protected function getRule(): TRule
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -23,7 +25,7 @@ class RestrictedStaticPropertyUsageRuleTest extends RuleTestCase
 				$reflectionProvider,
 				checkNullables: true,
 				checkThisOnly: false,
-				checkUnionTypes: true,
+				checkUnionTypes: $this->checkUnionTypes,
 				checkExplicitMixed: true,
 				checkImplicitMixed: true,
 				checkBenevolentUnionTypes: false,
@@ -76,6 +78,38 @@ class RestrictedStaticPropertyUsageRuleTest extends RuleTestCase
 			[
 				'Cannot access $foo',
 				122,
+			],
+			[
+				'Cannot access $foo',
+				171,
+			],
+			[
+				'Cannot access $foo',
+				176,
+			],
+			[
+				'Cannot access $foo',
+				181,
+			],
+			[
+				'Cannot access $foo',
+				192,
+			],
+			[
+				'Cannot access $foo',
+				203,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug15681WithoutCheckingUnionTypes(): void
+	{
+		$this->checkUnionTypes = false;
+		$this->analyse([__DIR__ . '/data/bug-15681-static-property-union.php'], [
+			[
+				'Cannot access $foo',
+				24,
 			],
 		]);
 	}

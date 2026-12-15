@@ -413,7 +413,8 @@ private:
 	/* inferTypeArguments($classReflection, $uninferredVariance, $subjectType):
 	 * the generic class with the type arguments the subject's known supertypes
 	 * determine, the rest with $uninferredVariance (star projections, or the
-	 * defaults or bounds), each union member on its own */
+	 * defaults or bounds), each union member on its own; a member that is
+	 * already an object of the class stays as it is */
 	static zv::Val inferTypeArguments(zval *classReflection, zval *uninferredVariance, zval *subjectType)
 	{
 		// a copy: the singleton lives in the variance registry, which creating another variance may reallocate
@@ -437,6 +438,8 @@ private:
 			zend_type_error("PHPStan\\Reflection\\ClassReflection::getName(): Return value must be of type string, %s returned", zend_zval_value_name(name.raw()));
 			return zv::Val();
 		}
+		zv::Val classType = newObjectType(name.raw());
+		if (UNEXPECTED(classType.isUndef())) return zv::Val();
 
 		zv::Val members;
 		if (zv::Ref(subjectType).instanceOf(pt_ce_union_type)) {
@@ -458,6 +461,12 @@ private:
 			zv::Val isObject = pt_type_call(Z_OBJ_P(memberType), PT_LC("isobject"), 0, NULL);
 			if (UNEXPECTED(isObject.isUndef())) return zv::Val();
 			if (pt_trinary_value(Z_OBJ_P(isObject.raw())) == PT_TRI_NO) continue;
+			zend_long holdsMember = isSuperTypeOfValue(classType.raw(), memberType);
+			if (UNEXPECTED(holdsMember < 0)) return zv::Val();
+			if (holdsMember == PT_TRI_YES) {
+				narrowedTypes.push(zv::Val::copyOf(zv::Ref(memberType)));
+				continue;
+			}
 
 			zv::Val knownClassReflections = pt_type_op(Z_OBJ_P(memberType), PT_OP_GET_OBJECT_CLASS_REFLECTIONS, 0, NULL);
 			if (UNEXPECTED(knownClassReflections.isUndef())) return zv::Val();

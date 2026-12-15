@@ -154,6 +154,37 @@ final class FlowSensitiveReads
 		});
 	}
 
+	/**
+	 * What the read returned, with the object's own markers in it - an object
+	 * like `$this` carries the site - put back as they are on $object: what the
+	 * read saw must not become what the site was inferred from. A value read
+	 * out of the object holds no marker (see UnresolvedTemplateArgumentType::unwrapBare()).
+	 */
+	public static function withSiteArguments(Type $readType, Type $object): Type
+	{
+		if (!$readType->hasUnresolvedTemplateArgumentType()) {
+			return $readType;
+		}
+
+		$markers = [];
+		TypeTraverser::map($object, static function (Type $type, callable $traverse) use (&$markers): Type {
+			if ($type instanceof UnresolvedTemplateArgumentType) {
+				$markers[self::key($type)] = $type;
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return TypeTraverser::map($readType, static function (Type $type, callable $traverse) use ($markers): Type {
+			if ($type instanceof UnresolvedTemplateArgumentType) {
+				return $markers[self::key($type)] ?? $type;
+			}
+
+			return $traverse($type);
+		});
+	}
+
 	public function record(Expr $call, Type $type): void
 	{
 		$id = spl_object_id($call);

@@ -994,12 +994,14 @@ private:
 			pt_flow_sensitive_reads_forget(flowSensitiveReads.raw(), expr);
 			return zv::Val::null();
 		}
-		zv::Val readType = pt_method_call_return_type_helper_method_call_return_type(OBJ_PROP_NUM(self, slots::methodCallReturnTypeHelper), reflectionScope, readObject.raw(), methodName, expr, NULL, argsResult);
-		if (UNEXPECTED(readType.isUndef())) return zv::Val();
-		if (readType.isNull()) {
-			readType = pt_type_new_error_type();
-			if (UNEXPECTED(readType.isUndef())) return zv::Val();
+		zv::Val returnType = pt_method_call_return_type_helper_method_call_return_type(OBJ_PROP_NUM(self, slots::methodCallReturnTypeHelper), reflectionScope, readObject.raw(), methodName, expr, NULL, argsResult);
+		if (UNEXPECTED(returnType.isUndef())) return zv::Val();
+		if (returnType.isNull()) {
+			returnType = pt_type_new_error_type();
+			if (UNEXPECTED(returnType.isUndef())) return zv::Val();
 		}
+		zv::Val readType = pt_flow_sensitive_reads_with_site_arguments(returnType.raw(), calledOnType);
+		if (UNEXPECTED(readType.isUndef())) return zv::Val();
 		if (UNEXPECTED(!pt_flow_sensitive_reads_record(flowSensitiveReads.raw(), expr, readType.raw()))) return zv::Val();
 		return readType;
 	}

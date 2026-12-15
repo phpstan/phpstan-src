@@ -2276,6 +2276,8 @@ zv::Val pt_flow_sensitive_reads_new();
 void pt_flow_sensitive_reads_start_walk(zval *reads);
 [[nodiscard]] bool pt_flow_sensitive_reads_is_straight_line(zval *stmt, zval *scope, bool &out);
 zv::Val pt_flow_sensitive_reads_with_reaching_writes(zval *reads, zval *object, zval *scope);
+/* FlowSensitiveReads::withSiteArguments($readType, $object) */
+zv::Val pt_flow_sensitive_reads_with_site_arguments(zval *readType, zval *object);
 [[nodiscard]] bool pt_flow_sensitive_reads_record(zval *reads, zval *call, zval *type);
 void pt_flow_sensitive_reads_forget(zval *reads, zval *call);
 zv::Val pt_flow_sensitive_reads_get_reads(zval *reads);

@@ -41,16 +41,18 @@ inline constexpr char strings[] =
 	"object\0" /* 88 */
 	"PHPStan\\Type\\Type\0" /* 95 */
 	"withReachingWrites\0" /* 113 */
-	"call\0" /* 132 */
-	"PhpParser\\Node\\Expr\0" /* 137 */
-	"type\0" /* 157 */
-	"record\0" /* 162 */
-	"forget\0" /* 169 */
-	"getReads\0" /* 176 */
-	"containsErrorType\0" /* 185 */
-	"marker\0" /* 203 */
-	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 210 */
-	"key"; /* 262 */
+	"readType\0" /* 132 */
+	"withSiteArguments\0" /* 141 */
+	"call\0" /* 159 */
+	"PhpParser\\Node\\Expr\0" /* 164 */
+	"type\0" /* 184 */
+	"record\0" /* 189 */
+	"forget\0" /* 196 */
+	"getReads\0" /* 203 */
+	"containsErrorType\0" /* 212 */
+	"marker\0" /* 230 */
+	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 237 */
+	"key"; /* 289 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_VOID), /* startWalk return */
 	reg::packed(11, 0, 16), /* isStraightLine $stmt */
@@ -59,15 +61,18 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(88, 0, 95), /* withReachingWrites $object */
 	reg::packed(36, 0, 42), /* withReachingWrites $scope */
 	reg::packed(0, 0, 95), /* withReachingWrites return */
-	reg::packed(132, 0, 137), /* record $call */
-	reg::packed(157, 0, 95), /* record $type */
+	reg::packed(132, 0, 95), /* withSiteArguments $readType */
+	reg::packed(88, 0, 95), /* withSiteArguments $object */
+	reg::packed(0, 0, 95), /* withSiteArguments return */
+	reg::packed(159, 0, 164), /* record $call */
+	reg::packed(184, 0, 95), /* record $type */
 	reg::packed(0, MAY_BE_VOID), /* record return */
-	reg::packed(132, 0, 137), /* forget $call */
+	reg::packed(159, 0, 164), /* forget $call */
 	reg::packed(0, MAY_BE_VOID), /* forget return */
 	reg::packed(0, MAY_BE_ARRAY), /* getReads return */
-	reg::packed(157, 0, 95), /* containsErrorType $type */
+	reg::packed(184, 0, 95), /* containsErrorType $type */
 	reg::packed(0, MAY_BE_BOOL), /* containsErrorType return */
-	reg::packed(203, 0, 210), /* key $marker */
+	reg::packed(230, 0, 237), /* key $marker */
 	reg::packed(0, MAY_BE_STRING), /* key return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -78,11 +83,12 @@ namespace sig {
 inline constexpr sigtab::Sig startWalk = { { 1 /* startWalk */, 0, 0, 0, 0, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isStraightLine = { { 73 /* isStraightLine */, 2, 1, 2, 3, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig withReachingWrites = { { 113 /* withReachingWrites */, 2, 4, 2, 6, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig record = { { 162 /* record */, 2, 7, 2, 9, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig forget = { { 169 /* forget */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReads = { { 176 /* getReads */, 0, 12, 0, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig containsErrorType = { { 185 /* containsErrorType */, 1, 13, 1, 14, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig key = { { 262 /* key */, 1, 15, 1, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withSiteArguments = { { 141 /* withSiteArguments */, 2, 7, 2, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig record = { { 189 /* record */, 2, 10, 2, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig forget = { { 196 /* forget */, 1, 13, 1, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReads = { { 203 /* getReads */, 0, 15, 0, 15, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig containsErrorType = { { 212 /* containsErrorType */, 1, 16, 1, 17, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig key = { { 289 /* key */, 1, 18, 1, 19, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::FlowSensitiveReads

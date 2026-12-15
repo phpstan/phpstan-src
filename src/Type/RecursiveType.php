@@ -9,11 +9,14 @@ use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Traits\DelegatingTypeTrait;
+use function array_filter;
 use function array_key_exists;
 use function array_pop;
+use function array_values;
 use function count;
 use function in_array;
 use function spl_object_id;
@@ -330,6 +333,77 @@ final class RecursiveType implements CompoundType
 		});
 
 		return $found ? self::holdingBoth($body, $id, $previous, $next) : null;
+	}
+
+	/**
+	 * The type of a value written back wrapped in a generic object around what was read
+	 * out, like `$box->set(new Node($box->get()))`: where a type argument is $read, the
+	 * type holds itself instead. The members that do not hold it, like the null of
+	 * `__recursive<Node<__recursion|null>>|null`, stay outside of the type that contains
+	 * itself, as in the types loops nest values in, so that removing null finds them.
+	 * Null when no type argument is $read.
+	 */
+	public static function fromNestedRead(Type $type, Type $read): ?Type
+	{
+		$id = self::freeId($type);
+		$reference = new RecursiveTypeReference($id, null);
+		$found = false;
+		$replaced = TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($read, $reference, &$found): Type {
+			if ($type instanceof GenericObjectType) {
+				$type = $type->traverse(static function (Type $argument) use ($read, $reference, &$found): Type {
+					if (!$argument->equals($read)) {
+						return $argument;
+					}
+
+					$found = true;
+					return $reference;
+				});
+			}
+
+			return $traverse($type);
+		});
+		if (!$found) {
+			return null;
+		}
+
+		$holding = [];
+		$holdingClasses = [];
+		$ends = [];
+		foreach ($replaced instanceof UnionType ? $replaced->getTypes() : [$replaced] as $member) {
+			if (!self::hasFreeReferences($member, $id)) {
+				$ends[] = $member;
+				continue;
+			}
+			$holding[] = $member;
+			foreach ($member->getObjectClassNames() as $className) {
+				$holdingClasses[$className] = true;
+			}
+		}
+		// a generic object the type holds itself in stands for the ones of the same class
+		// nested around a value read earlier, like the `Node<null>` next to `Node<__recursion>`
+		$ends = array_values(array_filter($ends, static function (Type $end) use ($holdingClasses): bool {
+			$classNames = $end->getObjectClassNames();
+			return count($classNames) !== 1 || !isset($holdingClasses[$classNames[0]]);
+		}));
+		if ($holding === []) {
+			return null;
+		}
+
+		$body = TypeCombinator::union(...$holding);
+		if ($ends !== []) {
+			$body = TypeTraverser::map($body, static function (Type $type, callable $traverse) use ($id, $ends): Type {
+				if ($type instanceof RecursiveTypeReference && $type->getId() === $id) {
+					return TypeCombinator::union($type, ...$ends);
+				}
+
+				return $traverse($type);
+			});
+		}
+		if (!self::isGuarded($body, $id)) {
+			return null;
+		}
+
+		return TypeCombinator::union(new self($body, $id, null), ...$ends);
 	}
 
 	/** An id no recursive type in the type has, which would bind the new references. */

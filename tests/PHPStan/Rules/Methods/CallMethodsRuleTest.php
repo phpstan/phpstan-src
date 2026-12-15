@@ -4805,6 +4805,20 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15430.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16041(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = false;
+		$this->analyse([__DIR__ . '/data/bug-16041.php'], [
+			[
+				'Call to an undefined method Bug16041Rule\Node<*RECURSION*|null>::nonexistent().',
+				31,
+			],
+		]);
+	}
+
 	public function testBug15431(): void
 	{
 		$this->checkThisOnly = false;

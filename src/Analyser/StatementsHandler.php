@@ -34,12 +34,15 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FileTypeMapper;
+use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
+use PHPStan\Type\RecursiveType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\UnionType;
 use function array_column;
 use function array_fill_keys;
@@ -1808,6 +1811,10 @@ final class StatementsHandler
 		}
 		/** @var array<string, Type> $initialTypes */
 		$initialTypes = [];
+		/** @var array<string, array{Type, Type}> $guesses */
+		$guesses = [];
+		/** @var array<string, true> $rejectedGuesses */
+		$rejectedGuesses = [];
 		$widened = $frame->getWidenedTemplateArguments();
 		$count = 0;
 		do {
@@ -1823,6 +1830,25 @@ final class StatementsHandler
 					continue;
 				}
 				$previous = $initialTypes[$key] ?? null;
+				if (isset($guesses[$key])) {
+					// the walk whose reads returned the guess put more in: the
+					// walks go on from the one before it
+					[$previous, $resolution] = $guesses[$key];
+					unset($guesses[$key]);
+					$rejectedGuesses[$key] = true;
+				} elseif ($previous !== null && !isset($rejectedGuesses[$key])) {
+					// a read written back nested in a generic object holds at a
+					// type that contains itself, which one more walk confirms
+					$guess = RecursiveType::fromNestedRead($resolution, $previous);
+					if ($guess !== null) {
+						$guesses[$key] = [$previous, $resolution];
+						$initialTypes[$key] = $guess;
+						continue;
+					}
+				}
+				if ($previous !== null) {
+					$resolution = self::generalizeNestedReads($resolution, $previous);
+				}
 				$initialTypes[$key] = $previous === null ? $resolution : $this->joinStaticVariableTypes($bodyScope, [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$previous, $previous]], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$resolution, $resolution]], true)[self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE][0];
 			}
 
@@ -1856,6 +1882,25 @@ final class StatementsHandler
 		} while ($widened !== [] && !$giveUp);
 
 		return $frame;
+	}
+
+	/**
+	 * The walk's resolution with mixed for the type arguments of its generic
+	 * objects that are what the reads returned, like the `Node<T>` of
+	 * `$box->set(new Node($box->get()))`, when the type that contains itself
+	 * did not hold: the next walk would read the resolution and nest it there
+	 * again, one level deeper on every walk, and only mixed holds an invariant
+	 * argument at every depth.
+	 */
+	private static function generalizeNestedReads(Type $resolution, Type $read): Type
+	{
+		return TypeTraverser::map($resolution, static function (Type $type, callable $traverse) use ($read): Type {
+			if ($type instanceof GenericObjectType) {
+				$type = $type->traverse(static fn (Type $argument): Type => $argument->equals($read) ? new MixedType() : $argument);
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	/** The scope with the facts the observation pass collected from $recordedEntry to $recordedExit. */

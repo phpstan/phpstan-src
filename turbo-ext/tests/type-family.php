@@ -8381,7 +8381,9 @@ $observations['native PHPStan\Type\ValueSet'] = (new ReflectionMethod(\PHPStan\T
 	foreach ($operands as $name => $operand) {
 		$r["exponentiate $name int7"] = $catching(static fn () => $operand->exponentiate($int(7)));
 	}
-	$r['resolveConstantArrayTypeComparison callback'] = $catching(static fn () => $viewResult($private('resolveConstantArrayTypeComparison', $operands['constArray'], $operands['constArray'], static fn ($a, $b) => new \PHPStan\Type\TypeResult(new \PHPStan\Type\BooleanType(), ['reason']))));
+	foreach ([true, false] as $keyOrderMatters) {
+		$r['resolveConstantArrayTypeComparison callback ' . ($keyOrderMatters ? 'ordered' : 'unordered')] = $catching(static fn () => $viewResult($private('resolveConstantArrayTypeComparison', $operands['constArray'], $operands['constArray'], static fn ($a, $b) => new \PHPStan\Type\TypeResult(new \PHPStan\Type\BooleanType(), ['reason']), $keyOrderMatters)));
+	}
 	$shapes = [
 		'empty' => new \PHPStan\Type\Constant\ConstantArrayType([], []),
 		'a' => new \PHPStan\Type\Constant\ConstantArrayType([$str('a')], [$int(1)]),
@@ -8389,6 +8391,8 @@ $observations['native PHPStan\Type\ValueSet'] = (new ReflectionMethod(\PHPStan\T
 		'ab' => new \PHPStan\Type\Constant\ConstantArrayType([$str('a'), $str('b')], [$int(1), $str('x')]),
 		'aOptionalB' => new \PHPStan\Type\Constant\ConstantArrayType([$str('a'), $str('b')], [$int(1), $str('x')], [0], [0]),
 		'ba' => new \PHPStan\Type\Constant\ConstantArrayType([$str('b'), $str('a')], [$str('x'), $int(1)]),
+		'b' => new \PHPStan\Type\Constant\ConstantArrayType([$str('b')], [$str('x')]),
+		'bOptionalA' => new \PHPStan\Type\Constant\ConstantArrayType([$str('b'), $str('a')], [$str('x'), $int(1)], [0], [1]),
 		'aString' => new \PHPStan\Type\Constant\ConstantArrayType([$str('a')], [$str('1')]),
 		'aInt' => new \PHPStan\Type\Constant\ConstantArrayType([$str('a')], [new \PHPStan\Type\IntegerType()]),
 	];

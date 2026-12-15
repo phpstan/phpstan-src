@@ -220,10 +220,12 @@ final class TraitUseHandler implements StmtHandler
 					$methods = [];
 					$methodPositions = [];
 					foreach ($stmts as $i => $stmt) {
-						if ($stmt instanceof Node\Stmt\ClassMethod) {
-							$methods[] = $stmt;
-							$methodPositions[] = $i;
+						if (!$stmt instanceof Node\Stmt\ClassMethod) {
+							continue;
 						}
+
+						$methods[] = $stmt;
+						$methodPositions[] = $i;
 					}
 					usort($methods, static fn (Node\Stmt\ClassMethod $a, Node\Stmt\ClassMethod $b): int => $a->getAttribute(PreservedPropertiesVisitor::RANK_ATTRIBUTE_NAME, -1) <=> $b->getAttribute(PreservedPropertiesVisitor::RANK_ATTRIBUTE_NAME, -1));
 					foreach ($methodPositions as $rank => $i) {

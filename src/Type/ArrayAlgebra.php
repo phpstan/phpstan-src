@@ -44,20 +44,20 @@ final class ArrayAlgebra
 	private const SPLIT_SHAPES_LIMIT = 64;
 
 	/**
-	 * Whether the union accepts each of the shapes the shape splits into, where
-	 * no member accepts the shape itself.
+	 * Whether each of the shapes the shape splits into is a subtype of a member
+	 * of the union, where no member accepts the shape itself.
 	 *
 	 * tryUnionConstantArray() merges shapes that differ at one key into one
 	 * shape, which a union of the shapes it merged no longer accepts member by
 	 * member - UnionType::accepts() splits it back with this, as it accepts
 	 * `array{int|string}` by `list<int>|list<string>`. Only a shape no member
-	 * accepts is split again, at its next key, so the shapes counted against
+	 * holds is split again, at its next key, so the shapes counted against
 	 * SPLIT_SHAPES_LIMIT are those it builds, not the product over all keys:
 	 * `array{type: 'a'|'b', f1: bool, f2: int<0, 100>}` is accepted by
 	 * `array{type: 'a', f1: bool, f2: int<0, 100>}|array{type: 'b', f1: bool, f2: int<0, 100>}`
 	 * once split at `type`.
 	 */
-	public static function acceptsSplitConstantArray(UnionType $union, ConstantArrayType $array, bool $strictTypes): bool
+	public static function acceptsSplitConstantArray(UnionType $union, ConstantArrayType $array): bool
 	{
 		$pending = [$array];
 		$shapesCount = 1;
@@ -69,7 +69,7 @@ final class ArrayAlgebra
 			$shapesCount += count($parts) - 1;
 			foreach ($parts as $part) {
 				foreach ($union->getTypes() as $innerType) {
-					if ($innerType->accepts($part, $strictTypes)->yes()) {
+					if ($innerType->isSuperTypeOf($part)->yes()) {
 						continue 2;
 					}
 				}

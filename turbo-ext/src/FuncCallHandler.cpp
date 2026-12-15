@@ -2239,6 +2239,22 @@ private:
 			zv::Val resolvedType = getDynamicFunctionReturnType(reflectionScope, normalizedNode.raw(), functionReflection.raw(), argsResult);
 			if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
 			if (!resolvedType.isNull()) return resolvedType;
+		} else {
+			zv::Val calls = normalizeUnpackedArguments(expr, parametersAcceptor.raw(), reflectionScope, argsResult);
+			if (UNEXPECTED(calls.isUndef())) return zv::Val();
+			zv::Arr types = zv::Arr::empty();
+			for (auto entry : zv::ArrRef(calls.raw())) {
+				zv::Val resolvedType = getDynamicFunctionReturnType(reflectionScope, entry.value().raw(), functionReflection.raw(), argsResult);
+				if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
+				if (resolvedType.isNull()) {
+					types = zv::Arr::empty();
+					break;
+				}
+				types.push(std::move(resolvedType));
+			}
+			if (countOf(types.raw()) != 0) {
+				return pt_type_combinator_union(countOf(types.raw()), types.table()->arPacked);
+			}
 		}
 
 		// the typeCallback keeps void; ExpressionResult projects void->null for
@@ -2637,6 +2653,189 @@ private:
 
 		out = remember || isPure == PT_TRI_YES;
 		return true;
+	}
+
+	static zv::Val typedArgument(zval *type, zval *name)
+	{
+		zv::Val value = pt_type_new(PT_CLASS_TYPE_EXPR, 1, type);
+		if (UNEXPECTED(value.isUndef())) return zv::Val();
+		if (name == NULL) return pt_type_new(PT_CLASS_ARG, 1, value.raw());
+
+		zv::Val identifier = pt_name_node_new(PT_CLASS_IDENTIFIER, name);
+		if (UNEXPECTED(identifier.isUndef())) return zv::Val();
+		zval disabled;
+		ZVAL_FALSE(&disabled);
+		zv::Arr attributes = zv::Arr::empty();
+		zv::Args constructor{value.raw(), &disabled, &disabled, attributes.raw(), identifier.raw()};
+		return pt_type_new(PT_CLASS_ARG, 5, constructor);
+	}
+
+	static zv::Val reorderExpandedCall(zval *expr, zval *acceptor, zval *args, zval *attributes)
+	{
+		zval *name = nodeProp(pt_fch_name_site, expr, PT_LC("name"));
+		if (UNEXPECTED(name == NULL)) return zv::Val();
+		zv::Args constructor{name, args, attributes};
+		zv::Val expanded = pt_type_new(PT_CLASS_FUNC_CALL, 3, constructor);
+		if (UNEXPECTED(expanded.isUndef())) return zv::Val();
+		return ptcall::reorderFuncArguments(acceptor, expanded.raw());
+	}
+
+	/* Mirrors normalizeUnpackedArguments(). */
+	static zv::Val normalizeUnpackedArguments(zval *expr, zval *acceptor, zval *scope, zval *argsResult)
+	{
+		zv::Val variadic = pt_parameters_acceptor_call(acceptor, PT_PA_IS_VARIADIC);
+		if (UNEXPECTED(variadic.isUndef())) return zv::Val();
+		if (zend_is_true(variadic.raw())) return zv::Val(zv::Arr::empty());
+
+		zv::Arr forms = zv::Arr::empty();
+		zv::Arr expanded = zv::Arr::empty();
+		zval *attributesSlot = nodeProp(pt_fch_attributes_site, expr, PT_LC("attributes"));
+		if (UNEXPECTED(attributesSlot == NULL)) return zv::Val();
+		zv::Val attributes = pt_attributes_without_expression_key(attributesSlot);
+		zv::Val args = callArgs(expr);
+		if (UNEXPECTED(args.isUndef())) return zv::Val();
+		for (auto entry : zv::ArrRef(args.raw())) {
+			zval *arg = entry.value().raw();
+			zval *unpack = nodeProp(pt_fch_arg_unpack_site, arg, PT_LC("unpack"));
+			if (UNEXPECTED(unpack == NULL)) return zv::Val();
+			if (!zend_is_true(unpack)) {
+				expanded.push(zv::Ref(arg));
+				continue;
+			}
+
+			zval *value = nodeProp(pt_fch_arg_value_site, arg, PT_LC("value"));
+			if (UNEXPECTED(value == NULL)) return zv::Val();
+			zv::Val result = pt_args_result_require_arg_result(argsResult, value);
+			if (UNEXPECTED(result.isUndef())) return zv::Val();
+			zv::Val type = pt_expression_result_get_type_on_scope(result.raw(), scope, false);
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			if (!instanceof_function(Z_OBJCE_P(type.raw()), pt_ce_constant_array_type)) {
+				zend_long isList = pt_type_op_trinary(Z_OBJ_P(type.raw()), PT_OP_IS_LIST, 0, NULL);
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+				if (isList != PT_TRI_YES) return zv::Val(std::move(forms));
+				return normalizeVariableList(expr, acceptor, type.raw(), attributes.raw(), args.raw());
+			}
+
+			zv::Val unsealed = pt_type_call(Z_OBJ_P(type.raw()), PT_LC("isunsealed"), 0, NULL);
+			if (UNEXPECTED(unsealed.isUndef())) return zv::Val();
+			zv::Val optionalKeys = typeOp(type.raw(), PT_OP_GET_OPTIONAL_KEYS, "getOptionalKeys");
+			if (UNEXPECTED(optionalKeys.isUndef())) return zv::Val();
+			if (pt_trinary_value(Z_OBJ_P(unsealed.raw())) == PT_TRI_YES || countOf(optionalKeys.raw()) != 0) return zv::Val(std::move(forms));
+
+			zv::Val keys = typeOp(type.raw(), PT_OP_GET_KEY_TYPES, "getKeyTypes");
+			if (UNEXPECTED(keys.isUndef())) return zv::Val();
+			if (countOf(keys.raw()) > 1) {
+				zv::Val orderKnown = pt_type_call(Z_OBJ_P(type.raw()), PT_LC("iskeyorderknown"), 0, NULL);
+				if (UNEXPECTED(orderKnown.isUndef())) return zv::Val();
+				if (!zend_is_true(orderKnown.raw())) return zv::Val(std::move(forms));
+			}
+			zv::Val values = typeOp(type.raw(), PT_OP_GET_VALUE_TYPES, "getValueTypes");
+			if (UNEXPECTED(values.isUndef())) return zv::Val();
+			for (auto key : zv::ArrRef(keys.raw())) {
+				zval *keyType = key.value().raw();
+				zv::Val name = zv::Val::null();
+				if (instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_string_type)) {
+					name = pt_type_call(Z_OBJ_P(keyType), PT_LC("getvalue"), 0, NULL);
+					if (UNEXPECTED(name.isUndef())) return zv::Val();
+				}
+				zval *valueType = arrayIndex(values.raw(), key.indexKey());
+				if (UNEXPECTED(valueType == NULL)) return zv::Val();
+				zv::Val expandedArg = typedArgument(valueType, name.isNull() ? NULL : name.raw());
+				if (UNEXPECTED(expandedArg.isUndef())) return zv::Val();
+				expanded.push(std::move(expandedArg));
+			}
+		}
+
+		zv::Val normalized = reorderExpandedCall(expr, acceptor, expanded.raw(), attributes.raw());
+		if (UNEXPECTED(normalized.isUndef())) return zv::Val();
+		if (!normalized.isNull()) forms.push(std::move(normalized));
+		return zv::Val(std::move(forms));
+	}
+
+	/* Mirrors normalizeVariableList(). */
+	static zv::Val normalizeVariableList(zval *expr, zval *acceptor, zval *list, zval *attributes, zval *args)
+	{
+		zv::Val parametersHold;
+		zval *parameters = pt_parameters_acceptor_parameters(acceptor, parametersHold);
+		if (UNEXPECTED(parameters == NULL)) return zv::Val();
+		zv::Arr positions = zv::Arr::empty();
+		for (auto parameter : zv::ArrRef(parameters)) {
+			zv::Val name = pt_parameter_reflection_call(parameter.value().raw(), PT_PR_GET_NAME);
+			if (UNEXPECTED(name.isUndef())) return zv::Val();
+			zval position;
+			ZVAL_LONG(&position, parameter.indexKey());
+			positions.separate();
+			zend_hash_update(positions.table(), Z_STR_P(name.raw()), &position);
+		}
+
+		zv::Arr positional = zv::Arr::empty();
+		zv::Arr named = zv::Arr::empty();
+		zv::Arr namedPositions = zv::Arr::empty();
+		bool unpacked = false;
+		uint32_t maxSize = countOf(parameters);
+		for (auto entry : zv::ArrRef(args)) {
+			zval *arg = entry.value().raw();
+			zval *unpack = nodeProp(pt_fch_arg_unpack_site, arg, PT_LC("unpack"));
+			zval *name = nodeProp(pt_fch_arg_name_site, arg, PT_LC("name"));
+			if (UNEXPECTED(unpack == NULL || name == NULL)) return zv::Val();
+			if (zend_is_true(unpack)) {
+				if (unpacked) return zv::Val(zv::Arr::empty());
+				unpacked = true;
+			} else if (Z_TYPE_P(name) != IS_NULL) {
+				zv::Val nameHold;
+				zend_string *stringName = nameToString(name, nameHold);
+				if (UNEXPECTED(stringName == NULL)) return zv::Val();
+				zval *positionValue = zend_hash_find(positions.table(), stringName);
+				if (!unpacked || positionValue == NULL) return zv::Val(zv::Arr::empty());
+				uint32_t position = (uint32_t) Z_LVAL_P(positionValue);
+				if (zend_hash_index_exists(namedPositions.table(), position)) return zv::Val(zv::Arr::empty());
+				zval present;
+				ZVAL_TRUE(&present);
+				namedPositions.separate();
+				zend_hash_index_update(namedPositions.table(), position, &present);
+				if (position < maxSize) maxSize = position;
+				named.push(zv::Ref(arg));
+			} else if (!unpacked) {
+				positional.push(zv::Ref(arg));
+			} else {
+				return zv::Val(zv::Arr::empty());
+			}
+		}
+
+		uint32_t minSize = 0;
+		for (auto parameter : zv::ArrRef(parameters)) {
+			bool optional;
+			if (UNEXPECTED(!pt_parameter_reflection_bool(parameter.value().raw(), PT_PR_IS_OPTIONAL, optional))) return zv::Val();
+			if (!optional && !zend_hash_index_exists(namedPositions.table(), parameter.indexKey())) {
+				minSize = (uint32_t) parameter.indexKey() + 1;
+			}
+		}
+
+		zv::Val valueType = typeOp(list, PT_OP_GET_ITERABLE_VALUE_TYPE, "getIterableValueType");
+		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+		zv::Val size = pt_type_call(Z_OBJ_P(list), PT_LC("getarraysize"), 0, NULL);
+		if (UNEXPECTED(size.isUndef())) return zv::Val();
+		zv::Arr forms = zv::Arr::empty();
+		for (zend_long length = 0; countOf(positional.raw()) <= maxSize; length++) {
+			if (countOf(positional.raw()) >= minSize) {
+				zv::Val lengthType;
+				if (UNEXPECTED(!pt_constant_integer_type_new(lengthType.raw(), length))) return zv::Val();
+				zv::Val possible = pt_type_op(Z_OBJ_P(size.raw()), PT_OP_IS_SUPER_TYPE_OF, 1, lengthType.raw());
+				if (UNEXPECTED(possible.isUndef())) return zv::Val();
+				if (pt_type_result_trinary(possible.raw()) != PT_TRI_NO) {
+					zv::Arr combined = zv::Arr::copyOfTable(positional.table());
+					for (auto arg : named.arrRef()) combined.push(arg.value());
+					zv::Val form = reorderExpandedCall(expr, acceptor, combined.raw(), attributes);
+					if (UNEXPECTED(form.isUndef())) return zv::Val();
+					if (form.isNull()) return zv::Val(zv::Arr::empty());
+					forms.push(std::move(form));
+				}
+			}
+			zv::Val arg = typedArgument(valueType.raw(), NULL);
+			if (UNEXPECTED(arg.isUndef())) return zv::Val();
+			positional.push(std::move(arg));
+		}
+		return zv::Val(std::move(forms));
 	}
 
 	/* Mirrors getDynamicFunctionReturnType(); the type or PHP null */

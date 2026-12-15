@@ -73,6 +73,7 @@ pt_method_site pt_sh_comment_get_text_site;
 pt_method_site pt_sh_function_get_name_site;
 pt_method_site pt_sh_stats_increment_site;
 pt_property_site pt_sh_name_site;
+pt_method_site pt_sh_from_nested_read_site;
 pt_property_site pt_sh_expr_site;
 pt_property_site pt_sh_switch_cases_site;
 pt_property_site pt_sh_case_cond_site;
@@ -82,6 +83,13 @@ pt_property_site pt_sh_static_site;
 pt_property_site pt_sh_uses_site;
 pt_property_site pt_sh_use_var_site;
 pt_property_site pt_sh_func_call_name_site;
+
+/* RecursiveType::fromNestedRead($type, $read); UNDEF = pending exception */
+zv::Val recursiveTypeFromNestedRead(zval *type, zval *read)
+{
+	zv::Args argv{type, read};
+	return pt_call_static_cached(pt_sh_from_nested_read_site, PT_CLASS_RECURSIVE_TYPE, PT_LC("fromnestedread"), 2, argv);
+}
 
 /* $object->method() without arguments through a per-site cache; the Error
  * the engine raises for a non-object receiver */
@@ -496,6 +504,43 @@ struct GotoNameMatcher
 void throwStatementKeyError()
 {
 	zend_type_error("PHPStan\\Analyser\\StatementsHandler::processStatementStep(): Argument #4 ($i) must be of type int, string given");
+}
+
+/* generalizeNestedReads()'s callback over a generic object's type
+ * arguments: static fn (Type $argument): Type => $argument->equals($read)
+ * ? new MixedType() : $argument; state0 = $read */
+void generalizeNestedReadArgumentCallback(zval *read, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	if (UNEXPECTED(argc < 1 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+		zend_type_error("StatementsHandler::generalizeNestedReads(): expected (Type $argument)");
+		return;
+	}
+	zv::Val equals = pt_type_op(Z_OBJ(argv[0]), PT_OP_EQUALS, 1, read);
+	if (UNEXPECTED(equals.isUndef())) return;
+	if (zend_is_true(equals.raw())) {
+		(void) pt_mixed_type_new(return_value);
+		return;
+	}
+	ZVAL_COPY(return_value, &argv[0]);
+}
+
+/* generalizeNestedReads()'s TypeTraverser::map() callback; state0 = $read */
+void generalizeNestedReadsCallback(zval *read, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	if (UNEXPECTED(argc < 2 || Z_TYPE(argv[0]) != IS_OBJECT)) {
+		zend_type_error("StatementsHandler::generalizeNestedReads(): expected (Type $type, callable $traverse)");
+		return;
+	}
+	zv::Val type = zv::Val::copyOf(zv::Ref(&argv[0]));
+	if (instanceof_function(Z_OBJCE(argv[0]), pt_ce_generic_object_type)) {
+		zv::Val argumentCallback = pt_type_native_callback(generalizeNestedReadArgumentCallback, read, NULL);
+		if (UNEXPECTED(argumentCallback.isUndef())) return;
+		type = pt_type_op(Z_OBJ(argv[0]), PT_OP_TRAVERSE, 1, argumentCallback.raw());
+		if (UNEXPECTED(type.isUndef())) return;
+	}
+	zv::Val traversed = pt_type_call_callable(&argv[1], 1, type.raw());
+	if (UNEXPECTED(traversed.isUndef())) return;
+	traversed.intoReturnValue(return_value);
 }
 
 /* }}} */
@@ -3076,6 +3121,9 @@ private:
 		}
 		zv::Val frame = zv::Val::copyOf(zv::Ref(frameArg));
 		zv::Arr initialTypes = zv::Arr::empty();
+		/* the twin's $guesses (key => [the previous read, the resolution]) and $rejectedGuesses */
+		zv::Arr guesses = zv::Arr::create(0);
+		zv::Arr rejectedGuesses = zv::Arr::create(0);
 		zv::Arr variableNames = zv::Arr::create(1);
 		variableNames.push(zv::Val::string(PT_LC(PT_SH_WIDENED_TEMPLATE_ARGUMENT_VARIABLE)));
 		zend_long count = 0;
@@ -3105,10 +3153,57 @@ private:
 					initialType = pt_template_argument_frame_resolve_unconstrained(frame.raw(), site, templateType);
 					if (UNEXPECTED(initialType.isUndef())) return zv::Val();
 				} else {
-					zval *previous = key != NULL ? zend_symtable_find(initialTypes.table(), key) : zend_hash_index_find(initialTypes.table(), entry.indexKey());
-					if (previous == NULL) {
+					auto findKeyed = [&](HashTable *table) -> zval * {
+						return key != NULL ? zend_symtable_find(table, key) : zend_hash_index_find(table, entry.indexKey());
+					};
+					auto updateKeyed = [&](HashTable *table, zval *value) {
+						if (key != NULL) {
+							zend_symtable_update(table, key, value);
+						} else {
+							zend_hash_index_update(table, entry.indexKey(), value);
+						}
+					};
+					zval *previous = findKeyed(initialTypes.table());
+					zv::Val restoredPrevious;
+					bool guessing = false;
+					zval *guessed = findKeyed(guesses.table());
+					if (guessed != NULL) {
+						// the walk whose reads returned the guess put more in: the
+						// walks go on from the one before it
+						HashTable *pair = Z_ARRVAL_P(guessed);
+						restoredPrevious = zv::Val::copyOf(zv::Ref(zend_hash_index_find(pair, 0)));
+						resolution = zv::Val::copyOf(zv::Ref(zend_hash_index_find(pair, 1)));
+						previous = restoredPrevious.raw();
+						if (key != NULL) {
+							zend_symtable_del(guesses.table(), key);
+						} else {
+							zend_hash_index_del(guesses.table(), entry.indexKey());
+						}
+						zval rejected;
+						ZVAL_TRUE(&rejected);
+						updateKeyed(rejectedGuesses.table(), &rejected);
+					} else if (previous != NULL && findKeyed(rejectedGuesses.table()) == NULL) {
+						// a read written back nested in a generic object holds at a
+						// type that contains itself, which one more walk confirms
+						zv::Val guess = recursiveTypeFromNestedRead(resolution.raw(), previous);
+						if (UNEXPECTED(guess.isUndef())) return zv::Val();
+						if (!guess.isNull()) {
+							zv::Arr pair = zv::Arr::create(2);
+							pair.push(zv::Ref(previous));
+							pair.push(zv::Val::copyOf(zv::Ref(resolution.raw())));
+							zval pairValue = zv::Val(std::move(pair)).take();
+							updateKeyed(guesses.table(), &pairValue);
+							initialType = std::move(guess);
+							guessing = true;
+						}
+					}
+					if (guessing) {
+						// the guess is the walk's initial type as it is
+					} else if (previous == NULL) {
 						initialType = std::move(resolution);
 					} else {
+						resolution = generalizeNestedReads(resolution.raw(), previous);
+						if (UNEXPECTED(resolution.isUndef())) return zv::Val();
 						initialType = joinWidenedTemplateArgument(bodyScope.raw(), variableNames.raw(), previous, resolution.raw());
 						if (UNEXPECTED(initialType.isUndef())) return zv::Val();
 					}
@@ -3185,6 +3280,14 @@ private:
 		} while (zend_hash_num_elements(Z_ARRVAL_P(widened.raw())) > 0 && !giveUp);
 
 		return frame;
+	}
+
+	/* the private static generalizeNestedReads(); UNDEF = pending exception */
+	static zv::Val generalizeNestedReads(zval *resolution, zval *read)
+	{
+		zv::Val callback = pt_type_native_callback(generalizeNestedReadsCallback, read, NULL);
+		if (UNEXPECTED(callback.isUndef())) return zv::Val();
+		return pt_type_traverser_map_of(resolution, callback.raw());
 	}
 
 	/* reobserveWidenedTemplateArguments()'s join of the previous override

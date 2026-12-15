@@ -70,10 +70,8 @@ use PHPStan\Type\Accessory\HasPropertyType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
-use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantIntegerType;
-use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicFunctionThrowTypeExtension;
 use PHPStan\Type\DynamicReturnTypeExtensionRegistry;
 use PHPStan\Type\DynamicSideEffectsExtensionRegistry;
@@ -976,25 +974,14 @@ final class FuncCallHandler implements ExprHandler
 
 				return $cloneType;
 			}
-		}
-
-		if ($normalizedNode !== null) {
 			$resolvedType = $this->getDynamicFunctionReturnType($reflectionScope, $normalizedNode, $functionReflection, $argsResult);
 			if ($resolvedType !== null) {
 				return $resolvedType;
 			}
 		} else {
-			$extensionTypes = [];
-			foreach ($this->normalizeUnpackedArguments($expr, $parametersAcceptor, $reflectionScope, $argsResult) as $extensionNode) {
-				$resolvedType = $this->getDynamicFunctionReturnType($reflectionScope, $extensionNode, $functionReflection, $argsResult);
-				if ($resolvedType === null) {
-					$extensionTypes = [];
-					break;
-				}
-				$extensionTypes[] = $resolvedType;
-			}
-			if ($extensionTypes !== []) {
-				return TypeCombinator::union(...$extensionTypes);
+			$resolvedType = $this->getDynamicReturnTypeForUnpackedArguments($reflectionScope, $expr, $functionReflection, $parametersAcceptor, $argsResult);
+			if ($resolvedType !== null) {
+				return $resolvedType;
 			}
 		}
 
@@ -1272,6 +1259,20 @@ final class FuncCallHandler implements ExprHandler
 		return $this->rememberPossiblyImpureFunctionValues || $isPure->yes();
 	}
 
+	private function getDynamicReturnTypeForUnpackedArguments(MutatingScope $scope, FuncCall $expr, FunctionReflection $functionReflection, ParametersAcceptor $acceptor, ArgsResult $argsResult): ?Type
+	{
+		$types = [];
+		foreach ($this->normalizeUnpackedArguments($expr, $acceptor, $scope, $argsResult) as $call) {
+			$type = $this->getDynamicFunctionReturnType($scope, $call, $functionReflection, $argsResult);
+			if ($type === null) {
+				return null;
+			}
+			$types[] = $type;
+		}
+
+		return $types === [] ? null : TypeCombinator::union(...$types);
+	}
+
 	/** @return list<FuncCall> */
 	private function normalizeUnpackedArguments(FuncCall $expr, ParametersAcceptor $acceptor, MutatingScope $scope, ArgsResult $argsResult): array
 	{
@@ -1288,21 +1289,30 @@ final class FuncCallHandler implements ExprHandler
 			}
 
 			$type = $argsResult->requireArgResult($arg->value)->getTypeOnScope($scope, false);
-			if (!$type instanceof ConstantArrayType) {
+			if (!$type->isConstantArray()->yes()) {
 				return $type->isList()->yes()
 					? $this->normalizeVariableList($expr, $acceptor, $type, $attributes)
 					: [];
 			}
-			if ($type->isUnsealed()->yes() || $type->getOptionalKeys() !== []) {
+			$arrays = $type->getConstantArrays();
+			if (count($arrays) !== 1) {
 				return [];
 			}
-			$keys = $type->getKeyTypes();
-			if (count($keys) > 1 && !$type->isKeyOrderKnown()) {
+			$array = $arrays[0];
+			if ($array->isUnsealed()->yes() || $array->getOptionalKeys() !== []) {
+				return [];
+			}
+			$keys = $array->getKeyTypes();
+			if (count($keys) > 1 && !$array->isKeyOrderKnown()) {
 				return [];
 			}
 			foreach ($keys as $i => $key) {
-				$name = $key instanceof ConstantStringType ? new Node\Identifier($key->getValue()) : null;
-				$args[] = new Node\Arg(new TypeExpr($type->getValueTypes()[$i]), name: $name);
+				$keyValue = $key->getValue();
+				if ($keyValue === '') {
+					return [];
+				}
+				$name = is_string($keyValue) ? new Node\Identifier($keyValue) : null;
+				$args[] = new Node\Arg(new TypeExpr($array->getValueTypes()[$i]), name: $name);
 			}
 		}
 
@@ -1354,9 +1364,10 @@ final class FuncCallHandler implements ExprHandler
 
 		$minSize = 0;
 		foreach ($parameters as $position => $parameter) {
-			if (!$parameter->isOptional() && !isset($namedPositions[$position])) {
-				$minSize = $position + 1;
+			if ($parameter->isOptional() || isset($namedPositions[$position])) {
+				continue;
 			}
+			$minSize = $position + 1;
 		}
 
 		$forms = [];

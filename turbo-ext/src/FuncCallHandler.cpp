@@ -2240,21 +2240,9 @@ private:
 			if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
 			if (!resolvedType.isNull()) return resolvedType;
 		} else {
-			zv::Val calls = normalizeUnpackedArguments(expr, parametersAcceptor.raw(), reflectionScope, argsResult);
-			if (UNEXPECTED(calls.isUndef())) return zv::Val();
-			zv::Arr types = zv::Arr::empty();
-			for (auto entry : zv::ArrRef(calls.raw())) {
-				zv::Val resolvedType = getDynamicFunctionReturnType(reflectionScope, entry.value().raw(), functionReflection.raw(), argsResult);
-				if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
-				if (resolvedType.isNull()) {
-					types = zv::Arr::empty();
-					break;
-				}
-				types.push(std::move(resolvedType));
-			}
-			if (countOf(types.raw()) != 0) {
-				return pt_type_combinator_union(countOf(types.raw()), types.table()->arPacked);
-			}
+			zv::Val resolvedType = getDynamicReturnTypeForUnpackedArguments(reflectionScope, expr, functionReflection.raw(), parametersAcceptor.raw(), argsResult);
+			if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
+			if (!resolvedType.isNull()) return resolvedType;
 		}
 
 		// the typeCallback keeps void; ExpressionResult projects void->null for
@@ -2655,6 +2643,22 @@ private:
 		return true;
 	}
 
+	/* The uncommon fallback for calls whose unpacked arguments cannot be reordered. */
+	ZEND_COLD zv::Val getDynamicReturnTypeForUnpackedArguments(zval *scope, zval *expr, zval *functionReflection, zval *acceptor, zval *argsResult) const
+	{
+		zv::Val calls = normalizeUnpackedArguments(expr, acceptor, scope, argsResult);
+		if (UNEXPECTED(calls.isUndef())) return zv::Val();
+		zv::Arr types = zv::Arr::empty();
+		for (auto entry : zv::ArrRef(calls.raw())) {
+			zv::Val type = getDynamicFunctionReturnType(scope, entry.value().raw(), functionReflection, argsResult);
+			if (UNEXPECTED(type.isUndef()) || type.isNull()) return type;
+			types.push(std::move(type));
+		}
+		if (countOf(types.raw()) == 0) return zv::Val::null();
+
+		return pt_type_combinator_union(countOf(types.raw()), types.table()->arPacked);
+	}
+
 	static zv::Val typedArgument(zval *type, zval *name)
 	{
 		zv::Val value = pt_type_new(PT_CLASS_TYPE_EXPR, 1, type);
@@ -2709,38 +2713,44 @@ private:
 			if (UNEXPECTED(result.isUndef())) return zv::Val();
 			zv::Val type = pt_expression_result_get_type_on_scope(result.raw(), scope, false);
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
-			if (!instanceof_function(Z_OBJCE_P(type.raw()), pt_ce_constant_array_type)) {
+			zend_long isConstantArray = pt_type_op_trinary(Z_OBJ_P(type.raw()), PT_OP_IS_CONSTANT_ARRAY, 0, NULL);
+			if (UNEXPECTED(EG(exception))) return zv::Val();
+			if (isConstantArray != PT_TRI_YES) {
 				zend_long isList = pt_type_op_trinary(Z_OBJ_P(type.raw()), PT_OP_IS_LIST, 0, NULL);
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				if (isList != PT_TRI_YES) return zv::Val(std::move(forms));
 				return normalizeVariableList(expr, acceptor, type.raw(), attributes.raw(), args.raw());
 			}
 
-			zv::Val unsealed = pt_type_call(Z_OBJ_P(type.raw()), PT_LC("isunsealed"), 0, NULL);
+			zv::Val constantArrays = typeOp(type.raw(), PT_OP_GET_CONSTANT_ARRAYS, "getConstantArrays");
+			if (UNEXPECTED(constantArrays.isUndef())) return zv::Val();
+			if (countOf(constantArrays.raw()) != 1) return zv::Val(std::move(forms));
+			zval *array = arrayIndex(constantArrays.raw(), 0);
+			if (UNEXPECTED(array == NULL)) return zv::Val();
+			zv::Val unsealed = pt_type_call(Z_OBJ_P(array), PT_LC("isunsealed"), 0, NULL);
 			if (UNEXPECTED(unsealed.isUndef())) return zv::Val();
-			zv::Val optionalKeys = typeOp(type.raw(), PT_OP_GET_OPTIONAL_KEYS, "getOptionalKeys");
+			zv::Val optionalKeys = typeOp(array, PT_OP_GET_OPTIONAL_KEYS, "getOptionalKeys");
 			if (UNEXPECTED(optionalKeys.isUndef())) return zv::Val();
 			if (pt_trinary_value(Z_OBJ_P(unsealed.raw())) == PT_TRI_YES || countOf(optionalKeys.raw()) != 0) return zv::Val(std::move(forms));
 
-			zv::Val keys = typeOp(type.raw(), PT_OP_GET_KEY_TYPES, "getKeyTypes");
+			zv::Val keys = typeOp(array, PT_OP_GET_KEY_TYPES, "getKeyTypes");
 			if (UNEXPECTED(keys.isUndef())) return zv::Val();
 			if (countOf(keys.raw()) > 1) {
-				zv::Val orderKnown = pt_type_call(Z_OBJ_P(type.raw()), PT_LC("iskeyorderknown"), 0, NULL);
+				zv::Val orderKnown = pt_type_call(Z_OBJ_P(array), PT_LC("iskeyorderknown"), 0, NULL);
 				if (UNEXPECTED(orderKnown.isUndef())) return zv::Val();
 				if (!zend_is_true(orderKnown.raw())) return zv::Val(std::move(forms));
 			}
-			zv::Val values = typeOp(type.raw(), PT_OP_GET_VALUE_TYPES, "getValueTypes");
+			zv::Val values = typeOp(array, PT_OP_GET_VALUE_TYPES, "getValueTypes");
 			if (UNEXPECTED(values.isUndef())) return zv::Val();
 			for (auto key : zv::ArrRef(keys.raw())) {
 				zval *keyType = key.value().raw();
-				zv::Val name = zv::Val::null();
-				if (instanceof_function(Z_OBJCE_P(keyType), pt_ce_constant_string_type)) {
-					name = pt_type_call(Z_OBJ_P(keyType), PT_LC("getvalue"), 0, NULL);
-					if (UNEXPECTED(name.isUndef())) return zv::Val();
-				}
+				zv::Val keyValue = pt_type_call(Z_OBJ_P(keyType), PT_LC("getvalue"), 0, NULL);
+				if (UNEXPECTED(keyValue.isUndef())) return zv::Val();
+				bool named = Z_TYPE_P(keyValue.raw()) == IS_STRING;
+				if (named && Z_STRLEN_P(keyValue.raw()) == 0) return zv::Val(std::move(forms));
 				zval *valueType = arrayIndex(values.raw(), key.indexKey());
 				if (UNEXPECTED(valueType == NULL)) return zv::Val();
-				zv::Val expandedArg = typedArgument(valueType, name.isNull() ? NULL : name.raw());
+				zv::Val expandedArg = typedArgument(valueType, named ? keyValue.raw() : NULL);
 				if (UNEXPECTED(expandedArg.isUndef())) return zv::Val();
 				expanded.push(std::move(expandedArg));
 			}

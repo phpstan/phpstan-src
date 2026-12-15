@@ -4813,7 +4813,7 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkUnionTypes = false;
 		$this->analyse([__DIR__ . '/data/bug-16041.php'], [
 			[
-				'Call to an undefined method Bug16041Rule\Node<*RECURSION*|null>::nonexistent().',
+				'Call to an undefined method Bug16041Rule\Node<null>::nonexistent().',
 				31,
 			],
 		]);

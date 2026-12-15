@@ -12,6 +12,7 @@ use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Stmt\Goto_;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
+use PHPStan\Analyser\Generics\FlowSensitiveReads;
 use PHPStan\Analyser\Generics\StaticVariableInference;
 use PHPStan\Analyser\Generics\TemplateArgumentConstraints;
 use PHPStan\Analyser\Generics\TemplateArgumentFrame;
@@ -852,7 +853,9 @@ final class StatementsHandler
 		}
 		$parentFrame = $scope->getCurrentBodyFrame();
 		$parentConstraints = $scope->getTemplateArgumentConstraints();
-		$frame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: $this->unresolvedTemplateArguments);
+		$flowSensitiveReads = new FlowSensitiveReads();
+		$flowSensitiveReads->startWalk();
+		$frame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: $this->unresolvedTemplateArguments, flowSensitiveReads: $flowSensitiveReads);
 		if (TemplateArgumentStats::$enabled) {
 			TemplateArgumentStats::increment('bodiesWalked');
 			TemplateArgumentStats::increment('statementsTotal', count($stmts));
@@ -895,7 +898,10 @@ final class StatementsHandler
 			? $this->templateArgumentResolver->resolve($constraints, $parentFrame, $statementStartTokenPositions, $parentNode, $stmts)
 			: new TemplateArgumentFrame($parentFrame, [], closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, resolvesTemplateArguments: false);
 		if ($frame->getWidenedTemplateArguments() !== []) {
-			$frame = $this->reobserveWidenedTemplateArguments($nodeScopeResolver, $parentNode, $stmts, $frame, $parentFrame, $entries, $storage, $observationContext, $statementStartTokenPositions, $staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
+			$frame = $this->reobserveWidenedTemplateArguments($nodeScopeResolver, $parentNode, $stmts, $frame, $parentFrame, $entries, $storage, $observationContext, $statementStartTokenPositions, $staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions, $flowSensitiveReads);
+		}
+		if ($flowSensitiveReads->getReads() !== []) {
+			$frame = $frame->withFlowReadTypes($flowSensitiveReads->getReads());
 		}
 		if ($staticVariableTypes !== []) {
 			// inferred while observing: the sites they carry are resolved now
@@ -1800,6 +1806,7 @@ final class StatementsHandler
 		array $staticVariableTypes,
 		array $staticStatementIndexes,
 		array $staticVariableConditionalExpressions,
+		FlowSensitiveReads $flowSensitiveReads,
 	): TemplateArgumentFrame
 	{
 		$stmtCount = count($stmts);
@@ -1852,7 +1859,8 @@ final class StatementsHandler
 				$initialTypes[$key] = $previous === null ? $resolution : $this->joinStaticVariableTypes($bodyScope, [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$previous, $previous]], [self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE => [$resolution, $resolution]], true)[self::WIDENED_TEMPLATE_ARGUMENT_VARIABLE][0];
 			}
 
-			$observingFrame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, initialTypes: $initialTypes);
+			$flowSensitiveReads->startWalk();
+			$observingFrame = new TemplateArgumentFrame($parentFrame, closureSignatureBody: $parentNode, closureSignatureStmts: $stmts, initialTypes: $initialTypes, flowSensitiveReads: $flowSensitiveReads);
 			if ($staticVariableTypes !== []) {
 				$observingFrame = $observingFrame->withStaticVariableTypes($staticVariableTypes, $staticStatementIndexes, $staticVariableConditionalExpressions);
 			}

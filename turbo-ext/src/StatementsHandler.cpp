@@ -1804,7 +1804,10 @@ private:
 		if (UNEXPECTED(parentFrame.isUndef())) return zv::Val();
 		zv::Val parentConstraints = pt_mutating_scope_get_template_argument_constraints(Z_OBJ_P(scopeArg));
 		if (UNEXPECTED(parentConstraints.isUndef())) return zv::Val();
-		zv::Val observationFrame = pt_template_argument_frame_new(parentFrame.raw(), NULL, NULL, parentNode, stmts, NULL, false, NULL, resolvesTemplateArguments);
+		zv::Val flowSensitiveReads = pt_flow_sensitive_reads_new();
+		if (UNEXPECTED(flowSensitiveReads.isUndef())) return zv::Val();
+		pt_flow_sensitive_reads_start_walk(flowSensitiveReads.raw());
+		zv::Val observationFrame = pt_template_argument_frame_new(parentFrame.raw(), NULL, NULL, parentNode, stmts, NULL, false, NULL, resolvesTemplateArguments, NULL, NULL, NULL, flowSensitiveReads.raw());
 		if (UNEXPECTED(observationFrame.isUndef())) return zv::Val();
 		bool statsEnabled;
 		if (UNEXPECTED(!templateArgumentStatsEnabled(statsEnabled))) return zv::Val();
@@ -1899,9 +1902,14 @@ private:
 			zv::Val widened = pt_template_argument_frame_get_widened_template_arguments(frame.raw());
 			if (UNEXPECTED(widened.isUndef())) return zv::Val();
 			if (zend_hash_num_elements(Z_ARRVAL_P(widened.raw())) > 0) {
-				frame = reobserveWidenedTemplateArguments(nodeScopeResolver, parentNode, stmts, std::move(widened), frame.raw(), parentFrame.raw(), entries.raw(), storage, observationContext.raw(), statementStartTokenPositions.raw(), staticVariableTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw());
+				frame = reobserveWidenedTemplateArguments(nodeScopeResolver, parentNode, stmts, std::move(widened), frame.raw(), parentFrame.raw(), entries.raw(), storage, observationContext.raw(), statementStartTokenPositions.raw(), staticVariableTypes.raw(), staticStatementIndexes.raw(), staticVariableConditionalExpressions.raw(), flowSensitiveReads.raw());
 				if (UNEXPECTED(frame.isUndef())) return zv::Val();
 			}
+		}
+		if (pt_flow_sensitive_reads_has_reads(flowSensitiveReads.raw())) {
+			zv::Val reads = pt_flow_sensitive_reads_get_reads(flowSensitiveReads.raw());
+			frame = pt_template_argument_frame_with_flow_read_types(frame.raw(), reads.raw());
+			if (UNEXPECTED(frame.isUndef())) return zv::Val();
 		}
 		if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes.raw())) > 0) {
 			/* inferred while observing: the sites they carry are resolved now */
@@ -3106,7 +3114,7 @@ private:
 	/* the private reobserveWidenedTemplateArguments(); $widened is the
 	 * resolved frame's getWidenedTemplateArguments(); UNDEF = pending
 	 * exception */
-	zv::Val reobserveWidenedTemplateArguments(zval *nodeScopeResolver, zval *parentNode, zval *stmts, zv::Val widened, zval *frameArg, zval *parentFrame, zval *entries, zval *storageArg, zval *context, zval *statementStartTokenPositions, zval *staticVariableTypes, zval *staticStatementIndexes, zval *staticVariableConditionalExpressions)
+	zv::Val reobserveWidenedTemplateArguments(zval *nodeScopeResolver, zval *parentNode, zval *stmts, zv::Val widened, zval *frameArg, zval *parentFrame, zval *entries, zval *storageArg, zval *context, zval *statementStartTokenPositions, zval *staticVariableTypes, zval *staticStatementIndexes, zval *staticVariableConditionalExpressions, zval *flowSensitiveReads)
 	{
 		HashTable *stmtsTable = Z_ARRVAL_P(stmts);
 		zend_long stmtCount = zend_hash_num_elements(stmtsTable);
@@ -3217,7 +3225,8 @@ private:
 				}
 			}
 
-			zv::Val observingFrame = pt_template_argument_frame_new(parentFrame, NULL, NULL, parentNode, stmts, NULL, false, NULL, true, NULL, initialTypes.raw());
+			pt_flow_sensitive_reads_start_walk(flowSensitiveReads);
+			zv::Val observingFrame = pt_template_argument_frame_new(parentFrame, NULL, NULL, parentNode, stmts, NULL, false, NULL, true, NULL, initialTypes.raw(), NULL, flowSensitiveReads);
 			if (UNEXPECTED(observingFrame.isUndef())) return zv::Val();
 			if (zend_hash_num_elements(Z_ARRVAL_P(staticVariableTypes)) > 0) {
 				observingFrame = pt_template_argument_frame_with_static_variable_types(observingFrame.raw(), staticVariableTypes, staticStatementIndexes, staticVariableConditionalExpressions);

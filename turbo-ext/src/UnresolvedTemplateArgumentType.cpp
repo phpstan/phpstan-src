@@ -435,6 +435,26 @@ zv::Val pt_unresolved_template_argument_type_get_template_name(zval *marker)
 	return UnresolvedTemplateArgumentType(Z_OBJ_P(marker)).getTemplateName();
 }
 
+zv::Val pt_unresolved_template_argument_type_get_initial_type(zval *marker)
+{
+	return UnresolvedTemplateArgumentType(Z_OBJ_P(marker)).getInitialType();
+}
+
+zv::Val pt_unresolved_template_argument_type_get_delegate(zval *marker)
+{
+	return UnresolvedTemplateArgumentType(Z_OBJ_P(marker)).getDelegate();
+}
+
+zv::Val pt_unresolved_template_argument_type_with_initial_type(zval *marker, zval *initialType)
+{
+	return UnresolvedTemplateArgumentType(Z_OBJ_P(marker)).withInitialType(initialType);
+}
+
+zv::Val pt_unresolved_template_argument_type_unwrap_bare(zval *type)
+{
+	return UnresolvedTemplateArgumentType::unwrapBare(type);
+}
+
 bool pt_unresolved_template_argument_type_is_closure_return(zval *marker, bool &out)
 {
 	UnresolvedTemplateArgumentType handle(Z_OBJ_P(marker));

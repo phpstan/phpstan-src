@@ -26,3 +26,25 @@ function f($a, $b, Inv $raw, Inv $star, bool $x): void {
 		assertType('Bug16036\Inv<*>', $star);
 	}
 }
+
+/**
+ * @param Inv|array<mixed> $rawOrArray
+ * @param Inv<int>|array<mixed> $intOrArray
+ * @param mixed $mixed
+ */
+function narrowKeepsTypeArguments($rawOrArray, $intOrArray, Inv $raw, $mixed): void {
+	// a member of the class keeps the type arguments it has, written or not
+	if ($rawOrArray instanceof Inv) {
+		assertType('Bug16036\Inv', $rawOrArray);
+	}
+	if ($intOrArray instanceof Inv) {
+		assertType('Bug16036\Inv<int>', $intOrArray);
+	}
+	if ($raw instanceof Inv) {
+		assertType('Bug16036\Inv', $raw);
+	}
+	// nothing tells the type argument of a mixed one
+	if ($mixed instanceof Inv) {
+		assertType('Bug16036\Inv<*>', $mixed);
+	}
+}

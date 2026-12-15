@@ -247,13 +247,20 @@ final class InstanceofHandler implements ExprHandler
 	 * bivariant makes them star projections, invariant leaves what the class alone
 	 * stands for, its defaults or bounds. Each member of a union subject is narrowed
 	 * on its own, so that Query<A>|Query<B> gives CacheableQuery<A>|CacheableQuery<B>.
+	 * A member that is already an object of the class stays as it is: the check tells
+	 * nothing about its type arguments, which it has, even when written without them.
 	 */
 	private static function inferTypeArguments(ClassReflection $classReflection, TemplateTypeVariance $uninferredVariance, Type $subjectType): Type
 	{
 		$defaultTypes = $classReflection->getTemplateTypeMap()->resolveToBounds()->getTypes();
+		$classType = new ObjectType($classReflection->getName());
 		$narrowedTypes = [];
 		foreach ($subjectType instanceof UnionType ? $subjectType->getTypes() : [$subjectType] as $memberType) {
 			if ($memberType->isObject()->no()) {
+				continue;
+			}
+			if ($classType->isSuperTypeOf($memberType)->yes()) {
+				$narrowedTypes[] = $memberType;
 				continue;
 			}
 

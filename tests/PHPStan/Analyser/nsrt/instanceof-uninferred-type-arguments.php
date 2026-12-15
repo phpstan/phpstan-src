@@ -57,6 +57,6 @@ function narrowFurther(object $object, Box $box, Meta $meta): void
 		assertType('IteratorAggregate<*, *>', $object);
 	}
 	if ($meta instanceof Meta) {
-		assertType('InstanceofUninferredTypeArguments\\Meta<*>', $meta);
+		assertType('InstanceofUninferredTypeArguments\\Meta', $meta);
 	}
 }

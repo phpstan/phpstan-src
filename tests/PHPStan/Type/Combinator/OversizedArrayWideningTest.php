@@ -27,6 +27,17 @@ use PHPStan\Type\VerbosityLevel;
 class OversizedArrayWideningTest extends PHPStanTestCase
 {
 
+	public function testWidenUnionWithPossiblyEmptyGeneralArray(): void
+	{
+		$union = new UnionType([
+			new ConstantArrayType([new ConstantStringType('key')], [new IntegerType()]),
+			new ArrayType(new IntegerType(), new IntegerType()),
+		]);
+
+		$members = (new OversizedArrayWidening())->apply([$union]);
+		$this->assertTrue(TypeCombinator::union(...$members)->isSuperTypeOf(new ConstantArrayType([], []))->yes());
+	}
+
 	public function testWidenAllOptionalShapesPreservesEmptyPossibilityAndListness(): void
 	{
 		$optionalLists = [];

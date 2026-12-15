@@ -26,6 +26,9 @@ namespace sigs = ptdecl::TraitUseHandler::sig;
 #include "AnalyserValues.h"
 #include "StmtHandlerCalls.h"
 
+#include <algorithm>
+#include <vector>
+
 zend_class_entry *pt_ce_trait_use_handler = nullptr;
 
 namespace {
@@ -508,6 +511,7 @@ private:
 			for (auto entry : zv::ArrRef(iterated.raw())) {
 				if (UNEXPECTED(!applyAdaptations(entry, stmts, methodModifiers.raw(), methodNames.raw()))) return false;
 			}
+			if (zend_hash_num_elements(Z_ARRVAL_P(methodNames.raw())) == 0 && UNEXPECTED(!sortMethods(stmts))) return false;
 		}
 
 		bool inClass;
@@ -551,6 +555,40 @@ private:
 		zval *statementDependencies = pt_internal_statement_result_dependencies(result.raw(), hold);
 		if (UNEXPECTED(statementDependencies == NULL)) return false;
 		if (Z_TYPE_P(statementDependencies) != IS_NULL) dependencies.push(zv::Ref(statementDependencies));
+		return true;
+	}
+
+	[[nodiscard]] static bool sortMethods(zv::Val &stmts)
+	{
+		struct RankedMethod {
+			zv::Val node;
+			zend_long rank;
+		};
+		std::vector<RankedMethod> methods;
+		std::vector<zv::ArrayEntry> positions;
+		for (auto entry : zv::ArrRef(stmts.raw())) {
+			zval *stmt = entry.value().deref().raw();
+			bool error = false;
+			if (!ptsh::isInstanceOf(stmt, PT_CLASS_CLASS_METHOD_STMT, error)) {
+				if (UNEXPECTED(error)) return false;
+				continue;
+			}
+			zv::Val attribute = pt_engine_node_get_attribute(Z_OBJ_P(stmt), PT_LC("calleesFirstRank"));
+			zend_long rank = !attribute.isUndef() && Z_TYPE_P(attribute.raw()) == IS_LONG ? Z_LVAL_P(attribute.raw()) : -1;
+			methods.push_back({zv::Val::copyOf(zv::Ref(stmt)), rank});
+			positions.push_back(entry);
+		}
+		std::stable_sort(methods.begin(), methods.end(), [](const RankedMethod &a, const RankedMethod &b) { return a.rank < b.rank; });
+		for (std::size_t i = 0; i < methods.size(); i++) {
+			zval stored;
+			ZVAL_COPY(&stored, methods[i].node.raw());
+			zend_string *key = positions[i].stringKeyOrNull();
+			if (key != NULL) {
+				zend_hash_update(Z_ARRVAL_P(stmts.raw()), key, &stored);
+			} else {
+				zend_hash_index_update(Z_ARRVAL_P(stmts.raw()), positions[i].indexKey(), &stored);
+			}
+		}
 		return true;
 	}
 

@@ -91,6 +91,11 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16024(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16024.php'], []);
+	}
+
 	public function testPromotedProperties(): void
 	{
 		$this->analyse([__DIR__ . '/data/uninitialized-property-promoted.php'], []);

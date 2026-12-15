@@ -33,7 +33,7 @@ final class PreservedPropertiesVisitor extends NodeVisitorAbstract
 
 	public const ATTRIBUTE_NAME = 'preservedProperties';
 
-	/** Attached to each method of a class: ClassLikeHandler walks the methods by it, callees before their callers. */
+	/** Lets class and trait handlers walk ranked methods with callees before their callers. */
 	public const RANK_ATTRIBUTE_NAME = 'calleesFirstRank';
 
 	/** Attached to each trait: its PreservedPropertiesClassScan, merged into the scans of the classes using it. */
@@ -123,6 +123,10 @@ final class PreservedPropertiesVisitor extends NodeVisitorAbstract
 			$scan = $this->scan;
 			if ($node instanceof Node\Stmt\Trait_) {
 				$node->setAttribute(self::TRAIT_SCAN_ATTRIBUTE_NAME, $scan);
+				// A local rank cannot account for calls to methods from nested traits.
+				if ($scan !== null && $scan->traitUses === []) {
+					$scan->rankMethods($node);
+				}
 			} elseif ($scan !== null) {
 				if ($scan->traitUses !== [] && !$scan->unsupported) {
 					$scan->deferCalls();

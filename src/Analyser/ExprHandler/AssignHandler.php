@@ -2227,6 +2227,9 @@ final class AssignHandler implements ExprHandler
 			}
 
 			$exprString = (string) $exprString;
+			$holderType = $specifiedTypes->shouldOverwrite()
+				? $exprType
+				: TypeCombinator::intersect($this->currentTypeForConditionalHolder($nodeScopeResolver, $scope, $storage, $expr, $assignedExpr, $assignedValueResult), $exprType);
 
 			$conditionalExpressions = $this->addConditionalExpressionHolder(
 				$conditionalExpressions,
@@ -2234,7 +2237,7 @@ final class AssignHandler implements ExprHandler
 				$variableType,
 				$expr,
 				$exprString,
-				TypeCombinator::intersect($this->currentTypeForConditionalHolder($nodeScopeResolver, $scope, $storage, $expr, $assignedExpr, $assignedValueResult), $exprType),
+				$holderType,
 				TrinaryLogic::createYes(),
 			);
 		}

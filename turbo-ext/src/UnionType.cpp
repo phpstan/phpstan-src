@@ -682,7 +682,7 @@ public:
 
 		/* a shape union() merged from shapes differing at one key is accepted
 		 * when each of the shapes it holds is:
-		 * ArrayAlgebra::acceptsSplitConstantArray($this, $constantArrays[0], $strictTypes)
+		 * ArrayAlgebra::acceptsSplitConstantArray($this, $constantArrays[0])
 		 * of a type that is one constant array and no template */
 		zv::Val constantArrays = pt_type_call_array(Z_OBJ_P(type), PT_LC("getconstantarrays"), 0, NULL);
 		if (UNEXPECTED(constantArrays.isUndef())) return zv::Val();
@@ -694,11 +694,10 @@ public:
 			if (UNEXPECTED(splitIsConstantArray < 0)) return zv::Val();
 		}
 		if (splitIsConstantArray == PT_TRI_YES) {
-			zval splitArgv[3];
+			zval splitArgv[2];
 			ZVAL_COPY_VALUE(&splitArgv[0], &selfZv);
 			ZVAL_COPY_VALUE(&splitArgv[1], zend_hash_index_find(Z_ARRVAL_P(constantArrays.raw()), 0));
-			ZVAL_COPY_VALUE(&splitArgv[2], &strictZv);
-			zv::Val acceptsShapes = pt_type_call_static(PT_CLASS_ARRAY_ALGEBRA, PT_LC("acceptssplitconstantarray"), 3, splitArgv);
+			zv::Val acceptsShapes = pt_type_call_static(PT_CLASS_ARRAY_ALGEBRA, PT_LC("acceptssplitconstantarray"), 2, splitArgv);
 			if (UNEXPECTED(acceptsShapes.isUndef())) return zv::Val();
 			if (Z_TYPE_P(acceptsShapes.raw()) == IS_TRUE) return acceptsResult(PT_TRI_YES);
 		}

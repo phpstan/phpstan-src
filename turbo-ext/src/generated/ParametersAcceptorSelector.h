@@ -61,13 +61,16 @@ inline constexpr char strings[] =
 	"curlOpt\0" /* 702 */
 	"PHPStan\\Type\\Type\0" /* 710 */
 	"getCurlOptValueType\0" /* 728 */
-	"original\0" /* 748 */
-	"type\0" /* 757 */
-	"nativeType\0" /* 762 */
-	"PHPStan\\Reflection\\Php\\ExtendedDummyParameter\0" /* 773 */
-	"overrideParameterType\0" /* 819 */
-	"parameters\0" /* 841 */
-	"overrideAcceptorParameters"; /* 852 */
+	"argTypes\0" /* 748 */
+	"unpacked\0" /* 757 */
+	"createArrayMapCallbackParameters\0" /* 766 */
+	"original\0" /* 799 */
+	"type\0" /* 808 */
+	"nativeType\0" /* 813 */
+	"PHPStan\\Reflection\\Php\\ExtendedDummyParameter\0" /* 824 */
+	"overrideParameterType\0" /* 870 */
+	"parameters\0" /* 892 */
+	"overrideAcceptorParameters"; /* 903 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 6), /* selectFromArgs $scope */
 	reg::packed(29, MAY_BE_ARRAY), /* selectFromArgs $args */
@@ -111,12 +114,16 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(82, 0, 641), /* wrapParameter return */
 	reg::packed(702, MAY_BE_LONG), /* getCurlOptValueType $curlOpt */
 	reg::packed(82, MAY_BE_NULL, 710), /* getCurlOptValueType return */
-	reg::packed(748, 0, 602), /* overrideParameterType $original */
-	reg::packed(757, 0, 710), /* overrideParameterType $type */
-	reg::packed(762, 0, 710), /* overrideParameterType $nativeType */
-	reg::packed(82, 0, 773), /* overrideParameterType return */
+	reg::packed(748, MAY_BE_ARRAY), /* createArrayMapCallbackParameters $argTypes */
+	reg::packed(757, MAY_BE_ARRAY), /* createArrayMapCallbackParameters $unpacked */
+	reg::packed(212, 0, 187), /* createArrayMapCallbackParameters $iterableValueTypeGetter */
+	reg::packed(82, MAY_BE_NULL | MAY_BE_ARRAY), /* createArrayMapCallbackParameters return */
+	reg::packed(799, 0, 602), /* overrideParameterType $original */
+	reg::packed(808, 0, 710), /* overrideParameterType $type */
+	reg::packed(813, 0, 710), /* overrideParameterType $nativeType */
+	reg::packed(82, 0, 824), /* overrideParameterType return */
 	reg::packed(285, 0, 83), /* overrideAcceptorParameters $acceptor */
-	reg::packed(841, MAY_BE_ARRAY), /* overrideAcceptorParameters $parameters */
+	reg::packed(892, MAY_BE_ARRAY), /* overrideAcceptorParameters $parameters */
 	reg::packed(82, 0, 83), /* overrideAcceptorParameters return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -137,8 +144,9 @@ inline constexpr sigtab::Sig combine = { { 571 /* combine */, 2, 33, 2, 35, ZEND
 inline constexpr sigtab::Sig wrapAcceptor = { { 579 /* wrapAcceptor */, 1, 36, 1, 37, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig wrapParameter = { { 688 /* wrapParameter */, 1, 38, 1, 39, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig getCurlOptValueType = { { 728 /* getCurlOptValueType */, 1, 40, 1, 41, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig overrideParameterType = { { 819 /* overrideParameterType */, 3, 42, 3, 45, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig overrideAcceptorParameters = { { 852 /* overrideAcceptorParameters */, 2, 46, 2, 48, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createArrayMapCallbackParameters = { { 766 /* createArrayMapCallbackParameters */, 3, 42, 3, 45, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig overrideParameterType = { { 870 /* overrideParameterType */, 3, 46, 3, 49, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig overrideAcceptorParameters = { { 903 /* overrideAcceptorParameters */, 2, 50, 2, 52, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ParametersAcceptorSelector

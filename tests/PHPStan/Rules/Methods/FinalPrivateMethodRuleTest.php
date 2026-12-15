@@ -73,4 +73,14 @@ class FinalPrivateMethodRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug8080(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-8080.php'], [
+			[
+				'Private method Bug8080\\UsesFinalPrivate::baz() cannot be final as it is never overridden by other classes.',
+				36,
+			],
+		]);
+	}
+
 }

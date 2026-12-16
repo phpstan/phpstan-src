@@ -2,6 +2,7 @@
 
 namespace PHPStan\Composer;
 
+use Composer\InstalledVersions;
 use Nette\Utils\Json;
 use PHPStan\File\FileHelper;
 use PHPStan\File\FileReader;
@@ -56,7 +57,6 @@ class AutoloadFilesTest extends TestCase
 		$expectedFiles = [
 			'guzzlehttp/guzzle/src/functions_include.php', // added to phpstan-dist/bootstrap.php
 			'jetbrains/phpstorm-stubs/PhpStormStubsMap.php', // added to phpstan-dist/bootstrap.php
-			'myclabs/deep-copy/src/DeepCopy/deep_copy.php', // dev dependency of PHPUnit
 			'react/promise/src/functions_include.php', // added to phpstan-dist/bootstrap.php
 			'phpunit/phpunit/src/Framework/Assert/Functions.php',
 			'ralouphie/getallheaders/src/getallheaders.php', // added to phpstan-dist/bootstrap.php
@@ -72,6 +72,11 @@ class AutoloadFilesTest extends TestCase
 			'symfony/polyfill-php85/bootstrap.php', // afaik polyfills aren't necessary
 			'symfony/string/Resources/functions.php', // afaik polyfills aren't necessary
 		];
+
+		// dev dependency of PHPUnit until 12.5.49
+		if (InstalledVersions::isInstalled('myclabs/deep-copy')) {
+			$expectedFiles[] = 'myclabs/deep-copy/src/DeepCopy/deep_copy.php';
+		}
 
 		$expectedFiles = array_map(static fn (string $path): string => $fileHelper->normalizePath($path), $expectedFiles);
 		sort($expectedFiles);

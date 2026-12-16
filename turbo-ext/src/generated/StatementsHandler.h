@@ -176,9 +176,10 @@ inline constexpr char strings[] =
 	"defaultExpr\0" /* 2763 */
 	"PhpParser\\Node\\Expr\0" /* 2775 */
 	"processStmtVarAnnotation\0" /* 2795 */
-	"PHPStan\\PhpDoc\\Tag\\VarTag\0" /* 2820 */
-	"findSingleVariableLessVarTag\0" /* 2846 */
-	"emitVarTagChangedNode"; /* 2875 */
+	"isIgnored\0" /* 2820 */
+	"PHPStan\\PhpDoc\\Tag\\VarTag\0" /* 2830 */
+	"findSingleVariableLessVarTag\0" /* 2856 */
+	"emitVarTagChangedNode"; /* 2885 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 15), /* __construct $fileTypeMapper */
 	reg::packed(43, 0, 68), /* __construct $templateArgumentObserver */
@@ -423,7 +424,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(531, 0, 422), /* processStmtVarAnnotation return */
 	reg::packed(416, 0, 422), /* findSingleVariableLessVarTag $scope */
 	reg::packed(891, 0, 833), /* findSingleVariableLessVarTag $stmt */
-	reg::packed(531, MAY_BE_NULL, 2820), /* findSingleVariableLessVarTag return */
+	reg::packed(2820, MAY_BE_BOOL, reg::NoString, true, false), /* findSingleVariableLessVarTag $isIgnored */
+	reg::packed(531, MAY_BE_NULL, 2830), /* findSingleVariableLessVarTag return */
 	reg::packed(357, 0, 375), /* emitVarTagChangedNode $nodeScopeResolver */
 	reg::packed(416, 0, 422), /* emitVarTagChangedNode $scope */
 	reg::packed(624, 0, 477), /* emitVarTagChangedNode $storage */
@@ -480,8 +482,8 @@ inline constexpr sigtab::Sig collectMentionedVariables = { { 2680 /* collectMent
 inline constexpr sigtab::Sig getVarTagDependencies = { { 2706 /* getVarTagDependencies */, 2, 228, 2, 230, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getOverridingThrowPoints = { { 2738 /* getOverridingThrowPoints */, 2, 231, 2, 233, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processStmtVarAnnotation = { { 2795 /* processStmtVarAnnotation */, 6, 234, 6, 240, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2846 /* findSingleVariableLessVarTag */, 2, 241, 2, 243, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2875 /* emitVarTagChangedNode */, 6, 244, 6, 250, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2856 /* findSingleVariableLessVarTag */, 3, 241, 3, 244, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2885 /* emitVarTagChangedNode */, 6, 245, 6, 251, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::StatementsHandler

@@ -42,6 +42,9 @@ final class VarAnnotationProcessor
 				$function?->getName(),
 				$comment->getText(),
 			);
+			if ($resolvedPhpDoc->areVarTagsIgnored()) {
+				continue;
+			}
 			foreach ($resolvedPhpDoc->getVarTags() as $key => $varTag) {
 				$varTags[$key] = $varTag;
 			}

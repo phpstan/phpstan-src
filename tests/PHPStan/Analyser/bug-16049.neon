@@ -1,0 +1,3 @@
+parameters:
+	stubFiles:
+		- data/bug-16049.stub

@@ -6,6 +6,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
@@ -48,6 +49,12 @@ final class GetenvFunctionReturnTypeExtension implements DynamicFunctionReturnTy
 		$allVariables = new ArrayType(new StringType(), new StringType());
 		$singleVariable = TypeCombinator::union(new StringType(), new ConstantBooleanType(false));
 		$nullName = $supportsNullName->yes() ? $allVariables : TypeCombinator::union($allVariables, $singleVariable);
+
+		// keep a narrower type declared by a stub, unless the selected variant mixes in the array of all the variables
+		$selectedType = ParametersAcceptorSelector::selectFromArgs($scope, $args, $functionReflection->getVariants())->getReturnType();
+		if ($singleVariable->isSuperTypeOf($selectedType)->yes()) {
+			$singleVariable = $selectedType;
+		}
 
 		$isNull = $scope->getType($args[0]->value)->isNull();
 		if ($isNull->yes()) {

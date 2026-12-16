@@ -313,6 +313,23 @@ final class TypeCombinator
 	}
 
 	/**
+	 * Drops the witness types of the mixed types in it, wherever they are, for a
+	 * type whose paths are not those of the value at hand.
+	 *
+	 * @internal Also called by the native extension.
+	 */
+	public static function withoutWitnessTypes(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type instanceof MixedType && $type->getWitnessType() !== null) {
+				return $type->changeWitnessType(null);
+			}
+
+			return $traverse($type);
+		});
+	}
+
+	/**
 	 * The union of the values that different paths produce, as of the branches
 	 * of a ternary or the scopes merged after an if. Unlike union(), a mixed
 	 * result keeps the members it absorbed as its witness type: a path is known

@@ -672,7 +672,7 @@ final class ArrayAlgebra
 			if ($merged->equals($holder)) {
 				return $holder;
 			}
-			if (self::withoutWitnessTypes($merged)->equals(self::withoutWitnessTypes($holder))) {
+			if (TypeCombinator::withoutWitnessTypes($merged)->equals(TypeCombinator::withoutWitnessTypes($holder))) {
 				return $merged;
 			}
 		}
@@ -714,7 +714,7 @@ final class ArrayAlgebra
 			// TypeCombinator::union(); a shape holding another one is usually such a union
 			$union = $holder->tryUnion($held) ?? TypeCombinator::union($holder, $held);
 
-			return $union->equals($holder) || self::withoutWitnessTypes($union)->equals(self::withoutWitnessTypes($holder));
+			return $union->equals($holder) || TypeCombinator::withoutWitnessTypes($union)->equals(TypeCombinator::withoutWitnessTypes($holder));
 		}
 
 		return false;
@@ -730,17 +730,6 @@ final class ArrayAlgebra
 			}
 			if ($type instanceof ConstantArrayType && !$type instanceof TemplateType && $type->isKeyOrderKnown()) {
 				return $traverse($type->forgetKeyOrder());
-			}
-
-			return $traverse($type);
-		});
-	}
-
-	private static function withoutWitnessTypes(Type $type): Type
-	{
-		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
-			if ($type instanceof MixedType && $type->getWitnessType() !== null) {
-				return $type->changeWitnessType(null);
 			}
 
 			return $traverse($type);

@@ -4005,6 +4005,12 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16057(): void
+	{
+		$this->checkMixedWitnessTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-16057.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.6.0')]
 	public function testBug15976(): void
 	{

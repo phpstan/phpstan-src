@@ -273,6 +273,26 @@ return [
 		],
 	],
 
+	// Each argument after $array is an array, a sort order or sort flags.
+	'array_multisort' => [
+		'rest' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'SORT_ASC',
+				'SORT_DESC',
+				'SORT_REGULAR',
+				'SORT_NUMERIC',
+				'SORT_STRING',
+				'SORT_LOCALE_STRING',
+				'SORT_NATURAL',
+				'SORT_FLAG_CASE',
+			],
+			'exclusiveGroups' => [
+				['SORT_ASC', 'SORT_DESC', 'SORT_REGULAR', 'SORT_NUMERIC', 'SORT_STRING', 'SORT_LOCALE_STRING', 'SORT_NATURAL'],
+			],
+		],
+	],
+
 	'array_unique' => [
 		'flags' => [
 			'type' => 'single',
@@ -311,6 +331,16 @@ return [
 	],
 
 	'count' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'COUNT_NORMAL',
+				'COUNT_RECURSIVE',
+			],
+		],
+	],
+
+	'sizeof' => [
 		'mode' => [
 			'type' => 'single',
 			'constants' => [
@@ -410,6 +440,35 @@ return [
 	],
 
 	'htmlspecialchars_decode' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ENT_COMPAT',
+				'ENT_QUOTES',
+				'ENT_NOQUOTES',
+				'ENT_IGNORE',
+				'ENT_SUBSTITUTE',
+				'ENT_DISALLOWED',
+				'ENT_HTML401',
+				'ENT_XML1',
+				'ENT_XHTML',
+				'ENT_HTML5',
+			],
+			'exclusiveGroups' => [
+				['ENT_COMPAT', 'ENT_QUOTES', 'ENT_NOQUOTES'],
+				['ENT_HTML401', 'ENT_XML1', 'ENT_XHTML', 'ENT_HTML5'],
+			],
+		],
+	],
+
+	'get_html_translation_table' => [
+		'table' => [
+			'type' => 'single',
+			'constants' => [
+				'HTML_SPECIALCHARS',
+				'HTML_ENTITIES',
+			],
+		],
 		'flags' => [
 			'type' => 'bitmask',
 			'constants' => [
@@ -819,6 +878,38 @@ return [
 		],
 	],
 
+	'phpinfo' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'INFO_GENERAL',
+				'INFO_CREDITS',
+				'INFO_CONFIGURATION',
+				'INFO_MODULES',
+				'INFO_ENVIRONMENT',
+				'INFO_VARIABLES',
+				'INFO_LICENSE',
+				'INFO_ALL',
+			],
+		],
+	],
+
+	'phpcredits' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'CREDITS_GROUP',
+				'CREDITS_GENERAL',
+				'CREDITS_SAPI',
+				'CREDITS_MODULES',
+				'CREDITS_DOCS',
+				'CREDITS_FULLPAGE',
+				'CREDITS_QA',
+				'CREDITS_ALL',
+			],
+		],
+	],
+
 	'trigger_error' => [
 		'error_level' => [
 			'type' => 'single',
@@ -1137,6 +1228,15 @@ return [
 		],
 	],
 
+	'stream_register_wrapper' => [
+		'flags' => [
+			'type' => 'single',
+			'constants' => [
+				'STREAM_IS_URL',
+			],
+		],
+	],
+
 	'stream_socket_shutdown' => [
 		'mode' => [
 			'type' => 'single',
@@ -1413,6 +1513,28 @@ return [
 		],
 	],
 
+	'openssl_encrypt' => [
+		'options' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'OPENSSL_RAW_DATA',
+				'OPENSSL_ZERO_PADDING',
+				'OPENSSL_DONT_ZERO_PAD_KEY',
+			],
+		],
+	],
+
+	'openssl_decrypt' => [
+		'options' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'OPENSSL_RAW_DATA',
+				'OPENSSL_ZERO_PADDING',
+				'OPENSSL_DONT_ZERO_PAD_KEY',
+			],
+		],
+	],
+
 	// ————————————————————————————————————————————
 	// IDN
 	// ————————————————————————————————————————————
@@ -1476,6 +1598,17 @@ return [
 		],
 	],
 
+	'mb_str_pad' => [
+		'pad_type' => [
+			'type' => 'single',
+			'constants' => [
+				'STR_PAD_RIGHT',
+				'STR_PAD_LEFT',
+				'STR_PAD_BOTH',
+			],
+		],
+	],
+
 	// ————————————————————————————————————————————
 	// File seeking
 	// ————————————————————————————————————————————
@@ -1518,6 +1651,88 @@ return [
 	],
 
 	// ————————————————————————————————————————————
+	// Zlib
+	// ————————————————————————————————————————————
+
+	'gzencode' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	'gzcompress' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	'gzdeflate' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	'zlib_encode' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	'deflate_init' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	'inflate_init' => [
+		'encoding' => [
+			'type' => 'single',
+			'constants' => [
+				'ZLIB_ENCODING_RAW',
+				'ZLIB_ENCODING_GZIP',
+				'ZLIB_ENCODING_DEFLATE',
+				'FORCE_GZIP',
+				'FORCE_DEFLATE',
+			],
+		],
+	],
+
+	// ————————————————————————————————————————————
 	// Message queues
 	// ————————————————————————————————————————————
 
@@ -1547,6 +1762,40 @@ return [
 				'LC_MONETARY',
 				'LC_MESSAGES',
 				'LC_ALL',
+			],
+		],
+	],
+
+	'timezone_identifiers_list' => [
+		'timezoneGroup' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'DateTimeZone::AFRICA',
+				'DateTimeZone::AMERICA',
+				'DateTimeZone::ANTARCTICA',
+				'DateTimeZone::ARCTIC',
+				'DateTimeZone::ASIA',
+				'DateTimeZone::ATLANTIC',
+				'DateTimeZone::AUSTRALIA',
+				'DateTimeZone::EUROPE',
+				'DateTimeZone::INDIAN',
+				'DateTimeZone::PACIFIC',
+				'DateTimeZone::UTC',
+				'DateTimeZone::ALL',
+				'DateTimeZone::ALL_WITH_BC',
+				'DateTimeZone::PER_COUNTRY',
+			],
+		],
+	],
+
+	'posix_access' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'POSIX_F_OK',
+				'POSIX_R_OK',
+				'POSIX_W_OK',
+				'POSIX_X_OK',
 			],
 		],
 	],
@@ -1615,6 +1864,56 @@ return [
 			'exclusiveGroups' => [
 				['MYSQLI_TRANS_COR_AND_CHAIN', 'MYSQLI_TRANS_COR_AND_NO_CHAIN'],
 				['MYSQLI_TRANS_COR_RELEASE', 'MYSQLI_TRANS_COR_NO_RELEASE'],
+			],
+		],
+	],
+
+	'mysqli_fetch_array' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'MYSQLI_ASSOC',
+				'MYSQLI_NUM',
+				'MYSQLI_BOTH',
+			],
+		],
+	],
+
+	'mysqli_fetch_all' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'MYSQLI_ASSOC',
+				'MYSQLI_NUM',
+				'MYSQLI_BOTH',
+			],
+		],
+	],
+
+	'mysqli_query' => [
+		'result_mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MYSQLI_STORE_RESULT',
+				'MYSQLI_USE_RESULT',
+				'MYSQLI_ASYNC',
+				'MYSQLI_STORE_RESULT_COPY_DATA',
+			],
+			'exclusiveGroups' => [
+				['MYSQLI_STORE_RESULT', 'MYSQLI_USE_RESULT'],
+			],
+		],
+	],
+
+	'mysqli_report' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MYSQLI_REPORT_OFF',
+				'MYSQLI_REPORT_ERROR',
+				'MYSQLI_REPORT_STRICT',
+				'MYSQLI_REPORT_INDEX',
+				'MYSQLI_REPORT_ALL',
 			],
 		],
 	],
@@ -2525,6 +2824,54 @@ return [
 		],
 	],
 
+
+	'RecursiveTreeIterator::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'RecursiveTreeIterator::BYPASS_CURRENT',
+				'RecursiveTreeIterator::BYPASS_KEY',
+				'RecursiveIteratorIterator::CATCH_GET_CHILD',
+			],
+		],
+		'cachingIteratorFlags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'CachingIterator::CALL_TOSTRING',
+				'CachingIterator::CATCH_GET_CHILD',
+				'CachingIterator::TOSTRING_USE_KEY',
+				'CachingIterator::TOSTRING_USE_CURRENT',
+				'CachingIterator::TOSTRING_USE_INNER',
+				'CachingIterator::FULL_CACHE',
+			],
+			'exclusiveGroups' => [
+				['CachingIterator::CALL_TOSTRING', 'CachingIterator::TOSTRING_USE_KEY', 'CachingIterator::TOSTRING_USE_CURRENT', 'CachingIterator::TOSTRING_USE_INNER'],
+			],
+		],
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'RecursiveIteratorIterator::LEAVES_ONLY',
+				'RecursiveIteratorIterator::SELF_FIRST',
+				'RecursiveIteratorIterator::CHILD_FIRST',
+			],
+		],
+	],
+
+	'RecursiveTreeIterator::setPrefixPart' => [
+		'part' => [
+			'type' => 'single',
+			'constants' => [
+				'RecursiveTreeIterator::PREFIX_LEFT',
+				'RecursiveTreeIterator::PREFIX_MID_HAS_NEXT',
+				'RecursiveTreeIterator::PREFIX_MID_LAST',
+				'RecursiveTreeIterator::PREFIX_END_HAS_NEXT',
+				'RecursiveTreeIterator::PREFIX_END_LAST',
+				'RecursiveTreeIterator::PREFIX_RIGHT',
+			],
+		],
+	],
+
 	// DatePeriod
 
 	'DatePeriod::__construct' => [
@@ -2533,6 +2880,468 @@ return [
 			'constants' => [
 				'DatePeriod::EXCLUDE_START_DATE',
 				'DatePeriod::INCLUDE_END_DATE',
+			],
+		],
+	],
+
+	// mysqli_result / mysqli (fetch & query modes)
+
+	'mysqli::query' => [
+		'result_mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MYSQLI_STORE_RESULT',
+				'MYSQLI_USE_RESULT',
+				'MYSQLI_ASYNC',
+				'MYSQLI_STORE_RESULT_COPY_DATA',
+			],
+			'exclusiveGroups' => [
+				['MYSQLI_STORE_RESULT', 'MYSQLI_USE_RESULT'],
+			],
+		],
+	],
+
+	'mysqli_result::fetch_array' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'MYSQLI_ASSOC',
+				'MYSQLI_NUM',
+				'MYSQLI_BOTH',
+			],
+		],
+	],
+
+	'mysqli_result::fetch_all' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'MYSQLI_ASSOC',
+				'MYSQLI_NUM',
+				'MYSQLI_BOTH',
+			],
+		],
+	],
+
+	'mysqli_result::__construct' => [
+		'result_mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MYSQLI_STORE_RESULT',
+				'MYSQLI_USE_RESULT',
+				'MYSQLI_ASYNC',
+				'MYSQLI_STORE_RESULT_COPY_DATA',
+			],
+			'exclusiveGroups' => [
+				['MYSQLI_STORE_RESULT', 'MYSQLI_USE_RESULT'],
+			],
+		],
+	],
+
+	// SQLite3
+
+	'SQLite3Result::fetchArray' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'SQLITE3_ASSOC',
+				'SQLITE3_NUM',
+				'SQLITE3_BOTH',
+			],
+		],
+	],
+
+	// DateTimeZone
+
+	'DateTimeZone::listIdentifiers' => [
+		'timezoneGroup' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'DateTimeZone::AFRICA',
+				'DateTimeZone::AMERICA',
+				'DateTimeZone::ANTARCTICA',
+				'DateTimeZone::ARCTIC',
+				'DateTimeZone::ASIA',
+				'DateTimeZone::ATLANTIC',
+				'DateTimeZone::AUSTRALIA',
+				'DateTimeZone::EUROPE',
+				'DateTimeZone::INDIAN',
+				'DateTimeZone::PACIFIC',
+				'DateTimeZone::UTC',
+				'DateTimeZone::ALL',
+				'DateTimeZone::ALL_WITH_BC',
+				'DateTimeZone::PER_COUNTRY',
+			],
+		],
+	],
+
+	// ArrayObject / ArrayIterator
+
+	'ArrayObject::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ArrayObject::STD_PROP_LIST',
+				'ArrayObject::ARRAY_AS_PROPS',
+				'ArrayIterator::STD_PROP_LIST',
+				'ArrayIterator::ARRAY_AS_PROPS',
+			],
+		],
+	],
+
+	'ArrayObject::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ArrayObject::STD_PROP_LIST',
+				'ArrayObject::ARRAY_AS_PROPS',
+				'ArrayIterator::STD_PROP_LIST',
+				'ArrayIterator::ARRAY_AS_PROPS',
+			],
+		],
+	],
+
+	'ArrayIterator::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ArrayObject::STD_PROP_LIST',
+				'ArrayObject::ARRAY_AS_PROPS',
+				'ArrayIterator::STD_PROP_LIST',
+				'ArrayIterator::ARRAY_AS_PROPS',
+				'RecursiveArrayIterator::CHILD_ARRAYS_ONLY',
+			],
+		],
+	],
+
+	'ArrayIterator::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ArrayObject::STD_PROP_LIST',
+				'ArrayObject::ARRAY_AS_PROPS',
+				'ArrayIterator::STD_PROP_LIST',
+				'ArrayIterator::ARRAY_AS_PROPS',
+				'RecursiveArrayIterator::CHILD_ARRAYS_ONLY',
+			],
+		],
+	],
+
+	// SplFileObject / SplDoublyLinkedList
+
+	'SplFileObject::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'SplFileObject::DROP_NEW_LINE',
+				'SplFileObject::READ_AHEAD',
+				'SplFileObject::SKIP_EMPTY',
+				'SplFileObject::READ_CSV',
+			],
+		],
+	],
+
+	'SplDoublyLinkedList::setIteratorMode' => [
+		'mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'SplDoublyLinkedList::IT_MODE_LIFO',
+				'SplDoublyLinkedList::IT_MODE_FIFO',
+				'SplDoublyLinkedList::IT_MODE_DELETE',
+				'SplDoublyLinkedList::IT_MODE_KEEP',
+			],
+			'exclusiveGroups' => [
+				['SplDoublyLinkedList::IT_MODE_LIFO', 'SplDoublyLinkedList::IT_MODE_FIFO'],
+				['SplDoublyLinkedList::IT_MODE_DELETE', 'SplDoublyLinkedList::IT_MODE_KEEP'],
+			],
+		],
+	],
+
+	// SplQueue and SplStack throw when the LIFO/FIFO direction is changed.
+	'SplQueue::setIteratorMode' => [
+		'mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'SplDoublyLinkedList::IT_MODE_FIFO',
+				'SplDoublyLinkedList::IT_MODE_DELETE',
+				'SplDoublyLinkedList::IT_MODE_KEEP',
+			],
+			'exclusiveGroups' => [
+				['SplDoublyLinkedList::IT_MODE_DELETE', 'SplDoublyLinkedList::IT_MODE_KEEP'],
+			],
+		],
+	],
+
+	'SplStack::setIteratorMode' => [
+		'mode' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'SplDoublyLinkedList::IT_MODE_LIFO',
+				'SplDoublyLinkedList::IT_MODE_DELETE',
+				'SplDoublyLinkedList::IT_MODE_KEEP',
+			],
+			'exclusiveGroups' => [
+				['SplDoublyLinkedList::IT_MODE_DELETE', 'SplDoublyLinkedList::IT_MODE_KEEP'],
+			],
+		],
+	],
+
+	// CachingIterator / RegexIterator / MultipleIterator
+
+	'CachingIterator::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'CachingIterator::CALL_TOSTRING',
+				'CachingIterator::CATCH_GET_CHILD',
+				'CachingIterator::TOSTRING_USE_KEY',
+				'CachingIterator::TOSTRING_USE_CURRENT',
+				'CachingIterator::TOSTRING_USE_INNER',
+				'CachingIterator::FULL_CACHE',
+			],
+			'exclusiveGroups' => [
+				['CachingIterator::CALL_TOSTRING', 'CachingIterator::TOSTRING_USE_KEY', 'CachingIterator::TOSTRING_USE_CURRENT', 'CachingIterator::TOSTRING_USE_INNER'],
+			],
+		],
+	],
+
+	'CachingIterator::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'CachingIterator::CALL_TOSTRING',
+				'CachingIterator::CATCH_GET_CHILD',
+				'CachingIterator::TOSTRING_USE_KEY',
+				'CachingIterator::TOSTRING_USE_CURRENT',
+				'CachingIterator::TOSTRING_USE_INNER',
+				'CachingIterator::FULL_CACHE',
+			],
+			'exclusiveGroups' => [
+				['CachingIterator::CALL_TOSTRING', 'CachingIterator::TOSTRING_USE_KEY', 'CachingIterator::TOSTRING_USE_CURRENT', 'CachingIterator::TOSTRING_USE_INNER'],
+			],
+		],
+	],
+
+	'RecursiveCachingIterator::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'CachingIterator::CALL_TOSTRING',
+				'CachingIterator::CATCH_GET_CHILD',
+				'CachingIterator::TOSTRING_USE_KEY',
+				'CachingIterator::TOSTRING_USE_CURRENT',
+				'CachingIterator::TOSTRING_USE_INNER',
+				'CachingIterator::FULL_CACHE',
+			],
+			'exclusiveGroups' => [
+				['CachingIterator::CALL_TOSTRING', 'CachingIterator::TOSTRING_USE_KEY', 'CachingIterator::TOSTRING_USE_CURRENT', 'CachingIterator::TOSTRING_USE_INNER'],
+			],
+		],
+	],
+
+	'RegexIterator::__construct' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'RegexIterator::MATCH',
+				'RegexIterator::GET_MATCH',
+				'RegexIterator::ALL_MATCHES',
+				'RegexIterator::SPLIT',
+				'RegexIterator::REPLACE',
+			],
+		],
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'RegexIterator::USE_KEY',
+				'RegexIterator::INVERT_MATCH',
+			],
+		],
+	],
+
+	'RegexIterator::setMode' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'RegexIterator::MATCH',
+				'RegexIterator::GET_MATCH',
+				'RegexIterator::ALL_MATCHES',
+				'RegexIterator::SPLIT',
+				'RegexIterator::REPLACE',
+			],
+		],
+	],
+
+	'RegexIterator::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'RegexIterator::USE_KEY',
+				'RegexIterator::INVERT_MATCH',
+			],
+		],
+	],
+
+	'RecursiveRegexIterator::__construct' => [
+		'mode' => [
+			'type' => 'single',
+			'constants' => [
+				'RegexIterator::MATCH',
+				'RegexIterator::GET_MATCH',
+				'RegexIterator::ALL_MATCHES',
+				'RegexIterator::SPLIT',
+				'RegexIterator::REPLACE',
+			],
+		],
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'RegexIterator::USE_KEY',
+				'RegexIterator::INVERT_MATCH',
+			],
+		],
+	],
+
+	'MultipleIterator::__construct' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MultipleIterator::MIT_NEED_ANY',
+				'MultipleIterator::MIT_NEED_ALL',
+				'MultipleIterator::MIT_KEYS_NUMERIC',
+				'MultipleIterator::MIT_KEYS_ASSOC',
+			],
+			'exclusiveGroups' => [
+				['MultipleIterator::MIT_NEED_ANY', 'MultipleIterator::MIT_NEED_ALL'],
+				['MultipleIterator::MIT_KEYS_NUMERIC', 'MultipleIterator::MIT_KEYS_ASSOC'],
+			],
+		],
+	],
+
+	'MultipleIterator::setFlags' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'MultipleIterator::MIT_NEED_ANY',
+				'MultipleIterator::MIT_NEED_ALL',
+				'MultipleIterator::MIT_KEYS_NUMERIC',
+				'MultipleIterator::MIT_KEYS_ASSOC',
+			],
+			'exclusiveGroups' => [
+				['MultipleIterator::MIT_NEED_ANY', 'MultipleIterator::MIT_NEED_ALL'],
+				['MultipleIterator::MIT_KEYS_NUMERIC', 'MultipleIterator::MIT_KEYS_ASSOC'],
+			],
+		],
+	],
+
+	// Reflection
+
+	'ReflectionClass::getMethods' => [
+		'filter' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionMethod::IS_STATIC',
+				'ReflectionMethod::IS_PUBLIC',
+				'ReflectionMethod::IS_PROTECTED',
+				'ReflectionMethod::IS_PRIVATE',
+				'ReflectionMethod::IS_ABSTRACT',
+				'ReflectionMethod::IS_FINAL',
+			],
+		],
+	],
+
+	'ReflectionClass::getProperties' => [
+		'filter' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionProperty::IS_STATIC',
+				'ReflectionProperty::IS_READONLY',
+				'ReflectionProperty::IS_PUBLIC',
+				'ReflectionProperty::IS_PROTECTED',
+				'ReflectionProperty::IS_PRIVATE',
+				'ReflectionProperty::IS_ABSTRACT',
+				'ReflectionProperty::IS_PROTECTED_SET',
+				'ReflectionProperty::IS_PRIVATE_SET',
+				'ReflectionProperty::IS_VIRTUAL',
+				'ReflectionProperty::IS_FINAL',
+			],
+		],
+	],
+
+	'ReflectionClass::getConstants' => [
+		'filter' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionClassConstant::IS_PUBLIC',
+				'ReflectionClassConstant::IS_PROTECTED',
+				'ReflectionClassConstant::IS_PRIVATE',
+				'ReflectionClassConstant::IS_FINAL',
+			],
+		],
+	],
+
+	'ReflectionClass::getReflectionConstants' => [
+		'filter' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionClassConstant::IS_PUBLIC',
+				'ReflectionClassConstant::IS_PROTECTED',
+				'ReflectionClassConstant::IS_PRIVATE',
+				'ReflectionClassConstant::IS_FINAL',
+			],
+		],
+	],
+
+	'ReflectionClass::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
+			],
+		],
+	],
+
+	'ReflectionFunctionAbstract::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
+			],
+		],
+	],
+
+	'ReflectionProperty::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
+			],
+		],
+	],
+
+	'ReflectionClassConstant::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
+			],
+		],
+	],
+
+	'ReflectionConstant::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
+			],
+		],
+	],
+
+	'ReflectionParameter::getAttributes' => [
+		'flags' => [
+			'type' => 'bitmask',
+			'constants' => [
+				'ReflectionAttribute::IS_INSTANCEOF',
 			],
 		],
 	],

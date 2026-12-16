@@ -67,7 +67,7 @@ final class DummyClassConstantReflection implements ClassConstantReflection
 
 	public function describe(): string
 	{
-		return sprintf('%s::%s', $this->getDeclaringClass()->getDisplayName(), $this->name);
+		return sprintf('%s::%s', $this->getDeclaringClass()->getDisplayName(false), $this->name);
 	}
 
 	public function isBuiltin(): TrinaryLogic

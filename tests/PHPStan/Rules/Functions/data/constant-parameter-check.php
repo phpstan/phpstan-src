@@ -125,3 +125,28 @@ preg_replace_callback_array(['/foo/' => fn ($m) => $m[0]], 'subject', -1, $count
 filter_var('foo', FILTER_VALIDATE_INT, FILTER_THROW_ON_FAILURE);
 filter_var('foo', FILTER_VALIDATE_INT, FILTER_THROW_ON_FAILURE | FILTER_FLAG_ALLOW_HEX);
 filter_input(INPUT_GET, 'foo', FILTER_VALIDATE_INT, FILTER_THROW_ON_FAILURE);
+
+// array_multisort: sort order and sort flags in variadic $rest
+$data1 = [3, 1, 2];
+$data2 = ['c', 'a', 'b'];
+array_multisort($data1, SORT_DESC, SORT_NUMERIC, $data2, SORT_ASC, SORT_STRING | SORT_FLAG_CASE);
+array_multisort($data1, JSON_PRETTY_PRINT);
+array_multisort($data1, SORT_ASC, SORT_NUMERIC | SORT_STRING);
+array_multisort($data1, SORT_ASC | SORT_DESC);
+
+// functions previously missing from the map
+sizeof([1, 2], COUNT_RECURSIVE);
+sizeof([1, 2], SORT_REGULAR);
+get_html_translation_table(HTML_ENTITIES, ENT_QUOTES | ENT_HTML5);
+get_html_translation_table(ENT_QUOTES, HTML_ENTITIES);
+openssl_encrypt('data', 'aes-128-cbc', 'key', OPENSSL_RAW_DATA | OPENSSL_ZERO_PADDING);
+openssl_decrypt('data', 'aes-128-cbc', 'key', PREG_SPLIT_NO_EMPTY);
+gzencode('data', -1, FORCE_DEFLATE);
+zlib_encode('data', ZLIB_ENCODING_RAW);
+gzcompress('data', -1, ZLIB_NO_FLUSH);
+phpinfo(INFO_GENERAL | INFO_MODULES);
+phpinfo(CREDITS_ALL);
+timezone_identifiers_list(DateTimeZone::EUROPE | DateTimeZone::ASIA);
+timezone_identifiers_list(JSON_PRETTY_PRINT);
+mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+mysqli_report(MYSQLI_ASSOC);

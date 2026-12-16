@@ -1749,10 +1749,7 @@ zend_long pt_type_string_accessory_cells(zend_object *type)
 {
 	zv::Val cells = pt_type_op(type, PT_OP_GET_STRING_REFINEMENT, 0, NULL);
 	if (UNEXPECTED(cells.isUndef())) return -1;
-	if (UNEXPECTED(Z_TYPE_P(cells.raw()) != IS_LONG)) {
-		zend_type_error("phpstan_turbo: %s::getStringRefinement() must return int", ZSTR_VAL(type->ce->name));
-		return -1;
-	}
+	if (UNEXPECTED(Z_TYPE_P(cells.raw()) != IS_LONG)) return PT_STRING_CELLS_ALL;
 	return Z_LVAL_P(cells.raw());
 }
 

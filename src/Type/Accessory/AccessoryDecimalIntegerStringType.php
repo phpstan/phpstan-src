@@ -136,7 +136,7 @@ class AccessoryDecimalIntegerStringType implements CompoundType, AccessoryType
 
 		$otherCells = $otherType instanceof AccessoryType ? $otherType->getStringRefinement() : null;
 		if ($otherCells !== null) {
-			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement(), $otherCells));
+			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, $otherCells));
 		}
 
 		$otherTypeResult = $otherType->isString()->and($this->inverse ? $otherType->isDecimalIntegerString()->negate() : $otherType->isDecimalIntegerString());
@@ -368,7 +368,7 @@ class AccessoryDecimalIntegerStringType implements CompoundType, AccessoryType
 		return TrinaryLogic::createYes();
 	}
 
-	public function getStringRefinement(): int
+	public function getStringRefinement(): ?int
 	{
 		return $this->inverse ? StringRefinement::ALL & ~StringRefinement::DECIMAL_INTEGER_STRING : StringRefinement::DECIMAL_INTEGER_STRING;
 	}

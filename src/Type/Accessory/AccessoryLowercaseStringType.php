@@ -118,7 +118,7 @@ class AccessoryLowercaseStringType implements CompoundType, AccessoryType
 
 		$otherCells = $otherType instanceof AccessoryType ? $otherType->getStringRefinement() : null;
 		if ($otherCells !== null) {
-			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement(), $otherCells));
+			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, $otherCells));
 		}
 
 		return IsSuperTypeOfResult::createFromTrinaryLogic($otherType->isLowercaseString()->and(TrinaryLogic::createMaybe()));
@@ -307,7 +307,7 @@ class AccessoryLowercaseStringType implements CompoundType, AccessoryType
 		return TrinaryLogic::createYes();
 	}
 
-	public function getStringRefinement(): int
+	public function getStringRefinement(): ?int
 	{
 		return StringRefinement::LOWERCASE_STRING;
 	}

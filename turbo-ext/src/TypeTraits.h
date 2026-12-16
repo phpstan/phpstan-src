@@ -1752,15 +1752,16 @@ void ZEND_FASTCALL pt_type_string_refinement_handler(INTERNAL_FUNCTION_PARAMETER
 	RETURN_LONG(Cells);
 }
 
-/* $type->getStringRefinement() of a string accessory type, which declares
- * cells: a TypeError when it returns null, as StringRefinement::isWithin()
- * raises for it; -1 = pending exception */
+/* $type->getStringRefinement() ?? StringRefinement::ALL of a string
+ * accessory type (only a subclass declaring no cells returns null); -1 =
+ * pending exception */
 zend_long pt_type_string_accessory_cells(zend_object *type);
 
 /* the string accessory types' isSubTypeOf() of each other:
- * StringRefinement::isWithin($self->getStringRefinement(), $otherCells) when
- * $otherType is an AccessoryType whose getStringRefinement() is not null,
- * PT_STRING_CELLS_UNDECIDED for any other type; -1 = pending exception */
+ * StringRefinement::isWithin($self's cells as pt_type_string_accessory_cells()
+ * reads them, $otherCells) when $otherType is an AccessoryType whose
+ * getStringRefinement() is not null, PT_STRING_CELLS_UNDECIDED for any other
+ * type; -1 = pending exception */
 inline constexpr zend_long PT_STRING_CELLS_UNDECIDED = -2;
 zend_long pt_type_string_accessory_is_within(zend_object *self, zval *otherType);
 

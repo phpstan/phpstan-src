@@ -198,7 +198,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(26, 0, 329), /* isFloat return */
 	reg::packed(26, 0, 329), /* isInteger return */
 	reg::packed(26, 0, 329), /* isString return */
-	reg::packed(26, MAY_BE_NULL | MAY_BE_LONG), /* getStringRefinement return */
+	reg::packed(26, MAY_BE_LONG), /* getStringRefinement return */
 	reg::packed(26, 0, 329), /* isClassString return */
 	reg::packed(26, 0, 118), /* getClassStringObjectType return */
 	reg::packed(26, 0, 118), /* getObjectTypeOrClassStringObjectType return */

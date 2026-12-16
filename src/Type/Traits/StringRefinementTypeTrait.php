@@ -8,45 +8,44 @@ use PHPStan\Type\StringRefinement;
 /**
  * The string predicates of a string accessory type, decided by the cells its
  * getStringRefinement() declares: yes when they all hold the predicate's
- * strings, no when none does. The accessories always declare cells; null, from
- * a subclass that declares none, counts as every string.
+ * strings, no when none does.
  */
 trait StringRefinementTypeTrait
 {
 
 	public function isNumericString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::NUMERIC_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::NUMERIC_STRING);
 	}
 
 	public function isDecimalIntegerString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::DECIMAL_INTEGER_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::DECIMAL_INTEGER_STRING);
 	}
 
 	public function isNonEmptyString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::NON_EMPTY_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::NON_EMPTY_STRING);
 	}
 
 	public function isNonFalsyString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::NON_FALSY_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::NON_FALSY_STRING);
 	}
 
 	public function isLiteralString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::LITERAL);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::LITERAL);
 	}
 
 	public function isLowercaseString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::LOWERCASE_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::LOWERCASE_STRING);
 	}
 
 	public function isUppercaseString(): TrinaryLogic
 	{
-		return StringRefinement::isWithin($this->getStringRefinement() ?? StringRefinement::ALL, StringRefinement::UPPERCASE_STRING);
+		return StringRefinement::isWithin($this->getStringRefinement(), StringRefinement::UPPERCASE_STRING);
 	}
 
 }

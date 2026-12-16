@@ -5116,14 +5116,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if ($certainty->no()) {
 				unset($scope->expressionTypes[$conditionalExprString]);
 			} else {
-				if (array_key_exists($conditionalExprString, $scope->expressionTypes)) {
+				$existing = $scope->expressionTypes[$conditionalExprString] ?? null;
+				if ($existing !== null) {
+					// A Maybe function call holds a type remembered on only some
+					// incoming paths. It cannot constrain a newly matched consequence.
+					$existingType = $existing->getType();
+					if (!$existing->getCertainty()->yes() && $existing->getExpr() instanceof FuncCall) {
+						$existingType = null;
+					}
+
 					// the expression is already never (an unreachable branch) and no
 					// consequent narrows it further - skip intersecting them
-					if ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
-						$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
-							$scope->expressionTypes[$conditionalExprString]->getExpr(),
-							$scope->expressionTypes[$conditionalExprString]->getType(),
-							TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
+					if ($existingType instanceof NeverType) {
+						$scope->expressionTypes[$conditionalExprString] = $existing->narrow(
+							$existing->getExpr(),
+							$existingType,
+							TrinaryLogic::maxMin($existing->getCertainty(), $certainty),
 						);
 						continue;
 					}
@@ -5133,10 +5141,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$type = TypeCombinator::intersect($type, $expressions[$i]->getTypeHolder()->getType());
 					}
 
-					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
-						$scope->expressionTypes[$conditionalExprString]->getExpr(),
-						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
-						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
+					$scope->expressionTypes[$conditionalExprString] = $existing->narrow(
+						$existing->getExpr(),
+						$existingType === null ? $type : TypeCombinator::intersect($existingType, $type),
+						TrinaryLogic::maxMin($existing->getCertainty(), $certainty),
 					);
 				} else {
 					$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder();
@@ -5479,8 +5487,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * Whether the call has an argument that later narrowing can change - only then
 	 * can its remembered entry go stale. Any other call keeps its entry even when
 	 * it is uninformative: merging with a branch that lacks the entry would leave a
-	 * Maybe holder instead, which derives no conditional guards and is intersected
-	 * as if it held the call's type when a conditional expression narrows the call.
+	 * Maybe holder instead, which derives no conditional guards.
 	 */
 	private static function hasNarrowableArgument(FuncCall|MethodCall|Expr\StaticCall $call): bool
 	{

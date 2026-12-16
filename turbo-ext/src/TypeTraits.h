@@ -495,6 +495,9 @@ void pt_type_trait_non_removeable(reg::Class &cls);
 void pt_type_trait_undecided_comparison_compound(reg::Class &cls);
 /* src/Type/Traits/SubstractableTypeTrait.php */
 void pt_type_trait_substractable(reg::Class &cls);
+/* src/Type/Traits/StringRefinementTypeTrait.php — the string predicates,
+ * decided by the cells of $this->getStringRefinement() */
+void pt_type_trait_string_refinement(reg::Class &cls);
 
 /* }}} */
 
@@ -1723,6 +1726,24 @@ constexpr zend_long pt_string_cells_of(zend_long values)
 	return values | (values << PT_STRING_CELL_NON_LITERAL_SHIFT);
 }
 
+/* the cells of each string accessory type (StringRefinement::NON_EMPTY_STRING
+ * and its siblings; literal-string holds PT_STRING_CELLS_LITERAL) */
+inline constexpr zend_long PT_STRING_CELLS_NON_EMPTY_STRING = PT_STRING_CELLS_ALL & ~pt_string_cells_of(PT_STRING_CELL_EMPTY);
+inline constexpr zend_long PT_STRING_CELLS_NON_FALSY_STRING = PT_STRING_CELLS_ALL & ~pt_string_cells_of(PT_STRING_CELL_EMPTY | PT_STRING_CELL_ZERO);
+inline constexpr zend_long PT_STRING_CELLS_NUMERIC_STRING = pt_string_cells_of(PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL | PT_STRING_CELL_NUMERIC | PT_STRING_CELL_NUMERIC_LOWER | PT_STRING_CELL_NUMERIC_UPPER);
+inline constexpr zend_long PT_STRING_CELLS_DECIMAL_INTEGER_STRING = pt_string_cells_of(PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL);
+inline constexpr zend_long PT_STRING_CELLS_LOWERCASE_STRING = pt_string_cells_of(PT_STRING_CELL_EMPTY | PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL | PT_STRING_CELL_NUMERIC | PT_STRING_CELL_NUMERIC_LOWER | PT_STRING_CELL_TEXT | PT_STRING_CELL_TEXT_LOWER);
+inline constexpr zend_long PT_STRING_CELLS_UPPERCASE_STRING = pt_string_cells_of(PT_STRING_CELL_EMPTY | PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL | PT_STRING_CELL_NUMERIC | PT_STRING_CELL_NUMERIC_UPPER | PT_STRING_CELL_TEXT | PT_STRING_CELL_TEXT_UPPER);
+
+/* StringRefinement::isWithin(): yes when the strings of `cells` are all
+ * strings of `within`, no when none is, maybe otherwise */
+constexpr zend_long pt_string_cells_within(zend_long cells, zend_long within)
+{
+	if ((cells & ~within) == 0) return PT_TRI_YES;
+	if ((cells & within) == 0) return PT_TRI_NO;
+	return PT_TRI_MAYBE;
+}
+
 /* getStringRefinement() returning constant cells */
 template <zend_long Cells>
 void ZEND_FASTCALL pt_type_string_refinement_handler(INTERNAL_FUNCTION_PARAMETERS)
@@ -1730,6 +1751,18 @@ void ZEND_FASTCALL pt_type_string_refinement_handler(INTERNAL_FUNCTION_PARAMETER
 	ZEND_PARSE_PARAMETERS_NONE();
 	RETURN_LONG(Cells);
 }
+
+/* $type->getStringRefinement() of a string accessory type, which declares
+ * cells: a TypeError when it returns null, as StringRefinement::isWithin()
+ * raises for it; -1 = pending exception */
+zend_long pt_type_string_accessory_cells(zend_object *type);
+
+/* the string accessory types' isSubTypeOf() of each other:
+ * StringRefinement::isWithin($self->getStringRefinement(), $otherCells) when
+ * $otherType is an AccessoryType whose getStringRefinement() is not null,
+ * PT_STRING_CELLS_UNDECIDED for any other type; -1 = pending exception */
+inline constexpr zend_long PT_STRING_CELLS_UNDECIDED = -2;
+zend_long pt_type_string_accessory_is_within(zend_object *self, zval *otherType);
 
 /* IntersectionType's getStringRefinement(): the members' cells AND-ed, null
  * when a member has none; UNDEF = pending exception */

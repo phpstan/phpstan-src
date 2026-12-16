@@ -33,6 +33,7 @@ use PHPStan\Type\Traits\NonGenericTypeTrait;
 use PHPStan\Type\Traits\NonIterableTypeTrait;
 use PHPStan\Type\Traits\NonObjectTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
+use PHPStan\Type\Traits\StringRefinementTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonCompoundTypeTrait;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -64,6 +65,7 @@ class AccessoryDecimalIntegerStringType implements CompoundType, AccessoryType
 	use UndecidedComparisonCompoundTypeTrait;
 	use NonGenericTypeTrait;
 	use OperatorTypeTrait;
+	use StringRefinementTypeTrait;
 
 	/** @api */
 	public function __construct(private bool $inverse = false)
@@ -132,23 +134,14 @@ class AccessoryDecimalIntegerStringType implements CompoundType, AccessoryType
 			return $otherType->isSuperTypeOf($this);
 		}
 
-		if (
-			(
-				$otherType instanceof AccessoryNumericStringType
-				|| $otherType instanceof AccessoryNonEmptyStringType
-				|| $otherType instanceof AccessoryLowercaseStringType
-				|| $otherType instanceof AccessoryUppercaseStringType
-			)
-			&& !$this->inverse
-		) {
-			return IsSuperTypeOfResult::createYes();
+		$otherCells = $otherType instanceof AccessoryType ? $otherType->getStringRefinement() : null;
+		if ($otherCells !== null) {
+			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement(), $otherCells));
 		}
 
 		$otherTypeResult = $otherType->isString()->and($this->inverse ? $otherType->isDecimalIntegerString()->negate() : $otherType->isDecimalIntegerString());
 
-		return IsSuperTypeOfResult::createFromTrinaryLogic(
-			$otherTypeResult->and($otherType->equals($this) ? TrinaryLogic::createYes() : TrinaryLogic::createMaybe()),
-		);
+		return IsSuperTypeOfResult::createFromTrinaryLogic($otherTypeResult->and(TrinaryLogic::createMaybe()));
 	}
 
 	public function isAcceptedBy(Type $acceptingType, bool $strictTypes): AcceptsResult
@@ -375,46 +368,9 @@ class AccessoryDecimalIntegerStringType implements CompoundType, AccessoryType
 		return TrinaryLogic::createYes();
 	}
 
-	public function isNumericString(): TrinaryLogic
+	public function getStringRefinement(): int
 	{
-		return $this->inverse ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes();
-	}
-
-	public function isDecimalIntegerString(): TrinaryLogic
-	{
-		return TrinaryLogic::createFromBoolean(!$this->inverse);
-	}
-
-	public function isNonEmptyString(): TrinaryLogic
-	{
-		return $this->inverse ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes();
-	}
-
-	public function isNonFalsyString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isLiteralString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function getStringRefinement(): ?int
-	{
-		return StringRefinement::of($this->inverse
-			? StringRefinement::VALUES & ~(StringRefinement::ZERO | StringRefinement::DECIMAL)
-			: StringRefinement::ZERO | StringRefinement::DECIMAL);
-	}
-
-	public function isLowercaseString(): TrinaryLogic
-	{
-		return $this->inverse ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes();
-	}
-
-	public function isUppercaseString(): TrinaryLogic
-	{
-		return $this->inverse ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes();
+		return $this->inverse ? StringRefinement::ALL & ~StringRefinement::DECIMAL_INTEGER_STRING : StringRefinement::DECIMAL_INTEGER_STRING;
 	}
 
 	public function isClassString(): TrinaryLogic

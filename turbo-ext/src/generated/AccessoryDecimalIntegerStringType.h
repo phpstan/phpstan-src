@@ -34,6 +34,7 @@ inline void registerTraits(reg::Class &cls)
 	pt_type_trait_undecided_comparison(cls);
 	pt_type_trait_non_generic(cls);
 	pt_type_trait_operator(cls);
+	pt_type_trait_string_refinement(cls);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -103,44 +104,37 @@ inline constexpr char strings[] =
 	"isFloat\0" /* 914 */
 	"isInteger\0" /* 922 */
 	"isString\0" /* 932 */
-	"isNumericString\0" /* 941 */
-	"isDecimalIntegerString\0" /* 957 */
-	"isNonEmptyString\0" /* 980 */
-	"isNonFalsyString\0" /* 997 */
-	"isLiteralString\0" /* 1014 */
-	"getStringRefinement\0" /* 1030 */
-	"isLowercaseString\0" /* 1050 */
-	"isUppercaseString\0" /* 1068 */
-	"isClassString\0" /* 1086 */
-	"getClassStringObjectType\0" /* 1100 */
-	"getObjectTypeOrClassStringObjectType\0" /* 1125 */
-	"isVoid\0" /* 1162 */
-	"isScalar\0" /* 1169 */
-	"phpVersion\0" /* 1178 */
-	"PHPStan\\Php\\PhpVersion\0" /* 1189 */
-	"looseCompare\0" /* 1212 */
-	"cb\0" /* 1225 */
-	"traverse\0" /* 1228 */
-	"right\0" /* 1237 */
-	"traverseSimultaneously\0" /* 1243 */
-	"precision\0" /* 1266 */
-	"PHPStan\\Type\\GeneralizePrecision\0" /* 1276 */
-	"generalize\0" /* 1309 */
-	"exponent\0" /* 1320 */
-	"arithmeticPower\0" /* 1329 */
-	"getFiniteTypes\0" /* 1345 */
-	"getDefaultBaseType\0" /* 1360 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1379 */
-	"toPhpDocNode\0" /* 1418 */
-	"position\0" /* 1431 */
-	"PHPStan\\Type\\NativeTypePosition\0" /* 1440 */
-	"toNativePhpTypeNode\0" /* 1472 */
-	"hasTemplateOrLateResolvableType\0" /* 1492 */
-	"hasUnresolvedTemplateArgumentType\0" /* 1524 */
-	"PHPStan\\Type\\ValueSet\0" /* 1558 */
-	"toValueSet\0" /* 1580 */
-	"tryUnion\0" /* 1591 */
-	"tryIntersect"; /* 1600 */
+	"getStringRefinement\0" /* 941 */
+	"isClassString\0" /* 961 */
+	"getClassStringObjectType\0" /* 975 */
+	"getObjectTypeOrClassStringObjectType\0" /* 1000 */
+	"isVoid\0" /* 1037 */
+	"isScalar\0" /* 1044 */
+	"phpVersion\0" /* 1053 */
+	"PHPStan\\Php\\PhpVersion\0" /* 1064 */
+	"looseCompare\0" /* 1087 */
+	"cb\0" /* 1100 */
+	"traverse\0" /* 1103 */
+	"right\0" /* 1112 */
+	"traverseSimultaneously\0" /* 1118 */
+	"precision\0" /* 1141 */
+	"PHPStan\\Type\\GeneralizePrecision\0" /* 1151 */
+	"generalize\0" /* 1184 */
+	"exponent\0" /* 1195 */
+	"arithmeticPower\0" /* 1204 */
+	"getFiniteTypes\0" /* 1220 */
+	"getDefaultBaseType\0" /* 1235 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1254 */
+	"toPhpDocNode\0" /* 1293 */
+	"position\0" /* 1306 */
+	"PHPStan\\Type\\NativeTypePosition\0" /* 1315 */
+	"toNativePhpTypeNode\0" /* 1347 */
+	"hasTemplateOrLateResolvableType\0" /* 1367 */
+	"hasUnresolvedTemplateArgumentType\0" /* 1399 */
+	"PHPStan\\Type\\ValueSet\0" /* 1433 */
+	"toValueSet\0" /* 1455 */
+	"tryUnion\0" /* 1466 */
+	"tryIntersect"; /* 1475 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_BOOL, reg::NoString, false, false, 8), /* __construct $inverse */
 	reg::packed(26, MAY_BE_ARRAY), /* getReferencedClasses return */
@@ -204,39 +198,32 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(26, 0, 329), /* isFloat return */
 	reg::packed(26, 0, 329), /* isInteger return */
 	reg::packed(26, 0, 329), /* isString return */
-	reg::packed(26, 0, 329), /* isNumericString return */
-	reg::packed(26, 0, 329), /* isDecimalIntegerString return */
-	reg::packed(26, 0, 329), /* isNonEmptyString return */
-	reg::packed(26, 0, 329), /* isNonFalsyString return */
-	reg::packed(26, 0, 329), /* isLiteralString return */
-	reg::packed(26, MAY_BE_NULL | MAY_BE_LONG), /* getStringRefinement return */
-	reg::packed(26, 0, 329), /* isLowercaseString return */
-	reg::packed(26, 0, 329), /* isUppercaseString return */
+	reg::packed(26, MAY_BE_LONG), /* getStringRefinement return */
 	reg::packed(26, 0, 329), /* isClassString return */
 	reg::packed(26, 0, 118), /* getClassStringObjectType return */
 	reg::packed(26, 0, 118), /* getObjectTypeOrClassStringObjectType return */
 	reg::packed(26, 0, 329), /* isVoid return */
 	reg::packed(26, 0, 329), /* isScalar return */
 	reg::packed(113, 0, 118), /* looseCompare $type */
-	reg::packed(1178, 0, 1189), /* looseCompare $phpVersion */
+	reg::packed(1053, 0, 1064), /* looseCompare $phpVersion */
 	reg::packed(26, 0, 589), /* looseCompare return */
-	reg::packed(1225, MAY_BE_CALLABLE), /* traverse $cb */
+	reg::packed(1100, MAY_BE_CALLABLE), /* traverse $cb */
 	reg::packed(26, 0, 118), /* traverse return */
-	reg::packed(1237, 0, 118), /* traverseSimultaneously $right */
-	reg::packed(1225, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
+	reg::packed(1112, 0, 118), /* traverseSimultaneously $right */
+	reg::packed(1100, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
 	reg::packed(26, 0, 118), /* traverseSimultaneously return */
-	reg::packed(1266, 0, 1276), /* generalize $precision */
+	reg::packed(1141, 0, 1151), /* generalize $precision */
 	reg::packed(26, 0, 118), /* generalize return */
-	reg::packed(1320, 0, 118), /* arithmeticPower $exponent */
-	reg::packed(1178, 0, 1189), /* arithmeticPower $phpVersion */
+	reg::packed(1195, 0, 118), /* arithmeticPower $exponent */
+	reg::packed(1053, 0, 1064), /* arithmeticPower $phpVersion */
 	reg::packed(26, 0, 118), /* arithmeticPower return */
 	reg::packed(26, MAY_BE_ARRAY), /* getFiniteTypes return */
 	reg::packed(26, 0, 118), /* getDefaultBaseType return */
-	reg::packed(26, 0, 1379), /* toPhpDocNode return */
-	reg::packed(1431, 0, 1440), /* toNativePhpTypeNode $position */
+	reg::packed(26, 0, 1254), /* toPhpDocNode return */
+	reg::packed(1306, 0, 1315), /* toNativePhpTypeNode $position */
 	reg::packed(26, MAY_BE_BOOL), /* hasTemplateOrLateResolvableType return */
 	reg::packed(26, MAY_BE_BOOL), /* hasUnresolvedTemplateArgumentType return */
-	reg::packed(26, 0, 1558), /* toValueSet return */
+	reg::packed(26, 0, 1433), /* toValueSet return */
 	reg::packed(230, 0, 118), /* tryUnion $otherType */
 	reg::packed(26, MAY_BE_NULL, 118), /* tryUnion return */
 	reg::packed(230, 0, 118), /* tryIntersect $otherType */
@@ -290,33 +277,26 @@ inline constexpr sigtab::Sig isBoolean = { { 904 /* isBoolean */, 0, 58, 0, 58, 
 inline constexpr sigtab::Sig isFloat = { { 914 /* isFloat */, 0, 59, 0, 59, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isInteger = { { 922 /* isInteger */, 0, 60, 0, 60, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isString = { { 932 /* isString */, 0, 61, 0, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNumericString = { { 941 /* isNumericString */, 0, 62, 0, 62, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isDecimalIntegerString = { { 957 /* isDecimalIntegerString */, 0, 63, 0, 63, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNonEmptyString = { { 980 /* isNonEmptyString */, 0, 64, 0, 64, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isNonFalsyString = { { 997 /* isNonFalsyString */, 0, 65, 0, 65, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isLiteralString = { { 1014 /* isLiteralString */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStringRefinement = { { 1030 /* getStringRefinement */, 0, 67, 0, 67, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isLowercaseString = { { 1050 /* isLowercaseString */, 0, 68, 0, 68, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isUppercaseString = { { 1068 /* isUppercaseString */, 0, 69, 0, 69, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isClassString = { { 1086 /* isClassString */, 0, 70, 0, 70, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClassStringObjectType = { { 1100 /* getClassStringObjectType */, 0, 71, 0, 71, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getObjectTypeOrClassStringObjectType = { { 1125 /* getObjectTypeOrClassStringObjectType */, 0, 72, 0, 72, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isVoid = { { 1162 /* isVoid */, 0, 73, 0, 73, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isScalar = { { 1169 /* isScalar */, 0, 74, 0, 74, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig looseCompare = { { 1212 /* looseCompare */, 2, 75, 2, 77, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverse = { { 1228 /* traverse */, 1, 78, 1, 79, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseSimultaneously = { { 1243 /* traverseSimultaneously */, 2, 80, 2, 82, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalize = { { 1309 /* generalize */, 1, 83, 1, 84, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig arithmeticPower = { { 1329 /* arithmeticPower */, 2, 85, 2, 87, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFiniteTypes = { { 1345 /* getFiniteTypes */, 0, 88, 0, 88, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDefaultBaseType = { { 1360 /* getDefaultBaseType */, 0, 89, 0, 89, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 1418 /* toPhpDocNode */, 0, 90, 0, 90, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toNativePhpTypeNode = { { 1472 /* toNativePhpTypeNode */, 1, 91, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 1492 /* hasTemplateOrLateResolvableType */, 0, 92, 0, 92, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 1524 /* hasUnresolvedTemplateArgumentType */, 0, 93, 0, 93, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toValueSet = { { 1580 /* toValueSet */, 0, 94, 0, 94, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig tryUnion = { { 1591 /* tryUnion */, 1, 95, 1, 96, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig tryIntersect = { { 1600 /* tryIntersect */, 1, 97, 1, 98, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStringRefinement = { { 941 /* getStringRefinement */, 0, 62, 0, 62, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isClassString = { { 961 /* isClassString */, 0, 63, 0, 63, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClassStringObjectType = { { 975 /* getClassStringObjectType */, 0, 64, 0, 64, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getObjectTypeOrClassStringObjectType = { { 1000 /* getObjectTypeOrClassStringObjectType */, 0, 65, 0, 65, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isVoid = { { 1037 /* isVoid */, 0, 66, 0, 66, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isScalar = { { 1044 /* isScalar */, 0, 67, 0, 67, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig looseCompare = { { 1087 /* looseCompare */, 2, 68, 2, 70, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverse = { { 1103 /* traverse */, 1, 71, 1, 72, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverseSimultaneously = { { 1118 /* traverseSimultaneously */, 2, 73, 2, 75, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalize = { { 1184 /* generalize */, 1, 76, 1, 77, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig arithmeticPower = { { 1204 /* arithmeticPower */, 2, 78, 2, 80, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFiniteTypes = { { 1220 /* getFiniteTypes */, 0, 81, 0, 81, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getDefaultBaseType = { { 1235 /* getDefaultBaseType */, 0, 82, 0, 82, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 1293 /* toPhpDocNode */, 0, 83, 0, 83, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toNativePhpTypeNode = { { 1347 /* toNativePhpTypeNode */, 1, 84, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 1367 /* hasTemplateOrLateResolvableType */, 0, 85, 0, 85, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 1399 /* hasUnresolvedTemplateArgumentType */, 0, 86, 0, 86, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toValueSet = { { 1455 /* toValueSet */, 0, 87, 0, 87, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryUnion = { { 1466 /* tryUnion */, 1, 88, 1, 89, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryIntersect = { { 1475 /* tryIntersect */, 1, 90, 1, 91, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::AccessoryDecimalIntegerStringType

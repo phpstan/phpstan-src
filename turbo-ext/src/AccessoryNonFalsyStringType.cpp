@@ -59,10 +59,9 @@ public:
 		return pt_type_is_super_type_of_result(isNonFalsyString);
 	}
 
-	/* the union/intersection callback; yes for an AccessoryNonEmptyStringType;
-	 * else the other type's non-falsy-string verdict, and'ed with maybe
-	 * unless it is an AccessoryNonFalsyStringType; UNDEF = pending
-	 * exception */
+	/* the union/intersection callback; the cells for another string
+	 * accessory type; else the other type's non-falsy-string verdict, and'ed
+	 * with maybe; UNDEF = pending exception */
 	zv::Val isSubTypeOf(zval *otherType) const
 	{
 		bool unionOrIntersection;
@@ -72,13 +71,12 @@ public:
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUPER_TYPE_OF, 1, &selfZv);
 		}
-		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_accessory_non_empty_string_type)) return pt_type_is_super_type_of_result(PT_TRI_YES);
+		zend_long within = pt_type_string_accessory_is_within(self, otherType);
+		if (UNEXPECTED(within == -1)) return zv::Val();
+		if (within != PT_STRING_CELLS_UNDECIDED) return pt_type_is_super_type_of_result(within);
 		zend_long value = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isnonfalsystring"), 0, NULL);
 		if (UNEXPECTED(value < 0)) return zv::Val();
-		if (!instanceof_function(Z_OBJCE_P(otherType), pt_ce_accessory_non_falsy_string_type)) {
-			value = pt_trinary_and(value, PT_TRI_MAYBE);
-		}
-		return pt_type_is_super_type_of_result(value);
+		return pt_type_is_super_type_of_result(pt_trinary_and(value, PT_TRI_MAYBE));
 	}
 
 	/* $this->isSubTypeOf($acceptingType)->toAcceptsResult() */
@@ -335,7 +333,8 @@ PT_MINIT_REGISTRATION(pt_register_accessory_non_falsy_string_type)
 	cls.method(sigs::tryIntersect, pt_type_try_null_handler);
 
 	/* mirrors getStringRefinement() */
-	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<(PT_STRING_CELLS_ALL & ~pt_string_cells_of(PT_STRING_CELL_EMPTY | PT_STRING_CELL_ZERO))>);
+	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<PT_STRING_CELLS_NON_FALSY_STRING>);
+	cls.op(PT_OP_GET_STRING_REFINEMENT, PT_OP_LAMBDA { return zv::Val::integer(PT_STRING_CELLS_NON_FALSY_STRING); });
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, PT_VALUE_SET_OF_THIS("createstrings"));
 
@@ -455,14 +454,7 @@ PT_MINIT_REGISTRATION(pt_register_accessory_non_falsy_string_type)
 	cls.op(PT_OP_IS_INTEGER, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_NO); });
 	cls.method(sigs::isString, anfsYes0);
 	cls.op(PT_OP_IS_STRING, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_YES); });
-	cls.method(sigs::isNumericString, anfsMaybe0);
-	cls.method(sigs::isDecimalIntegerString, anfsMaybe0);
-	cls.method(sigs::isNonEmptyString, anfsYes0);
-	cls.method(sigs::isNonFalsyString, anfsYes0);
-	cls.method(sigs::isLiteralString, anfsMaybe0);
-	cls.method(sigs::isLowercaseString, anfsMaybe0);
 	cls.method(sigs::isClassString, anfsMaybe0);
-	cls.method(sigs::isUppercaseString, anfsMaybe0);
 	cls.method(sigs::getClassStringObjectType, anfsObjectWithoutClass0);
 	cls.method(sigs::getObjectTypeOrClassStringObjectType, anfsObjectWithoutClass0);
 	cls.method(sigs::isVoid, anfsNo0);

@@ -60,9 +60,9 @@ public:
 		return pt_type_is_super_type_of_result(isLiteralString);
 	}
 
-	/* the union/intersection callback; else the other type's literal-string
-	 * verdict, and'ed with maybe unless it is an AccessoryLiteralStringType;
-	 * UNDEF = pending exception */
+	/* the union/intersection callback; the cells for another string
+	 * accessory type; else the other type's literal-string verdict, and'ed
+	 * with maybe; UNDEF = pending exception */
 	zv::Val isSubTypeOf(zval *otherType) const
 	{
 		bool unionOrIntersection;
@@ -72,12 +72,12 @@ public:
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUPER_TYPE_OF, 1, &selfZv);
 		}
+		zend_long within = pt_type_string_accessory_is_within(self, otherType);
+		if (UNEXPECTED(within == -1)) return zv::Val();
+		if (within != PT_STRING_CELLS_UNDECIDED) return pt_type_is_super_type_of_result(within);
 		zend_long value = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isliteralstring"), 0, NULL);
 		if (UNEXPECTED(value < 0)) return zv::Val();
-		if (!instanceof_function(Z_OBJCE_P(otherType), pt_ce_accessory_literal_string_type)) {
-			value = pt_trinary_and(value, PT_TRI_MAYBE);
-		}
-		return pt_type_is_super_type_of_result(value);
+		return pt_type_is_super_type_of_result(pt_trinary_and(value, PT_TRI_MAYBE));
 	}
 
 	/* $this->isSubTypeOf($acceptingType)->toAcceptsResult() */
@@ -314,6 +314,7 @@ PT_MINIT_REGISTRATION(pt_register_accessory_literal_string_type)
 
 	/* mirrors getStringRefinement() */
 	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<PT_STRING_CELLS_LITERAL>);
+	cls.op(PT_OP_GET_STRING_REFINEMENT, PT_OP_LAMBDA { return zv::Val::integer(PT_STRING_CELLS_LITERAL); });
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, PT_VALUE_SET_OF_THIS("createstrings"));
 
@@ -432,14 +433,7 @@ PT_MINIT_REGISTRATION(pt_register_accessory_literal_string_type)
 	cls.op(PT_OP_IS_INTEGER, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_NO); });
 	cls.method(sigs::isString, alsYes0);
 	cls.op(PT_OP_IS_STRING, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_YES); });
-	cls.method(sigs::isNumericString, alsMaybe0);
-	cls.method(sigs::isDecimalIntegerString, alsMaybe0);
-	cls.method(sigs::isNonEmptyString, alsMaybe0);
-	cls.method(sigs::isNonFalsyString, alsMaybe0);
-	cls.method(sigs::isLiteralString, alsYes0);
-	cls.method(sigs::isLowercaseString, alsMaybe0);
 	cls.method(sigs::isClassString, alsMaybe0);
-	cls.method(sigs::isUppercaseString, alsMaybe0);
 	cls.method(sigs::getClassStringObjectType, alsObjectWithoutClass0);
 	cls.method(sigs::getObjectTypeOrClassStringObjectType, alsObjectWithoutClass0);
 	cls.method(sigs::isVoid, alsNo0);

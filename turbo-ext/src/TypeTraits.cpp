@@ -30,6 +30,7 @@
 #include "generated/NonRemoveableTypeTrait.h"
 #include "generated/UndecidedComparisonCompoundTypeTrait.h"
 #include "generated/SubstractableTypeTrait.h"
+#include "generated/StringRefinementTypeTrait.h"
 #include "generated/TruthyBooleanTypeTrait.h"
 #include "generated/MaybeIterableTypeTrait.h"
 #include "generated/MaybeOffsetAccessibleTypeTrait.h"
@@ -1738,6 +1739,56 @@ void pt_type_trait_substractable(reg::Class &cls)
 	cls.traitMethod(sigs::tryUnion, pt_type_subtraction_try_union_handler);
 	cls.traitMethod(sigs::tryIntersect, pt_type_subtraction_try_intersect_handler);
 	cls.traitMethod(sigs::describeSubtractedType, pt_type_trait_substractable_describe_subtracted_type);
+}
+
+/* }}} */
+
+/* {{{ StringRefinementTypeTrait */
+
+zend_long pt_type_string_accessory_cells(zend_object *type)
+{
+	zv::Val cells = pt_type_op(type, PT_OP_GET_STRING_REFINEMENT, 0, NULL);
+	if (UNEXPECTED(cells.isUndef())) return -1;
+	if (UNEXPECTED(Z_TYPE_P(cells.raw()) != IS_LONG)) {
+		zend_type_error("phpstan_turbo: %s::getStringRefinement() must return int", ZSTR_VAL(type->ce->name));
+		return -1;
+	}
+	return Z_LVAL_P(cells.raw());
+}
+
+zend_long pt_type_string_accessory_is_within(zend_object *self, zval *otherType)
+{
+	bool accessory;
+	if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_ACCESSORY_TYPE, accessory))) return -1;
+	if (!accessory) return PT_STRING_CELLS_UNDECIDED;
+	zv::Val otherCells = pt_type_op(Z_OBJ_P(otherType), PT_OP_GET_STRING_REFINEMENT, 0, NULL);
+	if (UNEXPECTED(otherCells.isUndef())) return -1;
+	if (Z_TYPE_P(otherCells.raw()) != IS_LONG) return PT_STRING_CELLS_UNDECIDED;
+	zend_long cells = pt_type_string_accessory_cells(self);
+	if (UNEXPECTED(cells < 0)) return -1;
+	return pt_string_cells_within(cells, Z_LVAL_P(otherCells.raw()));
+}
+
+/* StringRefinement::isWithin($this->getStringRefinement(), Within) */
+template <zend_long Within>
+static void ZEND_FASTCALL stringRefinementIsWithin0(INTERNAL_FUNCTION_PARAMETERS)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+	zend_long cells = pt_type_string_accessory_cells(Z_OBJ_P(ZEND_THIS));
+	if (UNEXPECTED(cells < 0)) RETURN_THROWS();
+	PT_RETURN_TRINARY(pt_string_cells_within(cells, Within));
+}
+
+void pt_type_trait_string_refinement(reg::Class &cls)
+{
+	namespace sigs = ptdecl::StringRefinementTypeTrait::sig;
+	cls.traitMethod(sigs::isNumericString, stringRefinementIsWithin0<PT_STRING_CELLS_NUMERIC_STRING>);
+	cls.traitMethod(sigs::isDecimalIntegerString, stringRefinementIsWithin0<PT_STRING_CELLS_DECIMAL_INTEGER_STRING>);
+	cls.traitMethod(sigs::isNonEmptyString, stringRefinementIsWithin0<PT_STRING_CELLS_NON_EMPTY_STRING>);
+	cls.traitMethod(sigs::isNonFalsyString, stringRefinementIsWithin0<PT_STRING_CELLS_NON_FALSY_STRING>);
+	cls.traitMethod(sigs::isLiteralString, stringRefinementIsWithin0<PT_STRING_CELLS_LITERAL>);
+	cls.traitMethod(sigs::isLowercaseString, stringRefinementIsWithin0<PT_STRING_CELLS_LOWERCASE_STRING>);
+	cls.traitMethod(sigs::isUppercaseString, stringRefinementIsWithin0<PT_STRING_CELLS_UPPERCASE_STRING>);
 }
 
 /* }}} */

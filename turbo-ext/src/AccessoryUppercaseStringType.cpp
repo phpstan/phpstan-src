@@ -59,9 +59,9 @@ public:
 		return pt_type_is_super_type_of_result(isUppercaseString);
 	}
 
-	/* the union/intersection callback; else the other type's
-	 * uppercase-string verdict, and'ed with maybe unless it is an
-	 * AccessoryUppercaseStringType; UNDEF = pending exception */
+	/* the union/intersection callback; the cells for another string
+	 * accessory type; else the other type's uppercase-string verdict, and'ed
+	 * with maybe; UNDEF = pending exception */
 	zv::Val isSubTypeOf(zval *otherType) const
 	{
 		bool unionOrIntersection;
@@ -71,12 +71,12 @@ public:
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUPER_TYPE_OF, 1, &selfZv);
 		}
+		zend_long within = pt_type_string_accessory_is_within(self, otherType);
+		if (UNEXPECTED(within == -1)) return zv::Val();
+		if (within != PT_STRING_CELLS_UNDECIDED) return pt_type_is_super_type_of_result(within);
 		zend_long value = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isuppercasestring"), 0, NULL);
 		if (UNEXPECTED(value < 0)) return zv::Val();
-		if (!instanceof_function(Z_OBJCE_P(otherType), pt_ce_accessory_uppercase_string_type)) {
-			value = pt_trinary_and(value, PT_TRI_MAYBE);
-		}
-		return pt_type_is_super_type_of_result(value);
+		return pt_type_is_super_type_of_result(pt_trinary_and(value, PT_TRI_MAYBE));
 	}
 
 	/* $this->isSubTypeOf($acceptingType)->toAcceptsResult() */
@@ -176,8 +176,8 @@ public:
 				bool dominated = typeIsNumeric == PT_TRI_NO;
 				if (!dominated) {
 					/* $this->isNumericString() — through the object's class
-					 * (maybe unless overridden) */
-					zend_long thisIsNumeric = isExact() ? PT_TRI_MAYBE : pt_type_call_trinary(self, PT_LC("isnumericstring"), 0, NULL);
+					 * (decided by the cells unless overridden) */
+					zend_long thisIsNumeric = isExact() ? pt_string_cells_within(PT_STRING_CELLS_UPPERCASE_STRING, PT_STRING_CELLS_NUMERIC_STRING) : pt_type_call_trinary(self, PT_LC("isnumericstring"), 0, NULL);
 					if (UNEXPECTED(thisIsNumeric < 0)) return zv::Val();
 					dominated = thisIsNumeric == PT_TRI_NO;
 				}
@@ -340,7 +340,8 @@ PT_MINIT_REGISTRATION(pt_register_accessory_uppercase_string_type)
 	cls.method(sigs::tryIntersect, pt_type_try_null_handler);
 
 	/* mirrors getStringRefinement() */
-	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<pt_string_cells_of(PT_STRING_CELL_EMPTY | PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL | PT_STRING_CELL_NUMERIC | PT_STRING_CELL_NUMERIC_UPPER | PT_STRING_CELL_TEXT | PT_STRING_CELL_TEXT_UPPER)>);
+	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<PT_STRING_CELLS_UPPERCASE_STRING>);
+	cls.op(PT_OP_GET_STRING_REFINEMENT, PT_OP_LAMBDA { return zv::Val::integer(PT_STRING_CELLS_UPPERCASE_STRING); });
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, PT_VALUE_SET_OF_THIS("createstrings"));
 
@@ -460,14 +461,7 @@ PT_MINIT_REGISTRATION(pt_register_accessory_uppercase_string_type)
 	cls.op(PT_OP_IS_INTEGER, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_NO); });
 	cls.method(sigs::isString, aucsYes0);
 	cls.op(PT_OP_IS_STRING, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_YES); });
-	cls.method(sigs::isNumericString, aucsMaybe0);
-	cls.method(sigs::isDecimalIntegerString, aucsMaybe0);
-	cls.method(sigs::isNonEmptyString, aucsMaybe0);
-	cls.method(sigs::isNonFalsyString, aucsMaybe0);
-	cls.method(sigs::isLiteralString, aucsMaybe0);
-	cls.method(sigs::isUppercaseString, aucsYes0);
 	cls.method(sigs::isClassString, aucsMaybe0);
-	cls.method(sigs::isLowercaseString, aucsMaybe0);
 	cls.method(sigs::getClassStringObjectType, aucsObjectWithoutClass0);
 	cls.method(sigs::getObjectTypeOrClassStringObjectType, aucsObjectWithoutClass0);
 	cls.method(sigs::isVoid, aucsNo0);

@@ -35,6 +35,7 @@ use PHPStan\Type\Traits\NonIterableTypeTrait;
 use PHPStan\Type\Traits\NonObjectTypeTrait;
 use PHPStan\Type\Traits\NonRemoveableTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
+use PHPStan\Type\Traits\StringRefinementTypeTrait;
 use PHPStan\Type\Traits\TruthyBooleanTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonCompoundTypeTrait;
 use PHPStan\Type\Type;
@@ -58,6 +59,7 @@ class AccessoryNonFalsyStringType implements CompoundType, AccessoryType
 	use NonGenericTypeTrait;
 	use NonRemoveableTypeTrait;
 	use OperatorTypeTrait;
+	use StringRefinementTypeTrait;
 
 	/** @api */
 	public function __construct()
@@ -118,13 +120,12 @@ class AccessoryNonFalsyStringType implements CompoundType, AccessoryType
 			return $otherType->isSuperTypeOf($this);
 		}
 
-		if ($otherType instanceof AccessoryNonEmptyStringType) {
-			return IsSuperTypeOfResult::createYes();
+		$otherCells = $otherType instanceof AccessoryType ? $otherType->getStringRefinement() : null;
+		if ($otherCells !== null) {
+			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement(), $otherCells));
 		}
 
-		return IsSuperTypeOfResult::createFromTrinaryLogic(
-			$otherType->isNonFalsyString()->and($otherType instanceof self ? TrinaryLogic::createYes() : TrinaryLogic::createMaybe()),
-		);
+		return IsSuperTypeOfResult::createFromTrinaryLogic($otherType->isNonFalsyString()->and(TrinaryLogic::createMaybe()));
 	}
 
 	public function isAcceptedBy(Type $acceptingType, bool $strictTypes): AcceptsResult
@@ -306,47 +307,12 @@ class AccessoryNonFalsyStringType implements CompoundType, AccessoryType
 		return TrinaryLogic::createYes();
 	}
 
-	public function isNumericString(): TrinaryLogic
+	public function getStringRefinement(): int
 	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isDecimalIntegerString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isNonEmptyString(): TrinaryLogic
-	{
-		return TrinaryLogic::createYes();
-	}
-
-	public function isNonFalsyString(): TrinaryLogic
-	{
-		return TrinaryLogic::createYes();
-	}
-
-	public function isLiteralString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function getStringRefinement(): ?int
-	{
-		return StringRefinement::ALL & ~StringRefinement::of(StringRefinement::EMPTY | StringRefinement::ZERO);
-	}
-
-	public function isLowercaseString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
+		return StringRefinement::NON_FALSY_STRING;
 	}
 
 	public function isClassString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isUppercaseString(): TrinaryLogic
 	{
 		return TrinaryLogic::createMaybe();
 	}

@@ -1256,6 +1256,12 @@ private:
 	 * buildClosureTypeFromClosureWalk() appends ($cacheKey NULL for null) */
 	zv::Val assembleClosureType(zval *scope, zval *expr, zval *parameters, bool isVariadic, zval *returnType, zval *throwPoints, zval *impurePoints, bool byRefUse, zval *invalidateExpressions, zval *usedVariables, zend_string *cacheKey, bool contextFree = false)
 	{
+		// $returnType = TypeCombinator::withoutWitnessTypes($returnType);
+		zv::Val returnTypeArg = zv::Val::copyOf(zv::Ref(returnType));
+		zv::Val returnTypeWithoutWitness = pt_type_call_static(PT_CLASS_TYPE_COMBINATOR, PT_LC("withoutwitnesstypes"), 1, returnTypeArg.raw());
+		if (UNEXPECTED(returnTypeWithoutWitness.isUndef())) return zv::Val();
+		returnType = returnTypeWithoutWitness.raw();
+
 		uint32_t byRefParameters = 0;
 		if (EXPECTED(Z_TYPE_P(parameters) == IS_ARRAY)) {
 			for (zv::ArrayEntry entry : zv::ArrRef(parameters)) {

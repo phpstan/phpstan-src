@@ -804,6 +804,10 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 		bool $contextFree = false,
 	): ClosureType
 	{
+		// the witness types are what some argument makes the body return, no
+		// evidence about what a call with other arguments returns
+		$returnType = TypeCombinator::withoutWitnessTypes($returnType);
+
 		foreach ($parameters as $parameter) {
 			if ($parameter->passedByReference()->no()) {
 				continue;

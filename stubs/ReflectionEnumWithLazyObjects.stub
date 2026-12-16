@@ -8,6 +8,12 @@ class ReflectionEnum extends ReflectionClass
 {
 
 	/**
+	 * @param T|class-string<T> $argument
+	 * @throws ReflectionException
+	 */
+	public function __construct($argument) {}
+
+	/**
 	 * @return (T is BackedEnum ? ReflectionEnumBackedCase[] : ReflectionEnumUnitCase[])
 	 */
 	public function getCases(): array {}

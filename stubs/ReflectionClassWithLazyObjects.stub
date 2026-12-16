@@ -14,7 +14,7 @@ class ReflectionClass
 
 	/**
 	 * @param T|class-string<T> $argument
-	 * @throws ReflectionException
+	 * @throws ($argument is class-string|object ? void : ReflectionException)
 	 */
 	public function __construct($argument) {}
 

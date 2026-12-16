@@ -389,6 +389,11 @@ final class ResolvedPhpDocBlock
 			$returnTag = $returnTag->withType($transformedType);
 		}
 
+		$throwsTag = $this->getThrowsTag();
+		if ($throwsTag !== null) {
+			$throwsTag = new ThrowsTag(TypeTraverser::map($throwsTag->getType(), $mapParameterCb));
+		}
+
 		$assertTags = $this->getAssertTags();
 		if (count($assertTags) > 0) {
 			$assertTags = array_map(static function (AssertTag $tag) use ($parameterNameMapping): AssertTag {
@@ -421,7 +426,7 @@ final class ResolvedPhpDocBlock
 		$self->paramsImmediatelyInvokedCallable = $newParamsImmediatelyInvokedCallable;
 		$self->paramClosureThisTags = $newParamClosureThisTags;
 		$self->returnTag = $returnTag;
-		$self->throwsTag = $this->throwsTag;
+		$self->throwsTag = $throwsTag;
 		$self->mixinTags = $this->mixinTags;
 		$self->requireImplementsTags = $this->requireImplementsTags;
 		$self->requireExtendsTags = $this->requireExtendsTags;

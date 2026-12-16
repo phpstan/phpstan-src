@@ -9,6 +9,7 @@ class ReflectionObject extends ReflectionClass
 
 	/**
 	 * @param T $argument
+	 * @throws ReflectionException
 	 */
 	public function __construct($argument) {}
 

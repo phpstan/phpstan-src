@@ -30,6 +30,7 @@ final class GitlabErrorFormatter implements ErrorFormatter
 		$errorsArray = [];
 
 		foreach ($analysisResult->getFileSpecificErrors() as $fileSpecificError) {
+			$relativePath = $this->relativePathHelper->getRelativePath($fileSpecificError->getFile());
 			$error = [
 				'description' => $fileSpecificError->getMessage(),
 				// This field is intended to be shown in the GitLab code quality scan widget and mentioned in the GitLab docs.
@@ -42,7 +43,7 @@ final class GitlabErrorFormatter implements ErrorFormatter
 					'sha256',
 					implode(
 						[
-							$fileSpecificError->getFile(),
+							$relativePath,
 							$fileSpecificError->getLine(),
 							$fileSpecificError->getMessage(),
 						],
@@ -50,7 +51,7 @@ final class GitlabErrorFormatter implements ErrorFormatter
 				),
 				'severity' => $fileSpecificError->canBeIgnored() ? 'major' : 'blocker',
 				'location' => [
-					'path' => $this->relativePathHelper->getRelativePath($fileSpecificError->getFile()),
+					'path' => $relativePath,
 					'lines' => [
 						'begin' => $fileSpecificError->getLine() ?? 0,
 					],

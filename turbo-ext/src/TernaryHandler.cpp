@@ -511,9 +511,21 @@ private:
 		zv::Val notCondNode = pt_type_new(PT_CLASS_BOOLEAN_NOT_EXPR, 1, cond);
 		if (UNEXPECTED(notCondNode.isUndef())) return zv::Val();
 
-		zv::Val condTypes = pt_native_closure(&specifiedTypesForScopeBody, ternaryCondResult);
+		// an arm runs after the condition and can write what it narrowed
+		zv::Val condTypes;
+		if (Z_TYPE_P(ifResult) == IS_NULL) {
+			condTypes = pt_native_closure(&specifiedTypesForScopeBody, ternaryCondResult);
+		} else {
+			zv::Val ifEndScopeHold;
+			zval *ifEndScope = pt_expression_result_scope(ifResult, ifEndScopeHold);
+			if (UNEXPECTED(ifEndScope == NULL)) return zv::Val();
+			condTypes = pt_native_closure(&armFilteredSpecifiedTypesForScopeBody, ternaryCondResult, nodeScopeResolver, ifProcessingScope, ifEndScope);
+		}
 		zv::Val condType = pt_native_closure(&resultTypeBody, ternaryCondResult);
-		zv::Val notCondTypes = pt_native_closure(&negatedSpecifiedTypesForScopeBody, ternaryCondResult);
+		zv::Val elseEndScopeHold;
+		zval *elseEndScope = pt_expression_result_scope(elseResult, elseEndScopeHold);
+		if (UNEXPECTED(elseEndScope == NULL)) return zv::Val();
+		zv::Val notCondTypes = pt_native_closure(&armFilteredNegatedSpecifiedTypesForScopeBody, ternaryCondResult, nodeScopeResolver, elseProcessingScope, elseEndScope);
 		zv::Val notCondType = pt_native_closure(&notCondTypeBody, ternaryCondResult);
 		zval *elseExpr = ternaryElse(expr);
 		if (UNEXPECTED(elseExpr == NULL)) return zv::Val();
@@ -620,6 +632,35 @@ private:
 		zv::Val specifiedTypes = pt_expression_result_get_specified_types_for_scope(&captures[0], &argv[0], negated.raw());
 		if (UNEXPECTED(specifiedTypes.isUndef())) return;
 		specifiedTypes.intoReturnValue(return_value);
+	}
+
+	/* static fn (MutatingScope $scope, TypeSpecifierContext $ctx): SpecifiedTypes
+	 * => TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver,
+	 * $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx), $armStartScope,
+	 * $armEndScope) — captures: $ternaryCondResult, $nodeScopeResolver, the arm's
+	 * processing scope, the arm's end scope */
+	static void armFilteredSpecifiedTypesForScopeBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+	{
+		if (UNEXPECTED(!ptoh::requireArgs(argc, 2, closureName))) return;
+		zv::Val specifiedTypes = pt_expression_result_get_specified_types_for_scope(&captures[0], &argv[0], &argv[1]);
+		if (UNEXPECTED(specifiedTypes.isUndef())) return;
+		zv::Val filtered = pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(&captures[1], specifiedTypes.raw(), &captures[2], &captures[3]);
+		if (UNEXPECTED(filtered.isUndef())) return;
+		filtered.intoReturnValue(return_value);
+	}
+
+	/* the same over $ctx->negate() — captures: $ternaryCondResult,
+	 * $nodeScopeResolver, the else arm's processing scope, its end scope */
+	static void armFilteredNegatedSpecifiedTypesForScopeBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+	{
+		if (UNEXPECTED(!ptoh::requireArgs(argc, 2, closureName))) return;
+		zv::Val negated = pt_type_specifier_context_negate(Z_OBJ(argv[1]));
+		if (UNEXPECTED(negated.isUndef())) return;
+		zv::Val specifiedTypes = pt_expression_result_get_specified_types_for_scope(&captures[0], &argv[0], negated.raw());
+		if (UNEXPECTED(specifiedTypes.isUndef())) return;
+		zv::Val filtered = pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(&captures[1], specifiedTypes.raw(), &captures[2], &captures[3]);
+		if (UNEXPECTED(filtered.isUndef())) return;
+		filtered.intoReturnValue(return_value);
 	}
 
 	/* static fn (bool $nativeTypesPromoted): Type => $nativeTypesPromoted ?
@@ -947,6 +988,14 @@ private:
 } // namespace phpstanturbo
 
 using phpstanturbo::TernaryHandler;
+
+pt_method_site pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm_site;
+
+zv::Val pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(zval *nodeScopeResolver, zval *specifiedTypes, zval *armStartScope, zval *armEndScope)
+{
+	zv::Args argv{nodeScopeResolver, specifiedTypes, armStartScope, armEndScope};
+	return pt_call_static_cached(pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm_site, PT_CLASS_TERNARY_ARM_NARROWING_HELPER, PT_LC("removetypesinvalidatedbyarm"), 4, argv);
+}
 
 zv::Val pt_ternary_handler_get_captured_results(zval *handler, zval *expr)
 {

@@ -15,11 +15,51 @@ use JsonSerializable;
 final class Seq implements Countable, IteratorAggregate, JsonSerializable, ArrayAccess
 {
 	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function first()
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \OutOfRangeException
+	 */
+	public function get(int $index)
+	{
+	}
+
+	/**
+	 * @param TValue ...$values
+	 * @throws \OutOfRangeException
+	 */
+	public function insert(int $index, ...$values): void
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function last()
+	{
+	}
+
+	/**
 	 * @template TValue2
 	 * @param iterable<TValue2> $values
 	 * @return Seq<TValue|TValue2>
 	 */
 	public function merge($values): Seq
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function pop()
 	{
 	}
 
@@ -30,6 +70,30 @@ final class Seq implements Countable, IteratorAggregate, JsonSerializable, Array
 	 * @return TCarry
 	 */
 	public function reduce(callable $callback, $initial = null)
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \OutOfRangeException
+	 */
+	public function remove(int $index)
+	{
+	}
+
+	/**
+	 * @param TValue $value
+	 * @throws \OutOfRangeException
+	 */
+	public function set(int $index, $value): void
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function shift()
 	{
 	}
 
@@ -73,10 +137,19 @@ final class Map implements Countable, IteratorAggregate, JsonSerializable, Array
 	}
 
 	/**
+	 * @return Pair<TKey, TValue>
+	 * @throws \UnderflowException
+	 */
+	public function first(): Pair
+	{
+	}
+
+	/**
 	 * @template TDefault
 	 * @param TKey $key
 	 * @param TDefault $default
 	 * @return TValue|TDefault
+	 * @throws \OutOfBoundsException
 	 */
 	public function get($key, $default = null)
 	{
@@ -89,6 +162,14 @@ final class Map implements Countable, IteratorAggregate, JsonSerializable, Array
 	 * @return Map<TKey&TKey2, TValue>
 	 */
 	public function intersect(Map $map): Map
+	{
+	}
+
+	/**
+	 * @return Pair<TKey, TValue>
+	 * @throws \UnderflowException
+	 */
+	public function last(): Pair
 	{
 	}
 
@@ -117,8 +198,17 @@ final class Map implements Countable, IteratorAggregate, JsonSerializable, Array
 	 * @param TKey $key
 	 * @param TDefault $default
 	 * @return TValue|TDefault
+	 * @throws \OutOfBoundsException
 	 */
 	public function remove($key, $default = null)
+	{
+	}
+
+	/**
+	 * @return Pair<TKey, TValue>
+	 * @throws \OutOfRangeException
+	 */
+	public function skip(int $position): Pair
 	{
 	}
 
@@ -160,11 +250,35 @@ final class Set implements Countable, IteratorAggregate, JsonSerializable, Array
 	}
 
 	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function first()
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \OutOfRangeException
+	 */
+	public function get(int $index)
+	{
+	}
+
+	/**
 	 * @template TValue2
 	 * @param Set<TValue2> $set
 	 * @return Set<TValue&TValue2>
 	 */
 	public function intersect(Set $set): Set
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function last()
 	{
 	}
 
@@ -226,6 +340,22 @@ final class Set implements Countable, IteratorAggregate, JsonSerializable, Array
  */
 final class Heap implements Countable, IteratorAggregate, JsonSerializable
 {
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function peek()
+	{
+	}
+
+	/**
+	 * @return TValue
+	 * @throws \UnderflowException
+	 */
+	public function pop()
+	{
+	}
+
 	/**
 	 * @return list<TValue>
 	 */

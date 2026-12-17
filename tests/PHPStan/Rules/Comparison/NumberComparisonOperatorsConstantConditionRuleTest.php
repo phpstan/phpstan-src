@@ -135,6 +135,33 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug15905(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15905.php'], [
+			[
+				'Comparison operation "<=" between Bug15905\\Suit::Hearts and Bug15905\\Suit::Hearts is always true.',
+				15,
+			],
+			[
+				'Comparison operation ">=" between Bug15905\\Suit::Hearts and Bug15905\\Suit::Hearts is always true.',
+				16,
+			],
+			[
+				'Comparison operation "<" between Bug15905\\Suit::Hearts and Bug15905\\Suit::Hearts is always false.',
+				17,
+			],
+			[
+				'Comparison operation ">" between Bug15905\\Suit::Hearts and Bug15905\\Suit::Hearts is always false.',
+				18,
+			],
+			[
+				'Comparison operation "<=" between Bug15905\\Suit::Hearts and Bug15905\\Suit::Hearts is always true.',
+				20,
+			],
+		]);
+	}
+
 	public function testBug7044(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-7044.php'], [

@@ -3,8 +3,13 @@
 namespace PHPStan\Type\Enum;
 
 use PHPStan\Fixture\FinalClass;
+use PHPStan\Php\PhpVersion;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\BooleanType;
+use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\MixedType;
+use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\Type;
@@ -213,6 +218,103 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			$expectedResult->describe(),
 			$type->accepts($acceptedType, true)->result->describe(),
 			sprintf('%s -> accepts(%s)', $type->describe(VerbosityLevel::precise()), $acceptedType->describe(VerbosityLevel::precise())),
+		);
+	}
+
+	public static function dataIsSmallerThanOrEqual(): iterable
+	{
+		$enumCase = new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'ONE');
+
+		yield 'same enum case' => [
+			$enumCase,
+			new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'ONE'),
+			80200,
+			TrinaryLogic::createYes(),
+		];
+		yield 'different enum case' => [
+			$enumCase,
+			new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'),
+			80200,
+			TrinaryLogic::createNo(),
+		];
+		yield 'enum type' => [
+			$enumCase,
+			new ObjectType('PHPStan\Fixture\TestEnum'),
+			80200,
+			TrinaryLogic::createMaybe(),
+		];
+		yield 'true before PHP 8.5' => [
+			$enumCase,
+			new ConstantBooleanType(true),
+			80200,
+			TrinaryLogic::createNo(),
+		];
+		yield 'true since PHP 8.5' => [
+			$enumCase,
+			new ConstantBooleanType(true),
+			80500,
+			TrinaryLogic::createYes(),
+		];
+		yield 'false before PHP 8.5' => [
+			$enumCase,
+			new ConstantBooleanType(false),
+			80200,
+			TrinaryLogic::createNo(),
+		];
+		yield 'false since PHP 8.5' => [
+			$enumCase,
+			new ConstantBooleanType(false),
+			80500,
+			TrinaryLogic::createNo(),
+		];
+		yield 'bool before PHP 8.5' => [
+			$enumCase,
+			new BooleanType(),
+			80200,
+			TrinaryLogic::createNo(),
+		];
+		yield 'bool since PHP 8.5' => [
+			$enumCase,
+			new BooleanType(),
+			80500,
+			TrinaryLogic::createMaybe(),
+		];
+		yield 'null' => [
+			$enumCase,
+			new NullType(),
+			80500,
+			TrinaryLogic::createNo(),
+		];
+		yield 'mixed' => [
+			$enumCase,
+			new MixedType(),
+			80500,
+			TrinaryLogic::createMaybe(),
+		];
+		yield 'union with the same case' => [
+			$enumCase,
+			new UnionType([
+				new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'ONE'),
+				new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'),
+			]),
+			80500,
+			TrinaryLogic::createMaybe(),
+		];
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	#[DataProvider('dataIsSmallerThanOrEqual')]
+	public function testIsSmallerThanOrEqual(
+		EnumCaseObjectType $type,
+		Type $otherType,
+		int $phpVersionId,
+		TrinaryLogic $expectedResult,
+	): void
+	{
+		$this->assertSame(
+			$expectedResult->describe(),
+			$type->isSmallerThanOrEqual($otherType, new PhpVersion($phpVersionId))->describe(),
+			sprintf('%s -> isSmallerThanOrEqual(%s)', $type->describe(VerbosityLevel::precise()), $otherType->describe(VerbosityLevel::precise())),
 		);
 	}
 

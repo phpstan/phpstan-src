@@ -217,6 +217,36 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isSmallerThanOrEqual(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
+		if ($otherType instanceof CompoundType) {
+			return $otherType->isGreaterThanOrEqual($this, $phpVersion);
+		}
+
+		if ($otherType->isNull()->yes()) {
+			return TrinaryLogic::createNo();
+		}
+
+		if ($otherType->isBoolean()->yes()) {
+			if ($phpVersion->getVersionId() < 80500) {
+				return TrinaryLogic::createNo();
+			}
+			if ($otherType->isTrue()->yes()) {
+				return TrinaryLogic::createYes();
+			}
+			if ($otherType->isFalse()->yes()) {
+				return TrinaryLogic::createNo();
+			}
+
+			return TrinaryLogic::createMaybe();
+		}
+
+		$isSameEnumCase = $this->isSuperTypeOf($otherType);
+		if ($isSameEnumCase->yes()) {
+			return TrinaryLogic::createYes();
+		}
+		if ($isSameEnumCase->maybe()) {
+			return TrinaryLogic::createMaybe();
+		}
+
 		return TrinaryLogic::createNo();
 	}
 

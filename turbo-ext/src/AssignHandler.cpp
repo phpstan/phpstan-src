@@ -2666,6 +2666,8 @@ private:
 		}
 		AH_VALB(types, sure ? pt_specified_types_get_sure_types(Z_OBJ_P(specifiedTypes)) : pt_specified_types_get_sure_not_types(Z_OBJ_P(specifiedTypes)));
 		if (Z_TYPE_P(types.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(types.raw())) == 0) return true;
+		bool overwrite = false;
+		if (sure) AH_OKB(pt_specified_types_should_overwrite(Z_OBJ_P(specifiedTypes), overwrite));
 
 		for (auto entry : zv::TableRef(Z_ARRVAL_P(types.raw()))) {
 			zval *pair = entry.value().deref().raw();
@@ -2694,13 +2696,17 @@ private:
 			zend_string *stringKey = entry.stringKeyOrNull();
 			zv::Str exprString = stringKey != NULL ? zv::Str::copyOf(stringKey) : zv::Str::adopt(zend_long_to_str((zend_long) entry.indexKey()));
 
-			AH_VALB(currentType, currentTypeForConditionalHolder(nsr, scope, storage, expr, assignedExpr, assignedValueResult));
 			zv::Val holderType;
-			if (sure) {
-				zv::Args intersectArgs{currentType.raw(), exprType};
-				AH_SETB(holderType, pt_type_combinator_intersect(2, intersectArgs));
+			if (overwrite) {
+				holderType = zv::Val::copyOf(zv::Ref(exprType));
 			} else {
-				AH_SETB(holderType, pt_type_combinator_remove(currentType.raw(), exprType));
+				AH_VALB(currentType, currentTypeForConditionalHolder(nsr, scope, storage, expr, assignedExpr, assignedValueResult));
+				if (sure) {
+					zv::Args intersectArgs{currentType.raw(), exprType};
+					AH_SETB(holderType, pt_type_combinator_intersect(2, intersectArgs));
+				} else {
+					AH_SETB(holderType, pt_type_combinator_remove(currentType.raw(), exprType));
+				}
 			}
 			AH_OKB(addConditionalExpressionHolder(conditionalExpressions, variableName, variableType, expr, exprString.get(), holderType.raw(), PT_TRI_YES));
 		}

@@ -9813,26 +9813,28 @@ public:
 				continue;
 			}
 
-			/* already never (an unreachable branch): no consequent narrows it
-			 * further, so skip intersecting them - see the twin */
-			{
-				zv::Val existingType = holderType(zv::Ref(existing));
-				if (UNEXPECTED(existingType.isUndef())) return zv::Val();
-				if (existingType.ref().instanceOf(pt_ce_never_type)) {
-					zv::Val existingExpr = holderExpr(zv::Ref(existing));
-					if (UNEXPECTED(existingExpr.isUndef())) return zv::Val();
-					zend_long existingCertainty = holderCertainty(zv::Ref(existing));
-					if (UNEXPECTED(existingCertainty < 0)) return zv::Val();
-					/* TrinaryLogic::maxMin() */
-					zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
-					zval holder;
-					pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), existingType.raw(), maxMin, &holder);
-					zv::Val holderValue = zv::Val::adopt(holder);
-					if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
-						return zv::Val();
-					}
-					continue;
+			zv::Val existingType = holderType(zv::Ref(existing));
+			zv::Val existingExpr = holderExpr(zv::Ref(existing));
+			if (UNEXPECTED(existingExpr.isUndef() || existingType.isUndef())) return zv::Val();
+			zend_long existingCertainty = holderCertainty(zv::Ref(existing));
+			if (UNEXPECTED(existingCertainty < 0)) return zv::Val();
+			/* Only consider the remembered call type if it holds on every path. */
+			bool isMaybeCall = false;
+			if (existingCertainty != PT_TRI_YES && UNEXPECTED(!isInstance(existingExpr.ref(), PT_CLASS_FUNC_CALL, isMaybeCall))) {
+				return zv::Val();
+			}
+
+			/* TrinaryLogic::maxMin() */
+			zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
+			/* An already unreachable branch cannot be narrowed further. */
+			if (!isMaybeCall && existingType.ref().instanceOf(pt_ce_never_type)) {
+				zval holder;
+				pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), existingType.raw(), maxMin, &holder);
+				zv::Val holderValue = zv::Val::adopt(holder);
+				if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
+					return zv::Val();
 				}
+				continue;
 			}
 
 			zv::Val type;
@@ -9849,17 +9851,12 @@ public:
 				if (UNEXPECTED(intersected.isUndef())) return zv::Val();
 				type = std::move(intersected);
 			}
-			zv::Val existingExpr = holderExpr(zv::Ref(existing));
-			zv::Val existingType = holderType(zv::Ref(existing));
-			if (UNEXPECTED(existingExpr.isUndef() || existingType.isUndef())) return zv::Val();
-			zend_long existingCertainty = holderCertainty(zv::Ref(existing));
-			if (UNEXPECTED(existingCertainty < 0)) return zv::Val();
-			zv::Val intersected = intersectTypes(existingType.raw(), type.raw());
-			if (UNEXPECTED(intersected.isUndef())) return zv::Val();
-			/* TrinaryLogic::maxMin() */
-			zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);
+			if (!isMaybeCall) {
+				type = intersectTypes(existingType.raw(), type.raw());
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+			}
 			zval holder;
-			pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), intersected.raw(), maxMin, &holder);
+			pt_holder_narrow(zv::Ref(existing).deref().raw(), existingExpr.raw(), type.raw(), maxMin, &holder);
 			zv::Val holderValue = zv::Val::adopt(holder);
 			if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), holderValue.raw()))) {
 				return zv::Val();

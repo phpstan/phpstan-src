@@ -195,7 +195,7 @@ jobs:
       # the compiler-tests job runs the phar only for `list`, which prints
       # no note
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "8.4"
@@ -238,7 +238,7 @@ jobs:
           fetch-depth: 0 # git log over turbo-ext/src needs full history
 
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "8.5"
@@ -308,7 +308,7 @@ jobs:
           fetch-depth: 0 # the VERSION.txt written below bakes from git log over turbo-ext/src
 
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "8.5"
@@ -556,7 +556,7 @@ jobs:
 
       - name: "Install PHP (macOS)"
         if: env.ORIGIN_RUN_ID == '' && matrix.target.family == 'macos'
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "${{ matrix.target.php-version }}"
@@ -915,7 +915,7 @@ jobs:
 
       - name: "Install PHP (macOS)"
         if: matrix.target.family == 'macos'
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "${{ matrix.php-version }}"
@@ -1376,7 +1376,7 @@ jobs:
       # runner host and only read from the mounted workspace: the
       # docker-library images carry neither a composer nor an unzip.
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         with:
           coverage: "none"
           php-version: "${{ matrix.php-version }}"
@@ -1524,7 +1524,7 @@ jobs:
 
       - name: "Install PHP"
         if: env.ORIGIN_RUN_ID == ''
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         env:
           phpts: "${{ matrix.ts == 'zts' && 'ts' || 'nts' }}"
         with:
@@ -1654,7 +1654,7 @@ jobs:
           fetch-depth: 0
 
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         env:
           phpts: "${{ matrix.ts == 'zts' && 'ts' || 'nts' }}"
         with:
@@ -2084,7 +2084,7 @@ jobs:
 
       - name: "Install PHP"
         if: ${{ !matrix.container }}
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         env:
           phpts: "${{ matrix.ts == 'zts' && 'ts' || 'nts' }}"
         with:
@@ -2352,7 +2352,7 @@ jobs:
           fetch-depth: 0 # the autoloader dump generates the expected turbo version from git log over turbo-ext/src
 
       - name: "Install PHP"
-        uses: "shivammathur/setup-php@2001cd3148dcbaf467b7fa06cd7155ebb6d4cacf" # develop (PHP 8.6 stable, unreleased)
+        uses: "shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a" # 2.41.0
         env:
           phpts: "${{ matrix.ts == 'zts' && 'ts' || 'nts' }}"
         with:

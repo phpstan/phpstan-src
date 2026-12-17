@@ -156,14 +156,20 @@ inline constexpr char strings[] =
 	"specifyTypesFromCallableCall\0" /* 2291 */
 	"defaultFuncCallNarrowing\0" /* 2320 */
 	"isFuncCallNarrowable\0" /* 2345 */
-	"normalizedNode\0" /* 2366 */
-	"getDynamicFunctionReturnType\0" /* 2381 */
-	"functionName\0" /* 2410 */
-	"args\0" /* 2423 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 2428 */
-	"getCallVariableFlow\0" /* 2458 */
-	"type\0" /* 2478 */
-	"compactNames"; /* 2483 */
+	"acceptor\0" /* 2366 */
+	"getDynamicReturnTypeForUnpackedArguments\0" /* 2375 */
+	"normalizeUnpackedArguments\0" /* 2416 */
+	"list\0" /* 2443 */
+	"attributes\0" /* 2448 */
+	"normalizeVariableList\0" /* 2459 */
+	"normalizedNode\0" /* 2481 */
+	"getDynamicFunctionReturnType\0" /* 2496 */
+	"functionName\0" /* 2525 */
+	"args\0" /* 2538 */
+	"PHPStan\\Analyser\\VariableFlow\0" /* 2543 */
+	"getCallVariableFlow\0" /* 2573 */
+	"type\0" /* 2593 */
+	"compactNames"; /* 2598 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 19), /* __construct $reflectionProvider */
 	reg::packed(57, 0, 92), /* __construct $dynamicFunctionThrowTypeExtensions */
@@ -258,17 +264,33 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1940, MAY_BE_NULL, 1459), /* isFuncCallNarrowable $nameResult */
 	reg::packed(2194, MAY_BE_NULL, 2210), /* isFuncCallNarrowable $callSideEffects */
 	reg::packed(1229, MAY_BE_BOOL), /* isFuncCallNarrowable return */
+	reg::packed(1317, 0, 1323), /* getDynamicReturnTypeForUnpackedArguments $scope */
+	reg::packed(1204, 0, 1510), /* getDynamicReturnTypeForUnpackedArguments $expr */
+	reg::packed(1702, 0, 1721), /* getDynamicReturnTypeForUnpackedArguments $functionReflection */
+	reg::packed(2366, 0, 1778), /* getDynamicReturnTypeForUnpackedArguments $acceptor */
+	reg::packed(1971, 0, 1982), /* getDynamicReturnTypeForUnpackedArguments $argsResult */
+	reg::packed(1229, MAY_BE_NULL, 1550), /* getDynamicReturnTypeForUnpackedArguments return */
+	reg::packed(1204, 0, 1510), /* normalizeUnpackedArguments $expr */
+	reg::packed(2366, 0, 1778), /* normalizeUnpackedArguments $acceptor */
+	reg::packed(1317, 0, 1323), /* normalizeUnpackedArguments $scope */
+	reg::packed(1971, 0, 1982), /* normalizeUnpackedArguments $argsResult */
+	reg::packed(1229, MAY_BE_ARRAY), /* normalizeUnpackedArguments return */
+	reg::packed(1204, 0, 1510), /* normalizeVariableList $expr */
+	reg::packed(2366, 0, 1778), /* normalizeVariableList $acceptor */
+	reg::packed(2443, 0, 1550), /* normalizeVariableList $list */
+	reg::packed(2448, MAY_BE_ARRAY), /* normalizeVariableList $attributes */
+	reg::packed(1229, MAY_BE_ARRAY), /* normalizeVariableList return */
 	reg::packed(1317, 0, 1323), /* getDynamicFunctionReturnType $scope */
-	reg::packed(2366, 0, 1510), /* getDynamicFunctionReturnType $normalizedNode */
+	reg::packed(2481, 0, 1510), /* getDynamicFunctionReturnType $normalizedNode */
 	reg::packed(1702, 0, 1721), /* getDynamicFunctionReturnType $functionReflection */
 	reg::packed(1971, 0, 1982), /* getDynamicFunctionReturnType $argsResult */
 	reg::packed(1229, MAY_BE_NULL, 1550), /* getDynamicFunctionReturnType return */
-	reg::packed(2410, MAY_BE_NULL | MAY_BE_STRING), /* getCallVariableFlow $functionName */
+	reg::packed(2525, MAY_BE_NULL | MAY_BE_STRING), /* getCallVariableFlow $functionName */
 	reg::packed(1505, 0, 1510), /* getCallVariableFlow $call */
-	reg::packed(2423, 0, 1982), /* getCallVariableFlow $args */
+	reg::packed(2538, 0, 1982), /* getCallVariableFlow $args */
 	reg::packed(1317, 0, 1323), /* getCallVariableFlow $scope */
-	reg::packed(1229, MAY_BE_NULL, 2428), /* getCallVariableFlow return */
-	reg::packed(2478, 0, 1550), /* compactNames $type */
+	reg::packed(1229, MAY_BE_NULL, 2543), /* getCallVariableFlow return */
+	reg::packed(2593, 0, 1550), /* compactNames $type */
 	reg::packed(1229, MAY_BE_NULL | MAY_BE_ARRAY), /* compactNames return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -289,9 +311,12 @@ inline constexpr sigtab::Sig specifyTypes = { { 2278 /* specifyTypes */, 7, 67, 
 inline constexpr sigtab::Sig specifyTypesFromCallableCall = { { 2291 /* specifyTypesFromCallableCall */, 5, 76, 5, 81, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig defaultFuncCallNarrowing = { { 2320 /* defaultFuncCallNarrowing */, 5, 82, 5, 87, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig isFuncCallNarrowable = { { 2345 /* isFuncCallNarrowable */, 4, 88, 4, 92, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getDynamicFunctionReturnType = { { 2381 /* getDynamicFunctionReturnType */, 4, 93, 4, 97, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getCallVariableFlow = { { 2458 /* getCallVariableFlow */, 4, 98, 4, 102, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig compactNames = { { 2483 /* compactNames */, 1, 103, 1, 104, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getDynamicReturnTypeForUnpackedArguments = { { 2375 /* getDynamicReturnTypeForUnpackedArguments */, 5, 93, 5, 98, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig normalizeUnpackedArguments = { { 2416 /* normalizeUnpackedArguments */, 4, 99, 4, 103, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig normalizeVariableList = { { 2459 /* normalizeVariableList */, 4, 104, 4, 108, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getDynamicFunctionReturnType = { { 2496 /* getDynamicFunctionReturnType */, 4, 109, 4, 113, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getCallVariableFlow = { { 2573 /* getCallVariableFlow */, 4, 114, 4, 118, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig compactNames = { { 2598 /* compactNames */, 1, 119, 1, 120, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::FuncCallHandler

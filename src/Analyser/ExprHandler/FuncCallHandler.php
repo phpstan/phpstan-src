@@ -71,6 +71,7 @@ use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\DynamicFunctionThrowTypeExtension;
 use PHPStan\Type\DynamicReturnTypeExtensionRegistry;
 use PHPStan\Type\DynamicSideEffectsExtensionRegistry;
@@ -977,6 +978,11 @@ final class FuncCallHandler implements ExprHandler
 			if ($resolvedType !== null) {
 				return $resolvedType;
 			}
+		} else {
+			$resolvedType = $this->getDynamicReturnTypeForUnpackedArguments($reflectionScope, $expr, $functionReflection, $parametersAcceptor, $argsResult);
+			if ($resolvedType !== null) {
+				return $resolvedType;
+			}
 		}
 
 		// the typeCallback keeps void; ExpressionResult projects void->null for
@@ -1251,6 +1257,135 @@ final class FuncCallHandler implements ExprHandler
 		}
 
 		return $this->rememberPossiblyImpureFunctionValues || $isPure->yes();
+	}
+
+	private function getDynamicReturnTypeForUnpackedArguments(MutatingScope $scope, FuncCall $expr, FunctionReflection $functionReflection, ParametersAcceptor $acceptor, ArgsResult $argsResult): ?Type
+	{
+		$types = [];
+		foreach ($this->normalizeUnpackedArguments($expr, $acceptor, $scope, $argsResult) as $call) {
+			$type = $this->getDynamicFunctionReturnType($scope, $call, $functionReflection, $argsResult);
+			if ($type === null) {
+				return null;
+			}
+			$types[] = $type;
+		}
+
+		return $types === [] ? null : TypeCombinator::union(...$types);
+	}
+
+	/** @return list<FuncCall> */
+	private function normalizeUnpackedArguments(FuncCall $expr, ParametersAcceptor $acceptor, MutatingScope $scope, ArgsResult $argsResult): array
+	{
+		if ($acceptor->isVariadic()) {
+			return [];
+		}
+		$args = [];
+		$attributes = $expr->getAttributes();
+		unset($attributes[ExprPrinter::ATTRIBUTE_CACHE_KEY]);
+		foreach ($expr->getArgs() as $arg) {
+			if (!$arg->unpack) {
+				$args[] = $arg;
+				continue;
+			}
+
+			$type = $argsResult->requireArgResult($arg->value)->getTypeOnScope($scope, false);
+			if (!$type->isConstantArray()->yes()) {
+				return $type->isList()->yes()
+					? $this->normalizeVariableList($expr, $acceptor, $type, $attributes)
+					: [];
+			}
+			$arrays = $type->getConstantArrays();
+			if (count($arrays) !== 1) {
+				return [];
+			}
+			$array = $arrays[0];
+			if ($array->isUnsealed()->yes() || $array->getOptionalKeys() !== []) {
+				return [];
+			}
+			$keys = $array->getKeyTypes();
+			if (count($keys) > 1 && !$array->isKeyOrderKnown()) {
+				return [];
+			}
+			foreach ($keys as $i => $key) {
+				$keyValue = $key->getValue();
+				if ($keyValue === '') {
+					return [];
+				}
+				$name = is_string($keyValue) ? new Node\Identifier($keyValue) : null;
+				$args[] = new Node\Arg(new TypeExpr($array->getValueTypes()[$i]), name: $name);
+			}
+		}
+
+		$normalized = ArgumentsNormalizer::reorderFuncArguments($acceptor, new FuncCall($expr->name, $args, $attributes));
+		return $normalized === null ? [] : [$normalized];
+	}
+
+	/**
+	 * @param array<string, mixed> $attributes
+	 * @return list<FuncCall>
+	 */
+	private function normalizeVariableList(FuncCall $expr, ParametersAcceptor $acceptor, Type $list, array $attributes): array
+	{
+		$parameters = $acceptor->getParameters();
+		$positions = [];
+		foreach ($parameters as $position => $parameter) {
+			$positions[$parameter->getName()] = $position;
+		}
+
+		$positional = [];
+		$named = [];
+		$namedPositions = [];
+		$unpacked = false;
+		$maxSize = count($parameters);
+		foreach ($expr->getArgs() as $arg) {
+			if ($arg->unpack) {
+				if ($unpacked) {
+					return [];
+				}
+				$unpacked = true;
+			} elseif ($arg->name !== null) {
+				$name = $arg->name->toString();
+				if (!$unpacked || !isset($positions[$name]) || isset($namedPositions[$positions[$name]])) {
+					return [];
+				}
+				$position = $positions[$name];
+				$namedPositions[$position] = true;
+				// A longer unpack would overwrite this named parameter at runtime.
+				if ($position < $maxSize) {
+					$maxSize = $position;
+				}
+				$named[] = $arg;
+			} elseif (!$unpacked) {
+				$positional[] = $arg;
+			} else {
+				return [];
+			}
+		}
+
+		$minSize = 0;
+		foreach ($parameters as $position => $parameter) {
+			if ($parameter->isOptional() || isset($namedPositions[$position])) {
+				continue;
+			}
+			$minSize = $position + 1;
+		}
+
+		$forms = [];
+		$valueType = $list->getIterableValueType();
+		$listSize = $list->getArraySize();
+		for ($length = 0; count($positional) <= $maxSize; $length++) {
+			if (count($positional) >= $minSize && !$listSize->isSuperTypeOf(new ConstantIntegerType($length))->no()) {
+				$call = new FuncCall($expr->name, array_merge($positional, $named), $attributes);
+				$normalized = ArgumentsNormalizer::reorderFuncArguments($acceptor, $call);
+				if ($normalized === null) {
+					return [];
+				}
+				$forms[] = $normalized;
+			}
+			$positional[] = new Node\Arg(new TypeExpr($valueType));
+		}
+
+		return $forms;
 	}
 
 	private function getDynamicFunctionReturnType(MutatingScope $scope, FuncCall $normalizedNode, FunctionReflection $functionReflection, ArgsResult $argsResult): ?Type

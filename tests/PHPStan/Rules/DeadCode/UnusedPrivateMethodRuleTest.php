@@ -149,4 +149,15 @@ class UnusedPrivateMethodRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14880.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.5.0')]
+	public function testBug15881(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15881.php'], [
+			[
+				'Static method Bug15881\UnusedMethod::handle() is unused.',
+				96,
+			],
+		]);
+	}
+
 }

@@ -21,6 +21,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\FileHelper;
 use PHPStan\Node\InTraitNode;
 use PHPStan\Parser\Parser;
+use PHPStan\Parser\PreservedPropertiesVisitor;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\ShouldNotHappenException;
@@ -29,6 +30,7 @@ use PHPStan\Type\FileTypeMapper;
 use function array_key_exists;
 use function is_array;
 use function strtolower;
+use function usort;
 
 /**
  * @implements StmtHandler<TraitUse>
@@ -211,6 +213,24 @@ final class TraitUseHandler implements StmtHandler
 
 					$methodAst->setAttribute('originalTraitMethodName', $methodAst->name->toLowerString());
 					$methodAst->name = $methodNames[$methodName];
+				}
+
+				// Renaming methods can change the calls resolved by the original ranks.
+				if ($methodNames === []) {
+					$methods = [];
+					$methodPositions = [];
+					foreach ($stmts as $i => $stmt) {
+						if (!$stmt instanceof Node\Stmt\ClassMethod) {
+							continue;
+						}
+
+						$methods[] = $stmt;
+						$methodPositions[] = $i;
+					}
+					usort($methods, static fn (Node\Stmt\ClassMethod $a, Node\Stmt\ClassMethod $b): int => $a->getAttribute(PreservedPropertiesVisitor::RANK_ATTRIBUTE_NAME, -1) <=> $b->getAttribute(PreservedPropertiesVisitor::RANK_ATTRIBUTE_NAME, -1));
+					foreach ($methodPositions as $rank => $i) {
+						$stmts[$i] = $methods[$rank];
+					}
 				}
 
 				if (!$scope->isInClass()) {

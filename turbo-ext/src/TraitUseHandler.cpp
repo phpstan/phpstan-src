@@ -323,10 +323,9 @@ private:
 		zend_string *traitNameString = zval_try_get_string(trait);
 		if (UNEXPECTED(traitNameString == NULL)) return false;
 		zv::Val traitName = zv::Val::adoptString(traitNameString);
-		zv::Str lowercasedTraitName = zv::Str::adopt(zend_string_tolower(traitNameString));
-		if (usedTraitNames != NULL && !zend_symtable_exists(usedTraitNames, lowercasedTraitName.get())) return true;
 		// traits can use each other in a cycle (even use themselves) which is a runtime
 		// fatal error in PHP, but must not send the analyser into an endless recursion
+		zv::Str lowercasedTraitName = zv::Str::adopt(zend_string_tolower(traitNameString));
 		{
 			zval *currentlyProcessedTraits = OBJ_PROP_NUM(self, slots::currentlyProcessedTraits);
 			ZVAL_DEREF(currentlyProcessedTraits);
@@ -343,6 +342,13 @@ private:
 		if (UNEXPECTED(Z_TYPE_P(traitReflection.raw()) != IS_OBJECT)) {
 			memberCallOnNonObject("getFileName", traitReflection.raw());
 			return false;
+		}
+		// the name of the reflection, not the written one: the use can name a class alias
+		if (usedTraitNames != NULL) {
+			zv::Val reflectionName = pt_class_reflection_get_name(Z_OBJ_P(traitReflection.raw()));
+			if (UNEXPECTED(reflectionName.isUndef())) return false;
+			zv::Str lowercasedReflectionName = zv::Str::adopt(zend_string_tolower(Z_STR_P(reflectionName.raw())));
+			if (!zend_symtable_exists(usedTraitNames, lowercasedReflectionName.get())) return true;
 		}
 		zv::Val traitFileName = pt_class_reflection_get_file_name(Z_OBJ_P(traitReflection.raw()));
 		if (UNEXPECTED(traitFileName.isUndef())) return false;

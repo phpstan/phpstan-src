@@ -133,9 +133,6 @@ final class TraitUseHandler implements StmtHandler
 		$dependencies = [];
 		foreach ($node->traits as $trait) {
 			$traitName = (string) $trait;
-			if ($usedTraitNames !== null && !array_key_exists(strtolower($traitName), $usedTraitNames)) {
-				continue;
-			}
 			// traits can use each other in a cycle (even use themselves) which is a runtime
 			// fatal error in PHP, but must not send the analyser into an endless recursion
 			if (array_key_exists(strtolower($traitName), $this->currentlyProcessedTraits)) {
@@ -145,6 +142,10 @@ final class TraitUseHandler implements StmtHandler
 				continue;
 			}
 			$traitReflection = $this->reflectionProvider->getClass($traitName);
+			// the name of the reflection, not the written one: the use can name a class alias
+			if ($usedTraitNames !== null && !array_key_exists(strtolower($traitReflection->getName()), $usedTraitNames)) {
+				continue;
+			}
 			$traitFileName = $traitReflection->getFileName();
 			if ($traitFileName === null) {
 				continue; // trait from eval or from PHP itself

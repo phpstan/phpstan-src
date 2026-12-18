@@ -1,3 +1,4 @@
 parameters:
+	phpVersion: 80000 # PHP 8.0, as getenv() takes a null name and named arguments since then
 	stubFiles:
 		- data/bug-16049.stub

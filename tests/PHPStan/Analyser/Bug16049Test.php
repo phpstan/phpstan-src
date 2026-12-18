@@ -3,32 +3,16 @@
 namespace PHPStan\Analyser;
 
 use PHPStan\Testing\TypeInferenceTestCase;
-use PHPUnit\Framework\Attributes\DataProvider;
-use const PHP_VERSION_ID;
 
 class Bug16049Test extends TypeInferenceTestCase
 {
 
-	public static function dataFileAsserts(): iterable
+	public function testFileAsserts(): void
 	{
-		if (PHP_VERSION_ID < 80000) {
-			return [];
+		// analysed here, not in a data provider, so that mutation testing counts the code it covers
+		foreach (self::gatherAssertTypes(__DIR__ . '/data/bug-16049.php') as $args) {
+			$this->assertFileAsserts(...$args);
 		}
-
-		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-16049.php');
-	}
-
-	/**
-	 * @param mixed ...$args
-	 */
-	#[DataProvider('dataFileAsserts')]
-	public function testFileAsserts(
-		string $assertType,
-		string $file,
-		...$args,
-	): void
-	{
-		$this->assertFileAsserts($assertType, $file, ...$args);
 	}
 
 	public static function getAdditionalConfigFiles(): array

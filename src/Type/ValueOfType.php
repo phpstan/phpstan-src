@@ -54,23 +54,64 @@ final class ValueOfType implements CompoundType, LateResolvableType
 	protected function getResult(): Type
 	{
 		if ($this->type->isEnum()->yes()) {
-			$enumCases = $this->type->getEnumCases();
-			if (
-				$enumCases === []
-				&& $this->type instanceof TemplateType
-				&& (new ObjectType('BackedEnum'))->isSuperTypeOf($this->type->getBound())->yes()
-			) {
-				return new UnionType([new IntegerType(), new StringType()]);
-			}
+			$backedEnumType = new ObjectType('BackedEnum');
+
+			$members = $this->type instanceof UnionType ? $this->type->getTypes() : [$this->type];
 
 			$valueTypes = [];
-			foreach ($enumCases as $enumCase) {
-				$valueType = $enumCase->getBackingValueType();
-				if ($valueType === null) {
+			$hasBackedInterfacePart = false;
+			foreach ($members as $member) {
+				$memberCases = $member->getEnumCases();
+				foreach ($memberCases as $enumCase) {
+					$valueType = $enumCase->getBackingValueType();
+					if ($valueType === null) {
+						continue;
+					}
+
+					$valueTypes[] = $valueType;
+				}
+
+				if (
+					$member instanceof TemplateType
+					&& $backedEnumType->isSuperTypeOf($member->getBound())->yes()
+				) {
+					$hasBackedInterfacePart = true;
 					continue;
 				}
 
-				$valueTypes[] = $valueType;
+				if ($memberCases !== []) {
+					// the cases of a concrete enum already enumerate its values
+					continue;
+				}
+
+				$objectReflections = $member->getObjectClassReflections();
+				$hasConcreteEnum = false;
+				foreach ($objectReflections as $objectReflection) {
+					if ($objectReflection->isEnum()) {
+						$hasConcreteEnum = true;
+						break;
+					}
+				}
+				if ($hasConcreteEnum) {
+					// a concrete enum without cases has no values
+					continue;
+				}
+
+				foreach ($objectReflections as $objectReflection) {
+					// an interface extending BackedEnum (or BackedEnum itself) can only ever be
+					// implemented by backed enums, whose backing values are integers or strings;
+					// inside an intersection one such member is enough, as the intersection
+					// does not widen the enum side
+					if ($backedEnumType->isSuperTypeOf(new ObjectType($objectReflection->getName()))->yes()) {
+						$hasBackedInterfacePart = true;
+						break;
+					}
+				}
+			}
+
+			if ($hasBackedInterfacePart) {
+				$valueTypes[] = new IntegerType();
+				$valueTypes[] = new StringType();
 			}
 
 			if (count($valueTypes) === 0) {
@@ -80,7 +121,13 @@ final class ValueOfType implements CompoundType, LateResolvableType
 				return $valueTypes[0];
 			}
 
-			return new UnionType($valueTypes);
+			// deduplication and absorption only matter when several members or the
+			// int|string part contribute overlapping types
+			if (!$hasBackedInterfacePart && count($members) === 1) {
+				return new UnionType($valueTypes);
+			}
+
+			return TypeCombinator::union(...$valueTypes);
 		}
 
 		return $this->type->getIterableValueType();

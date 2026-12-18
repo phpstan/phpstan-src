@@ -777,12 +777,17 @@ final class ResultCacheManager
 			}
 		};
 
-		foreach (array_keys($cachedStubFiles) as $stubFile) {
-			if (!array_key_exists($stubFile, $errors)) {
-				continue;
-			}
+		// After an edit of a project stub file, the cached errors of all of them are as outdated as
+		// after a full analysis: the errors of one depend on the others. So the restored cache has
+		// none, also for a caller that does not validate the stub files again, like PHPStan Pro.
+		if ($changedStubFiles === []) {
+			foreach (array_keys($cachedStubFiles) as $stubFile) {
+				if (!array_key_exists($stubFile, $errors)) {
+					continue;
+				}
 
-			$filteredErrors[$stubFile] = $errors[$stubFile];
+				$filteredErrors[$stubFile] = $errors[$stubFile];
+			}
 		}
 
 		// Whether a changed file's exported nodes changed decides what else has to be re-analysed with
@@ -1575,11 +1580,9 @@ final class ResultCacheManager
 	{
 		$errorsByFile = $resultCache->getErrors();
 		if ($resultCache->hasChangedStubFiles()) {
-			// The cached errors of the project stub files are as outdated as after a full analysis:
-			// the errors of one depend on the others. AnalyseApplication validated them all again.
-			// An analysis of only some files never gets here, restore() does not read the cache then.
+			// restore() left out the cached errors of the project stub files. AnalyseApplication
+			// validated them all again, and no analysed file brings these errors in.
 			foreach ($this->stubFilesProvider->getProjectStubFiles() as $stubFile) {
-				unset($errorsByFile[$stubFile]);
 				if (!array_key_exists($stubFile, $freshErrorsByFile)) {
 					continue;
 				}

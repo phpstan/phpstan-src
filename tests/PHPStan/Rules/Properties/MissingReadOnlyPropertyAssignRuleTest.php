@@ -204,6 +204,23 @@ class MissingReadOnlyPropertyAssignRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug16061(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16061.php'], [
+			[
+				'Class Bug16061\SkipsParent has an uninitialized readonly property $type. Assign it in the constructor.',
+				22,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
+	public function testBug16061ValidChildInitialization(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16061-child-initialization.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.3.0')]
 	public function testAnonymousReadonlyClass(): void
 	{
@@ -255,6 +272,10 @@ class MissingReadOnlyPropertyAssignRuleTest extends RuleTestCase
 			[
 				'Class RedeclareReadonlyProperty\B16 has an uninitialized readonly property $myProp. Assign it in the constructor.',
 				195,
+			],
+			[
+				'Class RedeclareReadonlyProperty\B17 has an uninitialized readonly property $aProp. Assign it in the constructor.',
+				211,
 			],
 			[
 				'Class RedeclareReadonlyProperty\C17 has an uninitialized readonly property $aProp. Assign it in the constructor.',

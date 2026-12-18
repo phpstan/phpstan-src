@@ -3143,7 +3143,7 @@ final class AssignHandler implements ExprHandler
 		}
 
 		$lastDimKey = array_key_last($dimFetchStack);
-		$firstKeyReadingRoot = $this->findFirstKeyReadingWrittenRoot($dimFetchStack, $scope);
+		$firstKeyReadingRoot = $this->findFirstKeyReadingWrittenRoot($nodeScopeResolver, $dimFetchStack, $scope, $storage);
 		$computedContainerValues = [];
 		$writeBases = [];
 		foreach (array_reverse($offsetTypes) as $i => [$offsetType, $writtenDimFetch]) {
@@ -3260,7 +3260,7 @@ final class AssignHandler implements ExprHandler
 	 *
 	 * @param non-empty-list<ArrayDimFetch> $dimFetchStack
 	 */
-	private function findFirstKeyReadingWrittenRoot(array $dimFetchStack, MutatingScope $scope): ?int
+	private function findFirstKeyReadingWrittenRoot(NodeScopeResolver $nodeScopeResolver, array $dimFetchStack, MutatingScope $scope, ExpressionResultStorage $storage): ?int
 	{
 		$root = $dimFetchStack[0]->var;
 		$rootKey = $scope->getNodeKey($root);
@@ -3269,12 +3269,52 @@ final class AssignHandler implements ExprHandler
 			if ($dim === null || $dim instanceof Node\Scalar\String_ || $dim instanceof Node\Scalar\Int_) {
 				continue;
 			}
+			if ($key === 0 && $this->keyDenotesExistingOffsetOf($nodeScopeResolver, $dim, $root, $scope, $storage)) {
+				continue;
+			}
 			if (ScopeOps::shouldInvalidateExpression($scope, $this->exprPrinter, $rootKey, $root, $dim, $scope->getNodeKey($dim))) {
 				return $key;
 			}
 		}
 
 		return null;
+	}
+
+	/**
+	 * Whether the key is `count($array) - 1` of a non-empty list, or `array_key_first($array)`
+	 * or `array_key_last($array)` of a non-empty array. It denotes an offset that is already
+	 * there, and overwriting it changes neither the number of elements nor which key is
+	 * first or last, so the key denotes the same offset after the write.
+	 */
+	private function keyDenotesExistingOffsetOf(NodeScopeResolver $nodeScopeResolver, Expr $dim, Expr $array, MutatingScope $scope, ExpressionResultStorage $storage): bool
+	{
+		if ($dim instanceof Expr\BinaryOp\Minus && $dim->right instanceof Node\Scalar\Int_ && $dim->right->value === 1) {
+			$call = $dim->left;
+			$functionNames = ['count', 'sizeof'];
+		} else {
+			$call = $dim;
+			$functionNames = ['array_key_first', 'array_key_last'];
+		}
+
+		if (
+			!$call instanceof FuncCall
+			|| !$call->name instanceof Name
+			|| $call->isPartialFunctionApplication()
+			|| !in_array($call->name->toLowerString(), $functionNames, true)
+		) {
+			return false;
+		}
+
+		$args = $call->getArgs();
+		if (count($args) !== 1 || $args[0]->unpack || !$this->isSameVariable($array, $args[0]->value)) {
+			return false;
+		}
+
+		// the argument was walked as part of the key
+		$arrayType = $nodeScopeResolver->readStoredResult($args[0]->value, $storage)->getTypeOnScope($scope, $scope->nativeTypesPromoted);
+
+		return $arrayType->isIterableAtLeastOnce()->yes()
+			&& ($call === $dim || $arrayType->isList()->yes());
 	}
 
 	/**

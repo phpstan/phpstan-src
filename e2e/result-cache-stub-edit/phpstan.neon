@@ -4,5 +4,6 @@ parameters:
 		- src
 	stubFiles:
 		- stubs/Foo.stub
+		- stubs/Indirect.stub
 		- stubs/Other.stub
 	tmpDir: tmp

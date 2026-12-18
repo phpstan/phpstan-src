@@ -1,0 +1,43 @@
+<?php
+
+namespace ResultCacheE2EStubEdit;
+
+interface StubbedInterface
+{
+
+	/** @return int */
+	public function get();
+
+}
+
+trait StubbedTrait
+{
+
+	/** @return int */
+	public function get() {}
+
+}
+
+class StubbedMixin
+{
+
+	/** @return int */
+	public function fromMixin() {}
+
+}
+
+class StubbedConstant
+{
+
+	/** @var int */
+	const VALUE = 1;
+
+}
+
+class StubbedOtherCase
+{
+
+	/** @return int */
+	public function get() {}
+
+}

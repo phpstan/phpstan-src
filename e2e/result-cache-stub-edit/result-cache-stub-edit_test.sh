@@ -71,6 +71,24 @@ function test_result_cache_stub_edit() {
 	assert_same "1" "$CODE"
 	assert_contains 'Result cache restored. 5 files will be reanalysed.' "$OUTPUT"
 	assert_contains 'Baz::run() should return int but returns string.' "$OUTPUT"
+	# The uses that reach a stub file indirectly: through an interface, a trait and a mixin. Also a
+	# class constant, and a class and a method named in another letter case.
+	assert_contains 'UseStubbedInterface::run() should return bool but returns int.' "$OUTPUT"
+	assert_contains 'UseStubbedTrait::run() should return bool but returns int.' "$OUTPUT"
+	assert_contains 'UseStubbedMixin::run() should return bool but returns int.' "$OUTPUT"
+	assert_contains 'UseStubbedOtherCase::run() should return bool but returns int.' "$OUTPUT"
+	assert_not_contains 'StubbedConstant::VALUE' "$OUTPUT"
+	patch -p0 < indirect-phpdoc-change.patch
+	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
+	echo "$OUTPUT"
+	assert_same "1" "$CODE"
+	# The 13 files that declare, extend or use what Indirect.stub declares
+	assert_contains 'Result cache restored. 13 files will be reanalysed.' "$OUTPUT"
+	assert_contains 'UseStubbedInterface::run() should return bool but returns string.' "$OUTPUT"
+	assert_contains 'UseStubbedTrait::run() should return bool but returns string.' "$OUTPUT"
+	assert_contains 'UseStubbedMixin::run() should return bool but returns string.' "$OUTPUT"
+	assert_contains 'UseStubbedOtherCase::run() should return bool but returns string.' "$OUTPUT"
+	assert_contains 'StubbedConstant::VALUE with type string is incompatible with value 1.' "$OUTPUT"
 	# A class the stub file did not declare before: the files using it depend only on the file
 	# declaring it, so the whole result cache is invalidated.
 	patch -p0 < new-symbol.patch

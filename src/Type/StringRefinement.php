@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type;
 
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType;
 use PHPStan\Type\Accessory\AccessoryLiteralStringType;
 use PHPStan\Type\Accessory\AccessoryLowercaseStringType;
@@ -56,6 +57,24 @@ final class StringRefinement
 	public const LITERAL = self::VALUES;
 	public const ALL = self::VALUES | (self::VALUES << self::NON_LITERAL_SHIFT);
 
+	private const FALSY_VALUES = self::EMPTY | self::ZERO;
+	private const NUMERIC_VALUES = self::ZERO | self::DECIMAL | self::NUMERIC | self::NUMERIC_LOWER | self::NUMERIC_UPPER;
+	private const DECIMAL_INTEGER_VALUES = self::ZERO | self::DECIMAL;
+	private const LOWERCASE_VALUES = self::EMPTY | self::ZERO | self::DECIMAL | self::NUMERIC | self::NUMERIC_LOWER | self::TEXT | self::TEXT_LOWER;
+	private const UPPERCASE_VALUES = self::EMPTY | self::ZERO | self::DECIMAL | self::NUMERIC | self::NUMERIC_UPPER | self::TEXT | self::TEXT_UPPER;
+
+	/*
+	 * The cells of each string accessory type, which its getStringRefinement()
+	 * returns and from which its is*String() answers follow (isWithin()); the
+	 * literal-string accessory holds LITERAL.
+	 */
+	public const NON_EMPTY_STRING = self::ALL & ~(self::EMPTY | (self::EMPTY << self::NON_LITERAL_SHIFT));
+	public const NON_FALSY_STRING = self::ALL & ~(self::FALSY_VALUES | (self::FALSY_VALUES << self::NON_LITERAL_SHIFT));
+	public const NUMERIC_STRING = self::NUMERIC_VALUES | (self::NUMERIC_VALUES << self::NON_LITERAL_SHIFT);
+	public const DECIMAL_INTEGER_STRING = self::DECIMAL_INTEGER_VALUES | (self::DECIMAL_INTEGER_VALUES << self::NON_LITERAL_SHIFT);
+	public const LOWERCASE_STRING = self::LOWERCASE_VALUES | (self::LOWERCASE_VALUES << self::NON_LITERAL_SHIFT);
+	public const UPPERCASE_STRING = self::UPPERCASE_VALUES | (self::UPPERCASE_VALUES << self::NON_LITERAL_SHIFT);
+
 	/**
 	 * The cells of the strings of these values, literal or not.
 	 *
@@ -96,6 +115,22 @@ final class StringRefinement
 		}
 
 		return $upper ? self::TEXT_UPPER : self::TEXT_MIXED;
+	}
+
+	/**
+	 * Whether the strings of $cells are all strings of $within, none of them,
+	 * or only some. Exact between refinements, because each holds whole cells.
+	 */
+	public static function isWithin(int $cells, int $within): TrinaryLogic
+	{
+		if (($cells & ~$within) === 0) {
+			return TrinaryLogic::createYes();
+		}
+		if (($cells & $within) === 0) {
+			return TrinaryLogic::createNo();
+		}
+
+		return TrinaryLogic::createMaybe();
 	}
 
 	/** Whether the cells are the sole value of a constant string. */

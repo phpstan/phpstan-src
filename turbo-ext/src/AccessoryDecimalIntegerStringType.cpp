@@ -100,10 +100,9 @@ public:
 		return pt_type_is_super_type_of_result(pt_trinary_and(isString, inverse ? trinaryNegate(isDecimalIntegerString) : isDecimalIntegerString));
 	}
 
-	/* the union/intersection callback; yes for a numeric, non-empty,
-	 * lowercase or uppercase accessory when not inverted; else the other type's
-	 * string-and-(negated-)decimal-int verdict, and'ed with maybe unless it
-	 * equals $this; UNDEF = pending exception */
+	/* the union/intersection callback; the cells for another string
+	 * accessory type; else the other type's string-and-(negated-)decimal-int
+	 * verdict, and'ed with maybe; UNDEF = pending exception */
 	zv::Val isSubTypeOf(zval *otherType) const
 	{
 		bool unionOrIntersection;
@@ -113,16 +112,9 @@ public:
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUPER_TYPE_OF, 1, &selfZv);
 		}
-		zend_class_entry *otherCe = Z_OBJCE_P(otherType);
-		if (instanceof_function(otherCe, pt_ce_accessory_numeric_string_type)
-			|| instanceof_function(otherCe, pt_ce_accessory_non_empty_string_type)
-			|| instanceof_function(otherCe, pt_ce_accessory_lowercase_string_type)
-			|| instanceof_function(otherCe, pt_ce_accessory_uppercase_string_type)
-		) {
-			bool inverse = false;
-			if (UNEXPECTED(!this->inverse(inverse))) return zv::Val();
-			if (!inverse) return pt_type_is_super_type_of_result(PT_TRI_YES);
-		}
+		zend_long within = pt_type_string_accessory_is_within(self, otherType);
+		if (UNEXPECTED(within == -1)) return zv::Val();
+		if (within != PT_STRING_CELLS_UNDECIDED) return pt_type_is_super_type_of_result(within);
 		zend_long isString = pt_type_op_trinary(Z_OBJ_P(otherType), PT_OP_IS_STRING, 0, NULL);
 		if (UNEXPECTED(isString < 0)) return zv::Val();
 		bool inverse = false;
@@ -130,12 +122,7 @@ public:
 		zend_long isDecimalIntegerString = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isdecimalintegerstring"), 0, NULL);
 		if (UNEXPECTED(isDecimalIntegerString < 0)) return zv::Val();
 		zend_long otherTypeResult = pt_trinary_and(isString, inverse ? trinaryNegate(isDecimalIntegerString) : isDecimalIntegerString);
-		/* $otherType->equals($this) */
-		zval selfZv;
-		ZVAL_OBJ(&selfZv, self);
-		zv::Val equal = pt_type_op(Z_OBJ_P(otherType), PT_OP_EQUALS, 1, &selfZv);
-		if (UNEXPECTED(equal.isUndef())) return zv::Val();
-		return pt_type_is_super_type_of_result(pt_trinary_and(otherTypeResult, zend_is_true(equal.raw()) ? PT_TRI_YES : PT_TRI_MAYBE));
+		return pt_type_is_super_type_of_result(pt_trinary_and(otherTypeResult, PT_TRI_MAYBE));
 	}
 
 	/* $this->isSubTypeOf($acceptingType)->toAcceptsResult() */
@@ -258,7 +245,7 @@ public:
 	 * UNDEF = pending exception */
 	zv::Val toBitwiseNotType() const
 	{
-		zend_long nonEmpty = isExact() ? isNonEmptyString() : pt_type_call_trinary(self, PT_LC("isnonemptystring"), 0, NULL);
+		zend_long nonEmpty = isExact() ? isWithin(PT_STRING_CELLS_NON_EMPTY_STRING) : pt_type_call_trinary(self, PT_LC("isnonemptystring"), 0, NULL);
 		if (UNEXPECTED(nonEmpty < 0)) return zv::Val();
 		if (nonEmpty == PT_TRI_YES) return pt_type_new_string_with_accessory(pt_accessory_non_empty_string_type_new);
 		return pt_type_new_string_type();
@@ -268,7 +255,7 @@ public:
 	 * exception */
 	zv::Val toBoolean() const
 	{
-		zend_long nonFalsy = isExact() ? isNonFalsyString() : pt_type_call_trinary(self, PT_LC("isnonfalsystring"), 0, NULL);
+		zend_long nonFalsy = isExact() ? isWithin(PT_STRING_CELLS_NON_FALSY_STRING) : pt_type_call_trinary(self, PT_LC("isnonfalsystring"), 0, NULL);
 		if (UNEXPECTED(nonFalsy < 0)) return zv::Val();
 		zend_long negated = trinaryNegate(nonFalsy);
 		zval result;
@@ -346,26 +333,14 @@ public:
 		return zv::Val();
 	}
 
-	/* the string accessory verdicts: maybe when inverted, yes otherwise;
-	 * -1 = pending exception */
-	[[nodiscard]] zend_long isNumericString() const { return maybeWhenInverse(); }
-	zend_long isNonEmptyString() const { return maybeWhenInverse(); }
-	zend_long isLowercaseString() const { return maybeWhenInverse(); }
-	zend_long isUppercaseString() const { return maybeWhenInverse(); }
-
-	/* TrinaryLogic::createFromBoolean(!$this->inverse); -1 = pending
-	 * exception */
-	[[nodiscard]] zend_long isDecimalIntegerString() const
+	/* getStringRefinement(): the decimal-int-strings, or every other string
+	 * when inverted; -1 = pending exception */
+	[[nodiscard]] zend_long getStringRefinement() const
 	{
 		bool inverse = false;
 		if (UNEXPECTED(!this->inverse(inverse))) return -1;
-		return inverse ? PT_TRI_NO : PT_TRI_YES;
+		return inverse ? PT_STRING_CELLS_ALL & ~PT_STRING_CELLS_DECIMAL_INTEGER_STRING : PT_STRING_CELLS_DECIMAL_INTEGER_STRING;
 	}
-
-	/* maybe; the trait-free answer the twin spells out (a subclass may
-	 * override it — toBoolean() and toBitwiseNotType() ask through the
-	 * object's class) */
-	static zend_long isNonFalsyString() { return PT_TRI_MAYBE; }
 
 	/* new BooleanType() when inverted (numeric or empty, nothing decidable);
 	 * else new ConstantBooleanType(false) for null and for a string that is
@@ -440,13 +415,13 @@ private:
 	zv::Val thisToInteger() const { return isExact() ? toInteger() : pt_type_call(self, PT_LC("tointeger"), 0, NULL); }
 	zv::Val thisToFloat() const { return isExact() ? toFloat() : pt_type_call(self, PT_LC("tofloat"), 0, NULL); }
 
-	/* $this->inverse ? TrinaryLogic::createMaybe() : TrinaryLogic::createYes();
-	 * -1 = pending exception */
-	[[nodiscard]] zend_long maybeWhenInverse() const
+	/* StringRefinement::isWithin($this->getStringRefinement(), $within) —
+	 * what the trait's predicates answer; -1 = pending exception */
+	[[nodiscard]] zend_long isWithin(zend_long within) const
 	{
-		bool inverse = false;
-		if (UNEXPECTED(!this->inverse(inverse))) return -1;
-		return inverse ? PT_TRI_MAYBE : PT_TRI_YES;
+		zend_long cells = getStringRefinement();
+		if (UNEXPECTED(cells < 0)) return -1;
+		return pt_string_cells_within(cells, within);
 	}
 
 	/* TrinaryLogic::and(): the minimum */
@@ -499,12 +474,6 @@ static void ZEND_FASTCALL adisYes0(INTERNAL_FUNCTION_PARAMETERS)
 {
 	ZEND_PARSE_PARAMETERS_NONE();
 	PT_RETURN_TRINARY(PT_TRI_YES);
-}
-
-static void ZEND_FASTCALL adisMaybeWhenInverse0(INTERNAL_FUNCTION_PARAMETERS)
-{
-	ZEND_PARSE_PARAMETERS_NONE();
-	PT_RETURN_TRINARY_OR_THROW(PT_THIS.isNumericString());
 }
 
 static void ZEND_FASTCALL adisThis0(INTERNAL_FUNCTION_PARAMETERS)
@@ -566,10 +535,14 @@ PT_MINIT_REGISTRATION(pt_register_accessory_decimal_integer_string_type)
 	/* mirrors getStringRefinement() */
 	cls.method(sigs::getStringRefinement, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		bool inverse;
-		if (!PT_THIS.inverse(inverse)) RETURN_THROWS();
-		constexpr zend_long decimal = PT_STRING_CELL_ZERO | PT_STRING_CELL_DECIMAL;
-		RETURN_LONG(pt_string_cells_of(inverse ? PT_STRING_CELLS_VALUES & ~decimal : decimal));
+		zend_long cells = PT_THIS.getStringRefinement();
+		if (UNEXPECTED(cells < 0)) RETURN_THROWS();
+		RETURN_LONG(cells);
+	});
+	cls.op(PT_OP_GET_STRING_REFINEMENT, PT_OP_LAMBDA {
+		zend_long cells = AccessoryDecimalIntegerStringType(self).getStringRefinement();
+		if (UNEXPECTED(cells < 0)) return zv::Val();
+		return zv::Val::integer(cells);
 	});
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, PT_VALUE_SET_OF_THIS("createstrings"));
@@ -717,18 +690,6 @@ PT_MINIT_REGISTRATION(pt_register_accessory_decimal_integer_string_type)
 	cls.op(PT_OP_IS_INTEGER, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_NO); });
 	cls.method(sigs::isString, adisYes0);
 	cls.op(PT_OP_IS_STRING, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_YES); });
-	cls.method(sigs::isNumericString, adisMaybeWhenInverse0);
-
-	cls.method(sigs::isDecimalIntegerString, [](INTERNAL_FUNCTION_PARAMETERS) {
-		ZEND_PARSE_PARAMETERS_NONE();
-		PT_RETURN_TRINARY_OR_THROW(PT_THIS.isDecimalIntegerString());
-	});
-
-	cls.method(sigs::isNonEmptyString, adisMaybeWhenInverse0);
-	cls.method(sigs::isNonFalsyString, adisMaybe0);
-	cls.method(sigs::isLiteralString, adisMaybe0);
-	cls.method(sigs::isLowercaseString, adisMaybeWhenInverse0);
-	cls.method(sigs::isUppercaseString, adisMaybeWhenInverse0);
 	cls.method(sigs::isClassString, adisNo0);
 	cls.method(sigs::getClassStringObjectType, adisError0);
 	cls.method(sigs::getObjectTypeOrClassStringObjectType, adisError0);

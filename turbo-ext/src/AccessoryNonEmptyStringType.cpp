@@ -62,9 +62,9 @@ public:
 		return pt_type_is_super_type_of_result(isNonEmptyString);
 	}
 
-	/* the union/intersection callback; else the other type's
-	 * non-empty-string verdict, and'ed with maybe unless it is an
-	 * AccessoryNonEmptyStringType; UNDEF = pending exception */
+	/* the union/intersection callback; the cells for another string
+	 * accessory type; else the other type's non-empty-string verdict, and'ed
+	 * with maybe; UNDEF = pending exception */
 	zv::Val isSubTypeOf(zval *otherType) const
 	{
 		bool unionOrIntersection;
@@ -74,12 +74,12 @@ public:
 			ZVAL_OBJ(&selfZv, self);
 			return pt_type_op(Z_OBJ_P(otherType), PT_OP_IS_SUPER_TYPE_OF, 1, &selfZv);
 		}
+		zend_long within = pt_type_string_accessory_is_within(self, otherType);
+		if (UNEXPECTED(within == -1)) return zv::Val();
+		if (within != PT_STRING_CELLS_UNDECIDED) return pt_type_is_super_type_of_result(within);
 		zend_long value = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isnonemptystring"), 0, NULL);
 		if (UNEXPECTED(value < 0)) return zv::Val();
-		if (!instanceof_function(Z_OBJCE_P(otherType), pt_ce_accessory_non_empty_string_type)) {
-			value = pt_trinary_and(value, PT_TRI_MAYBE);
-		}
-		return pt_type_is_super_type_of_result(value);
+		return pt_type_is_super_type_of_result(pt_trinary_and(value, PT_TRI_MAYBE));
 	}
 
 	/* $this->isSubTypeOf($acceptingType)->toAcceptsResult() */
@@ -338,7 +338,8 @@ PT_MINIT_REGISTRATION(pt_register_accessory_non_empty_string_type)
 	cls.method(sigs::tryIntersect, pt_type_try_null_handler);
 
 	/* mirrors getStringRefinement() */
-	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<(PT_STRING_CELLS_ALL & ~pt_string_cells_of(PT_STRING_CELL_EMPTY))>);
+	cls.method(sigs::getStringRefinement, pt_type_string_refinement_handler<PT_STRING_CELLS_NON_EMPTY_STRING>);
+	cls.op(PT_OP_GET_STRING_REFINEMENT, PT_OP_LAMBDA { return zv::Val::integer(PT_STRING_CELLS_NON_EMPTY_STRING); });
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, PT_VALUE_SET_OF_THIS("createstrings"));
 
@@ -458,14 +459,7 @@ PT_MINIT_REGISTRATION(pt_register_accessory_non_empty_string_type)
 	cls.op(PT_OP_IS_INTEGER, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_NO); });
 	cls.method(sigs::isString, anesYes0);
 	cls.op(PT_OP_IS_STRING, PT_OP_LAMBDA { return pt_op_trinary(PT_TRI_YES); });
-	cls.method(sigs::isNumericString, anesMaybe0);
-	cls.method(sigs::isDecimalIntegerString, anesMaybe0);
-	cls.method(sigs::isNonEmptyString, anesYes0);
-	cls.method(sigs::isNonFalsyString, anesMaybe0);
-	cls.method(sigs::isLiteralString, anesMaybe0);
-	cls.method(sigs::isLowercaseString, anesMaybe0);
 	cls.method(sigs::isClassString, anesMaybe0);
-	cls.method(sigs::isUppercaseString, anesMaybe0);
 	cls.method(sigs::getClassStringObjectType, anesObjectWithoutClass0);
 	cls.method(sigs::getObjectTypeOrClassStringObjectType, anesObjectWithoutClass0);
 	cls.method(sigs::isVoid, anesNo0);

@@ -158,6 +158,8 @@ enum pt_type_op_id : uint8_t
 	PT_OP_WITH_TYPES,
 	/* the type combinator's pair filter */
 	PT_OP_GET_KIND_MASK,
+	/* the cells the string accessory types decide their predicates by */
+	PT_OP_GET_STRING_REFINEMENT,
 	PT_OP_COUNT,
 };
 

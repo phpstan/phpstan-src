@@ -33,6 +33,7 @@ use PHPStan\Type\Traits\NonIterableTypeTrait;
 use PHPStan\Type\Traits\NonObjectTypeTrait;
 use PHPStan\Type\Traits\NonRemoveableTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
+use PHPStan\Type\Traits\StringRefinementTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonCompoundTypeTrait;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -54,6 +55,7 @@ class AccessoryLiteralStringType implements CompoundType, AccessoryType
 	use NonGenericTypeTrait;
 	use NonRemoveableTypeTrait;
 	use OperatorTypeTrait;
+	use StringRefinementTypeTrait;
 
 	/** @api */
 	public function __construct()
@@ -117,9 +119,12 @@ class AccessoryLiteralStringType implements CompoundType, AccessoryType
 			return $otherType->isSuperTypeOf($this);
 		}
 
-		return IsSuperTypeOfResult::createFromTrinaryLogic(
-			$otherType->isLiteralString()->and($otherType instanceof self ? TrinaryLogic::createYes() : TrinaryLogic::createMaybe()),
-		);
+		$otherCells = $otherType instanceof AccessoryType ? $otherType->getStringRefinement() : null;
+		if ($otherCells !== null) {
+			return IsSuperTypeOfResult::createFromTrinaryLogic(StringRefinement::isWithin($this->getStringRefinement(), $otherCells));
+		}
+
+		return IsSuperTypeOfResult::createFromTrinaryLogic($otherType->isLiteralString()->and(TrinaryLogic::createMaybe()));
 	}
 
 	public function isAcceptedBy(Type $acceptingType, bool $strictTypes): AcceptsResult
@@ -305,47 +310,12 @@ class AccessoryLiteralStringType implements CompoundType, AccessoryType
 		return TrinaryLogic::createYes();
 	}
 
-	public function isNumericString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isDecimalIntegerString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isNonEmptyString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isNonFalsyString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isLiteralString(): TrinaryLogic
-	{
-		return TrinaryLogic::createYes();
-	}
-
-	public function getStringRefinement(): ?int
+	public function getStringRefinement(): int
 	{
 		return StringRefinement::LITERAL;
 	}
 
-	public function isLowercaseString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
 	public function isClassString(): TrinaryLogic
-	{
-		return TrinaryLogic::createMaybe();
-	}
-
-	public function isUppercaseString(): TrinaryLogic
 	{
 		return TrinaryLogic::createMaybe();
 	}

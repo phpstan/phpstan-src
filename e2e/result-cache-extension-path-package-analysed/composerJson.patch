@@ -1,0 +1,11 @@
+--- modules/dev/composer.json
++++ modules/dev/composer.json
+@@ -5,5 +5,8 @@
+ 		"psr-4": {
+ 			"Test\\Dev\\": "src/"
+ 		}
++	},
++	"scripts": {
++		"test": "phpunit"
+ 	}
+ }

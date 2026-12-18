@@ -22,6 +22,9 @@ use PHPStan\Fixable\FooFuncCallCollector;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Rules\DirectRegistry;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\Traits\NotAnalysedTraitRule;
+use PHPStan\Rules\Traits\TraitDeclarationCollector;
+use PHPStan\Rules\Traits\TraitUseCollector;
 use PHPStan\Testing\PHPStanTestCase;
 use function array_map;
 use function clearstatcache;
@@ -338,6 +341,33 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 		unlink($file);
 	}
 
+	public function testDefaultReusesOnlyMarkedRulesAndChecksTheirInputs(): void
+	{
+		$extension = new EarlyReturnRule();
+		$rules = [new NotAnalysedTraitRule(), $extension];
+		$data = [
+			self::A => [TraitDeclarationCollector::class => [['ExampleTrait', 1]]],
+		];
+
+		$first = $this->finalize($rules, $data, false, [], null);
+		$this->assertCount(1, $first->getCollectedDataRuleResults());
+		$this->assertSame(['Trait ExampleTrait is used zero times and is not analysed.'], $this->getMessages($first));
+
+		$warm = $this->finalize($rules, $data, false, $first->getCollectedDataRuleResults(), null);
+		$this->assertSame(1, $warm->getReusedRulesCount());
+		$this->assertSame(2, $extension->runs);
+		$this->assertSame($this->getMessages($first), $this->getMessages($warm));
+
+		$disabled = $this->finalize($rules, $data, false, $warm->getCollectedDataRuleResults(), false);
+		$this->assertSame(0, $disabled->getReusedRulesCount());
+		$this->assertSame([], $disabled->getCollectedDataRuleResults());
+
+		$data[self::B] = [TraitUseCollector::class => [['ExampleTrait']]];
+		$changed = $this->finalize($rules, $data, false, $warm->getCollectedDataRuleResults(), null);
+		$this->assertSame(0, $changed->getReusedRulesCount());
+		$this->assertSame([], $this->getMessages($changed));
+	}
+
 	public function testEveryRuleRunsWithoutTheFeatureToggle(): void
 	{
 		$rule = new EarlyReturnRule();
@@ -368,7 +398,7 @@ class CollectedDataRuleReuseTest extends PHPStanTestCase
 	 * @param CollectorData $collectedData
 	 * @param array<string, CollectedDataRuleResult> $previousResults
 	 */
-	private function finalize(array $rules, array $collectedData, bool $onlyFiles, array $previousResults, bool $reuse = true, ?ValueDependencyCollector $valueDependencyCollector = null, bool $buildFixes = true): FinalizerResult
+	private function finalize(array $rules, array $collectedData, bool $onlyFiles, array $previousResults, ?bool $reuse = true, ?ValueDependencyCollector $valueDependencyCollector = null, bool $buildFixes = true): FinalizerResult
 	{
 		$finalizer = new AnalyserResultFinalizer(
 			new DirectRegistry($rules),

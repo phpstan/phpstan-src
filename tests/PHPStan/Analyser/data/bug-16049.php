@@ -13,4 +13,8 @@ function knownVariables(string $name): void {
 	assertType('string|false', getenv('APP_ENV', true));
 	assertType('string|false', getenv($name));
 	assertType('array<string, string>', getenv());
+	assertType('non-empty-string', getenv(name: 'APP_ENV'));
+	assertType('non-empty-string', getenv(local_only: false, name: 'APP_ENV'));
+	assertType('string|false', getenv(name: 'APP_ENV', local_only: true));
+	assertType('string|false', getenv(name: 'OTHER'));
 }

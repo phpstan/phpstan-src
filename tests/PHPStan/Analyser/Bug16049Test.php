@@ -4,12 +4,17 @@ namespace PHPStan\Analyser;
 
 use PHPStan\Testing\TypeInferenceTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use const PHP_VERSION_ID;
 
 class Bug16049Test extends TypeInferenceTestCase
 {
 
 	public static function dataFileAsserts(): iterable
 	{
+		if (PHP_VERSION_ID < 80000) {
+			return [];
+		}
+
 		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-16049.php');
 	}
 

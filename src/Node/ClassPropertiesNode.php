@@ -382,11 +382,12 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				}
 			}
 
-			// the map is keyed by declared names, and a call can spell the name in another case
+			// the map is keyed by the names this class declares, and a call can spell the name in another case;
+			// the name of the called method does not do: parent::foo() can call a method declared as Foo()
 			$methodName = $methodCallNode->name->toString();
 			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
-			if ($methodReflection !== null) {
-				$methodName = $methodReflection->getName();
+			if ($classReflection->hasNativeMethod($methodName)) {
+				$methodName = $classReflection->getNativeMethod($methodName)->getName();
 			}
 			if (array_key_exists($methodName, $initializedProperties)) {
 				foreach ($this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties) as $propertyName => $isInitialized) {

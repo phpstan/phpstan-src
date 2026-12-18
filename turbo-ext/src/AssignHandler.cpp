@@ -1399,26 +1399,61 @@ public:
 		return applyWrite(nsr, target.raw(), valueResult.raw(), assignedExprResult.isNull() ? NULL : assignedExprResult.raw(), stmt, storage, virtualAssignNodeCallback.raw(), writeContext.raw());
 	}
 
+	/* (twin findReadReceiver) the variable a value is read from through a
+	 * call, a property or clone, under further calls, properties, offsets and
+	 * ??; NULL when there is none */
+	static zval *findReadReceiver(zval *expr)
+	{
+		while (true) {
+			zval *inner;
+			bool isMemberRead = true;
+			if (ahIs(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
+				inner = AH_PROP(expr, var);
+				isMemberRead = false;
+			} else if (ahIs(expr, PT_CLASS_COALESCE_EXPR)) {
+				inner = AH_PROP(expr, left);
+				isMemberRead = false;
+			} else if (ahIs(expr, PT_CLASS_METHOD_CALL)) {
+				inner = AH_PROP(expr, var);
+			} else if (ahIs(expr, PT_CLASS_NULLSAFE_METHOD_CALL)) {
+				inner = AH_PROP(expr, var);
+			} else if (ahIs(expr, PT_CLASS_PROPERTY_FETCH)) {
+				inner = AH_PROP(expr, var);
+			} else if (ahIs(expr, PT_CLASS_NULLSAFE_PROPERTY_FETCH)) {
+				inner = AH_PROP(expr, var);
+			} else if (ahIs(expr, PT_CLASS_STATIC_CALL) && ahIs(AH_PROP(expr, class), PT_CLASS_EXPR)) {
+				inner = AH_PROP(expr, class);
+			} else if (ahIs(expr, PT_CLASS_STATIC_PROPERTY_FETCH) && ahIs(AH_PROP(expr, class), PT_CLASS_EXPR)) {
+				inner = AH_PROP(expr, class);
+			} else if (ahIs(expr, PT_CLASS_CLONE_EXPR)) {
+				inner = AH_PROP(expr, expr);
+			} else {
+				return NULL;
+			}
+
+			if (ahIs(inner, PT_CLASS_VARIABLE)) {
+				// the per-member check splits only the receiver of a call or a property
+				return isMemberRead ? inner : NULL;
+			}
+			expr = inner;
+		}
+	}
+
 	/* (twin createPickerMemberConditionalExpressionHolders) the holders tying
 	 * a value read through a variable that picks among a few members - the
-	 * union receiver of a call, or the array or the key an offset is read
-	 * by - to each member of that variable, keyed by holder key; UNDEF =
-	 * pending exception */
+	 * union receiver the value is read through by a call, a property or
+	 * clone, or the array or the key an offset is read by - to each member
+	 * of that variable, keyed by holder key; UNDEF = pending exception */
 	static zv::Val createPickerMemberConditionalExpressionHolders(zval *nsr, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
 	{
 		if (ahIs(readExpr, PT_CLASS_ASSIGN_OP_EXPR)) return ahEmptyArray();
 
 		/* $pickers: variable name => members, in the order first seen */
 		zv::Val pickers = ahEmptyArray();
-		// the receiver a call on it is checked against the members of - see CallMethodsRule
-		zval *receiver = NULL;
-		if (ahIs(readExpr, PT_CLASS_METHOD_CALL)) {
-			receiver = AH_PROP(readExpr, var);
-		} else if (ahIs(readExpr, PT_CLASS_STATIC_CALL) && ahIs(AH_PROP(readExpr, class), PT_CLASS_EXPR)) {
-			receiver = AH_PROP(readExpr, class);
-		}
+		// the receiver a call or a property write on it is checked against the members of - see CallMethodsRule
+		zval *receiver = findReadReceiver(readExpr);
 		zend_string *receiverName = receiver != NULL ? ahStringVariableName(receiver) : NULL;
-		if (receiverName != NULL && ahIs(AH_PROP(readExpr, name), PT_CLASS_IDENTIFIER)) {
+		if (receiverName != NULL) {
 			AH_VAL(has, pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), receiverName));
 			zend_long hasValue = ahTri(has.raw());
 			if (UNEXPECTED(hasValue < 0)) return zv::Val();

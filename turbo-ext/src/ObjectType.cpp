@@ -4009,6 +4009,8 @@ PT_MINIT_REGISTRATION(pt_register_object_type)
 	cls.method(sigs::getAncestorWithClassName, otGetAncestorWithClassName);
 	cls.op<PT_OP_GET_ANCESTOR_WITH_CLASS_NAME, &ObjectType::getAncestorWithClassName>();
 
+	/* mirrors tryIntersect(), declared over SubstractableTypeTrait's */
+	cls.method(sigs::tryIntersect, pt_type_object_try_intersect_handler);
 	cls.method(sigs::tryRemove, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ot_value_of_type(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ObjectType::tryRemove);
 	});

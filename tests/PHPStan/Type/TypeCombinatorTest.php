@@ -56,6 +56,7 @@ use PHPStan\Type\Generic\TemplateTypeScope;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RecursionCallable\Foo;
+use SplObjectStorage;
 use stdClass;
 use Stringable;
 use Test\ClassWithNullableProperty;
@@ -3925,8 +3926,16 @@ class TypeCombinatorTest extends PHPStanTestCase
 					new IterableType(new MixedType(true), new StringType()),
 					new ObjectType('Iterator'),
 				],
+				GenericObjectType::class,
+				'Iterator<mixed, string>',
+			],
+			[
+				[
+					new IterableType(new MixedType(true), new ObjectType(stdClass::class)),
+					new ObjectType(SplObjectStorage::class),
+				],
 				IntersectionType::class,
-				'iterable<string>&Iterator',
+				'iterable<stdClass>&SplObjectStorage',
 			],
 			[
 				[
@@ -3941,8 +3950,8 @@ class TypeCombinatorTest extends PHPStanTestCase
 						),
 					),
 				],
-				IntersectionType::class,
-				'iterable<T (function _(), parameter)>&Iterator',
+				GenericObjectType::class,
+				'Iterator<mixed, T (function _(), parameter)>',
 			],
 			[
 				[

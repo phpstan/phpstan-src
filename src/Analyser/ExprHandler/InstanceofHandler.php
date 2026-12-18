@@ -21,7 +21,6 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
-use PHPStan\Reflection\ClassReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BooleanType;
@@ -38,9 +37,10 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\UnionType;
-use Traversable;
-use function array_key_exists;
+use function array_fill;
 use function array_merge;
+use function array_values;
+use function count;
 use function strtolower;
 
 /**
@@ -98,9 +98,7 @@ final class InstanceofHandler implements ExprHandler
 		$isInTrait = $beforeScope->isInTrait();
 		$nameClassType = null;
 		$nameNarrowType = null;
-		$nameGenericClassReflection = null;
-		// a type argument that nothing determines: a star projection, or the default or bound as for the class alone
-		$uninferredVariance = $this->instanceofStarProjections ? TemplateTypeVariance::createBivariant() : TemplateTypeVariance::createInvariant();
+		$nameTrueNarrowType = null;
 		if ($expr->class instanceof Name) {
 			if (strtolower($expr->class->toString()) === 'static' && $beforeScope->isInClass()) {
 				$nameClassType = new StaticType($beforeScope->getClassReflection());
@@ -126,10 +124,18 @@ final class InstanceofHandler implements ExprHandler
 			} else {
 				$nameNarrowType = new ObjectType($className);
 				$classReflection = $nameNarrowType->getClassReflection();
-				if ($classReflection !== null && $classReflection->isGeneric()) {
-					$nameGenericClassReflection = $classReflection;
+				if ($this->instanceofStarProjections && $classReflection !== null && $classReflection->isGeneric()) {
+					// the type arguments that the subject does not determine are star projections
+					$boundTypes = $classReflection->getTemplateTypeMap()->resolveToBounds()->getTypes();
+					$nameTrueNarrowType = new GenericObjectType(
+						$classReflection->getName(),
+						array_values($boundTypes),
+						variances: array_fill(0, count($boundTypes), TemplateTypeVariance::createBivariant()),
+					);
 				}
 			}
+			// the subject's type determines the type arguments as the two are intersected
+			$nameTrueNarrowType ??= $nameNarrowType;
 		}
 
 		return $this->expressionResultFactory->create(
@@ -186,7 +192,7 @@ final class InstanceofHandler implements ExprHandler
 
 				return new BooleanType();
 			},
-			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope, $nameGenericClassReflection, $uninferredVariance): SpecifiedTypes {
+			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $exprResult, $classResult, $nameNarrowType, $nameTrueNarrowType, $beforeScope): SpecifiedTypes {
 				$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 				$exprNode = $expr->expr;
 				if ($expr->class instanceof Name) {
@@ -194,9 +200,12 @@ final class InstanceofHandler implements ExprHandler
 						throw new ShouldNotHappenException();
 					}
 					// a failed check rules out every object of the class, whatever its type arguments
-					$narrowType = $context->true() && $nameGenericClassReflection !== null
-						? self::inferTypeArguments($nameGenericClassReflection, $uninferredVariance, $exprResult->getTypeOnScope($s, $nativeTypesPromoted))
-						: $nameNarrowType;
+					$narrowType = $nameNarrowType;
+					if ($context->true()) {
+						$narrowType = $nameTrueNarrowType === $nameNarrowType
+							? $nameTrueNarrowType
+							: self::narrowToStarProjection($nameNarrowType, $nameTrueNarrowType, $exprResult->getTypeOnScope($s, $nativeTypesPromoted));
+					}
 					return $this->defaultNarrowingHelper->createSubjectTypes($s, $exprNode, $exprResult, $narrowType, $context)->setRootExpr($expr);
 				}
 
@@ -241,88 +250,36 @@ final class InstanceofHandler implements ExprHandler
 	}
 
 	/**
-	 * The generic class with the type arguments that the subject's known supertypes
-	 * determine, like CacheableQuery<T> from Query<T>, with their call-site variance,
-	 * like CacheableQuery<covariant T> from Query<covariant T>. The rest have $uninferredVariance:
-	 * bivariant makes them star projections, invariant leaves what the class alone
-	 * stands for, its defaults or bounds. Each member of a union subject is narrowed
-	 * on its own, so that Query<A>|Query<B> gives CacheableQuery<A>|CacheableQuery<B>.
-	 * A member that is already an object of the class stays as it is: the check tells
-	 * nothing about its type arguments, which it has, even when written without them.
+	 * What a true check narrows the subject to when the class has star projections:
+	 * a member that is already an object of the class stays as it is, because the
+	 * check tells nothing about its type arguments, which it has even when written
+	 * without them. Any other object member meets the star projection, which takes
+	 * the type arguments that member determines.
 	 */
-	private static function inferTypeArguments(ClassReflection $classReflection, TemplateTypeVariance $uninferredVariance, Type $subjectType): Type
+	private static function narrowToStarProjection(Type $classType, Type $starProjectionType, Type $subjectType): Type
 	{
-		$defaultTypes = $classReflection->getTemplateTypeMap()->resolveToBounds()->getTypes();
-		$classType = new ObjectType($classReflection->getName());
-		$narrowedTypes = [];
+		$keptTypes = [];
+		$meetsStarProjection = false;
 		foreach ($subjectType instanceof UnionType ? $subjectType->getTypes() : [$subjectType] as $memberType) {
 			if ($memberType->isObject()->no()) {
 				continue;
 			}
 			if ($classType->isSuperTypeOf($memberType)->yes()) {
-				$narrowedTypes[] = $memberType;
+				$keptTypes[] = $memberType;
 				continue;
 			}
 
-			$knownClassReflections = $memberType->getObjectClassReflections();
-			if ($knownClassReflections === [] && $memberType->isIterable()->yes()) {
-				// the objects among iterable<K, V> are Traversable<K, V>
-				$knownClassReflections = (new GenericObjectType(Traversable::class, [$memberType->getIterableKeyType(), $memberType->getIterableValueType()]))->getObjectClassReflections();
-			}
-
-			$typeMap = [];
-			$varianceMap = [];
-			foreach ($knownClassReflections as $knownClassReflection) {
-				[$inferredTypes, $inferredVariances] = $classReflection->inferTemplateTypesFromAncestor($knownClassReflection);
-				foreach ($inferredTypes as $name => $type) {
-					if (!array_key_exists($name, $typeMap)) {
-						$typeMap[$name] = $type;
-						$varianceMap[$name] = $inferredVariances[$name];
-						continue;
-					}
-
-					$typeMap[$name] = TypeCombinator::union($typeMap[$name], $type);
-					if ($varianceMap[$name]->equals($inferredVariances[$name])) {
-						continue;
-					}
-
-					$varianceMap[$name] = TemplateTypeVariance::createInvariant();
-				}
-			}
-
-			if ($typeMap === [] && $uninferredVariance->invariant()) {
-				$narrowedTypes[] = new ObjectType($classReflection->getName());
-				continue;
-			}
-
-			$types = [];
-			$variances = [];
-			foreach ($defaultTypes as $name => $defaultType) {
-				if (array_key_exists($name, $typeMap)) {
-					$types[] = $typeMap[$name];
-					$variances[] = $varianceMap[$name];
-					continue;
-				}
-
-				if ($uninferredVariance->invariant() && !$defaultType instanceof MixedType) {
-					// raw Foo is accepted as any Foo<X>, and so is a mixed type argument,
-					// but any other default or bound is checked like an argument the subject gave
-					$narrowedTypes[] = new ObjectType($classReflection->getName());
-					continue 2;
-				}
-
-				$types[] = $defaultType;
-				$variances[] = $uninferredVariance;
-			}
-
-			$narrowedTypes[] = new GenericObjectType($classReflection->getName(), $types, variances: $variances);
+			$meetsStarProjection = true;
 		}
 
-		if ($narrowedTypes === []) {
-			return new ObjectType($classReflection->getName());
+		if ($keptTypes === []) {
+			return $starProjectionType;
+		}
+		if ($meetsStarProjection) {
+			$keptTypes[] = $starProjectionType;
 		}
 
-		return TypeCombinator::union(...$narrowedTypes);
+		return TypeCombinator::union(...$keptTypes);
 	}
 
 }

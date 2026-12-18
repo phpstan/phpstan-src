@@ -166,11 +166,13 @@ function test_result_cache_value_dependency() {
 	echo "$OUTPUT"
 	assert_contains 'UsesMake.php:7:Function ResultCacheE2EValueDependency\usesMake() should return int but returns string.' "$OUTPUT"
 	# A class reflection extension tracking on the class: every file using the class is analysed again,
-	# also one that got the magic method from the reflection cache without asking the extension.
+	# also one that got the magic method from the reflection cache without asking the extension. The
+	# files go to the one worker in path order, so src/Magic.php is analysed before anything asked for
+	# greet() - nothing it declares or reports depends on the value, and it is not analysed again.
 	php -r '$c = json_decode(file_get_contents("container.json"), true); $c["parameters"]["greeting"] = "1"; file_put_contents("container.json", json_encode($c, JSON_PRETTY_PRINT));'
 	INFO=$(../../bin/phpstan result-cache-info --json)
 	echo "$INFO"
-	assert_equals '3' "$(echo "$INFO" | jq --raw-output '.filesToAnalyseCount')"
+	assert_equals '2' "$(echo "$INFO" | jq --raw-output '.filesToAnalyseCount')"
 	OUTPUT=$(../../bin/phpstan analyse -vv --error-format raw 2>&1) && CODE=0 || CODE=$?
 	assert_same "1" "$CODE"
 	echo "$OUTPUT"

@@ -179,3 +179,69 @@ class AdditionalConstructorOtherCaseReadsFirst
 	}
 
 }
+
+class ParentSameCase
+{
+
+	public function __construct()
+	{
+	}
+
+	public function show(): void
+	{
+	}
+
+}
+
+class ParentOtherCase
+{
+
+	public function __Construct()
+	{
+	}
+
+	public function Show(): void
+	{
+	}
+
+}
+
+class ParentCallSameCase extends ParentSameCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::__construct();
+		parent::show();
+		$this->x = 1;
+		$this->show();
+	}
+
+	public function show(): void
+	{
+		echo $this->x;
+	}
+
+}
+
+class ParentCallOtherCase extends ParentOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::__construct();
+		parent::show();
+		$this->x = 1;
+		$this->show();
+	}
+
+	public function show(): void
+	{
+		echo $this->x;
+	}
+
+}

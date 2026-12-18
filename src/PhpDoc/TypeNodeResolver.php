@@ -1402,6 +1402,9 @@ final class TypeNodeResolver
 			$genericTypes[] = $argument($name) ?? $omittedDefaults[$name];
 		}
 
+		// the closure captures itself by reference; PHPStan runs with the cycle collector disabled, so break the cycle here
+		$argument = null; // phpcs:ignore SlevomatCodingStandard.Variables.UnusedVariable.UnusedVariable
+
 		return $genericTypes;
 	}
 

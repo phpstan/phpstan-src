@@ -1,0 +1,24 @@
+--- src/Members.php
++++ src/Members.php
+@@ -5,6 +5,11 @@
+ final class Members
+ {
+ 
++	public function getSecond(): string
++	{
++		return $this->second;
++	}
++
+ 	public int $first = 1;
+ 
+ 	public string $second = 'foo';
+@@ -14,9 +19,4 @@
+ 		return $this->first;
+ 	}
+ 
+-	public function getSecond(): string
+-	{
+-		return $this->second;
+-	}
+-
+ }

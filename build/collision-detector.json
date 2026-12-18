@@ -44,6 +44,9 @@
 		"../tests/PHPStan/Analyser/nsrt/partial-application-bound-assert-param.php",
 		"../tests/PHPStan/Analyser/nsrt/pipe-named-before-variadic-placeholder.php",
 		"../tests/PHPStan/Rules/Functions/data/bug-15976.php",
-		"../tests/PHPStan/Rules/Operators/data/pipe-operator-partial-function-application.php"
+		"../tests/PHPStan/Rules/Operators/data/pipe-operator-partial-function-application.php",
+		"../tests/PHPStan/Dependency/data/exported-member-order-b.php",
+		"../tests/PHPStan/Dependency/data/exported-property-order-b.php",
+		"../tests/PHPStan/Dependency/data/exported-enum-case-order-b.php"
     ]
 }

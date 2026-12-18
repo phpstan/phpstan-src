@@ -1,0 +1,15 @@
+--- src/Members.php
++++ src/Members.php
+@@ -10,10 +10,10 @@
+ 		return $this->second;
+ 	}
+ 
+-	public int $first = 1;
+-
+ 	public string $second = 'foo';
+ 
++	public int $first = 1;
++
+ 	public function getFirst(): int
+ 	{
+ 		return $this->first;

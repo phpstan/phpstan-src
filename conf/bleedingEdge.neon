@@ -50,3 +50,4 @@ parameters:
 		instanceofStarProjections: true
 		checkStaticAccessThroughStrings: true
 		checkUnionReceiverMembers: true
+		mbChrOrdKeepFalse: true

@@ -38,7 +38,7 @@ function guardsThatDoNotNameTheAccess(string $plugin): void
 	if (defined(sprintf('%s::OTHER', $plugin))) {
 		echo $plugin::EXTRA;
 	}
-	if (defined(sprintf('%s::%s', $plugin, 'EXTRA'))) {
+	if (defined(sprintf('%s::%s', 'EXTRA', $plugin))) {
 		echo $plugin::EXTRA;
 	}
 	if (defined("Bug16035\\$plugin::EXTRA")) {
@@ -48,4 +48,22 @@ function guardsThatDoNotNameTheAccess(string $plugin): void
 		echo $plugin::EXTRA;
 	}
 	echo $plugin::EXTRA;
+}
+
+/** @param class-string<P1> $plugin */
+function guardsResolvedThroughTypes(string $plugin): void
+{
+	if (defined(sprintf('%2$s::EXTRA', 'unused', $plugin))) {
+		echo $plugin::EXTRA;
+	}
+	$suffix = '::EXTRA';
+	if (defined($plugin . $suffix)) {
+		echo $plugin::EXTRA;
+	}
+	if (defined(sprintf('%1$s::EXTRA', 'Bug16035\P2', $plugin))) {
+		echo $plugin::EXTRA;
+	}
+	if (defined(sprintf('%s::%s', $plugin, 'EXTRA'))) {
+		echo $plugin::EXTRA;
+	}
 }

@@ -2,13 +2,12 @@
 
 namespace PHPStan\Type\Php;
 
+use PhpParser\Node\Arg;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\BinaryOp\Concat;
 use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Identifier;
-use PhpParser\Node\InterpolatedStringPart;
-use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\InterpolatedString;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\Scope;
@@ -20,14 +19,18 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\FunctionTypeSpecifyingExtension;
 use PHPStan\Type\MixedType;
+use function array_slice;
 use function count;
 use function str_contains;
 use function str_starts_with;
+use function strlen;
 use function substr;
 
 #[AutowiredService]
 final class DefinedConstantTypeSpecifyingExtension implements FunctionTypeSpecifyingExtension, TypeSpecifierAwareExtension
 {
+
+	private const CLASS_PLACEHOLDER = "\0class\0";
 
 	private TypeSpecifier $typeSpecifier;
 
@@ -62,7 +65,7 @@ final class DefinedConstantTypeSpecifyingExtension implements FunctionTypeSpecif
 		$specifiedTypes = new SpecifiedTypes([], []);
 
 		// defined($class . '::NAME') tells that $class::NAME exists
-		$classConstFetch = $this->createClassConstFetchFromNameExpr($name);
+		$classConstFetch = $this->createClassConstFetchFromNameExpr($name, $scope);
 		if ($classConstFetch !== null) {
 			$specifiedTypes = $this->typeSpecifier->create(
 				$classConstFetch,
@@ -91,52 +94,53 @@ final class DefinedConstantTypeSpecifyingExtension implements FunctionTypeSpecif
 	}
 
 	/**
-	 * Matches $class . '::NAME', "$class::NAME" and sprintf('%s::NAME', $class).
+	 * Finds the expression that names the class in $class . '::NAME', "$class::NAME",
+	 * sprintf('%s::NAME', $class) and similar: each candidate is replaced with a
+	 * placeholder and the scope tells whether the name becomes placeholder::NAME.
+	 * The synthetic nodes get no attributes, so they do not share the cached
+	 * printed key of the nodes they replace.
 	 */
-	private function createClassConstFetchFromNameExpr(Expr $name): ?ClassConstFetch
+	private function createClassConstFetchFromNameExpr(Expr $name, Scope $scope): ?ClassConstFetch
 	{
-		$classExpr = null;
-		$suffix = null;
-		if ($name instanceof Concat && $name->right instanceof String_) {
-			$classExpr = $name->left;
-			$suffix = $name->right->value;
-		} elseif (
-			$name instanceof InterpolatedString
-			&& count($name->parts) === 2
-			&& $name->parts[0] instanceof Expr
-			&& $name->parts[1] instanceof InterpolatedStringPart
-		) {
-			$classExpr = $name->parts[0];
-			$suffix = $name->parts[1]->value;
-		} elseif (
-			$name instanceof FuncCall
-			&& $name->name instanceof Name
-			&& $name->name->toLowerString() === 'sprintf'
-			&& !$name->isFirstClassCallable()
-		) {
-			$sprintfArgs = $name->getArgs();
-			if (
-				count($sprintfArgs) === 2
-				&& !$sprintfArgs[1]->unpack
-				&& $sprintfArgs[0]->value instanceof String_
-				&& str_starts_with($sprintfArgs[0]->value->value, '%s::')
-				&& !str_contains(substr($sprintfArgs[0]->value->value, 2), '%')
-			) {
-				$classExpr = $sprintfArgs[1]->value;
-				$suffix = substr($sprintfArgs[0]->value->value, 2);
+		$placeholder = new String_(self::CLASS_PLACEHOLDER);
+		$candidates = [];
+		if ($name instanceof Concat) {
+			$candidates[] = [$name->left, new Concat($placeholder, $name->right)];
+		} elseif ($name instanceof InterpolatedString && $name->parts[0] instanceof Expr) {
+			$parts = $name->parts;
+			$parts[0] = $placeholder;
+			$candidates[] = [$name->parts[0], new InterpolatedString($parts)];
+		} elseif ($name instanceof FuncCall && !$name->isFirstClassCallable()) {
+			$args = $name->getArgs();
+			foreach ($args as $i => $arg) {
+				if ($arg->unpack) {
+					continue;
+				}
+
+				$candidates[] = [$arg->value, new FuncCall($name->name, [
+					...array_slice($args, 0, $i),
+					new Arg($placeholder, name: $arg->name),
+					...array_slice($args, $i + 1),
+				])];
 			}
 		}
 
-		if ($classExpr === null || !str_starts_with($suffix, '::')) {
-			return null;
+		$prefix = self::CLASS_PLACEHOLDER . '::';
+		foreach ($candidates as [$classExpr, $replacedName]) {
+			$constantNames = $scope->getType($replacedName)->getConstantStrings();
+			if (count($constantNames) !== 1 || !str_starts_with($constantNames[0]->getValue(), $prefix)) {
+				continue;
+			}
+
+			$classConstantName = substr($constantNames[0]->getValue(), strlen($prefix));
+			if ($classConstantName === '' || str_contains($classConstantName, self::CLASS_PLACEHOLDER)) {
+				continue;
+			}
+
+			return new ClassConstFetch($classExpr, new Identifier($classConstantName));
 		}
 
-		$classConstantName = substr($suffix, 2);
-		if ($classConstantName === '') {
-			return null;
-		}
-
-		return new ClassConstFetch($classExpr, new Identifier($classConstantName));
+		return null;
 	}
 
 }

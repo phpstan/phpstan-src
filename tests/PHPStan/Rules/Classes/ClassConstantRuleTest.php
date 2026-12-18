@@ -720,6 +720,10 @@ class ClassConstantRuleTest extends RuleTestCase
 				'Access to undefined constant Bug16035\\P1::EXTRA.',
 				50,
 			],
+			[
+				'Access to undefined constant Bug16035\\P1::EXTRA.',
+				64,
+			],
 		]);
 	}
 

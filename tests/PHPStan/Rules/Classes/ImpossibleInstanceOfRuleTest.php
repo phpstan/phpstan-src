@@ -545,4 +545,9 @@ class ImpossibleInstanceOfRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-11285.php'], []);
 	}
 
+	public function testBug16039(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-16039.php'], []);
+	}
+
 }

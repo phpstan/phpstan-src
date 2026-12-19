@@ -74,7 +74,9 @@ public:
 		zval *originalSite = pt_node_attribute(Z_OBJ_P(site), pt_taf_original_site_str);
 		zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 		if (UNEXPECTED(exprCe == NULL)) return zv::Val();
-		zval *callSite = originalSite != NULL && Z_TYPE_P(originalSite) == IS_OBJECT && instanceof_function(Z_OBJCE_P(originalSite), exprCe) ? originalSite : site;
+		/* held: the original site lives in $site's attributes, which an
+		 * attribute written during the resolution below can reallocate */
+		zv::Val callSite = zv::Val::copyOf(zv::Ref(originalSite != NULL && Z_TYPE_P(originalSite) == IS_OBJECT && instanceof_function(Z_OBJCE_P(originalSite), exprCe) ? originalSite : site));
 
 		bool allow;
 		if (allowUnresolved >= 0) {
@@ -84,7 +86,7 @@ public:
 			if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
 			allow = !nativeTypesPromoted;
 		}
-		return pt_resolved_function_variant_get_return_type_with_unresolved_template_arguments(acceptor, callSite, frame.raw(), allow);
+		return pt_resolved_function_variant_get_return_type_with_unresolved_template_arguments(acceptor, callSite.raw(), frame.raw(), allow);
 	}
 
 	/* __construct(private readonly ?self $parent, private readonly ?array

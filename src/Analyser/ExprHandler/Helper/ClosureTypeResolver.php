@@ -623,17 +623,13 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 						continue;
 					}
 
-					if ($onlyNeverExecutionEnds === null) {
-						$onlyNeverExecutionEnds = true;
-					}
+					$onlyNeverExecutionEnds ??= true;
 
 					break;
 				}
 
 				if (count($node->getStatementResult()->getExitPoints()) === 0) {
-					if ($onlyNeverExecutionEnds === null) {
-						$onlyNeverExecutionEnds = true;
-					}
+					$onlyNeverExecutionEnds ??= true;
 				}
 			} else {
 				$onlyNeverExecutionEnds = false;
@@ -658,9 +654,7 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 			$isOptionalCandidate = $param->default !== null || $param->variadic;
 
 			if ($isOptionalCandidate) {
-				if ($firstOptionalParameterIndex === null) {
-					$firstOptionalParameterIndex = $i;
-				}
+				$firstOptionalParameterIndex ??= $i;
 			} else {
 				$firstOptionalParameterIndex = null;
 			}

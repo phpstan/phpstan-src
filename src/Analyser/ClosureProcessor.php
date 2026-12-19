@@ -625,9 +625,7 @@ final class ClosureProcessor
 			$closureScope = $closureScope->forgetLoopWrittenVariables($byRefUseNames);
 		}
 
-		if ($closureResultScope === null) {
-			$closureResultScope = $closureScope;
-		}
+		$closureResultScope ??= $closureScope;
 
 		$storage = $originalStorage;
 		$nodeScopeResolver->pushNodeGatherer($closureStmtsGatherer);

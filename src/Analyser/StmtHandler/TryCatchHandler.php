@@ -299,9 +299,7 @@ final class TryCatchHandler implements StmtHandler
 			}
 		}
 
-		if ($finalScope === null) {
-			$finalScope = $scope;
-		}
+		$finalScope ??= $scope;
 
 		foreach ($throwPoints as $throwPoint) {
 			if ($finallyScope === null) {

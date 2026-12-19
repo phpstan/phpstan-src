@@ -141,9 +141,7 @@ final class IgnoredErrorHelperResult
 							$realCount = ($realCounts[$i] ?? 0) + 1;
 							$realCounts[$i] = $realCount;
 
-							if (!isset($matchedAt[$i])) {
-								$matchedAt[$i] = ['file' => $error->getFile(), 'line' => $error->getLine()];
-							}
+							$matchedAt[$i] ??= ['file' => $error->getFile(), 'line' => $error->getLine()];
 
 							if ($realCount > $ignore['count']) {
 								$shouldBeIgnored = false;

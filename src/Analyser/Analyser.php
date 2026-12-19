@@ -47,9 +47,7 @@ final class Analyser
 		?array $allAnalysedFiles = null,
 	): AnalyserResult
 	{
-		if ($allAnalysedFiles === null) {
-			$allAnalysedFiles = $files;
-		}
+		$allAnalysedFiles ??= $files;
 
 		$this->nodeScopeResolver->setAnalysedFiles($allAnalysedFiles);
 		$allAnalysedFiles = array_fill_keys($allAnalysedFiles, true);

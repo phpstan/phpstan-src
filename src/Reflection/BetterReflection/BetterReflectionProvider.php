@@ -227,9 +227,7 @@ final class BetterReflectionProvider implements ReflectionProvider
 			$scopeFile = $scope->getFile();
 		} else {
 			$scopeFile = $scope->getTraitReflection()->getFileName();
-			if ($scopeFile === null) {
-				$scopeFile = $scope->getFile();
-			}
+			$scopeFile ??= $scope->getFile();
 		}
 
 		$className = $this->anonymousClassNameHelper->getAnonymousClassName(

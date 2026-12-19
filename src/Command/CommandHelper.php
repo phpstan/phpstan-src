@@ -310,9 +310,7 @@ final class CommandHelper
 						}
 					}
 
-					if ($includedFilePath === null) {
-						$includedFilePath = sprintf('%s/%s', $extensionConfig['install_path'], $includedFile);
-					}
+					$includedFilePath ??= sprintf('%s/%s', $extensionConfig['install_path'], $includedFile);
 					if (!is_file($includedFilePath) || !is_readable($includedFilePath)) {
 						$errorOutput->writeLineFormatted(sprintf('Config file %s does not exist or isn\'t readable', $includedFilePath));
 						throw new InceptionNotSuccessfulException();

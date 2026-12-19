@@ -215,9 +215,7 @@ final class PrintfFunctionThrowTypeExtension implements DynamicFunctionThrowType
 				continue;
 			}
 
-			if ($valuesType === null) {
-				$valuesType = $scope->getNativeType($args[0]->value);
-			}
+			$valuesType ??= $scope->getNativeType($args[0]->value);
 
 			// values are taken in iteration order, the keys do not matter
 			$constantArrays = $valuesType->getConstantArrays();

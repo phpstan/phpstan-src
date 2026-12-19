@@ -1,0 +1,5 @@
+services:
+	-
+		class: PHPStan\Analyser\Bug16052TypeNodeResolverExtension
+		tags:
+			- phpstan.phpDoc.typeNodeResolverExtension

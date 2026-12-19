@@ -92,7 +92,11 @@ public:
 	}
 
 	/* self::$registry[$value] ??= new self($value) — the singleton,
-	 * borrowed; NULL = pending exception */
+	 * borrowed; NULL = pending exception. Callers keep the borrowed zval
+	 * while they create other variances, and an insertion can move every
+	 * entry of the registry (a packed array becomes a hash when a lower key
+	 * arrives), so the first miss fills in all five variances at once and
+	 * the registry stays unchanged from then on. */
 	[[nodiscard]] static zval *create(zend_long value)
 	{
 		if (UNEXPECTED(pt_ce_template_type_variance == NULL)) {
@@ -104,15 +108,22 @@ public:
 			/* the uninitialized typed static array a dim write initializes */
 			array_init(registry);
 		}
-		SEPARATE_ARRAY(registry);
 		zval *entry = zend_hash_index_find(Z_ARRVAL_P(registry), (zend_ulong) value);
-		if (entry == NULL || Z_TYPE_P(entry) == IS_NULL) {
-			zv::Val created = create_(value);
+		if (EXPECTED(entry != NULL && Z_TYPE_P(entry) != IS_NULL)) return entry;
+		SEPARATE_ARRAY(registry);
+		auto insert = [registry](zend_long key) -> zval * {
+			zval *existing = zend_hash_index_find(Z_ARRVAL_P(registry), (zend_ulong) key);
+			if (existing != NULL && Z_TYPE_P(existing) != IS_NULL) return existing;
+			zv::Val created = create_(key);
 			if (UNEXPECTED(created.isUndef())) return NULL;
 			zval v = created.take();
-			entry = zend_hash_index_update(Z_ARRVAL_P(registry), (zend_ulong) value, &v);
+			return zend_hash_index_update(Z_ARRVAL_P(registry), (zend_ulong) key, &v);
+		};
+		for (zend_long each = INVARIANT; each <= BIVARIANT; each++) {
+			if (UNEXPECTED(insert(each) == NULL)) return NULL;
 		}
-		return entry;
+		/* one of the five, or a value only the private create() is given */
+		return insert(value);
 	}
 
 	static zval *createInvariant() { return create(INVARIANT); }

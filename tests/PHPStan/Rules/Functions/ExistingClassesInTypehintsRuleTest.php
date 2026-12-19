@@ -281,6 +281,12 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/required-parameter-after-optional.php'], $errors);
 	}
 
+	#[RequiresPhp('>= 8.4.0')]
+	public function testFixImplicitlyNullableParameterType(): void
+	{
+		$this->fix(__DIR__ . '/data/function-implicitly-nullable.php', __DIR__ . '/data/function-implicitly-nullable.php.fixed');
+	}
+
 	public static function dataIntersectionTypes(): array
 	{
 		return [

@@ -491,6 +491,12 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.4.0')]
+	public function testFixImplicitlyNullableParameterType(): void
+	{
+		$this->fix(__DIR__ . '/data/method-implicitly-nullable.php', __DIR__ . '/data/method-implicitly-nullable.php.fixed');
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
 	public function testBug12501(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-12501.php'], []);

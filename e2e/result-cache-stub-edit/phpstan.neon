@@ -1,0 +1,9 @@
+parameters:
+	level: 5
+	paths:
+		- src
+	stubFiles:
+		- stubs/Foo.stub
+		- stubs/Indirect.stub
+		- stubs/Other.stub
+	tmpDir: tmp

@@ -1,0 +1,47 @@
+--- stubs/Indirect.stub
++++ stubs/Indirect.stub
+@@ -5,7 +5,7 @@
+ interface StubbedInterface
+ {
+ 
+-	/** @return int */
++	/** @return string */
+ 	public function get();
+ 
+ }
+@@ -13,7 +13,7 @@
+ trait StubbedTrait
+ {
+ 
+-	/** @return int */
++	/** @return string */
+ 	public function get() {}
+ 
+ }
+@@ -21,7 +21,7 @@
+ class StubbedMixin
+ {
+ 
+-	/** @return int */
++	/** @return string */
+ 	public function fromMixin() {}
+ 
+ }
+@@ -29,7 +29,7 @@
+ class StubbedConstant
+ {
+ 
+-	/** @var int */
++	/** @var string */
+ 	const VALUE = 1;
+ 
+ }
+@@ -37,7 +37,7 @@
+ class StubbedOtherCase
+ {
+ 
+-	/** @return int */
++	/** @return string */
+ 	public function get() {}
+ 
+ }

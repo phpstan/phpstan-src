@@ -1,0 +1,26 @@
+--- stubs/Other.stub
++++ stubs/Other.stub
+@@ -5,7 +5,7 @@
+ 	class Baz
+ 	{
+ 
+-		/** @return int */
++		/** @return string */
+ 		public function get() {}
+ 
+ 	}
+@@ -20,12 +20,12 @@
+ 	class Collator
+ 	{
+ 
+-		/** @return int */
++		/** @return false */
+ 		public function getStrength() {}
+ 
+ 	}
+ 
+-	/** @return int<0, 10> */
++	/** @return false */
+ 	function strpos(string $haystack, string $needle, int $offset = 0) {}
+ 
+ }

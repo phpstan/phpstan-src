@@ -79,6 +79,7 @@ parametersSchema:
 		checkStaticAccessThroughStrings: bool()
 		checkUnionReceiverMembers: bool()
 		reportCircularInheritance: bool()
+		checkSeeTagTargets: bool()
 	])
 	fileExtensions: listOf(string())
 	checkAdvancedIsset: bool()

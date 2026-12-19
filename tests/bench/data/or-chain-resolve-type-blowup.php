@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 3.076B
- * cycles: 3.353B
- * memory: 8.023MiB
+ * instructions: 2.881B
+ * cycles: 3.153B
+ * memory: 8.818MiB
  */
 
 namespace BenchOrChainResolveTypeBlowup;

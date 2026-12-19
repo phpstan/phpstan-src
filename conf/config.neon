@@ -82,6 +82,7 @@ parameters:
 		instanceofStarProjections: false
 		checkStaticAccessThroughStrings: false
 		checkUnionReceiverMembers: false
+		reportCircularInheritance: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

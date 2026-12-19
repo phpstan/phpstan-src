@@ -2,17 +2,15 @@
 
 namespace PHPStan\Rules\Functions;
 
-use Generator;
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\InArrowFunctionNode;
-use PHPStan\Node\NodeScanner;
 use PHPStan\Rules\FunctionReturnTypeCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\NeverType;
-use PHPStan\Type\ObjectType;
+use function is_array;
 
 /**
  * @implements Rule<InArrowFunctionNode>
@@ -37,7 +35,6 @@ final class ArrowFunctionReturnTypeRule implements Rule
 		}
 
 		$returnType = $scope->getAnonymousFunctionReturnType();
-		$generatorType = new ObjectType(Generator::class);
 
 		$originalNode = $node->getOriginalNode();
 		$isVoidSuperType = $returnType->isVoid();
@@ -64,9 +61,30 @@ final class ArrowFunctionReturnTypeRule implements Rule
 			'Anonymous function with return type void returns %s but should not return anything.',
 			'Anonymous function should return %s but returns %s.',
 			'Anonymous function should never return but return statement found.',
-			// an arrow function that does not yield is not a generator, even when it returns one
-			$generatorType->isSuperTypeOf($returnType)->yes() && NodeScanner::nodeIsOrContainsYield($originalNode->expr),
+			self::yields($originalNode),
 		);
+	}
+
+	/**
+	 * Unlike NodeScanner::nodeIsOrContainsYield(), skips nested functions
+	 * because their yields do not make this arrow function a generator.
+	 */
+	private static function yields(Node $node): bool
+	{
+		foreach ($node->getSubNodeNames() as $subNodeName) {
+			$subNodes = $node->$subNodeName;
+			foreach (is_array($subNodes) ? $subNodes : [$subNodes] as $subNode) {
+				if (!$subNode instanceof Node || $subNode instanceof Node\FunctionLike) {
+					continue;
+				}
+
+				if ($subNode instanceof Node\Expr\Yield_ || $subNode instanceof Node\Expr\YieldFrom || self::yields($subNode)) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 }

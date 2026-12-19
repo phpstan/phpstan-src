@@ -178,11 +178,10 @@ public:
 	explicit InstanceofHandler(zend_object *self) : self(self) {}
 
 	/* the constructor body: the promoted properties */
-	void construct(zval *expressionResultFactory, zval *defaultNarrowingHelper, bool instanceofStarProjections) const
+	void construct(zval *expressionResultFactory, zval *defaultNarrowingHelper) const
 	{
 		pt_write_slot(self, slots::expressionResultFactory, expressionResultFactory);
 		pt_write_slot(self, slots::defaultNarrowingHelper, defaultNarrowingHelper);
-		zv::ObjRef(self).propAtWrite(slots::instanceofStarProjections, zv::Val::boolean(instanceofStarProjections));
 	}
 
 	/* Mirrors supports(); false = pending exception */
@@ -278,11 +277,6 @@ public:
 		zv::Val nameClassType = zv::Val::null();
 		zv::Val nameNarrowType = zv::Val::null();
 		zv::Val nameGenericClassReflection = zv::Val::null();
-		// a type argument that nothing determines: a star projection, or the default or bound as for the class alone
-		// a copy: the singleton lives in the variance registry, which creating another variance may reallocate
-		zval *uninferredVarianceSingleton = pt_template_type_variance_singleton(Z_TYPE_P(OBJ_PROP_NUM(self, slots::instanceofStarProjections)) == IS_TRUE ? PT_TEMPLATE_TYPE_VARIANCE_BIVARIANT : PT_TEMPLATE_TYPE_VARIANCE_INVARIANT);
-		if (UNEXPECTED(uninferredVarianceSingleton == NULL)) return zv::Val();
-		zv::Val uninferredVariance = zv::Val::copyOf(zv::Ref(uninferredVarianceSingleton));
 		classNode = exprClass(expr);
 		if (UNEXPECTED(classNode == NULL)) return zv::Val();
 		classIsName = isInstanceOf(classNode, PT_CLASS_NAME);
@@ -309,7 +303,7 @@ public:
 		ZVAL_NULL(&null);
 		zval *classResultCapture = classResult.isUndef() ? &null : classResult.raw();
 		zv::Val typeCallback = pt_native_closure(&typeCallbackBody, expr, exprResult.raw(), classResultCapture, isInTrait, nameClassType.raw());
-		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, exprResult.raw(), classResultCapture, nameNarrowType.raw(), beforeScope, nameGenericClassReflection.raw(), uninferredVariance.raw());
+		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, exprResult.raw(), classResultCapture, nameNarrowType.raw(), beforeScope, nameGenericClassReflection.raw());
 
 		pt_expression_result_args args(scope.raw(), beforeScope, expr, hasYield, isAlwaysTerminating, throwPoints.raw(), impurePoints.raw(), typeCallback.raw(), specifyTypesCallback.raw());
 		args.withVariableFlow(variableFlow.raw());
@@ -410,20 +404,17 @@ private:
 		return true;
 	}
 
-	/* inferTypeArguments($classReflection, $uninferredVariance, $subjectType):
-	 * the generic class with the type arguments the subject's known supertypes
-	 * determine, the rest with $uninferredVariance (star projections, or the
-	 * defaults or bounds), each union member on its own; a member that is
-	 * already an object of the class stays as it is */
-	static zv::Val inferTypeArguments(zval *classReflection, zval *uninferredVariance, zval *subjectType)
+	/* inferTypeArguments($classReflection, $subjectType): the generic class with
+	 * the type arguments the subject's known supertypes determine, the rest a
+	 * mixed bound, or the class alone when any has another bound, each union
+	 * member on its own; a member that is already an object of the class stays
+	 * as it is */
+	static zv::Val inferTypeArguments(zval *classReflection, zval *subjectType)
 	{
 		// a copy: the singleton lives in the variance registry, which creating another variance may reallocate
 		zval *invariantSingleton = pt_template_type_variance_singleton(PT_TEMPLATE_TYPE_VARIANCE_INVARIANT);
 		if (UNEXPECTED(invariantSingleton == NULL)) return zv::Val();
 		zv::Val invariant = zv::Val::copyOf(zv::Ref(invariantSingleton));
-		zend_long uninferredVarianceValue = 0;
-		if (UNEXPECTED(!pt_template_type_variance_value_of(uninferredVariance, uninferredVarianceValue))) return zv::Val();
-		bool uninferredInvariant = uninferredVarianceValue == PT_TEMPLATE_TYPE_VARIANCE_INVARIANT;
 		zend_object *classReflectionObj = Z_OBJ_P(classReflection);
 
 		zv::Val templateTypeMap = pt_class_reflection_get_template_type_map(classReflectionObj);
@@ -532,7 +523,7 @@ private:
 				}
 			}
 
-			if (zend_hash_num_elements(typeMap.table()) == 0 && uninferredInvariant) {
+			if (zend_hash_num_elements(typeMap.table()) == 0) {
 				zv::Val raw = newObjectType(name.raw());
 				if (UNEXPECTED(raw.isUndef())) return zv::Val();
 				narrowedTypes.push(std::move(raw));
@@ -545,14 +536,14 @@ private:
 			for (auto entry : zv::ArrRef(defaultTypes.raw())) {
 				zend_string *templateName = entry.stringKeyOrNull();
 				zval *inferredType = templateName != NULL ? zend_hash_find(typeMap.table(), templateName) : NULL;
-				if (inferredType == NULL && uninferredInvariant && !entry.value().deref().instanceOf(pt_ce_mixed_type)) {
+				if (inferredType == NULL && !entry.value().deref().instanceOf(pt_ce_mixed_type)) {
 					// raw Foo is accepted as any Foo<X>, and so is a mixed type argument,
 					// but any other default or bound is checked like an argument the subject gave
 					rawClass = true;
 					break;
 				}
 				types.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(inferredType) : entry.value().deref()));
-				variances.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(zend_hash_find(varianceMap.table(), templateName)) : zv::Ref(uninferredVariance)));
+				variances.push(zv::Val::copyOf(inferredType != NULL ? zv::Ref(zend_hash_find(varianceMap.table(), templateName)) : invariant.ref()));
 			}
 			if (rawClass) {
 				zv::Val raw = newObjectType(name.raw());
@@ -654,7 +645,7 @@ private:
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use
 	 * ($expr, $exprResult, $classResult, $nameNarrowType, $beforeScope,
-	 * $nameGenericClassReflection, $uninferredVariance): SpecifiedTypes — captures: $this, $expr,
+	 * $nameGenericClassReflection): SpecifiedTypes — captures: $this, $expr,
 	 * $exprResult, $classResult, $nameNarrowType, $beforeScope,
 	 * $nameGenericClassReflection */
 	static zv::Val specifyTypes(zval *captures, zval *context, bool nativeTypesPromoted)
@@ -666,7 +657,6 @@ private:
 		zval *nameNarrowType = &captures[4];
 		zval *beforeScope = &captures[5];
 		zval *nameGenericClassReflection = &captures[6];
-		zval *uninferredVariance = &captures[7];
 
 		zv::Val promotedScope;
 		zval *s = beforeScope;
@@ -695,7 +685,7 @@ private:
 				if (isTrueContext) {
 					zv::Val subjectType = pt_expression_result_get_type_on_scope(exprResult, s, nativeTypesPromoted);
 					if (UNEXPECTED(subjectType.isUndef())) return zv::Val();
-					inferredNarrowType = inferTypeArguments(nameGenericClassReflection, uninferredVariance, subjectType.raw());
+					inferredNarrowType = inferTypeArguments(nameGenericClassReflection, subjectType.raw());
 					if (UNEXPECTED(inferredNarrowType.isUndef())) return zv::Val();
 					narrowType = inferredNarrowType.raw();
 				}
@@ -792,13 +782,11 @@ PT_MINIT_REGISTRATION(pt_register_instanceof_handler)
 	 * service by reflecting the constructor */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expressionResultFactory, *defaultNarrowingHelper;
-		bool instanceofStarProjections;
-		ZEND_PARSE_PARAMETERS_START(3, 3)
+		ZEND_PARSE_PARAMETERS_START(2, 2)
 			Z_PARAM_OBJECT(expressionResultFactory)
 			Z_PARAM_OBJECT(defaultNarrowingHelper)
-			Z_PARAM_BOOL(instanceofStarProjections)
 		ZEND_PARSE_PARAMETERS_END();
-		InstanceofHandler(Z_OBJ_P(ZEND_THIS)).construct(expressionResultFactory, defaultNarrowingHelper, instanceofStarProjections);
+		InstanceofHandler(Z_OBJ_P(ZEND_THIS)).construct(expressionResultFactory, defaultNarrowingHelper);
 	});
 
 	cls.method<&InstanceofHandler::supports, zp::Obj>(sigs::supports);

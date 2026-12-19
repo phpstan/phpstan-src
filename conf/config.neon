@@ -79,7 +79,6 @@ parameters:
 		reportConflictingPurityTags: false
 		reportRedeclaredBuiltins: false
 		reportAbstractMethodPurity: false
-		instanceofStarProjections: false
 		checkStaticAccessThroughStrings: false
 		checkUnionReceiverMembers: false
 		reportCircularInheritance: false

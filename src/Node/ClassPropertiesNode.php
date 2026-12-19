@@ -376,13 +376,19 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				continue;
 			}
 
-			if ($inMethod->getName() !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
+			if (strtolower($inMethod->getName()) !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
 				foreach (array_keys($initializedInConstructorProperties) as $propertyName) {
 					$initializedProperties[$inMethod->getName()][$propertyName] = TrinaryLogic::createYes();
 				}
 			}
 
+			// the map is keyed by the names this class declares, and a call can spell the name in another case;
+			// the name of the called method does not do: parent::foo() can call a method declared as Foo()
 			$methodName = $methodCallNode->name->toString();
+			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
+			if ($classReflection->hasNativeMethod($methodName)) {
+				$methodName = $classReflection->getNativeMethod($methodName)->getName();
+			}
 			if (array_key_exists($methodName, $initializedProperties)) {
 				foreach ($this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties) as $propertyName => $isInitialized) {
 					if (in_array($methodName, $originalConstructors, true)) {
@@ -395,7 +401,6 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				}
 				continue;
 			}
-			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
 			if ($methodReflection === null) {
 				continue;
 			}

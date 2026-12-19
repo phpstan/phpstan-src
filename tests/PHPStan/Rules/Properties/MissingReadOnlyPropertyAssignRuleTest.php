@@ -364,4 +364,15 @@ class MissingReadOnlyPropertyAssignRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testConstructorCallMethodCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/readonly-constructor-call-method-case.php'], [
+			[
+				'Readonly property ReadonlyConstructorCallMethodCase\\OtherCase::$x is already assigned.',
+				20,
+			],
+		]);
+	}
+
 }

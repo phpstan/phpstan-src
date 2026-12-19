@@ -127,3 +127,77 @@ function runsGenerator(\Generator $generator): int
 {
 	return iterator_count($generator);
 }
+
+/**
+ * @phpstan-pure
+ */
+function movesPointerOfProperty(Holder $holder): int
+{
+	next($holder->items);
+	end($holder->items);
+
+	return 1;
+}
+
+/**
+ * @phpstan-pure
+ * @param array<string, Holder> $holders
+ */
+function writesThroughPropertyOffsets(Holder $holder, array $holders): int
+{
+	settype($holder->items[0], 'string');
+	reset($holders['a']->items);
+
+	return 1;
+}
+
+/**
+ * @phpstan-pure
+ * @param list<int> $data
+ */
+function multisortsProperty(Holder $holder, array $data): int
+{
+	array_multisort($holder->items);
+	array_multisort($data, $holder->items);
+
+	return 1;
+}
+
+final class SortOptions
+{
+
+	public int $order = SORT_DESC;
+
+}
+
+/**
+ * @phpstan-pure
+ * @param list<int> $items
+ */
+function multisortsLocalCopy(array $items, SortOptions $options): int
+{
+	array_multisort($items);
+	array_multisort($items, $options->order);
+	settype($items, 'string');
+
+	return 1;
+}
+
+final class MaybeData
+{
+
+	/** @var list<int>|null */
+	public $items;
+
+}
+
+/**
+ * @phpstan-pure
+ * @param list<int> $items
+ */
+function multisortsMaybeArrayProperty(array $items, MaybeData $data): int
+{
+	array_multisort($items, $data->items);
+
+	return 1;
+}

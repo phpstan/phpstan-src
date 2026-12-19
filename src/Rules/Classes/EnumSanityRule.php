@@ -212,9 +212,7 @@ final class EnumSanityRule implements Rule
 						throw new ShouldNotHappenException();
 					}
 
-					if (!isset($enumCases[$caseValue])) {
-						$enumCases[$caseValue] = [];
-					}
+					$enumCases[$caseValue] ??= [];
 
 					$enumCases[$caseValue][] = $caseName;
 				}

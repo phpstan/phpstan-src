@@ -174,9 +174,7 @@ class CallableType implements CompoundType, CallableParametersAcceptor
 		}
 
 		static $scope;
-		if ($scope === null) {
-			$scope = new OutOfClassScope();
-		}
+		$scope ??= new OutOfClassScope();
 
 		if ($this->isCommonCallable) {
 			if ($this->isPure()->yes()) {

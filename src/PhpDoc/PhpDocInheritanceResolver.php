@@ -184,9 +184,7 @@ final class PhpDocInheritanceResolver
 		array $currentPositionalParameterNames,
 	): ResolvedPhpDocBlock
 	{
-		if ($currentResolvedPhpDoc === null) {
-			$currentResolvedPhpDoc = ResolvedPhpDocBlock::createEmpty();
-		}
+		$currentResolvedPhpDoc ??= ResolvedPhpDocBlock::createEmpty();
 
 		$methodVariants = $parentMethod->getVariants();
 		$positionalMethodParameterNames = [];
@@ -257,9 +255,7 @@ final class PhpDocInheritanceResolver
 			return null;
 		}
 
-		if ($currentResolvedPhpDoc === null) {
-			$currentResolvedPhpDoc = ResolvedPhpDocBlock::createEmpty();
-		}
+		$currentResolvedPhpDoc ??= ResolvedPhpDocBlock::createEmpty();
 
 		$parentClassForMerge = $parent;
 		$phpDocDeclaringClass = $parentConstant->getDeclaringClass();
@@ -293,9 +289,7 @@ final class PhpDocInheritanceResolver
 			return null;
 		}
 
-		if ($currentResolvedPhpDoc === null) {
-			$currentResolvedPhpDoc = ResolvedPhpDocBlock::createEmpty();
-		}
+		$currentResolvedPhpDoc ??= ResolvedPhpDocBlock::createEmpty();
 
 		$parentClassForMerge = $parent;
 		$phpDocDeclaringClass = $parentProperty->getDeclaringClass();

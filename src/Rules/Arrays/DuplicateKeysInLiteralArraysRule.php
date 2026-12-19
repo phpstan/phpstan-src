@@ -202,9 +202,7 @@ final class DuplicateKeysInLiteralArraysRule implements Rule
 						: (is_string($value) ? var_export($value, true) : $value);
 					$printedValues[$value][] = $printedValue;
 
-					if (!isset($valueLines[$value])) {
-						$valueLines[$value] = $item->getStartLine();
-					}
+					$valueLines[$value] ??= $item->getStartLine();
 
 					if (!$duplicate) {
 						continue;

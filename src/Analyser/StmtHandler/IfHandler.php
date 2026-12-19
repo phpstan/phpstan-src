@@ -168,9 +168,7 @@ final class IfHandler implements StmtHandler
 			}
 		}
 
-		if ($finalScope === null) {
-			$finalScope = $scope;
-		}
+		$finalScope ??= $scope;
 		foreach ($deadBranchScopes as $deadBranchScope) {
 			$finalScope = $finalScope->addTemplateArgumentConstraints($deadBranchScope->getTemplateArgumentConstraints());
 		}

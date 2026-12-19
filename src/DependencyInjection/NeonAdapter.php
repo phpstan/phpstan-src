@@ -231,9 +231,7 @@ final class NeonAdapter implements Adapter
 	private function createFileHelperByFile(string $file): FileHelper
 	{
 		$dir = dirname($file);
-		if (!isset($this->fileHelpers[$dir])) {
-			$this->fileHelpers[$dir] = new FileHelper($dir);
-		}
+		$this->fileHelpers[$dir] ??= new FileHelper($dir);
 
 		return $this->fileHelpers[$dir];
 	}

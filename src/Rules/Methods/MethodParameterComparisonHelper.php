@@ -306,9 +306,7 @@ final class MethodParameterComparisonHelper
 			}
 		}
 
-		if (!isset($i)) {
-			$i = -1;
-		}
+		$i ??= -1;
 
 		foreach ($methodParameters as $j => $methodParameter) {
 			if ($j <= $i) {

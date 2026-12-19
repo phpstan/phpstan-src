@@ -1264,9 +1264,7 @@ final class AssignHandler implements ExprHandler
 				if ($assignedExpr instanceof Ternary) {
 					// a short ternary's truthy arm is its condition
 					$if = $assignedExpr->if;
-					if ($if === null) {
-						$if = $assignedExpr->cond;
-					}
+					$if ??= $assignedExpr->cond;
 					// the walk already evaluated the arms on the cond-filtered
 					// scopes - read the captured results instead of re-walking
 					$capturedTernary = $this->ternaryHandler->getCapturedResults($assignedExpr);
@@ -2387,9 +2385,7 @@ final class AssignHandler implements ExprHandler
 		TrinaryLogic $holderCertainty,
 	): array
 	{
-		if (!isset($conditionalExpressions[$holderExprString])) {
-			$conditionalExpressions[$holderExprString] = [];
-		}
+		$conditionalExpressions[$holderExprString] ??= [];
 
 		$holder = new ConditionalExpressionHolder([
 			'$' . $variableName => ExpressionTypeHolder::createYes(new Variable($variableName), $variableType),

@@ -38,9 +38,7 @@ final class FuzzyRelativePathHelper implements RelativePathHelper
 		?string $directorySeparator = null,
 	)
 	{
-		if ($directorySeparator === null) {
-			$directorySeparator = DIRECTORY_SEPARATOR;
-		}
+		$directorySeparator ??= DIRECTORY_SEPARATOR;
 
 		$this->directorySeparator = $directorySeparator;
 		$pathBeginning = null;

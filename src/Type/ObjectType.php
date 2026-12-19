@@ -327,9 +327,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedPropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$properties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -435,9 +433,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedInstancePropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$instanceProperties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -519,9 +515,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedStaticPropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$staticProperties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -1182,9 +1176,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$method = $ancestor->getUnresolvedMethodPrototype($methodName, $scope)->getNakedMethod();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $method->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $method->getDeclaringClass();
 
 		return self::$methods[$description][$methodName][$canCallMethod] = new CalledOnTypeUnresolvedMethodPrototypeReflection(
 			$method,
@@ -1636,9 +1628,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				return $offsetParameter->getType();
 			});
 
-			if ($offsetType === null) {
-				$offsetType = new NullType();
-			}
+			$offsetType ??= new NullType();
 
 			if (
 				(!$offsetType instanceof MixedType && !$acceptedOffsetType->isSuperTypeOf($offsetType)->yes())

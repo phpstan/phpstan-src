@@ -101,9 +101,7 @@ final class TableErrorFormatter implements ErrorFormatter
 			if ($fileSpecificError->getFixedErrorDiffs() !== []) {
 				$fixableErrorsCount++;
 			}
-			if (!isset($fileErrors[$fileSpecificError->getFile()])) {
-				$fileErrors[$fileSpecificError->getFile()] = [];
-			}
+			$fileErrors[$fileSpecificError->getFile()] ??= [];
 
 			$fileErrors[$fileSpecificError->getFile()][] = $fileSpecificError;
 		}

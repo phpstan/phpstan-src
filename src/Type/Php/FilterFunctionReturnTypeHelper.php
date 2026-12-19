@@ -128,9 +128,7 @@ final class FilterFunctionReturnTypeHelper
 			$filterValue = $filterType->getValue();
 		}
 
-		if ($flagsType === null) {
-			$flagsType = new ConstantIntegerType(0);
-		}
+		$flagsType ??= new ConstantIntegerType(0);
 
 		$hasOptions = $this->hasOptions($flagsType);
 		$options = $hasOptions->yes() ? $this->getOptions($flagsType, $filterValue) : [];

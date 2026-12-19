@@ -136,13 +136,9 @@ class ClosureType implements TypeWithClassName, CallableParametersAcceptor
 		private ?UnresolvedTemplateArgumentType $thisMarker = null,
 	)
 	{
-		if ($acceptsNamedArguments === null) {
-			$acceptsNamedArguments = TrinaryLogic::createYes();
-		}
+		$acceptsNamedArguments ??= TrinaryLogic::createYes();
 		$this->acceptsNamedArguments = $acceptsNamedArguments;
-		if ($mustUseReturnValue === null) {
-			$mustUseReturnValue = TrinaryLogic::createMaybe();
-		}
+		$mustUseReturnValue ??= TrinaryLogic::createMaybe();
 		$this->mustUseReturnValue = $mustUseReturnValue;
 
 		$this->parameters = $parameters ?? [];

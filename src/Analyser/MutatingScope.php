@@ -1615,13 +1615,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// raw own type keeping void without any keep-void marker on the node.
 		$storage = $this->services->expressionResultStorageStack->getCurrent();
 		$result = $storage?->findExpressionResult($node);
-		if ($result === null) {
-			$result = $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
-				$node,
-				$this->toWalkScope(),
-				$storage !== null ? $storage->duplicate() : new ExpressionResultStorage(),
-			);
-		}
+		$result ??= $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
+			$node,
+			$this->toWalkScope(),
+			$storage !== null ? $storage->duplicate() : new ExpressionResultStorage(),
+		);
 
 		return $result->getKeepVoidType($this->nativeTypesPromoted);
 	}

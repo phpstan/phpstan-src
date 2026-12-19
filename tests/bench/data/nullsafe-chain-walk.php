@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 14.00B
- * cycles: 18.37B
- * memory: 63.07MiB
+ * instructions: 17.14B
+ * cycles: 23.20B
+ * memory: 63.15MiB
  */
 
 namespace BenchNullsafeChainWalk;

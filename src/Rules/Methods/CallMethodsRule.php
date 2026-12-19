@@ -8,6 +8,7 @@ use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
+use PHPStan\Analyser\NullsafeOperatorHelper;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
@@ -95,8 +96,10 @@ final class CallMethodsRule implements Rule
 
 		// a method of a union of objects is checked once per member, with the scope narrowed
 		// to it: arguments that vary together with the object, like $c->remove($c->getFirst())
-		// or ones assigned in the same branches, are then read as what they are for that member
-		$receiverType = $this->checkUnionReceiverMembers ? $scope->getType($node->var) : null;
+		// or ones assigned in the same branches, are then read as what they are for that member.
+		// The null a nullsafe operator earlier in the chain adds is no member: the call does not
+		// happen then, and narrowing away a member of a long chain costs as much as walking it
+		$receiverType = $this->checkUnionReceiverMembers ? $scope->getType(NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $node->var)) : null;
 		if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
 			$memberMethods = [];
 			foreach ($receiverType->getTypes() as $memberType) {

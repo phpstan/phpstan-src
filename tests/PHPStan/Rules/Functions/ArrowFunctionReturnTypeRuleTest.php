@@ -82,4 +82,18 @@ class ArrowFunctionReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14914.php'], []);
 	}
 
+	public function testBug9214(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-9214.php'], [
+			[
+				'Anonymous function should return string but returns Closure.',
+				25,
+			],
+			[
+				'Anonymous function should return string but returns class@anonymous/tests/PHPStan/Rules/Functions/data/bug-9214.php:28.',
+				28,
+			],
+		]);
+	}
+
 }

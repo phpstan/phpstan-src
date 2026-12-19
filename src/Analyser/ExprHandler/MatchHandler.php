@@ -51,6 +51,7 @@ use function array_key_exists;
 use function array_keys;
 use function array_merge;
 use function array_reverse;
+use function array_splice;
 use function array_values;
 use function count;
 use function ksort;
@@ -156,6 +157,10 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 		// computed for it.
 		/** @var list<array{ExpressionResult, MutatingScope, Expr}> $armTypeResults */
 		$armTypeResults = [];
+		$defaultArmTypeResult = null;
+		$defaultArmTypeResultOffset = 0;
+		$nativeScalarSubject = $condNativeType->isConstantScalarValue()->yes() && $condNativeType->equals($condType);
+		$hasNativeScalarMatch = false;
 		if ($condType->isEnum()->yes()) {
 			// enum match analysis would work even without this if branch
 			// but would be much slower
@@ -346,7 +351,8 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				if (!$armResult->isAlwaysTerminating()) {
 					$armBodyScopes[] = $matchScope;
 				}
-				$armTypeResults[] = [$armResult, $defaultArmBodyScope, $arm->body];
+				$defaultArmTypeResult = [$armResult, $defaultArmBodyScope, $arm->body];
+				$defaultArmTypeResultOffset = count($armTypeResults);
 				continue;
 			}
 
@@ -366,6 +372,9 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				}
 				$condNodes[] = new MatchExpressionArmCondition($armCond, $armCondScope, $armCond->getStartLine());
 				$armCondResult = $nodeScopeResolver->processExprNode($stmt, $armCond, $armCondScope, $storage, $nodeCallback, $deepContext);
+				if ($nativeScalarSubject && $condNativeType->equals($armCondResult->getNativeType())) {
+					$hasNativeScalarMatch = true;
+				}
 				$conditionFlows[$i][$j] = $armCondResult->getVariableFlow();
 				$dependencies[] = $armCondResult->getDependencies();
 				$hasYield = $hasYield || $armCondResult->hasYield();
@@ -465,6 +474,12 @@ final class MatchHandler implements ExprHandler, PerFileAnalysisResettable
 				$armTypeResults[] = [$armResult, $bodyScope, $arm->body];
 			}
 			$matchScope = $armCondScope->applySpecifiedTypes($filteringFalseyTypes);
+		}
+
+		// The default is a fallback even if it is written before a case.
+		// Require a native match before removing its contribution to either type.
+		if ($defaultArmTypeResult !== null && !$hasNativeScalarMatch) {
+			array_splice($armTypeResults, $defaultArmTypeResultOffset, 0, [$defaultArmTypeResult]);
 		}
 
 		if (!$hasDefaultCond && !$hasAlwaysTrueCond && $condType->isBoolean()->yes() && $condType->isConstantScalarValue()->yes()) {

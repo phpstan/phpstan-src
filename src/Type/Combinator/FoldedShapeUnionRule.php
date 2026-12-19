@@ -54,9 +54,20 @@ final class FoldedShapeUnionRule implements UnionRule
 			return $types;
 		}
 
+		$allNonEmpty = true;
+		foreach ($arrays as $array) {
+			if ($array->isIterableAtLeastOnce()->yes()) {
+				continue;
+			}
+			$allNonEmpty = false;
+			break;
+		}
 		$accessoryTypes = ArrayUnion::getCommonAccessoryTypes(array_values($arrays));
 		$result = [];
 		foreach (ArrayUnion::reduceShapes(ArrayWidening::widen($shapes)) as $shape) {
+			if ($allNonEmpty && $shape->isIterableAtLeastOnce()->no()) {
+				continue;
+			}
 			$result[] = ArrayUnion::withAccessoryTypes($shape, $accessoryTypes);
 		}
 

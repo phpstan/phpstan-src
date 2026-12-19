@@ -35,6 +35,7 @@ use PHPStan\Analyser\ExprHandler\Helper\DefaultNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\IdenticalNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\MethodThrowPointHelper;
 use PHPStan\Analyser\ExprHandler\Helper\NonNullabilityHelper;
+use PHPStan\Analyser\ExprHandler\Helper\TernaryArmNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\VirtualExprResultHelper;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
 use PHPStan\Analyser\Generics\TemplateArgumentConstraints;
@@ -1280,6 +1281,11 @@ final class AssignHandler implements ExprHandler
 						// the arm scopes the value-implied narrowings below are read on -
 						// the captured path never needed them, the unwalked one builds
 						// the same pair to re-price the arms
+						$truthyScope = $condScope->applySpecifiedTypes($truthySpecifiedTypes);
+						$falsyScope = $condScope->applySpecifiedTypes($falseySpecifiedTypes);
+						// an arm can write what the condition narrowed
+						$truthySpecifiedTypes = TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver, $truthySpecifiedTypes, $truthyScope, $ternaryIfResult->getScope());
+						$falseySpecifiedTypes = TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver, $falseySpecifiedTypes, $falsyScope, $ternaryElseResult->getScope());
 						$truthyScope = $condScope->applySpecifiedTypes($truthySpecifiedTypes);
 						$falsyScope = $condScope->applySpecifiedTypes($falseySpecifiedTypes);
 					} else {

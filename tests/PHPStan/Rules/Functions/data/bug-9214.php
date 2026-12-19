@@ -25,4 +25,13 @@ function (): void {
 	$f = static fn (): string => static function () {
 		yield 1;
 	};
+	$g = static fn (): string => new class {
+		public function foo(): \Generator
+		{
+			yield 1;
+		}
+	};
+	$h = static fn (): iterable => (int) (yield 1);
+	$i = static fn (): \Iterator => [yield 1];
+	$j = static fn (): iterable => (int) (yield from [1, 2]);
 };

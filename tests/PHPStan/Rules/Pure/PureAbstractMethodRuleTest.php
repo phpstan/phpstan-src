@@ -50,4 +50,9 @@ class PureAbstractMethodRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testPureUnlessNonCallable(): void
+	{
+		$this->analyse([__DIR__ . '/data/pure-unless-non-callable.php'], []);
+	}
+
 }

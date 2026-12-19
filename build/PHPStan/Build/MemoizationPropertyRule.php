@@ -4,10 +4,13 @@ namespace PHPStan\Build;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Assign;
 use PhpParser\Node\Expr\AssignOp\Coalesce;
 use PhpParser\Node\Expr\BinaryOp\Identical;
+use PhpParser\Node\Expr\BooleanNot;
 use PhpParser\Node\Expr\ConstFetch;
+use PhpParser\Node\Expr\Isset_;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\StaticPropertyFetch;
 use PhpParser\Node\Expr\Variable;
@@ -18,13 +21,13 @@ use PhpParser\Node\Stmt\If_;
 use PhpParser\Node\VarLikeIdentifier;
 use PHPStan\Analyser\Scope;
 use PHPStan\File\FileHelper;
+use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function count;
 use function dirname;
 use function is_string;
 use function str_starts_with;
-use function strcasecmp;
 
 /**
  * @implements Rule<If_>
@@ -32,7 +35,7 @@ use function strcasecmp;
 final class MemoizationPropertyRule implements Rule
 {
 
-	public function __construct(private FileHelper $fileHelper, private bool $skipTests = true)
+	public function __construct(private FileHelper $fileHelper, private ExprPrinter $exprPrinter, private bool $skipTests = true)
 	{
 	}
 
@@ -49,20 +52,21 @@ final class MemoizationPropertyRule implements Rule
 			|| !$ifNode->stmts[0] instanceof Expression
 			|| count($ifNode->elseifs) !== 0
 			|| $ifNode->else !== null
-			|| !$ifNode->cond instanceof Identical
-			|| !$this->isSupportedFetchNode($ifNode->cond->left)
-			|| !$ifNode->cond->right instanceof ConstFetch
-			|| strcasecmp($ifNode->cond->right->name->name, 'null') !== 0
 		) {
 			return [];
 		}
 
-		$ifThenNode = $ifNode->stmts[0]->expr;
-		if (!$ifThenNode instanceof Assign || !$this->isSupportedFetchNode($ifThenNode->var)) {
+		$checkedExpr = $this->getCheckedExpr($ifNode->cond, $scope);
+		if ($checkedExpr === null || !$this->isSupportedExpr($checkedExpr)) {
 			return [];
 		}
 
-		if ($this->areNodesNotEqual($ifNode->cond->left, [$ifThenNode->var])) {
+		$ifThenNode = $ifNode->stmts[0]->expr;
+		if (!$ifThenNode instanceof Assign) {
+			return [];
+		}
+
+		if ($this->exprPrinter->printExpr($checkedExpr) !== $this->exprPrinter->printExpr($ifThenNode->var)) {
 			return [];
 		}
 
@@ -71,7 +75,17 @@ final class MemoizationPropertyRule implements Rule
 		}
 
 		$errorBuilder = RuleErrorBuilder::message('This initializing if statement can be replaced with null coalescing assignment operator (??=).')
-			->fixNode($node, static fn (If_ $node) => new Expression(new Coalesce($ifThenNode->var, $ifThenNode->expr)))
+			->fixNode($node, static function (If_ $node) {
+				$stmt = $node->stmts[0];
+				if (!$stmt instanceof Expression || !$stmt->expr instanceof Assign) {
+					return $node;
+				}
+
+				return new Expression(
+					new Coalesce($stmt->expr->var, $stmt->expr->expr),
+					['comments' => [...$node->getComments(), ...$stmt->getComments()]],
+				);
+			})
 			->identifier('phpstan.memoizationProperty');
 
 		return [
@@ -80,70 +94,47 @@ final class MemoizationPropertyRule implements Rule
 	}
 
 	/**
-	 * @phpstan-assert-if-true PropertyFetch|StaticPropertyFetch $node
+	 * Returns $x from "$x === null" and "!isset($x)"
 	 */
-	private function isSupportedFetchNode(?Expr $node): bool
+	private function getCheckedExpr(Expr $cond, Scope $scope): ?Expr
 	{
-		return $node instanceof PropertyFetch || $node instanceof StaticPropertyFetch;
+		if ($cond instanceof Identical) {
+			if (!$cond->right instanceof ConstFetch || $cond->right->name->toLowerString() !== 'null') {
+				return null;
+			}
+
+			return $cond->left;
+		}
+
+		if (!$cond instanceof BooleanNot || !$cond->expr instanceof Isset_ || count($cond->expr->vars) !== 1) {
+			return null;
+		}
+
+		$expr = $cond->expr->vars[0];
+
+		// isset() on ArrayAccess only calls offsetExists(), but ??= checks the value too
+		if ($expr instanceof ArrayDimFetch && !$scope->getType($expr->var)->isArray()->yes()) {
+			return null;
+		}
+
+		return $expr;
 	}
 
-	/**
-	 * @param list<PropertyFetch|StaticPropertyFetch> $otherNodes
-	 */
-	private function areNodesNotEqual(PropertyFetch|StaticPropertyFetch $node, array $otherNodes): bool
+	private function isSupportedExpr(Expr $expr): bool
 	{
-		if ($node instanceof PropertyFetch) {
-			if (!$node->var instanceof Variable
-				|| !is_string($node->var->name)
-				|| !$node->name instanceof Identifier
-			) {
-				return true;
-			}
-
-			foreach ($otherNodes as $otherNode) {
-				if (!$otherNode instanceof PropertyFetch) {
-					return true;
-				}
-				if (!$otherNode->var instanceof Variable
-					|| !is_string($otherNode->var->name)
-					|| !$otherNode->name instanceof Identifier
-				) {
-					return true;
-				}
-
-				if ($node->var->name !== $otherNode->var->name
-					|| $node->name->name !== $otherNode->name->name
-				) {
-					return true;
-				}
-			}
-
-			return false;
+		if ($expr instanceof Variable) {
+			return is_string($expr->name);
 		}
 
-		if (!$node->class instanceof Name || !$node->name instanceof VarLikeIdentifier) {
-			return true;
+		if ($expr instanceof PropertyFetch) {
+			return $expr->name instanceof Identifier && $this->isSupportedExpr($expr->var);
 		}
 
-		foreach ($otherNodes as $otherNode) {
-			if (!$otherNode instanceof StaticPropertyFetch) {
-				return true;
-			}
-
-			if (!$otherNode->class instanceof Name
-				|| !$otherNode->name instanceof VarLikeIdentifier
-			) {
-				return true;
-			}
-
-			if ($node->class->toLowerString() !== $otherNode->class->toLowerString()
-				|| $node->name->toString() !== $otherNode->name->toString()
-			) {
-				return true;
-			}
+		if ($expr instanceof StaticPropertyFetch) {
+			return $expr->class instanceof Name && $expr->name instanceof VarLikeIdentifier;
 		}
 
-		return false;
+		return $expr instanceof ArrayDimFetch && $expr->dim !== null && $this->isSupportedExpr($expr->var);
 	}
 
 }

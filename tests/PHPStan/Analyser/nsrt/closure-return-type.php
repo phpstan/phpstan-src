@@ -156,4 +156,57 @@ class Foo
 		assertType('never', $f());
 	}
 
+	public function doLorem(): void
+	{
+		$f = function () {
+			$this->returnNever();
+
+			return 'unreachable';
+		};
+		assertType('Closure(): never', $f);
+
+		$f = function (): string {
+			$this->returnNever();
+
+			return 'unreachable';
+		};
+		assertType('Closure(): never', $f);
+
+		$f = function () {
+			throw new \Exception();
+
+			return 'unreachable';
+		};
+		assertType('Closure(): never', $f);
+
+		$f = function () {
+			if (rand(0, 1)) {
+				return 1;
+			}
+
+			$this->returnNever();
+
+			return 2;
+		};
+		assertType('Closure(): 1', $f);
+
+		$f = function () {
+			if (rand(0, 1)) {
+				return;
+			}
+
+			$this->returnNever();
+
+			return 2;
+		};
+		assertType('Closure(): void', $f);
+
+		$f = function () {
+			return 1;
+
+			$this->returnNever();
+		};
+		assertType('Closure(): 1', $f);
+	}
+
 }

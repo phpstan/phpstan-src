@@ -6,7 +6,6 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
-use PHPUnit\Framework\Attributes\RequiresPhp;
 use const PHP_VERSION_ID;
 
 /** @extends RuleTestCase<FinalPrivateMethodRule> */
@@ -74,13 +73,24 @@ class FinalPrivateMethodRuleTest extends RuleTestCase
 		]);
 	}
 
-	#[RequiresPhp('>= 8.0.0')]
 	public function testBug8080(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-8080.php'], [
 			[
-				'Private method Bug8080\\UsesFinalPrivate::baz() cannot be final as it is never overridden by other classes.',
-				36,
+				'Private method Bug8080\\AliasedAsPrivatePhp832To8316::bar() cannot be final as it is never overridden by other classes.',
+				8,
+			],
+			[
+				'Private method Bug8080\\MadePrivatePhp832To8316::foo() cannot be final as it is never overridden by other classes.',
+				8,
+			],
+			[
+				'Private method Bug8080\\AliasedAsPrivatePhp840To843::bar() cannot be final as it is never overridden by other classes.',
+				8,
+			],
+			[
+				'Private method Bug8080\\UsesFinalPrivateSincePhp8::baz() cannot be final as it is never overridden by other classes.',
+				91,
 			],
 		]);
 	}

@@ -39,8 +39,12 @@ final class FinalPrivateMethodRule implements Rule
 		if ($traitReflection !== null) {
 			$traitMethodName = $node->getOriginalNode()->getAttribute('originalTraitMethodName') ?? $method->getName();
 			$traitMethod = $traitReflection->getNativeReflection()->getMethod($traitMethodName);
-			// PHP does not warn when a trait alias makes an already final method private
-			if ($traitMethod->isFinal() && !$traitMethod->isPrivate()) {
+			// PHP warns when a trait alias makes an already final method private only in some versions
+			if (
+				$traitMethod->isFinal()
+				&& !$traitMethod->isPrivate()
+				&& $scope->getPhpVersion()->producesWarningForFinalMethodMadePrivateByTraitAlias()->no()
+			) {
 				return [];
 			}
 		}

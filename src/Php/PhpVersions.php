@@ -79,6 +79,13 @@ final class PhpVersions
 		return IntegerRangeType::fromInterval(80000, null)->isSuperTypeOf($this->phpVersions)->result;
 	}
 
+	public function producesWarningForFinalMethodMadePrivateByTraitAlias(): TrinaryLogic
+	{
+		// added in PHP 8.3.2, limited to methods the alias makes final in PHP 8.3.17 and 8.4.4
+		return IntegerRangeType::fromInterval(80302, 80316)->isSuperTypeOf($this->phpVersions)->result
+			->or(IntegerRangeType::fromInterval(80400, 80403)->isSuperTypeOf($this->phpVersions)->result);
+	}
+
 	public function supportsNamedArguments(): TrinaryLogic
 	{
 		return IntegerRangeType::fromInterval(80000, null)->isSuperTypeOf($this->phpVersions)->result;

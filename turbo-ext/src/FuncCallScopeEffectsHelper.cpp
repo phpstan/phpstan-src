@@ -49,7 +49,7 @@ zv::Val processVirtualAssignScope(zval *assignHandler, zval *nodeScopeResolver, 
 		zend_type_error("PHPStan\\Analyser\\ExprHandler\\AssignHandler::processVirtualAssign(): Argument #5 ($var) must be of type PhpParser\\Node\\Expr, %s given", zend_zval_value_name(var));
 		return zv::Val();
 	}
-	zv::Val result = pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL);
+	zv::Val result = pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL, false);
 	if (UNEXPECTED(result.isUndef())) return zv::Val();
 	zv::Val hold;
 	return ptav::own(pt_expression_result_scope(result.raw(), hold));

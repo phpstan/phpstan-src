@@ -477,7 +477,7 @@ private:
 		zv::Val assignedExprResult = pt_virtual_expr_result_helper_create_unset_offset_expr_result(helper.raw(), state.scope.raw(), unsetOffsetExpr.raw(), varResult.raw(), dimResult.raw());
 		if (UNEXPECTED(assignedExprResult.isUndef())) return false;
 
-		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, state.scope.raw(), storage, stmt, clonedVar.raw(), unsetOffsetExpr.raw(), nodeCallback, assignedExprResult.raw());
+		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, state.scope.raw(), storage, stmt, clonedVar.raw(), unsetOffsetExpr.raw(), nodeCallback, assignedExprResult.raw(), false);
 		if (UNEXPECTED(assignResult.isUndef())) return false;
 		zv::Val scopeHold;
 		zval *assignScope = pt_expression_result_scope(assignResult.raw(), scopeHold);

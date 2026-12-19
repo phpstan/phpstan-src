@@ -1389,7 +1389,7 @@ private:
 		} else {
 			zv::Val valueTypeExpr = newIterableTypeExpr(originalScope, iterateeType, nativeIterateeType, false);
 			if (UNEXPECTED(valueTypeExpr.isUndef())) return zv::Val();
-			zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, scope.raw(), storage, stmt, parts.valueVar.raw(), valueTypeExpr.raw(), nodeCallback, NULL);
+			zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, scope.raw(), storage, stmt, parts.valueVar.raw(), valueTypeExpr.raw(), nodeCallback, NULL, false);
 			if (UNEXPECTED(assignResult.isUndef())) return zv::Val();
 			{
 				zv::Val hold;
@@ -1407,7 +1407,7 @@ private:
 			} else if (!parts.keyVar.isNull()) {
 				zv::Val keyTypeExpr = newIterableTypeExpr(originalScope, iterateeType, nativeIterateeType, true);
 				if (UNEXPECTED(keyTypeExpr.isUndef())) return zv::Val();
-				zv::Val keyAssignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, scope.raw(), storage, stmt, parts.keyVar.raw(), keyTypeExpr.raw(), nodeCallback, NULL);
+				zv::Val keyAssignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, scope.raw(), storage, stmt, parts.keyVar.raw(), keyTypeExpr.raw(), nodeCallback, NULL, false);
 				if (UNEXPECTED(keyAssignResult.isUndef())) return zv::Val();
 				{
 					zv::Val hold;

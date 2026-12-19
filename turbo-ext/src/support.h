@@ -2295,8 +2295,9 @@ zv::Val pt_mutating_scope_forget_mutable_property_fetches(zend_object *scope);
 
 extern zend_class_entry *pt_ce_assign_target_walk_mode;
 /* new AssignTargetWalkMode(...) — what assign() / virtualAssign() /
- * readModifyWrite() / coalesceReadModifyWrite() return fresh each call */
-zv::Val pt_assign_target_walk_mode_new(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead);
+ * virtualAssignOfWalkedTarget() / readModifyWrite() /
+ * coalesceReadModifyWrite() return fresh each call */
+zv::Val pt_assign_target_walk_mode_new(bool enterExpressionAssign, bool producesTargetReadResult, bool issetSemanticsForRead, bool targetWalked);
 
 extern zend_class_entry *pt_ce_prepared_assign_target;
 /* new PreparedAssignTarget(...$argv): the constructor's positional
@@ -2859,7 +2860,7 @@ zv::Val pt_variable_flow_choice(uint32_t argc, zval *argv);
 extern zend_class_entry *pt_ce_assign_handler;
 zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *context, zval *mode);
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
-zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
+zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult, bool targetWalked);
 /* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
 zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */

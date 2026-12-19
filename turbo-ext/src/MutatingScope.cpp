@@ -1239,29 +1239,12 @@ public:
 
 	zv::Val enterDeclareStrictTypes()
 	{
-		/* create($this->context, true, null, null, $this->expressionTypes,
-		 * $this->nativeExpressionTypes, templateArgumentFrame: ...,
-		 * templateArgumentConstraints: ...) — the skipped parameters at
-		 * the interface's defaults */
+		/* this scope's state and the dispatched getters, with
+		 * declareStrictTypes forced to true */
 		CreateArgs a;
-		a.set(CreateArgs::CONTEXT, slot(PT_MS_PROP_CONTEXT));
+		if (UNEXPECTED(!fillFromSlots(a))) return zv::Val();
+		if (UNEXPECTED(!fillDispatched(a, true, true))) return zv::Val();
 		a.setBool(CreateArgs::DECLARE_STRICT_TYPES, true);
-		a.setNull(CreateArgs::FUNCTION);
-		a.setNull(CreateArgs::NAMESPACE_);
-		a.set(CreateArgs::EXPRESSION_TYPES, slot(PT_MS_PROP_EXPRESSION_TYPES));
-		a.set(CreateArgs::NATIVE_EXPRESSION_TYPES, slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES));
-		a.setEmptyArray(CreateArgs::CONDITIONAL_EXPRESSIONS);
-		a.setEmptyArray(CreateArgs::IN_CLOSURE_BIND_SCOPE_CLASSES);
-		a.setNull(CreateArgs::ANONYMOUS_FUNCTION_REFLECTION);
-		a.setBool(CreateArgs::IN_FIRST_LEVEL_STATEMENT, true);
-		a.setEmptyArray(CreateArgs::CURRENTLY_ASSIGNED_EXPRESSIONS);
-		a.setEmptyArray(CreateArgs::CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS);
-		a.setEmptyArray(CreateArgs::IN_FUNCTION_CALLS_STACK);
-		a.setBool(CreateArgs::AFTER_EXTRACT_CALL, false);
-		a.setNull(CreateArgs::PARENT_SCOPE);
-		a.setBool(CreateArgs::NATIVE_TYPES_PROMOTED, false);
-		a.set(CreateArgs::TEMPLATE_ARGUMENT_FRAME, slot(PT_MS_PROP_TEMPLATE_ARGUMENT_FRAME));
-		a.set(CreateArgs::TEMPLATE_ARGUMENT_CONSTRAINTS, slot(PT_MS_PROP_TEMPLATE_ARGUMENT_CONSTRAINTS));
 		return scopeFactoryCreate(a);
 	}
 

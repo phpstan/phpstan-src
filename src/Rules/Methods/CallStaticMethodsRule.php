@@ -9,6 +9,7 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
+use PHPStan\Analyser\NullsafeOperatorHelper;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
@@ -96,8 +97,8 @@ final class CallStaticMethodsRule implements Rule
 		}
 
 		// a method of a union of classes is checked once per member, with the scope narrowed
-		// to it - see CallMethodsRule
-		$classType = $this->checkUnionReceiverMembers && $node->class instanceof Expr ? $scope->getType($node->class) : null;
+		// to it, without the null of a nullsafe operator earlier in the chain - see CallMethodsRule
+		$classType = $this->checkUnionReceiverMembers && $node->class instanceof Expr ? $scope->getType(NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $node->class)) : null;
 		if ($classType instanceof UnionType && !$classType instanceof BenevolentUnionType && !$classType instanceof TemplateType) {
 			$memberMethods = [];
 			foreach ($classType->getTypes() as $memberType) {

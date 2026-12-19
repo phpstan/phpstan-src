@@ -3,6 +3,7 @@
 namespace PHPStan\Build;
 
 use PHPStan\File\FileHelper;
+use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
@@ -15,7 +16,7 @@ final class MemoizationPropertyRuleTest extends RuleTestCase
 
 	protected function getRule(): Rule
 	{
-		return new MemoizationPropertyRule(self::getContainer()->getByType(FileHelper::class), false);
+		return new MemoizationPropertyRule(self::getContainer()->getByType(FileHelper::class), self::getContainer()->getByType(ExprPrinter::class), false);
 	}
 
 	public function testRule(): void
@@ -40,6 +41,26 @@ final class MemoizationPropertyRuleTest extends RuleTestCase
 			[
 				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
 				96,
+			],
+			[
+				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
+				115,
+			],
+			[
+				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
+				128,
+			],
+			[
+				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
+				140,
+			],
+			[
+				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
+				189,
+			],
+			[
+				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
+				202,
 			],
 		]);
 	}

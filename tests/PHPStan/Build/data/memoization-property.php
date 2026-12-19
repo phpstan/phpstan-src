@@ -110,4 +110,101 @@ final class A
 		return self::$singleton;
 	}
 
+	public function variable(?string $name): string
+	{
+		if ($name === null) {
+			$name = 'default';
+		}
+
+		return $name;
+	}
+
+	public function issetVariable(): string
+	{
+		if (rand(0, 1) === 1) {
+			$name = 'foo';
+		}
+
+		if (!isset($name)) {
+			$name = 'default';
+		}
+
+		return $name;
+	}
+
+	/** @var array<string, array<string, string>> */
+	private array $items = [];
+
+	public function issetArrayItem(string $a, string $b): string
+	{
+		if (!isset($this->items[$a][$b])) {
+			$this->items[$a][$b] = random_bytes(1);
+		}
+
+		return $this->items[$a][$b];
+	}
+
+	/** Not applicable because array keys are not matched. */
+	public function issetDifferentArrayItem(array $items): array
+	{
+		if (!isset($items['a'])) {
+			$items['b'] = 1;
+		}
+
+		return $items;
+	}
+
+	/** Not applicable because isset() checks more than one variable. */
+	public function issetMultiple(?string $a, ?string $b): ?string
+	{
+		if (!isset($a, $b)) {
+			$a = 'default';
+		}
+
+		return $a;
+	}
+
+	/** Not applicable because isset() is not negated. */
+	public function issetNotNegated(?string $a): ?string
+	{
+		if (isset($a)) {
+			$a = 'default';
+		}
+
+		return $a;
+	}
+
+	/** Not applicable because isset() does not check the value of ArrayAccess offset. */
+	public function issetArrayAccess(\ArrayAccess $items): \ArrayAccess
+	{
+		if (!isset($items['a'])) {
+			$items['a'] = 1;
+		}
+
+		return $items;
+	}
+
+	public function multiLine(?array $items): array
+	{
+		if ($items === null) {
+			$items = array_merge(
+				['a' => random_bytes(1)],
+				['b' => random_bytes(1)],
+			);
+		}
+
+		return $items;
+	}
+
+	public function keepComments(?string $name): string
+	{
+		// comment above
+		if ($name === null) {
+			// comment inside
+			$name = 'default';
+		}
+
+		return $name;
+	}
+
 }

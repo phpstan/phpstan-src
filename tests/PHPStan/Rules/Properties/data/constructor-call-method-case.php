@@ -245,3 +245,115 @@ class ParentCallOtherCase extends ParentOtherCase
 	}
 
 }
+
+class ParentCallChildWrites extends ParentSameCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::show();
+		echo $this->x;
+		$this->show();
+	}
+
+	public function show(): void
+	{
+		$this->x = 1;
+	}
+
+}
+
+class ParentCallChildWritesOtherCase extends ParentOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::show();
+		echo $this->x;
+		$this->show();
+	}
+
+	public function show(): void
+	{
+		$this->x = 1;
+	}
+
+}
+
+class ParentCallChildWritesFirst extends ParentSameCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		$this->show();
+		parent::show();
+		echo $this->x;
+	}
+
+	public function show(): void
+	{
+		$this->x = 1;
+	}
+
+}
+
+class ParentCallChildWritesFirstOtherCase extends ParentOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		$this->show();
+		parent::show();
+		echo $this->x;
+	}
+
+	public function show(): void
+	{
+		$this->x = 1;
+	}
+
+}
+
+class ParentCallChildReads extends ParentSameCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::show();
+		$this->x = 1;
+	}
+
+	public function show(): void
+	{
+		echo $this->x;
+	}
+
+}
+
+class ParentCallChildReadsOtherCase extends ParentOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::show();
+		$this->x = 1;
+	}
+
+	public function show(): void
+	{
+		echo $this->x;
+	}
+
+}

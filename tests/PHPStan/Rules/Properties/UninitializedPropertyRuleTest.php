@@ -237,6 +237,14 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallOtherCase::$x.',
 				244,
 			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallChildWrites::$x.',
+				257,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallChildWritesOtherCase::$x.',
+				276,
+			],
 		]);
 	}
 

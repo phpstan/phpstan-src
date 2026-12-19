@@ -44,6 +44,7 @@ final class ExportedPhpDocNode implements ExportedNode, JsonSerializable
 				'namespace' => $this->namespaceUses->getNamespace(),
 				'uses' => $this->namespaceUses->getUses(),
 				'constUses' => $this->namespaceUses->getConstUses(),
+				'functionUses' => $this->namespaceUses->getFunctionUses(),
 			],
 		];
 	}
@@ -61,7 +62,7 @@ final class ExportedPhpDocNode implements ExportedNode, JsonSerializable
 	 */
 	public static function decode(array $data, ExportedNodeDecoder $decoder): self
 	{
-		return new self($data['phpDocString'], $decoder->getNamespaceUses($data['namespace'], $data['uses'], $data['constUses']));
+		return new self($data['phpDocString'], $decoder->getNamespaceUses($data['namespace'], $data['uses'], $data['constUses'], $data['functionUses'] ?? []));
 	}
 
 }

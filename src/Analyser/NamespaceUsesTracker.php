@@ -29,6 +29,9 @@ final class NamespaceUsesTracker
 	/** @var array<string, string> */
 	private array $constUses = [];
 
+	/** @var array<string, string> */
+	private array $functionUses = [];
+
 	private ?NamespaceUses $namespaceUses = null;
 
 	public function reset(): void
@@ -36,6 +39,7 @@ final class NamespaceUsesTracker
 		$this->namespace = null;
 		$this->uses = [];
 		$this->constUses = [];
+		$this->functionUses = [];
 		$this->namespaceUses = null;
 	}
 
@@ -45,6 +49,7 @@ final class NamespaceUsesTracker
 			$this->namespace = $node->name?->toString();
 			$this->uses = [];
 			$this->constUses = [];
+			$this->functionUses = [];
 		} elseif ($node instanceof Node\Stmt\Use_) {
 			if ($node->type === Node\Stmt\Use_::TYPE_NORMAL) {
 				foreach ($node->uses as $use) {
@@ -53,6 +58,10 @@ final class NamespaceUsesTracker
 			} elseif ($node->type === Node\Stmt\Use_::TYPE_CONSTANT) {
 				foreach ($node->uses as $use) {
 					$this->constUses[strtolower($use->getAlias()->name)] = $use->name->toString();
+				}
+			} elseif ($node->type === Node\Stmt\Use_::TYPE_FUNCTION) {
+				foreach ($node->uses as $use) {
+					$this->functionUses[strtolower($use->getAlias()->name)] = $use->name->toString();
 				}
 			} else {
 				return;
@@ -64,6 +73,8 @@ final class NamespaceUsesTracker
 					$this->uses[strtolower($use->getAlias()->name)] = sprintf('%s\\%s', $prefix, $use->name->toString());
 				} elseif ($node->type === Node\Stmt\Use_::TYPE_CONSTANT || $use->type === Node\Stmt\Use_::TYPE_CONSTANT) {
 					$this->constUses[strtolower($use->getAlias()->name)] = sprintf('%s\\%s', $prefix, $use->name->toString());
+				} elseif ($node->type === Node\Stmt\Use_::TYPE_FUNCTION || $use->type === Node\Stmt\Use_::TYPE_FUNCTION) {
+					$this->functionUses[strtolower($use->getAlias()->name)] = sprintf('%s\\%s', $prefix, $use->name->toString());
 				}
 			}
 		} else {
@@ -75,7 +86,7 @@ final class NamespaceUsesTracker
 
 	public function getNamespaceUses(): NamespaceUses
 	{
-		return $this->namespaceUses ??= new NamespaceUses($this->namespace, $this->uses, $this->constUses);
+		return $this->namespaceUses ??= new NamespaceUses($this->namespace, $this->uses, $this->constUses, $this->functionUses);
 	}
 
 }

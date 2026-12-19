@@ -294,6 +294,7 @@ final class FileTypeMapper
 					$parent->getClassNameForTypeAlias(),
 					$fileName,
 					$functionTypeAliases,
+					$parent->getFunctionUses(),
 				);
 				if ($parent->getTraitData() !== null) {
 					[$traitFileName, $traitClassName, $traitName, $lookForTraitName, $traitDocComment] = $parent->getTraitData();
@@ -384,6 +385,7 @@ final class FileTypeMapper
 					$parent->getConstUses(),
 					$parent->getClassNameForTypeAlias(),
 					$fileName,
+					functionUses: $parent->getFunctionUses(),
 				))->withFunctionTypeAliases(fn (NameScope $levelNameScope): array => $this->createFunctionTypeAliases($parent, $levelNameScope, $fileName, $outerFunctionTypeAliases, ''))->getFunctionTypeAliases();
 			}
 
@@ -400,6 +402,7 @@ final class FileTypeMapper
 				$intermediaryNameScope->getClassNameForTypeAlias(),
 				$fileName,
 				$functionTypeAliases,
+				$intermediaryNameScope->getFunctionUses(),
 			);
 		} finally {
 			unset($this->inProcess[$nameScopeKey]);
@@ -473,7 +476,7 @@ final class FileTypeMapper
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
 		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
-		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		$variableCacheKey = sprintf('v12-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);

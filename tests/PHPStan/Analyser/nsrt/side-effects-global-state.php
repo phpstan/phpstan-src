@@ -129,7 +129,7 @@ class Foo
 		}
 		if (strcoll($s, 'a') === 0) {
 			setlocale(LC_COLLATE, 'cs_CZ');
-			assertType('int<-1, 1>', strcoll($s, 'a'));
+			assertType('int', strcoll($s, 'a'));
 		}
 		if (strcoll($s, 'a') === 0) {
 			printf('a');

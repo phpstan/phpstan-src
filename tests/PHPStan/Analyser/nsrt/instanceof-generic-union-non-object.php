@@ -20,7 +20,7 @@ class CacheableQuery implements Query
 function f($q): void
 {
 	if ($q instanceof CacheableQuery) {
-		assertType('CoverageGapInstanceofGenericUnionNonObject\CacheableQuery<*>&CoverageGapInstanceofGenericUnionNonObject\Query<int>', $q); // could be CoverageGapInstanceofGenericUnionNonObject\CacheableQuery<int>
+		assertType('CoverageGapInstanceofGenericUnionNonObject\CacheableQuery', $q);
 	} else {
 		assertType('CoverageGapInstanceofGenericUnionNonObject\Query~CoverageGapInstanceofGenericUnionNonObject\CacheableQuery<int>|string', $q);
 	}

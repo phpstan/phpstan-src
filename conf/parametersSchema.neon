@@ -76,7 +76,6 @@ parametersSchema:
 		reportConflictingPurityTags: bool()
 		reportRedeclaredBuiltins: bool()
 		reportAbstractMethodPurity: bool()
-		instanceofStarProjections: bool()
 		checkStaticAccessThroughStrings: bool()
 		checkUnionReceiverMembers: bool()
 		reportCircularInheritance: bool()

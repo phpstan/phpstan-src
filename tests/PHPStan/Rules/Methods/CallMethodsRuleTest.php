@@ -4658,10 +4658,6 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkUnionTypes = true;
 		$this->analyse([__DIR__ . '/data/intersection-member-signatures.php'], [
 			[
-				'Parameter #1 $entity of method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() expects never, IntersectionMemberSignatures\\Entity given.',
-				36,
-			],
-			[
 				'Method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() invoked with 0 parameters, 1-2 required.',
 				52,
 			],
@@ -5095,14 +5091,6 @@ class CallMethodsRuleTest extends RuleTestCase
 			[
 				'Parameter #1 $offset of method ArrayAccess<int,*>::offsetGet() expects int, string given.',
 				50,
-			],
-			[
-				'Parameter #1 $offset of method ArrayAccess<*,*>::offsetSet() expects null, string given.',
-				52,
-			],
-			[
-				'Parameter #2 $value of method ArrayAccess<*,*>::offsetSet() expects never, int given.',
-				52,
 			],
 		]);
 	}

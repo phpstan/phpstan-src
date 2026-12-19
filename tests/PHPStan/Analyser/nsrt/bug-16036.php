@@ -45,6 +45,6 @@ function narrowKeepsTypeArguments($rawOrArray, $intOrArray, Inv $raw, $mixed): v
 	}
 	// nothing tells the type argument of a mixed one
 	if ($mixed instanceof Inv) {
-		assertType('Bug16036\Inv<*>', $mixed);
+		assertType('Bug16036\Inv', $mixed);
 	}
 }

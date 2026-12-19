@@ -162,9 +162,7 @@ final class SpooledCollectedData
 					continue;
 				}
 
-				if ($handle === null) {
-					$handle = $ownHandle = $this->spool->openForReading();
-				}
+				$handle ??= $ownHandle = $this->spool->openForReading();
 				[$offset, $length] = $entriesPerFile[$file];
 				$data[$collectorType] = $this->spool->read($handle, $file, $offset, $length);
 			}

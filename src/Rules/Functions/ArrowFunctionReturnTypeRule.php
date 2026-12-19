@@ -7,6 +7,7 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\InArrowFunctionNode;
+use PHPStan\Node\NodeScanner;
 use PHPStan\Rules\FunctionReturnTypeCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\ShouldNotHappenException;
@@ -63,7 +64,8 @@ final class ArrowFunctionReturnTypeRule implements Rule
 			'Anonymous function with return type void returns %s but should not return anything.',
 			'Anonymous function should return %s but returns %s.',
 			'Anonymous function should never return but return statement found.',
-			$generatorType->isSuperTypeOf($returnType)->yes(),
+			// an arrow function that does not yield is not a generator, even when it returns one
+			$generatorType->isSuperTypeOf($returnType)->yes() && NodeScanner::nodeIsOrContainsYield($originalNode->expr),
 		);
 	}
 

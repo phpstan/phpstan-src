@@ -13,6 +13,7 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use function array_map;
 use function array_unique;
 use function array_values;
@@ -1262,6 +1263,7 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 	{
 		return [
 			__DIR__ . '/../../../conf/bleedingEdge.neon',
+			__DIR__ . '/bug-16052.neon',
 		];
 	}
 
@@ -1962,6 +1964,14 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertSame(12, $errors[1]->getLine());
 		$this->assertSame('Foreach value variable $item is never read.', $errors[2]->getMessage());
 		$this->assertSame(16, $errors[2]->getLine());
+	}
+
+	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order
+	#[RunInSeparateProcess]
+	public function testBug16052(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16052.php');
+		$this->assertNoErrors($errors);
 	}
 
 	/**

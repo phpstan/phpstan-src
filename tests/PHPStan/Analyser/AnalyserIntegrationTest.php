@@ -1974,6 +1974,18 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertNoErrors($errors);
 	}
 
+	public function testDeclareStrictTypesInMethod(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/declare-strict-types-in-method.php');
+		$this->assertCount(3, $errors);
+		$this->assertSame('Declare strict_types must be the very first statement.', $errors[0]->getMessage());
+		$this->assertSame(10, $errors[0]->getLine());
+		$this->assertSame('Declare strict_types must be the very first statement.', $errors[1]->getMessage());
+		$this->assertSame(15, $errors[1]->getLine());
+		$this->assertSame('Method DeclareStrictTypesInMethod\Foo::doBar() should return int but return statement is missing.', $errors[2]->getMessage());
+		$this->assertSame(15, $errors[2]->getLine());
+	}
+
 	/**
 	 * @param string[]|null $allAnalysedFiles
 	 * @return list<Error>

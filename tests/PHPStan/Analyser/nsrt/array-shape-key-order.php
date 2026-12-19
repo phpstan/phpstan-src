@@ -154,9 +154,9 @@ function positionsOfIntegerKeysInAnyOrder(bool $b): void
 function positionsOfKeysInAnyOrderMaybePreserved(array $s, array $m, array $i, bool $b): void
 {
 	// the keys may be renumbered by positions that are not known
-	assertType('array{array{int|string}, array{int|string}}', array_chunk($s, 1, $b));
-	assertType('array{int|string, int|string}', array_reverse($i, $b));
-	assertType('array{int|string}', array_slice($i, 0, 1, $b));
+	assertType('array{0: array{a?: int, b?: string}, 1: array{a?: int, b?: string}}|array{array{int|string}, array{int|string}}', array_chunk($s, 1, $b));
+	assertType('array{0: string, 1: int}|array{int|string, int|string}', array_reverse($i, $b));
+	assertType('array{1?: int, 0?: string}|array{int|string}', array_slice($i, 0, 1, $b));
 
 	// the string key keeps its name, the integer key is renumbered by a position that is not known
 	assertType("non-empty-array<0|'a', int|string>", array_reverse($m));

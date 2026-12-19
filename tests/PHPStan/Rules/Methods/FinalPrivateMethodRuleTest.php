@@ -89,8 +89,12 @@ class FinalPrivateMethodRuleTest extends RuleTestCase
 				8,
 			],
 			[
+				'Private method Bug8080\\AliasedAsPrivateAnyPhp83::bar() cannot be final as it is never overridden by other classes.',
+				8,
+			],
+			[
 				'Private method Bug8080\\UsesFinalPrivateSincePhp8::baz() cannot be final as it is never overridden by other classes.',
-				91,
+				102,
 			],
 		]);
 	}

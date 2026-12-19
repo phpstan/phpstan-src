@@ -43,6 +43,17 @@ if (PHP_VERSION_ID >= 80302 && PHP_VERSION_ID < 80317) {
 	}
 }
 
+if (PHP_VERSION_ID >= 80300 && PHP_VERSION_ID < 80400) {
+	class AliasedAsPrivateAnyPhp83
+	{
+
+		use FinalProtected {
+			FinalProtected::foo as private bar;
+		}
+
+	}
+}
+
 if (PHP_VERSION_ID >= 80317 && PHP_VERSION_ID < 80400) {
 	class AliasedAsPrivatePhp8317To83
 	{

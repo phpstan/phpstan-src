@@ -599,13 +599,21 @@ final class ClosureTypeResolver implements PerFileAnalysisResettable
 
 	/**
 	 * Whether every execution end of the closure body is a "never" terminator
-	 * (throw/exit) rather than a return: null when there were no execution ends,
-	 * false once a return (or non-terminating end) is seen.
+	 * (throw/exit) rather than a return: false once a return (or non-terminating
+	 * end) is seen.
+	 *
+	 * The walk emits an execution end where the body's statement list ends, so
+	 * with none every path left the body before its last statement - through a
+	 * return, gathered separately, or through a "never" terminator.
 	 *
 	 * @param list<ExecutionEndNode> $executionEnds
 	 */
 	private function deriveOnlyNeverExecutionEnds(array $executionEnds): ?bool
 	{
+		if ($executionEnds === []) {
+			return true;
+		}
+
 		$onlyNeverExecutionEnds = null;
 		foreach ($executionEnds as $node) {
 			if ($node->getStatementResult()->isAlwaysTerminating()) {

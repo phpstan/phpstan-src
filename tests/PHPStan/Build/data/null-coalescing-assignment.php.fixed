@@ -1,6 +1,6 @@
 <?php // lint >= 8.0
 
-namespace MemoizationProperty;
+namespace NullCoalescingAssignment;
 
 final class A
 {
@@ -10,18 +10,14 @@ final class A
 
 	public function getFoo()
 	{
-		if ($this->foo === null) {
-			$this->foo = random_bytes(1);
-		}
+		$this->foo ??= random_bytes(1);
 
 		return $this->foo;
 	}
 
 	public function getBar()
 	{
-		if ($this->bar === null) {
-			$this->bar = random_bytes(1);
-		}
+		$this->bar ??= random_bytes(1);
 
 		return $this->bar;
 	}
@@ -52,9 +48,7 @@ final class A
 
 	public function getBarReceiveParam(int $length)
 	{
-		if ($this->bar === null) {
-			$this->bar = random_bytes($length);
-		}
+		$this->bar ??= random_bytes($length);
 
 		return $this->bar;
 	}
@@ -82,9 +76,7 @@ final class A
 
 	public function printFoo(): void
 	{
-		if ($this->foo === null) {
-			$this->foo = random_bytes(1);
-		}
+		$this->foo ??= random_bytes(1);
 
 		echo $this->foo;
 	}
@@ -93,9 +85,7 @@ final class A
 
 	public static function singleton(): self
 	{
-		if (self::$singleton === null) {
-			self::$singleton = new self();
-		}
+		self::$singleton ??= new self();
 
 		return self::$singleton;
 	}
@@ -112,9 +102,7 @@ final class A
 
 	public function variable(?string $name): string
 	{
-		if ($name === null) {
-			$name = 'default';
-		}
+		$name ??= 'default';
 
 		return $name;
 	}
@@ -125,9 +113,7 @@ final class A
 			$name = 'foo';
 		}
 
-		if (!isset($name)) {
-			$name = 'default';
-		}
+		$name ??= 'default';
 
 		return $name;
 	}
@@ -137,9 +123,7 @@ final class A
 
 	public function issetArrayItem(string $a, string $b): string
 	{
-		if (!isset($this->items[$a][$b])) {
-			$this->items[$a][$b] = random_bytes(1);
-		}
+		$this->items[$a][$b] ??= random_bytes(1);
 
 		return $this->items[$a][$b];
 	}
@@ -186,12 +170,10 @@ final class A
 
 	public function multiLine(?array $items): array
 	{
-		if ($items === null) {
-			$items = array_merge(
-				['a' => random_bytes(1)],
-				['b' => random_bytes(1)],
-			);
-		}
+		$items ??= array_merge(
+			['a' => random_bytes(1)],
+			['b' => random_bytes(1)],
+		);
 
 		return $items;
 	}
@@ -199,10 +181,8 @@ final class A
 	public function keepComments(?string $name): string
 	{
 		// comment above
-		if ($name === null) {
-			// comment inside
-			$name = 'default';
-		}
+		// comment inside
+		$name ??= 'default';
 
 		return $name;
 	}

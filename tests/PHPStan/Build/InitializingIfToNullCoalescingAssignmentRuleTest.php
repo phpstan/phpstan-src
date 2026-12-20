@@ -9,19 +9,19 @@ use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
- * @extends RuleTestCase<MemoizationPropertyRule>
+ * @extends RuleTestCase<InitializingIfToNullCoalescingAssignmentRule>
  */
-final class MemoizationPropertyRuleTest extends RuleTestCase
+final class InitializingIfToNullCoalescingAssignmentRuleTest extends RuleTestCase
 {
 
 	protected function getRule(): Rule
 	{
-		return new MemoizationPropertyRule(self::getContainer()->getByType(FileHelper::class), self::getContainer()->getByType(ExprPrinter::class), false);
+		return new InitializingIfToNullCoalescingAssignmentRule(self::getContainer()->getByType(FileHelper::class), self::getContainer()->getByType(ExprPrinter::class), false);
 	}
 
 	public function testRule(): void
 	{
-		$this->analyse([__DIR__ . '/data/memoization-property.php'], [
+		$this->analyse([__DIR__ . '/data/null-coalescing-assignment.php'], [
 			[
 				'This initializing if statement can be replaced with null coalescing assignment operator (??=).',
 				13,
@@ -68,7 +68,7 @@ final class MemoizationPropertyRuleTest extends RuleTestCase
 	#[RequiresPhp('>= 8.0.0')]
 	public function testFix(): void
 	{
-		$this->fix(__DIR__ . '/data/memoization-property.php', __DIR__ . '/data/memoization-property.php.fixed');
+		$this->fix(__DIR__ . '/data/null-coalescing-assignment.php', __DIR__ . '/data/null-coalescing-assignment.php.fixed');
 	}
 
 }

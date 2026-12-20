@@ -35,7 +35,7 @@ use function str_starts_with;
 /**
  * @implements Rule<If_>
  */
-final class MemoizationPropertyRule implements Rule
+final class InitializingIfToNullCoalescingAssignmentRule implements Rule
 {
 
 	public function __construct(private FileHelper $fileHelper, private ExprPrinter $exprPrinter, private bool $skipTests = true)
@@ -89,7 +89,7 @@ final class MemoizationPropertyRule implements Rule
 					['comments' => [...$node->getComments(), ...$stmt->getComments()]],
 				);
 			})
-			->identifier('phpstan.memoizationProperty');
+			->identifier('phpstan.nullCoalescingAssignment');
 
 		return [
 			$errorBuilder->build(),

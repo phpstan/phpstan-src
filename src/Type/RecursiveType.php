@@ -229,19 +229,25 @@ final class RecursiveType implements CompoundType
 			return null;
 		}
 
-		$id = self::freeId($next);
-		$reference = new RecursiveTypeReference($id, null);
+		// most passes nest nothing, so the id of the references is picked only once there is one
 		$found = false;
-		$body = self::mapNested($next, static function (Type $type) use ($previous, $reference, &$found): ?Type {
-			if (!$type->equals($previous)) {
+		self::mapNested($next, static function (Type $type) use ($previous, &$found): ?Type {
+			if (!$found && !$type->equals($previous)) {
 				return null;
 			}
 
 			$found = true;
-			return $reference;
+			return $type;
 		});
+		if (!$found) {
+			return null;
+		}
 
-		return $found ? self::holdingBoth($body, $id, $previous, $next) : null;
+		$id = self::freeId($next);
+		$reference = new RecursiveTypeReference($id, null);
+		$body = self::mapNested($next, static fn (Type $type): ?Type => $type->equals($previous) ? $reference : null);
+
+		return self::holdingBoth($body, $id, $previous, $next);
 	}
 
 	/**

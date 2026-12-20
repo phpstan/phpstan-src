@@ -2906,21 +2906,15 @@ final class AssignHandler implements ExprHandler
 
 		// after `$c = $c->parent` the expression `$c->parent` names the new value's
 		// property, not the one the narrowing was about
-		foreach ((new NodeFinder())->findInstanceOf([$expr], Variable::class) as $readVariable) {
-			if ($readVariable->name === $variableName) {
-				return false;
-			}
-		}
-
 		if ($expr instanceof Variable) {
-			return is_string($expr->name);
+			return is_string($expr->name) && $expr->name !== $variableName;
 		}
 
 		if (
 			$expr instanceof PropertyFetch
 			|| $expr instanceof ArrayDimFetch
 		) {
-			return true;
+			return !self::readsVariable($expr, $variableName);
 		}
 
 		if (
@@ -2939,10 +2933,22 @@ final class AssignHandler implements ExprHandler
 			// falsey-scalar loop producing `$this->nullable() === null` narrowings), the
 			// projection would survive across subsequent reassignments of the target
 			// expression and wrongly re-narrow fresh calls — so skip it.
-			return $expr !== $assignedExpr;
+			return $expr !== $assignedExpr && !self::readsVariable($expr, $variableName);
 		}
 
-		return count($rhsImpurePoints) === 0;
+		return count($rhsImpurePoints) === 0 && !self::readsVariable($expr, $variableName);
+	}
+
+	/** Searched last, as the checks before it settle most expressions without walking them. */
+	private static function readsVariable(Expr $expr, string $variableName): bool
+	{
+		foreach ((new NodeFinder())->findInstanceOf([$expr], Variable::class) as $readVariable) {
+			if ($readVariable->name === $variableName) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

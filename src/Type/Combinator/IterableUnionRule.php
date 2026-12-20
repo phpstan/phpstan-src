@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\IterableType;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeKind;
@@ -14,6 +15,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/IterableUnionRule.cpp')]
 final class IterableUnionRule implements UnionRule
 {
 

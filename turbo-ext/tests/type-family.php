@@ -4943,6 +4943,239 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 }
 
 
+// ---- ArrayUnion / the array union rules / ArrayWidening and its steps ----
+// the static helpers, every rule's and step's apply() on lists of members
+// (which members come back as the very objects passed in, too), and
+// TypeCombinator::union() and widen() over the arrays they merge, with and
+// without bleeding edge (OverlappingArrayUnionRule, GeneralArrayUnionRule)
+{
+	$r = [];
+	$tc = \PHPStan\Type\TypeCombinator::class;
+	$auAttempt = static function (callable $cb) use ($view): mixed {
+		try {
+			return $view($cb());
+		} catch (\Throwable $e) {
+			return ['throws', get_class($e)];
+		}
+	};
+	// a result list: each member and the index of the input it is, or false
+	$auMembers = static function (array $result, array $input) use ($view): array {
+		$members = [];
+		foreach ($result as $key => $member) {
+			$members[] = [$key, $view($member), array_search($member, $input, true)];
+		}
+		return $members;
+	};
+	$auKey = static fn (int|string $key): \PHPStan\Type\Type => is_int($key) ? new \PHPStan\Type\Constant\ConstantIntegerType($key) : new \PHPStan\Type\Constant\ConstantStringType($key);
+	$auShape = static function (array $entries, array $optionalKeys = []) use ($auKey): \PHPStan\Type\Type {
+		$builder = \PHPStan\Type\Constant\ConstantArrayTypeBuilder::createEmpty();
+		$i = 0;
+		foreach ($entries as $key => $valueType) {
+			$builder->setOffsetValueType($auKey($key), $valueType, in_array($i, $optionalKeys, true));
+			$i++;
+		}
+		return $builder->getArray();
+	};
+	$auUnsealed = static function (array $entries, \PHPStan\Type\Type $keyType, \PHPStan\Type\Type $valueType) use ($auKey): \PHPStan\Type\Type {
+		$builder = \PHPStan\Type\Constant\ConstantArrayTypeBuilder::createEmpty();
+		foreach ($entries as $key => $entryType) {
+			$builder->setOffsetValueType($auKey($key), $entryType);
+		}
+		$builder->makeUnsealed($keyType, $valueType);
+		return $builder->getArray();
+	};
+	$int = new \PHPStan\Type\IntegerType();
+	$string = new \PHPStan\Type\StringType();
+	$mixed = new \PHPStan\Type\MixedType();
+	$one = new \PHPStan\Type\Constant\ConstantIntegerType(1);
+	$two = new \PHPStan\Type\Constant\ConstantIntegerType(2);
+	$x = new \PHPStan\Type\Constant\ConstantStringType('x');
+	$auList = static fn (\PHPStan\Type\Type $valueType): \PHPStan\Type\Type => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType(\PHPStan\Type\IntegerRangeType::createAllGreaterThanOrEqualTo(0), $valueType), new \PHPStan\Type\Accessory\AccessoryArrayListType()]);
+	$auScope = \PHPStan\Type\Generic\TemplateTypeScope::createWithFunction('arrayUnion');
+	$auKeyTemplate = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey("array<K of 'a'|'b', list<K>>"), 'K', new \PHPStan\Type\UnionType([new \PHPStan\Type\Constant\ConstantStringType('a'), new \PHPStan\Type\Constant\ConstantStringType('b')]), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant());
+	$auKeyTemplateR = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithArrayKey("array<R of 'a'|'b', list<R>>"), 'R', new \PHPStan\Type\UnionType([new \PHPStan\Type\Constant\ConstantStringType('a'), new \PHPStan\Type\Constant\ConstantStringType('b')]), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant());
+	$arrays = [
+		'shapeA1' => $auShape(['a' => $one]),
+		'shapeA2' => $auShape(['a' => $two]),
+		'shapeAInt' => $auShape(['a' => $int]),
+		'shapeAB' => $auShape(['a' => $one, 'b' => $x]),
+		'shapeABOptional' => $auShape(['a' => $one, 'b' => $x], [1]),
+		'shapeBA' => $auShape(['b' => $x, 'a' => $one]),
+		'shapeB' => $auShape(['b' => $string]),
+		'shapeC' => $auShape(['c' => new \PHPStan\Type\BooleanType()]),
+		'list12' => $auShape([0 => $one, 1 => $two]),
+		'list123' => $auShape([0 => $one, 1 => $two, 2 => new \PHPStan\Type\Constant\ConstantIntegerType(3)]),
+		'listOptional' => $auShape([0 => $int, 1 => $int], [1]),
+		'empty' => $auShape([]),
+		'nested1' => $auShape(['a' => $auShape(['b' => $one])]),
+		'nested2' => $auShape(['a' => $auShape(['b' => $two])]),
+		'floatValue' => $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(1.5)]),
+		'negativeZero' => $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(-0.0)]),
+		'zero' => $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(0.0)]),
+		'scalars' => $auShape(['t' => new \PHPStan\Type\Constant\ConstantBooleanType(true), 'n' => new \PHPStan\Type\NullType(), 's' => new \PHPStan\Type\Constant\ConstantStringType("q\"\0")]),
+		'intKey' => $auShape([5 => $x]),
+		'digitsKey' => $auShape(['5x' => $x]),
+		'unionValue' => $auShape(['a' => new \PHPStan\Type\UnionType([$one, $two])]),
+		'unsealed' => $auUnsealed(['k' => $int], $string, $int),
+		'unsealedK' => $auUnsealed(['k' => $int, 'l' => $string], $string, $int),
+		'unsealedOnly' => $auUnsealed([], $int, $string),
+		'arrayIntString' => new \PHPStan\Type\ArrayType($int, $string),
+		'arrayStringInt' => new \PHPStan\Type\ArrayType($string, $int),
+		'arrayMixed' => new \PHPStan\Type\ArrayType($mixed, $mixed),
+		'arrayNever' => new \PHPStan\Type\ArrayType(new \PHPStan\Type\NeverType(), new \PHPStan\Type\NeverType()),
+		'listInt' => $auList($int),
+		'listString' => $auList($string),
+		'nonEmpty' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($string, $string), new \PHPStan\Type\Accessory\NonEmptyArrayType()]),
+		'oversized' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($int, $string), new \PHPStan\Type\Accessory\NonEmptyArrayType(), new \PHPStan\Type\Accessory\OversizedArrayType()]),
+		'arrayOfArrays' => new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\ArrayType($int, $int)),
+		'arrayOfStringArrays' => new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\ArrayType($string, $string)),
+		'arrayOfShapes' => new \PHPStan\Type\ArrayType($int, $auShape(['a' => $int])),
+		'offsetValueInt' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($string, $mixed), new \PHPStan\Type\Accessory\HasOffsetValueType(new \PHPStan\Type\Constant\ConstantStringType('a'), $int), new \PHPStan\Type\Accessory\NonEmptyArrayType()]),
+		'offsetValueString' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($string, $mixed), new \PHPStan\Type\Accessory\HasOffsetValueType(new \PHPStan\Type\Constant\ConstantStringType('a'), $string), new \PHPStan\Type\Accessory\NonEmptyArrayType()]),
+		'hasOffset' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($string, $int), new \PHPStan\Type\Accessory\HasOffsetType(new \PHPStan\Type\Constant\ConstantStringType('a')), new \PHPStan\Type\Accessory\NonEmptyArrayType()]),
+		'templateArray' => \PHPStan\Type\Generic\TemplateTypeFactory::create($auScope, 'A', new \PHPStan\Type\ArrayType($mixed, $mixed), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()),
+		'templateArrayInt' => \PHPStan\Type\Generic\TemplateTypeFactory::create($auScope, 'B', new \PHPStan\Type\ArrayType($int, $int), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()),
+		'keyTemplate' => new \PHPStan\Type\ArrayType($auKeyTemplate, $auList($auKeyTemplate)),
+		'keyTemplateRenamed' => new \PHPStan\Type\ArrayType($auKeyTemplateR, $auList($auKeyTemplateR)),
+	];
+	$others = [
+		'int' => $int,
+		'one' => $one,
+		'foo' => new \PHPStan\Type\Constant\ConstantStringType('foo'),
+		'null' => new \PHPStan\Type\NullType(),
+		'iterableIntString' => new \PHPStan\Type\IterableType($int, $string),
+		'iterableStringInt' => new \PHPStan\Type\IterableType($string, $int),
+		'iterableMixed' => new \PHPStan\Type\IterableType($mixed, $mixed),
+	];
+	$rules = [
+		\PHPStan\Type\Combinator\ShapeUnionRule::class,
+		\PHPStan\Type\Combinator\FoldedShapeUnionRule::class,
+		\PHPStan\Type\Combinator\GeneralArrayUnionRule::class,
+		\PHPStan\Type\Combinator\MergedGeneralArrayUnionRule::class,
+		\PHPStan\Type\Combinator\OverlappingArrayUnionRule::class,
+		\PHPStan\Type\Combinator\AbsorbedArrayUnionRule::class,
+		\PHPStan\Type\Combinator\IterableUnionRule::class,
+	];
+	$steps = [
+		\PHPStan\Type\Combinator\GeneralArrayWidening::class,
+		\PHPStan\Type\Combinator\SameKeysShapeWidening::class,
+		\PHPStan\Type\Combinator\SharedKeyShapeWidening::class,
+		\PHPStan\Type\Combinator\OversizedArrayWidening::class,
+	];
+	foreach ([...$rules, ...$steps, \PHPStan\Type\Combinator\ArrayUnion::class, \PHPStan\Type\Combinator\ArrayWidening::class] as $class) {
+		$observations["native $class"] = (new ReflectionMethod($class, method_exists($class, 'apply') ? 'apply' : ($class === \PHPStan\Type\Combinator\ArrayUnion::class ? 'reduceShapes' : 'widen')))->isInternal();
+	}
+	foreach ($rules as $class) {
+		$rule = new $class();
+		$r["$class getKindMask"] = $rule->getKindMask();
+		$r["$class mergesConstantScalarValues"] = $rule->mergesConstantScalarValues();
+	}
+	$r['constants'] = [\PHPStan\Type\Combinator\GeneralArrayUnionRule::GENERAL_ARRAYS_LIMIT, \PHPStan\Type\Combinator\ArrayWidening::UNION_SHAPES_LIMIT];
+
+	// the lists: every pair of arrays and of an array and another member,
+	// a sample of triples, and lists built to reach each rule's paths
+	$lists = [];
+	foreach ($arrays as $aName => $a) {
+		foreach ($arrays as $bName => $b) {
+			$lists["$aName $bName"] = [$a, $b];
+		}
+		foreach ($others as $bName => $b) {
+			$lists["$aName $bName"] = [$a, $b];
+			$lists["$bName $aName"] = [$b, $a];
+		}
+	}
+	$tripleNames = ['shapeA2', 'shapeAB', 'shapeABOptional', 'listOptional', 'empty', 'unsealed', 'listInt', 'oversized', 'offsetValueInt', 'keyTemplate'];
+	foreach ($tripleNames as $aName) {
+		foreach ($tripleNames as $bName) {
+			foreach ($tripleNames as $cName) {
+				$lists["$aName $bName $cName"] = [$arrays[$aName], $arrays[$bName], $arrays[$cName]];
+			}
+		}
+	}
+	$lists['shapes of one key'] = array_map(static fn (int $i) => $auShape(['k' => new \PHPStan\Type\Constant\ConstantIntegerType($i)]), range(1, 20));
+	$lists['shapes of growing keys'] = array_map(static fn (int $i) => $auShape(array_fill_keys(array_map(static fn (int $k) => 'k' . $k, range(0, $i)), $one)), range(0, 10));
+	$lists['shapes differing at one key'] = array_map(static fn (int $i) => $auShape(['a' => $one, 'b' => new \PHPStan\Type\Constant\ConstantIntegerType($i % 3), 'c' => new \PHPStan\Type\Constant\ConstantStringType('c' . ($i % 2))]), range(1, 12));
+	$lists['lists of growing length'] = array_map(static fn (int $i) => $auShape(array_fill(0, $i, $int)), range(0, 8));
+	$lists['optional and required'] = [$auShape(['a' => $int, 'b' => $string], [1]), $auShape(['a' => $int]), $auShape(['a' => $int, 'b' => $string, 'c' => $one], [2]), $auShape(['a' => $int, 'c' => $one])];
+	$lists['unsealed mix'] = [$arrays['unsealed'], $arrays['unsealedK'], $arrays['unsealedOnly'], $arrays['empty'], $arrays['shapeA1'], $auUnsealed(['k' => $int, 'm' => $one], $string, $int)];
+	$lists['oversized and empties'] = [$arrays['oversized'], $arrays['empty'], $arrays['shapeA1'], $auShape([]), $arrays['listInt']];
+	$lists['general kinds'] = [
+		new \PHPStan\Type\ArrayType($int, $int), new \PHPStan\Type\ArrayType($int, $string), new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\BooleanType()),
+		new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\FloatType()), new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\NullType()), new \PHPStan\Type\ArrayType($string, $int),
+		new \PHPStan\Type\ArrayType($string, $string), new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\BooleanType()), new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\FloatType()),
+		new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\NullType()), new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, $int)), new \PHPStan\Type\ArrayType($string, new \PHPStan\Type\ArrayType($string, $string)),
+		$auShape(['a' => $one]), $auList($string),
+	];
+	$lists['nested general kinds'] = [
+		new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, $int)), new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, $string)),
+		new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, $int))), new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\ArrayType($int, $string))),
+		$auShape(['a' => new \PHPStan\Type\ArrayType($int, $string)]), $auShape([]),
+	];
+	$lists['iterables and arrays'] = [$others['iterableIntString'], $arrays['arrayIntString'], $others['int'], $others['iterableStringInt'], $arrays['listString'], $others['iterableMixed']];
+	$lists['absorbed by iterable'] = [$others['iterableMixed'], $arrays['shapeA1'], $arrays['arrayIntString'], $others['one'], $others['foo'], $arrays['templateArray']];
+	$lists['shared key records'] = array_map(static fn (int $i) => $auShape(['id' => new \PHPStan\Type\Constant\ConstantIntegerType($i), 'k' . ($i % 5) => $x, 'name' => new \PHPStan\Type\Constant\ConstantStringType('n' . $i)], $i % 3 === 0 ? [2] : []), range(1, 24));
+	$lists['disjoint maps'] = array_map(static fn (int $i) => $auShape(array_fill_keys(array_map(static fn (int $k) => 'm' . $i . '_' . $k, range(0, 3)), $one)), range(1, 20));
+	$lists['holder of all keys'] = [...array_map(static fn (int $i) => $auShape(['p' . $i => $one]), range(1, 18)), $auShape(array_fill_keys(array_map(static fn (int $i) => 'p' . $i, range(1, 18)), $two), [0, 1, 2])];
+	$lists['many values'] = array_map(static fn (int $i) => $auShape(['a' => new \PHPStan\Type\Constant\ConstantIntegerType($i), 'b' => new \PHPStan\Type\Constant\ConstantStringType('s' . $i), 'c' => $auShape(['d' => new \PHPStan\Type\Constant\ConstantIntegerType($i * 2)])]), range(1, 140));
+	$lists['nested shapes in values'] = array_map(static fn (int $i) => $auShape(['row' => $auShape(['a' => new \PHPStan\Type\Constant\ConstantIntegerType($i), 'b' => $auShape([])]), 'k' . ($i % 7) => new \PHPStan\Type\Constant\ConstantStringType('v' . $i)]), range(1, 40));
+	$lists['union members'] = [new \PHPStan\Type\UnionType([$auShape(['a' => $one]), $auShape(['b' => $one])]), ...array_map(static fn (int $i) => $auShape(['z' . $i => $one]), range(1, 20)), new \PHPStan\Type\UnionType([$int, $auShape(['q' => $one])])];
+	$lists['template shapes'] = [...array_map(static fn (int $i) => $auShape(['t' => new \PHPStan\Type\Constant\ConstantIntegerType($i)]), range(1, 18)), $arrays['templateArray'], $arrays['templateArrayInt']];
+	$lists['key templates'] = [$arrays['keyTemplate'], $arrays['keyTemplateRenamed'], $arrays['empty']];
+	$lists['float and zero'] = [$arrays['floatValue'], $arrays['negativeZero'], $arrays['zero'], $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(1.5)]), $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(0.1)]), $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(1e25)])];
+	$lists['numeric keys'] = [$arrays['intKey'], $arrays['digitsKey'], $auShape([5 => $x, 6 => $x]), $auShape(['5x' => $x, '6' => $x]), $auShape([5 => $one])];
+
+	foreach ($lists as $name => $list) {
+		$r["getArrayMembers $name"] = $auAttempt(static fn () => array_map($view, \PHPStan\Type\Combinator\ArrayUnion::getArrayMembers($list)));
+		$mergeable = \PHPStan\Type\Combinator\ArrayUnion::getMergeableArrays($list);
+		$r["getMergeableArrays $name"] = [array_keys($mergeable[0]), $mergeable[1]];
+		$mergeableList = array_values($mergeable[0]);
+		$accessoryTypes = \PHPStan\Type\Combinator\ArrayUnion::getCommonAccessoryTypes($mergeableList);
+		$r["getCommonAccessoryTypes $name"] = array_map($view, $accessoryTypes);
+		$r["getGeneralArrays $name"] = array_map($view, \PHPStan\Type\Combinator\GeneralArrayUnionRule::getGeneralArrays($list));
+		$r["replaceArrayMembers $name"] = $auMembers(\PHPStan\Type\Combinator\ArrayUnion::replaceArrayMembers($list, $mergeable[0] + $mergeable[1], [$int]), $list);
+		if ($mergeableList !== []) {
+			$r["reduceShapes $name"] = $auAttempt(static fn () => $auMembers(\PHPStan\Type\Combinator\ArrayUnion::reduceShapes($mergeableList), $mergeableList));
+			$r["mergeIntoGeneralArray $name"] = $auAttempt(static fn () => \PHPStan\Type\Combinator\ArrayUnion::mergeIntoGeneralArray($mergeableList));
+			$r["mergeIntoGeneralArray widen $name"] = $auAttempt(static fn () => \PHPStan\Type\Combinator\ArrayUnion::mergeIntoGeneralArray($mergeableList, true));
+			foreach ($mergeableList as $i => $member) {
+				$withAccessories = \PHPStan\Type\Combinator\ArrayUnion::withAccessoryTypes($member, $accessoryTypes);
+				$r["withAccessoryTypes $name $i"] = [$view($withAccessories), $withAccessories === $member];
+			}
+		}
+		foreach ($rules as $class) {
+			$r["$class $name"] = $auAttempt(static fn () => $auMembers((new $class())->apply($list, []), $list));
+		}
+		foreach ($steps as $class) {
+			$r["$class $name"] = $auAttempt(static fn () => $auMembers((new $class())->apply($list), $list));
+		}
+		$r["ArrayWidening::widen $name"] = $auAttempt(static fn () => $auMembers(\PHPStan\Type\Combinator\ArrayWidening::widen($list), $list));
+		$r["ArrayWidening::isWithinLimit $name"] = \PHPStan\Type\Combinator\ArrayWidening::isWithinLimit($list);
+		foreach ($list as $i => $member) {
+			$shape = \PHPStan\Type\Combinator\ArrayWidening::asShape($member);
+			$r["asShape $name $i"] = $shape === null ? null : $shape === $member;
+			if ($shape === null) {
+				continue;
+			}
+			$widened = \PHPStan\Type\Combinator\ArrayWidening::widenValueTypes($shape);
+			$r["widenValueTypes $name $i"] = [$view($widened), $widened === $shape];
+		}
+		foreach ([false, true] as $bleedingEdge) {
+			$label = $bleedingEdge ? 'bleeding-edge ' : '';
+			\PHPStan\DependencyInjection\BleedingEdgeToggle::withBleedingEdge($bleedingEdge, static function () use (&$r, $auAttempt, $tc, $list, $name, $label, $view): void {
+				$r["{$label}union $name"] = $auAttempt(static fn () => $tc::union(...$list));
+				$r["{$label}union reversed $name"] = $auAttempt(static fn () => $tc::union(...array_reverse($list)));
+				$r["{$label}widen $name"] = $auAttempt(static fn () => $tc::widen(new \PHPStan\Type\UnionType($list)));
+				$r["{$label}widen union $name"] = $auAttempt(static fn () => $tc::widen($tc::union(...$list)));
+			});
+		}
+	}
+
+	foreach ($r as $key => $value) {
+		$observations["array union $key"] = $value;
+	}
+}
+
+
 // ---- TemplateTypeVariance ----
 // isValidVariance() over every variance, strict and not, on pairs of
 // template types (same/different scope and name), mixed, benevolent unions,

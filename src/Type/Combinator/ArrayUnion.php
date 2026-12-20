@@ -3,6 +3,7 @@
 namespace PHPStan\Type\Combinator;
 
 use PHPStan\TrinaryLogic;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\Accessory\HasOffsetType;
@@ -45,6 +46,7 @@ use function sprintf;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/ArrayUnion.cpp')]
 final class ArrayUnion
 {
 

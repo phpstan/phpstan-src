@@ -230,7 +230,12 @@ final class LocalTypeAliasesCheck
 			}
 
 			$importedTemplateTypes = [];
-			TypeTraverser::map($typeAliases[$importedAlias]->resolve($this->typeNodeResolver), static function (Type $type, callable $traverse) use ($importedFromReflection, &$importedTemplateTypes): Type {
+			$importedType = $typeAliases[$importedAlias]->resolve($this->typeNodeResolver);
+			// a type with no template refers to none of the class it is imported from
+			if (!$importedType->hasTemplateOrLateResolvableType()) {
+				continue;
+			}
+			TypeTraverser::map($importedType, static function (Type $type, callable $traverse) use ($importedFromReflection, &$importedTemplateTypes): Type {
 				if (
 					$type instanceof TemplateType
 					&& $type->getScope()->getFunctionName() === null

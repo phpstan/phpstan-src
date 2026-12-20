@@ -1966,7 +1966,12 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertSame(16, $errors[2]->getLine());
 	}
 
-	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order
+	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order.
+	// PHPUnit 9 reads the annotation and would otherwise re-include every file the parent process loaded,
+	// fixtures that fail to load on purpose among them; PHPUnit 10+ does not preserve global state by default
+	/**
+	 * @preserveGlobalState disabled
+	 */
 	#[RunInSeparateProcess]
 	public function testBug16052(): void
 	{

@@ -1,0 +1,9 @@
+<?php
+
+/**
+ * @phpstan-template LocalOnly of bool
+ * @phpstan-param LocalOnly $local_only
+ * @phpstan-return (LocalOnly is false ? ($name is 'APP_ENV'|'APP_SECRET' ? non-empty-string : string|false) : string|false)
+ */
+function getenv(string $name, bool $local_only = false): string|false
+{}

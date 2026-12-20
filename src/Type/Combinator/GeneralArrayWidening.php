@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\TypeCombinator;
 use function count;
 
@@ -13,6 +14,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/GeneralArrayWidening.cpp')]
 final class GeneralArrayWidening implements WideningStep
 {
 

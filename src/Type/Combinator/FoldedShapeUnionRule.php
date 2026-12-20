@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\TypeKind;
 use function array_values;
 
@@ -13,6 +14,7 @@ use function array_values;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/FoldedShapeUnionRule.cpp')]
 final class FoldedShapeUnionRule implements UnionRule
 {
 

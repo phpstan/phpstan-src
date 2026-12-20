@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ScalarUnion;
 use PHPStan\Type\TypeKind;
 use function array_key_first;
@@ -18,6 +19,7 @@ use function spl_object_id;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/StringUnionRule.cpp')]
 final class StringUnionRule implements UnionRule
 {
 

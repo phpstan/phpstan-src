@@ -2,7 +2,7 @@
 
 namespace PHPStan\Type;
 
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeVariance;
@@ -19,7 +19,7 @@ use function array_keys;
  *
  * @internal
  */
-#[ReferencedByTurboExtension(key: 'objectAlgebra')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/ObjectAlgebra.cpp')]
 final class ObjectAlgebra
 {
 

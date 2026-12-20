@@ -19,9 +19,7 @@ return static function (array $manifest, array $classMap): array {
 	$root = dirname(__DIR__, 2);
 	$copies = [
 		'PHPStan\\Type\\TypeCombinator' => $root . '/src/Type/TypeCombinator.php',
-		'PHPStan\\Type\\ScalarUnion' => $root . '/src/Type/ScalarUnion.php',
 		'PHPStan\\Type\\StringRefinement' => $root . '/src/Type/StringRefinement.php',
-		'PHPStan\\Type\\SubtractionAlgebra' => $root . '/src/Type/SubtractionAlgebra.php',
 		'PHPStan\\Type\\ArrayAlgebra' => $root . '/src/Type/ArrayAlgebra.php',
 		'PHPStan\\Type\\IntersectionAlgebra' => $root . '/src/Type/IntersectionAlgebra.php',
 		'PHPStan\\Type\\ClassStringAlgebra' => $root . '/src/Type/ClassStringAlgebra.php',
@@ -46,7 +44,6 @@ return static function (array $manifest, array $classMap): array {
 		'PHPStan\\Type\\Combinator\\SameKeysShapeWidening' => $root . '/src/Type/Combinator/SameKeysShapeWidening.php',
 		'PHPStan\\Type\\Combinator\\SharedKeyShapeWidening' => $root . '/src/Type/Combinator/SharedKeyShapeWidening.php',
 		'PHPStan\\Type\\Combinator\\ArrayUnion' => $root . '/src/Type/Combinator/ArrayUnion.php',
-		'PHPStan\\Type\\Combinator\\BooleanUnionRule' => $root . '/src/Type/Combinator/BooleanUnionRule.php',
 		'PHPStan\\Type\\Combinator\\DuplicateIntersectRule' => $root . '/src/Type/Combinator/DuplicateIntersectRule.php',
 		'PHPStan\\Type\\Combinator\\ExactIntersectRule' => $root . '/src/Type/Combinator/ExactIntersectRule.php',
 		'PHPStan\\Type\\Combinator\\OffsetValueLimitIntersectRule' => $root . '/src/Type/Combinator/OffsetValueLimitIntersectRule.php',
@@ -55,16 +52,12 @@ return static function (array $manifest, array $classMap): array {
 		'PHPStan\\Type\\Combinator\\GeneralArrayUnionRule' => $root . '/src/Type/Combinator/GeneralArrayUnionRule.php',
 		'PHPStan\\Type\\Combinator\\IterableUnionRule' => $root . '/src/Type/Combinator/IterableUnionRule.php',
 		'PHPStan\\Type\\Combinator\\MergedGeneralArrayUnionRule' => $root . '/src/Type/Combinator/MergedGeneralArrayUnionRule.php',
-		'PHPStan\\Type\\Combinator\\NumberUnionRule' => $root . '/src/Type/Combinator/NumberUnionRule.php',
 		'PHPStan\\Type\\Combinator\\OverlappingArrayUnionRule' => $root . '/src/Type/Combinator/OverlappingArrayUnionRule.php',
 		'PHPStan\\Type\\Combinator\\ShapeUnionRule' => $root . '/src/Type/Combinator/ShapeUnionRule.php',
-		'PHPStan\\Type\\Combinator\\SingleValueUnionRule' => $root . '/src/Type/Combinator/SingleValueUnionRule.php',
-		'PHPStan\\Type\\Combinator\\StringUnionRule' => $root . '/src/Type/Combinator/StringUnionRule.php',
-		'PHPStan\\Type\\Combinator\\SubsumptionUnionRule' => $root . '/src/Type/Combinator/SubsumptionUnionRule.php',
 	];
 	if (class_exists('PHPStanTurbo\\TypeCombinator', false)) {
 		$classMap['typeCombinator'] = 'PHPStanTurbo\\TypeCombinator';
-		$classMap['subtractionAlgebra'] = 'PHPStanTurbo\\SubtractionAlgebra';
+		$classMap['stringRefinement'] = 'PHPStanTurbo\\StringRefinement';
 		$classMap['arrayAlgebra'] = 'PHPStanTurbo\\ArrayAlgebra';
 		$classMap['intersectionAlgebra'] = 'PHPStanTurbo\\IntersectionAlgebra';
 		$classMap['classStringAlgebra'] = 'PHPStanTurbo\\ClassStringAlgebra';
@@ -137,7 +130,7 @@ return static function (array $manifest, array $classMap): array {
 	}
 
 	$classMap['typeCombinator'] = 'PHPStanTurbo\\TypeCombinator';
-	$classMap['subtractionAlgebra'] = 'PHPStanTurbo\\SubtractionAlgebra';
+	$classMap['stringRefinement'] = 'PHPStanTurbo\\StringRefinement';
 	$classMap['arrayAlgebra'] = 'PHPStanTurbo\\ArrayAlgebra';
 	$classMap['intersectionAlgebra'] = 'PHPStanTurbo\\IntersectionAlgebra';
 	$classMap['classStringAlgebra'] = 'PHPStanTurbo\\ClassStringAlgebra';

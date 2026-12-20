@@ -848,6 +848,16 @@ zv::Val pt_float_range_from_interval(double min, double max)
 	return FloatRangeType::fromInterval(min, max);
 }
 
+zend_long pt_float_range_to_ordinal(double value)
+{
+	return FloatRangeType::toOrdinal(value);
+}
+
+double pt_float_range_from_ordinal(zend_long ordinal)
+{
+	return FloatRangeType::fromOrdinal(ordinal);
+}
+
 zv::Val pt_float_range_create_all(double value, bool greater, bool orEqual)
 {
 	if (greater) return orEqual ? FloatRangeType::createAllGreaterThanOrEqualTo(value) : FloatRangeType::createAllGreaterThan(value);

@@ -2,7 +2,7 @@
 
 namespace PHPStan\Type\Generic;
 
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ObjectAlgebra;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\SubtractionAlgebra;
@@ -23,7 +23,7 @@ use function strtolower;
  *
  * @internal
  */
-#[ReferencedByTurboExtension(key: 'genericObjectAlgebra')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/GenericObjectAlgebra.cpp')]
 final class GenericObjectAlgebra
 {
 

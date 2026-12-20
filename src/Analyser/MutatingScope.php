@@ -1178,7 +1178,14 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		$result = $exprResult;
-		if ($result === null || (!$containsNullsafe && (!$result->answersOnScope($this, false) || !$result->answersOnScope($this, true)))) {
+		if (
+			$result === null
+			|| (
+				$expr instanceof CallLike
+				&& !$containsNullsafe
+				&& (!$result->answersOnScope($this, false) || !$result->answersOnScope($this, true))
+			)
+		) {
 			// A call may have been evaluated on a narrower branch. Reprocess it
 			// on the application scope when the result cannot answer there.
 			// One walk answers both flavours, including for synthetic subjects.

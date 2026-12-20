@@ -2691,9 +2691,15 @@ public:
 
 		bool answers = !exprResult.isNull();
 		if (answers && !containsNullsafe) {
-			if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), false, answers))) return zv::Val();
-			if (answers) {
-				if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), true, answers))) return zv::Val();
+			zval exprZv;
+			ZVAL_OBJ(&exprZv, expr);
+			bool isCallLike;
+			if (UNEXPECTED(!isInstance(zv::Ref(&exprZv), PT_CLASS_CALL_LIKE, isCallLike))) return zv::Val();
+			if (isCallLike) {
+				if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), false, answers))) return zv::Val();
+				if (answers) {
+					if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), true, answers))) return zv::Val();
+				}
 			}
 		}
 

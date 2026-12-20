@@ -188,6 +188,10 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 		}
 
 		if ($secondArgValues === []) {
+			if (!$this->jsonDecodeRecursiveType) {
+				return TrinaryLogic::createNo();
+			}
+
 			// an argument of an unknown value may decode objects as arrays or not
 			return TrinaryLogic::createMaybe();
 		}

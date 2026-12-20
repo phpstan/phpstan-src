@@ -35,6 +35,20 @@ final class FinalPrivateMethodRule implements Rule
 			return [];
 		}
 
+		$traitReflection = $scope->getTraitReflection();
+		if ($traitReflection !== null) {
+			$traitMethodName = $node->getOriginalNode()->getAttribute('originalTraitMethodName') ?? $method->getName();
+			$traitMethod = $traitReflection->getNativeReflection()->getMethod($traitMethodName);
+			// PHP warns when a trait alias makes an already final method private only in some versions
+			if (
+				$traitMethod->isFinal()
+				&& !$traitMethod->isPrivate()
+				&& $scope->getPhpVersion()->producesWarningForFinalMethodMadePrivateByTraitAlias()->no()
+			) {
+				return [];
+			}
+		}
+
 		return [
 			RuleErrorBuilder::message(sprintf(
 				'Private method %s::%s() cannot be final as it is never overridden by other classes.',

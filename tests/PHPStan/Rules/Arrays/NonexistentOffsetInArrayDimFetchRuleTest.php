@@ -642,12 +642,7 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 	public function testBug9991(): void
 	{
 		$this->checkExplicitMixed = true;
-		$this->analyse([__DIR__ . '/data/bug-9991.php'], [
-			[
-				'Cannot access offset \'title\' on mixed.',
-				9,
-			],
-		]);
+		$this->analyse([__DIR__ . '/data/bug-9991.php'], []);
 	}
 
 	public function testBug8166(): void

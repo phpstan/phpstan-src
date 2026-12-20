@@ -36,7 +36,7 @@ function decode($item): int
 		return 0;
 	}
 
-	assertType('mixed~(object|null)', $decoded);
+	assertType('(array<__recursive<(array<__recursion>|bool|float|int|string|null)>>|bool|float|int|string)', $decoded);
 	return count($decoded);
 }
 

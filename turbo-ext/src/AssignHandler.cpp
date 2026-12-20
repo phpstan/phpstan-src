@@ -3168,26 +3168,16 @@ private:
 
 		// after `$c = $c->parent` the expression `$c->parent` names the new value's
 		// property, not the one the narrowing was about
-		AH_VALB(readVariables, nodeFinderFindVariables(expr));
-		for (auto readEntry : zv::TableRef(Z_ARRVAL_P(readVariables.raw()))) {
-			zend_string *readName = ahVariableName(readEntry.value().deref().raw());
-			if (readName != NULL && zend_string_equals(readName, variableName)) {
-				out = false;
-				return true;
-			}
-		}
-
 		if (ahIs(expr, PT_CLASS_VARIABLE)) {
-			out = ahVariableName(expr) != NULL;
+			zend_string *name = ahVariableName(expr);
+			out = name != NULL && !zend_string_equals(name, variableName);
 			return true;
 		}
 
+		bool safe;
 		if (ahIs(expr, PT_CLASS_PROPERTY_FETCH) || ahIs(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
-			out = true;
-			return true;
-		}
-
-		if (ahIs(expr, PT_CLASS_FUNC_CALL) || ahIs(expr, PT_CLASS_METHOD_CALL) || ahIs(expr, PT_CLASS_NULLSAFE_METHOD_CALL) || ahIs(expr, PT_CLASS_STATIC_CALL)) {
+			safe = true;
+		} else if (ahIs(expr, PT_CLASS_FUNC_CALL) || ahIs(expr, PT_CLASS_METHOD_CALL) || ahIs(expr, PT_CLASS_NULLSAFE_METHOD_CALL) || ahIs(expr, PT_CLASS_STATIC_CALL)) {
 			// A call's type can change between evaluations. We're willing to project the
 			// narrowing through a stored boolean only when the sure-type expression is a
 			// *sub*-expression of the assigned RHS — e.g. `$ok = $x->foo() !== null` builds
@@ -3198,11 +3188,25 @@ private:
 			// falsey-scalar loop producing `$this->nullable() === null` narrowings), the
 			// projection would survive across subsequent reassignments of the target
 			// expression and wrongly re-narrow fresh calls — so skip it.
-			out = Z_OBJ_P(expr) != Z_OBJ_P(assignedExpr);
+			safe = Z_OBJ_P(expr) != Z_OBJ_P(assignedExpr);
+		} else {
+			safe = zend_hash_num_elements(Z_ARRVAL_P(rhsImpurePoints)) == 0;
+		}
+		if (!safe) {
+			out = false;
 			return true;
 		}
 
-		out = zend_hash_num_elements(Z_ARRVAL_P(rhsImpurePoints)) == 0;
+		/* readsVariable(): searched last, as the checks before it settle most expressions */
+		AH_VALB(readVariables, nodeFinderFindVariables(expr));
+		for (auto readEntry : zv::TableRef(Z_ARRVAL_P(readVariables.raw()))) {
+			zend_string *readName = ahVariableName(readEntry.value().deref().raw());
+			if (readName != NULL && zend_string_equals(readName, variableName)) {
+				out = false;
+				return true;
+			}
+		}
+		out = true;
 		return true;
 	}
 

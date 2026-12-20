@@ -63,3 +63,11 @@ function ($mixed) {
 	$value = json_decode($mixed, 0);
 	assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', $value);
 };
+
+/**
+ * @param array{string, bool} $args
+ */
+function (array $args) {
+	$value = json_decode(...$args);
+	assertType('mixed', $value);
+};

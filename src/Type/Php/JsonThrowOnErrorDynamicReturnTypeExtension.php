@@ -98,10 +98,20 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 	/** @param list<Arg> $args */
 	private function narrowTypeForJsonDecode(array $args, Scope $scope, Type $fallbackType): Type
 	{
-		$isForceArray = $this->isForceArray($args, $scope);
 		if (!isset($args[0])) {
 			return $fallbackType;
 		}
+
+		if ($this->jsonDecodeRecursiveType) {
+			foreach ($args as $arg) {
+				// the arguments cannot be told apart by their position
+				if ($arg->unpack) {
+					return $fallbackType;
+				}
+			}
+		}
+
+		$isForceArray = $this->isForceArray($args, $scope);
 
 		$firstValueType = $scope->getType($args[0]->value);
 		if ($firstValueType->getConstantStrings() !== []) {

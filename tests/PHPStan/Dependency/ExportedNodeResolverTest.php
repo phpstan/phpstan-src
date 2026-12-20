@@ -70,12 +70,17 @@ final class ExportedNodeResolverTest extends PHPStanTestCase
 
 		// a parallel worker sends the nodes as JSON, which repeats the uses for every PHPDoc
 		$decoder = new ExportedNodeDecoder();
-		$decodedNodes = array_map(static function (array $node) use ($decoder): ExportedNode {
+		$encodedNodes = json_decode(json_encode($nodes, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR);
+		$this->assertIsArray($encodedNodes);
+		$decodedNodes = array_map(static function (mixed $node) use ($decoder): ExportedNode {
+			self::assertIsArray($node);
+			self::assertIsArray($node['data']);
+
 			/** @var class-string<RootExportedNode> $class */
 			$class = $node['type'];
 
 			return $class::decode($node['data'], $decoder);
-		}, json_decode(json_encode($nodes, JSON_THROW_ON_ERROR), true, flags: JSON_THROW_ON_ERROR));
+		}, $encodedNodes);
 		$this->assertCount(2, $decodedNodes);
 		foreach ($nodes as $i => $node) {
 			$this->assertTrue($node->equals($decodedNodes[$i]));

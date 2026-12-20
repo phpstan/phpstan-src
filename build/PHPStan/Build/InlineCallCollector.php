@@ -27,6 +27,7 @@ use function dirname;
 use function file_exists;
 use function file_get_contents;
 use function in_array;
+use function is_array;
 use function is_string;
 use function json_decode;
 use function realpath;
@@ -482,8 +483,11 @@ final class InlineCallCollector implements Collector
 			$this->shadowed = [];
 			$manifest = dirname(__DIR__, 3) . '/vendor/turbo-shadowed-classes.json';
 			if (file_exists($manifest)) {
-				foreach (array_keys(json_decode((string) file_get_contents($manifest), true)) as $className) {
-					$this->shadowed[strtolower((string) $className)] = true;
+				$shadowedClasses = json_decode((string) file_get_contents($manifest), true);
+				if (is_array($shadowedClasses)) {
+					foreach (array_keys($shadowedClasses) as $className) {
+						$this->shadowed[strtolower((string) $className)] = true;
+					}
 				}
 			}
 		}

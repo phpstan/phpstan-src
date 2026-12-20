@@ -200,6 +200,8 @@ use function class_exists;
 use function count;
 use function file_get_contents;
 use function interface_exists;
+use function is_array;
+use function is_string;
 use function json_decode;
 use function json_encode;
 use function ksort;
@@ -477,7 +479,14 @@ final class TurboAttributeCollector
 			throw new RuntimeException('Could not read composer.json');
 		}
 		$composerJson = json_decode($composerJsonContents, true, 8, JSON_THROW_ON_ERROR);
-		foreach ($composerJson['autoload']['files'] ?? [] as $functionFile) {
+		$functionFiles = [];
+		if (is_array($composerJson) && is_array($composerJson['autoload'] ?? null) && is_array($composerJson['autoload']['files'] ?? null)) {
+			$functionFiles = $composerJson['autoload']['files'];
+		}
+		foreach ($functionFiles as $functionFile) {
+			if (!is_string($functionFile)) {
+				continue;
+			}
 			$real = realpath($realRoot . '/' . $functionFile);
 			if ($real === false) {
 				continue;

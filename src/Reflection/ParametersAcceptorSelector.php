@@ -957,6 +957,11 @@ final class ParametersAcceptorSelector
 
 		$combineTypes = $forEveryAcceptor
 			? static function (Type $a, Type $b): Type {
+				// members of one generic class often declare the same parameters, intersected thousands of times
+				if ($a === $b || $a->equals($b)) {
+					return $a;
+				}
+
 				$type = TypeCombinator::intersect($a, $b);
 				if (!$type instanceof NeverType || $a instanceof NeverType || $b instanceof NeverType) {
 					return $type;

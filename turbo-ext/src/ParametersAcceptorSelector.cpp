@@ -1331,6 +1331,11 @@ private:
 	static zv::Val combineTypes(zval *a, zval *b, bool forEveryAcceptor)
 	{
 		if (!forEveryAcceptor) return union2(a, b);
+		// members of one generic class often declare the same parameters, intersected thousands of times
+		if (Z_OBJ_P(a) == Z_OBJ_P(b)) return zv::Val::copyOf(zv::Ref(a));
+		zv::Val equal = pt_type_op(Z_OBJ_P(a), PT_OP_EQUALS, 1, b);
+		if (UNEXPECTED(equal.isUndef())) return zv::Val();
+		if (zend_is_true(equal.raw())) return zv::Val::copyOf(zv::Ref(a));
 		zv::Args argv{a, b};
 		zv::Val type = pt_type_combinator_intersect(2, argv);
 		if (UNEXPECTED(type.isUndef())) return zv::Val();

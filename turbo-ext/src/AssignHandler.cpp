@@ -765,32 +765,54 @@ zv::Val newNoopNodeCallback()
 	return pt_type_new(PT_CLASS_NOOP_NODE_CALLBACK, 0, NULL);
 }
 
+/* NodeFinder's findInstanceOf() collecting into an array, in the pre-order
+ * pt_find_first_recursive() visits the subnodes in - NodeTraverser's */
+struct InstanceOfCollection
+{
+	pt_find_ctx base;
+	zend_class_entry *ce;
+	zv::Arr *found;
+};
+
+static bool collectInstanceOf(zend_object *node, void *vctx)
+{
+	InstanceOfCollection *ctx = (InstanceOfCollection *) vctx;
+	if (instanceof_function(node->ce, ctx->ce)) {
+		zval nodeZv;
+		ZVAL_OBJ(&nodeZv, node);
+		ctx->found->push(zv::Ref(&nodeZv));
+	}
+	return false;
+}
+
+/* (new NodeFinder())->findInstanceOf([$node], <the class-map class>::class),
+ * walked natively: the PHP finder builds a traverser, a visitor and a
+ * closure for every call, mostly to visit the two or three nodes of a
+ * dim fetch */
+static zv::Val nodeFinderFindInstancesOf(zval *node, int classIdx)
+{
+	zend_class_entry *ce = pt_class(classIdx);
+	if (UNEXPECTED(ce == NULL)) return zv::Val();
+	zv::Arr found = zv::Arr::create(0);
+	InstanceOfCollection ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.ce = ce;
+	ctx.found = &found;
+	pt_find_first_recursive(Z_OBJ_P(node), collectInstanceOf, &ctx);
+	if (UNEXPECTED(ctx.base.failed || EG(exception) != NULL)) return zv::Val();
+	return zv::Val(std::move(found));
+}
+
 /* (new NodeFinder())->findInstanceOf([$node], ArrayDimFetch::class) */
 zv::Val nodeFinderFindArrayDimFetches(zval *node)
 {
-	static pt_method_site site;
-	AH_VAL(finder, pt_type_new(PT_CLASS_NODE_FINDER, 0, NULL));
-	zend_class_entry *arrayDimFetchCe = pt_class(PT_CLASS_ARRAY_DIM_FETCH);
-	if (UNEXPECTED(arrayDimFetchCe == NULL)) return zv::Val();
-	zv::Arr nodes = zv::Arr::create(1);
-	nodes.push(zv::Ref(node));
-	zv::Val className = zv::Val::string(arrayDimFetchCe->name);
-	zv::Args argv{nodes.raw(), className.raw()};
-	return pt_call_method_cached(site, Z_OBJ_P(finder.raw()), PT_LC("findinstanceof"), 2, argv);
+	return nodeFinderFindInstancesOf(node, PT_CLASS_ARRAY_DIM_FETCH);
 }
 
 /* (new NodeFinder())->findInstanceOf([$node], Variable::class) */
 zv::Val nodeFinderFindVariables(zval *node)
 {
-	static pt_method_site site;
-	AH_VAL(finder, pt_type_new(PT_CLASS_NODE_FINDER, 0, NULL));
-	zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-	if (UNEXPECTED(variableCe == NULL)) return zv::Val();
-	zv::Arr nodes = zv::Arr::create(1);
-	nodes.push(zv::Ref(node));
-	zv::Val className = zv::Val::string(variableCe->name);
-	zv::Args argv{nodes.raw(), className.raw()};
-	return pt_call_method_cached(site, Z_OBJ_P(finder.raw()), PT_LC("findinstanceof"), 2, argv);
+	return nodeFinderFindInstancesOf(node, PT_CLASS_VARIABLE);
 }
 
 /* {{{ PreparedAssignTarget — the final class's constructor and its private

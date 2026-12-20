@@ -50,5 +50,16 @@ function(string $json, ?bool $asArray): void {
 	assertType('array{}|stdClass|null', $value);
 
 	$value = json_decode($json, 'foo');
+	assertType('array{}|null', $value);
+
+	$value = json_decode($json, 0);
 	assertType('stdClass|null', $value);
+};
+
+function ($mixed) {
+	$value = json_decode($mixed, 1);
+	assertType('__recursive<array<__recursion>|bool|float|int|string|null>', $value);
+
+	$value = json_decode($mixed, 0);
+	assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', $value);
 };

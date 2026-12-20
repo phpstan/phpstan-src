@@ -182,7 +182,12 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 				continue;
 			}
 			if (!is_bool($value)) {
-				return TrinaryLogic::createNo();
+				if (!$this->jsonDecodeRecursiveType) {
+					return TrinaryLogic::createNo();
+				}
+
+				// without strict types, PHP casts a scalar argument to bool
+				$value = (bool) $value;
 			}
 			$secondArgValues[] = TrinaryLogic::createFromBoolean($value);
 		}

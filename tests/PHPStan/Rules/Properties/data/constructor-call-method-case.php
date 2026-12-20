@@ -357,3 +357,22 @@ class ParentCallChildReadsOtherCase extends ParentOtherCase
 	}
 
 }
+
+class ParentCallParentOnlyOtherCase extends ParentOtherCase
+{
+
+	private int $x;
+
+	public function __construct()
+	{
+		parent::SHOW();
+		echo $this->x;
+		$this->show();
+	}
+
+	public function show(): void
+	{
+		$this->x = 1;
+	}
+
+}

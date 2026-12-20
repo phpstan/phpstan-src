@@ -291,8 +291,10 @@ class IntersectionType implements CompoundType
 		if (!$result->yes()) {
 			$isList = $otherType->isList();
 			$reasons = $result->reasons;
-			$verbosity = VerbosityLevel::getRecommendedLevelByType($this, $otherType);
+			// most answers gain no reason, and the recommended level walks both types
+			$verbosity = null;
 			if ($this->isList()->yes() && !$isList->yes()) {
+				$verbosity = VerbosityLevel::getRecommendedLevelByType($this, $otherType);
 				$reasons[] = sprintf(
 					'%s %s a list.',
 					$otherType->describe($verbosity),
@@ -302,6 +304,7 @@ class IntersectionType implements CompoundType
 
 			$isNonEmpty = $otherType->isIterableAtLeastOnce();
 			if ($this->isIterableAtLeastOnce()->yes() && !$isNonEmpty->yes()) {
+				$verbosity ??= VerbosityLevel::getRecommendedLevelByType($this, $otherType);
 				$reasons[] = sprintf(
 					'%s %s empty.',
 					$otherType->describe($verbosity),

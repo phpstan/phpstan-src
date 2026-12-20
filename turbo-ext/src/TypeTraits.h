@@ -857,6 +857,26 @@ constexpr reg::Arg pt_callable_nullable_array_arg(const char *name)
 
 /* merged from the parallel port branch */
 /* {{{ helpers of the array-shape type (ConstantArrayType.cpp) */
+/* the reads ShapeUnionAlgebra.cpp makes of a ConstantArrayType (borrowed):
+ * $shape->getKeyTypes(), getValueTypes(), isOptionalKey($i),
+ * isUnsealed() / isList() (PT_TRI_*), count(getOptionalKeys()), the
+ * key value → index map of its keys, $keyType->getValue(),
+ * getOffsetValueType($offsetType), isKeyOrderKnown(), forgetKeyOrder(),
+ * sharesKeyOrderWith($other), mergeWith($other) — the native bodies for
+ * the class's own methods; UNDEF / false / -1 = pending exception */
+zv::Val pt_carr_key_types(zval *shape);
+zv::Val pt_carr_value_types(zval *shape);
+[[nodiscard]] bool pt_carr_is_optional_key(zval *shape, zend_long i, bool &out);
+zend_long pt_carr_is_unsealed(zval *shape);
+zend_long pt_carr_is_list(zval *shape);
+zend_long pt_carr_optional_key_count(zval *shape);
+zv::Val pt_carr_key_index_map(zval *shape);
+zv::Val pt_carr_key_value(zval *keyType);
+zv::Val pt_carr_offset_value_type(zval *shape, zval *offsetType);
+[[nodiscard]] bool pt_carr_is_key_order_known(zval *shape, bool &out);
+zv::Val pt_carr_forget_key_order(zval *shape);
+[[nodiscard]] bool pt_carr_shares_key_order_with(zval *shape, zval *other, bool &out);
+zv::Val pt_carr_merge_with(zval *shape, zval *other);
 /* ArrayTypeTrait's chunkArray() handler, for a class aliasing it (`use
  * ArrayTypeTrait { chunkArray as traitChunkArray; }`) */
 zif_handler pt_carr_array_trait_chunk_array_handler();
@@ -1751,7 +1771,7 @@ void ZEND_FASTCALL pt_type_try_null_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_subtraction_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_subtraction_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 
-/* tryUnion() of ConstantArrayType: ArrayAlgebra::tryUnionConstantArray($this, $otherType) */
+/* tryUnion() of ConstantArrayType: ShapeUnionAlgebra::tryUnion($this, $otherType) */
 void ZEND_FASTCALL pt_type_constant_array_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
 
 /* tryUnion() of HasOffsetValueType: ArrayAlgebra::tryUnionHasOffsetValue($this, $otherType) */

@@ -76,6 +76,11 @@ zv::Val pt_subtraction_algebra_try_intersect(zval *type, zval *otherType);
 zv::Val pt_object_algebra_try_intersect(zval *type, zval *otherType);
 zv::Val pt_generic_object_algebra_try_union(zval *type, zval *otherType);
 zv::Val pt_generic_object_algebra_try_intersect(zval *type, zval *otherType);
+/* ShapeUnionAlgebra::tryUnion($array, $otherType) — a Type or null — and
+ * ::tryUnionBesideEmptyArray($array, $otherType) — a ConstantArrayType or
+ * null; $array (and $otherType for the latter) a ConstantArrayType */
+zv::Val pt_shape_union_algebra_try_union(zval *array, zval *otherType);
+zv::Val pt_shape_union_algebra_try_union_beside_empty_array(zval *array, zval *otherType);
 
 namespace phpstanturbo::unionrules {
 

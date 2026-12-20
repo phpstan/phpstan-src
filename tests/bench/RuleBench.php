@@ -22,6 +22,8 @@ use PHPStan\Rules\Methods\CallPrivateMethodThroughStaticRule;
 use PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule;
 use PHPStan\Rules\Methods\CallToStaticMethodStatementWithNoDiscardRule;
 use PHPStan\Rules\Methods\FinalPrivateMethodRule;
+use PHPStan\Rules\Methods\MissingImplementedMethodReturnTypehintRule;
+use PHPStan\Rules\MissingReturnTypeFixer;
 use PHPStan\Rules\PhpDoc\FunctionConditionalReturnTypeRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedFunctionUsageRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedMethodUsageRule;
@@ -56,63 +58,70 @@ final class RuleBench
 	}
 
 	/**
-	 * @return iterable<string, array{class-string, string, ?int}> the rule, the code, and the PHP version
+	 * @return iterable<string, array{class-string, string, ?int, bool}> the rule, the code, the PHP version, and whether missing return types are fixed
 	 */
 	public static function rules(): iterable
 	{
 		// the rule returns early for constructors before it asks for the PHP version
-		yield 'final-private-method-constructors' => [FinalPrivateMethodRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d { public function __construct() {} }', $i)), null];
+		yield 'final-private-method-constructors' => [FinalPrivateMethodRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d { public function __construct() {} }', $i)), null, false];
 
 		// a method name that is not an identifier ends the check before the PHP version is asked whether it supports #[NoDiscard]
-		yield 'call-to-method-statement-with-no-discard-dynamic-name' => [CallToMethodStatementWithNoDiscardRule::class, self::functionBody('\DateTime $date, string $name', '$date->$name();'), 80500];
+		yield 'call-to-method-statement-with-no-discard-dynamic-name' => [CallToMethodStatementWithNoDiscardRule::class, self::functionBody('\DateTime $date, string $name', '$date->$name();'), 80500, false];
 
-		yield 'call-to-static-method-statement-with-no-discard-dynamic-name' => [CallToStaticMethodStatementWithNoDiscardRule::class, self::functionBody('string $name', '\\DateTime::$name();'), 80500];
+		yield 'call-to-static-method-statement-with-no-discard-dynamic-name' => [CallToStaticMethodStatementWithNoDiscardRule::class, self::functionBody('string $name', '\\DateTime::$name();'), 80500, false];
 
 		// a call without arguments cannot dump a type, so the rules do not resolve the function name
-		yield 'dump-type-no-arguments' => [DumpTypeRule::class, self::functionBody('', 'time();'), null];
-		yield 'dump-native-type-no-arguments' => [DumpNativeTypeRule::class, self::functionBody('', 'time();'), null];
-		yield 'dump-phpdoc-type-no-arguments' => [DumpPhpDocTypeRule::class, self::functionBody('', 'time();'), null];
+		yield 'dump-type-no-arguments' => [DumpTypeRule::class, self::functionBody('', 'time();'), null, false];
+		yield 'dump-native-type-no-arguments' => [DumpNativeTypeRule::class, self::functionBody('', 'time();'), null, false];
+		yield 'dump-phpdoc-type-no-arguments' => [DumpPhpDocTypeRule::class, self::functionBody('', 'time();'), null, false];
 		// the type assertions have two arguments
-		yield 'file-assert-one-argument' => [FileAssertRule::class, self::functionBody('string $s', 'strlen($s);'), null];
+		yield 'file-assert-one-argument' => [FileAssertRule::class, self::functionBody('string $s', 'strlen($s);'), null, false];
 
 		// in a final class, static:: is the class itself, so the rule does not look up the method
-		yield 'call-private-method-through-static-final-class' => [CallPrivateMethodThroughStaticRule::class, '<?php final class Foo { private static function bar(): void {} public function baz(): void { ' . str_repeat('static::bar(); ', 16) . '} }', null];
+		yield 'call-private-method-through-static-final-class' => [CallPrivateMethodThroughStaticRule::class, '<?php final class Foo { private static function bar(): void {} public function baz(): void { ' . str_repeat('static::bar(); ', 16) . '} }', null, false];
 
 		// the rules ask the container for the restricted usage extensions once
-		yield 'restricted-method-usage' => [RestrictedMethodUsageRule::class, self::functionBody('\DateTime $date', '$date->format(\'Y\');'), null];
-		yield 'restricted-function-usage' => [RestrictedFunctionUsageRule::class, self::functionBody('string $s', 'strlen($s);'), null];
-		yield 'instantiation-restricted-constructor' => [InstantiationRule::class, '<?php class Foo { public function __construct(int $i) {} } function test(): void { ' . str_repeat('new Foo(1); ', 16) . '}', null];
+		yield 'restricted-method-usage' => [RestrictedMethodUsageRule::class, self::functionBody('\DateTime $date', '$date->format(\'Y\');'), null, false];
+		yield 'restricted-function-usage' => [RestrictedFunctionUsageRule::class, self::functionBody('string $s', 'strlen($s);'), null, false];
+		yield 'instantiation-restricted-constructor' => [InstantiationRule::class, '<?php class Foo { public function __construct(int $i) {} } function test(): void { ' . str_repeat('new Foo(1); ', 16) . '}', null, false];
 
 		// the rules for extensions of PHPStan check that the code is in a class first
-		yield 'old-php-parser4-class-outside-class' => [OldPhpParser4ClassRule::class, self::functionBody('', '$a = PHP_EOL;'), null];
+		yield 'old-php-parser4-class-outside-class' => [OldPhpParser4ClassRule::class, self::functionBody('', '$a = PHP_EOL;'), null, false];
 
-		yield 'node-connecting-visitor-attributes-no-arguments' => [NodeConnectingVisitorAttributesRule::class, self::functionBody('\\SplObjectStorage $s', '$s->getAttribute();'), null];
+		yield 'node-connecting-visitor-attributes-no-arguments' => [NodeConnectingVisitorAttributesRule::class, self::functionBody('\\SplObjectStorage $s', '$s->getAttribute();'), null, false];
 
 		// the classes and functions of the analysed code are grouped by name once, not searched for each declaration
-		yield 'duplicate-class-declaration' => [DuplicateClassDeclarationRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d {}', $i)), null];
-		yield 'duplicate-function-declaration' => [DuplicateFunctionDeclarationRule::class, '<?php ' . implode(' ', array_map(static fn (int $i): string => sprintf('function foo%d(): void {}', $i), range(1, 64))), null];
+		yield 'duplicate-class-declaration' => [DuplicateClassDeclarationRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d {}', $i)), null, false];
+		yield 'duplicate-function-declaration' => [DuplicateFunctionDeclarationRule::class, '<?php ' . implode(' ', array_map(static fn (int $i): string => sprintf('function foo%d(): void {}', $i), range(1, 64))), null, false];
 
 		// the return type of the type-checking function is not resolved again
-		yield 'impossible-check-type-function-call' => [ImpossibleCheckTypeFunctionCallRule::class, self::functionBody('int|string $v', 'if (is_int($v)) {}'), null];
+		yield 'impossible-check-type-function-call' => [ImpossibleCheckTypeFunctionCallRule::class, self::functionBody('int|string $v', 'if (is_int($v)) {}'), null, false];
 
 		// only the values under keys both arrays have are compared as strings
-		yield 'parameter-castable-to-string-diff-assoc' => [ParameterCastableToStringRule::class, self::functionBody('', 'array_diff_assoc([' . self::keys('a', 'new \stdClass()') . '], [' . self::keys('b', '1') . ']);'), null];
+		yield 'parameter-castable-to-string-diff-assoc' => [ParameterCastableToStringRule::class, self::functionBody('', 'array_diff_assoc([' . self::keys('a', 'new \stdClass()') . '], [' . self::keys('b', '1') . ']);'), null, false];
 
 		// a parameter or return type without late-resolvable types cannot contain a conditional type
-		yield 'function-conditional-return-type-without-conditional-types' => [FunctionConditionalReturnTypeRule::class, '<?php ' . self::shapeFunctions(), null];
+		yield 'function-conditional-return-type-without-conditional-types' => [FunctionConditionalReturnTypeRule::class, '<?php ' . self::shapeFunctions(), null, false];
 
 		// the original parameter and return types are only searched for unresolvable types when the resolved ones have one
-		yield 'call-to-function-parameters-resolvable-types' => [CallToFunctionParametersRule::class, '<?php ' . self::shapeFunctions() . ' function test(array $a): void { ' . str_repeat('shape0($a, $a, $a, $a); ', 16) . '}', null];
+		yield 'call-to-function-parameters-resolvable-types' => [CallToFunctionParametersRule::class, '<?php ' . self::shapeFunctions() . ' function test(array $a): void { ' . str_repeat('shape0($a, $a, $a, $a); ', 16) . '}', null, false];
+
+		// a method with a return type gets no fix, so what it returns is not found out
+		yield 'missing-implemented-method-return-typehint-fixable-typed-methods' => [MissingImplementedMethodReturnTypehintRule::class, '<?php class Foo { ' . implode(' ', array_map(static fn (int $i): string => sprintf('/** @return list<int> */ public function m%1$d(int $i): array { if ($i === %1$d) { return [%1$d]; } return [$i, %1$d]; }', $i), range(1, 16))) . ' }', null, true];
 	}
 
 	/**
 	 * @param class-string $rule
 	 */
 	#[Before]
-	public function boot(string $rule, string $code, ?int $phpVersion): void
+	public function boot(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): void
 	{
 		$analysed = AnalysedCode::analyse($this->scratch, $code);
-		$instance = $analysed->get($rule, $phpVersion === null ? [] : ['phpVersion' => new PhpVersion($phpVersion)]);
+		$parameters = $phpVersion === null ? [] : ['phpVersion' => new PhpVersion($phpVersion)];
+		if ($fixMissingReturnTypes) {
+			$parameters['fixer'] = $analysed->get(MissingReturnTypeFixer::class, ['enabled' => true]);
+		}
+		$instance = $analysed->get($rule, $parameters);
 		if (!$instance instanceof Rule) {
 			throw new LogicException($rule . ' is not a rule.');
 		}
@@ -143,7 +152,8 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'parameter-castable-to-string-diff-assoc', instructions: '5.637M', cycles: '6.488M', memory: '3.031KiB')]
 	#[ExpectedFor(dataSet: 'restricted-function-usage', instructions: '116.1K', cycles: '123.0K', memory: '48B')]
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
-	public function benchProcessNode(string $rule, string $code, ?int $phpVersion): int
+	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
+	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {
 			throw new LogicException('boot() did not run.');

@@ -15,7 +15,7 @@ namespace sigs = ptdecl::SubtractionAlgebra::sig;
 
 zend_class_entry *pt_ce_subtraction_algebra = nullptr;
 
-/* {{{ the PHP collaborators: TypeCombinator is not native yet */
+/* {{{ TypeCombinator (its native entries, support.h) */
 
 static zv::Val combinatorUnion(zval *a, zval *b)
 {

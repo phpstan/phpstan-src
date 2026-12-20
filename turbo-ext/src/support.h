@@ -535,7 +535,6 @@ enum {
 	/* the callee of a closure created from a callable, and the replay of its calls */
 	PT_CLASS_CLOSURE_ORIGIN,
 	PT_CLASS_CLOSURE_ORIGIN_CALL_REPLAY,
-	PT_CLASS_TYPE_COMBINATOR,
 	/* tryUnion() of ConstantArrayType and HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
 	PT_CLASS_ARRAY_ALGEBRA,
 	/* tryUnion() of IntersectionType */
@@ -1267,15 +1266,17 @@ namespace zv { class Val; }
  * attributes must not inherit that node's key. The array is separated only
  * when the key is present; a non-array passes through. */
 zv::Val pt_attributes_without_expression_key(zval *attributes);
-/* TypeCombinator::<lcname>(...$args) (TypeCombinatorCalls.cpp): union,
- * intersect and remove through the native cache, anything else through the
- * class entry; the arguments borrowed; UNDEF = pending exception */
+/* TypeCombinator::<lcname>(...$args) (TypeCombinator.cpp) — the public
+ * entry points answered in C++ (union, joinValues, intersect, remove,
+ * removeNull, addNull, containsNull, removeFalsey, removeTruthy, widen),
+ * anything else through the class entry; the arguments borrowed; UNDEF =
+ * pending exception */
 zv::Val pt_type_combinator_call(const char *lcname, size_t len, uint32_t argc, zval *argv);
 /* the same with the arguments spread from a PHP array
  * (`TypeCombinator::union(...$types)`) */
 zv::Val pt_type_combinator_call_spread(const char *lcname, size_t len, HashTable *args);
 /* the hot entry points directly: TypeCombinator::union(...$types) /
- * intersect(...$types) (memoized) /
+ * intersect(...$types) (memoized when the twin's $cacheEnabled says so) /
  * remove($fromType, $typeToRemove) / removeNull($type) / addNull($type) /
  * containsNull($type) (false = pending exception), and the unmemoized
  * doUnion() / doIntersect() / doRemove() bodies TypeCombinatorCache
@@ -1295,6 +1296,11 @@ bool pt_type_combinator_contains_null(zval *type, bool &out);
 zv::Val pt_type_combinator_do_union(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_do_intersect(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_do_remove(zval *fromType, zval *typeToRemove);
+/* TypeCombinator::widen($type) (UNDEF = pending exception) and
+ * ::countConstantArrayValueTypes($types) over argc types (-1 = pending
+ * exception) */
+zv::Val pt_type_combinator_widen(zval *type);
+zend_long pt_type_combinator_count_constant_array_value_types(uint32_t argc, zval *argv);
 /* TypeCombinatorCache::union(...$types) / intersect(...$types) /
  * remove($fromType, $typeToRemove) / clearCache() (TypeCombinatorCache.cpp):
  * the memoized operations, the arguments borrowed; UNDEF = pending

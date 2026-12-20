@@ -26,6 +26,27 @@ struct pt_number_member
 	phpstanturbo::NumberSetData numbers;
 };
 
+/* each union rule's getKindMask() and mergesConstantScalarValues():
+ * constants of its class, which its registration answers and the native
+ * TypeCombinator filters its pipeline by */
+struct pt_union_rule_traits
+{
+	zend_long kindMask;
+	bool mergesConstantScalarValues;
+};
+inline constexpr pt_union_rule_traits PT_SINGLE_VALUE_UNION_RULE_TRAITS{PT_KIND_ALL & ~PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_NUMBER_UNION_RULE_TRAITS{PT_KIND_INT | PT_KIND_FLOAT, false};
+inline constexpr pt_union_rule_traits PT_STRING_UNION_RULE_TRAITS{PT_KIND_STRING, false};
+inline constexpr pt_union_rule_traits PT_BOOLEAN_UNION_RULE_TRAITS{PT_KIND_BOOL, true};
+inline constexpr pt_union_rule_traits PT_SUBSUMPTION_UNION_RULE_TRAITS{PT_KIND_ALL, false};
+inline constexpr pt_union_rule_traits PT_ITERABLE_UNION_RULE_TRAITS{PT_KIND_ARRAY | PT_KIND_OBJECT, true};
+inline constexpr pt_union_rule_traits PT_ABSORBED_ARRAY_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_SHAPE_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_OVERLAPPING_ARRAY_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_MERGED_GENERAL_ARRAY_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_FOLDED_SHAPE_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+inline constexpr pt_union_rule_traits PT_GENERAL_ARRAY_UNION_RULE_TRAITS{PT_KIND_ARRAY, true};
+
 /* ScalarUnion::unionNumbers($members): the ranges (owned), then the
  * constants left (the members' types, borrowed); false = pending exception */
 [[nodiscard]] bool pt_scalar_union_union_numbers(const std::vector<pt_number_member> &members, std::vector<zv::Val> &ranges, std::vector<zval *> &constants);

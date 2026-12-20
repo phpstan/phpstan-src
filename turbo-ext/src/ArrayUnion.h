@@ -275,7 +275,9 @@ zv::Val asShape(zval *type);
  * rebuild with other values ($valueTypes borrowed) */
 zv::Val shapeWithValueTypes(zval *of, zval *valueTypes);
 
-/* GeneralArrayUnionRule.cpp */
+/* GeneralArrayUnionRule.cpp; the twin's public const GENERAL_ARRAYS_LIMIT,
+ * which TypeCombinator::widen() reads too */
+#define PT_GENERAL_ARRAYS_LIMIT 8
 [[nodiscard]] bool getGeneralArrays(TypeList &types, Indices &out);
 
 /* the widening steps' apply() */
@@ -296,11 +298,10 @@ Applied iterableUnionRuleApply(TypeList &types, TypeList &out);
 
 /* }}} */
 
-/* {{{ the calls into PHP classes other ports own — each crossing in one
- * place, so the port of the callee switches it to a direct native call
- * here; UNDEF / -1 = pending exception */
+/* {{{ the native bodies of the classes other ports own (support.h,
+ * UnionRules.h); UNDEF / -1 = pending exception */
 
-/* TypeCombinator::union(...$types) (support.h's memoizing entry) */
+/* TypeCombinator::union(...$types) (the memoizing entry) */
 inline zv::Val combinatorUnion(TypeList &types)
 {
 	return pt_type_combinator_union((uint32_t) types.size(), argvOf(types));
@@ -320,25 +321,16 @@ inline zv::Val combinatorIntersect(zval *type, TypeList &more)
 /* TypeCombinator::widen($type) */
 inline zv::Val combinatorWiden(zval *type)
 {
-	static pt_method_site site;
-	return pt_call_static_cached(site, PT_CLASS_TYPE_COMBINATOR, PT_LC("widen"), 1, type);
+	return pt_type_combinator_widen(type);
 }
 
 /* TypeCombinator::countConstantArrayValueTypes($types) */
 [[nodiscard]] inline zend_long combinatorCountConstantArrayValueTypes(TypeList &types)
 {
-	zv::Val list = listToArray(types);
-	static pt_method_site site;
-	zv::Val count = pt_call_static_cached(site, PT_CLASS_TYPE_COMBINATOR, PT_LC("countconstantarrayvaluetypes"), 1, list.raw());
-	if (UNEXPECTED(count.isUndef())) return -1;
-	if (UNEXPECTED(Z_TYPE_P(count.raw()) != IS_LONG)) {
-		zend_type_error("phpstan_turbo: TypeCombinator::countConstantArrayValueTypes() must return int");
-		return -1;
-	}
-	return Z_LVAL_P(count.raw());
+	return pt_type_combinator_count_constant_array_value_types((uint32_t) types.size(), argvOf(types));
 }
 
-/* SingleValueUnionRule::isSingleValue($type) (UnionRules.h) */
+/* SingleValueUnionRule::isSingleValue($type) */
 [[nodiscard]] inline int singleValueUnionRuleIsSingleValue(zval *type)
 {
 	bool out = false;

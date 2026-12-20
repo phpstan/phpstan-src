@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -14,6 +15,7 @@ use PHPStan\Type\UnionType;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/PeelUnionRemoveRule.cpp')]
 final class PeelUnionRemoveRule implements UnionRemoveRule
 {
 

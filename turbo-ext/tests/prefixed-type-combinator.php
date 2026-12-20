@@ -1,24 +1,24 @@
 <?php declare(strict_types = 1);
 
 /**
- * TypeCombinator is not shadowed: the native code calls its PHP body, which
- * names the Type classes it builds and tells apart. Under the prefixed
- * activation the native classes are PHPStanTurbo\*, which that body does not
- * know, so this declares a copy of it over the prefixed names:
- * PHPStanTurbo\TypeCombinator, with the PHP helpers it runs on, every
- * reference to a shadowed class rewritten to the native class's prefixed
- * name. The class map routes the native code's calls of TypeCombinator to
- * the copy, so a native Type graph is combined by a combinator of its own
- * classes, as in production.
+ * The native classes call the PHP classes of the type algebra that are not
+ * ported yet (StringRefinement, ArrayAlgebra, IntersectionAlgebra,
+ * ClassStringAlgebra), which name the Type classes they build and tell
+ * apart. Under the prefixed activation the native classes are
+ * PHPStanTurbo\*, which those PHP bodies do not know, so this declares a
+ * copy of each over the prefixed names:
+ * PHPStanTurbo\<ShortName>, every reference to a shadowed class rewritten
+ * to the native class's prefixed name. The class map routes the native
+ * code's references to these classes to the copies, so a native Type graph
+ * is combined by an algebra of its own classes, as in production.
  *
  * @param array<string, array{turboClass: string}> $manifest
  * @param array<string, string> $classMap
- * @return array<string, string> the class map routing typeCombinator to the copy
+ * @return array<string, string> the class map routing the copied classes to the copies
  */
 return static function (array $manifest, array $classMap): array {
 	$root = dirname(__DIR__, 2);
 	$copies = [
-		'PHPStan\\Type\\TypeCombinator' => $root . '/src/Type/TypeCombinator.php',
 		'PHPStan\\Type\\StringRefinement' => $root . '/src/Type/StringRefinement.php',
 		'PHPStan\\Type\\ArrayAlgebra' => $root . '/src/Type/ArrayAlgebra.php',
 		'PHPStan\\Type\\IntersectionAlgebra' => $root . '/src/Type/IntersectionAlgebra.php',
@@ -28,28 +28,19 @@ return static function (array $manifest, array $classMap): array {
 		'PHPStan\\Type\\Combinator\\UnionRemoveRule' => $root . '/src/Type/Combinator/UnionRemoveRule.php',
 		'PHPStan\\Type\\Combinator\\IntersectRule' => $root . '/src/Type/Combinator/IntersectRule.php',
 		'PHPStan\\Type\\Combinator\\WideningStep' => $root . '/src/Type/Combinator/WideningStep.php',
-		'PHPStan\\Type\\Combinator\\AtOnceUnionRemoveRule' => $root . '/src/Type/Combinator/AtOnceUnionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\DisjointFiniteUnionRemoveRule' => $root . '/src/Type/Combinator/DisjointFiniteUnionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\IntegerUnionRemoveRule' => $root . '/src/Type/Combinator/IntegerUnionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\FiniteTypesRemoveRule' => $root . '/src/Type/Combinator/FiniteTypesRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\MixedUnionRemoveRule' => $root . '/src/Type/Combinator/MixedUnionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\PeelUnionRemoveRule' => $root . '/src/Type/Combinator/PeelUnionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\ShapeRemoveRule' => $root . '/src/Type/Combinator/ShapeRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\SubsumptionRemoveRule' => $root . '/src/Type/Combinator/SubsumptionRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\SubtractedMixedRemoveRule' => $root . '/src/Type/Combinator/SubtractedMixedRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\TypeRemoveRule' => $root . '/src/Type/Combinator/TypeRemoveRule.php',
-		'PHPStan\\Type\\Combinator\\DuplicateIntersectRule' => $root . '/src/Type/Combinator/DuplicateIntersectRule.php',
-		'PHPStan\\Type\\Combinator\\ExactIntersectRule' => $root . '/src/Type/Combinator/ExactIntersectRule.php',
-		'PHPStan\\Type\\Combinator\\OffsetValueLimitIntersectRule' => $root . '/src/Type/Combinator/OffsetValueLimitIntersectRule.php',
-		'PHPStan\\Type\\Combinator\\SubsumptionIntersectRule' => $root . '/src/Type/Combinator/SubsumptionIntersectRule.php',
 	];
-	if (class_exists('PHPStanTurbo\\TypeCombinator', false)) {
-		$classMap['typeCombinator'] = 'PHPStanTurbo\\TypeCombinator';
-		$classMap['stringRefinement'] = 'PHPStanTurbo\\StringRefinement';
-		$classMap['arrayAlgebra'] = 'PHPStanTurbo\\ArrayAlgebra';
-		$classMap['intersectionAlgebra'] = 'PHPStanTurbo\\IntersectionAlgebra';
-		$classMap['classStringAlgebra'] = 'PHPStanTurbo\\ClassStringAlgebra';
+	// every class-map key naming a copied class names its copy
+	$routed = static function () use ($copies, $classMap): array {
+		foreach ($classMap as $key => $class) {
+			if (!isset($copies[$class])) {
+				continue;
+			}
+			$classMap[$key] = 'PHPStanTurbo\\' . substr($class, strrpos($class, '\\') + 1);
+		}
 		return $classMap;
+	};
+	if (class_exists('PHPStanTurbo\\StringRefinement', false)) {
+		return $routed();
 	}
 
 	$prefixed = static function (string $class) use ($manifest, $copies): ?string {
@@ -117,10 +108,5 @@ return static function (array $manifest, array $classMap): array {
 		unlink($copyFile);
 	}
 
-	$classMap['typeCombinator'] = 'PHPStanTurbo\\TypeCombinator';
-	$classMap['stringRefinement'] = 'PHPStanTurbo\\StringRefinement';
-	$classMap['arrayAlgebra'] = 'PHPStanTurbo\\ArrayAlgebra';
-	$classMap['intersectionAlgebra'] = 'PHPStanTurbo\\IntersectionAlgebra';
-	$classMap['classStringAlgebra'] = 'PHPStanTurbo\\ClassStringAlgebra';
-	return $classMap;
+	return $routed();
 };

@@ -22,7 +22,7 @@ namespace phpstanturbo {
 class NumberUnionRule
 {
 public:
-	static constexpr zend_long kindMask = PT_KIND_INT | PT_KIND_FLOAT;
+	static constexpr zend_long kindMask = PT_NUMBER_UNION_RULE_TRAITS.kindMask;
 
 	static zv::Val apply(zval *types, zval *normalizedGroups)
 	{
@@ -155,11 +155,11 @@ PT_MINIT_REGISTRATION(pt_register_number_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(NumberUnionRule::kindMask);
+		RETURN_LONG(PT_NUMBER_UNION_RULE_TRAITS.kindMask);
 	});
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_FALSE;
+		RETURN_BOOL(PT_NUMBER_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 	cls.method<&NumberUnionRule::apply, zp::Arr, zp::Arr>(sigs::apply);
 

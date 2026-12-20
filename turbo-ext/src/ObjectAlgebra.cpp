@@ -16,7 +16,7 @@ namespace sigs = ptdecl::ObjectAlgebra::sig;
 
 zend_class_entry *pt_ce_object_algebra = nullptr;
 
-/* {{{ the PHP collaborators: TypeCombinator is not native yet */
+/* {{{ TypeCombinator (its native entries, support.h) */
 
 static zv::Val combinatorIntersect(zval *a, zval *b)
 {

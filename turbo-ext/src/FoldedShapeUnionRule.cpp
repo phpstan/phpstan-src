@@ -96,12 +96,12 @@ PT_MINIT_REGISTRATION(pt_register_folded_shape_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(phpstanturbo::arrays::KIND_ARRAY);
+		RETURN_LONG(PT_FOLDED_SHAPE_UNION_RULE_TRAITS.kindMask);
 	});
 
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_TRUE;
+		RETURN_BOOL(PT_FOLDED_SHAPE_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 
 	cls.method(sigs::apply, [](INTERNAL_FUNCTION_PARAMETERS) {

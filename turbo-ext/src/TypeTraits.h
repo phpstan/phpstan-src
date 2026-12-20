@@ -346,6 +346,9 @@ zv::Val pt_constant_float_cast_to_string(double value);
 [[nodiscard]] bool pt_float_range_bounds(zend_object *range, double &min, double &max);
 /* FloatRangeType::fromInterval($min, $max); UNDEF = pending exception */
 zv::Val pt_float_range_from_interval(double min, double max);
+/* FloatRangeType::toOrdinal($value) / ::fromOrdinal($ordinal) */
+zend_long pt_float_range_to_ordinal(double value);
+double pt_float_range_from_ordinal(zend_long ordinal);
 /* FloatRangeType::createAll{Smaller,Greater}Than[OrEqualTo]($value) */
 zv::Val pt_float_range_create_all(double value, bool greater, bool orEqual);
 

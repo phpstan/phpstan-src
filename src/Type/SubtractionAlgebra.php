@@ -2,7 +2,7 @@
 
 namespace PHPStan\Type;
 
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use function count;
 
 /**
@@ -11,7 +11,7 @@ use function count;
  *
  * @internal
  */
-#[ReferencedByTurboExtension(key: 'subtractionAlgebra')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/SubtractionAlgebra.cpp')]
 final class SubtractionAlgebra
 {
 

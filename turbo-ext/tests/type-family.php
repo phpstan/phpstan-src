@@ -9557,6 +9557,301 @@ $observations['toPhpDocNode printing'] = (static function (): array {
 	return $r;
 })();
 
+// ---- ScalarUnion, the scalar union rules, SubsumptionUnionRule and the object algebras ----
+// TypeCombinator itself stays PHP here; it runs the rules and the types'
+// tryUnion() / tryIntersect() through the shadowed classes, so its results
+// over a pool of members, two and three at a time and in either order,
+// observe them as analysis runs them. The rules and algebras are also called
+// directly, with which input object each result member is.
+foreach ([\PHPStan\Type\ScalarUnion::class => 'unionNumbers', \PHPStan\Type\Combinator\NumberUnionRule::class => 'apply', \PHPStan\Type\Combinator\StringUnionRule::class => 'apply', \PHPStan\Type\Combinator\BooleanUnionRule::class => 'apply', \PHPStan\Type\Combinator\SingleValueUnionRule::class => 'apply', \PHPStan\Type\Combinator\SubsumptionUnionRule::class => 'apply', \PHPStan\Type\SubtractionAlgebra::class => 'tryUnion', \PHPStan\Type\ObjectAlgebra::class => 'tryIntersect', \PHPStan\Type\Generic\GenericObjectAlgebra::class => 'tryUnion'] as $unionClass => $unionMethod) {
+	$observations["native $unionClass"] = (new ReflectionMethod($unionClass, $unionMethod))->isInternal();
+}
+(static function () use (&$observations, $view): void {
+	$catching = static function (callable $cb) use ($view): mixed {
+		try {
+			return $view($cb());
+		} catch (\Throwable $e) {
+			return ['threw', get_class($e), $e->getMessage()];
+		}
+	};
+	// a result member as the index of the input object it is, else its view
+	$identities = static function (array $result, array $inputs) use ($view): array {
+		$out = [];
+		foreach ($result as $member) {
+			$index = array_search($member, $inputs, true);
+			$out[] = $index !== false ? ['input', $index] : $view($member);
+		}
+		return $out;
+	};
+	$identity = static function (?\PHPStan\Type\Type $result, array $inputs) use ($identities): mixed {
+		return $result === null ? null : $identities([$result], $inputs)[0];
+	};
+	$string = static fn (\PHPStan\Type\Type ...$accessories): \PHPStan\Type\Type => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\StringType(), ...$accessories]);
+	$invariant = \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant();
+	$bivariant = \PHPStan\Type\Generic\TemplateTypeVariance::createBivariant();
+	$covariant = \PHPStan\Type\Generic\TemplateTypeVariance::createCovariant();
+	$scope = \PHPStan\Type\Generic\TemplateTypeScope::createWithFunction('unionRules');
+	$pool = [
+		'int' => new \PHPStan\Type\IntegerType(),
+		'0' => new \PHPStan\Type\Constant\ConstantIntegerType(0),
+		'1' => new \PHPStan\Type\Constant\ConstantIntegerType(1),
+		'2' => new \PHPStan\Type\Constant\ConstantIntegerType(2),
+		'5' => new \PHPStan\Type\Constant\ConstantIntegerType(5),
+		'-1' => new \PHPStan\Type\Constant\ConstantIntegerType(-1),
+		'intMax' => new \PHPStan\Type\Constant\ConstantIntegerType(PHP_INT_MAX),
+		'intMin' => new \PHPStan\Type\Constant\ConstantIntegerType(PHP_INT_MIN),
+		'int<0, 5>' => \PHPStan\Type\IntegerRangeType::fromInterval(0, 5),
+		'int<6, max>' => \PHPStan\Type\IntegerRangeType::fromInterval(6, null),
+		'int<min, -1>' => \PHPStan\Type\IntegerRangeType::fromInterval(null, -1),
+		'int<1, 3>' => \PHPStan\Type\IntegerRangeType::fromInterval(1, 3),
+		'int<3, 10>' => \PHPStan\Type\IntegerRangeType::fromInterval(3, 10),
+		'int<-5, -2>' => \PHPStan\Type\IntegerRangeType::fromInterval(-5, -2),
+		'int<min, 0>' => \PHPStan\Type\IntegerRangeType::fromInterval(null, 0),
+		'float' => new \PHPStan\Type\FloatType(),
+		'0.0' => new \PHPStan\Type\Constant\ConstantFloatType(0.0),
+		'-0.0' => new \PHPStan\Type\Constant\ConstantFloatType(-0.0),
+		'1.5' => new \PHPStan\Type\Constant\ConstantFloatType(1.5),
+		'0.1' => new \PHPStan\Type\Constant\ConstantFloatType(0.1),
+		'1e100' => new \PHPStan\Type\Constant\ConstantFloatType(1e100),
+		'NAN' => new \PHPStan\Type\Constant\ConstantFloatType(NAN),
+		'INF' => new \PHPStan\Type\Constant\ConstantFloatType(INF),
+		'-INF' => new \PHPStan\Type\Constant\ConstantFloatType(-INF),
+		'float<0, 1>' => \PHPStan\Type\FloatRangeType::fromInterval(0.0, 1.0),
+		'float<1, INF>' => \PHPStan\Type\FloatRangeType::fromInterval(1.0, INF),
+		'float<-INF, 0>' => \PHPStan\Type\FloatRangeType::fromInterval(-INF, 0.0),
+		'float<-INF, INF>' => \PHPStan\Type\FloatRangeType::fromInterval(-INF, INF),
+		'float<2, 3>' => \PHPStan\Type\FloatRangeType::fromInterval(2.0, 3.0),
+		'string' => new \PHPStan\Type\StringType(),
+		"''" => new \PHPStan\Type\Constant\ConstantStringType(''),
+		"'0'" => new \PHPStan\Type\Constant\ConstantStringType('0'),
+		"'foo'" => new \PHPStan\Type\Constant\ConstantStringType('foo'),
+		"'Foo'" => new \PHPStan\Type\Constant\ConstantStringType('Foo'),
+		"'FOO'" => new \PHPStan\Type\Constant\ConstantStringType('FOO'),
+		"'1'" => new \PHPStan\Type\Constant\ConstantStringType('1'),
+		"'12'" => new \PHPStan\Type\Constant\ConstantStringType('12'),
+		"'1.5'" => new \PHPStan\Type\Constant\ConstantStringType('1.5'),
+		"'1e5'" => new \PHPStan\Type\Constant\ConstantStringType('1e5'),
+		"'1E5'" => new \PHPStan\Type\Constant\ConstantStringType('1E5'),
+		"'-'" => new \PHPStan\Type\Constant\ConstantStringType('-'),
+		'non-empty-string' => $string(new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType()),
+		'non-falsy-string' => $string(new \PHPStan\Type\Accessory\AccessoryNonFalsyStringType()),
+		'numeric-string' => $string(new \PHPStan\Type\Accessory\AccessoryNumericStringType()),
+		'lowercase-string' => $string(new \PHPStan\Type\Accessory\AccessoryLowercaseStringType()),
+		'uppercase-string' => $string(new \PHPStan\Type\Accessory\AccessoryUppercaseStringType()),
+		'literal-string' => $string(new \PHPStan\Type\Accessory\AccessoryLiteralStringType()),
+		'decimal-int-string' => $string(new \PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType()),
+		'non-decimal-int-string' => $string(new \PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType(inverse: true)),
+		'lowercase-non-empty-string' => $string(new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType(), new \PHPStan\Type\Accessory\AccessoryLowercaseStringType()),
+		'bool' => new \PHPStan\Type\BooleanType(),
+		'true' => new \PHPStan\Type\Constant\ConstantBooleanType(true),
+		'false' => new \PHPStan\Type\Constant\ConstantBooleanType(false),
+		'null' => new \PHPStan\Type\NullType(),
+		'mixed' => new \PHPStan\Type\MixedType(),
+		'explicitMixed' => new \PHPStan\Type\MixedType(true),
+		'mixed~int' => new \PHPStan\Type\MixedType(subtractedType: new \PHPStan\Type\IntegerType()),
+		'mixed~null' => new \PHPStan\Type\MixedType(subtractedType: new \PHPStan\Type\NullType()),
+		'mixed~int|string' => new \PHPStan\Type\MixedType(subtractedType: new \PHPStan\Type\UnionType([new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()])),
+		'object' => new \PHPStan\Type\ObjectWithoutClassType(),
+		'object~stdClass' => new \PHPStan\Type\ObjectWithoutClassType(new \PHPStan\Type\ObjectType(\stdClass::class)),
+		'stdClass' => new \PHPStan\Type\ObjectType(\stdClass::class),
+		'Exception' => new \PHPStan\Type\ObjectType(\Exception::class),
+		'RuntimeException' => new \PHPStan\Type\ObjectType(\RuntimeException::class),
+		'Exception~RuntimeException' => new \PHPStan\Type\ObjectType(\Exception::class, new \PHPStan\Type\ObjectType(\RuntimeException::class)),
+		'Traversable<int, string>' => new \PHPStan\Type\Generic\GenericObjectType(\Traversable::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]),
+		'Traversable<mixed, mixed>' => new \PHPStan\Type\Generic\GenericObjectType(\Traversable::class, [new \PHPStan\Type\MixedType(), new \PHPStan\Type\MixedType()]),
+		'Iterator<int, string>' => new \PHPStan\Type\Generic\GenericObjectType(\Iterator::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]),
+		'ArrayIterator' => new \PHPStan\Type\ObjectType(\ArrayIterator::class),
+		'ArrayIterator<int, string>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayIterator::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()]),
+		'ArrayIterator<int, int>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayIterator::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\IntegerType()]),
+		'ArrayIterator<*, *>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayIterator::class, [new \PHPStan\Type\MixedType(), new \PHPStan\Type\MixedType()], variances: [$bivariant, $bivariant]),
+		'ArrayIterator<int, *>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayIterator::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\MixedType()], variances: [$invariant, $bivariant]),
+		'ArrayIterator<covariant int, covariant string>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayIterator::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()], variances: [$covariant, $covariant]),
+		'ArrayObject<*, *>~ArrayObject<int, int>' => new \PHPStan\Type\Generic\GenericObjectType(\ArrayObject::class, [new \PHPStan\Type\MixedType(), new \PHPStan\Type\MixedType()], new \PHPStan\Type\Generic\GenericObjectType(\ArrayObject::class, [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\IntegerType()]), variances: [$bivariant, $bivariant]),
+		'iterable<int, string>' => new \PHPStan\Type\IterableType(new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()),
+		'iterable<mixed, Exception>' => new \PHPStan\Type\IterableType(new \PHPStan\Type\MixedType(), new \PHPStan\Type\ObjectType(\Exception::class)),
+		'ClosedOpen' => new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'ClosedOpen'),
+		'OpenOpen' => new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'OpenOpen'),
+		'IntervalBoundary' => new \PHPStan\Type\ObjectType('Random\\IntervalBoundary'),
+		'T of int' => \PHPStan\Type\Generic\TemplateTypeFactory::create($scope, 'T', new \PHPStan\Type\IntegerType(), $invariant),
+		'T of string' => \PHPStan\Type\Generic\TemplateTypeFactory::create($scope, 'U', new \PHPStan\Type\StringType(), $invariant),
+		'T of 1' => \PHPStan\Type\Generic\TemplateTypeFactory::create($scope, 'V', new \PHPStan\Type\Constant\ConstantIntegerType(1), $invariant),
+		'array' => new \PHPStan\Type\ArrayType(new \PHPStan\Type\MixedType(), new \PHPStan\Type\MixedType()),
+		'never' => new \PHPStan\Type\NeverType(),
+	];
+	$r = [];
+	foreach ($pool as $aName => $a) {
+		foreach ($pool as $bName => $b) {
+			$r["union $aName | $bName"] = $catching(static fn () => \PHPStan\Type\TypeCombinator::union($a, $b));
+			$r["intersect $aName & $bName"] = $catching(static fn () => \PHPStan\Type\TypeCombinator::intersect($a, $b));
+			$r["remove $aName - $bName"] = $catching(static fn () => \PHPStan\Type\TypeCombinator::remove($a, $b));
+			if ($a instanceof \PHPStan\Type\SubtractableType) {
+				$r["SubtractionAlgebra::tryUnion $aName, $bName"] = $catching(static fn () => $identity(\PHPStan\Type\SubtractionAlgebra::tryUnion($a, $b), [$a, $b]));
+				$r["SubtractionAlgebra::tryIntersect $aName, $bName"] = $catching(static fn () => $identity(\PHPStan\Type\SubtractionAlgebra::tryIntersect($a, $b), [$a, $b]));
+			}
+			if ($a instanceof \PHPStan\Type\ObjectType) {
+				$r["ObjectAlgebra::tryIntersect $aName, $bName"] = $catching(static fn () => $identity(\PHPStan\Type\ObjectAlgebra::tryIntersect($a, $b), [$a, $b]));
+			}
+			if ($a instanceof \PHPStan\Type\Generic\GenericObjectType) {
+				$r["GenericObjectAlgebra::tryUnion $aName, $bName"] = $catching(static fn () => $identity(\PHPStan\Type\Generic\GenericObjectAlgebra::tryUnion($a, $b), [$a, $b]));
+				$r["GenericObjectAlgebra::tryIntersect $aName, $bName"] = $catching(static fn () => $identity(\PHPStan\Type\Generic\GenericObjectAlgebra::tryIntersect($a, $b), [$a, $b]));
+			}
+		}
+		$r["isSingleValue $aName"] = \PHPStan\Type\Combinator\SingleValueUnionRule::isSingleValue($a);
+		$r["getValueKey $aName"] = \PHPStan\Type\Combinator\SingleValueUnionRule::getValueKey($a);
+	}
+
+	// three members at a time, a fixed sample
+	$names = array_keys($pool);
+	mt_srand(20261220);
+	$rules = [
+		'SingleValue' => new \PHPStan\Type\Combinator\SingleValueUnionRule(),
+		'Number' => new \PHPStan\Type\Combinator\NumberUnionRule(),
+		'String' => new \PHPStan\Type\Combinator\StringUnionRule(),
+		'Boolean' => new \PHPStan\Type\Combinator\BooleanUnionRule(),
+		'Subsumption' => new \PHPStan\Type\Combinator\SubsumptionUnionRule(),
+	];
+	for ($i = 0; $i < 2500; $i++) {
+		$picked = [];
+		$count = mt_rand(3, 6);
+		for ($j = 0; $j < $count; $j++) {
+			$picked[] = $names[mt_rand(0, count($names) - 1)];
+		}
+		$members = array_map(static fn (string $name) => $pool[$name], $picked);
+		$key = implode(' | ', $picked);
+		$r["union $key"] = $catching(static fn () => \PHPStan\Type\TypeCombinator::union(...$members));
+		$r["union reversed $key"] = $catching(static fn () => \PHPStan\Type\TypeCombinator::union(...array_reverse($members)));
+		if ($i % 5 !== 0) {
+			continue;
+		}
+		$flat = array_values(array_filter($members, static fn ($t) => !$t instanceof \PHPStan\Type\NeverType));
+		$groups = [[$flat[0] ?? $pool['int'], $flat[1] ?? $pool['int']]];
+		foreach ($rules as $ruleName => $rule) {
+			$r["$ruleName apply $key"] = $catching(static fn () => $identities($rule->apply($flat, []), $flat));
+			$r["$ruleName apply grouped $key"] = $catching(static fn () => $identities($rule->apply($flat, $groups), $flat));
+		}
+	}
+
+	// the rules one at a time on lists that reach their branches
+	$numberLists = [
+		'int, 1, 2' => ['int', '1', '2'],
+		'0, 1, 2, 5' => ['0', '1', '2', '5'],
+		'int<0, 5>, int<6, max>' => ['int<0, 5>', 'int<6, max>'],
+		'int<0, 5>, int<6, max>, int<0, 5>' => ['int<0, 5>', 'int<6, max>', 'int<0, 5>'],
+		'int<1, 3>, 5, int<3, 10>, -1, 0' => ['int<1, 3>', '5', 'int<3, 10>', '-1', '0'],
+		'intMin, int<min, -1>, intMax, int<6, max>' => ['intMin', 'int<min, -1>', 'intMax', 'int<6, max>'],
+		'float, 1.5, int' => ['float', '1.5', 'int'],
+		'float, 1.5, 0.0, int, 1' => ['float', '1.5', '0.0', 'int', '1'],
+		'float<-INF, INF>, NAN' => ['float<-INF, INF>', 'NAN'],
+		'NAN, float<-INF, 0>, float<0, 1>, float<1, INF>' => ['NAN', 'float<-INF, 0>', 'float<0, 1>', 'float<1, INF>'],
+		'NAN, NAN, 1.5' => ['NAN', 'NAN', '1.5'],
+		'0.0, -0.0, 0.0' => ['0.0', '-0.0', '0.0'],
+		'-0.0, float<0, 1>, 0.0' => ['-0.0', 'float<0, 1>', '0.0'],
+		'INF, -INF, float<2, 3>, 1e100, 0.1' => ['INF', '-INF', 'float<2, 3>', '1e100', '0.1'],
+		'T of int, int<0, 5>, 6' => ['T of int', 'int<0, 5>', '5'],
+		'string, int<0, 5>, 6, null, int<6, max>' => ['string', 'int<0, 5>', '5', 'null', 'int<6, max>'],
+	];
+	foreach ($numberLists as $listName => $list) {
+		$members = array_map(static fn (string $name) => $pool[$name], $list);
+		$r["Number apply $listName"] = $catching(static fn () => $identities($rules['Number']->apply($members, []), $members));
+		$numberMembers = [];
+		foreach ($members as $member) {
+			$numbers = $member->toExactNumberSet();
+			if ($numbers !== null && ($member->getKindMask() & ~(\PHPStan\Type\TypeKind::INT | \PHPStan\Type\TypeKind::FLOAT)) === 0) {
+				$numberMembers[] = [$member, $numbers];
+			}
+		}
+		$r["ScalarUnion::unionNumbers $listName"] = $catching(static function () use ($numberMembers, $identities, $members): array {
+			[$ranges, $constants] = \PHPStan\Type\ScalarUnion::unionNumbers($numberMembers);
+			return [$identities($ranges, $members), $identities($constants, $members)];
+		});
+		$r["ScalarUnion::intersectIntegers $listName"] = $catching(static fn () => \PHPStan\Type\ScalarUnion::intersectIntegers([$members, [$pool['int<1, 3>'], $pool['int<6, max>']]]));
+		$r["ScalarUnion::intersectIntegers alone $listName"] = $catching(static fn () => \PHPStan\Type\ScalarUnion::intersectIntegers([$members]));
+		$r["ScalarUnion::removeIntegers $listName"] = $catching(static fn () => \PHPStan\Type\ScalarUnion::removeIntegers($members, [$pool['int<1, 3>'], $pool['intMax']]));
+		$r["ScalarUnion::removeIntegers from int $listName"] = $catching(static fn () => \PHPStan\Type\ScalarUnion::removeIntegers([$pool['int']], $members));
+		$r["ScalarUnion::removeIntegers bounds $listName"] = $catching(static fn () => \PHPStan\Type\ScalarUnion::removeIntegers($members, [$pool['intMin'], $pool['int<min, -1>'], $pool['int<6, max>']]));
+	}
+	$stringLists = [
+		"non-empty-string, ''" => ['non-empty-string', "''"],
+		'non-falsy-string, numeric-string' => ['non-falsy-string', 'numeric-string'],
+		'non-empty-string, lowercase-string' => ['non-empty-string', 'lowercase-string'],
+		"'', non-falsy-string" => ["''", 'non-falsy-string'],
+		"non-falsy-string, '0', ''" => ['non-falsy-string', "'0'", "''"],
+		"literal-string, 'foo', 'FOO', ''" => ['literal-string', "'foo'", "'FOO'", "''"],
+		"lowercase-string, 'foo', 'Foo', '1e5', '1E5'" => ['lowercase-string', "'foo'", "'Foo'", "'1e5'", "'1E5'"],
+		"decimal-int-string, '1', '12', '1.5', '0', ''" => ['decimal-int-string', "'1'", "'12'", "'1.5'", "'0'", "''"],
+		'decimal-int-string, non-decimal-int-string' => ['decimal-int-string', 'non-decimal-int-string'],
+		"numeric-string, '-', uppercase-string, 'FOO'" => ['numeric-string', "'-'", 'uppercase-string', "'FOO'"],
+		"lowercase-non-empty-string, '', '0', 'foo'" => ['lowercase-non-empty-string', "''", "'0'", "'foo'"],
+		"T of string, non-empty-string, ''" => ['T of string', 'non-empty-string', "''"],
+		"string, 'foo', int" => ['string', "'foo'", 'int'],
+		"'foo', non-empty-string, 'foo'" => ["'foo'", 'non-empty-string', "'foo'"],
+	];
+	foreach ($stringLists as $listName => $list) {
+		$members = array_map(static fn (string $name) => $pool[$name], $list);
+		$r["String apply $listName"] = $catching(static fn () => $identities($rules['String']->apply($members, []), $members));
+		$refinements = array_values(array_filter($members, static fn ($t) => $t->getKindMask() === \PHPStan\Type\TypeKind::STRING && $t->getStringRefinement() !== null));
+		$constants = array_values(array_filter($members, static fn ($t) => $t->getKindMask() === \PHPStan\Type\TypeKind::STRING && $t->getStringRefinement() === null && $t->getConstantStrings() === [$t]));
+		$r["ScalarUnion::unionStrings $listName"] = $catching(static function () use ($refinements, $constants, $identities, $members): array {
+			[$merged, $left] = \PHPStan\Type\ScalarUnion::unionStrings($refinements, $constants);
+			return [$identities($merged, $members), $identities($left, $members)];
+		});
+	}
+	$valueLists = [
+		'1, 1, 1' => [$pool['1'], new \PHPStan\Type\Constant\ConstantIntegerType(1), $pool['1']],
+		"'1', 1, 1.0" => [$pool["'1'"], $pool['1'], new \PHPStan\Type\Constant\ConstantFloatType(1.0)],
+		'NAN, NAN' => [$pool['NAN'], new \PHPStan\Type\Constant\ConstantFloatType(NAN)],
+		'0.0, -0.0' => [$pool['0.0'], $pool['-0.0']],
+		'true, true, false, null, null' => [$pool['true'], new \PHPStan\Type\Constant\ConstantBooleanType(true), $pool['false'], $pool['null'], new \PHPStan\Type\NullType()],
+		'ClosedOpen, OpenOpen, ClosedOpen' => [$pool['ClosedOpen'], $pool['OpenOpen'], new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'ClosedOpen')],
+		"'foo', 'foo'&literal-string, 'foo'" => [$pool["'foo'"], new \PHPStan\Type\IntersectionType([new \PHPStan\Type\Constant\ConstantStringType('foo'), new \PHPStan\Type\Accessory\AccessoryLiteralStringType()]), new \PHPStan\Type\Constant\ConstantStringType('foo')],
+		'T of 1, 1, 2, 2' => [$pool['T of 1'], $pool['1'], $pool['2'], new \PHPStan\Type\Constant\ConstantIntegerType(2)],
+		"'1', 1, '01'" => [$pool["'1'"], new \PHPStan\Type\Constant\ConstantStringType('1'), new \PHPStan\Type\Constant\ConstantStringType('01'), $pool['1']],
+	];
+	foreach ($valueLists as $listName => $members) {
+		foreach ($rules as $ruleName => $rule) {
+			$r["$ruleName apply values $listName"] = $catching(static fn () => $identities($rule->apply($members, []), $members));
+		}
+		foreach ($members as $i => $member) {
+			$r["getValueKey $listName $i"] = \PHPStan\Type\Combinator\SingleValueUnionRule::getValueKey($member);
+		}
+	}
+
+	// more than 16 members of more than one value, some described the same
+	$many = [];
+	foreach ([\stdClass::class, \Exception::class, \RuntimeException::class, \LogicException::class, \ArrayObject::class, \ArrayIterator::class, \SplStack::class, \SplQueue::class, \DateTime::class, \DateTimeImmutable::class, \Closure::class, \Generator::class, \Iterator::class, \Countable::class, \Throwable::class, \Error::class, \TypeError::class, \Stringable::class] as $class) {
+		$many[] = new \PHPStan\Type\ObjectType($class);
+	}
+	$many[] = new \PHPStan\Type\ObjectType(\stdClass::class);
+	$many[] = $pool['1'];
+	$many[] = new \PHPStan\Type\ObjectType(\DateTime::class);
+	$many[] = $pool['mixed~int'];
+	$r['Subsumption apply many'] = $catching(static fn () => $identities($rules['Subsumption']->apply($many, []), $many));
+	$r['Subsumption apply many grouped'] = $catching(static fn () => $identities($rules['Subsumption']->apply($many, [0 => array_slice($many, 0, 5), 3 => array_slice($many, 3, 10), 7 => [$many[1], $many[1]]]), $many));
+	$r['union many'] = $catching(static fn () => \PHPStan\Type\TypeCombinator::union(...$many));
+	$r['union many reversed'] = $catching(static fn () => \PHPStan\Type\TypeCombinator::union(...array_reverse($many)));
+	$subsumptionLists = [
+		'mixed~int, int' => [$pool['mixed~int'], $pool['int']],
+		'int, mixed~int, 1' => [$pool['int'], $pool['mixed~int'], $pool['1']],
+		'Exception~RuntimeException, RuntimeException, stdClass' => [$pool['Exception~RuntimeException'], $pool['RuntimeException'], $pool['stdClass']],
+		'1, int<0, 5>, mixed~null, null' => [$pool['1'], $pool['int<0, 5>'], $pool['mixed~null'], $pool['null']],
+		'ArrayIterator, ArrayIterator<*, *>, ArrayIterator<int, string>' => [$pool['ArrayIterator'], $pool['ArrayIterator<*, *>'], $pool['ArrayIterator<int, string>']],
+		'same twice' => [$pool['Exception'], $pool['Exception']],
+		'ClosedOpen, IntervalBoundary, OpenOpen' => [$pool['ClosedOpen'], $pool['IntervalBoundary'], $pool['OpenOpen']],
+	];
+	foreach ($subsumptionLists as $listName => $members) {
+		$r["Subsumption apply $listName"] = $catching(static fn () => $identities($rules['Subsumption']->apply($members, []), $members));
+		$r["Subsumption apply one group $listName"] = $catching(static fn () => $identities($rules['Subsumption']->apply($members, [5 => $members]), $members));
+		$r["Subsumption apply twice in a group $listName"] = $catching(static fn () => $identities($rules['Subsumption']->apply($members, [5 => [...$members, ...$members]]), $members));
+		$r["Subsumption apply two groups $listName"] = $catching(static fn () => $identities($rules['Subsumption']->apply($members, [1 => $members, 2 => [$members[0]]]), $members));
+	}
+	foreach ($rules as $ruleName => $rule) {
+		$r["$ruleName getKindMask"] = $rule->getKindMask();
+		$r["$ruleName mergesConstantScalarValues"] = $rule->mergesConstantScalarValues();
+		$r["$ruleName apply empty"] = $rule->apply([], []);
+	}
+	$observations['union rules'] = $r;
+})();
+
 // observations holding bytes that are not UTF-8 (the invalid-UTF-8 subject's
 // descriptions) go out base64-encoded so json_encode() keeps every byte; the
 // non-finite floats (the NAN and infinity subjects' values) as their names

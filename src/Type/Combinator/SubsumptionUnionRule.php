@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\RecursiveType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
@@ -25,6 +26,7 @@ use function spl_object_id;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/SubsumptionUnionRule.cpp')]
 final class SubsumptionUnionRule implements UnionRule
 {
 

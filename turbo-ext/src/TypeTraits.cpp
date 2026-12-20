@@ -9,6 +9,7 @@
  */
 
 #include "TypeTraits.h"
+#include "UnionRules.h"
 #include "Engine.h"
 #include "ParameterValues.h"
 #include "AcceptorValues.h"
@@ -220,14 +221,24 @@ static void algebraTry(INTERNAL_FUNCTION_PARAMETERS, int classIdx, const char *l
 	PT_RETURN_VAL(pt_type_call_static(classIdx, lcname, len, 2, argv));
 }
 
+/* the shadowed algebras' bodies (UnionRules.h) with ($this, $otherType) */
+static void nativeAlgebraTry(INTERNAL_FUNCTION_PARAMETERS, zv::Val (*body)(zval *, zval *))
+{
+	zval *otherType;
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_OBJECT(otherType)
+	ZEND_PARSE_PARAMETERS_END();
+	PT_RETURN_VAL(body(ZEND_THIS, otherType));
+}
+
 void ZEND_FASTCALL pt_type_subtraction_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_SUBTRACTION_ALGEBRA, PT_LC("tryunion"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_subtraction_algebra_try_union);
 }
 
 void ZEND_FASTCALL pt_type_subtraction_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_SUBTRACTION_ALGEBRA, PT_LC("tryintersect"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_subtraction_algebra_try_intersect);
 }
 
 void ZEND_FASTCALL pt_type_constant_array_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
@@ -262,17 +273,17 @@ void ZEND_FASTCALL pt_type_generic_class_string_try_intersect_handler(INTERNAL_F
 
 void ZEND_FASTCALL pt_type_generic_object_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_GENERIC_OBJECT_ALGEBRA, PT_LC("tryunion"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_generic_object_algebra_try_union);
 }
 
 void ZEND_FASTCALL pt_type_generic_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_GENERIC_OBJECT_ALGEBRA, PT_LC("tryintersect"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_generic_object_algebra_try_intersect);
 }
 
 void ZEND_FASTCALL pt_type_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_OBJECT_ALGEBRA, PT_LC("tryintersect"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_object_algebra_try_intersect);
 }
 
 void ZEND_FASTCALL pt_type_constant_array_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)

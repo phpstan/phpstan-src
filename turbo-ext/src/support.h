@@ -536,18 +536,14 @@ enum {
 	PT_CLASS_CLOSURE_ORIGIN,
 	PT_CLASS_CLOSURE_ORIGIN_CALL_REPLAY,
 	PT_CLASS_TYPE_COMBINATOR,
-	/* tryUnion() and tryIntersect() of the subtractable types */
-	PT_CLASS_SUBTRACTION_ALGEBRA,
 	/* tryUnion() of ConstantArrayType and HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
 	PT_CLASS_ARRAY_ALGEBRA,
 	/* tryUnion() of IntersectionType */
 	PT_CLASS_INTERSECTION_ALGEBRA,
 	/* tryIntersect() of GenericClassStringType */
 	PT_CLASS_CLASS_STRING_ALGEBRA,
-	/* tryUnion() and tryIntersect() of GenericObjectType */
-	PT_CLASS_GENERIC_OBJECT_ALGEBRA,
-	/* tryIntersect() of ObjectType */
-	PT_CLASS_OBJECT_ALGEBRA,
+	/* the string refinements ScalarUnion merges: StringRefinement::ofConstant() and ::toType() */
+	PT_CLASS_STRING_REFINEMENT,
 	PT_CLASS_OBJECT_ALIAS_EXPR,
 	PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE,
 	PT_CLASS_OFFSET_WRITE_BASE_EXPR,

@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\TypeKind;
 use function min;
@@ -11,6 +12,7 @@ use function min;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/BooleanUnionRule.cpp')]
 final class BooleanUnionRule implements UnionRule
 {
 

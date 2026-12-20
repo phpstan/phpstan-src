@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\NumberSet;
 use PHPStan\Type\ScalarUnion;
 use PHPStan\Type\Type;
@@ -22,6 +23,7 @@ use const INF;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/NumberUnionRule.cpp')]
 final class NumberUnionRule implements UnionRule
 {
 

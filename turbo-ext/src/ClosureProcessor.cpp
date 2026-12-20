@@ -184,11 +184,11 @@ void closureGathererBody(zval *captures, uint32_t argc, zval *argv, zval *return
 }
 
 /* static function (Node $node, Scope $innerScope) use ($arrowFunctionScope,
- * &$arrowFunctionImpurePoints, &$invalidateExpressions): void */
+ * &$arrowFunctionImpurePoints, &$invalidateExpressions, &$isGenerator): void */
 void arrowFunctionGathererBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 {
 	(void) return_value;
-	ptclosure::arrowFunctionGatherer(captures, argc, argv, "PHPStan\\Analyser\\ClosureProcessor::{closure}");
+	ptclosure::arrowFunctionGatherer(captures, argc, argv, "PHPStan\\Analyser\\ClosureProcessor::{closure}", &captures[3]);
 }
 
 /* static fn () => new MixedType() */
@@ -1016,11 +1016,17 @@ public:
 		// feeds ClosureTypeResolver::buildClosureTypeForArrowFunction().
 		zv::Val arrowFunctionImpurePoints = newListReference();
 		zv::Val invalidateExpressions = newListReference();
-		zval captures[3];
+		zval isGeneratorValue;
+		ZVAL_FALSE(&isGeneratorValue);
+		zval isGeneratorReference;
+		ZVAL_NEW_REF(&isGeneratorReference, &isGeneratorValue);
+		zv::Val isGenerator = zv::Val::adopt(isGeneratorReference);
+		zval captures[4];
 		ZVAL_COPY_VALUE(&captures[0], arrowFunctionScope.raw());
 		ZVAL_COPY_VALUE(&captures[1], arrowFunctionImpurePoints.raw());
 		ZVAL_COPY_VALUE(&captures[2], invalidateExpressions.raw());
-		zv::Val gatherer = pt_native_closure_new(&arrowFunctionGathererBody, 3, captures, 0b110);
+		ZVAL_COPY_VALUE(&captures[3], isGenerator.raw());
+		zv::Val gatherer = pt_native_closure_new(&arrowFunctionGathererBody, 4, captures, 0b1110);
 
 		if (UNEXPECTED(!pt_node_scope_resolver_push_node_gatherer(nodeScopeResolver, gatherer.raw()))) return zv::Val();
 		zv::Val exprResult;
@@ -1076,8 +1082,8 @@ public:
 		if (UNEXPECTED(refinedArrowFunctionType.isUndef())) return zv::Val();
 		zv::Val refinedArrowFunctionScope = pt_mutating_scope_with_anonymous_function_reflection(Z_OBJ_P(arrowFunctionScope.raw()), refinedArrowFunctionType.raw());
 		if (UNEXPECTED(refinedArrowFunctionScope.isUndef())) return zv::Val();
-		zv::Args nodeArgv{refinedArrowFunctionType.raw(), expr};
-		zv::Val inArrowFunctionNode = pt_type_new(PT_CLASS_IN_ARROW_FUNCTION_NODE, 2, nodeArgv);
+		zv::Args nodeArgv{refinedArrowFunctionType.raw(), expr, Z_REFVAL_P(isGenerator.raw())};
+		zv::Val inArrowFunctionNode = pt_type_new(PT_CLASS_IN_ARROW_FUNCTION_NODE, 3, nodeArgv);
 		if (UNEXPECTED(inArrowFunctionNode.isUndef())) return zv::Val();
 		if (UNEXPECTED(!pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, inArrowFunctionNode.raw(), refinedArrowFunctionScope.raw(), storage))) return zv::Val();
 

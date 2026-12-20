@@ -127,9 +127,9 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_reverse;
 use function array_shift;
 use function array_slice;
-use function array_unshift;
 use function array_values;
 use function count;
 use function ctype_alnum;
@@ -4200,25 +4200,46 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
-	 * Keys of $expr and of the objects it is fetched on, each with the property names
-	 * that lead from there to $expr.
+	 * Keys of $expr and of the objects it is fetched on, each with the number of property
+	 * fetches that lead from there to $expr, see getPropertyFetchChainNames(). Only the
+	 * counts: a deep chain has as many prefixes as names, and few prefixes are looked up.
 	 *
-	 * @return array<string, list<Node\Identifier>>
+	 * @return array<string, int>
 	 */
 	private function getPropertyFetchChainPrefixes(Expr $expr, bool $includeSelf): array
 	{
 		$prefixes = [];
 		if ($includeSelf) {
-			$prefixes[$this->getNodeKey($expr)] = [];
+			$prefixes[$this->getNodeKey($expr)] = 0;
 		}
-		$names = [];
+		$depth = 0;
 		while ($expr instanceof PropertyFetch && $expr->name instanceof Node\Identifier) {
-			array_unshift($names, $expr->name);
+			$depth++;
 			$expr = $expr->var;
-			$prefixes[$this->getNodeKey($expr)] = $names;
+			$prefixes[$this->getNodeKey($expr)] = $depth;
 		}
 
 		return $prefixes;
+	}
+
+	/**
+	 * The names of the property fetches that lead from the prefix of $expr that is $depth
+	 * fetches deep to $expr, outermost last.
+	 *
+	 * @return list<Node\Identifier>
+	 */
+	private static function getPropertyFetchChainNames(Expr $expr, int $depth): array
+	{
+		$names = [];
+		for ($i = 0; $i < $depth; $i++) {
+			if (!$expr instanceof PropertyFetch || !$expr->name instanceof Node\Identifier) {
+				throw new ShouldNotHappenException();
+			}
+			$names[] = $expr->name;
+			$expr = $expr->var;
+		}
+
+		return array_reverse($names);
 	}
 
 	/**
@@ -4241,10 +4262,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$queue = [$class[$exprKey]];
 		while (($item = array_shift($queue)) !== null) {
 			[$member, $memberCertainty] = $item;
-			foreach ($this->getPropertyFetchChainPrefixes($member, true) as $prefixKey => $names) {
+			foreach ($this->getPropertyFetchChainPrefixes($member, true) as $prefixKey => $depth) {
 				if (!array_key_exists($prefixKey, $edgesBySide)) {
 					continue;
 				}
+				$names = self::getPropertyFetchChainNames($member, $depth);
 				foreach ($edgesBySide[$prefixKey] as [$other, $certainty]) {
 					$aliased = $other;
 					foreach ($names as $name) {
@@ -4351,11 +4373,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$targetKeys[$targetKey] = ($targetKeys[$targetKey] ?? true) && $targetRequiresMoreCharacters;
 		}
 		$changed = function (Expr $expr) use ($targetKeys): bool {
-			foreach ($this->getPropertyFetchChainPrefixes($expr, true) as $prefixKey => $names) {
+			foreach ($this->getPropertyFetchChainPrefixes($expr, true) as $prefixKey => $depth) {
 				if (!array_key_exists($prefixKey, $targetKeys)) {
 					continue;
 				}
-				if (count($names) > 0 || !$targetKeys[$prefixKey]) {
+				if ($depth > 0 || !$targetKeys[$prefixKey]) {
 					return true;
 				}
 			}

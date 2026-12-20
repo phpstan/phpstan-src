@@ -28,6 +28,7 @@ use PHPStan\Rules\PhpDoc\FunctionConditionalReturnTypeRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedFunctionUsageRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedMethodUsageRule;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\TooWideTypehints\TooWideFunctionParameterOutTypeRule;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
 use Tally\Attribute\ExpectedFor;
@@ -108,6 +109,9 @@ final class RuleBench
 
 		// a method with a return type gets no fix, so what it returns is not found out
 		yield 'missing-implemented-method-return-typehint-fixable-typed-methods' => [MissingImplementedMethodReturnTypehintRule::class, '<?php class Foo { ' . implode(' ', array_map(static fn (int $i): string => sprintf('/** @return list<int> */ public function m%1$d(int $i): array { if ($i === %1$d) { return [%1$d]; } return [$i, %1$d]; }', $i), range(1, 16))) . ' }', null, true];
+
+		// a function without a parameter passed by reference has no out type, so the scopes it ends in are not merged
+		yield 'too-wide-function-parameter-out-type-without-references' => [TooWideFunctionParameterOutTypeRule::class, '<?php function test(int $i): int { ' . implode(' ', array_map(static fn (int $j): string => sprintf('$v%1$d = %1$d; if ($i === %1$d) { return $v%1$d; }', $j), range(1, 16))) . ' return 0; }', null, false];
 	}
 
 	/**
@@ -153,6 +157,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-function-usage', instructions: '116.1K', cycles: '123.0K', memory: '48B')]
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
+	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {

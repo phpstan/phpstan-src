@@ -5684,6 +5684,26 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 
+				// A holder this branch gained since the scope both branches came from can
+				// survive below with the other branch's state widened into it. Only guards
+				// of a few known values match exactly what they say: a guard like
+				// list<string> also matches the empty array another branch may have assigned.
+				$canWiden = $branchedFromConditionalExpressions !== null && !isset($branchedFromConditionalExpressions[$exprString][$key]);
+				if ($canWiden) {
+					foreach ($holder->getConditionExpressionTypeHolders() as $guardTypeHolder) {
+						if (count($guardTypeHolder->getType()->getFiniteTypes()) === 0) {
+							$canWiden = false;
+							break;
+						}
+					}
+				}
+
+				// Any other holder survives only when its consequent holds the other branch's
+				// state, which is asked first: the union below costs more with large types.
+				if (!$canWiden && !$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
+					continue;
+				}
+
 				// Array shapes are unsealed in isSuperTypeOf(): array{a?: int} is a supertype
 				// of array{a?: int, b: int}, yet applying the holder would drop the 'b' key
 				// the other branch tracks. The consequent only holds on both paths when the
@@ -5694,22 +5714,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 
-				if ($branchedFromConditionalExpressions === null || isset($branchedFromConditionalExpressions[$exprString][$key])) {
+				if (!$canWiden) {
 					continue;
 				}
 
 				// Otherwise the guard leaves the target the consequent on this path and
-				// its state on the other one. Only guards of a few known values match
-				// exactly what they say: a guard like list<string> also matches the
-				// empty array another branch may have assigned.
-				foreach ($holder->getConditionExpressionTypeHolders() as $guardTypeHolder) {
-					if (count($guardTypeHolder->getType()->getFiniteTypes()) === 0) {
-						continue 2;
-					}
-				}
-
-				// widened like the joins of scopes; it tells something only when this
-				// path's state is not already in it
+				// its state on the other one, widened like the joins of scopes; it tells
+				// something only when this path's state is not already in it
 				$widenedType = TypeCombinator::widen($joinedType);
 				$sourceTargetHolder = $sourceExpressionTypes[$exprString] ?? null;
 				if ($sourceTargetHolder === null || $widenedType->isSuperTypeOf($sourceTargetHolder->getType())->yes()) {

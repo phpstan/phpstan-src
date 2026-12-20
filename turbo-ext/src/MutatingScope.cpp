@@ -10602,6 +10602,47 @@ public:
 					zend_throw_error(NULL, "Call to a member function isSuperTypeOf() on %s", zend_zval_value_name(typeHolderType.raw()));
 					return zv::Val();
 				}
+				/* a holder this branch gained since the scope both branches came
+				 * from can survive below with the other branch's state widened
+				 * into it; only guards of a few known values match exactly what
+				 * they say */
+				bool canWiden = branchedFromConditionalExpressions != NULL;
+				if (canWiden) {
+					zval *branchedFromHolders = pt_ht_find(branchedFromConditionalExpressions, exprKey, exprIndex);
+					if (branchedFromHolders != NULL) {
+						ZVAL_DEREF(branchedFromHolders);
+						if (Z_TYPE_P(branchedFromHolders) == IS_ARRAY) {
+							zval *branchedFromHolder = pt_ht_find(Z_ARRVAL_P(branchedFromHolders), key, keyIndex);
+							if (branchedFromHolder != NULL && Z_TYPE_P(branchedFromHolder) != IS_NULL) canWiden = false;
+						}
+					}
+				}
+				if (canWiden) {
+					for (auto guardEntry : zv::ArrRef(conditions.raw())) {
+						zv::Val guardType = holderType(guardEntry.value());
+						if (UNEXPECTED(guardType.isUndef())) return zv::Val();
+						if (UNEXPECTED(Z_TYPE_P(guardType.raw()) != IS_OBJECT)) {
+							zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(guardType.raw()));
+							return zv::Val();
+						}
+						zv::Val finiteTypes = pt_type_call(Z_OBJ_P(guardType.raw()), PT_LC("getfinitetypes"), 0, NULL);
+						if (UNEXPECTED(finiteTypes.isUndef())) return zv::Val();
+						if (Z_TYPE_P(finiteTypes.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(finiteTypes.raw())) == 0) {
+							canWiden = false;
+							break;
+						}
+					}
+				}
+
+				/* any other holder survives only when its consequent holds the
+				 * other branch's state, which is asked first: the union below
+				 * costs more with large types */
+				if (!canWiden) {
+					bool holds;
+					if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(typeHolderType.raw()), otherTargetType.raw(), holds))) return zv::Val();
+					if (!holds) continue;
+				}
+
 				/* array shapes are unsealed in isSuperTypeOf() - the consequent
 				 * only holds on both paths when the other branch's state adds
 				 * nothing to it */
@@ -10613,38 +10654,7 @@ public:
 					if (UNEXPECTED(!appendConditionalHolder(result, exprKey, exprIndex, key, keyIndex, holder))) return zv::Val();
 					continue;
 				}
-
-				/* only a holder this branch gained since the scope both
-				 * branches came from is widened */
-				if (branchedFromConditionalExpressions == NULL) continue;
-				zval *branchedFromHolders = pt_ht_find(branchedFromConditionalExpressions, exprKey, exprIndex);
-				if (branchedFromHolders != NULL) {
-					ZVAL_DEREF(branchedFromHolders);
-					if (Z_TYPE_P(branchedFromHolders) == IS_ARRAY) {
-						zval *branchedFromHolder = pt_ht_find(Z_ARRVAL_P(branchedFromHolders), key, keyIndex);
-						if (branchedFromHolder != NULL && Z_TYPE_P(branchedFromHolder) != IS_NULL) continue;
-					}
-				}
-
-				/* otherwise the guard leaves the target the consequent on this
-				 * path and its state on the other one; only guards of a few known
-				 * values match exactly what they say */
-				bool finiteGuards = true;
-				for (auto guardEntry : zv::ArrRef(conditions.raw())) {
-					zv::Val guardType = holderType(guardEntry.value());
-					if (UNEXPECTED(guardType.isUndef())) return zv::Val();
-					if (UNEXPECTED(Z_TYPE_P(guardType.raw()) != IS_OBJECT)) {
-						zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(guardType.raw()));
-						return zv::Val();
-					}
-					zv::Val finiteTypes = pt_type_call(Z_OBJ_P(guardType.raw()), PT_LC("getfinitetypes"), 0, NULL);
-					if (UNEXPECTED(finiteTypes.isUndef())) return zv::Val();
-					if (Z_TYPE_P(finiteTypes.raw()) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(finiteTypes.raw())) == 0) {
-						finiteGuards = false;
-						break;
-					}
-				}
-				if (!finiteGuards) continue;
+				if (!canWiden) continue;
 
 				/* widened like the joins of scopes; it tells something only when
 				 * this path's state is not already in it */

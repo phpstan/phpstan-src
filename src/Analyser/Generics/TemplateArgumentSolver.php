@@ -495,7 +495,10 @@ final class TemplateArgumentSolver
 		foreach ($observation['sends'] as [$sent]) {
 			$lowerBounds[] = $sent;
 		}
-		$inferred = TypeCombinator::union(...$lowerBounds);
+		// a lower bound per invocation, so the join grows with the calls: a
+		// closure building each row of a data provider from a literal array
+		// would otherwise take a union of a shape per row
+		$inferred = TypeCombinator::widen(TypeCombinator::union(...$lowerBounds));
 		if (!$declared->isSuperTypeOf($inferred)->yes()) {
 			// an invocation the declared type rejects is reported against the
 			// declared type, which is also all the body can rely on

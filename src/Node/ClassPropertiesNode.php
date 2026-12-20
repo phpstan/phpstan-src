@@ -376,30 +376,33 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				continue;
 			}
 
-			if ($inMethod->getName() !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
+			if (strtolower($inMethod->getName()) !== '__construct' && in_array($inMethod->getName(), $originalConstructors, true)) {
 				foreach (array_keys($initializedInConstructorProperties) as $propertyName) {
 					$initializedProperties[$inMethod->getName()][$propertyName] = TrinaryLogic::createYes();
 				}
 			}
 
 			$methodName = $methodCallNode->name->toString();
+			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
+			if ($methodReflection === null) {
+				continue;
+			}
+			if ($methodReflection->getDeclaringClass()->getName() !== $classReflection->getName()) {
+				// parent::foo() runs the method of the parent, also when this class declares foo()
+				continue;
+			}
+			// the map is keyed by the declared names, and a call can spell the name in another case
+			$methodName = $methodReflection->getName();
 			if (array_key_exists($methodName, $initializedProperties)) {
 				foreach ($this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties) as $propertyName => $isInitialized) {
 					if (in_array($methodName, $originalConstructors, true)) {
-						// parent::__construct() is another method of the same name
+						// a constructor also runs without this call
 						$initializedProperties[$methodName][$propertyName] = $initializedProperties[$methodName][$propertyName]->and($isInitialized);
 						continue;
 					}
 					// maybe when initialized before some calls only: a read can come too early, and a write too late
 					$initializedProperties[$methodName][$propertyName] = TrinaryLogic::extremeIdentity($initializedProperties[$methodName][$propertyName], $isInitialized);
 				}
-				continue;
-			}
-			$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
-			if ($methodReflection === null) {
-				continue;
-			}
-			if ($methodReflection->getDeclaringClass()->getName() !== $classReflection->getName()) {
 				continue;
 			}
 			$initializedProperties[$methodName] = $this->getInitializedProperties($callScope, $initializedProperties[$inMethod->getName()] ?? $initialInitializedProperties);

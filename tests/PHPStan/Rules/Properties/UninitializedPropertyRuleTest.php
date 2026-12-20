@@ -26,6 +26,9 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 					'Bug9619\\AdminPresenter2::startup',
 					'Bug9619\\AdminPresenter3::startup',
 					'Bug9619\\AdminPresenter3::startup2',
+					'ConstructorCallMethodCase\\AdditionalConstructorSameCaseNested::setUp',
+					'ConstructorCallMethodCase\\AdditionalConstructorOtherCaseNested::setup',
+					'ConstructorCallMethodCase\\AdditionalConstructorOtherCaseReadsFirst::SETUP',
 				],
 			),
 		);
@@ -197,6 +200,48 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 	public function testBug15886(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-15886-uninitialized.php'], []);
+	}
+
+	public function testConstructorCallMethodCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/constructor-call-method-case.php'], [
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\SameCase::$x.',
+				18,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\OtherCase::$x.',
+				36,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\OtherCaseNested::$x.',
+				59,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\UpperCaseConstructor::$x.',
+				100,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\StaticCallOtherCase::$x.',
+				119,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\AdditionalConstructorOtherCaseReadsFirst::$x.',
+				177,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallChildWrites::$x.',
+				257,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallChildWritesOtherCase::$x.',
+				276,
+			],
+			[
+				'Access to an uninitialized property ConstructorCallMethodCase\ParentCallParentOnlyOtherCase::$x.',
+				369,
+			],
+		]);
 	}
 
 }

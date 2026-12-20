@@ -46,15 +46,18 @@ final class ConstructorsHelper
 			$constructors[] = $classReflection->getConstructor()->getName();
 		}
 
+		$nativeReflection = $classReflection->getNativeReflection();
 		$extensions = $this->additionalConstructorsExtensions->getAll();
 		foreach ($extensions as $extension) {
 			$extensionConstructors = $extension->getAdditionalConstructors($classReflection);
 			foreach ($extensionConstructors as $extensionConstructor) {
-				$constructors[] = $extensionConstructor;
+				// the declared name: the callers compare it with the names of reflections
+				$constructors[] = $nativeReflection->hasMethod($extensionConstructor)
+					? $nativeReflection->getMethod($extensionConstructor)->getName()
+					: $extensionConstructor;
 			}
 		}
 
-		$nativeReflection = $classReflection->getNativeReflection();
 		foreach ($this->additionalConstructors as $additionalConstructor) {
 			[$className, $methodName] = explode('::', $additionalConstructor);
 			if (!$nativeReflection->hasMethod($methodName)) {
@@ -75,7 +78,7 @@ final class ConstructorsHelper
 				continue;
 			}
 
-			$constructors[] = $methodName;
+			$constructors[] = $nativeMethod->getName();
 		}
 
 		$this->additionalConstructorsCache[$classReflection->getName()] = $constructors;

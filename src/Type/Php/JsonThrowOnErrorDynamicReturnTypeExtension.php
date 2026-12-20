@@ -126,13 +126,15 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 
 		if ($this->jsonDecodeRecursiveType) {
 			if ($isForceArray->yes()) {
-				return $this->createDecodedJsonType(true);
-			}
-			if ($isForceArray->no()) {
-				return $this->createDecodedJsonType(false);
+				$decodedType = $this->createDecodedJsonType(true);
+			} elseif ($isForceArray->no()) {
+				$decodedType = $this->createDecodedJsonType(false);
+			} else {
+				$decodedType = TypeCombinator::union($this->createDecodedJsonType(true), $this->createDecodedJsonType(false));
 			}
 
-			return TypeCombinator::union($this->createDecodedJsonType(true), $this->createDecodedJsonType(false));
+			// keep a narrower return type that a stub declares
+			return TypeCombinator::intersect($fallbackType, $decodedType);
 		}
 
 		if ($isForceArray->yes()) {

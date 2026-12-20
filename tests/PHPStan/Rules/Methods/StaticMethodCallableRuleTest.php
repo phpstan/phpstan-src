@@ -115,6 +115,23 @@ class StaticMethodCallableRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug16068(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16068-calls.php'], [
+			[
+				PHP_VERSION_ID < 80600
+					? 'Partial function application is supported only on PHP 8.6 and later.'
+					: 'Named argument cannot be followed by a positional argument.',
+				15,
+			],
+			[
+				'Call to an undefined static method Bug16068Calls\\Base::missing().',
+				18,
+			],
+		]);
+	}
+
 	public function testBug8752(): void
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-8752.php'], []);

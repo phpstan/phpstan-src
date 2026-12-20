@@ -13,6 +13,7 @@ use PHPStan\Reflection\PartialFunctionApplicationParameters;
 use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use PHPStan\Rules\TraitScope;
 use function array_merge;
 
 /**
@@ -68,12 +69,12 @@ final class StaticMethodCallableRule implements Rule
 
 		[$errors, $methodReflection] = $this->methodCallCheck->check($scope, $methodNameName, $node->getClass(), $node->getName());
 		if ($methodReflection === null || $node->getOriginalNode()->isFirstClassCallable()) {
-			return $errors;
+			return TraitScope::filterParentCallErrors($scope, $node->getClass(), $errors);
 		}
 
 		$declaringClass = $methodReflection->getDeclaringClass();
 
-		return array_merge($errors, $this->parametersCheck->checkPartialApplication(
+		$errors = array_merge($errors, $this->parametersCheck->checkPartialApplication(
 			PartialFunctionApplicationParameters::selectVariant($node->getArgs(), $methodReflection->getVariants(), $methodReflection->getNamedArgumentsVariants()),
 			$scope,
 			$declaringClass->isBuiltin(),
@@ -83,6 +84,8 @@ final class StaticMethodCallableRule implements Rule
 			'static method ' . SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()'),
 			$methodReflection,
 		));
+
+		return TraitScope::filterParentCallErrors($scope, $node->getClass(), $errors);
 	}
 
 }

@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 
@@ -11,6 +12,7 @@ use PHPStan\Type\Type;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/SubsumptionRemoveRule.cpp')]
 final class SubsumptionRemoveRule implements RemoveRule
 {
 

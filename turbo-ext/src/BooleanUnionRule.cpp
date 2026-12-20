@@ -19,7 +19,7 @@ namespace phpstanturbo {
 class BooleanUnionRule
 {
 public:
-	static constexpr zend_long kindMask = PT_KIND_BOOL;
+	static constexpr zend_long kindMask = PT_BOOLEAN_UNION_RULE_TRAITS.kindMask;
 
 	static zv::Val apply(zval *types, zval *normalizedGroups)
 	{
@@ -93,11 +93,11 @@ PT_MINIT_REGISTRATION(pt_register_boolean_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(BooleanUnionRule::kindMask);
+		RETURN_LONG(PT_BOOLEAN_UNION_RULE_TRAITS.kindMask);
 	});
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_TRUE;
+		RETURN_BOOL(PT_BOOLEAN_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 	cls.method<&BooleanUnionRule::apply, zp::Arr, zp::Arr>(sigs::apply);
 

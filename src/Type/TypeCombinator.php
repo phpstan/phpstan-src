@@ -3,7 +3,7 @@
 namespace PHPStan\Type;
 
 use PHPStan\DependencyInjection\BleedingEdgeToggle;
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Turbo\TurboExtensionEnabler;
 use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\Combinator\AbsorbedArrayUnionRule;
@@ -57,7 +57,7 @@ use function usort;
 /**
  * @api
  */
-#[ReferencedByTurboExtension(key: 'typeCombinator')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/TypeCombinator.cpp')]
 final class TypeCombinator
 {
 

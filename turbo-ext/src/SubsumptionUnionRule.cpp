@@ -396,11 +396,11 @@ PT_MINIT_REGISTRATION(pt_register_subsumption_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(PT_KIND_ALL);
+		RETURN_LONG(PT_SUBSUMPTION_UNION_RULE_TRAITS.kindMask);
 	});
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_FALSE;
+		RETURN_BOOL(PT_SUBSUMPTION_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 	cls.method<&SubsumptionUnionRule::apply, zp::Arr, zp::Arr>(sigs::apply);
 

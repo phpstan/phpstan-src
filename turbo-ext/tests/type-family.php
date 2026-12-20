@@ -5176,6 +5176,186 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 }
 
 
+// ---- TypeCombinator's rules, widening and joins ----
+// the intersect and remove rules on their own (each a shadowed class) over
+// pairs of a sample of the matrix above, DuplicateIntersectRule with pair
+// rules of its own; widen() over the wide unions above; joinValues(),
+// joinNarrowedValues() and witnessAbsorbedTypes(); unresolved template
+// arguments; and a sample of the operations once more with bleeding edge on
+foreach ([
+	\PHPStan\Type\TypeCombinator::class => 'union',
+	\PHPStan\Type\Combinator\ExactIntersectRule::class => 'apply',
+	\PHPStan\Type\Combinator\DuplicateIntersectRule::class => 'apply',
+	\PHPStan\Type\Combinator\SubsumptionIntersectRule::class => 'apply',
+	\PHPStan\Type\Combinator\OffsetValueLimitIntersectRule::class => 'apply',
+	\PHPStan\Type\Combinator\TypeRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\SubsumptionRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\SubtractedMixedRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\ShapeRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\FiniteTypesRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\PeelUnionRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\DisjointFiniteUnionRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\IntegerUnionRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\AtOnceUnionRemoveRule::class => 'tryRemove',
+	\PHPStan\Type\Combinator\MixedUnionRemoveRule::class => 'tryRemove',
+] as $tcrClass => $tcrMethod) {
+	$observations["native $tcrClass"] = (new ReflectionMethod($tcrClass, $tcrMethod))->isInternal();
+}
+{
+	$r = [];
+	$exactRule = new \PHPStan\Type\Combinator\ExactIntersectRule();
+	$subsumptionRule = new \PHPStan\Type\Combinator\SubsumptionIntersectRule();
+	$intersectRules = [
+		'exact' => $exactRule,
+		'subsumption' => $subsumptionRule,
+		'offsetValueLimit' => new \PHPStan\Type\Combinator\OffsetValueLimitIntersectRule(),
+		'duplicate' => new \PHPStan\Type\Combinator\DuplicateIntersectRule([$exactRule, $subsumptionRule]),
+		// a pair rule of another class goes through its apply()
+		'duplicateCustom' => new \PHPStan\Type\Combinator\DuplicateIntersectRule([new class implements \PHPStan\Type\Combinator\IntersectRule {
+
+			public function apply(array $types): array
+			{
+				return [$types[count($types) - 1]];
+			}
+
+		}, $subsumptionRule]),
+	];
+	$removeRules = [
+		'subsumption' => new \PHPStan\Type\Combinator\SubsumptionRemoveRule(),
+		'subtractedMixed' => new \PHPStan\Type\Combinator\SubtractedMixedRemoveRule(),
+		'shape' => new \PHPStan\Type\Combinator\ShapeRemoveRule(),
+		'type' => new \PHPStan\Type\Combinator\TypeRemoveRule(),
+		'finiteTypes' => new \PHPStan\Type\Combinator\FiniteTypesRemoveRule(),
+	];
+	$unionRemoveRules = [
+		'integerUnion' => new \PHPStan\Type\Combinator\IntegerUnionRemoveRule(),
+		'atOnceUnion' => new \PHPStan\Type\Combinator\AtOnceUnionRemoveRule(),
+		'mixedUnion' => new \PHPStan\Type\Combinator\MixedUnionRemoveRule(),
+		'disjointFiniteUnion' => new \PHPStan\Type\Combinator\DisjointFiniteUnionRemoveRule(),
+		'peelUnion' => new \PHPStan\Type\Combinator\PeelUnionRemoveRule(),
+	];
+	$ruleNames = array_values(array_filter(
+		[...$tripleNames, 'bool', 'float', 'range5-10', 'range2-4', 'unionRanges', 'unionConsts', 'unionConstMixed', 'constShapeAB', 'constShapeC', 'constShapeAOptional', 'unsealedShape', 'mixedMinusIntString', 'enumCasesUnion', 'enumMinusCase', 'enumCaseOpenClosed', 'hasOffsetA', 'hasOffsetValueAString', 'iterableIntString', 'objectShape', 'hasPropertyBaz', 'nullableString', 'truthy', 'unionOfShapes', 'neverExplicit', 'mixedExplicit'],
+		static fn (string $name): bool => isset($subjects[$name]),
+	));
+	foreach ($ruleNames as $aName) {
+		foreach ($ruleNames as $bName) {
+			$a = $subjects[$aName];
+			$b = $subjects[$bName];
+			foreach ($intersectRules as $ruleName => $rule) {
+				$r["intersect rule $ruleName $aName $bName"] = $view($rule->apply([$a, $b]));
+			}
+			foreach ($removeRules as $ruleName => $rule) {
+				$r["remove rule $ruleName $aName $bName"] = $view($rule->tryRemove($a, $b));
+			}
+			if (!$b instanceof \PHPStan\Type\UnionType) {
+				continue;
+			}
+			foreach ($unionRemoveRules as $ruleName => $rule) {
+				$r["union remove rule $ruleName $aName $bName"] = $view($rule->tryRemove($a, $b));
+			}
+		}
+	}
+	// the members the intersect rules merge, drop and fold, three and more at a time
+	$ruleTriples = [
+		['int', 'int1', 'range0-3'],
+		['nonEmptyString', 'string', 'stringA'],
+		['constShapeOptionalB', 'hasOffsetValueA', 'nonEmptyArray'],
+		['list', 'nonEmptyArray', 'array', 'list'],
+		['objectShape', 'hasPropertyBaz', 'object'],
+		['string', 'int', 'null'],
+		['mixed', 'mixedMinusInt', 'never'],
+		['templateT', 'mixed', 'templateT'],
+	];
+	foreach ($ruleTriples as $names) {
+		$names = array_values(array_filter($names, static fn (string $name): bool => isset($subjects[$name])));
+		$members = array_map(static fn (string $name) => $subjects[$name], $names);
+		foreach ($intersectRules as $ruleName => $rule) {
+			$r['intersect rule ' . $ruleName . ' ' . implode(' ', $names)] = $view($rule->apply($members));
+		}
+	}
+	$offsetValues = array_map(static fn (int $i) => new \PHPStan\Type\Accessory\HasOffsetValueType(new \PHPStan\Type\Constant\ConstantIntegerType($i), new \PHPStan\Type\IntegerType()), range(0, 40));
+	$r['intersect rule offsetValueLimit many'] = $view($intersectRules['offsetValueLimit']->apply([$subjects['array'], ...$offsetValues]));
+	$r['intersect rule offsetValueLimit at the limit'] = $view($intersectRules['offsetValueLimit']->apply([$subjects['array'], ...array_slice($offsetValues, 0, 32)]));
+	$equalMembers = [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType(), new \PHPStan\Type\IntegerType(), new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType(), new \PHPStan\Type\Accessory\AccessoryNonEmptyStringType()];
+	foreach ($intersectRules as $ruleName => $rule) {
+		$r["intersect rule $ruleName equal members"] = $view($rule->apply($equalMembers));
+	}
+
+	// widen(): within the limits a type is its own widening, beyond them
+	// the shapes merge and fold
+	foreach (['sameShapeRecords' => $sameShapeRecords, 'differingShapes' => $differingShapes, 'nestedShapes' => $nestedShapes, 'listVariants' => $listVariants, 'optionalVariants' => $optionalVariants] as $name => $shapes) {
+		$unioned = $tc::union(...$shapes);
+		$r["widen $name"] = $view($tc::widen($unioned));
+		$r["widen $name with scalars"] = $view($tc::widen($tc::union($unioned, new \PHPStan\Type\IntegerType(), new \PHPStan\Type\NullType())));
+		$r["widen $name benevolent"] = $view($tc::widen(new \PHPStan\Type\BenevolentUnionType([...$shapes, new \PHPStan\Type\IntegerType()])));
+	}
+	foreach ($ruleNames as $name) {
+		$r["widen $name"] = $view($tc::widen($subjects[$name]));
+	}
+
+	// the joins of the values different paths produce
+	$witnessMixed = new \PHPStan\Type\MixedType(false, null, new \PHPStan\Type\IntegerType());
+	$joinCases = [
+		'mixed int' => [$subjects['mixed'], $subjects['int']],
+		'int mixed string' => [$subjects['int'], $subjects['mixed'], $subjects['string']],
+		'witness mixed string' => [$witnessMixed, $subjects['string']],
+		'witness mixed union' => [$witnessMixed, $subjects['union'], $subjects['never']],
+		'error string' => [new \PHPStan\Type\ErrorType(), $subjects['string']],
+		'int string' => [$subjects['int'], $subjects['string']],
+		'single mixed' => [$subjects['mixed']],
+	];
+	$joins = static function (string $mode) use ($joinCases, $tc, $view, $witnessMixed): array {
+		$r = [];
+		foreach ($joinCases as $name => $types) {
+			$r["joinValues $mode $name"] = $view($tc::joinValues(...$types));
+			$r["joinNarrowedValues $mode $name"] = $view($tc::joinNarrowedValues($types, [$witnessMixed, null, new \PHPStan\Type\MixedType()]));
+			$r["witnessAbsorbedTypes $mode $name"] = $view($tc::witnessAbsorbedTypes(new \PHPStan\Type\MixedType(), ...$types));
+			$r["witnessAbsorbedTypes witness $mode $name"] = $view($tc::witnessAbsorbedTypes($witnessMixed, ...$types));
+		}
+		return $r;
+	};
+	$r += $joins('default');
+
+	// unresolved template arguments: one variable per site and template
+	$tcrSite = new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name('f'));
+	$tcrOtherSite = new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name('g'));
+	$tcrTemplate = $subjects['templateT'];
+	$markerInt = new \PHPStan\Type\Generic\UnresolvedTemplateArgumentType($tcrSite, $tcrTemplate, new \PHPStan\Type\IntegerType());
+	$markerString = new \PHPStan\Type\Generic\UnresolvedTemplateArgumentType($tcrSite, $tcrTemplate, new \PHPStan\Type\StringType());
+	$markerNone = new \PHPStan\Type\Generic\UnresolvedTemplateArgumentType($tcrSite, $tcrTemplate, null);
+	$markerOther = new \PHPStan\Type\Generic\UnresolvedTemplateArgumentType($tcrOtherSite, $tcrTemplate, new \PHPStan\Type\IntegerType());
+	$r['union markers same site'] = $view($tc::union($markerInt, $markerString));
+	$r['union markers without initial'] = $view($tc::union($markerInt, $markerNone, $subjects['null']));
+	$r['union markers other site'] = $view($tc::union($markerInt, $markerOther, $subjects['int']));
+	$r['union markers in union'] = $view($tc::union(new \PHPStan\Type\UnionType([$markerInt, $subjects['null']]), $markerString, $subjects['string']));
+	$r['union markers with mixed'] = $view($tc::union($markerInt, $subjects['mixed']));
+	$r['union markers with never'] = $view($tc::union($markerInt, $subjects['never'], $markerOther));
+	$r['union markers with benevolent'] = $view($tc::union($markerInt, $subjects['benevolent']));
+
+	// bleeding edge: the other union and widening rules, and the witnesses
+	\PHPStan\DependencyInjection\BleedingEdgeToggle::setBleedingEdge(true);
+	foreach ($ruleNames as $aName) {
+		foreach ($ruleNames as $bName) {
+			$r["bleeding edge union $aName $bName"] = $view($tc::union($subjects[$aName], $subjects[$bName]));
+		}
+	}
+	foreach (['sameShapeRecords' => $sameShapeRecords, 'differingShapes' => $differingShapes, 'nestedShapes' => $nestedShapes, 'listVariants' => $listVariants, 'optionalVariants' => $optionalVariants] as $name => $shapes) {
+		$r["bleeding edge union $name"] = $view($tc::union(...$shapes));
+		$r["bleeding edge widen $name"] = $view($tc::widen($tc::union(...$shapes)));
+	}
+	$generalArrays = array_map(static fn (\PHPStan\Type\Type $keyType) => new \PHPStan\Type\ArrayType($keyType, $keyType), [new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType(), new \PHPStan\Type\FloatType(), new \PHPStan\Type\BooleanType(), new \PHPStan\Type\NullType(), new \PHPStan\Type\ObjectType(\stdClass::class), new \PHPStan\Type\Constant\ConstantStringType('a'), new \PHPStan\Type\Constant\ConstantIntegerType(1), new \PHPStan\Type\MixedType(), \PHPStan\Type\IntegerRangeType::fromInterval(0, 5)]);
+	$r['bleeding edge widen general arrays'] = $view($tc::widen($tc::union(...$generalArrays)));
+	$r += $joins('bleeding edge');
+	\PHPStan\DependencyInjection\BleedingEdgeToggle::setBleedingEdge(false);
+	$r['widen general arrays'] = $view($tc::widen($tc::union(...$generalArrays)));
+
+	foreach ($r as $key => $value) {
+		$observations["combinator rules $key"] = $value;
+	}
+}
+
+
 // ---- TemplateTypeVariance ----
 // isValidVariance() over every variance, strict and not, on pairs of
 // template types (same/different scope and name), mixed, benevolent unions,

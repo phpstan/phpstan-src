@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\FiniteTypeSet;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
@@ -13,6 +14,7 @@ use PHPStan\Type\UnionType;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/DisjointFiniteUnionRemoveRule.cpp')]
 final class DisjointFiniteUnionRemoveRule implements UnionRemoveRule
 {
 

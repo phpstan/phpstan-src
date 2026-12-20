@@ -11,9 +11,6 @@
 
 namespace sigs = ptdecl::GeneralArrayUnionRule::sig;
 
-/* the twin's public const GENERAL_ARRAYS_LIMIT */
-#define PT_GENERAL_ARRAYS_LIMIT 8
-
 static zend_class_entry *pt_ce_general_array_union_rule = nullptr;
 
 namespace phpstanturbo::arrays {
@@ -149,12 +146,12 @@ PT_MINIT_REGISTRATION(pt_register_general_array_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(phpstanturbo::arrays::KIND_ARRAY);
+		RETURN_LONG(PT_GENERAL_ARRAY_UNION_RULE_TRAITS.kindMask);
 	});
 
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_TRUE;
+		RETURN_BOOL(PT_GENERAL_ARRAY_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 
 	cls.method(sigs::apply, [](INTERNAL_FUNCTION_PARAMETERS) {

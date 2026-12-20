@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ScalarUnion;
 use PHPStan\Type\Type;
@@ -16,6 +17,7 @@ use function get_class;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/IntegerUnionRemoveRule.cpp')]
 final class IntegerUnionRemoveRule implements UnionRemoveRule
 {
 

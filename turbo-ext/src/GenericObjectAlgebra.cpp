@@ -15,7 +15,7 @@ namespace sigs = ptdecl::GenericObjectAlgebra::sig;
 
 zend_class_entry *pt_ce_generic_object_algebra = nullptr;
 
-/* {{{ the PHP collaborators: TypeCombinator is not native yet */
+/* {{{ TypeCombinator (its native entries, support.h) */
 
 static zv::Val combinatorUnion(zval *a, zval *b)
 {

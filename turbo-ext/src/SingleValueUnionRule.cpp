@@ -27,7 +27,7 @@ using unionrules::TypeList;
 class SingleValueUnionRule
 {
 public:
-	static constexpr zend_long kindMask = PT_KIND_ALL & ~PT_KIND_ARRAY;
+	static constexpr zend_long kindMask = PT_SINGLE_VALUE_UNION_RULE_TRAITS.kindMask;
 
 	static zv::Val apply(zval *types, zval *normalizedGroups)
 	{
@@ -301,11 +301,11 @@ PT_MINIT_REGISTRATION(pt_register_single_value_union_rule)
 
 	cls.method(sigs::getKindMask, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_LONG(SingleValueUnionRule::kindMask);
+		RETURN_LONG(PT_SINGLE_VALUE_UNION_RULE_TRAITS.kindMask);
 	});
 	cls.method(sigs::mergesConstantScalarValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
-		RETURN_TRUE;
+		RETURN_BOOL(PT_SINGLE_VALUE_UNION_RULE_TRAITS.mergesConstantScalarValues);
 	});
 	cls.method<&SingleValueUnionRule::apply, zp::Arr, zp::Arr>(sigs::apply);
 	cls.method<&SingleValueUnionRule::isSingleValue, zp::Obj>(sigs::isSingleValue);

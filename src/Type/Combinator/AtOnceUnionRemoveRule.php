@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 use function count;
@@ -17,6 +18,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/AtOnceUnionRemoveRule.cpp')]
 final class AtOnceUnionRemoveRule implements UnionRemoveRule
 {
 

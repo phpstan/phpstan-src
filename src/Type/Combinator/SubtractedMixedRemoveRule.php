@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -11,6 +12,7 @@ use PHPStan\Type\TypeCombinator;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/SubtractedMixedRemoveRule.cpp')]
 final class SubtractedMixedRemoveRule implements RemoveRule
 {
 

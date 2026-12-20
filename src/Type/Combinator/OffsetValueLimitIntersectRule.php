@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\Accessory\OversizedArrayType;
 use function count;
@@ -12,6 +13,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/OffsetValueLimitIntersectRule.cpp')]
 final class OffsetValueLimitIntersectRule implements IntersectRule
 {
 

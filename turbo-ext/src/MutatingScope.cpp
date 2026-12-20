@@ -10708,7 +10708,7 @@ public:
 	}
 
 	/* private (twin 4599) — merges one-sided holders that share a target and
-	 * an identical guard set */
+	 * an identical guard set, a group of them per side at once */
 	static zv::Val mergeSameGuardConditionalExpressions(HashTable *currentConditionalExpressions, HashTable *ourConditionalExpressions, HashTable *theirConditionalExpressions)
 	{
 		zv::Arr result = zv::Arr::copyOfTable(currentConditionalExpressions);
@@ -10723,64 +10723,28 @@ public:
 				zend_throw_error(NULL, "phpstan_turbo: a conditional expressions entry is not an array");
 				return zv::Val();
 			}
+			std::vector<HolderGroup> ourGroups;
+			if (UNEXPECTED(!groupOneSidedHoldersByGuards(ourHolders.asArrayTable(), result, exprKey, exprIndex, ourGroups))) return zv::Val();
+			if (ourGroups.empty()) continue;
 			zv::Arr theirHolders = zv::Arr::copyOfTable(Z_ARRVAL_P(theirSlot));
-			for (auto ourHolderEntry : zv::TableRef(ourHolders.asArrayTable())) {
-				if (conditionalHolderIsSet(result, exprKey, exprIndex, ourHolderEntry.stringKeyOrNull(), ourHolderEntry.indexKey())) continue;
-				zv::Ref ourHolder = ourHolderEntry.value().deref();
-				zv::Val ourTypeHolder = conditionalTypeHolder(ourHolder);
-				if (UNEXPECTED(ourTypeHolder.isUndef())) return zv::Val();
-				zend_long ourCertainty = holderCertainty(ourTypeHolder.ref());
-				if (UNEXPECTED(ourCertainty < 0)) return zv::Val();
-				if (ourCertainty == PT_TRI_NO) continue;
-				zv::Val ourGuards = conditionalConditions(ourHolder);
-				if (UNEXPECTED(ourGuards.isUndef())) return zv::Val();
-				if (UNEXPECTED(Z_TYPE_P(ourGuards.raw()) != IS_ARRAY)) {
-					zend_throw_error(NULL, "phpstan_turbo: a ConditionalExpressionHolder has no conditions");
-					return zv::Val();
-				}
-				for (auto theirHolderEntry : zv::TableRef(theirHolders.table())) {
-					if (conditionalHolderIsSet(result, exprKey, exprIndex, theirHolderEntry.stringKeyOrNull(), theirHolderEntry.indexKey())) continue;
-					zv::Ref theirHolder = theirHolderEntry.value().deref();
-					zv::Val theirTypeHolder = conditionalTypeHolder(theirHolder);
-					if (UNEXPECTED(theirTypeHolder.isUndef())) return zv::Val();
-					zend_long theirCertainty = holderCertainty(theirTypeHolder.ref());
-					if (UNEXPECTED(theirCertainty < 0)) return zv::Val();
-					if (theirCertainty != ourCertainty) continue;
-					zv::Val theirGuards = conditionalConditions(theirHolder);
-					if (UNEXPECTED(theirGuards.isUndef())) return zv::Val();
-					if (UNEXPECTED(Z_TYPE_P(theirGuards.raw()) != IS_ARRAY)) {
-						zend_throw_error(NULL, "phpstan_turbo: a ConditionalExpressionHolder has no conditions");
-						return zv::Val();
-					}
-					if (zend_hash_num_elements(Z_ARRVAL_P(ourGuards.raw())) != zend_hash_num_elements(Z_ARRVAL_P(theirGuards.raw()))) continue;
-					bool sameGuards = true;
-					for (auto guardEntry : zv::ArrRef(ourGuards.raw())) {
-						zval *theirGuard = pt_ht_find(Z_ARRVAL_P(theirGuards.raw()), guardEntry.stringKeyOrNull(), guardEntry.indexKey());
-						if (theirGuard == NULL) {
-							sameGuards = false;
-							break;
-						}
-						bool equal;
-						if (UNEXPECTED(!holderEquals(guardEntry.value(), zv::Ref(theirGuard), equal))) return zv::Val();
-						if (!equal) {
-							sameGuards = false;
-							break;
-						}
-					}
-					if (!sameGuards) continue;
-					zv::Val ourType = holderType(ourTypeHolder.ref());
-					zv::Val theirType = holderType(theirTypeHolder.ref());
-					zv::Val ourExpr = holderExpr(ourTypeHolder.ref());
-					if (UNEXPECTED(ourType.isUndef() || theirType.isUndef() || ourExpr.isUndef())) return zv::Val();
+			std::vector<HolderGroup> theirGroups;
+			if (UNEXPECTED(!groupOneSidedHoldersByGuards(theirHolders.table(), result, exprKey, exprIndex, theirGroups))) return zv::Val();
+			for (HolderGroup &ourGroup : ourGroups) {
+				for (HolderGroup &theirGroup : theirGroups) {
+					bool same;
+					if (UNEXPECTED(!haveSameGuards(ourGroup, theirGroup, same))) return zv::Val();
+					if (!same) continue;
+					zv::Val ourExpr = holderExpr(ourGroup.typeHolder.ref());
+					if (UNEXPECTED(ourExpr.isUndef())) return zv::Val();
 					/* TypeCombinator::widen(TypeCombinator::union(...)): a join of branches, widened like the joins of scopes */
-					zv::Val joined = unionTypes(ourType.raw(), theirType.raw());
+					zv::Val joined = unionTypes(ourGroup.type.raw(), theirGroup.type.raw());
 					if (UNEXPECTED(joined.isUndef())) return zv::Val();
 					zv::Val united = pt_type_combinator_call(PT_LC("widen"), 1, joined.raw());
 					if (UNEXPECTED(united.isUndef())) return zv::Val();
 					zval typeHolder;
-					pt_holder_create(&typeHolder, ourExpr.raw(), united.raw(), ourCertainty);
+					pt_holder_create(&typeHolder, ourExpr.raw(), united.raw(), ourGroup.certainty);
 					zv::Val typeHolderValue = zv::Val::adopt(typeHolder);
-					zv::Val unionHolder = newConditionalExpressionHolder(ourGuards.ref(), typeHolderValue.ref());
+					zv::Val unionHolder = newConditionalExpressionHolder(ourGroup.guards.ref(), typeHolderValue.ref());
 					zend_string *unionKey = conditionalHolderKey(unionHolder.ref());
 					if (UNEXPECTED(unionKey == NULL)) return zv::Val();
 					zv::Str unionKeyString = zv::Str::adopt(unionKey);
@@ -10790,6 +10754,72 @@ public:
 		}
 
 		return zv::Val(std::move(result));
+	}
+
+	/* a group of groupOneSidedHoldersByGuards(): its first holder's guards,
+	 * type holder and certainty, and the intersection of its targets */
+	struct HolderGroup
+	{
+		zv::Val guards;
+		zv::Val typeHolder;
+		zend_long certainty;
+		zv::Val type;
+	};
+
+	/* private static (twin) — the holders the merge result does not keep yet,
+	 * grouped by guards and certainty, each with the intersection of its targets */
+	[[nodiscard]] static bool groupOneSidedHoldersByGuards(HashTable *holders, zv::Arr &kept, zend_string *exprKey, zend_ulong exprIndex, std::vector<HolderGroup> &groups)
+	{
+		for (auto holderEntry : zv::TableRef(holders)) {
+			if (conditionalHolderIsSet(kept, exprKey, exprIndex, holderEntry.stringKeyOrNull(), holderEntry.indexKey())) continue;
+			zv::Ref holder = holderEntry.value().deref();
+			HolderGroup candidate;
+			candidate.typeHolder = conditionalTypeHolder(holder);
+			if (UNEXPECTED(candidate.typeHolder.isUndef())) return false;
+			candidate.certainty = holderCertainty(candidate.typeHolder.ref());
+			if (UNEXPECTED(candidate.certainty < 0)) return false;
+			if (candidate.certainty == PT_TRI_NO) continue;
+			candidate.guards = conditionalConditions(holder);
+			if (UNEXPECTED(candidate.guards.isUndef())) return false;
+			if (UNEXPECTED(Z_TYPE_P(candidate.guards.raw()) != IS_ARRAY)) {
+				zend_throw_error(NULL, "phpstan_turbo: a ConditionalExpressionHolder has no conditions");
+				return false;
+			}
+			candidate.type = holderType(candidate.typeHolder.ref());
+			if (UNEXPECTED(candidate.type.isUndef())) return false;
+			bool grouped = false;
+			for (HolderGroup &group : groups) {
+				bool same;
+				if (UNEXPECTED(!haveSameGuards(group, candidate, same))) return false;
+				if (!same) continue;
+				zv::Val intersected = intersectTypes(group.type.raw(), candidate.type.raw());
+				if (UNEXPECTED(intersected.isUndef())) return false;
+				group.type = std::move(intersected);
+				grouped = true;
+				break;
+			}
+			if (!grouped) groups.push_back(std::move(candidate));
+		}
+		return true;
+	}
+
+	/* private static (twin) */
+	[[nodiscard]] static bool haveSameGuards(HolderGroup &a, HolderGroup &b, bool &out)
+	{
+		out = false;
+		if (a.certainty != b.certainty) return true;
+		HashTable *aGuards = Z_ARRVAL_P(a.guards.raw());
+		HashTable *bGuards = Z_ARRVAL_P(b.guards.raw());
+		if (zend_hash_num_elements(aGuards) != zend_hash_num_elements(bGuards)) return true;
+		for (auto guardEntry : zv::TableRef(aGuards)) {
+			zval *bGuard = pt_ht_find(bGuards, guardEntry.stringKeyOrNull(), guardEntry.indexKey());
+			if (bGuard == NULL) return true;
+			bool equal;
+			if (UNEXPECTED(!holderEquals(guardEntry.value(), zv::Ref(bGuard), equal))) return false;
+			if (!equal) return true;
+		}
+		out = true;
+		return true;
 	}
 
 	/* private (twin 4667) */

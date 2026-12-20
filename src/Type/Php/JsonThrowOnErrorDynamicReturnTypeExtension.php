@@ -158,7 +158,7 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 				$types[] = new ObjectType(stdClass::class);
 			}
 
-			return new BenevolentUnionType($types);
+			return TypeCombinator::union(...$types);
 		});
 	}
 

@@ -25,17 +25,17 @@ assertType('array{1, 2, 3}', $value);
 
 function ($mixed) {
 	$value = json_decode($mixed);
-	assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+	assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', $value);
 };
 
 function ($mixed) {
 	$value = json_decode($mixed, false);
-	assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+	assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', $value);
 };
 
 function ($mixed, $asArray) {
 	$value = json_decode($mixed, $asArray);
-	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>|__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+	assertType('__recursive<array<__recursion>|bool|float|int|string|null>|__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', $value);
 };
 
 function(string $json, ?bool $asArray): void {

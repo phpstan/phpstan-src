@@ -823,6 +823,13 @@ class InvalidBinaryOperationRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug9386(): void
+	{
+		$this->checkImplicitMixed = true;
+
+		$this->analyse([__DIR__ . '/data/bug-9386.php'], []);
+	}
+
 	public function testBug10595(): void
 	{
 		$this->checkImplicitMixed = true;

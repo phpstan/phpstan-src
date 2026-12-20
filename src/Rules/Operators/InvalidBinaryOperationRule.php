@@ -10,6 +10,7 @@ use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Rules\MultipleNodeTypesRule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
+use PHPStan\Rules\TraitScope;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\Type;
@@ -119,6 +120,14 @@ final class InvalidBinaryOperationRule implements MultipleNodeTypesRule
 		// getScopeType(): the node was synthesized right here, so NodeScopeResolver
 		// never visits it and there is no before-scope to wait for
 		if (!$scope->getScopeType($newNode) instanceof ErrorType) {
+			return [];
+		}
+
+		// At level 10 an unresolved operand can have been converted to strict mixed.
+		if (
+			TraitScope::isUnreachable($scope)
+			&& ($scope->getType($left) instanceof ErrorType || $scope->getType($right) instanceof ErrorType)
+		) {
 			return [];
 		}
 

@@ -1,0 +1,29 @@
+<?php
+
+namespace Reindent;
+
+function (): void {
+	foo(
+		1,
+		/**
+		 * doc
+		 */
+		2,
+	);
+
+	if (true) {
+		wrapped(
+			1,
+
+			// comment
+			2,
+		);
+	}
+
+	if (true) {
+		wrapped(<<<EOT
+		foo
+		  bar
+		EOT, 1);
+	}
+};

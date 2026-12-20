@@ -171,9 +171,9 @@ final class A
 	public function multiLine(?array $items): array
 	{
 		$items ??= array_merge(
-				['a' => random_bytes(1)],
-				['b' => random_bytes(1)],
-			);
+			['a' => random_bytes(1)],
+			['b' => random_bytes(1)],
+		);
 
 		return $items;
 	}

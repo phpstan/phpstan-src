@@ -534,13 +534,14 @@ public:
 			for (zv::ArrayEntry entry : zv::ArrRef(reasons.raw())) {
 				collected.push(entry.value());
 			}
-			zv::Args args{&selfZv, otherType};
-			zv::Val verbosity = pt_type_verbosity_recommended(&selfZv, otherType);
-			if (UNEXPECTED(verbosity.isUndef())) return zv::Val();
+			// most answers gain no reason, and the recommended level walks both types
+			zv::Val verbosity;
 			zend_long thisIsList = thisTrinary(PT_LC("islist"), &IntersectionType::isList);
 			if (UNEXPECTED(thisIsList < 0)) return zv::Val();
 			bool added = false;
 			if (thisIsList == PT_TRI_YES && isList != PT_TRI_YES) {
+				verbosity = pt_type_verbosity_recommended(&selfZv, otherType);
+				if (UNEXPECTED(verbosity.isUndef())) return zv::Val();
 				zv::Val description = describeOf(otherType, verbosity.raw());
 				if (UNEXPECTED(description.isUndef())) return zv::Val();
 				smart_str reason = {NULL, 0};
@@ -556,6 +557,10 @@ public:
 			zend_long thisNonEmpty = thisTrinary(PT_LC("isiterableatleastonce"), &IntersectionType::isIterableAtLeastOnce);
 			if (UNEXPECTED(thisNonEmpty < 0)) return zv::Val();
 			if (thisNonEmpty == PT_TRI_YES && isNonEmpty != PT_TRI_YES) {
+				if (verbosity.isUndef()) {
+					verbosity = pt_type_verbosity_recommended(&selfZv, otherType);
+					if (UNEXPECTED(verbosity.isUndef())) return zv::Val();
+				}
 				zv::Val description = describeOf(otherType, verbosity.raw());
 				if (UNEXPECTED(description.isUndef())) return zv::Val();
 				smart_str reason = {NULL, 0};

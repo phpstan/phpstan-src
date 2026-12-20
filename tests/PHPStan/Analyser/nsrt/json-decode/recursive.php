@@ -16,13 +16,13 @@ class Foo
 	public function decodeArray(string $json): ?array
 	{
 		$parsed = json_decode($json, true);
-		assertType('__recursive<array<__recursion>|bool|float|int|string|null>', $parsed);
+		assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>', $parsed);
 
 		if (!is_array($parsed)) {
 			return null;
 		}
 
-		assertType('array<__recursive<array<__recursion>|bool|float|int|string|null>>', $parsed);
+		assertType('array<__recursive<(array<__recursion>|bool|float|int|string|null)>>', $parsed);
 
 		return $parsed;
 	}
@@ -34,7 +34,7 @@ class Foo
 			return;
 		}
 
-		assertType('__recursive<array<__recursion>|bool|float|int|string|null>', $parsed['a']['b']);
+		assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>', $parsed['a']['b']);
 	}
 
 	public function objects(string $json): void
@@ -44,7 +44,7 @@ class Foo
 			return;
 		}
 
-		assertType('list<__recursive<bool|float|int|list<__recursion>|stdClass|string|null>>', $parsed);
+		assertType('list<__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>>', $parsed);
 	}
 
 }

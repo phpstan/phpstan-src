@@ -24,5 +24,5 @@ assertType('array{1, 2, 3}', $value);
 
 function ($mixed) {
 	$value = json_decode($mixed, true);
-	assertType('__recursive<array<__recursion>|bool|float|int|string|null>', $value);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>', $value);
 };

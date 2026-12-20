@@ -51,9 +51,9 @@ class Foo
 		assertType('non-empty-string', json_encode($mixed,  JSON_THROW_ON_ERROR));
 		assertType('non-empty-string', json_encode($mixed,  JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
 		assertType('non-empty-string', json_encode($mixed,  $integer | JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
-		assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', json_decode($mixed));
-		assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', json_decode($mixed, false, 512, JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
-		assertType('__recursive<bool|float|int|list<__recursion>|stdClass|string|null>', json_decode($mixed, false, 512, $integer | JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
+		assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', json_decode($mixed));
+		assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', json_decode($mixed, false, 512, JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
+		assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', json_decode($mixed, false, 512, $integer | JSON_THROW_ON_ERROR | JSON_NUMERIC_CHECK));
 		assertType('int|string|null', array_key_first($mixedArray));
 		assertType('int|string|null', array_key_last($mixedArray));
 		assertType('(int|string)', array_key_first($nonEmptyArray));

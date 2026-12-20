@@ -148,6 +148,9 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 	 * The type of any value json_decode() returns: a scalar or null, or a JSON array or object
 	 * holding such values in turn, decoded to a list and a stdClass, or both to arrays when
 	 * $objectsAsArrays. A numeric key of a JSON object decodes to an int key of the array.
+	 *
+	 * The union is benevolent, as a mixed result was, so a value used as one of its members
+	 * without being checked is not reported.
 	 */
 	private function createDecodedJsonType(bool $objectsAsArrays): Type
 	{
@@ -170,7 +173,7 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 				$types[] = new ObjectType(stdClass::class);
 			}
 
-			return TypeCombinator::union(...$types);
+			return new BenevolentUnionType($types);
 		});
 	}
 

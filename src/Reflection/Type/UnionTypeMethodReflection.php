@@ -30,6 +30,8 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 	/** @var list<ExtendedParametersAcceptor>|null */
 	private ?array $variants = null;
 
+	private ?ExtendedMethodReflection $mostRestrictive = null;
+
 	/**
 	 * @param non-empty-list<ExtendedMethodReflection> $methods
 	 */
@@ -51,7 +53,7 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 			return $this->methods[0]->getDeclaringClass();
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->getDeclaringClass();
+		return $this->getMostRestrictive()->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -77,7 +79,7 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 			return false;
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPrivate();
+		return $this->getMostRestrictive()->isPrivate();
 	}
 
 	public function isPublic(): bool
@@ -92,7 +94,7 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 			return true;
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPublic();
+		return $this->getMostRestrictive()->isPublic();
 	}
 
 	public function getName(): string
@@ -285,6 +287,12 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 	public function getResolvedPhpDoc(): ?ResolvedPhpDocBlock
 	{
 		return $this->methods[0]->getResolvedPhpDoc();
+	}
+
+	/** The member whose visibility stands for the union, found once (see UnionTypeMemberVisibility). */
+	private function getMostRestrictive(): ExtendedMethodReflection
+	{
+		return $this->mostRestrictive ??= UnionTypeMemberVisibility::getMostRestrictive($this->methods);
 	}
 
 }

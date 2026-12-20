@@ -12,6 +12,7 @@ use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPUnit\Framework\Attributes\CoversNothing;
+use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use function array_map;
@@ -1968,6 +1969,7 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 
 	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order
 	#[RunInSeparateProcess]
+	#[PreserveGlobalState(false)]
 	public function testBug16052(): void
 	{
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16052.php');

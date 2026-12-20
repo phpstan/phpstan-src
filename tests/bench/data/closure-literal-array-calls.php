@@ -1,9 +1,9 @@
 <?php
 
 /*
- * instructions: 8.785B
- * cycles: 11.18B
- * memory: 40.84MiB
+ * instructions: 5.590B
+ * cycles: 7.218B
+ * memory: 40.67MiB
  */
 
 namespace ClosureLiteralArrayCalls;

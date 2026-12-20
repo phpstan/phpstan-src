@@ -114,19 +114,28 @@ void pt_type_ops_attach(zend_class_entry *ce, const pt_type_ops *ops)
 	zend_error_noreturn(E_CORE_ERROR, "phpstan_turbo: the native ops table is full");
 }
 
-/* the name index: the ops chained by name length, built on first use */
-static int8_t pt_type_op_head_by_len[64];
-static int8_t pt_type_op_next[PT_OP_COUNT];
+/* the name index: the ops in an open-addressed table, built on first use.
+ * pt_type_call looks a name up on every call, and most of the names it is
+ * given are not ops, so a lookup hashes a few characters and usually finds an
+ * empty slot or the op at the first probe, without comparing names. */
+static constexpr size_t PT_TYPE_OP_NAME_SLOTS = 256;
+static int8_t pt_type_op_name_slots[PT_TYPE_OP_NAME_SLOTS];
 static bool pt_type_op_names_built = false;
+
+static inline size_t pt_type_op_name_hash(const char *lcname, size_t len)
+{
+	const unsigned char *s = (const unsigned char *) lcname;
+	return (len * 0x9E37 ^ s[0] * 0x45 ^ s[len - 1] * 0x3B1 ^ s[len / 2] * 0x1F3 ^ s[(len * 3) / 4] * 0x29) & (PT_TYPE_OP_NAME_SLOTS - 1);
+}
 
 static void pt_type_op_names_build()
 {
-	memset(pt_type_op_head_by_len, -1, sizeof(pt_type_op_head_by_len));
+	static_assert(PT_OP_COUNT < PT_TYPE_OP_NAME_SLOTS / 2, "the name index needs free slots to end its probes");
+	memset(pt_type_op_name_slots, -1, sizeof(pt_type_op_name_slots));
 	for (int op = 0; op < PT_OP_COUNT; op++) {
-		uint8_t len = pt_type_op_infos[op].len;
-		ZEND_ASSERT(len < sizeof(pt_type_op_head_by_len));
-		pt_type_op_next[op] = pt_type_op_head_by_len[len];
-		pt_type_op_head_by_len[len] = (int8_t) op;
+		size_t i = pt_type_op_name_hash(pt_type_op_infos[op].lcname, pt_type_op_infos[op].len);
+		while (pt_type_op_name_slots[i] >= 0) i = (i + 1) & (PT_TYPE_OP_NAME_SLOTS - 1);
+		pt_type_op_name_slots[i] = (int8_t) op;
 	}
 	pt_type_op_names_built = true;
 }
@@ -136,9 +145,11 @@ pt_type_op_id pt_type_op_of_name(const char *lcname, size_t len)
 	if (UNEXPECTED(!pt_type_op_names_built)) {
 		pt_type_op_names_build();
 	}
-	if (len >= sizeof(pt_type_op_head_by_len)) return PT_OP_COUNT;
-	for (int8_t op = pt_type_op_head_by_len[len]; op >= 0; op = pt_type_op_next[op]) {
-		if (memcmp(lcname, pt_type_op_infos[op].lcname, len) == 0) return (pt_type_op_id) op;
+	if (UNEXPECTED(len == 0)) return PT_OP_COUNT;
+	for (size_t i = pt_type_op_name_hash(lcname, len);; i = (i + 1) & (PT_TYPE_OP_NAME_SLOTS - 1)) {
+		int8_t op = pt_type_op_name_slots[i];
+		if (op < 0) return PT_OP_COUNT;
+		const pt_type_op_info &info = pt_type_op_infos[op];
+		if (info.len == len && memcmp(lcname, info.lcname, len) == 0) return (pt_type_op_id) op;
 	}
-	return PT_OP_COUNT;
 }

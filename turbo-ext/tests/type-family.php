@@ -5072,6 +5072,66 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 	}
 	$r['constants'] = [\PHPStan\Type\Combinator\GeneralArrayUnionRule::GENERAL_ARRAYS_LIMIT, \PHPStan\Type\Combinator\ArrayWidening::UNION_SHAPES_LIMIT];
 
+	// ShapeUnionAlgebra on every pair of shapes and of a shape and another
+	// member, over shapes built to reach its paths: key orders, holders,
+	// witness types, lists of length ranges, values told apart by key order,
+	// the merge beside the empty array; a result as its view, whether it
+	// knows its key order and which input object it is
+	$observations['native ' . \PHPStan\Type\ShapeUnionAlgebra::class] = (new ReflectionMethod(\PHPStan\Type\ShapeUnionAlgebra::class, 'tryUnion'))->isInternal();
+	$suResult = static function (callable $cb, array $inputs) use ($auAttempt): mixed {
+		return $auAttempt(static function () use ($cb, $inputs): mixed {
+			$result = $cb();
+			if ($result === null) {
+				return null;
+			}
+			return [$result, $result->isConstantArray()->yes() ? $result->getConstantArrays()[0]->isKeyOrderKnown() : null, array_search($result, $inputs, true)];
+		});
+	};
+	$witnessed = new \PHPStan\Type\MixedType(false, null, $int);
+	$suShapes = array_filter($arrays, static fn (\PHPStan\Type\Type $type): bool => $type instanceof \PHPStan\Type\Constant\ConstantArrayType);
+	$suShapes += [
+		'unorderedAB' => $arrays['shapeAB']->forgetKeyOrder(),
+		'unorderedBA' => $arrays['shapeBA']->forgetKeyOrder(),
+		'intString' => $auShape(['a' => $int, 'b' => $string]),
+		'intStringOptional' => $auShape(['a' => $int, 'b' => $string], [0, 1]),
+		'stringInt' => $auShape(['b' => $string, 'a' => $int]),
+		'oneXInt' => $auShape(['a' => $one, 'b' => $x, 'c' => $int], [2]),
+		'twoXInt' => $auShape(['a' => $two, 'b' => $x, 'c' => $int]),
+		'mixedAB' => $auShape(['a' => $mixed, 'b' => $mixed]),
+		'witnessAB' => $auShape(['a' => $witnessed, 'b' => $mixed]),
+		'witnessA' => $auShape(['a' => $witnessed]),
+		'list1' => $auShape([0 => $int]),
+		'list1to3' => $auShape([0 => $int, 1 => $int, 2 => $int], [1, 2]),
+		'list4' => $auShape([0 => $int, 1 => $int, 2 => $int, 3 => $int]),
+		'list12String' => $auShape([0 => $one, 1 => $two, 2 => $string], [2]),
+		'list21' => $auShape([0 => $two, 1 => $one]),
+		'listIntInt' => $auShape([0 => $int, 1 => $int]),
+		'listInt1' => $auShape([0 => $int, 1 => $one]),
+		'list1Int' => $auShape([0 => $one, 1 => $int]),
+		'nestedXY' => $auShape(['v' => $auShape(['x' => $one, 'y' => $two])]),
+		'nestedYX' => $auShape(['v' => $auShape(['y' => $two, 'x' => $one])]),
+		'nestedOther' => $auShape(['v' => $auShape(['x' => $two, 'y' => $one])]),
+		'nestedListXY' => $auShape([0 => $auShape([0 => $auShape(['x' => $one, 'y' => $two])])]),
+		'nestedListYX' => $auShape([0 => $auShape([0 => $auShape(['y' => $two, 'x' => $one])])]),
+		'valueA' => $auShape([0 => new \PHPStan\Type\Constant\ConstantStringType('a')]),
+		'valueB' => $auShape([0 => new \PHPStan\Type\Constant\ConstantStringType('b')]),
+		'besideAB' => $auShape(['a' => $one, 'b' => $two], [0]),
+		'besideAC' => $auShape(['a' => $one, 'c' => $x]),
+		'besideBC' => $auShape(['b' => $two, 'c' => $x], [1]),
+		'besideABC' => $auShape(['a' => $one, 'b' => $two, 'c' => $x], [0, 1, 2]),
+		'templateShape' => \PHPStan\Type\Generic\TemplateTypeFactory::create($auScope, 'S', $auShape(['a' => $one]), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()),
+	];
+	foreach ($suShapes as $aName => $a) {
+		foreach ($suShapes as $bName => $b) {
+			$r["ShapeUnionAlgebra::tryUnion $aName $bName"] = $suResult(static fn () => \PHPStan\Type\ShapeUnionAlgebra::tryUnion($a, $b), [$a, $b]);
+			$r["ShapeUnionAlgebra::tryUnionBesideEmptyArray $aName $bName"] = $suResult(static fn () => \PHPStan\Type\ShapeUnionAlgebra::tryUnionBesideEmptyArray($a, $b), [$a, $b]);
+			$r["tryUnion $aName $bName"] = $suResult(static fn () => $a->tryUnion($b), [$a, $b]);
+		}
+		foreach ([...array_diff_key($arrays, $suShapes), ...$others] as $bName => $b) {
+			$r["ShapeUnionAlgebra::tryUnion $aName $bName"] = $suResult(static fn () => \PHPStan\Type\ShapeUnionAlgebra::tryUnion($a, $b), [$a, $b]);
+		}
+	}
+
 	// the lists: every pair of arrays and of an array and another member,
 	// a sample of triples, and lists built to reach each rule's paths
 	$lists = [];
@@ -5123,6 +5183,8 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 	$lists['key templates'] = [$arrays['keyTemplate'], $arrays['keyTemplateRenamed'], $arrays['empty']];
 	$lists['float and zero'] = [$arrays['floatValue'], $arrays['negativeZero'], $arrays['zero'], $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(1.5)]), $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(0.1)]), $auShape(['f' => new \PHPStan\Type\Constant\ConstantFloatType(1e25)])];
 	$lists['numeric keys'] = [$arrays['intKey'], $arrays['digitsKey'], $auShape([5 => $x, 6 => $x]), $auShape(['5x' => $x, '6' => $x]), $auShape([5 => $one])];
+	$lists['shapes reaching ShapeUnionAlgebra'] = array_values($suShapes);
+	$lists['shapes beside the empty array'] = [$suShapes['empty'], $suShapes['besideAB'], $suShapes['besideAC'], $suShapes['besideBC'], $suShapes['shapeA1'], $suShapes['besideABC']];
 
 	foreach ($lists as $name => $list) {
 		$r["getArrayMembers $name"] = $auAttempt(static fn () => array_map($view, \PHPStan\Type\Combinator\ArrayUnion::getArrayMembers($list)));

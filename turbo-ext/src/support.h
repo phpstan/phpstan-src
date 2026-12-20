@@ -535,7 +535,7 @@ enum {
 	/* the callee of a closure created from a callable, and the replay of its calls */
 	PT_CLASS_CLOSURE_ORIGIN,
 	PT_CLASS_CLOSURE_ORIGIN_CALL_REPLAY,
-	/* tryUnion() of ConstantArrayType and HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
+	/* tryUnion() of HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
 	PT_CLASS_ARRAY_ALGEBRA,
 	/* tryUnion() of IntersectionType */
 	PT_CLASS_INTERSECTION_ALGEBRA,

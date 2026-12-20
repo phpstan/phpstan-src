@@ -1028,9 +1028,7 @@ bool ArrayUnion::reduceShapes(TypeList &arrayTypes, TypeList &out)
 			zv::Val merged = call(shape, PT_LC("tryunion"), 1, other);
 			if (UNEXPECTED(merged.isUndef())) return false;
 			if (merged.isNull() && hasEmptyArray) {
-				static pt_method_site tryUnionBesideEmptyArraySite;
-				zv::Args args{shape, other};
-				merged = pt_call_static_cached(tryUnionBesideEmptyArraySite, PT_CLASS_ARRAY_ALGEBRA, PT_LC("tryunionconstantarraybesideemptyarray"), 2, args);
+				merged = pt_shape_union_algebra_try_union_beside_empty_array(shape, other);
 				if (UNEXPECTED(merged.isUndef())) return false;
 			}
 			if (merged.isNull()) continue;

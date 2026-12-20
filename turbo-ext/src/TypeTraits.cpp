@@ -243,7 +243,7 @@ void ZEND_FASTCALL pt_type_subtraction_try_intersect_handler(INTERNAL_FUNCTION_P
 
 void ZEND_FASTCALL pt_type_constant_array_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_ARRAY_ALGEBRA, PT_LC("tryunionconstantarray"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_shape_union_algebra_try_union);
 }
 
 void ZEND_FASTCALL pt_type_has_offset_value_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)

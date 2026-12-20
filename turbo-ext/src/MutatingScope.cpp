@@ -7751,8 +7751,8 @@ public:
 	struct ObjectAliasPrefix
 	{
 		zv::Str key;
-		/* borrowed Identifier nodes of the fetch chain, outermost first */
-		std::vector<zval *> names;
+		/* the number of property fetches from this prefix to the expression, see objectAliasFetchChainNames() */
+		size_t depth;
 	};
 
 	struct ObjectAliasTarget
@@ -8049,19 +8049,22 @@ public:
 	/* private (twin getPropertyFetchChainPrefixes()) */
 	[[nodiscard]] bool getPropertyFetchChainPrefixes(zval *exprArg, bool includeSelf, std::vector<ObjectAliasPrefix> &prefixes)
 	{
-		auto put = [&prefixes](zv::Str key, const std::vector<zval *> &names) {
-			for (ObjectAliasPrefix &prefix : prefixes) {
-				if (!zend_string_equals(prefix.key.get(), key.get())) continue;
-				prefix.names = names;
+		/* a key seen again keeps its position and takes the new depth, like a PHP array key */
+		std::unordered_map<zend_string *, size_t, ZendStringHash, ZendStringEquals> positions;
+		auto put = [&prefixes, &positions](zv::Str key, size_t depth) {
+			auto found = positions.find(key.get());
+			if (found != positions.end()) {
+				prefixes[found->second].depth = depth;
 				return;
 			}
-			prefixes.push_back(ObjectAliasPrefix{std::move(key), names});
+			positions.emplace(key.get(), prefixes.size());
+			prefixes.push_back(ObjectAliasPrefix{std::move(key), depth});
 		};
-		std::vector<zval *> names;
+		size_t depth = 0;
 		if (includeSelf) {
 			zv::Str key;
 			if (UNEXPECTED(!objectAliasNodeKey(exprArg, key))) return false;
-			put(std::move(key), names);
+			put(std::move(key), depth);
 		}
 		zval *expr = exprArg;
 		while (true) {
@@ -8073,13 +8076,27 @@ public:
 			bool nameIsIdentifier;
 			if (UNEXPECTED(!isInstance(name.deref(), PT_CLASS_IDENTIFIER, nameIsIdentifier))) return false;
 			if (!nameIsIdentifier) break;
-			names.insert(names.begin(), name.deref().raw());
+			depth++;
 			zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
 			if (UNEXPECTED(var.raw() == NULL)) return false;
 			expr = var.deref().raw();
 			zv::Str key;
 			if (UNEXPECTED(!objectAliasNodeKey(expr, key))) return false;
-			put(std::move(key), names);
+			put(std::move(key), depth);
+		}
+		return true;
+	}
+
+	/* twin getPropertyFetchChainNames(): borrowed Identifier nodes of the $depth fetches of $expr, outermost last */
+	[[nodiscard]] static bool objectAliasFetchChainNames(zval *expr, size_t depth, std::vector<zval *> &names)
+	{
+		names.assign(depth, NULL);
+		for (size_t i = depth; i > 0; i--) {
+			zv::Ref name = nodeProp(Z_OBJ_P(expr), PT_LC("name"));
+			zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
+			if (UNEXPECTED(name.raw() == NULL || var.raw() == NULL)) return false;
+			names[i - 1] = name.deref().raw();
+			expr = var.deref().raw();
 		}
 		return true;
 	}
@@ -8123,9 +8140,11 @@ public:
 			for (const ObjectAliasPrefix &prefix : prefixes) {
 				auto found = edgesBySide.find(prefix.key.get());
 				if (found == edgesBySide.end()) continue;
+				std::vector<zval *> names;
+				if (UNEXPECTED(!objectAliasFetchChainNames(member.raw(), prefix.depth, names))) return false;
 				for (const std::pair<size_t, bool> &side : found->second) {
 					ObjectAliasEdge &edge = edges[side.first];
-					zv::Val aliased = objectAliasFetchChain(side.second ? edge.b.raw() : edge.a.raw(), prefix.names);
+					zv::Val aliased = objectAliasFetchChain(side.second ? edge.b.raw() : edge.a.raw(), names);
 					if (UNEXPECTED(aliased.isUndef())) return false;
 					zv::Str aliasedKey;
 					if (UNEXPECTED(!objectAliasNodeKey(aliased.raw(), aliasedKey))) return false;
@@ -8221,7 +8240,7 @@ public:
 		for (const ObjectAliasPrefix &prefix : prefixes) {
 			auto found = targetKeys.find(prefix.key.get());
 			if (found == targetKeys.end()) continue;
-			if (!prefix.names.empty() || !found->second) {
+			if (prefix.depth > 0 || !found->second) {
 				out = true;
 				return true;
 			}

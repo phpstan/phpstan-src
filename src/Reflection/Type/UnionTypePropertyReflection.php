@@ -21,6 +21,8 @@ use function implode;
 final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 {
 
+	private ?ExtendedPropertyReflection $mostRestrictive = null;
+
 	/**
 	 * @param non-empty-list<ExtendedPropertyReflection> $properties
 	 */
@@ -47,7 +49,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 			return $this->properties[0]->getDeclaringClass();
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->getDeclaringClass();
+		return $this->getMostRestrictive()->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -61,7 +63,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivate());
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivate();
+		return $this->getMostRestrictive()->isPrivate();
 	}
 
 	public function isPublic(): bool
@@ -70,7 +72,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPublic());
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPublic();
+		return $this->getMostRestrictive()->isPublic();
 	}
 
 	public function isDeprecated(): TrinaryLogic
@@ -244,7 +246,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isProtectedSet());
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isProtectedSet();
+		return $this->getMostRestrictive()->isProtectedSet();
 	}
 
 	public function isPrivateSet(): bool
@@ -253,7 +255,7 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 			return $this->computeResult(static fn (ExtendedPropertyReflection $property) => $property->isPrivateSet());
 		}
 
-		return UnionTypeMemberVisibility::getMostRestrictive($this->properties)->isPrivateSet();
+		return $this->getMostRestrictive()->isPrivateSet();
 	}
 
 	public function getAttributes(): array
@@ -264,6 +266,12 @@ final class UnionTypePropertyReflection implements ExtendedPropertyReflection
 	public function isDummy(): TrinaryLogic
 	{
 		return TrinaryLogic::lazyExtremeIdentity($this->properties, static fn (ExtendedPropertyReflection $propertyReflection): TrinaryLogic => $propertyReflection->isDummy());
+	}
+
+	/** The member whose visibility stands for the union, found once (see UnionTypeMemberVisibility). */
+	private function getMostRestrictive(): ExtendedPropertyReflection
+	{
+		return $this->mostRestrictive ??= UnionTypeMemberVisibility::getMostRestrictive($this->properties);
 	}
 
 }

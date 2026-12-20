@@ -65,6 +65,12 @@ final class DependencyResolver
 	/** @var array<string, true>|null */
 	private ?array $projectStubFiles = null;
 
+	/** @var array<string, list<string>> */
+	private array $classProjectStubFiles = [];
+
+	/** @var array<string, list<string>> */
+	private array $functionProjectStubFiles = [];
+
 	public function __construct(
 		private FileHelper $fileHelper,
 		private ReflectionProvider $reflectionProvider,
@@ -468,13 +474,24 @@ final class DependencyResolver
 		}
 
 		if ($reflection instanceof ClassReflection) {
-			$stubFiles = $this->stubPhpDocProvider->getClassStubFiles($reflection->getName());
-		} elseif ($reflection instanceof FunctionReflection) {
-			$stubFiles = $this->stubPhpDocProvider->getFunctionStubFiles($reflection->getName());
-		} else {
-			return [];
+			$name = $reflection->getName();
+			return $this->classProjectStubFiles[$name] ??= $this->filterProjectStubFiles($this->stubPhpDocProvider->getClassStubFiles($name));
 		}
 
+		if ($reflection instanceof FunctionReflection) {
+			$name = $reflection->getName();
+			return $this->functionProjectStubFiles[$name] ??= $this->filterProjectStubFiles($this->stubPhpDocProvider->getFunctionStubFiles($name));
+		}
+
+		return [];
+	}
+
+	/**
+	 * @param list<string> $stubFiles
+	 * @return list<string>
+	 */
+	private function filterProjectStubFiles(array $stubFiles): array
+	{
 		$projectStubFiles = [];
 		foreach ($stubFiles as $stubFile) {
 			if (!isset($this->projectStubFiles[$stubFile])) {

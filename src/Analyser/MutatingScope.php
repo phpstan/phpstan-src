@@ -5795,47 +5795,25 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 
-			$theirHolders = $theirConditionalExpressions[$exprString];
-			foreach ($ourHolders as $ourKey => $ourHolder) {
-				if (isset($currentConditionalExpressions[$exprString][$ourKey])) {
-					continue;
-				}
+			$keptHolders = $currentConditionalExpressions[$exprString] ?? [];
+			$ourGroups = self::groupOneSidedHoldersByGuards($ourHolders, $keptHolders);
+			if ($ourGroups === []) {
+				continue;
+			}
 
-				$ourTypeHolder = $ourHolder->getTypeHolder();
-				if ($ourTypeHolder->getCertainty()->no()) {
-					continue;
-				}
-
-				foreach ($theirHolders as $theirKey => $theirHolder) {
-					if (isset($currentConditionalExpressions[$exprString][$theirKey])) {
+			$theirGroups = self::groupOneSidedHoldersByGuards($theirConditionalExpressions[$exprString], $keptHolders);
+			foreach ($ourGroups as [$ourHolder, $ourType]) {
+				foreach ($theirGroups as [$theirHolder, $theirType]) {
+					if (!self::haveSameGuards($ourHolder, $theirHolder)) {
 						continue;
 					}
 
-					$theirTypeHolder = $theirHolder->getTypeHolder();
-					if (!$theirTypeHolder->getCertainty()->equals($ourTypeHolder->getCertainty())) {
-						continue;
-					}
-
-					$ourGuards = $ourHolder->getConditionExpressionTypeHolders();
-					$theirGuards = $theirHolder->getConditionExpressionTypeHolders();
-					if (count($ourGuards) !== count($theirGuards)) {
-						continue;
-					}
-
-					foreach ($ourGuards as $guardExprString => $ourGuardHolder) {
-						if (
-							!array_key_exists($guardExprString, $theirGuards)
-							|| !$ourGuardHolder->equals($theirGuards[$guardExprString])
-						) {
-							continue 2;
-						}
-					}
-
+					$ourTypeHolder = $ourHolder->getTypeHolder();
 					$unionHolder = new ConditionalExpressionHolder(
-						$ourGuards,
+						$ourHolder->getConditionExpressionTypeHolders(),
 						new ExpressionTypeHolder(
 							$ourTypeHolder->getExpr(),
-							TypeCombinator::widen(TypeCombinator::union($ourTypeHolder->getType(), $theirTypeHolder->getType())),
+							TypeCombinator::widen(TypeCombinator::union($ourType, $theirType)),
 							$ourTypeHolder->getCertainty(),
 						),
 					);
@@ -5845,6 +5823,63 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return $currentConditionalExpressions;
+	}
+
+	/**
+	 * The holders of one branch that the other branch does not keep, grouped by their guards and
+	 * certainty, each group with the intersection of its targets. Matched holders are intersected,
+	 * so a group says what all of its holders say together, and uniting groups instead of every
+	 * pair of holders keeps the holders from multiplying across merges.
+	 *
+	 * @param ConditionalExpressionHolder[] $holders
+	 * @param ConditionalExpressionHolder[] $keptHolders
+	 * @return list<array{ConditionalExpressionHolder, Type}>
+	 */
+	private static function groupOneSidedHoldersByGuards(array $holders, array $keptHolders): array
+	{
+		$groups = [];
+		foreach ($holders as $key => $holder) {
+			if (isset($keptHolders[$key]) || $holder->getTypeHolder()->getCertainty()->no()) {
+				continue;
+			}
+
+			foreach ($groups as $i => [$groupHolder, $groupType]) {
+				if (!self::haveSameGuards($groupHolder, $holder)) {
+					continue;
+				}
+
+				$groups[$i][1] = TypeCombinator::intersect($groupType, $holder->getTypeHolder()->getType());
+				continue 2;
+			}
+
+			$groups[] = [$holder, $holder->getTypeHolder()->getType()];
+		}
+
+		return $groups;
+	}
+
+	private static function haveSameGuards(ConditionalExpressionHolder $a, ConditionalExpressionHolder $b): bool
+	{
+		if (!$a->getTypeHolder()->getCertainty()->equals($b->getTypeHolder()->getCertainty())) {
+			return false;
+		}
+
+		$aGuards = $a->getConditionExpressionTypeHolders();
+		$bGuards = $b->getConditionExpressionTypeHolders();
+		if (count($aGuards) !== count($bGuards)) {
+			return false;
+		}
+
+		foreach ($aGuards as $guardExprString => $aGuardHolder) {
+			if (
+				!array_key_exists($guardExprString, $bGuards)
+				|| !$aGuardHolder->equals($bGuards[$guardExprString])
+			) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

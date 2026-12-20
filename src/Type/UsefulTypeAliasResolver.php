@@ -600,6 +600,11 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 	 */
 	private static function resolveAllClassTemplatesToBounds(Type $type): Type
 	{
+		// a type with no template has none to replace, and a big alias body is costly to rebuild
+		if (!$type->hasTemplateOrLateResolvableType()) {
+			return $type;
+		}
+
 		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
 			if (!$type instanceof TemplateType) {
 				return $traverse($type);
@@ -620,6 +625,11 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 	 */
 	private static function resolveForeignTemplatesToBounds(Type $type, string $className): Type
 	{
+		// a type with no template has none to replace, and a big alias body is costly to rebuild
+		if (!$type->hasTemplateOrLateResolvableType()) {
+			return $type;
+		}
+
 		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($className): Type {
 			if (!$type instanceof TemplateType) {
 				return $traverse($type);

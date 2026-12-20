@@ -207,4 +207,38 @@ final class A
 		return $name;
 	}
 
+	/** Not applicable because ??= evaluates the key once, the if evaluates it twice. */
+	public function keyWithSideEffect(array $items, \Iterator $keys): array
+	{
+		if ($items[$keys->key()] === null) {
+			$items[$keys->key()] = 1;
+		}
+
+		return $items;
+	}
+
+	/** Not applicable because === null calls only offsetGet() on ArrayAccess, ??= calls offsetExists() too. */
+	public function identicalArrayAccess(\ArrayAccess $items): \ArrayAccess
+	{
+		if ($items['a'] === null) {
+			$items['a'] = 1;
+		}
+
+		return $items;
+	}
+
+	/**
+	 * Not applicable because the if reads $items['a'] through offsetGet() only.
+	 *
+	 * @param \ArrayAccess<string, array<string, int|null>> $items
+	 */
+	public function nestedInArrayAccess(\ArrayAccess $items): \ArrayAccess
+	{
+		if ($items['a']['b'] === null) {
+			$items['a']['b'] = 1;
+		}
+
+		return $items;
+	}
+
 }

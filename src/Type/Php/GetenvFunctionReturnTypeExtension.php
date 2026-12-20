@@ -2,7 +2,6 @@
 
 namespace PHPStan\Type\Php;
 
-use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -14,7 +13,6 @@ use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
-use function array_map;
 use function count;
 
 /**
@@ -52,10 +50,12 @@ final class GetenvFunctionReturnTypeExtension implements DynamicFunctionReturnTy
 		$singleVariable = TypeCombinator::union(new StringType(), new ConstantBooleanType(false));
 		$nullName = $supportsNullName->yes() ? $allVariables : TypeCombinator::union($allVariables, $singleVariable);
 
-		// keep a narrower type declared by a stub, unless the selected variant mixes in the array of all the variables;
-		// the arguments are selected by position, as the selector would otherwise key a named call by the original names
-		$positionalArgs = array_map(static fn (Arg $arg): Arg => new Arg($arg->value, $arg->byRef, $arg->unpack), $args);
-		$selectedType = ParametersAcceptorSelector::selectFromArgs($scope, $positionalArgs, $functionReflection->getVariants())->getReturnType();
+		$selectedType = ParametersAcceptorSelector::selectFromArgs(
+			$scope,
+			$args,
+			$functionReflection->getVariants(),
+			$functionReflection->getNamedArgumentsVariants(),
+		)->getReturnType();
 		if ($singleVariable->isSuperTypeOf($selectedType)->yes()) {
 			$singleVariable = $selectedType;
 		}

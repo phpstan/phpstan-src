@@ -827,7 +827,12 @@ class InvalidBinaryOperationRuleTest extends RuleTestCase
 	{
 		$this->checkImplicitMixed = true;
 
-		$this->analyse([__DIR__ . '/data/bug-9386.php'], []);
+		$this->analyse([__DIR__ . '/data/bug-9386.php'], [
+			[
+				'Binary operation "+" between mixed and 1 results in an error.',
+				16,
+			],
+		]);
 	}
 
 	public function testBug10595(): void

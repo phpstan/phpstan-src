@@ -398,6 +398,52 @@ class AnalyserTest extends PHPStanTestCase
 		$this->assertSamePaths(__DIR__ . '/data/two-fails.php', $result[2]->getFile());
 	}
 
+	public function testIgnoreErrorByPathAndCountInOrderOfEntries(): void
+	{
+		// each occurrence goes to the first entry that still has room for it, whether
+		// the entry matches only this message or any message with "Fail" in it
+		$ignoreErrors = [
+			[
+				'message' => '#^Fail\.$#',
+				'count' => 1,
+				'path' => __DIR__ . '/data/two-fails.php',
+			],
+			[
+				'message' => '#^Other fail\.$#',
+				'count' => 1,
+				'path' => __DIR__ . '/data/two-fails.php',
+			],
+			[
+				'message' => '#Fail#',
+				'count' => 1,
+				'path' => __DIR__ . '/data/two-fails.php',
+			],
+			[
+				'rawMessage' => 'Fail.',
+				'count' => 5,
+				'path' => __DIR__ . '/data/two-fails.php',
+			],
+		];
+		$result = $this->runAnalyser($ignoreErrors, true, __DIR__ . '/data/two-fails.php', false);
+		$this->assertCount(4, $result);
+
+		$this->assertInstanceOf(Error::class, $result[0]);
+		$this->assertStringContainsString('Ignored error pattern #^Fail\.$# in path', $result[0]->getMessage());
+		$this->assertStringContainsString('is expected to occur 1 time, but occurred 3 times.', $result[0]->getMessage());
+
+		$this->assertInstanceOf(Error::class, $result[1]);
+		$this->assertStringContainsString('Ignored error pattern #Fail# in path', $result[1]->getMessage());
+		$this->assertStringContainsString('is expected to occur 1 time, but occurred 2 times.', $result[1]->getMessage());
+
+		$this->assertInstanceOf(Error::class, $result[2]);
+		$this->assertStringContainsString('Ignored error pattern #^Other fail\.$# in path', $result[2]->getMessage());
+		$this->assertStringContainsString('was not matched in reported errors.', $result[2]->getMessage());
+
+		$this->assertInstanceOf(Error::class, $result[3]);
+		$this->assertStringContainsString('Ignored error "Fail." in path', $result[3]->getMessage());
+		$this->assertStringContainsString('is expected to occur 5 times, but occurred only 1 time.', $result[3]->getMessage());
+	}
+
 	public function testIgnoreErrorByPaths(): void
 	{
 		$ignoreErrors = [

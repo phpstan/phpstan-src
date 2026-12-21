@@ -11,6 +11,7 @@ use PHPStan\DependencyInjection\Container;
 use PHPStan\File\FileHelper;
 use Tally\Attribute\Before;
 use Tally\Attribute\DataProvider;
+use Tally\Attribute\Linear;
 use Tally\ScratchDirectory;
 use function count;
 use function preg_quote;
@@ -59,9 +60,10 @@ final class IgnoredErrorHelperBaselineBench
 
 	/**
 	 * A baseline has one entry for each distinct message of a file, and each error
-	 * of the file is looked for among the entries of that file.
+	 * of the file is looked up among the entries of that file by its message.
 	 */
 	#[DataProvider(method: 'baselineEntries')]
+	#[Linear(size: 'entries')]
 	public function benchProcessErrorsOfBaselinedFile(int $entries): int
 	{
 		if ($this->ignoredErrors === null) {

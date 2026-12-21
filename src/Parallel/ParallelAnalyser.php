@@ -33,8 +33,6 @@ use React\Socket\TcpServer;
 use Symfony\Component\Console\Input\InputInterface;
 use Throwable;
 use function array_map;
-use function array_pop;
-use function array_reverse;
 use function count;
 use function defined;
 use function escapeshellarg;
@@ -98,7 +96,10 @@ final class ParallelAnalyser
 		?Output $errorOutput,
 	): PromiseInterface
 	{
-		$jobs = array_reverse($schedule->getJobs());
+		$jobs = new JobQueue($schedule);
+		// which queue a worker takes its jobs from, by its identifier
+		/** @var array<string, int> $homeQueues */
+		$homeQueues = [];
 
 		$numberOfProcesses = $schedule->getNumberOfProcesses();
 
@@ -118,7 +119,7 @@ final class ParallelAnalyser
 				ArenaCache::publish('analysed-files', $allAnalysedFiles);
 			}
 		}
-		$expectedWorkerCount = count($jobs) === 0 ? 0 : $numberOfProcesses;
+		$expectedWorkerCount = $jobs->isEmpty() ? 0 : $numberOfProcesses;
 		$helloCount = 0;
 		$someChildEnded = false;
 		$errors = [];
@@ -143,6 +144,8 @@ final class ParallelAnalyser
 		$exportedNodes = [];
 		/** @var list<string> $allProcessedFiles */
 		$allProcessedFiles = [];
+		/** @var array<string, int> $analysisTimes */
+		$analysisTimes = [];
 
 		/** @var Deferred<AnalyserResult> $deferred */
 		$deferred = new Deferred();
@@ -152,14 +155,14 @@ final class ParallelAnalyser
 		$memoryTracker = $this->processTreeMemoryTracker;
 
 		$server = new TcpServer('127.0.0.1:0', $loop);
-		$this->processPool = new ProcessPool($server, static function () use ($deferred, $loop, $memoryTracker, &$jobs, &$internalErrors, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, &$allProcessedFiles, $arenaName): void {
+		$this->processPool = new ProcessPool($server, static function () use ($deferred, $loop, $memoryTracker, $jobs, &$internalErrors, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, &$allProcessedFiles, &$analysisTimes, $arenaName): void {
 			$memoryTracker->stop($loop);
 
 			if ($arenaName !== null) {
 				ArenaCache::destroy();
 			}
 
-			if (count($jobs) > 0 && $internalErrorsCount === 0) {
+			if (!$jobs->isEmpty() && $internalErrorsCount === 0) {
 				$internalErrors[] = new InternalError(
 					'Some parallel worker jobs have not finished.',
 					'running parallel worker',
@@ -191,15 +194,16 @@ final class ParallelAnalyser
 				peakMemoryUsageBytes: $peakMemoryUsages === [] ? 0 : max($peakMemoryUsages),
 				processedFiles: $allProcessedFiles,
 				workerCount: count($peakMemoryUsages),
+				analysisTimes: $analysisTimes,
 			));
 		});
-		$server->on('connection', function (ConnectionInterface $connection) use (&$jobs, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
+		$server->on('connection', function (ConnectionInterface $connection) use ($jobs, &$homeQueues, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
 			// phpcs:disable SlevomatCodingStandard.Namespaces.ReferenceUsedNamesOnly
 			$jsonInvalidUtf8Ignore = defined('JSON_INVALID_UTF8_IGNORE') ? JSON_INVALID_UTF8_IGNORE : 0;
 			// phpcs:enable
 			$decoder = new Decoder($connection, true, options: $jsonInvalidUtf8Ignore, maxlength: $this->decoderBufferSize);
 			$encoder = new Encoder($connection, $jsonInvalidUtf8Ignore);
-			$decoder->on('data', function (array $data) use (&$jobs, $decoder, $encoder, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
+			$decoder->on('data', function (array $data) use ($jobs, &$homeQueues, $decoder, $encoder, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
 				if ($data['action'] !== 'hello') {
 					return;
 				}
@@ -229,12 +233,12 @@ final class ParallelAnalyser
 				$identifier = $data['identifier'];
 				$process = $this->processPool->getProcess($identifier);
 				$process->bindConnection($decoder, $encoder);
-				if (count($jobs) === 0) {
+				$job = $jobs->take($homeQueues[$identifier] ?? -1);
+				if ($job === null) {
 					$this->processPool->tryQuitProcess($identifier);
 					return;
 				}
 
-				$job = array_pop($jobs);
 				$process->request(['action' => 'analyse', 'files' => $job]);
 			});
 		});
@@ -267,11 +271,13 @@ final class ParallelAnalyser
 		}
 
 		for ($i = 0; $i < $numberOfProcesses; $i++) {
-			if (count($jobs) === 0) {
+			if ($jobs->isEmpty()) {
 				break;
 			}
 
 			$processIdentifier = Random::generate();
+			$homeQueues[$processIdentifier] = $i;
+			$homeQueue = $i;
 			$commandOptions = [
 				'--port',
 				(string) $serverPort,
@@ -305,7 +311,7 @@ final class ParallelAnalyser
 				$insteadOfFile,
 				$input,
 			);
-			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, &$jobs, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles): void {
+			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $homeQueue, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes): void {
 				$fileErrors = [];
 				foreach ($json['errors'] as $jsonError) {
 					$fileErrors[] = Error::decode($jsonError);
@@ -420,6 +426,10 @@ final class ParallelAnalyser
 					$allProcessedFiles[] = $processedFile;
 				}
 
+				foreach ($json['analysisTimes'] as $file => $analysisTime) {
+					$analysisTimes[$file] = $analysisTime;
+				}
+
 				if ($postFileCallback !== null) {
 					$postFileCallback(count($json['files']), $json['processedFiles']);
 				}
@@ -434,12 +444,12 @@ final class ParallelAnalyser
 					$this->processPool->quitAll();
 				}
 
-				if (count($jobs) === 0) {
+				$job = $jobs->take($homeQueue);
+				if ($job === null) {
 					$this->processPool->tryQuitProcess($processIdentifier);
 					return;
 				}
 
-				$job = array_pop($jobs);
 				$process->request(['action' => 'analyse', 'files' => $job]);
 			}, $handleError, function ($exitCode, string $output, ?int $termSignal) use (&$someChildEnded, &$internalErrors, &$internalErrorsCount, $processIdentifier): void {
 				// The main process is not sampled here any more: its own peak comes

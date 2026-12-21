@@ -34,6 +34,8 @@ use function array_unshift;
 use function array_values;
 use function defined;
 use function function_exists;
+use function hrtime;
+use function intdiv;
 use function memory_get_peak_usage;
 use function opcache_get_status;
 use function sprintf;
@@ -213,7 +215,11 @@ final class WorkerRunner
 			$packageDependencies = [];
 			$exportedNodes = [];
 			$processedFiles = [];
+			// microseconds, what the Scheduler estimates the next run's jobs with
+			$analysisTimes = [];
 			foreach ($files as $file) {
+				$analysedFile = $file;
+				$startTime = hrtime(true);
 				try {
 					// as switchTmpFile(): the file is replaced by the temporary one, or left out without one
 					if ($insteadOfFile !== null && $file === $insteadOfFile) {
@@ -266,6 +272,7 @@ final class WorkerRunner
 							shouldReportBug: true,
 						);
 				}
+				$analysisTimes[$analysedFile] = intdiv(hrtime(true) - $startTime, 1000);
 			}
 
 			$out->write([
@@ -288,6 +295,7 @@ final class WorkerRunner
 					'files' => $files,
 					'processedFiles' => $processedFiles,
 					'internalErrorsCount' => $internalErrorsCount,
+					'analysisTimes' => $analysisTimes,
 				]]);
 		});
 		$in->on('error', $handleError);

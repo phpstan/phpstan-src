@@ -4,6 +4,7 @@ namespace PHPStan\Rules\Functions;
 
 use PHPStan\BetterReflection\Reflector\DefaultReflector;
 use PHPStan\Cache\Cache;
+use PHPStan\File\FileContentHasher;
 use PHPStan\File\FileHelper;
 use PHPStan\File\SimpleRelativePathHelper;
 use PHPStan\Php\PhpVersion;
@@ -29,6 +30,7 @@ class DuplicateFunctionDeclarationRuleTest extends RuleTestCase
 				self::getContainer()->getByType(FileNodesFetcher::class),
 				self::getContainer()->getByType(Cache::class),
 				self::getContainer()->getByType(PhpVersion::class),
+				self::getContainer()->getByType(FileContentHasher::class),
 				self::FILENAME,
 			)),
 			new SimpleRelativePathHelper($fileHelper->normalizePath($fileHelper->getWorkingDirectory(), '/')),

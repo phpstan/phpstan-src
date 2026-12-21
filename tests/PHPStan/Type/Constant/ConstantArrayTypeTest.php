@@ -1919,6 +1919,21 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$this->assertSame(TrinaryLogic::createYes()->describe(), $unset->isList()->describe());
 	}
 
+	public function testNarrowingListKeepsUnknownSealedness(): void
+	{
+		// a list not known to be sealed or unsealed stays so: only real extras are sealed
+		$list = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+			[new StringType(), new IntegerType()],
+			[1, 2],
+			[1],
+			TrinaryLogic::createYes(),
+		);
+		$narrowed = $list->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $narrowed);
+		$this->assertSame(TrinaryLogic::createMaybe()->describe(), $narrowed->isUnsealed()->describe());
+	}
+
 	public function testRemovingOffsetFromUnsealedListSealsIt(): void
 	{
 		// a list lacking the key 1 has no extras either, not even at the key 1 the extras could hold

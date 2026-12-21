@@ -3509,7 +3509,7 @@ class ConstantArrayType implements Type
 
 		// a list lacking the offset that unsetOffset() sealed: the extras cannot supply it again
 		$unsetShapes = $unsetResult->getConstantArrays();
-		if ($unsetShapes === [$unsetResult] && !$unsetShapes[0]->isUnsealed()->yes()) {
+		if ($unsetShapes === [$unsetResult] && !$unsetShapes[0]->isUnsealed()->equals($this->isUnsealed())) {
 			return $unsetResult;
 		}
 

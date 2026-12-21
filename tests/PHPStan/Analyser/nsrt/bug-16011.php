@@ -33,3 +33,11 @@ function keepsListAfterStaleNextIndex(array $a): void
 		assertType('true', array_is_list($a));
 	}
 }
+
+/** @param array{0: string, 1?: string, 2?: string} $a */
+function keepsKeysOfMaybeList(array $a): void
+{
+	if (!array_key_exists(1, $a)) {
+		assertType('array{0: string, 2?: string}', $a);
+	}
+}

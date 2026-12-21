@@ -71,3 +71,34 @@ function (array $args) {
 	$value = json_decode(...$args);
 	assertType('mixed', $value);
 };
+
+/**
+ * @param true|1 $trueOrOne
+ * @param false|'0' $falseOrZeroString
+ * @param 1|'yes' $truthyScalars
+ * @param true|0 $trueOrZero
+ * @param bool $bool
+ * @param bool|int $boolOrInt
+ */
+function decodeWithScalarUnions($mixed, $trueOrOne, $falseOrZeroString, $truthyScalars, $trueOrZero, $bool, $boolOrInt): void
+{
+	assertType('1|true', $trueOrOne);
+
+	$value = json_decode($mixed, $trueOrOne);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>', $value);
+
+	$value = json_decode($mixed, $falseOrZeroString);
+	assertType('__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+
+	$value = json_decode($mixed, $truthyScalars);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>', $value);
+
+	$value = json_decode($mixed, $trueOrZero);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>|__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+
+	$value = json_decode($mixed, $bool);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>|__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+
+	$value = json_decode($mixed, $boolOrInt);
+	assertType('__recursive<(array<__recursion>|bool|float|int|string|null)>|__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>', $value);
+}

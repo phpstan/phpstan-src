@@ -4,6 +4,7 @@ namespace PHPStan\Type\Constant;
 
 use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Testing\PHPStanTestCase;
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\ErrorType;
@@ -419,6 +420,28 @@ class ConstantArrayTypeBuilderTest extends PHPStanTestCase
 			});
 			$this->assertSame('non-empty-array<string, bool|int>', $array->describe(VerbosityLevel::precise()));
 		}
+	}
+
+	public function testSettingEarlierIntegerKeyAfterOptionalLargerKeyIsNotCertainList(): void
+	{
+		$start = (new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1), new ConstantIntegerType(2)],
+			[new StringType(), new StringType(), new ConstantStringType('x')],
+			[1, 2, 3],
+			[1, 2],
+			TrinaryLogic::createMaybe(),
+		))->makeList();
+		$this->assertInstanceOf(ConstantArrayType::class, $start);
+
+		$unset = $start->unsetOffset(new ConstantIntegerType(1), true);
+		$this->assertInstanceOf(ConstantArrayType::class, $unset);
+
+		$builder = ConstantArrayTypeBuilder::createFromConstantArray($unset);
+		$builder->setOffsetValueType(new ConstantIntegerType(1), new BooleanType());
+		$array = $builder->getArray();
+		$this->assertInstanceOf(ConstantArrayType::class, $array);
+		$this->assertSame('Maybe', $array->isList()->describe());
+		$this->assertSame('array{0: string, 2?: \'x\', 1: bool}', $array->describe(VerbosityLevel::precise()));
 	}
 
 }

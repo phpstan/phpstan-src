@@ -694,6 +694,37 @@ private:
 						} else {
 							markNonListKey(optional);
 						}
+					} else {
+						zval *isList = objectSlot(slots::isList, "isList");
+						if (UNEXPECTED(isList == NULL)) return false;
+						zend_long isListValue = pt_type_trinary_value(isList);
+						if (UNEXPECTED(isListValue < 0)) return false;
+						if (isListValue != PT_TRI_NO) {
+							keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+							if (UNEXPECTED(keyTypes == NULL)) return false;
+							zval *optionalKeys = arraySlot(slots::optionalKeys, "optionalKeys");
+							if (UNEXPECTED(optionalKeys == NULL)) return false;
+							uint32_t lastKeyIndex = zend_hash_num_elements(Z_ARRVAL_P(keyTypes)) - 1;
+							bool hasOutOfOrderKey = false;
+							bool hasRequiredOutOfOrderKey = false;
+							for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+								if (entry.indexKey() == lastKeyIndex) continue;
+								zv::Ref existingKey = entry.value().deref();
+								if (existingKey.instanceOf(pt_ce_constant_integer_type)) {
+									zend_long existingValue;
+									if (UNEXPECTED(!pt_constant_integer_get_value(existingKey.asObject(), existingValue))) return false;
+									if (existingValue <= offsetInteger) continue;
+								}
+								hasOutOfOrderKey = true;
+								if (!inArrayLong(Z_ARRVAL_P(optionalKeys), (zend_long) entry.indexKey())) {
+									hasRequiredOutOfOrderKey = true;
+									break;
+								}
+							}
+							if (hasOutOfOrderKey) {
+								markNonListKey(!hasRequiredOutOfOrderKey);
+							}
+						}
 					}
 				} else {
 					markNonListKey(optional);

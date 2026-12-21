@@ -64,7 +64,13 @@ public:
 				if (UNEXPECTED(unorderedArray.isUndef())) return zv::Val();
 				zv::Val unorderedOther = pt_carr_forget_key_order(otherType);
 				if (UNEXPECTED(unorderedOther.isUndef())) return zv::Val();
-				return tryUnion(unorderedArray.raw(), unorderedOther.raw());
+				bool arrayKnown = true;
+				if (UNEXPECTED(!pt_carr_is_key_order_known(unorderedArray.raw(), arrayKnown))) return zv::Val();
+				bool otherKnown = true;
+				if (UNEXPECTED(!pt_carr_is_key_order_known(unorderedOther.raw(), otherKnown))) return zv::Val();
+				if (!arrayKnown || !otherKnown) {
+					return tryUnion(unorderedArray.raw(), unorderedOther.raw());
+				}
 			}
 		}
 

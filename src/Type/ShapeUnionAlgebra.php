@@ -59,7 +59,11 @@ final class ShapeUnionAlgebra
 
 		// literal arrays with their keys in different orders merge as shapes whose keys come in any order
 		if ($array->isKeyOrderKnown() && $otherType->isKeyOrderKnown() && !$array->sharesKeyOrderWith($otherType)) {
-			return self::tryUnion($array->forgetKeyOrder(), $otherType->forgetKeyOrder());
+			$unorderedArray = $array->forgetKeyOrder();
+			$unorderedOther = $otherType->forgetKeyOrder();
+			if (!$unorderedArray->isKeyOrderKnown() || !$unorderedOther->isKeyOrderKnown()) {
+				return self::tryUnion($unorderedArray, $unorderedOther);
+			}
 		}
 
 		// $bigger has every key of $smaller, or they cannot merge

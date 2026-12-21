@@ -7447,6 +7447,31 @@ class TypeCombinatorTest extends PHPStanTestCase
 		$this->assertSame('array{0: string, 1: string, 2: string, 3: string, 4: string, test?: string}|array{0: string, 1: string, 2: string, 3: string, test: string, 4?: string}|array{0: string, 1: string, 2: string, test?: string}|array{0: string, 1: string, test: string, 2?: string}|array{0: string, test?: string}|list{0: string, 1?: string, 2?: string, 3?: string}', $resultType->describe(VerbosityLevel::precise()));
 	}
 
+	public function testUnionOutOfOrderListsDoesNotRecurseInfinitely(): void
+	{
+		$ordered = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1), new ConstantIntegerType(2)],
+			[new StringType(), new StringType(), new ConstantStringType('x')],
+			[1, 2, 3],
+			[1, 2],
+			TrinaryLogic::createYes(),
+			keyOrderKnown: false,
+		);
+		$outOfOrder = new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(2), new ConstantIntegerType(1)],
+			[new StringType(), new ConstantStringType('x'), new ConstantBooleanType(false)],
+			[1, 2, 3],
+			[1],
+			TrinaryLogic::createYes(),
+			keyOrderKnown: false,
+		);
+
+		$result = TypeCombinator::union($ordered, $outOfOrder);
+		$this->assertInstanceOf(ConstantArrayType::class, $result);
+		$this->assertSame('list{0: string, 2?: \'x\', 1?: string|false}', $result->describe(VerbosityLevel::precise()));
+		$this->assertSame('list{0: string, 1?: string|false, 2?: \'x\'}', TypeCombinator::union($outOfOrder, $ordered)->describe(VerbosityLevel::precise()));
+	}
+
 	#[DataProvider('dataContainsNull')]
 	public function testContainsNull(
 		Type $type,

@@ -334,6 +334,26 @@ final class ConstantArrayTypeBuilder
 								} else {
 									$this->markNonListKey($optional);
 								}
+							} elseif (!$this->isList->no()) {
+								$lastKeyIndex = count($this->keyTypes) - 1;
+								$hasOutOfOrderKey = false;
+								$hasRequiredOutOfOrderKey = false;
+								foreach ($this->keyTypes as $i => $existingKey) {
+									if ($i === $lastKeyIndex) {
+										continue;
+									}
+									if ($existingKey instanceof ConstantIntegerType && $existingKey->getValue() <= $offsetValue) {
+										continue;
+									}
+									$hasOutOfOrderKey = true;
+									if (!in_array($i, $this->optionalKeys, true)) {
+										$hasRequiredOutOfOrderKey = true;
+										break;
+									}
+								}
+								if ($hasOutOfOrderKey) {
+									$this->markNonListKey(!$hasRequiredOutOfOrderKey);
+								}
 							}
 						} else {
 							$this->markNonListKey($optional);

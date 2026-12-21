@@ -38,10 +38,14 @@ use function defined;
 use function escapeshellarg;
 use function getenv;
 use function ini_get;
+use function intdiv;
 use function max;
 use function parse_url;
 use function sprintf;
 use function str_contains;
+use function strtolower;
+use function substr;
+use function trim;
 use const PHP_URL_PORT;
 
 /**
@@ -146,6 +150,10 @@ final class ParallelAnalyser
 		$allProcessedFiles = [];
 		/** @var array<string, array{int, int}> $analysisTimes */
 		$analysisTimes = [];
+		$memoryLimit = self::getMemoryLimitBytes();
+		// the most a single job grew a worker's peak, warm-up jobs left out
+		$largestJobGrowth = 0;
+		$restartedWorkersCount = 0;
 
 		/** @var Deferred<AnalyserResult> $deferred */
 		$deferred = new Deferred();
@@ -155,7 +163,7 @@ final class ParallelAnalyser
 		$memoryTracker = $this->processTreeMemoryTracker;
 
 		$server = new TcpServer('127.0.0.1:0', $loop);
-		$this->processPool = new ProcessPool($server, static function () use ($deferred, $loop, $memoryTracker, $jobs, &$internalErrors, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, &$allProcessedFiles, &$analysisTimes, $arenaName): void {
+		$this->processPool = new ProcessPool($server, static function () use ($deferred, $loop, $memoryTracker, $jobs, &$internalErrors, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, &$allProcessedFiles, &$analysisTimes, $arenaName, &$restartedWorkersCount): void {
 			$memoryTracker->stop($loop);
 
 			if ($arenaName !== null) {
@@ -193,7 +201,8 @@ final class ParallelAnalyser
 				// each worker's own peak is what its memory_limit is measured against.
 				peakMemoryUsageBytes: $peakMemoryUsages === [] ? 0 : max($peakMemoryUsages),
 				processedFiles: $allProcessedFiles,
-				workerCount: count($peakMemoryUsages),
+				// a restarted worker and its replacement count as one
+				workerCount: count($peakMemoryUsages) - $restartedWorkersCount,
 				analysisTimes: $analysisTimes,
 			));
 		});
@@ -270,14 +279,9 @@ final class ParallelAnalyser
 			$this->preForkDirectorySymbolScanner->scanBeforeFork();
 		}
 
-		for ($i = 0; $i < $numberOfProcesses; $i++) {
-			if ($jobs->isEmpty()) {
-				break;
-			}
-
+		$startWorker = function (int $homeQueue) use (&$startWorker, &$homeQueues, $serverPort, $arenaName, $tmpFile, $insteadOfFile, $useFork, $loop, $server, $allAnalysedFiles, $mainScript, $projectConfigFile, $input, $handleError, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, &$someChildEnded, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
 			$processIdentifier = Random::generate();
-			$homeQueues[$processIdentifier] = $i;
-			$homeQueue = $i;
+			$homeQueues[$processIdentifier] = $homeQueue;
 			$commandOptions = [
 				'--port',
 				(string) $serverPort,
@@ -311,7 +315,7 @@ final class ParallelAnalyser
 				$insteadOfFile,
 				$input,
 			);
-			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $homeQueue, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes): void {
+			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $homeQueue, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, $startWorker, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
 				$fileErrors = [];
 				foreach ($json['errors'] as $jsonError) {
 					$fileErrors[] = Error::decode($jsonError);
@@ -434,14 +438,44 @@ final class ParallelAnalyser
 					$postFileCallback(count($json['files']), $json['processedFiles']);
 				}
 
-				if (!isset($peakMemoryUsages[$processIdentifier]) || $peakMemoryUsages[$processIdentifier] < $json['memoryUsage']) {
+				$previousPeak = $peakMemoryUsages[$processIdentifier] ?? null;
+				if ($previousPeak === null || $previousPeak < $json['memoryUsage']) {
 					$peakMemoryUsages[$processIdentifier] = $json['memoryUsage'];
+				}
+				if ($previousPeak !== null) {
+					$largestJobGrowth = max($largestJobGrowth, $json['memoryUsage'] - $previousPeak);
 				}
 
 				$internalErrorsCount += $json['internalErrorsCount'];
 				if ($internalErrorsCount >= $this->internalErrorsCountLimit) {
 					$reachedInternalErrorsCountLimit = true;
 					$this->processPool->quitAll();
+				}
+
+				// A worker keeps what it reflected and cached for the files it
+				// analysed, so its memory only grows. When the next job could
+				// take it over memory_limit, a fresh worker carries on with its
+				// queue instead - unless this one has only done its first job,
+				// which a fresh worker would have to repeat.
+				if (
+					$memoryLimit !== null
+					&& $previousPeak !== null
+					&& !$jobs->isEmpty()
+					&& $json['memoryUsage'] + $largestJobGrowth > $memoryLimit
+				) {
+					$restartedWorkersCount++;
+					if ($errorOutput !== null && $errorOutput->isVeryVerbose()) {
+						$errorOutput->writeLineFormatted(sprintf(
+							'Restarting a worker at %d MB, a job may add %d MB to it and the memory limit is %d MB',
+							intdiv($json['memoryUsage'], 1024 * 1024),
+							intdiv($largestJobGrowth, 1024 * 1024),
+							intdiv($memoryLimit, 1024 * 1024),
+						));
+					}
+					// started first, so the pool never runs empty and closes
+					$startWorker($homeQueue);
+					$this->processPool->tryQuitProcess($processIdentifier);
+					return;
 				}
 
 				$job = $jobs->take($homeQueue);
@@ -515,6 +549,14 @@ final class ParallelAnalyser
 				$this->processPool->tryQuitProcess($processIdentifier);
 			});
 			$this->processPool->attachProcess($processIdentifier, $process);
+		};
+
+		for ($i = 0; $i < $numberOfProcesses; $i++) {
+			if ($jobs->isEmpty()) {
+				break;
+			}
+
+			$startWorker($i);
 		}
 
 		// the sampled number only ever prints at -v and above; a quiet run
@@ -524,6 +566,27 @@ final class ParallelAnalyser
 		}
 
 		return $deferred->promise();
+	}
+
+	/**
+	 * @return positive-int|null null without a limit
+	 */
+	private static function getMemoryLimitBytes(): ?int
+	{
+		$memoryLimit = trim(ini_get('memory_limit'));
+		$bytes = (int) $memoryLimit;
+		switch (strtolower(substr($memoryLimit, -1))) {
+			case 'g':
+				$bytes *= 1024;
+				// no break
+			case 'm':
+				$bytes *= 1024;
+				// no break
+			case 'k':
+				$bytes *= 1024;
+		}
+
+		return $bytes > 0 ? $bytes : null;
 	}
 
 	/**

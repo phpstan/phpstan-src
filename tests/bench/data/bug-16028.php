@@ -1,9 +1,9 @@
 <?php // lint >= 8.1
 
 /*
- * instructions: 2.563B
- * cycles: 3.174B
- * memory: 3.696MiB
+ * instructions: 1.751B
+ * cycles: 2.049B
+ * memory: 3.697MiB
  */
 
 namespace Bug16028;

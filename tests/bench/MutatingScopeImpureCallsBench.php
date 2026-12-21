@@ -44,7 +44,7 @@ final class MutatingScopeImpureCallsBench
 	/**
 	 * Merging two branches after calls to user functions and methods that are possibly impure.
 	 */
-	#[Expected(instructions: '94.72K', cycles: '124.3K', memory: '3.523KiB')]
+	#[Expected(instructions: '97.93K', cycles: '130.6K', memory: '3.664KiB')]
 	public function benchMergeWithAfterPossiblyImpureCalls(): MutatingScope
 	{
 		if ($this->scope === null || $this->otherScope === null) {

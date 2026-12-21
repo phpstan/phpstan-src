@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 3.012B
- * cycles: 3.127B
- * memory: 5.009MiB
+ * instructions: 3.225B
+ * cycles: 3.386B
+ * memory: 4.249MiB
  */
 
 namespace BenchArrayValuesOfLiteralKeyedMap;

@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 8.757B
+ * cycles: 10.92B
+ * memory: 46.98MiB
+ */
+
 namespace BenchOffsetWriteBaseInSwitchLoop;
 
 /**

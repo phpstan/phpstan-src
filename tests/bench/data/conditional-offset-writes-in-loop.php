@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 7.646B
+ * cycles: 9.610B
+ * memory: 11.57MiB
+ */
+
 namespace BenchConditionalOffsetWritesInLoop;
 
 interface Row

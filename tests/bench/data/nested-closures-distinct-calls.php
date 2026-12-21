@@ -1,5 +1,11 @@
 <?php // lint >= 8.3
 
+/*
+ * instructions: 4.426B
+ * cycles: 5.972B
+ * memory: 8.716MiB
+ */
+
 declare(strict_types = 1);
 
 namespace BenchNestedClosuresDistinctCalls;

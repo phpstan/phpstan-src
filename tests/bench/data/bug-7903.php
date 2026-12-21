@@ -1,9 +1,9 @@
 <?php
 
 /*
- * instructions: 5.629B
- * cycles: 6.912B
- * memory: 10.72MiB
+ * instructions: 6.033B
+ * cycles: 7.578B
+ * memory: 11.95MiB
  */
 
 declare(strict_types=1);

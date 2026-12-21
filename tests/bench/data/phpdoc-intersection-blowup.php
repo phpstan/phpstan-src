@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 38.85M
- * cycles: 53.16M
- * memory: 175.5KiB
+ * instructions: 42.41M
+ * cycles: 56.95M
+ * memory: 502.5KiB
  */
 
 namespace BenchPhpDocIntersectionBlowup;

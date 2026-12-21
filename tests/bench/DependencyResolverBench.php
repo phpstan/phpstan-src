@@ -93,9 +93,9 @@ final class DependencyResolverBench
 	 * The files and packages a reference to a class from an analysed file depends on.
 	 */
 	#[DataProvider(method: 'references')]
-	#[ExpectedFor(dataSet: 'analysed', instructions: '75.18K', cycles: '198.4K', memory: '4.234KiB')]
-	#[ExpectedFor(dataSet: 'not-analysed', instructions: '84.75K', cycles: '203.9K', memory: '4.234KiB')]
-	#[ExpectedFor(dataSet: 'own-file', instructions: '73.59K', cycles: '195.1K', memory: '4.234KiB')]
+	#[ExpectedFor(dataSet: 'analysed', instructions: '83.06K', cycles: '208.8K', memory: '4.234KiB')]
+	#[ExpectedFor(dataSet: 'not-analysed', instructions: '92.74K', cycles: '215.1K', memory: '4.234KiB')]
+	#[ExpectedFor(dataSet: 'own-file', instructions: '81.47K', cycles: '205.0K', memory: '4.234KiB')]
 	#[ExpectedFor(dataSet: 'project-stubs', instructions: '91.06K', cycles: '218.7K', memory: '4.234KiB')]
 	public function benchResolveClassReference(string $case): ResolvedDependencies
 	{

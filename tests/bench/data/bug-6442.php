@@ -1,9 +1,9 @@
 <?php
 
 /*
- * instructions: 26.83M
- * cycles: 41.76M
- * memory: 147.6KiB
+ * instructions: 26.53M
+ * cycles: 41.93M
+ * memory: 175.2KiB
  */
 
 namespace Bug6442;

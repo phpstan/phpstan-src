@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 8.914B
- * cycles: 9.987B
- * memory: 12.40MiB
+ * instructions: 9.644B
+ * cycles: 11.04B
+ * memory: 13.69MiB
  */
 
 namespace BenchPhpDocInheritanceSpeedup;

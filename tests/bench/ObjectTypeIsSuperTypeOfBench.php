@@ -59,7 +59,7 @@ final class ObjectTypeIsSuperTypeOfBench
 		return $result;
 	}
 
-	#[Expected(instructions: '850.0K', cycles: '1.075M', memory: '1.578KiB')]
+	#[Expected(instructions: '851.5K', cycles: '1.001M', memory: '1.578KiB')]
 	public function benchIsSuperTypeOfUnionOfUnrelatedClasses(): IsSuperTypeOfResult
 	{
 		if ($this->dateTime === null || $this->union === null) {

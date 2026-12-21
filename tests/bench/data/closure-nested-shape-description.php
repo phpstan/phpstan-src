@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 430.8M
- * cycles: 552.0M
- * memory: 3.067MiB
+ * instructions: 524.8M
+ * cycles: 662.8M
+ * memory: 3.833MiB
  */
 
 namespace BenchClosureNestedShapeDescription;

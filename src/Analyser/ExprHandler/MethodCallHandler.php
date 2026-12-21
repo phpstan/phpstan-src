@@ -363,8 +363,10 @@ final class MethodCallHandler implements ExprHandler
 			}
 
 		} else {
-			$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($normalizedExpr->var), $scope, $storage);
-			$scope = $scope->invalidateExpression($normalizedExpr->var, true);
+			if ($nameResult === null || $this->dynamicNameCallWritesReceiver($scope, $normalizedExpr, $calledOnType, $nameResult->getType())) {
+				$nodeScopeResolver->callNodeCallback($nodeCallback, new InvalidateExprNode($normalizedExpr->var), $scope, $storage);
+				$scope = $scope->invalidateExpression($normalizedExpr->var, true);
+			}
 			$throwPoints[] = InternalThrowPoint::createImplicit($scope, $expr);
 		}
 		if ($callSideEffects !== null) {
@@ -518,6 +520,39 @@ final class MethodCallHandler implements ExprHandler
 		}
 
 		return new MixedType();
+	}
+
+	/**
+	 * Whether a call by a dynamic name, like `$shelf->{'get' . $kind}()`, forgets what is
+	 * remembered about its receiver. Named by one of a few constant strings, it does so when
+	 * a call to one of the methods they name would. A call on $this also forgets what the
+	 * called method writes, which a dynamic name does not tell.
+	 */
+	private function dynamicNameCallWritesReceiver(MutatingScope $scope, MethodCall $call, Type $calledOnType, Type $nameType): bool
+	{
+		$constantStrings = $nameType->getConstantStrings();
+		if ($constantStrings === [] || ($call->var instanceof Expr\Variable && $call->var->name === 'this')) {
+			return true;
+		}
+
+		foreach ($constantStrings as $constantString) {
+			$methodName = $constantString->getValue();
+			if ($methodName === '') {
+				return true;
+			}
+			$methodReflection = $scope->getMethodReflection($calledOnType, $methodName);
+			if ($methodReflection === null || $methodReflection->getName() === '__construct') {
+				return true;
+			}
+			$namedCall = new MethodCall($call->var, new Identifier($methodName), $call->args, $call->getAttributes());
+			$sideEffects = $this->dynamicSideEffectsExtensionRegistry->getMethodCallSideEffects($methodReflection, $namedCall, $scope) ?? $methodReflection->getSideEffects();
+			$writesReceiver = $sideEffects->has(SideEffects::WRITES_THIS)->or($sideEffects->has(SideEffects::WRITES_GLOBAL));
+			if ($writesReceiver->yes() || (!$this->rememberPossiblyImpureFunctionValues && $writesReceiver->maybe())) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

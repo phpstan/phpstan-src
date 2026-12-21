@@ -333,35 +333,42 @@ final class TypeSpecifier
 		}
 
 		if ($call instanceof MethodCall) {
-			if (!$call->name instanceof Identifier) {
-				return true;
-			}
-
-			$methodReflection = $scope->getMethodReflection($scope->getType($call->var), $call->name->name);
-			if ($methodReflection === null) {
-				return true;
-			}
-
-			return $this->isNotPure($methodReflection->getSideEffects()->isDeterministic()->negate());
-		}
-
-		if ($call instanceof StaticCall) {
-			if (!$call->name instanceof Identifier) {
-				return true;
-			}
-
+			$calledOnType = $scope->getType($call->var);
+		} elseif ($call instanceof StaticCall) {
 			if ($call->class instanceof Name) {
 				$calledOnType = $scope->resolveTypeByName($call->class);
 			} else {
 				$calledOnType = $scope->getType($call->class);
 			}
+		} else {
+			return false;
+		}
 
+		if ($call->name instanceof Identifier) {
 			$methodReflection = $scope->getMethodReflection($calledOnType, $call->name->name);
-			if ($methodReflection === null) {
+
+			return $methodReflection === null || $this->isNotPure($methodReflection->getSideEffects()->isDeterministic()->negate());
+		}
+
+		return $this->anyCalledMethodIsNotPure($scope, $calledOnType, $call->name);
+	}
+
+	/**
+	 * A dynamic name, as in `$shelf->{'get' . $kind}()`, calls one of the methods its
+	 * constant strings name.
+	 */
+	private function anyCalledMethodIsNotPure(Scope $scope, Type $calledOnType, Expr $name): bool
+	{
+		$constantStrings = $scope->getType($name)->getConstantStrings();
+		if ($constantStrings === []) {
+			return true;
+		}
+
+		foreach ($constantStrings as $constantString) {
+			$methodReflection = $scope->getMethodReflection($calledOnType, $constantString->getValue());
+			if ($methodReflection === null || $this->isNotPure($methodReflection->getSideEffects()->isDeterministic()->negate())) {
 				return true;
 			}
-
-			return $this->isNotPure($methodReflection->getSideEffects()->isDeterministic()->negate());
 		}
 
 		return false;

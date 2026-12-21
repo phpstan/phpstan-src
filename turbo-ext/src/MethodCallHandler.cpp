@@ -73,6 +73,7 @@ pt_property_site pt_mch_name_site;
 pt_property_site pt_mch_args_site;
 pt_property_site pt_mch_identifier_name_site;
 pt_property_site pt_mch_arg_value_site;
+pt_property_site pt_mch_variable_name_site;
 
 zval *exprVar(zval *expr) { return nodeProperty(pt_mch_var_site, expr, PT_LC("var")); }
 zval *exprName(zval *expr) { return nodeProperty(pt_mch_name_site, expr, PT_LC("name")); }
@@ -518,15 +519,24 @@ public:
 				}
 			}
 		} else {
-			zval *normalizedVar = exprVar(normalizedExpr.raw());
-			if (UNEXPECTED(normalizedVar == NULL)) return zv::Val();
-			zv::Val invalidateNode = pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, normalizedVar);
-			if (UNEXPECTED(invalidateNode.isUndef())) return zv::Val();
-			if (UNEXPECTED(!pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, invalidateNode.raw(), currentScope.raw(), storage))) return zv::Val();
-			normalizedVar = exprVar(normalizedExpr.raw());
-			if (UNEXPECTED(normalizedVar == NULL)) return zv::Val();
-			currentScope = pt_mutating_scope_invalidate_expression(Z_OBJ_P(currentScope.raw()), normalizedVar, true);
-			if (UNEXPECTED(currentScope.isUndef())) return zv::Val();
+			int writesReceiver = 1;
+			if (!nameResult.isNull()) {
+				zv::Val nameType = pt_expression_result_get_type(nameResult.raw());
+				if (UNEXPECTED(nameType.isUndef())) return zv::Val();
+				writesReceiver = dynamicNameCallWritesReceiver(currentScope.raw(), normalizedExpr.raw(), calledOnType.raw(), nameType.raw());
+				if (UNEXPECTED(writesReceiver < 0)) return zv::Val();
+			}
+			if (writesReceiver != 0) {
+				zval *normalizedVar = exprVar(normalizedExpr.raw());
+				if (UNEXPECTED(normalizedVar == NULL)) return zv::Val();
+				zv::Val invalidateNode = pt_type_new(PT_CLASS_INVALIDATE_EXPR_NODE, 1, normalizedVar);
+				if (UNEXPECTED(invalidateNode.isUndef())) return zv::Val();
+				if (UNEXPECTED(!pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, invalidateNode.raw(), currentScope.raw(), storage))) return zv::Val();
+				normalizedVar = exprVar(normalizedExpr.raw());
+				if (UNEXPECTED(normalizedVar == NULL)) return zv::Val();
+				currentScope = pt_mutating_scope_invalidate_expression(Z_OBJ_P(currentScope.raw()), normalizedVar, true);
+				if (UNEXPECTED(currentScope.isUndef())) return zv::Val();
+			}
 			zv::Val throwPoint = pt_internal_throw_point_create_implicit(currentScope.raw(), expr);
 			if (UNEXPECTED(throwPoint.isUndef())) return zv::Val();
 			appendTo(throwPoints, std::move(throwPoint));
@@ -652,6 +662,66 @@ public:
 	static zv::Val processExprEntry(zend_object *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scope, zval *storage, zval *nodeCallback, zval *context)
 	{
 		return MethodCallHandler(handler).processExpr(nodeScopeResolver, stmt, expr, scope, storage, nodeCallback, context);
+	}
+
+	/* Mirrors dynamicNameCallWritesReceiver(): whether a call by a dynamic
+	 * name forgets what is remembered about its receiver; -1 = pending
+	 * exception, else 0 / 1 */
+	int dynamicNameCallWritesReceiver(zval *scope, zval *call, zval *calledOnType, zval *nameType) const
+	{
+		zv::Val constantStrings = getConstantStrings(nameType);
+		if (UNEXPECTED(constantStrings.isUndef())) return -1;
+		if (UNEXPECTED(Z_TYPE_P(constantStrings.raw()) != IS_ARRAY)) {
+			zend_type_error("phpstan_turbo: getConstantStrings() must return array, %s returned", zend_zval_value_name(constantStrings.raw()));
+			return -1;
+		}
+		zval *var = exprVar(call);
+		if (UNEXPECTED(var == NULL)) return -1;
+		if (zend_hash_num_elements(Z_ARRVAL_P(constantStrings.raw())) == 0) return 1;
+		if (instanceof_function(Z_OBJCE_P(var), pt_class(PT_CLASS_VARIABLE))) {
+			zval *varName = nodeProperty(pt_mch_variable_name_site, var, PT_LC("name"));
+			if (UNEXPECTED(varName == NULL)) return -1;
+			if (Z_TYPE_P(varName) == IS_STRING && zend_string_equals_literal(Z_STR_P(varName), "this")) return 1;
+		}
+
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(constantStrings.raw()))) {
+			zval *constantString = entry.value().deref().raw();
+			if (UNEXPECTED(Z_TYPE_P(constantString) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function getValue() on %s", zend_zval_value_name(constantString));
+				return -1;
+			}
+			zv::Val value = pt_type_op(Z_OBJ_P(constantString), PT_OP_GET_VALUE, 0, NULL);
+			if (UNEXPECTED(value.isUndef())) return -1;
+			if (UNEXPECTED(Z_TYPE_P(value.raw()) != IS_STRING)) {
+				zend_type_error("PHPStan\\Analyser\\MutatingScope::getMethodReflection(): Argument #2 ($methodName) must be of type string, %s given", zend_zval_value_name(value.raw()));
+				return -1;
+			}
+			if (ZSTR_LEN(Z_STR_P(value.raw())) == 0) return 1;
+			zv::Val methodReflection = pt_mutating_scope_get_method_reflection(Z_OBJ_P(scope), calledOnType, Z_STR_P(value.raw()));
+			if (UNEXPECTED(methodReflection.isUndef())) return -1;
+			if (methodReflection.isNull()) return 1;
+			zv::Val methodName = pt_extended_method_reflection_call(methodReflection.raw(), PT_MR_GET_NAME);
+			if (UNEXPECTED(methodName.isUndef())) return -1;
+			if (Z_TYPE_P(methodName.raw()) == IS_STRING && zend_string_equals_literal(Z_STR_P(methodName.raw()), "__construct")) return 1;
+			zv::Val identifier = pt_name_node_new(PT_CLASS_IDENTIFIER, value.raw());
+			if (UNEXPECTED(identifier.isUndef())) return -1;
+			zval *args = exprArgs(call);
+			if (UNEXPECTED(args == NULL)) return -1;
+			zv::Val attributes = pt_type_call(Z_OBJ_P(call), PT_LC("getattributes"), 0, NULL);
+			if (UNEXPECTED(attributes.isUndef())) return -1;
+			zv::Args namedCallArgv{var, identifier.raw(), args, attributes.raw()};
+			zv::Val namedCall = pt_type_new(PT_CLASS_METHOD_CALL, 4, namedCallArgv);
+			if (UNEXPECTED(namedCall.isUndef())) return -1;
+			zv::Val sideEffects = getMethodCallSideEffects(OBJ_PROP_NUM(self, slots::dynamicSideEffectsExtensionRegistry), methodReflection.raw(), namedCall.raw(), scope);
+			if (UNEXPECTED(sideEffects.isUndef())) return -1;
+			zend_long writesReceiver = sideEffects.isNull()
+				? pt_method_reflection_writes_receiver(methodReflection.raw())
+				: pt_side_effects_writes_receiver(sideEffects.raw());
+			if (UNEXPECTED(writesReceiver < 0)) return -1;
+			if (writesReceiver == PT_TRI_YES || (!zend_is_true(OBJ_PROP_NUM(self, slots::rememberPossiblyImpureFunctionValues)) && writesReceiver == PT_TRI_MAYBE)) return 1;
+		}
+
+		return 0;
 	}
 
 	/* Mirrors resolveReturnType(); $nameResult / $preResolvedAcceptor /
@@ -1276,6 +1346,19 @@ PT_MINIT_REGISTRATION(pt_register_method_call_handler)
 		bool out;
 		if (UNEXPECTED(!MethodCallHandler(Z_OBJ_P(ZEND_THIS)).isMethodCallNarrowable(scope, expr, varResult, callSideEffects, out))) RETURN_THROWS();
 		RETURN_BOOL(out);
+	});
+
+	cls.method(sigs::dynamicNameCallWritesReceiver, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope, *call, *calledOnType, *nameType;
+		ZEND_PARSE_PARAMETERS_START(4, 4)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(call)
+			Z_PARAM_OBJECT(calledOnType)
+			Z_PARAM_OBJECT(nameType)
+		ZEND_PARSE_PARAMETERS_END();
+		int writesReceiver = MethodCallHandler(Z_OBJ_P(ZEND_THIS)).dynamicNameCallWritesReceiver(scope, call, calledOnType, nameType);
+		if (UNEXPECTED(writesReceiver < 0)) RETURN_THROWS();
+		RETURN_BOOL(writesReceiver != 0);
 	});
 
 	cls.shadow(&pt_ce_method_call_handler);

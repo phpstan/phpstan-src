@@ -2674,18 +2674,19 @@ final class AssignHandler implements ExprHandler
 	}
 
 	/**
-	 * A value read through a variable that picks among a few members is what the read gives
-	 * for the member the variable is. Such a variable is the receiver the value is read
-	 * through by a call, a property or `clone`, optionally followed by further calls,
-	 * properties, offsets and `??`, as `$box` in `$box->first()` on `IntBox|StringBox` or
-	 * in `$box->all()[0] ?? null`, or the array or the key an offset is
-	 * read by, as `$entry` in `$entry['elements']` on a union of constant arrays or `$type`
-	 * in `$types[$type]['class']` with `$type` one of a few values. After
+	 * A value read through a picker of a few members is what the read gives for the member
+	 * the picker is. A picker is the variable the value is read through by a call, a
+	 * property or `clone`, optionally followed by further calls, properties, offsets and
+	 * `??`, as `$box` in `$box->first()` on `IntBox|StringBox` or in `$box->all()[0] ?? null`,
+	 * the receiver expression of the call read, as `$shelf->{'get' . $kind}()` in
+	 * `$shelf->{'get' . $kind}()->toArray()`, or the array or the key an offset is read by,
+	 * as `$entry` in `$entry['elements']` on a union of constant arrays or `$type` in
+	 * `$types[$type]['class']` with `$type` one of a few values. After
 	 * `$value = $box->first()`, `$value` is int wherever `$box` is IntBox, so a call checked
 	 * once per member of its receiver, like `$box->take($value)`, reads `$value` as it reads
-	 * `$box->first()` written inline. A picker the statement writes, or the read itself
-	 * changes, is not tied. With $readsIterableValue, the variable is the value iterated
-	 * from what the read gives.
+	 * `$box->first()` written inline. A picker that mentions a variable the statement
+	 * writes, or that the read itself changes, is not tied. With $readsIterableValue, the
+	 * variable is the value iterated from what the read gives.
 	 *
 	 * @param list<string> $writtenVariableNames
 	 * @return array<string, ConditionalExpressionHolder>
@@ -2705,7 +2706,7 @@ final class AssignHandler implements ExprHandler
 			return [];
 		}
 
-		/** @var array<string, list<Type>> $pickers */
+		/** @var array<string, array{Expr, list<Type>}> $pickers */
 		$pickers = [];
 		// the receiver a call or a property write on it is checked against the members of - see CallMethodsRule
 		$receiver = self::findReadReceiver($readExpr);
@@ -2716,14 +2717,27 @@ final class AssignHandler implements ExprHandler
 		) {
 			$receiverType = $scope->getVariableType($receiver->name);
 			if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
-				$pickers[$receiver->name] = $receiverType->getTypes();
+				$pickers['$' . $receiver->name] = [$receiver, $receiverType->getTypes()];
+			}
+		}
+		// a call read on a receiver that is not a variable, like `$shelf->{'get' . $kind}()->first()`
+		$receiverExpr = null;
+		if ($readExpr instanceof MethodCall) {
+			$receiverExpr = $readExpr->var;
+		} elseif ($readExpr instanceof StaticCall && $readExpr->class instanceof Expr) {
+			$receiverExpr = $readExpr->class;
+		}
+		if ($receiverExpr !== null && !$receiverExpr instanceof Variable && $readExpr->name instanceof Node\Identifier) {
+			$receiverType = $nodeScopeResolver->readScopeStateOrSyntheticType($receiverExpr, $scope);
+			if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
+				$pickers[$scope->getNodeKey($receiverExpr)] = [$receiverExpr, $receiverType->getTypes()];
 			}
 		}
 		foreach ((new NodeFinder())->findInstanceOf([$readExpr], ArrayDimFetch::class) as $fetch) {
 			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name) && !$scope->hasExpressionType($fetch->var)->no()) {
 				$keys = $nodeScopeResolver->requireScopeStateType($fetch->dim, $scope)->getFiniteTypes();
 				if (count($keys) >= 2 && $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays() !== []) {
-					$pickers[$fetch->dim->name] ??= $keys;
+					$pickers['$' . $fetch->dim->name] ??= [$fetch->dim, $keys];
 				}
 			}
 			if (!$fetch->var instanceof Variable || !is_string($fetch->var->name)) {
@@ -2733,18 +2747,17 @@ final class AssignHandler implements ExprHandler
 			if (count($arrays) < 2) {
 				continue;
 			}
-			$pickers[$fetch->var->name] ??= $arrays;
+			$pickers['$' . $fetch->var->name] ??= [$fetch->var, $arrays];
 		}
 
 		$variableType = $readsIterableValue ? $scope->getIterableValueType($readType) : $readType;
 		$holders = [];
 		$evaluations = 0;
-		foreach ($pickers as $pickerName => $members) {
-			$picker = new Variable($pickerName);
+		foreach ($pickers as $pickerKey => [$picker, $members]) {
 			if (
 				count($members) > self::PICKER_MEMBERS_LIMIT
-				|| in_array($pickerName, $writtenVariableNames, true)
-				|| !$nodeScopeResolver->requireScopeStateType($picker, $scopeAfterRead)->equals($nodeScopeResolver->requireScopeStateType($picker, $scope))
+				|| (new NodeFinder())->findFirst([$picker], static fn (Node $node): bool => $node instanceof Variable && in_array($node->name, $writtenVariableNames, true)) !== null
+				|| !$nodeScopeResolver->readScopeStateOrSyntheticType($picker, $scopeAfterRead)->equals($nodeScopeResolver->readScopeStateOrSyntheticType($picker, $scope))
 			) {
 				continue;
 			}
@@ -2754,7 +2767,17 @@ final class AssignHandler implements ExprHandler
 				}
 				// what the scope remembers about the read, like `$types[$type]` after an isset(), is for all the members
 				$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($picker, new TypeExpr($member)))->invalidateExpression($picker, true);
-				$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
+				$memberReadExpr = $readExpr;
+				if ($picker === $receiverExpr) {
+					// the read would reuse what its receiver gave when it was walked, the whole union,
+					// as the variables the receiver reads are the same in the member scope
+					if ($readExpr instanceof MethodCall) {
+						$memberReadExpr = new MethodCall(new TypeExpr($member), $readExpr->name, $readExpr->args, $readExpr->getAttributes());
+					} elseif ($readExpr instanceof StaticCall) {
+						$memberReadExpr = new StaticCall(new TypeExpr($member), $readExpr->name, $readExpr->args, $readExpr->getAttributes());
+					}
+				}
+				$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($memberReadExpr, $memberScope);
 				if ($readsIterableValue) {
 					$memberType = $memberScope->getIterableValueType($memberType);
 				}
@@ -2765,7 +2788,7 @@ final class AssignHandler implements ExprHandler
 				}
 
 				$holder = new ConditionalExpressionHolder(
-					['$' . $pickerName => ExpressionTypeHolder::createYes($picker, $member)],
+					[$pickerKey => ExpressionTypeHolder::createYes($picker, $member)],
 					ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
 				);
 				$holders[$holder->getKey()] = $holder;

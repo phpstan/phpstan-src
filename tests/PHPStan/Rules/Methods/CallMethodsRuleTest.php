@@ -5142,4 +5142,46 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16073(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16073.php'], [
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Book>::removeElement() expects Bug16073\\Book, Bug16073\\Book|Bug16073\\Movie given.',
+				62,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Movie>::removeElement() expects Bug16073\\Movie, Bug16073\\Book|Bug16073\\Movie given.',
+				62,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Book>::removeElement() expects Bug16073\\Book, Bug16073\\Book|Bug16073\\Movie given.',
+				72,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Movie>::removeElement() expects Bug16073\\Movie, Bug16073\\Book|Bug16073\\Movie given.',
+				72,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Book>::removeElement() expects Bug16073\\Book, Bug16073\\Book|Bug16073\\Movie given.',
+				96,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Movie>::removeElement() expects Bug16073\\Movie, Bug16073\\Book|Bug16073\\Movie given.',
+				96,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Book>::removeElement() expects Bug16073\\Book, Bug16073\\Book|Bug16073\\Movie given.',
+				104,
+			],
+			[
+				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Movie>::removeElement() expects Bug16073\\Movie, Bug16073\\Book|Bug16073\\Movie given.',
+				104,
+			],
+		]);
+	}
+
 }

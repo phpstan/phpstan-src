@@ -766,13 +766,28 @@ private:
 
 		bool isMethodCall;
 		if (UNEXPECTED(!isA(&callZv, PT_CLASS_METHOD_CALL, isMethodCall))) return -1;
+		zv::Val calledOnType;
+		zval *name;
 		if (isMethodCall) {
-			zval *name = pt_ts_method_call_name.of(call);
-			bool nameIsIdentifier;
-			if (UNEXPECTED(!isA(name, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return -1;
-			if (!nameIsIdentifier) return 1;
-			zv::Val calledOnType = scopeType(scope, pt_ts_method_call_var.of(call));
-			if (UNEXPECTED(calledOnType.isUndef())) return -1;
+			calledOnType = scopeType(scope, pt_ts_method_call_var.of(call));
+			name = pt_ts_method_call_name.of(call);
+		} else {
+			bool isStaticCall;
+			if (UNEXPECTED(!isA(&callZv, PT_CLASS_STATIC_CALL, isStaticCall))) return -1;
+			if (!isStaticCall) return 0;
+			zval *classNode = pt_ts_static_call_class.of(call);
+			bool classIsName;
+			if (UNEXPECTED(!isA(classNode, PT_CLASS_NAME, classIsName))) return -1;
+			calledOnType = classIsName
+				? pt_mutating_scope_resolve_type_by_name(Z_OBJ_P(scope), Z_OBJ_P(classNode))
+				: scopeType(scope, classNode);
+			name = pt_ts_static_call_name.of(call);
+		}
+		if (UNEXPECTED(calledOnType.isUndef())) return -1;
+
+		bool nameIsIdentifier;
+		if (UNEXPECTED(!isA(name, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return -1;
+		if (nameIsIdentifier) {
 			zv::Val methodName = pt_name_node_to_string(name);
 			if (UNEXPECTED(methodName.isUndef())) return -1;
 			zv::Val methodReflection = methodReflectionOf(scope, calledOnType.raw(), methodName.raw());
@@ -780,25 +795,34 @@ private:
 			return methodIsNotPure(methodReflection.raw());
 		}
 
-		bool isStaticCall;
-		if (UNEXPECTED(!isA(&callZv, PT_CLASS_STATIC_CALL, isStaticCall))) return -1;
-		if (isStaticCall) {
-			zval *name = pt_ts_static_call_name.of(call);
-			bool nameIsIdentifier;
-			if (UNEXPECTED(!isA(name, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return -1;
-			if (!nameIsIdentifier) return 1;
-			zval *classNode = pt_ts_static_call_class.of(call);
-			bool classIsName;
-			if (UNEXPECTED(!isA(classNode, PT_CLASS_NAME, classIsName))) return -1;
-			zv::Val calledOnType = classIsName
-				? pt_mutating_scope_resolve_type_by_name(Z_OBJ_P(scope), Z_OBJ_P(classNode))
-				: scopeType(scope, classNode);
-			if (UNEXPECTED(calledOnType.isUndef())) return -1;
-			zv::Val methodName = pt_name_node_to_string(name);
+		return anyCalledMethodIsNotPure(scope, calledOnType.raw(), name);
+	}
+
+	/* anyCalledMethodIsNotPure(): a dynamic name, as in
+	 * `$shelf->{'get' . $kind}()`, calls one of the methods its constant
+	 * strings name; -1 = pending exception, else 0 / 1 */
+	int anyCalledMethodIsNotPure(zval *scope, zval *calledOnType, zval *name) const
+	{
+		zv::Val nameType = scopeType(scope, name);
+		if (UNEXPECTED(nameType.isUndef())) return -1;
+		zv::Val constantStrings = pt_type_call(Z_OBJ_P(nameType.raw()), PT_LC("getconstantstrings"), 0, NULL);
+		if (UNEXPECTED(constantStrings.isUndef())) return -1;
+		if (UNEXPECTED(!zv::Ref(constantStrings.raw()).isArray())) {
+			zend_type_error("phpstan_turbo: %s::getConstantStrings() must return array", ZSTR_VAL(Z_OBJCE_P(nameType.raw())->name));
+			return -1;
+		}
+		if (zend_hash_num_elements(Z_ARRVAL_P(constantStrings.raw())) == 0) return 1;
+		for (zv::ArrayEntry entry : zv::ArrRef(constantStrings.raw())) {
+			if (UNEXPECTED(!entry.value().isObject())) {
+				zend_type_error("phpstan_turbo: %s::getConstantStrings() must return ConstantStringType instances", ZSTR_VAL(Z_OBJCE_P(nameType.raw())->name));
+				return -1;
+			}
+			zv::Val methodName = pt_constant_string_get_value(entry.value().asObject());
 			if (UNEXPECTED(methodName.isUndef())) return -1;
-			zv::Val methodReflection = methodReflectionOf(scope, calledOnType.raw(), methodName.raw());
+			zv::Val methodReflection = methodReflectionOf(scope, calledOnType, methodName.raw());
 			if (UNEXPECTED(methodReflection.isUndef())) return -1;
-			return methodIsNotPure(methodReflection.raw());
+			int notPure = methodIsNotPure(methodReflection.raw());
+			if (notPure != 0) return notPure;
 		}
 
 		return 0;

@@ -72,7 +72,7 @@ final class Scheduler implements DiagnoseExtension
 	/**
 	 * @param array<string> $files
 	 * @param callable(string): int $fileSizeCallback
-	 * @param array<string, array{int, int}> $analysisTimes how many microseconds each file took to analyse on an earlier run, and its size in bytes back then (see AnalysisTimesStorage)
+	 * @param array<string, array{int, int, int}> $analysisTimes how many microseconds each file took to analyse on an earlier run, its size in bytes back then, and the size of the traits analysed with it (see AnalysisTimesStorage)
 	 */
 	public function scheduleWork(
 		int $cpuCores,
@@ -113,9 +113,14 @@ final class Scheduler implements DiagnoseExtension
 	 * measured, every cost is just the size, which keeps them comparable among
 	 * themselves.
 	 *
+	 * The bodies of the traits a class uses are analysed with the class, so its
+	 * measured time includes them, and so do the sizes the rate and the scaling
+	 * count. Only a file not measured yet is its own size alone, because which
+	 * traits it uses is known once it is analysed.
+	 *
 	 * @param list<string> $files
 	 * @param callable(string): int $fileSizeCallback
-	 * @param array<string, array{int, int}> $analysisTimes
+	 * @param array<string, array{int, int, int}> $analysisTimes
 	 * @return list<int>
 	 */
 	private function estimateCosts(array $files, callable $fileSizeCallback, array $analysisTimes): array
@@ -131,16 +136,17 @@ final class Scheduler implements DiagnoseExtension
 				continue;
 			}
 
-			$measuredTime += $analysisTimes[$file][0];
-			$measuredSize += $analysisTimes[$file][1];
+			[$time, $size, $traitsSize] = $analysisTimes[$file];
+			$measuredTime += $time;
+			$measuredSize += $size + $traitsSize;
 		}
 
 		$microsecondsPerByte = $measuredTime > 0 && $measuredSize > 0 ? $measuredTime / $measuredSize : 1;
 		$costs = [];
 		foreach ($files as $i => $file) {
 			if (isset($analysisTimes[$file])) {
-				[$time, $size] = $analysisTimes[$file];
-				$costs[] = max(1, (int) round($time * $sizes[$i] / max(1, $size)));
+				[$time, $size, $traitsSize] = $analysisTimes[$file];
+				$costs[] = max(1, (int) round($time * ($sizes[$i] + $traitsSize) / max(1, $size + $traitsSize)));
 				continue;
 			}
 

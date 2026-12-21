@@ -41,22 +41,22 @@ class AnalysisTimesStorageTest extends TestCase
 		$c = $this->createFile('project/src/C.php', 'c');
 		$storage = $this->createStorage('project');
 
-		$storage->save([], [$a => 100, $b => 200], [$a, $b, $c]);
+		$storage->save([], [$a => [100, 0], $b => [200, 16]], [$a, $b, $c]);
 		$recorded = $storage->load();
-		$this->assertSame([$a => [100, 4], $b => [200, 8]], $recorded);
+		$this->assertSame([$a => [100, 4, 0], $b => [200, 8, 16]], $recorded);
 
 		// B is analysed again and C for the first time, A is not analysed any more
-		$storage->save($recorded, [$b => 250, $c => 30], [$b, $c]);
-		$this->assertSame([$b => [250, 8], $c => [30, 1]], $storage->load());
+		$storage->save($recorded, [$b => [250, 32], $c => [30, 0]], [$b, $c]);
+		$this->assertSame([$b => [250, 8, 32], $c => [30, 1, 0]], $storage->load());
 
 		// only C is analysed, B keeps its time
-		$storage->save($storage->load(), [$c => 40], [$b, $c]);
-		$this->assertSame([$b => [250, 8], $c => [40, 1]], $storage->load());
+		$storage->save($storage->load(), [$c => [40, 0]], [$b, $c]);
+		$this->assertSame([$b => [250, 8, 32], $c => [40, 1, 0]], $storage->load());
 
 		FileSystem::rename($this->directory . '/project', $this->directory . '/moved');
 		$this->assertSame([
-			$this->fileHelper->normalizePath($this->directory . '/moved/src/B.php') => [250, 8],
-			$this->fileHelper->normalizePath($this->directory . '/moved/src/C.php') => [40, 1],
+			$this->fileHelper->normalizePath($this->directory . '/moved/src/B.php') => [250, 8, 32],
+			$this->fileHelper->normalizePath($this->directory . '/moved/src/C.php') => [40, 1, 0],
 		], $this->createStorage('moved')->load());
 	}
 

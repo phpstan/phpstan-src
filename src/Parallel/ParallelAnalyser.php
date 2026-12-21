@@ -144,7 +144,7 @@ final class ParallelAnalyser
 		$exportedNodes = [];
 		/** @var list<string> $allProcessedFiles */
 		$allProcessedFiles = [];
-		/** @var array<string, int> $analysisTimes */
+		/** @var array<string, array{int, int}> $analysisTimes */
 		$analysisTimes = [];
 
 		/** @var Deferred<AnalyserResult> $deferred */

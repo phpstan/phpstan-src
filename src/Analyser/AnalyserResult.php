@@ -30,7 +30,7 @@ final class AnalyserResult
 	 * @param array<string, array<string>>|null $packageDependencies
 	 * @param array<string, array<RootExportedNode>> $exportedNodes
 	 * @param list<string> $processedFiles
-	 * @param array<string, int> $analysisTimes microseconds per file, measured by parallel workers
+	 * @param array<string, array{int, int}> $analysisTimes microseconds per file measured by parallel workers, and the bytes of the traits analysed with it
 	 */
 	public function __construct(
 		private array $unorderedErrors,
@@ -56,7 +56,7 @@ final class AnalyserResult
 	}
 
 	/**
-	 * @return array<string, int>
+	 * @return array<string, array{int, int}>
 	 */
 	public function getAnalysisTimes(): array
 	{

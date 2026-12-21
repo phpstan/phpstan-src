@@ -33,6 +33,7 @@ use function array_merge;
 use function array_unshift;
 use function array_values;
 use function defined;
+use function filesize;
 use function function_exists;
 use function hrtime;
 use function intdiv;
@@ -215,10 +216,12 @@ final class WorkerRunner
 			$packageDependencies = [];
 			$exportedNodes = [];
 			$processedFiles = [];
-			// microseconds, what the Scheduler estimates the next run's jobs with
+			// microseconds, and the bytes of the traits analysed with the file - what
+			// the Scheduler estimates the next run's jobs with
 			$analysisTimes = [];
 			foreach ($files as $file) {
 				$analysedFile = $file;
+				$fileProcessedFiles = [];
 				$startTime = hrtime(true);
 				try {
 					// as switchTmpFile(): the file is replaced by the temporary one, or left out without one
@@ -239,7 +242,8 @@ final class WorkerRunner
 					$valueDependencies = ValueDependencyCollector::merge($valueDependencies, $fileAnalyserResult->getValueDependencies());
 					$packageDependencies[$file] = $fileAnalyserResult->getPackageDependencies();
 					$exportedNodes[$file] = $fileAnalyserResult->getExportedNodes();
-					$processedFiles = array_merge($processedFiles, $fileAnalyserResult->getProcessedFiles());
+					$fileProcessedFiles = $fileAnalyserResult->getProcessedFiles();
+					$processedFiles = array_merge($processedFiles, $fileProcessedFiles);
 					foreach ($fileErrors as $fileError) {
 						$errors[] = $fileError;
 					}
@@ -272,7 +276,19 @@ final class WorkerRunner
 							shouldReportBug: true,
 						);
 				}
-				$analysisTimes[$analysedFile] = intdiv(hrtime(true) - $startTime, 1000);
+				$analysisTime = intdiv(hrtime(true) - $startTime, 1000);
+
+				// every class using a trait analyses its body again, so a trait
+				// counts once for each time it was processed
+				$traitsSize = 0;
+				foreach ($fileProcessedFiles as $processedFile) {
+					if ($processedFile === $file) {
+						continue;
+					}
+
+					$traitsSize += (int) @filesize($processedFile);
+				}
+				$analysisTimes[$analysedFile] = [$analysisTime, $traitsSize];
 			}
 
 			$out->write([

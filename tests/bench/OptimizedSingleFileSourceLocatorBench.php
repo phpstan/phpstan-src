@@ -10,6 +10,7 @@ use PHPStan\BetterReflection\Reflector\Reflector;
 use PHPStan\Reflection\BetterReflection\SourceLocator\OptimizedSingleFileSourceLocator;
 use PHPStan\Reflection\BetterReflection\SourceLocator\OptimizedSingleFileSourceLocatorRepository;
 use Tally\Attribute\Before;
+use Tally\Attribute\Expected;
 use Tally\ScratchDirectory;
 use function file_put_contents;
 use function sprintf;
@@ -56,6 +57,7 @@ final class OptimizedSingleFileSourceLocatorBench
 	 * Each function the analysis meets is located once per process and read from the cache,
 	 * under a key with the hash of the file that declares it.
 	 */
+	#[Expected(instructions: '7.228M', cycles: '10.13M', memory: '223.2KiB')]
 	public function benchLocateCachedFunctions(): int
 	{
 		return $this->locate();

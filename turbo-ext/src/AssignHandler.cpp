@@ -45,7 +45,8 @@ zend_class_entry *pt_ce_assign_handler = nullptr;
 #define PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT 5
 #define PT_AH_DESTRUCTURED_MEMBERS_LIMIT 8
 #define PT_AH_DESTRUCTURED_VARIABLES_LIMIT 8
-#define PT_AH_RECEIVER_MEMBERS_LIMIT 8
+#define PT_AH_PICKER_MEMBERS_LIMIT 8
+#define PT_AH_PICKER_EVALUATIONS_LIMIT 16
 
 /* the twin's ASSIGN_OP_BINARY_OPS: each AssignOp class with the BinaryOp
  * computing the value it writes */
@@ -764,18 +765,54 @@ zv::Val newNoopNodeCallback()
 	return pt_type_new(PT_CLASS_NOOP_NODE_CALLBACK, 0, NULL);
 }
 
+/* NodeFinder's findInstanceOf() collecting into an array, in the pre-order
+ * pt_find_first_recursive() visits the subnodes in - NodeTraverser's */
+struct InstanceOfCollection
+{
+	pt_find_ctx base;
+	zend_class_entry *ce;
+	zv::Arr *found;
+};
+
+static bool collectInstanceOf(zend_object *node, void *vctx)
+{
+	InstanceOfCollection *ctx = (InstanceOfCollection *) vctx;
+	if (instanceof_function(node->ce, ctx->ce)) {
+		zval nodeZv;
+		ZVAL_OBJ(&nodeZv, node);
+		ctx->found->push(zv::Ref(&nodeZv));
+	}
+	return false;
+}
+
+/* (new NodeFinder())->findInstanceOf([$node], <the class-map class>::class),
+ * walked natively: the PHP finder builds a traverser, a visitor and a
+ * closure for every call, mostly to visit the two or three nodes of a
+ * dim fetch */
+static zv::Val nodeFinderFindInstancesOf(zval *node, int classIdx)
+{
+	zend_class_entry *ce = pt_class(classIdx);
+	if (UNEXPECTED(ce == NULL)) return zv::Val();
+	zv::Arr found = zv::Arr::create(0);
+	InstanceOfCollection ctx;
+	memset(&ctx, 0, sizeof(ctx));
+	ctx.ce = ce;
+	ctx.found = &found;
+	pt_find_first_recursive(Z_OBJ_P(node), collectInstanceOf, &ctx);
+	if (UNEXPECTED(ctx.base.failed || EG(exception) != NULL)) return zv::Val();
+	return zv::Val(std::move(found));
+}
+
+/* (new NodeFinder())->findInstanceOf([$node], ArrayDimFetch::class) */
+zv::Val nodeFinderFindArrayDimFetches(zval *node)
+{
+	return nodeFinderFindInstancesOf(node, PT_CLASS_ARRAY_DIM_FETCH);
+}
+
 /* (new NodeFinder())->findInstanceOf([$node], Variable::class) */
 zv::Val nodeFinderFindVariables(zval *node)
 {
-	static pt_method_site site;
-	AH_VAL(finder, pt_type_new(PT_CLASS_NODE_FINDER, 0, NULL));
-	zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-	if (UNEXPECTED(variableCe == NULL)) return zv::Val();
-	zv::Arr nodes = zv::Arr::create(1);
-	nodes.push(zv::Ref(node));
-	zv::Val className = zv::Val::string(variableCe->name);
-	zv::Args argv{nodes.raw(), className.raw()};
-	return pt_call_method_cached(site, Z_OBJ_P(finder.raw()), PT_LC("findinstanceof"), 2, argv);
+	return nodeFinderFindInstancesOf(node, PT_CLASS_VARIABLE);
 }
 
 /* {{{ PreparedAssignTarget — the final class's constructor and its private
@@ -1224,6 +1261,11 @@ public:
 		}
 		AH_VAL(scope, ahResultScope(result.raw()));
 
+		if (isAssignRef && varName != NULL) {
+			// bound to another reference, the variable no longer is the one a closure's by-ref use writes to
+			AH_SET(scope, pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), varName));
+		}
+
 		zend_string *refName = isAssignRef && varName != NULL ? ahStringVariableName(exprExpr) : NULL;
 		if (refName != NULL) {
 			// a plain variable read is scope state - no result or walk needed
@@ -1379,67 +1421,125 @@ public:
 		return applyWrite(nsr, target.raw(), valueResult.raw(), assignedExprResult.isNull() ? NULL : assignedExprResult.raw(), stmt, storage, virtualAssignNodeCallback.raw(), writeContext.raw());
 	}
 
-	/* (twin createReceiverMemberConditionalExpressionHolders) the holders tying
-	 * a value read from a call on a union receiver to each member of the
-	 * receiver, keyed by holder key; UNDEF = pending exception */
-	static zv::Val createReceiverMemberConditionalExpressionHolders(zval *nsr, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue)
+	/* (twin createPickerMemberConditionalExpressionHolders) the holders tying
+	 * a value read through a variable that picks among a few members - the
+	 * union receiver of a call, or the array or the key an offset is read
+	 * by - to each member of that variable, keyed by holder key; UNDEF =
+	 * pending exception */
+	static zv::Val createPickerMemberConditionalExpressionHolders(zval *nsr, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
 	{
-		zval *receiver;
+		if (ahIs(readExpr, PT_CLASS_ASSIGN_OP_EXPR)) return ahEmptyArray();
+
+		/* $pickers: variable name => members, in the order first seen */
+		zv::Val pickers = ahEmptyArray();
+		// the receiver a call on it is checked against the members of - see CallMethodsRule
+		zval *receiver = NULL;
 		if (ahIs(readExpr, PT_CLASS_METHOD_CALL)) {
 			receiver = AH_PROP(readExpr, var);
 		} else if (ahIs(readExpr, PT_CLASS_STATIC_CALL) && ahIs(AH_PROP(readExpr, class), PT_CLASS_EXPR)) {
 			receiver = AH_PROP(readExpr, class);
-		} else {
-			return ahEmptyArray();
 		}
-		if (!ahIs(AH_PROP(readExpr, name), PT_CLASS_IDENTIFIER)) return ahEmptyArray();
-		zend_string *receiverName = ahStringVariableName(receiver);
-		if (receiverName == NULL || zend_string_equals(receiverName, variableName)) return ahEmptyArray();
-		AH_VAL(has, pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), receiverName));
-		zend_long hasValue = ahTri(has.raw());
-		if (UNEXPECTED(hasValue < 0)) return zv::Val();
-		if (hasValue == PT_TRI_NO) return ahEmptyArray();
-
-		// the members a call on the receiver is checked against - see CallMethodsRule
-		AH_VAL(receiverType, pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), receiverName));
-		if (!ahIsCe(receiverType.raw(), pt_ce_union_type) || ahIsCe(receiverType.raw(), pt_ce_benevolent_union_type) || ahIs(receiverType.raw(), PT_CLASS_TEMPLATE_TYPE)) {
-			return ahEmptyArray();
+		zend_string *receiverName = receiver != NULL ? ahStringVariableName(receiver) : NULL;
+		if (receiverName != NULL && ahIs(AH_PROP(readExpr, name), PT_CLASS_IDENTIFIER)) {
+			AH_VAL(has, pt_mutating_scope_has_variable_type(Z_OBJ_P(scope), receiverName));
+			zend_long hasValue = ahTri(has.raw());
+			if (UNEXPECTED(hasValue < 0)) return zv::Val();
+			if (hasValue != PT_TRI_NO) {
+				AH_VAL(receiverType, pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), receiverName));
+				if (ahIsCe(receiverType.raw(), pt_ce_union_type) && !ahIsCe(receiverType.raw(), pt_ce_benevolent_union_type) && !ahIs(receiverType.raw(), PT_CLASS_TEMPLATE_TYPE)) {
+					AH_VAL(receiverMembers, ahTypeOp(receiverType.raw(), PT_OP_GET_TYPES, 0, NULL));
+					ahSetKey(pickers, receiverName, receiverMembers.raw());
+				}
+			}
 		}
-		AH_VAL(members, ahTypeOp(receiverType.raw(), PT_OP_GET_TYPES, 0, NULL));
-		if (zend_hash_num_elements(Z_ARRVAL_P(members.raw())) > PT_AH_RECEIVER_MEMBERS_LIMIT) return ahEmptyArray();
+		AH_VAL(fetches, nodeFinderFindArrayDimFetches(readExpr));
+		for (auto fetchEntry : zv::TableRef(Z_ARRVAL_P(fetches.raw()))) {
+			zval *fetch = fetchEntry.value().deref().raw();
+			zval *dim = AH_PROP(fetch, dim);
+			zval *var = AH_PROP(fetch, var);
+			zend_string *dimName = ahIs(dim, PT_CLASS_VARIABLE) ? ahVariableName(dim) : NULL;
+			if (dimName != NULL) {
+				zend_long hasVar = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), var);
+				if (UNEXPECTED(hasVar < 0)) return zv::Val();
+				if (hasVar != PT_TRI_NO) {
+					AH_VAL(dimType, pt_node_scope_resolver_require_scope_state_type(nsr, dim, scope));
+					AH_VAL(keys, ahCall(dimType.raw(), PT_LC("getfinitetypes"), 0, NULL));
+					if (zend_hash_num_elements(Z_ARRVAL_P(keys.raw())) >= 2) {
+						AH_VAL(containerType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
+						AH_VAL(containerArrays, ahTypeOp(containerType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+						if (zend_hash_num_elements(Z_ARRVAL_P(containerArrays.raw())) > 0 && zend_symtable_find(Z_ARRVAL_P(pickers.raw()), dimName) == NULL) {
+							ahSetKey(pickers, dimName, keys.raw());
+						}
+					}
+				}
+			}
+			zend_string *varName = ahIs(var, PT_CLASS_VARIABLE) ? ahVariableName(var) : NULL;
+			if (varName == NULL) continue;
+			AH_VAL(arrayType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
+			AH_VAL(arrays, ahTypeOp(arrayType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
+			if (zend_hash_num_elements(Z_ARRVAL_P(arrays.raw())) < 2) continue;
+			if (zend_symtable_find(Z_ARRVAL_P(pickers.raw()), varName) == NULL) {
+				ahSetKey(pickers, varName, arrays.raw());
+			}
+		}
 
 		zv::Val variableType = zv::Val::copyOf(zv::Ref(readType));
 		if (readsIterableValue) {
 			AH_SET(variableType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(scope), readType));
 		}
-		zv::Str receiverExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(receiverName), ZSTR_LEN(receiverName)));
 		zv::Val holders = ahEmptyArray();
-		for (auto memberEntry : zv::TableRef(Z_ARRVAL_P(members.raw()))) {
-			zval *member = memberEntry.value().deref().raw();
-			AH_VAL(typeExpr, newTypeExpr(member));
-			zv::Args identicalArgv{receiver, typeExpr.raw()};
-			AH_VAL(identical, pt_type_new(PT_CLASS_IDENTICAL_EXPR, 2, identicalArgv));
-			AH_VAL(memberScope, pt_mutating_scope_filter_by_value(Z_OBJ_P(scope), Z_OBJ_P(identical.raw()), true));
-			AH_VAL(memberType, nsrReadScopeStateOrSyntheticType(nsr, readExpr, memberScope.raw()));
-			if (readsIterableValue) {
-				AH_SET(memberType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(memberScope.raw()), memberType.raw()));
+		zend_long evaluations = 0;
+		for (auto pickerEntry : zv::TableRef(Z_ARRVAL_P(pickers.raw()))) {
+			zend_string *pickerName = pickerEntry.stringKeyOrNull();
+			if (UNEXPECTED(pickerName == NULL)) continue;
+			zval *members = pickerEntry.value().deref().raw();
+			if (zend_hash_num_elements(Z_ARRVAL_P(members)) > PT_AH_PICKER_MEMBERS_LIMIT) continue;
+			bool written = false;
+			for (auto writtenEntry : zv::TableRef(Z_ARRVAL_P(writtenVariableNames))) {
+				zval *writtenName = writtenEntry.value().deref().raw();
+				if (Z_TYPE_P(writtenName) == IS_STRING && zend_string_equals(Z_STR_P(writtenName), pickerName)) {
+					written = true;
+					break;
+				}
 			}
-			// a member without the method reads as an error type, which leaves the variable as it is
-			zv::Args intersectArgv{memberType.raw(), variableType.raw()};
-			AH_SET(memberType, pt_type_combinator_call(PT_LC("intersect"), 2, intersectArgv));
-			bool equal;
-			AH_OK(ahEquals(memberType.raw(), variableType.raw(), equal));
-			if (equal) continue;
+			if (written) continue;
+			AH_VAL(picker, newVariable(pickerName));
+			AH_VAL(typeAfterRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scopeAfterRead));
+			AH_VAL(typeBeforeRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scope));
+			bool unchanged;
+			AH_OK(ahEquals(typeAfterRead.raw(), typeBeforeRead.raw(), unchanged));
+			if (!unchanged) continue;
+			zv::Str conditionKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(pickerName), ZSTR_LEN(pickerName)));
+			for (auto memberEntry : zv::TableRef(Z_ARRVAL_P(members))) {
+				zval *member = memberEntry.value().deref().raw();
+				if (++evaluations > PT_AH_PICKER_EVALUATIONS_LIMIT) return holders;
+				AH_VAL(typeExpr, newTypeExpr(member));
+				zv::Args identicalArgv{picker.raw(), typeExpr.raw()};
+				AH_VAL(identical, pt_type_new(PT_CLASS_IDENTICAL_EXPR, 2, identicalArgv));
+				// what the scope remembers about the read, like `$types[$type]` after an isset(), is for all the members
+				AH_VAL(memberScope, pt_mutating_scope_filter_by_value(Z_OBJ_P(scope), Z_OBJ_P(identical.raw()), true));
+				AH_SET(memberScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(memberScope.raw()), picker.raw(), true));
+				AH_VAL(memberType, nsrReadScopeStateOrSyntheticType(nsr, readExpr, memberScope.raw()));
+				if (readsIterableValue) {
+					AH_SET(memberType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(memberScope.raw()), memberType.raw()));
+				}
+				// a member without the method reads as an error type, which leaves the variable as it is
+				zv::Args intersectArgv{memberType.raw(), variableType.raw()};
+				AH_SET(memberType, pt_type_combinator_call(PT_LC("intersect"), 2, intersectArgv));
+				bool equal;
+				AH_OK(ahEquals(memberType.raw(), variableType.raw(), equal));
+				if (equal) continue;
 
-			AH_VAL(conditionHolder, newExpressionTypeHolder(receiver, member, PT_TRI_YES));
-			zv::Val conditions = ahEmptyArray();
-			ahSetKey(conditions, receiverExprString.get(), conditionHolder.raw());
-			AH_VAL(variable, newVariable(variableName));
-			AH_VAL(typeHolder, newExpressionTypeHolder(variable.raw(), memberType.raw(), PT_TRI_YES));
-			AH_VAL(holder, newConditionalExpressionHolder(conditions.raw(), typeHolder.raw()));
-			zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(holder.raw()));
-			AH_OK(!holderKey.isNull());
-			ahSetKey(holders, holderKey.get(), holder.raw());
+				AH_VAL(conditionHolder, newExpressionTypeHolder(picker.raw(), member, PT_TRI_YES));
+				zv::Val conditions = ahEmptyArray();
+				ahSetKey(conditions, conditionKey.get(), conditionHolder.raw());
+				AH_VAL(variable, newVariable(variableName));
+				AH_VAL(typeHolder, newExpressionTypeHolder(variable.raw(), memberType.raw(), PT_TRI_YES));
+				AH_VAL(holder, newConditionalExpressionHolder(conditions.raw(), typeHolder.raw()));
+				zv::Str holderKey = zv::Str::adopt(conditionalHolderKey(holder.raw()));
+				AH_OK(!holderKey.isNull());
+				ahSetKey(holders, holderKey.get(), holder.raw());
+			}
 		}
 
 		return holders;
@@ -2093,12 +2193,14 @@ private:
 
 			AH_OKB(processDerivedConditionalExpressionsAfterAssign(nsr, scopeBeforeAssignEval.raw(), varName, conditionalExpressions, assignedExpr.raw(), type.raw(), impurePoints.raw()));
 
-			AH_VALB(receiverMemberHolders, createReceiverMemberConditionalExpressionHolders(nsr, scopeBeforeAssignEval.raw(), varName, assignedExpr.raw(), type.raw(), false));
-			if (zend_hash_num_elements(Z_ARRVAL_P(receiverMemberHolders.raw())) > 0) {
+			zv::Arr writtenVariableNames = zv::Arr::create(1);
+			writtenVariableNames.push(zv::Val::string(varName));
+			AH_VALB(pickerMemberHolders, createPickerMemberConditionalExpressionHolders(nsr, scopeBeforeAssignEval.raw(), scope.raw(), varName, writtenVariableNames.raw(), assignedExpr.raw(), type.raw(), false));
+			if (zend_hash_num_elements(Z_ARRVAL_P(pickerMemberHolders.raw())) > 0) {
 				zv::Str targetExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(varName), ZSTR_LEN(varName)));
-				zv::Val receiverMemberExpressions = ahEmptyArray();
-				ahSetKey(receiverMemberExpressions, targetExprString.get(), receiverMemberHolders.raw());
-				mergeConditionalExpressions(conditionalExpressions, receiverMemberExpressions.raw());
+				zv::Val pickerMemberExpressions = ahEmptyArray();
+				ahSetKey(pickerMemberExpressions, targetExprString.get(), pickerMemberHolders.raw());
+				mergeConditionalExpressions(conditionalExpressions, pickerMemberExpressions.raw());
 			}
 
 			AH_VALB(truthyType, pt_type_combinator_call(PT_LC("removefalsey"), 1, type.raw()));
@@ -3088,26 +3190,16 @@ private:
 
 		// after `$c = $c->parent` the expression `$c->parent` names the new value's
 		// property, not the one the narrowing was about
-		AH_VALB(readVariables, nodeFinderFindVariables(expr));
-		for (auto readEntry : zv::TableRef(Z_ARRVAL_P(readVariables.raw()))) {
-			zend_string *readName = ahVariableName(readEntry.value().deref().raw());
-			if (readName != NULL && zend_string_equals(readName, variableName)) {
-				out = false;
-				return true;
-			}
-		}
-
 		if (ahIs(expr, PT_CLASS_VARIABLE)) {
-			out = ahVariableName(expr) != NULL;
+			zend_string *name = ahVariableName(expr);
+			out = name != NULL && !zend_string_equals(name, variableName);
 			return true;
 		}
 
+		bool safe;
 		if (ahIs(expr, PT_CLASS_PROPERTY_FETCH) || ahIs(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
-			out = true;
-			return true;
-		}
-
-		if (ahIs(expr, PT_CLASS_FUNC_CALL) || ahIs(expr, PT_CLASS_METHOD_CALL) || ahIs(expr, PT_CLASS_NULLSAFE_METHOD_CALL) || ahIs(expr, PT_CLASS_STATIC_CALL)) {
+			safe = true;
+		} else if (ahIs(expr, PT_CLASS_FUNC_CALL) || ahIs(expr, PT_CLASS_METHOD_CALL) || ahIs(expr, PT_CLASS_NULLSAFE_METHOD_CALL) || ahIs(expr, PT_CLASS_STATIC_CALL)) {
 			// A call's type can change between evaluations. We're willing to project the
 			// narrowing through a stored boolean only when the sure-type expression is a
 			// *sub*-expression of the assigned RHS — e.g. `$ok = $x->foo() !== null` builds
@@ -3118,11 +3210,25 @@ private:
 			// falsey-scalar loop producing `$this->nullable() === null` narrowings), the
 			// projection would survive across subsequent reassignments of the target
 			// expression and wrongly re-narrow fresh calls — so skip it.
-			out = Z_OBJ_P(expr) != Z_OBJ_P(assignedExpr);
+			safe = Z_OBJ_P(expr) != Z_OBJ_P(assignedExpr);
+		} else {
+			safe = zend_hash_num_elements(Z_ARRVAL_P(rhsImpurePoints)) == 0;
+		}
+		if (!safe) {
+			out = false;
 			return true;
 		}
 
-		out = zend_hash_num_elements(Z_ARRVAL_P(rhsImpurePoints)) == 0;
+		/* readsVariable(): searched last, as the checks before it settle most expressions */
+		AH_VALB(readVariables, nodeFinderFindVariables(expr));
+		for (auto readEntry : zv::TableRef(Z_ARRVAL_P(readVariables.raw()))) {
+			zend_string *readName = ahVariableName(readEntry.value().deref().raw());
+			if (readName != NULL && zend_string_equals(readName, variableName)) {
+				out = false;
+				return true;
+			}
+		}
+		out = true;
 		return true;
 	}
 
@@ -3754,6 +3860,8 @@ private:
 		}
 
 		zend_long lastDimKey = (zend_long) zend_hash_num_elements(dimFetchStack) - 1;
+		zend_long firstKeyReadingRoot;
+		AH_OKB(findFirstKeyReadingWrittenRoot(dimFetchStack, scope, firstKeyReadingRoot));
 		zv::Val computedContainerValues = ahEmptyArray();
 		zv::Val writeBases = ahEmptyArray();
 		HashTable *stack = offsetValueTypeStack.table();
@@ -3778,6 +3886,9 @@ private:
 				}
 				if (!literalKey) {
 					AH_OKB(denotesSameOffsetEveryTime(writtenDimFetch, storage, sameOffset));
+				}
+				if (sameOffset && firstKeyReadingRoot >= 0) {
+					sameOffset = (zend_long) (offsetCount - 1 - reversedIndex) < firstKeyReadingRoot;
 				}
 			}
 			if (sameOffset) {
@@ -3878,6 +3989,7 @@ private:
 			zend_ulong key = entry.indexKey();
 			zval *dimFetch = entry.value().deref().raw();
 			if (Z_TYPE_P(AH_PROP(dimFetch, dim)) == IS_NULL) continue;
+			if (firstKeyReadingRoot >= 0 && (zend_long) key >= firstKeyReadingRoot) continue;
 
 			zv::Val additionalValueType;
 			zval *computed = zend_hash_index_find(Z_ARRVAL_P(computedContainerValues.raw()), key);
@@ -3905,6 +4017,34 @@ private:
 
 		valueToWriteOut = std::move(valueToWrite);
 		additionalExpressionsOut = std::move(additionalExpressions);
+		return true;
+	}
+
+	/* (twin findFirstKeyReadingWrittenRoot()) the position in the chain,
+	 * innermost link first, of the first link whose key reads the variable or
+	 * property the write changes, like `$list[count($list)]`; -1 where the twin
+	 * returns null; false = pending exception */
+	[[nodiscard]] bool findFirstKeyReadingWrittenRoot(HashTable *dimFetchStack, zval *scope, zend_long &out) const
+	{
+		out = -1;
+		zval *root = AH_PROP(zend_hash_index_find(dimFetchStack, 0), var);
+		zval *exprPrinter = prop(slots::exprPrinter);
+		zv::Str rootKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(root), exprPrinter));
+		AH_OKB(!rootKey.isNull());
+		for (auto entry : zv::TableRef(dimFetchStack)) {
+			zval *dim = AH_PROP(entry.value().deref().raw(), dim);
+			if (Z_TYPE_P(dim) == IS_NULL || ahIs(dim, PT_CLASS_SCALAR_STRING) || ahIs(dim, PT_CLASS_SCALAR_INT)) continue;
+			zv::Str dimKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(dim), exprPrinter));
+			AH_OKB(!dimKey.isNull());
+			bool failed = false;
+			bool should = pt_scope_ops_should_invalidate_expression(scope, exprPrinter, rootKey.get(), root, Z_OBJ_P(dim), dimKey.get(), false, NULL, false, NULL, &failed);
+			AH_OKB(!failed);
+			if (should) {
+				out = (zend_long) entry.indexKey();
+				return true;
+			}
+		}
+
 		return true;
 	}
 
@@ -5404,15 +5544,15 @@ zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeR
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 8, argv);
 }
 
-zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue)
+zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
 {
-	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, readType, readsIterableValue);
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readType, readsIterableValue);
 	zval variableNameZv;
 	ZVAL_STR(&variableNameZv, variableName);
 	zval readsIterableValueZv;
 	ZVAL_BOOL(&readsIterableValueZv, readsIterableValue);
-	zv::Args argv{nodeScopeResolver, scope, &variableNameZv, readExpr, readType, &readsIterableValueZv};
-	return pt_type_call(Z_OBJ_P(handler), PT_LC("createreceivermemberconditionalexpressionholders"), 6, argv);
+	zv::Args argv{nodeScopeResolver, scope, scopeAfterRead, &variableNameZv, writtenVariableNames, readExpr, readType, &readsIterableValueZv};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("createpickermemberconditionalexpressionholders"), 8, argv);
 }
 
 /* }}} */
@@ -5432,7 +5572,8 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	cls.privateClassConstantLong("ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT", PT_AH_ARRAY_DIM_FETCH_WRITE_DEPTH_LIMIT);
 	cls.privateClassConstantLong("DESTRUCTURED_MEMBERS_LIMIT", PT_AH_DESTRUCTURED_MEMBERS_LIMIT);
 	cls.privateClassConstantLong("DESTRUCTURED_VARIABLES_LIMIT", PT_AH_DESTRUCTURED_VARIABLES_LIMIT);
-	cls.privateClassConstantLong("RECEIVER_MEMBERS_LIMIT", PT_AH_RECEIVER_MEMBERS_LIMIT);
+	cls.privateClassConstantLong("PICKER_MEMBERS_LIMIT", PT_AH_PICKER_MEMBERS_LIMIT);
+	cls.privateClassConstantLong("PICKER_EVALUATIONS_LIMIT", PT_AH_PICKER_EVALUATIONS_LIMIT);
 
 	/* the real parameter class names: the DI container autowires the
 	 * service by reflecting the constructor */
@@ -5519,19 +5660,21 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).applyWrite(nodeScopeResolver, target, valueResult, assignedValueResult, stmt, storage, nodeCallback, context));
 	});
 
-	cls.method(sigs::createReceiverMemberConditionalExpressionHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *scope, *readExpr, *readType;
+	cls.method(sigs::createPickerMemberConditionalExpressionHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *nodeScopeResolver, *scope, *scopeAfterRead, *writtenVariableNames, *readExpr, *readType;
 		zend_string *variableName;
 		bool readsIterableValue;
-		ZEND_PARSE_PARAMETERS_START(6, 6)
+		ZEND_PARSE_PARAMETERS_START(8, 8)
 			Z_PARAM_OBJECT(nodeScopeResolver)
 			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(scopeAfterRead)
 			Z_PARAM_STR(variableName)
+			Z_PARAM_ARRAY(writtenVariableNames)
 			Z_PARAM_OBJECT(readExpr)
 			Z_PARAM_OBJECT(readType)
 			Z_PARAM_BOOL(readsIterableValue)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(AssignHandler::createReceiverMemberConditionalExpressionHolders(nodeScopeResolver, scope, variableName, readExpr, readType, readsIterableValue));
+		PT_RETURN_VAL(AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readType, readsIterableValue));
 	});
 
 	cls.shadow(&pt_ce_assign_handler);

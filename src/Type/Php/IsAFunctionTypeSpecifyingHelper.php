@@ -24,9 +24,18 @@ final class IsAFunctionTypeSpecifyingHelper
 		// suppression below identical.
 		$isUncertain = $result->uncertainty || $classType->getConstantStrings() === [];
 
-		// prevent false-positives
-		if ($isUncertain && $result->type->isSuperTypeOf($objectOrClassType)->yes()) {
-			return null;
+		if ($result->type->isSuperTypeOf($objectOrClassType)->yes()) {
+			// prevent false-positives
+			if ($isUncertain) {
+				return null;
+			}
+
+			// Foo<*> and raw Foo hold the same objects, but intersecting them keeps raw Foo;
+			// a subject that holds fewer, like a PHPDoc subtype, still narrows to the class,
+			// because the narrowed type applies to the native type too
+			if ($objectOrClassType->isSuperTypeOf($result->type)->yes()) {
+				return $objectOrClassType;
+			}
 		}
 
 		return $result->type;

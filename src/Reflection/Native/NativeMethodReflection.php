@@ -85,9 +85,7 @@ final class NativeMethodReflection implements ExtendedMethodReflection
 		try {
 			$prototypeMethod = $this->reflection->getPrototype();
 			$prototypeDeclaringClass = $this->declaringClass->getAncestorWithClassName($prototypeMethod->getDeclaringClass()->getName());
-			if ($prototypeDeclaringClass === null) {
-				$prototypeDeclaringClass = $this->reflectionProvider->getClass($prototypeMethod->getDeclaringClass()->getName());
-			}
+			$prototypeDeclaringClass ??= $this->reflectionProvider->getClass($prototypeMethod->getDeclaringClass()->getName());
 
 			if (!$prototypeDeclaringClass->hasNativeMethod($prototypeMethod->getName())) {
 				return $this;

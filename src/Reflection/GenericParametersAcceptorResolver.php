@@ -237,8 +237,15 @@ final class GenericParametersAcceptorResolver
 
 			$paramType = $param->getType();
 			$argType = $namedArgTypes[$paramName];
-			// a bare template like the T of T $x, the common case, is no callable with parameters
-			if (!$paramType instanceof TemplateType && !$argType->isCallable()->no()) {
+			// a bare template like the T of T $x, the common case, is no callable with parameters,
+			// and only a generic maybe-callable parameter can instantiate a generic callable argument;
+			// the argument is checked last, a constant string looks for a function of its name
+			if (
+				!$paramType instanceof TemplateType
+				&& $paramType->hasTemplateOrLateResolvableType()
+				&& !$paramType->isCallable()->no()
+				&& !$argType->isCallable()->no()
+			) {
 				$callableParameters[] = $param;
 			}
 
@@ -399,7 +406,7 @@ final class GenericParametersAcceptorResolver
 	 * templates by name, renamed apart from the called function's templates
 	 * and from the ones the arguments mention.
 	 *
-	 * @param list<ParameterReflection> $callableParameters the parameters given a callable argument
+	 * @param list<ParameterReflection> $callableParameters the generic maybe-callable parameters given a maybe-callable argument
 	 * @param array<string, Type> $namedArgTypes
 	 * @return array{array<string, TemplateTypeMap>, array<string, TemplateType>}|null null when no such argument is passed
 	 */
@@ -414,10 +421,6 @@ final class GenericParametersAcceptorResolver
 		foreach ($callableParameters as $param) {
 			$paramName = $param->getName();
 			$paramType = $param->getType();
-			if (!$paramType->hasTemplateOrLateResolvableType() || $paramType->isCallable()->no()) {
-				continue;
-			}
-
 			$argAcceptors = $namedArgTypes[$paramName]->getCallableParametersAcceptors(new OutOfClassScope());
 			if (
 				count($argAcceptors) !== 1

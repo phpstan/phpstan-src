@@ -39,12 +39,13 @@ class Bug9307CallMethodsRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				checkFunctionNameCase: true,
 				reportMagicMethods: true,
+				checkUnionReceiverMembers: true,
 			),
 			new FunctionCallParametersCheck(
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,
@@ -53,6 +54,7 @@ class Bug9307CallMethodsRuleTest extends RuleTestCase
 				checkMissingTypehints: true,
 			),
 			new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
+			checkUnionReceiverMembers: true,
 		);
 	}
 

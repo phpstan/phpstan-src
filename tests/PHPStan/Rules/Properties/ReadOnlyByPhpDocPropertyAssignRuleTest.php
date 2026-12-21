@@ -17,11 +17,12 @@ class ReadOnlyByPhpDocPropertyAssignRuleTest extends RuleTestCase
 	protected function getRule(): Rule
 	{
 		return new ReadOnlyByPhpDocPropertyAssignRule(
-			new PropertyReflectionFinder(),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 			new ConstructorsHelper(
 				self::getContainer()->getExtensionsCollection(AdditionalConstructorsExtension::class),
 				[
 					'ReadonlyPropertyAssignPhpDoc\\TestCase::setUp',
+					'ReadonlyAssignPhpDocAdditionalConstructorCase\\TestCase::SETUP',
 				],
 			),
 		);
@@ -200,6 +201,11 @@ class ReadOnlyByPhpDocPropertyAssignRuleTest extends RuleTestCase
 				38,
 			],
 		]);
+	}
+
+	public function testAdditionalConstructorInOtherCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/readonly-assign-phpdoc-additional-constructor-case.php'], []);
 	}
 
 }

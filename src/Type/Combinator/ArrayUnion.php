@@ -3,13 +3,13 @@
 namespace PHPStan\Type\Combinator;
 
 use PHPStan\TrinaryLogic;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\Accessory\HasOffsetType;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Accessory\OversizedArrayType;
-use PHPStan\Type\ArrayAlgebra;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantArrayType;
@@ -20,6 +20,7 @@ use PHPStan\Type\IntersectionType;
 use PHPStan\Type\LateResolvableType;
 use PHPStan\Type\RecursiveType;
 use PHPStan\Type\RecursiveTypeReference;
+use PHPStan\Type\ShapeUnionAlgebra;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeKind;
@@ -45,6 +46,7 @@ use function sprintf;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/ArrayUnion.cpp')]
 final class ArrayUnion
 {
 
@@ -525,7 +527,7 @@ final class ArrayUnion
 
 			foreach (array_keys($candidates) as $y) {
 				$merged = $shape->tryUnion($shapes[$y])
-					?? ($hasEmptyArray ? ArrayAlgebra::tryUnionConstantArrayBesideEmptyArray($shape, $shapes[$y]) : null);
+					?? ($hasEmptyArray ? ShapeUnionAlgebra::tryUnionBesideEmptyArray($shape, $shapes[$y]) : null);
 				if ($merged === null) {
 					continue;
 				}

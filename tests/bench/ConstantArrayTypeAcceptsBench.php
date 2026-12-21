@@ -53,8 +53,8 @@ final class ConstantArrayTypeAcceptsBench
 	}
 
 	#[DataProvider(method: 'keys')]
-	#[ExpectedFor(dataSet: 'keys-16', instructions: '460.6K', cycles: '830.6K', memory: '5.445KiB')]
-	#[ExpectedFor(dataSet: 'keys-128', instructions: '2.980M', cycles: '4.042M', memory: '13.23KiB')]
+	#[ExpectedFor(dataSet: 'keys-16', instructions: '474.3K', cycles: '863.8K', memory: '5.656KiB')]
+	#[ExpectedFor(dataSet: 'keys-128', instructions: '3.062M', cycles: '4.211M', memory: '13.44KiB')]
 	public function benchAcceptsSharedValueType(int $keys): AcceptsResult
 	{
 		if ($this->accepting === null || $this->accepted === null) {

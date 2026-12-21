@@ -8,6 +8,8 @@ use function array_fill;
 use function array_keys;
 use function array_map;
 use function array_merge;
+use function array_slice;
+use function array_sum;
 use function count;
 use function sort;
 use function sprintf;
@@ -25,7 +27,7 @@ class SchedulerTest extends TestCase
 				50,
 				115,
 				1,
-				[39, 38, 38],
+				[50, 50, 15],
 			],
 			[
 				16,
@@ -34,7 +36,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				5,
-				[25, 25, 25, 25, 24],
+				[6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4],
 			],
 			[
 				16,
@@ -43,7 +45,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				3,
-				[25, 25, 25, 25, 24],
+				[10, 9, 8, 8, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4],
 			],
 			[
 				16,
@@ -52,7 +54,7 @@ class SchedulerTest extends TestCase
 				10,
 				298,
 				16,
-				[10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 9, 9],
+				array_merge(array_fill(0, 11, 4), array_fill(0, 21, 3), array_fill(0, 95, 2), [1]),
 			],
 			[
 				16,
@@ -61,7 +63,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				2,
-				[25, 25, 25, 25, 24],
+				[15, 13, 12, 10, 9, 8, 7, 6, 6, 6, 6, 6, 6, 6, 6, 2],
 			],
 			[
 				16,
@@ -102,7 +104,7 @@ class SchedulerTest extends TestCase
 		$this->assertSame($expectedJobSizes, $jobSizes);
 	}
 
-	public function testHeaviestFilesAreSpreadAcrossJobs(): void
+	public function testHeaviestFilesAreHandedOutFirst(): void
 	{
 		$fileSizes = [
 			'a.php' => 100,
@@ -116,14 +118,57 @@ class SchedulerTest extends TestCase
 		$scheduler = new Scheduler(2, 16, 1);
 		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0);
 
-		// six files, job size 2 -> three jobs; the three heaviest files must not
-		// share a job, and every job pairs one heavy file with one light file,
-		// listed in input order
+		// three workers, and each file is already more than a worker's share of
+		// what is left - so every file is its own job, heaviest first, and the
+		// run never waits on a heavy file handed out last
+		$this->assertSame(3, $schedule->getNumberOfProcesses());
 		$this->assertSame([
-			['c.php', 'f.php'],
-			['b.php', 'e.php'],
-			['a.php', 'd.php'],
+			['f.php'],
+			['e.php'],
+			['d.php'],
+			['c.php'],
+			['b.php'],
+			['a.php'],
 		], $schedule->getJobs());
+	}
+
+	public function testTheLastJobsAreTheCheapest(): void
+	{
+		// 200 files in input order, the heaviest one last: equally sized jobs
+		// would leave its job for whichever worker comes last
+		$files = [];
+		$sizes = [];
+		for ($i = 0; $i < 200; $i++) {
+			$file = sprintf('file-%d.php', $i);
+			$files[] = $file;
+			$sizes[$file] = 1000 + $i * 10;
+		}
+		$sizes['file-199.php'] = 100_000;
+
+		$scheduler = new Scheduler(20, 4, 1);
+		$schedule = $scheduler->scheduleWork(16, $files, static fn (string $file): int => $sizes[$file]);
+		$jobs = $schedule->getJobs();
+
+		$this->assertSame(4, $schedule->getNumberOfProcesses());
+		$this->assertSame(['file-199.php'], $jobs[0]);
+
+		$jobCosts = array_map(static fn (array $job): int => array_sum(array_map(static fn (string $file): int => $sizes[$file], $job)), $jobs);
+		$lastRound = array_slice($jobCosts, -4);
+		$evenJobCost = array_sum($jobCosts) / 10;
+		foreach ($lastRound as $cost) {
+			$this->assertLessThan($evenJobCost, $cost);
+		}
+	}
+
+	public function testOneWorkerKeepsTheInputOrder(): void
+	{
+		$sizes = ['a.php' => 10, 'b.php' => 5000, 'c.php' => 20, 'd.php' => 3000, 'e.php' => 1];
+
+		$scheduler = new Scheduler(2, 1, 1);
+		$schedule = $scheduler->scheduleWork(16, array_keys($sizes), static fn (string $file): int => $sizes[$file] ?? 0);
+
+		$this->assertSame(1, $schedule->getNumberOfProcesses());
+		$this->assertSame([['a.php', 'b.php'], ['c.php', 'd.php'], ['e.php']], $schedule->getJobs());
 	}
 
 	public function testFilesWithinAJobKeepTheirInputOrder(): void
@@ -140,6 +185,55 @@ class SchedulerTest extends TestCase
 		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0);
 
 		$this->assertSame([['bootstrap.php', 'src/Middleware.php']], $schedule->getJobs());
+	}
+
+	public function testFilesWithinAJobKeepTheirInputOrderWithSeveralWorkers(): void
+	{
+		// one heavy file, then every file larger than the one before it: the size
+		// sort hands them out last to first, and each job has to put its files
+		// back in input order
+		$files = [];
+		$sizes = [];
+		for ($i = 0; $i < 40; $i++) {
+			$file = sprintf('file-%02d.php', $i);
+			$files[] = $file;
+			$sizes[$file] = $i === 0 ? 10_000 : 100 + $i;
+		}
+
+		$scheduler = new Scheduler(2, 2, 1);
+		$schedule = $scheduler->scheduleWork(16, $files, static fn (string $file): int => $sizes[$file]);
+		$jobs = $schedule->getJobs();
+
+		$this->assertSame(2, $schedule->getNumberOfProcesses());
+		$this->assertSame(['file-00.php'], $jobs[0]);
+		$this->assertSame(['file-38.php', 'file-39.php'], $jobs[1]);
+		foreach ($jobs as $job) {
+			$sortedJob = $job;
+			sort($sortedJob);
+			$this->assertSame($sortedJob, $job);
+		}
+	}
+
+	public function testNoJobHasMoreFilesThanTheJobSize(): void
+	{
+		// one heavy file and 39 light ones: the cost left would let a job take
+		// a dozen of the light files, the job size is two
+		$files = [];
+		$sizes = [];
+		for ($i = 0; $i < 40; $i++) {
+			$file = sprintf('file-%02d.php', $i);
+			$files[] = $file;
+			$sizes[$file] = $i === 0 ? 1000 : 1;
+		}
+
+		$scheduler = new Scheduler(2, 2, 1);
+		$schedule = $scheduler->scheduleWork(16, $files, static fn (string $file): int => $sizes[$file]);
+
+		$this->assertSame(2, $schedule->getNumberOfProcesses());
+		$this->assertSame(
+			array_merge([1], array_fill(0, 19, 2), [1]),
+			array_map(static fn (array $job): int => count($job), $schedule->getJobs()),
+		);
 	}
 
 	public function testEveryFileIsScheduledExactlyOnce(): void

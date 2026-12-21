@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
 use function array_values;
@@ -21,6 +22,7 @@ use function serialize;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/SingleValueUnionRule.cpp')]
 final class SingleValueUnionRule implements UnionRule
 {
 

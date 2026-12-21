@@ -48,9 +48,7 @@ final class DuplicateFunctionDeclarationRule implements Rule
 			$allFunctions = $this->reflector->reflectAllFunctions();
 			foreach ($allFunctions as $reflectionFunction) {
 				$reflectionFunctionName = $reflectionFunction->getName();
-				if (!isset($this->functionMap[$reflectionFunctionName])) {
-					$this->functionMap[$reflectionFunctionName] = [];
-				}
+				$this->functionMap[$reflectionFunctionName] ??= [];
 				$this->functionMap[$reflectionFunctionName][] = $reflectionFunction;
 			}
 		}

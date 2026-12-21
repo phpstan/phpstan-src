@@ -116,6 +116,11 @@ final class MissingImplementedMethodReturnTypehintRule implements Rule
 			}
 		}
 
+		// what the method returns fixes only its own errors and the methods it overrides
+		if ($errors === [] && $overrides === []) {
+			return [];
+		}
+
 		$returnInfo = $this->fixer->getReturnInfo($node);
 		[$parentReturnType, $parentNativeReturnType] = $this->fixer->findParentReturnTypes($classReflection, $methodReflection->getName());
 		// the methods overriding a method in an open project are not known, it is not fixed,

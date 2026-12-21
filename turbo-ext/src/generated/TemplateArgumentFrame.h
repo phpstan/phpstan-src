@@ -24,6 +24,8 @@ inline constexpr uint32_t resolvesTemplateArguments = 10;
 inline constexpr uint32_t sentResolutions = 11;
 inline constexpr uint32_t initialTypes = 12;
 inline constexpr uint32_t widenedTemplateArguments = 13;
+inline constexpr uint32_t flowSensitiveReads = 14;
+inline constexpr uint32_t flowReadTypes = 15;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -48,6 +50,8 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("sentResolutions", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("initialTypes", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("widenedTemplateArguments", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
+	cls.property("flowSensitiveReads", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Analyser\\Generics\\FlowSensitiveReads");
+	cls.property("flowReadTypes", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -83,44 +87,52 @@ inline constexpr char strings[] =
 	"sentResolutions\0" /* 458 */
 	"initialTypes\0" /* 474 */
 	"widenedTemplateArguments\0" /* 487 */
-	"__construct\0" /* 512 */
-	"var\0" /* 524 */
-	"PhpParser\\Node\\Expr\\Variable\0" /* 528 */
-	"getStaticVariableTypes\0" /* 557 */
-	"stmt\0" /* 580 */
-	"PhpParser\\Node\\Stmt\\Static_\0" /* 585 */
-	"getStaticVariableConditionalExpressions\0" /* 613 */
-	"statementIndexes\0" /* 653 */
-	"conditionalExpressions\0" /* 670 */
-	"withStaticVariableTypes\0" /* 693 */
-	"templateName\0" /* 717 */
-	"observedInitialType\0" /* 730 */
-	"getWidenedTemplateArguments\0" /* 750 */
-	"getByRefSiteMode\0" /* 778 */
-	"getLocalByRefSites\0" /* 795 */
-	"closureResolutions\0" /* 814 */
-	"closureSiteStatementIndexes\0" /* 833 */
-	"withObservedClosures\0" /* 861 */
-	"isSettledClosureSite\0" /* 882 */
-	"getParent\0" /* 903 */
-	"getClosureSignatureBody\0" /* 913 */
-	"getClosureSignatureStmts\0" /* 937 */
-	"isObserving\0" /* 962 */
-	"isObservingClosures\0" /* 974 */
-	"firstSiteStatementIndex\0" /* 994 */
-	"statementIndex\0" /* 1018 */
-	"ownsSiteInStatement\0" /* 1033 */
-	"hasSiteAtOrAfter\0" /* 1053 */
-	"template\0" /* 1070 */
-	"PHPStan\\Type\\Generic\\TemplateType\0" /* 1079 */
-	"resolveOrUnconstrained\0" /* 1113 */
-	"resolve\0" /* 1136 */
-	"resolveUnconstrained\0" /* 1144 */
-	"resolveSent\0" /* 1165 */
-	"type\0" /* 1177 */
-	"substituteResolutions\0" /* 1182 */
-	"getResolutionCacheKeySuffix\0" /* 1204 */
-	"key"; /* 1232 */
+	"flowSensitiveReads\0" /* 512 */
+	"PHPStan\\Analyser\\Generics\\FlowSensitiveReads\0" /* 531 */
+	"flowReadTypes\0" /* 576 */
+	"__construct\0" /* 590 */
+	"var\0" /* 602 */
+	"PhpParser\\Node\\Expr\\Variable\0" /* 606 */
+	"getStaticVariableTypes\0" /* 635 */
+	"stmt\0" /* 658 */
+	"PhpParser\\Node\\Stmt\\Static_\0" /* 663 */
+	"getStaticVariableConditionalExpressions\0" /* 691 */
+	"statementIndexes\0" /* 731 */
+	"conditionalExpressions\0" /* 748 */
+	"withStaticVariableTypes\0" /* 771 */
+	"templateName\0" /* 795 */
+	"observedInitialType\0" /* 808 */
+	"getFlowSensitiveReads\0" /* 828 */
+	"reads\0" /* 850 */
+	"withFlowReadTypes\0" /* 856 */
+	"call\0" /* 874 */
+	"getFlowReadType\0" /* 879 */
+	"getWidenedTemplateArguments\0" /* 895 */
+	"getByRefSiteMode\0" /* 923 */
+	"getLocalByRefSites\0" /* 940 */
+	"closureResolutions\0" /* 959 */
+	"closureSiteStatementIndexes\0" /* 978 */
+	"withObservedClosures\0" /* 1006 */
+	"isSettledClosureSite\0" /* 1027 */
+	"getParent\0" /* 1048 */
+	"getClosureSignatureBody\0" /* 1058 */
+	"getClosureSignatureStmts\0" /* 1082 */
+	"isObserving\0" /* 1107 */
+	"isObservingClosures\0" /* 1119 */
+	"firstSiteStatementIndex\0" /* 1139 */
+	"statementIndex\0" /* 1163 */
+	"ownsSiteInStatement\0" /* 1178 */
+	"hasSiteAtOrAfter\0" /* 1198 */
+	"template\0" /* 1215 */
+	"PHPStan\\Type\\Generic\\TemplateType\0" /* 1224 */
+	"resolveOrUnconstrained\0" /* 1258 */
+	"resolve\0" /* 1281 */
+	"resolveUnconstrained\0" /* 1289 */
+	"resolveSent\0" /* 1310 */
+	"type\0" /* 1322 */
+	"substituteResolutions\0" /* 1327 */
+	"getResolutionCacheKeySuffix\0" /* 1349 */
+	"key"; /* 1377 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 9), /* returnTypeOfCall $acceptor */
 	reg::packed(47, 0, 53), /* returnTypeOfCall $scope */
@@ -141,24 +153,31 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(458, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* __construct $sentResolutions */
 	reg::packed(474, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* __construct $initialTypes */
 	reg::packed(487, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* __construct $widenedTemplateArguments */
+	reg::packed(512, MAY_BE_NULL, 531, false, false, 125), /* __construct $flowSensitiveReads */
+	reg::packed(576, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* __construct $flowReadTypes */
 	reg::packed(130, MAY_BE_BOOL), /* resolvesTemplateArguments return */
-	reg::packed(524, 0, 528), /* getStaticVariableTypes $var */
+	reg::packed(602, 0, 606), /* getStaticVariableTypes $var */
 	reg::packed(130, MAY_BE_NULL | MAY_BE_ARRAY), /* getStaticVariableTypes return */
-	reg::packed(580, 0, 585), /* getStaticVariableConditionalExpressions $stmt */
+	reg::packed(658, 0, 663), /* getStaticVariableConditionalExpressions $stmt */
 	reg::packed(130, MAY_BE_ARRAY), /* getStaticVariableConditionalExpressions return */
 	reg::packed(370, MAY_BE_ARRAY), /* withStaticVariableTypes $staticVariableTypes */
-	reg::packed(653, MAY_BE_ARRAY), /* withStaticVariableTypes $statementIndexes */
-	reg::packed(670, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* withStaticVariableTypes $conditionalExpressions */
+	reg::packed(731, MAY_BE_ARRAY), /* withStaticVariableTypes $statementIndexes */
+	reg::packed(748, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* withStaticVariableTypes $conditionalExpressions */
 	reg::packed(130, 0, 173), /* withStaticVariableTypes return */
 	reg::packed(84, 0, 89), /* observedInitialType $site */
-	reg::packed(717, MAY_BE_STRING), /* observedInitialType $templateName */
+	reg::packed(795, MAY_BE_STRING), /* observedInitialType $templateName */
 	reg::packed(130, MAY_BE_NULL, 131), /* observedInitialType return */
+	reg::packed(130, MAY_BE_NULL, 531), /* getFlowSensitiveReads return */
+	reg::packed(850, MAY_BE_ARRAY), /* withFlowReadTypes $reads */
+	reg::packed(130, 0, 173), /* withFlowReadTypes return */
+	reg::packed(874, 0, 89), /* getFlowReadType $call */
+	reg::packed(130, MAY_BE_NULL, 131), /* getFlowReadType return */
 	reg::packed(130, MAY_BE_ARRAY), /* getWidenedTemplateArguments return */
 	reg::packed(84, 0, 89), /* getByRefSiteMode $site */
 	reg::packed(130, MAY_BE_NULL | MAY_BE_STRING), /* getByRefSiteMode return */
 	reg::packed(130, MAY_BE_ARRAY), /* getLocalByRefSites return */
-	reg::packed(814, MAY_BE_ARRAY), /* withObservedClosures $closureResolutions */
-	reg::packed(833, MAY_BE_ARRAY), /* withObservedClosures $closureSiteStatementIndexes */
+	reg::packed(959, MAY_BE_ARRAY), /* withObservedClosures $closureResolutions */
+	reg::packed(978, MAY_BE_ARRAY), /* withObservedClosures $closureSiteStatementIndexes */
 	reg::packed(315, MAY_BE_ARRAY), /* withObservedClosures $settledClosureSites */
 	reg::packed(359, MAY_BE_ARRAY, reg::NoString, false, false, 254), /* withObservedClosures $byRefSites */
 	reg::packed(130, 0, 173), /* withObservedClosures return */
@@ -170,28 +189,28 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(130, MAY_BE_BOOL), /* isObserving return */
 	reg::packed(130, MAY_BE_BOOL), /* isObservingClosures return */
 	reg::packed(130, MAY_BE_NULL | MAY_BE_LONG), /* firstSiteStatementIndex return */
-	reg::packed(1018, MAY_BE_LONG), /* ownsSiteInStatement $statementIndex */
+	reg::packed(1163, MAY_BE_LONG), /* ownsSiteInStatement $statementIndex */
 	reg::packed(130, MAY_BE_BOOL), /* ownsSiteInStatement return */
-	reg::packed(1018, MAY_BE_LONG), /* hasSiteAtOrAfter $statementIndex */
+	reg::packed(1163, MAY_BE_LONG), /* hasSiteAtOrAfter $statementIndex */
 	reg::packed(130, MAY_BE_BOOL), /* hasSiteAtOrAfter return */
 	reg::packed(84, 0, 89), /* resolveOrUnconstrained $site */
-	reg::packed(1070, 0, 1079), /* resolveOrUnconstrained $template */
+	reg::packed(1215, 0, 1224), /* resolveOrUnconstrained $template */
 	reg::packed(130, 0, 131), /* resolveOrUnconstrained return */
 	reg::packed(84, 0, 89), /* resolveUnconstrained $site */
-	reg::packed(1070, 0, 1079), /* resolveUnconstrained $template */
-	reg::packed(1136, MAY_BE_CALLABLE), /* resolveUnconstrained $resolve */
+	reg::packed(1215, 0, 1224), /* resolveUnconstrained $template */
+	reg::packed(1281, MAY_BE_CALLABLE), /* resolveUnconstrained $resolve */
 	reg::packed(130, 0, 131), /* resolveUnconstrained return */
 	reg::packed(84, 0, 89), /* resolve $site */
-	reg::packed(717, MAY_BE_STRING), /* resolve $templateName */
+	reg::packed(795, MAY_BE_STRING), /* resolve $templateName */
 	reg::packed(130, MAY_BE_NULL, 131), /* resolve return */
 	reg::packed(84, 0, 89), /* resolveSent $site */
-	reg::packed(717, MAY_BE_STRING), /* resolveSent $templateName */
+	reg::packed(795, MAY_BE_STRING), /* resolveSent $templateName */
 	reg::packed(130, MAY_BE_NULL, 131), /* resolveSent return */
-	reg::packed(1177, 0, 131), /* substituteResolutions $type */
+	reg::packed(1322, 0, 131), /* substituteResolutions $type */
 	reg::packed(130, 0, 131), /* substituteResolutions return */
 	reg::packed(130, MAY_BE_STRING), /* getResolutionCacheKeySuffix return */
 	reg::packed(84, 0, 89), /* key $site */
-	reg::packed(717, MAY_BE_STRING), /* key $templateName */
+	reg::packed(795, MAY_BE_STRING), /* key $templateName */
 	reg::packed(130, MAY_BE_STRING), /* key return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -200,32 +219,35 @@ using Sig = reg::Sig<strings, args>;
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
 inline constexpr sigtab::Sig returnTypeOfCall = { { 149 /* returnTypeOfCall */, 3, 0, 4, 4, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig __construct = { { 512 /* __construct */, 1, 5, 14, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolvesTemplateArguments = { { 427 /* resolvesTemplateArguments */, 0, 19, 0, 19, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStaticVariableTypes = { { 557 /* getStaticVariableTypes */, 1, 20, 1, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStaticVariableConditionalExpressions = { { 613 /* getStaticVariableConditionalExpressions */, 1, 22, 1, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withStaticVariableTypes = { { 693 /* withStaticVariableTypes */, 2, 24, 3, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig observedInitialType = { { 730 /* observedInitialType */, 2, 28, 2, 30, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getWidenedTemplateArguments = { { 750 /* getWidenedTemplateArguments */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getByRefSiteMode = { { 778 /* getByRefSiteMode */, 1, 32, 1, 33, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getLocalByRefSites = { { 795 /* getLocalByRefSites */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig withObservedClosures = { { 861 /* withObservedClosures */, 3, 35, 4, 39, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSettledClosureSite = { { 882 /* isSettledClosureSite */, 1, 40, 1, 41, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getParent = { { 903 /* getParent */, 0, 42, 0, 42, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClosureSignatureBody = { { 913 /* getClosureSignatureBody */, 0, 43, 0, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClosureSignatureStmts = { { 937 /* getClosureSignatureStmts */, 0, 44, 0, 44, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isObserving = { { 962 /* isObserving */, 0, 45, 0, 45, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isObservingClosures = { { 974 /* isObservingClosures */, 0, 46, 0, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig firstSiteStatementIndex = { { 994 /* firstSiteStatementIndex */, 0, 47, 0, 47, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig ownsSiteInStatement = { { 1033 /* ownsSiteInStatement */, 1, 48, 1, 49, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasSiteAtOrAfter = { { 1053 /* hasSiteAtOrAfter */, 1, 50, 1, 51, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveOrUnconstrained = { { 1113 /* resolveOrUnconstrained */, 2, 52, 2, 54, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveUnconstrained = { { 1144 /* resolveUnconstrained */, 3, 55, 3, 58, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolve = { { 1136 /* resolve */, 2, 59, 2, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveSent = { { 1165 /* resolveSent */, 2, 62, 2, 64, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig substituteResolutions = { { 1182 /* substituteResolutions */, 1, 65, 1, 66, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getResolutionCacheKeySuffix = { { 1204 /* getResolutionCacheKeySuffix */, 0, 67, 0, 67, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig key = { { 1232 /* key */, 2, 68, 2, 70, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig __construct = { { 590 /* __construct */, 1, 5, 16, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolvesTemplateArguments = { { 427 /* resolvesTemplateArguments */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStaticVariableTypes = { { 635 /* getStaticVariableTypes */, 1, 22, 1, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStaticVariableConditionalExpressions = { { 691 /* getStaticVariableConditionalExpressions */, 1, 24, 1, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withStaticVariableTypes = { { 771 /* withStaticVariableTypes */, 2, 26, 3, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig observedInitialType = { { 808 /* observedInitialType */, 2, 30, 2, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFlowSensitiveReads = { { 828 /* getFlowSensitiveReads */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withFlowReadTypes = { { 856 /* withFlowReadTypes */, 1, 34, 1, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFlowReadType = { { 879 /* getFlowReadType */, 1, 36, 1, 37, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getWidenedTemplateArguments = { { 895 /* getWidenedTemplateArguments */, 0, 38, 0, 38, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getByRefSiteMode = { { 923 /* getByRefSiteMode */, 1, 39, 1, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getLocalByRefSites = { { 940 /* getLocalByRefSites */, 0, 41, 0, 41, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withObservedClosures = { { 1006 /* withObservedClosures */, 3, 42, 4, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSettledClosureSite = { { 1027 /* isSettledClosureSite */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getParent = { { 1048 /* getParent */, 0, 49, 0, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClosureSignatureBody = { { 1058 /* getClosureSignatureBody */, 0, 50, 0, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClosureSignatureStmts = { { 1082 /* getClosureSignatureStmts */, 0, 51, 0, 51, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isObserving = { { 1107 /* isObserving */, 0, 52, 0, 52, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isObservingClosures = { { 1119 /* isObservingClosures */, 0, 53, 0, 53, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig firstSiteStatementIndex = { { 1139 /* firstSiteStatementIndex */, 0, 54, 0, 54, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig ownsSiteInStatement = { { 1178 /* ownsSiteInStatement */, 1, 55, 1, 56, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasSiteAtOrAfter = { { 1198 /* hasSiteAtOrAfter */, 1, 57, 1, 58, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolveOrUnconstrained = { { 1258 /* resolveOrUnconstrained */, 2, 59, 2, 61, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolveUnconstrained = { { 1289 /* resolveUnconstrained */, 3, 62, 3, 65, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolve = { { 1281 /* resolve */, 2, 66, 2, 68, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolveSent = { { 1310 /* resolveSent */, 2, 69, 2, 71, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig substituteResolutions = { { 1327 /* substituteResolutions */, 1, 72, 1, 73, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getResolutionCacheKeySuffix = { { 1349 /* getResolutionCacheKeySuffix */, 0, 74, 0, 74, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig key = { { 1377 /* key */, 2, 75, 2, 77, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::TemplateArgumentFrame

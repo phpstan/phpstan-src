@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
 use function array_diff_key;
@@ -24,6 +25,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/OverlappingArrayUnionRule.cpp')]
 final class OverlappingArrayUnionRule implements UnionRule
 {
 

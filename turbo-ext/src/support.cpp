@@ -353,6 +353,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_FINALLY_EXIT_POINTS_NODE */ {"finallyExitPointsNode", "PHPStan\\Node\\FinallyExitPointsNode"},
 	/* PT_CLASS_IN_FOREACH_NODE */ {"inForeachNode", "PHPStan\\Node\\InForeachNode"},
 	/* PT_CLASS_FOREACH_VALUE_BY_REF_EXPR */ {"foreachValueByRefExpr", "PHPStan\\Node\\Expr\\ForeachValueByRefExpr"},
+	/* PT_CLASS_CLOSURE_BY_REF_USE_EXPR */ {"closureByRefUseExpr", "PHPStan\\Node\\Expr\\ClosureByRefUseExpr"},
 	/* PT_CLASS_PROPERTY_HOOK */ {"propertyHook", "PhpParser\\Node\\PropertyHook"},
 	/* PT_CLASS_IN_PROPERTY_HOOK_NODE */ {"inPropertyHookNode", "PHPStan\\Node\\InPropertyHookNode"},
 	/* PT_CLASS_PROPERTY_HOOK_RETURN_STATEMENTS_NODE */ {"propertyHookReturnStatementsNode", "PHPStan\\Node\\PropertyHookReturnStatementsNode"},
@@ -427,11 +428,10 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_PARTIAL_FUNCTION_APPLICATION_PARAMETERS */ {"partialFunctionApplicationParameters", "PHPStan\\Reflection\\PartialFunctionApplicationParameters"},
 	/* PT_CLASS_CLOSURE_ORIGIN */ {"closureOrigin", "PHPStan\\Type\\ClosureOrigin"},
 	/* PT_CLASS_CLOSURE_ORIGIN_CALL_REPLAY */ {"closureOriginCallReplay", "PHPStan\\Analyser\\ExprHandler\\Helper\\ClosureOriginCallReplay"},
-	/* PT_CLASS_TYPE_COMBINATOR */ {"typeCombinator", "PHPStan\\Type\\TypeCombinator"},
-	/* PT_CLASS_SUBTRACTION_ALGEBRA */ {"subtractionAlgebra", "PHPStan\\Type\\SubtractionAlgebra"},
 	/* PT_CLASS_ARRAY_ALGEBRA */ {"arrayAlgebra", "PHPStan\\Type\\ArrayAlgebra"},
 	/* PT_CLASS_INTERSECTION_ALGEBRA */ {"intersectionAlgebra", "PHPStan\\Type\\IntersectionAlgebra"},
 	/* PT_CLASS_CLASS_STRING_ALGEBRA */ {"classStringAlgebra", "PHPStan\\Type\\ClassStringAlgebra"},
+	/* PT_CLASS_STRING_REFINEMENT */ {"stringRefinement", "PHPStan\\Type\\StringRefinement"},
 	/* PT_CLASS_OBJECT_ALIAS_EXPR */ {"objectAliasExpr", "PHPStan\\Node\\Expr\\ObjectAliasExpr"},
 	/* PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE */ {"templateDeclarationTypeNode", "PHPStan\\PhpDocParser\\Ast\\Type\\TemplateDeclarationTypeNode"},
 	/* PT_CLASS_OFFSET_WRITE_BASE_EXPR */ {"offsetWriteBaseExpr", "PHPStan\\Node\\Expr\\OffsetWriteBaseExpr"},
@@ -1451,8 +1451,21 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 				if (UNEXPECTED(changed.isUndef())) return false;
 				type = std::move(changed);
 			}
-			/* not widened: the narrowings join back into a part of the value the
-			 * scope already held, so unlike joined values, they cannot grow */
+			/* the narrowings join back into a part of the value the scope already
+			 * held, but each condition splits every part again, so past the
+			 * widening limit the value they were narrowed from stands for them,
+			 * which unlike widening keeps that value as it was */
+			zv::Val widened = pt_type_combinator_call(PT_LC("widen"), 1, type.raw());
+			if (UNEXPECTED(widened.isUndef())) return false;
+			if (Z_OBJ_P(widened.raw()) != Z_OBJ_P(type.raw())) {
+				zend_long covers = pt_type_call_result_trinary(Z_OBJ_P(a_origin), PT_LC("issupertypeof"), 1, type.raw());
+				if (UNEXPECTED(covers < 0)) return false;
+				if (covers == PT_TRI_YES) {
+					pt_holder_create(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), a_origin, ac & bc);
+					return true;
+				}
+				type = std::move(widened);
+			}
 			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), type.raw(), ac & bc, a_origin);
 			return true;
 		}

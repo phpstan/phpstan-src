@@ -8,6 +8,7 @@ use PhpParser\Node\Expr\ClassConstFetch;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\NullsafeOperatorHelper;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Reflection\ReflectionProvider;
@@ -44,6 +45,10 @@ final class ClassConstantRule implements Rule
 		private RuleLevelHelper $ruleLevelHelper,
 		private ClassNameCheck $classCheck,
 		private NonStringableDynamicAccessCheck $nonStringableDynamicAccessCheck,
+		#[AutowiredParameter(ref: '%featureToggles.checkStaticAccessThroughStrings%')]
+		private bool $checkStaticAccessThroughStrings,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -190,9 +195,9 @@ final class ClassConstantRule implements Rule
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $class),
 				sprintf('Access to constant %s on an unknown class %%s.', SprintfHelper::escapeFormatString($constantName)),
-				static function (Type $type) use ($constantName): bool {
+				function (Type $type) use ($constantName): bool {
 					if ($type->isString()->yes()) {
-						$type = $type->getObjectTypeOrClassStringObjectType();
+						$type = $this->checkStaticAccessThroughStrings ? $type->getObjectTypeOrClassStringObjectType() : $type;
 					}
 					return $type->canAccessConstants()->yes() && $type->hasConstant($constantName)->yes();
 				},
@@ -224,6 +229,10 @@ final class ClassConstantRule implements Rule
 		}
 
 		if ($classType->isString()->yes()) {
+			if (!$this->checkStaticAccessThroughStrings) {
+				return $messages;
+			}
+
 			$classType = $classType->getObjectTypeOrClassStringObjectType();
 			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
 				return $messages;
@@ -262,7 +271,9 @@ final class ClassConstantRule implements Rule
 
 		$constantReflection = $classType->getConstant($constantName);
 		if (!$scope->canAccessConstant($constantReflection)) {
-			$constantReflection = InaccessibleClassMemberFinder::findConstant($scope, $constantReflection);
+			if ($this->checkUnionReceiverMembers) {
+				$constantReflection = InaccessibleClassMemberFinder::findConstant($scope, $constantReflection);
+			}
 			return array_merge($messages, [
 				RuleErrorBuilder::message(sprintf(
 					'Access to %s constant %s of class %s.',

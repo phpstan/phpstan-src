@@ -19,12 +19,13 @@ class ReadOnlyPropertyAssignRuleTest extends RuleTestCase
 	protected function getRule(): Rule
 	{
 		return new ReadOnlyPropertyAssignRule(
-			new PropertyReflectionFinder(),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 			new ConstructorsHelper(
 				self::getContainer()->getExtensionsCollection(AdditionalConstructorsExtension::class),
 				[
 					'ReadonlyPropertyAssign\\TestCase::setUp',
 					'Bug9326\\TestCase::setUp',
+					'ReadonlyAssignAdditionalConstructorCase\\TestCase::SETUP',
 				],
 			),
 		);
@@ -358,6 +359,12 @@ class ReadOnlyPropertyAssignRuleTest extends RuleTestCase
 				348,
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testAdditionalConstructorInOtherCase(): void
+	{
+		$this->analyse([__DIR__ . '/data/readonly-assign-additional-constructor-case.php'], []);
 	}
 
 }

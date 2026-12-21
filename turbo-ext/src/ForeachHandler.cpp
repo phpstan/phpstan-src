@@ -601,7 +601,7 @@ public:
 				do {
 					zv::Val prevScope = zv::Val::copyOf(bodyScope.ref());
 					// a warm start begins at the loop's entry already
-					if (Z_OBJ_P(bodyScope.raw()) != Z_OBJ_P(loopEntryScope.raw())) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), true, true);
+					if (Z_OBJ_P(bodyScope.raw()) != Z_OBJ_P(loopEntryScope.raw())) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), true, true, entryScope);
 					if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 					if (!prevEntryScope.isNull()) {
 						bool equal;
@@ -685,7 +685,7 @@ public:
 		}
 
 		/* a non-converged body state keeps no vacuous conditionals (PHP mirror) */
-		if (!entryConverged) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), !iterationLimitReached, true);
+		if (!entryConverged) bodyScope = pt_mutating_scope_merge_with(Z_OBJ_P(bodyScope.raw()), loopEntryScope.raw(), !iterationLimitReached, true, entryScope);
 		if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 		zv::Val finalEntryScope = zv::Val::copyOf(bodyScope.ref());
 		/* an unrolled loop walks each key from its own entry, without a head */
@@ -796,7 +796,7 @@ public:
 				zv::Val continueScope = zv::Val::copyOf(zv::Ref(continueScopeSlot));
 				if (finalScope.isNull()) {
 					finalScope = zv::Val::copyOf(continueScope.ref());
-				} else if (UNEXPECTED(!ptlh::otherMergeWith(continueScope.raw(), finalScope, true))) {
+				} else if (UNEXPECTED(!ptlh::otherMergeWith(continueScope.raw(), finalScope, true, entryScope))) {
 					return zv::Val();
 				}
 				bool tracked = false;
@@ -820,7 +820,7 @@ public:
 			if (UNEXPECTED(breakScope == NULL)) return zv::Val();
 			if (finalScope.isNull()) {
 				finalScope = zv::Val::copyOf(zv::Ref(breakScope));
-			} else if (UNEXPECTED(!ptlh::otherMergeWith(breakScope, finalScope, true))) {
+			} else if (UNEXPECTED(!ptlh::otherMergeWith(breakScope, finalScope, true, entryScope))) {
 				return zv::Val();
 			}
 		}
@@ -879,7 +879,7 @@ public:
 		if (narrowToEmpty) {
 			zv::Val emptyScope = narrowToEmptyOrObject(nodeScopeResolver, scope.raw(), iteratee, condResult.raw(), originalStorage);
 			if (UNEXPECTED(emptyScope.isUndef())) return zv::Val();
-			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(finalScope.raw()), emptyScope.raw(), true);
+			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(finalScope.raw()), emptyScope.raw(), true, false, entryScope);
 			if (UNEXPECTED(merged.isUndef())) return zv::Val();
 			finalScope = std::move(merged);
 		} else if (isIterableAtLeastOnce == PT_TRI_NO || resultAlwaysTerminating) {
@@ -1369,17 +1369,22 @@ private:
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			zv::Val receiverMemberHolders = pt_assign_handler_create_receiver_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, parts.valueVarName, iteratee, iterateeType, true);
-			if (UNEXPECTED(receiverMemberHolders.isUndef())) return zv::Val();
-			if (zend_hash_num_elements(Z_ARRVAL_P(receiverMemberHolders.raw())) > 0) {
-				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
-				scope = pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), Z_ARRVAL_P(receiverMemberHolders.raw()));
+			if (parts.byRef) {
+				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
+				scope = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), parts.valueVarName);
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 			vars = zv::Arr::create(2);
 			vars.push(zv::Val::string(parts.valueVarName));
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {
 				vars.push(zv::Val::string(parts.keyVarName));
+			}
+			zv::Val pickerMemberHolders = pt_assign_handler_create_picker_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), parts.valueVarName, vars.raw(), iteratee, iterateeType, true);
+			if (UNEXPECTED(pickerMemberHolders.isUndef())) return zv::Val();
+			if (zend_hash_num_elements(Z_ARRVAL_P(pickerMemberHolders.raw())) > 0) {
+				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
+				scope = pt_mutating_scope_add_conditional_expressions(Z_OBJ_P(scope.raw()), valueExprString.get(), Z_ARRVAL_P(pickerMemberHolders.raw()));
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 		} else {
 			zv::Val valueTypeExpr = newIterableTypeExpr(originalScope, iterateeType, nativeIterateeType, false);
@@ -1497,11 +1502,14 @@ private:
 		ZVAL_DEREF(iterateeHolders);
 		if (Z_TYPE_P(iterateeHolders) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(iterateeHolders)) == 0) return scope;
 
-		// the loop writes its variables, conditions on them are stale
-		zv::Str keyExprString;
-		if (parts.keyVarName != NULL) {
-			keyExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.keyVarName), ZSTR_LEN(parts.keyVarName)));
-		}
+		// a condition the loop can change - on its own key or value, or on a
+		// variable the body assigns - no longer holds in the scope it enters the body with
+		zv::Val entryConditionalExpressions = pt_mutating_scope_get_conditional_expressions(Z_OBJ_P(scope.raw()));
+		if (UNEXPECTED(entryConditionalExpressions.isUndef())) return zv::Val();
+		zval *entryHolders = zend_symtable_find(Z_ARRVAL_P(entryConditionalExpressions.raw()), Z_STR_P(iterateeExprString.raw()));
+		if (entryHolders == NULL) return scope;
+		ZVAL_DEREF(entryHolders);
+		if (Z_TYPE_P(entryHolders) != IS_ARRAY) return scope;
 		zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
 		zv::Val valueVar = newVariable(parts.valueVarName);
 		if (UNEXPECTED(valueVar.isUndef())) return zv::Val();
@@ -1509,15 +1517,12 @@ private:
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		zv::Arr valueHolders = zv::Arr::empty();
 		for (auto holderEntry : zv::ArrRef(iterateeHolders)) {
+			if (!pt_ht_exists(Z_ARRVAL_P(entryHolders), holderEntry.stringKeyOrNull(), holderEntry.indexKey())) continue;
 			zval *holder = holderEntry.value().deref().raw();
 			zval *consequent = zv::ObjRef(holder).propAt(PT_CEH_PROP_TYPEHOLDER).deref().raw();
 			// an iteratee that might not be defined has its values in the loop body
 			if (pt_holder_certainty_value(Z_OBJ_P(consequent)) == PT_TRI_NO) continue;
 			zval *conditions = zv::ObjRef(holder).propAt(PT_CEH_PROP_CONDS).deref().raw();
-			if (zend_symtable_find(Z_ARRVAL_P(conditions), valueExprString.get()) != NULL
-				|| (!keyExprString.isNull() && zend_symtable_find(Z_ARRVAL_P(conditions), keyExprString.get()) != NULL)) {
-				continue;
-			}
 			zv::Val conditionalValueType = pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(originalScope), OBJ_PROP_NUM(Z_OBJ_P(consequent), PT_ETH_PROP_TYPE));
 			if (UNEXPECTED(conditionalValueType.isUndef())) return zv::Val();
 			zv::Val equals = typeOp(conditionalValueType.raw(), PT_OP_EQUALS, "equals", 1, valueType.raw());

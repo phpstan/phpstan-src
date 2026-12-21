@@ -1,9 +1,9 @@
 <?php // lint >= 8.0
 
 /*
- * instructions: 12.62B
- * cycles: 17.45B
- * memory: 143.8MiB
+ * instructions: 16.30B
+ * cycles: 21.84B
+ * memory: 155.3MiB
  */
 
 namespace Bug13352;

@@ -2,12 +2,15 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
+use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_key_exists;
 use function count;
+use function in_array;
 use function max;
 
 /**
@@ -28,11 +31,16 @@ use function max;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/SharedKeyShapeWidening.cpp')]
 final class SharedKeyShapeWidening implements WideningStep
 {
 
 	public function apply(array $types): array
 	{
+		if (self::foldsToNoRecord($types)) {
+			return $types;
+		}
+
 		$merged = null;
 		$result = [];
 		$largestShapeSize = 0;
@@ -69,6 +77,47 @@ final class SharedKeyShapeWidening implements WideningStep
 			$result[] = $merged;
 		}
 		return ArrayWidening::isWithinLimit($result) ? $result : $types;
+	}
+
+	/**
+	 * Whether apply() would fold the shapes only to give them up: no key is
+	 * required in all of them and none of them holds all the keys. Unless a
+	 * shape absorbs the keys of another into its extras, the fold has every
+	 * key of the shapes, required only where all of them require it - known
+	 * from the keys alone, before the value types at each key are unioned.
+	 *
+	 * @param list<Type> $types
+	 */
+	private static function foldsToNoRecord(array $types): bool
+	{
+		$shapeCount = 0;
+		$largestShapeSize = 0;
+		$keyCounts = [];
+		$requiredCounts = [];
+		foreach ($types as $type) {
+			$shape = ArrayWidening::asShape($type);
+			if ($shape === null || !$shape->isIterableAtLeastOnce()->yes()) {
+				continue;
+			}
+			if ($shape->isUnsealed()->yes()) {
+				return false;
+			}
+			$shapeCount++;
+			$largestShapeSize = max($largestShapeSize, count($shape->getKeyTypes()));
+			foreach ($shape->getKeyTypes() as $i => $keyType) {
+				$key = $keyType->getValue();
+				$keyCounts[$key] = ($keyCounts[$key] ?? 0) + 1;
+				if ($shape->isOptionalKey($i)) {
+					continue;
+				}
+				$requiredCounts[$key] = ($requiredCounts[$key] ?? 0) + 1;
+			}
+		}
+		if ($shapeCount < 2 || $largestShapeSize >= count($keyCounts)) {
+			return false;
+		}
+
+		return !in_array($shapeCount, $requiredCounts, true);
 	}
 
 	private static function fold(ConstantArrayType $merged, ConstantArrayType $shape): ?ConstantArrayType

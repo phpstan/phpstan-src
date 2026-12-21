@@ -200,11 +200,11 @@ inline uint32_t countOf(zval *list)
 	return true;
 }
 
-/* $scope = $other->mergeWith($scope) ($scope null or UNDEF for null); false
- * = pending exception */
-[[nodiscard]] inline bool otherMergeWith(zval *other, zv::Val &scope, bool preserveVacuousConditionals = false)
+/* $scope = $other->mergeWith($scope, $preserveVacuousConditionals, false,
+ * $branchedFrom) ($scope null or UNDEF for null); false = pending exception */
+[[nodiscard]] inline bool otherMergeWith(zval *other, zv::Val &scope, bool preserveVacuousConditionals = false, zval *branchedFrom = NULL)
 {
-	zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(other), scope.isUndef() ? NULL : scope.raw(), preserveVacuousConditionals);
+	zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(other), scope.isUndef() ? NULL : scope.raw(), preserveVacuousConditionals, false, branchedFrom);
 	if (UNEXPECTED(merged.isUndef())) return false;
 	scope = std::move(merged);
 	return true;

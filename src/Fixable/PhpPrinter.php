@@ -7,6 +7,7 @@ use PhpParser\Internal\TokenStream;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
+use PhpParser\PhpVersion;
 use PhpParser\PrettyPrinter\Standard;
 use PhpParser\Token;
 use function array_column;
@@ -30,6 +31,17 @@ final class PhpPrinter extends Standard
 
 	private ?TokenStream $sharedTokenStream = null;
 
+	private bool $useTabs;
+
+	/**
+	 * @param array{phpVersion?: PhpVersion, newline?: string, indent?: string, shortArraySyntax?: bool} $options
+	 */
+	public function __construct(array $options = [])
+	{
+		parent::__construct($options);
+		$this->useTabs = ($options['indent'] ?? null) === "\t";
+	}
+
 	/**
 	 * Like printFormatPreserving(), but $stmts can contain nodes of $origStmts, which were not cloned,
 	 * see PathCloningVisitor. Their code is copied from $origTokens.
@@ -52,7 +64,7 @@ final class PhpPrinter extends Standard
 
 		$tokenStream = $this->sharedTokenStream;
 		if ($tokenStream === null || $origTokens !== $this->sharedTokens) {
-			$tokenStream = new TokenStream($origTokens, self::TAB_WIDTH);
+			$tokenStream = new PhpPrinterTokenStream($origTokens, $this->useTabs);
 			$this->sharedTokenStream = $tokenStream;
 			$this->sharedTokens = $origTokens;
 			$this->sharedCode = implode('', array_column($origTokens, 'text'));

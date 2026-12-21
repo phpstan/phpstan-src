@@ -314,12 +314,6 @@ parameters:
 			path: src/DependencyInjection/NeonAdapter.php
 
 		-
-			rawMessage: 'Call to method __construct() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
-			identifier: method.internalClass
-			count: 1
-			path: src/Fixable/PhpPrinter.php
-
-		-
 			rawMessage: 'Call to method getIndentationBefore() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
 			identifier: method.internalClass
 			count: 1
@@ -328,12 +322,6 @@ parameters:
 		-
 			rawMessage: 'Call to method getTokenCode() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
 			identifier: method.internalClass
-			count: 1
-			path: src/Fixable/PhpPrinter.php
-
-		-
-			rawMessage: Instantiation of internal class PhpParser\Internal\TokenStream.
-			identifier: new.internalClass
 			count: 1
 			path: src/Fixable/PhpPrinter.php
 
@@ -360,6 +348,24 @@ parameters:
 			identifier: property.internalClass
 			count: 1
 			path: src/Fixable/PhpPrinterIndentationDetectorVisitor.php
+
+		-
+			rawMessage: 'Call to method __construct() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
+			identifier: method.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinterTokenStream.php
+
+		-
+			rawMessage: 'Call to method getTokenCode() of internal class PhpParser\Internal\TokenStream from outside its root namespace PhpParser.'
+			identifier: method.internalClass
+			count: 1
+			path: src/Fixable/PhpPrinterTokenStream.php
+
+		-
+			rawMessage: Class PHPStan\Fixable\PhpPrinterTokenStream extends internal class PhpParser\Internal\TokenStream.
+			identifier: class.extendsInternalClass
+			count: 1
+			path: src/Fixable/PhpPrinterTokenStream.php
 
 		-
 			rawMessage: 'Call to function method_exists() with PHPStan\PhpDocParser\Ast\PhpDoc\PhpDocNode and ''getParamOutTypeTagV…'' will always evaluate to true.'
@@ -1210,6 +1216,18 @@ parameters:
 		-
 			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
 			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Generic/GenericObjectAlgebra.php
+
+		-
+			rawMessage: 'Doing instanceof PHPStan\Type\ObjectType is error-prone and deprecated. Use Type::isObject() or Type::getObjectClassNames() instead.'
+			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Generic/GenericObjectAlgebra.php
+
+		-
+			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
+			identifier: phpstanApi.instanceofType
 			count: 4
 			path: src/Type/Generic/GenericObjectType.php
 
@@ -1698,6 +1716,18 @@ parameters:
 			identifier: phpstanApi.instanceofType
 			count: 1
 			path: src/Type/Php/ReflectionMethodConstructorThrowTypeExtension.php
+
+		-
+			rawMessage: 'Parameter #2 $mode of callable ''lcfirst''|''mb_convert_case''|''mb_convert_kana''|''mb_lcfirst''|''mb_strtolower''|''mb_strtoupper''|''mb_ucfirst''|''strtolower''|''strtoupper''|''ucfirst''|''ucwords'' expects int, int|string given.'
+			identifier: argument.type
+			count: 1
+			path: src/Type/Php/StrCaseFunctionsReturnTypeExtension.php
+
+		-
+			rawMessage: 'Parameter #2 $mode of callable ''lcfirst''|''mb_convert_case''|''mb_convert_kana''|''mb_lcfirst''|''mb_strtolower''|''mb_strtoupper''|''mb_ucfirst''|''strtolower''|''strtoupper''|''ucfirst''|''ucwords'' expects string, int|string given.'
+			identifier: argument.type
+			count: 1
+			path: src/Type/Php/StrCaseFunctionsReturnTypeExtension.php
 
 		-
 			rawMessage: 'Doing instanceof PHPStan\Type\ObjectType is error-prone and deprecated. Use Type::isObject() or Type::getObjectClassNames() instead.'

@@ -953,6 +953,8 @@ private:
 	{
 		int onlyNever = -1;
 		if (UNEXPECTED(Z_TYPE_P(executionEnds) != IS_ARRAY)) return onlyNever;
+		// no execution end: every path left the body before its last statement
+		if (zend_hash_num_elements(Z_ARRVAL_P(executionEnds)) == 0) return 1;
 		for (zv::ArrayEntry entry : zv::ArrRef(executionEnds)) {
 			zval *node = entry.value().deref().raw();
 			zval *statementResult = ptclosure::prop(pt_ctr_execution_end_statement_result_site, node, PT_LC("statementResult"));

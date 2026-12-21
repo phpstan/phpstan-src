@@ -9,7 +9,9 @@ use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Scalar\String_;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
+use PHPStan\Analyser\NullsafeOperatorHelper;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\Node\Expr\TypeExpr;
@@ -23,8 +25,10 @@ use PHPStan\Rules\Rule;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\UnionType;
+use function array_column;
 use function array_merge;
 use function array_values;
+use function count;
 use function sprintf;
 
 /**
@@ -38,6 +42,8 @@ final class CallStaticMethodsRule implements Rule
 		private StaticMethodCallCheck $methodCallCheck,
 		private FunctionCallParametersCheck $parametersCheck,
 		private NonStringableDynamicAccessCheck $nonStringableDynamicAccessCheck,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -91,26 +97,33 @@ final class CallStaticMethodsRule implements Rule
 		}
 
 		// a method of a union of classes is checked once per member, with the scope narrowed
-		// to it - see CallMethodsRule
-		$classType = $node->class instanceof Expr ? $scope->getType($node->class) : null;
+		// to it, without the null of a nullsafe operator earlier in the chain - see CallMethodsRule
+		$classType = $this->checkUnionReceiverMembers && $node->class instanceof Expr ? $scope->getType(NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $node->class)) : null;
 		if ($classType instanceof UnionType && !$classType instanceof BenevolentUnionType && !$classType instanceof TemplateType) {
-			$memberErrors = [];
-			$checked = false;
-			$wholeCalleeVariants = $method->getVariants();
+			$memberMethods = [];
 			foreach ($classType->getTypes() as $memberType) {
-				$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
-				$memberMethod = $memberScope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
+				$memberMethod = $scope->getMethodReflection($memberType->getObjectTypeOrClassStringObjectType(), $methodName);
 				if ($memberMethod === null) {
 					continue;
 				}
 
-				foreach ($this->checkParameters($memberScope, $node, $memberMethod, $wholeCalleeVariants) as $error) {
-					$memberErrors[$error->getMessage()] = $error;
-				}
-				$checked = true;
+				$memberMethods[] = [$memberType, $memberMethod];
 			}
 
-			if ($checked) {
+			if ($memberMethods !== []) {
+				if (count($memberMethods) === count($classType->getTypes()) && UnionMemberMethods::haveSameSignature(array_column($memberMethods, 1))) {
+					return array_merge($errors, $this->checkParameters($scope, $node, $memberMethods[0][1], []));
+				}
+
+				$memberErrors = [];
+				$wholeCalleeVariants = $method->getVariants();
+				foreach ($memberMethods as [$memberType, $memberMethod]) {
+					$memberScope = $scope->filterByTruthyValue(new Identical($node->class, new TypeExpr($memberType)));
+					foreach ($this->checkParameters($memberScope, $node, $memberMethod, $wholeCalleeVariants) as $error) {
+						$memberErrors[$error->getMessage()] = $error;
+					}
+				}
+
 				return array_merge($errors, array_values($memberErrors));
 			}
 		}

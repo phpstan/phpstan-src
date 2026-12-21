@@ -201,56 +201,31 @@ final class NameScope
 			return $this;
 		}
 
-		return new self(
-			$this->namespace,
-			$this->uses,
-			$this->className,
-			$this->functionName,
-			new TemplateTypeMap(array_merge(
-				$this->templateTypeMap->getTypes(),
-				$map->getTypes(),
-			)),
-			$templateTags,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->constUses,
-			fileName: $this->fileName,
-			functionTypeAliases: $this->functionTypeAliases,
-		);
+		$self = clone $this;
+		$self->templateTypeMap = new TemplateTypeMap(array_merge(
+			$this->templateTypeMap->getTypes(),
+			$map->getTypes(),
+		));
+		$self->templateTags = $templateTags;
+
+		return $self;
 	}
 
 	public function withoutNamespaceAndUses(): self
 	{
-		return new self(
-			null,
-			[],
-			$this->className,
-			$this->functionName,
-			$this->templateTypeMap,
-			$this->templateTags,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->constUses,
-			fileName: $this->fileName,
-			functionTypeAliases: $this->functionTypeAliases,
-		);
+		$self = clone $this;
+		$self->namespace = null;
+		$self->uses = [];
+
+		return $self;
 	}
 
 	public function withClassName(string $className): self
 	{
-		return new self(
-			$this->namespace,
-			$this->uses,
-			$className,
-			$this->functionName,
-			$this->templateTypeMap,
-			$this->templateTags,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->constUses,
-			fileName: $this->fileName,
-			functionTypeAliases: $this->functionTypeAliases,
-		);
+		$self = clone $this;
+		$self->className = $className;
+
+		return $self;
 	}
 
 	public function unsetTemplateType(string $name): self
@@ -260,24 +235,18 @@ final class NameScope
 			return $this;
 		}
 
-		return new self(
-			$this->namespace,
-			$this->uses,
-			$this->className,
-			$this->functionName,
-			$this->templateTypeMap->unsetType($name),
-			$this->templateTags,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->constUses,
-			fileName: $this->fileName,
-			functionTypeAliases: $this->functionTypeAliases,
-		);
+		$self = clone $this;
+		$self->templateTypeMap = $map->unsetType($name);
+
+		return $self;
 	}
 
 	public function bypassTypeAliases(): self
 	{
-		return new self($this->namespace, $this->uses, $this->className, $this->functionName, $this->templateTypeMap, $this->templateTags, $this->typeAliasesMap, true, $this->constUses, fileName: $this->fileName, functionTypeAliases: $this->functionTypeAliases);
+		$self = clone $this;
+		$self->bypassTypeAliases = true;
+
+		return $self;
 	}
 
 	public function shouldBypassTypeAliases(): bool

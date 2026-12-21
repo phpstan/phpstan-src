@@ -424,9 +424,7 @@ final class FunctionDefinitionCheck
 			$referencedClasses = $this->getParameterReferencedClasses($parameter);
 			$parameterNode = null;
 			$parameterNodeCallback = function () use ($parameter, $parameterNodes, &$parameterNode): Param {
-				if ($parameterNode === null) {
-					$parameterNode = $this->getParameterNode($parameter->getName(), $parameterNodes);
-				}
+				$parameterNode ??= $this->getParameterNode($parameter->getName(), $parameterNodes);
 
 				return $parameterNode;
 			};

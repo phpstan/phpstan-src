@@ -7242,6 +7242,63 @@ public:
 		return true;
 	}
 
+	/* {{{ the reads ShapeUnionAlgebra.cpp makes of a shape (TypeTraits.h):
+	 * the native bodies for this class's own methods, the methods through
+	 * the object's class otherwise */
+
+	static zv::Val keyTypesOf(zval *shape) { return ConstantArrayType(Z_OBJ_P(shape)).thisGetKeyTypes(); }
+
+	static zv::Val valueTypesOf(zval *shape) { return ConstantArrayType(Z_OBJ_P(shape)).thisGetValueTypes(); }
+
+	static bool isOptionalKeyOf(zval *shape, zend_long i, bool &out) { return ConstantArrayType(Z_OBJ_P(shape)).thisIsOptionalKey(i, out); }
+
+	static zend_long isUnsealedOf(zval *shape) { return ConstantArrayType(Z_OBJ_P(shape)).thisIsUnsealed(); }
+
+	static zend_long isListOf(zval *shape) { return ConstantArrayType(Z_OBJ_P(shape)).thisIsList(); }
+
+	/* count($shape->getOptionalKeys()); -1 = pending exception */
+	static zend_long optionalKeyCountOf(zval *shape)
+	{
+		ConstantArrayType array(Z_OBJ_P(shape));
+		if (EXPECTED(array.isExact())) {
+			zval *o = array.optionalKeys();
+			return o == NULL ? -1 : (zend_long) zend_hash_num_elements(Z_ARRVAL_P(o));
+		}
+		zv::Val optionalKeys = pt_type_call_array(Z_OBJ_P(shape), PT_LC("getoptionalkeys"), 0, NULL);
+		if (UNEXPECTED(optionalKeys.isUndef())) return -1;
+		return (zend_long) zend_hash_num_elements(Z_ARRVAL_P(optionalKeys.raw()));
+	}
+
+	/* the key value → index map of the keys (the private memo) */
+	static zv::Val keyIndexMapOf(zval *shape) { return ConstantArrayType(Z_OBJ_P(shape)).getKeyIndexMap(); }
+
+	static zv::Val keyValueOf(zval *keyType) { return keyValue(keyType); }
+
+	static zv::Val offsetValueTypeOf(zval *shape, zval *offsetType) { return ConstantArrayType(Z_OBJ_P(shape)).thisGetOffsetValueType(offsetType); }
+
+	static bool isKeyOrderKnownOfShape(zval *shape, bool &out) { return isKeyOrderKnownOf(shape, out); }
+
+	static zv::Val forgetKeyOrderOfShape(zval *shape) { return forgetKeyOrderOf(shape); }
+
+	static bool sharesKeyOrderOf(zval *shape, zval *other, bool &out)
+	{
+		ConstantArrayType array(Z_OBJ_P(shape));
+		if (EXPECTED(array.isExact())) return array.sharesKeyOrderWith(Z_OBJ_P(other), out);
+		zv::Val result = pt_type_call(Z_OBJ_P(shape), PT_LC("shareskeyorderwith"), 1, other);
+		if (UNEXPECTED(result.isUndef())) return false;
+		out = zend_is_true(result.raw());
+		return true;
+	}
+
+	static zv::Val mergeWithOf(zval *shape, zval *other)
+	{
+		ConstantArrayType array(Z_OBJ_P(shape));
+		if (EXPECTED(array.isExact())) return array.mergeWith(other);
+		return pt_type_call(Z_OBJ_P(shape), PT_LC("mergewith"), 1, other);
+	}
+
+	/* }}} */
+
 private:
 	zend_object *self;
 
@@ -8557,6 +8614,20 @@ bool pt_constant_array_type_is_valid_identifier(zend_string *value, bool &out)
 {
 	return ConstantArrayType::isValidIdentifier(value, out);
 }
+
+zv::Val pt_carr_key_types(zval *shape) { return ConstantArrayType::keyTypesOf(shape); }
+zv::Val pt_carr_value_types(zval *shape) { return ConstantArrayType::valueTypesOf(shape); }
+bool pt_carr_is_optional_key(zval *shape, zend_long i, bool &out) { return ConstantArrayType::isOptionalKeyOf(shape, i, out); }
+zend_long pt_carr_is_unsealed(zval *shape) { return ConstantArrayType::isUnsealedOf(shape); }
+zend_long pt_carr_is_list(zval *shape) { return ConstantArrayType::isListOf(shape); }
+zend_long pt_carr_optional_key_count(zval *shape) { return ConstantArrayType::optionalKeyCountOf(shape); }
+zv::Val pt_carr_key_index_map(zval *shape) { return ConstantArrayType::keyIndexMapOf(shape); }
+zv::Val pt_carr_key_value(zval *keyType) { return ConstantArrayType::keyValueOf(keyType); }
+zv::Val pt_carr_offset_value_type(zval *shape, zval *offsetType) { return ConstantArrayType::offsetValueTypeOf(shape, offsetType); }
+bool pt_carr_is_key_order_known(zval *shape, bool &out) { return ConstantArrayType::isKeyOrderKnownOfShape(shape, out); }
+zv::Val pt_carr_forget_key_order(zval *shape) { return ConstantArrayType::forgetKeyOrderOfShape(shape); }
+bool pt_carr_shares_key_order_with(zval *shape, zval *other, bool &out) { return ConstantArrayType::sharesKeyOrderOf(shape, other, out); }
+zv::Val pt_carr_merge_with(zval *shape, zval *other) { return ConstantArrayType::mergeWithOf(shape, other); }
 
 /* {{{ engine ABI glue: parameter parsing + registration */
 

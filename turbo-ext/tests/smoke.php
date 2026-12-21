@@ -229,6 +229,36 @@ foreach ($pGeneralize as $a => $pA) {
 		check($narrowedFromOf($pg) === $narrowedFromOf($ng), "ETH generalize narrowedFrom $a/$b: " . var_export($narrowedFromOf($pg), true) . ' vs ' . var_export($narrowedFromOf($ng), true));
 	}
 }
+// and(): narrowings joined past the widening limit become the value they were
+// narrowed from when it holds them, and are widened when it does not
+$ethJoinPastLimit = static function (string $side, bool $covered) use ($pH, $nH, $pAll, $nAll, $expr1): array {
+	$ns = $side === 'php'
+		? ['array' => \PHPStan\Type\Constant\ConstantArrayType::class, 'intConst' => \PHPStan\Type\Constant\ConstantIntegerType::class, 'int' => \PHPStan\Type\IntegerType::class, 'trinary' => \PHPStan\TrinaryLogic::class]
+		: ['array' => \PHPStanTurbo\ConstantArrayType::class, 'intConst' => \PHPStanTurbo\ConstantIntegerType::class, 'int' => \PHPStanTurbo\IntegerType::class, 'trinary' => \PHPStanTurbo\TrinaryLogic::class];
+	$h = $side === 'php' ? $pH : $nH;
+	$yes = ($side === 'php' ? $pAll : $nAll)['yes'];
+	$keys = [];
+	$values = [];
+	for ($i = 0; $i <= 16; $i++) {
+		$keys[] = new $ns['intConst']($i);
+		$values[] = new $ns['int']();
+	}
+	// list{0?: int, ..., 16?: int} and its narrowings array{} and list{0: int, 1?: int, ..., 16?: int}: 18 shapes, one per length
+	$optionalList = new $ns['array']($keys, $values, range(0, 17), range(0, 16), $ns['trinary']::createYes());
+	$nonEmptyList = new $ns['array']($keys, $values, range(1, 17), range(1, 16), $ns['trinary']::createYes());
+	$origin = $covered ? $optionalList : new $ns['int']();
+	$joined = $h($expr1, $origin, $yes)->narrow($expr1, new $ns['array']([], []), $yes)
+		->and($h($expr1, $origin, $yes)->narrow($expr1, $nonEmptyList, $yes));
+
+	return [$joined, $joined->getType() === $optionalList];
+};
+foreach (['covered' => true, 'not covered' => false] as $ethLabel => $ethCovered) {
+	[$ethPhp, $ethPhpIsOrigin] = $ethJoinPastLimit('php', $ethCovered);
+	[$ethNative, $ethNativeIsOrigin] = $ethJoinPastLimit('native', $ethCovered);
+	check($ethPhp->getType()->describe(\PHPStan\Type\VerbosityLevel::precise()) === $ethNative->getType()->describe(\PHPStan\Type\VerbosityLevel::precise()), "ETH and past the widening limit, $ethLabel: type");
+	check($narrowedFromOf($ethPhp) === $narrowedFromOf($ethNative), "ETH and past the widening limit, $ethLabel: narrowedFrom");
+	check($ethPhpIsOrigin === $ethCovered && $ethNativeIsOrigin === $ethCovered, "ETH and past the widening limit, $ethLabel: the origin stands for the narrowings only when it holds them");
+}
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['origin'], $int2)) === 'int', 'ETH generalize keeps a shared origin');
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['otherNarrowed'], $int2)) === null, 'ETH generalize drops differing origins');
 // identity semantics of and(): same type object, certainty yes+yes -> $this
@@ -281,11 +311,11 @@ try {
 // ---- TypeCombinatorCache ----
 $covered[\PHPStan\Type\TypeCombinatorCache::class] = true;
 // The native class memoizes on a structural key of the arguments and computes a miss
-// through TypeCombinator's doUnion() and friends - here PHPStanTurbo\TypeCombinator,
-// the copy of the PHP class over the prefixed classes (prefixed-type-combinator.php).
-// It runs unmemoized here (the enabler never ran, so its $cacheEnabled reads false),
-// which makes it the reference the memoized results are held against. The inputs are
-// the native Type classes, the ones the copy knows.
+// through TypeCombinator's doUnion() and friends - the native TypeCombinator,
+// PHPStanTurbo\TypeCombinator here. It runs unmemoized here (the enabler never ran,
+// so its $cacheEnabled reads false), which makes it the reference the memoized
+// results are held against; type-family.php holds the native combinator itself
+// against the PHP one. The inputs are the native Type classes.
 $cacheLevel = \PHPStanTurbo\VerbosityLevel::cache();
 $describe = static fn (\PHPStan\Type\Type $t): string => $t->describe($cacheLevel);
 
@@ -1160,6 +1190,34 @@ $covered[\PHPStan\Reflection\Assertions::class] = true;
 $covered[\PHPStan\Reflection\InitializerExprTypeResolver::class] = true;
 $covered[\PHPStan\Type\ValueSet::class] = true;
 $covered[\PHPStan\Type\StringSet::class] = true;
+// the scalar union rules, ScalarUnion and the object algebras: observed under the
+// real names in tests/type-family.php (they build and combine the shadowed Types)
+$covered[\PHPStan\Type\ScalarUnion::class] = true;
+$covered[\PHPStan\Type\Combinator\NumberUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\StringUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\BooleanUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\SingleValueUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\SubsumptionUnionRule::class] = true;
+$covered[\PHPStan\Type\SubtractionAlgebra::class] = true;
+$covered[\PHPStan\Type\ObjectAlgebra::class] = true;
+$covered[\PHPStan\Type\Generic\GenericObjectAlgebra::class] = true;
+// the array rules of TypeCombinator::union() and widen(): observed under the
+// real names in tests/type-family.php ("array union ..."), the rules running
+// in the PHP TypeCombinator over either side's Type family
+$covered[\PHPStan\Type\Combinator\ArrayUnion::class] = true;
+$covered[\PHPStan\Type\Combinator\ShapeUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\FoldedShapeUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\GeneralArrayUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\MergedGeneralArrayUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\OverlappingArrayUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\AbsorbedArrayUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\IterableUnionRule::class] = true;
+$covered[\PHPStan\Type\Combinator\ArrayWidening::class] = true;
+$covered[\PHPStan\Type\Combinator\GeneralArrayWidening::class] = true;
+$covered[\PHPStan\Type\Combinator\SameKeysShapeWidening::class] = true;
+$covered[\PHPStan\Type\Combinator\SharedKeyShapeWidening::class] = true;
+$covered[\PHPStan\Type\Combinator\OversizedArrayWidening::class] = true;
+$covered[\PHPStan\Type\ShapeUnionAlgebra::class] = true;
 // OperatorTypeTrait::exponentiate() hands arithmeticPower() the newest PhpVersion; the
 // native registrar spells PhpVersionFactory::MAX_PHP_VERSION as a define
 check(preg_match('~#define PT_PHP_VERSION_FACTORY_MAX_PHP_VERSION (\\d+)~', (string) file_get_contents(__DIR__ . '/../src/support.h'), $maxPhpVersionMatch) === 1 && (int) $maxPhpVersionMatch[1] === \PHPStan\Php\PhpVersionFactory::MAX_PHP_VERSION, 'PT_PHP_VERSION_FACTORY_MAX_PHP_VERSION matches PhpVersionFactory::MAX_PHP_VERSION');
@@ -1172,6 +1230,23 @@ $covered[\PHPStan\Analyser\LoopWrittenVariableNames::class] = true;
 $covered[\PHPStan\Reflection\Php\PhpPropertyReflection::class] = true;
 $covered[\PHPStan\Reflection\Dummy\ChangedTypePropertyReflection::class] = true;
 $covered[\PHPStan\Reflection\ResolvedPropertyReflection::class] = true;
+// type-family.php drives the static combinator over its matrix and each
+// intersect and remove rule on its own, under the real names
+$covered[\PHPStan\Type\TypeCombinator::class] = true;
+$covered[\PHPStan\Type\Combinator\ExactIntersectRule::class] = true;
+$covered[\PHPStan\Type\Combinator\DuplicateIntersectRule::class] = true;
+$covered[\PHPStan\Type\Combinator\SubsumptionIntersectRule::class] = true;
+$covered[\PHPStan\Type\Combinator\OffsetValueLimitIntersectRule::class] = true;
+$covered[\PHPStan\Type\Combinator\TypeRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\SubsumptionRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\SubtractedMixedRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\ShapeRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\FiniteTypesRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\PeelUnionRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\DisjointFiniteUnionRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\IntegerUnionRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\AtOnceUnionRemoveRule::class] = true;
+$covered[\PHPStan\Type\Combinator\MixedUnionRemoveRule::class] = true;
 
 /** @return array<string, mixed> */
 function observeTypeFamily(string $mode): array
@@ -1232,7 +1307,7 @@ function observeTypeFamily(string $mode): array
 
 $typeFamilyPhp = observeTypeFamily('php');
 $typeFamilyNative = observeTypeFamily('native');
-foreach ([\PHPStan\Type\BooleanType::class, \PHPStan\Type\Constant\ConstantBooleanType::class, \PHPStan\Type\IntegerType::class, \PHPStan\Type\Constant\ConstantIntegerType::class, \PHPStan\Type\IntegerRangeType::class, \PHPStan\Type\StringType::class, \PHPStan\Type\Constant\ConstantStringType::class, \PHPStan\Type\ClassStringType::class, \PHPStan\Type\Generic\GenericClassStringType::class, \PHPStan\Type\FloatType::class, \PHPStan\Type\Constant\ConstantFloatType::class, \PHPStan\Type\FloatRangeType::class, \PHPStan\Type\NullType::class, \PHPStan\Type\VoidType::class, \PHPStan\Type\NeverType::class, \PHPStan\Type\MixedType::class, \PHPStan\Type\StrictMixedType::class, \PHPStan\Type\ObjectWithoutClassType::class, \PHPStan\Type\StaticType::class, \PHPStan\Type\ThisType::class, \PHPStan\Type\Generic\GenericStaticType::class, \PHPStan\Type\ObjectShapeType::class, \PHPStan\Type\NonexistentParentClassType::class, \PHPStan\Type\ArrayType::class, \PHPStan\Type\Accessory\NonEmptyArrayType::class, \PHPStan\Type\Accessory\AccessoryArrayListType::class, \PHPStan\Type\Accessory\OversizedArrayType::class, \PHPStan\Type\Accessory\HasOffsetType::class, \PHPStan\Type\Accessory\HasOffsetValueType::class, \PHPStan\Type\Accessory\AccessoryNumericStringType::class, \PHPStan\Type\Accessory\AccessoryNonEmptyStringType::class, \PHPStan\Type\Accessory\AccessoryNonFalsyStringType::class, \PHPStan\Type\Accessory\AccessoryLiteralStringType::class, \PHPStan\Type\Accessory\AccessoryLowercaseStringType::class, \PHPStan\Type\Accessory\AccessoryUppercaseStringType::class, \PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType::class, \PHPStan\Type\Accessory\HasMethodType::class, \PHPStan\Type\Accessory\HasPropertyType::class, \PHPStan\Type\ObjectType::class, \PHPStan\Type\Generic\GenericObjectType::class, \PHPStan\Type\Enum\EnumCaseObjectType::class, \PHPStan\Type\IterableType::class, \PHPStan\Type\CallableType::class, \PHPStan\Type\ClosureType::class, \PHPStan\Type\Constant\ConstantArrayType::class, \PHPStan\Type\UnionType::class, \PHPStan\Type\BenevolentUnionType::class, \PHPStan\Type\IntersectionType::class, \PHPStan\Type\ErrorType::class, \PHPStan\Type\CircularTypeAliasErrorType::class, \PHPStan\Type\Generic\AbsorbedTemplateArgumentType::class, \PHPStan\Type\NonAcceptingNeverType::class, \PHPStan\Type\StringAlwaysAcceptingObjectWithToStringType::class, \PHPStan\Type\StringNeverAcceptingObjectWithToStringType::class, \PHPStan\Type\ResourceType::class, \PHPStan\Type\TypeUtils::class, \PHPStan\Type\TypehintHelper::class, \PHPStan\Type\Generic\TemplateTypeVariance::class, \PHPStan\Type\Generic\TemplateTypeVarianceMap::class, \PHPStan\Type\Generic\TemplateTypeMap::class, \PHPStan\Type\Generic\TemplateTypeScope::class, \PHPStan\Type\Generic\TemplateTypeReference::class, \PHPStan\Type\Generic\TemplateTypeHelper::class, \PHPStan\Type\Generic\ArrayKeyTemplateHelper::class, \PHPStan\Type\KeyOfType::class, \PHPStan\Type\ValueOfType::class, \PHPStan\Type\OffsetAccessType::class, \PHPStan\Type\ClassConstantAccessType::class, \PHPStan\Type\NewObjectType::class, \PHPStan\Type\ConditionalType::class, \PHPStan\Type\ConditionalTypeForParameter::class, \PHPStan\Type\LateResolvableArrayShapeType::class, \PHPStan\Type\Generic\UnresolvedTemplateArgumentType::class, \PHPStan\Type\Generic\TemplateArrayType::class, \PHPStan\Type\Generic\TemplateBenevolentUnionType::class, \PHPStan\Type\Generic\TemplateBooleanType::class, \PHPStan\Type\Generic\TemplateConstantArrayType::class, \PHPStan\Type\Generic\TemplateConstantFloatType::class, \PHPStan\Type\Generic\TemplateConstantIntegerType::class, \PHPStan\Type\Generic\TemplateConstantStringType::class, \PHPStan\Type\Generic\TemplateFloatRangeType::class, \PHPStan\Type\Generic\TemplateFloatType::class, \PHPStan\Type\Generic\TemplateGenericObjectType::class, \PHPStan\Type\Generic\TemplateIntegerRangeType::class, \PHPStan\Type\Generic\TemplateIntegerType::class, \PHPStan\Type\Generic\TemplateIntersectionType::class, \PHPStan\Type\Generic\TemplateIterableType::class, \PHPStan\Type\Generic\TemplateMixedType::class, \PHPStan\Type\Generic\TemplateNullType::class, \PHPStan\Type\Generic\TemplateObjectShapeType::class, \PHPStan\Type\Generic\TemplateObjectType::class, \PHPStan\Type\Generic\TemplateObjectWithoutClassType::class, \PHPStan\Type\Generic\TemplateStrictMixedType::class, \PHPStan\Type\Generic\TemplateStringType::class, \PHPStan\Type\Generic\TemplateUnionType::class, \PHPStan\Type\Generic\TemplateTypeArgumentStrategy::class, \PHPStan\Type\Generic\TemplateTypeParameterStrategy::class, \PHPStan\Type\Generic\TemplateTypeFactory::class, \PHPStan\Type\Generic\TypeProjectionHelper::class, \PHPStan\Type\Constant\ConstantArrayTypeBuilder::class, \PHPStan\Type\UnionTypeHelper::class, \PHPStan\Type\CallableTypeHelper::class, \PHPStan\Type\Helper\GetTemplateTypeType::class, \PHPStan\Type\Generic\TemplateKeyOfType::class, \PHPStan\Rules\PhpDoc\UnresolvableTypeHelper::class, \PHPStan\Rules\RuleLevelHelper::class, \PHPStan\Reflection\Native\NativeParameterReflection::class, \PHPStan\Reflection\Type\CalledOnTypeUnresolvedMethodPrototypeReflection::class, \PHPStan\Reflection\Type\CalledOnTypeUnresolvedPropertyPrototypeReflection::class, \PHPStan\Reflection\Type\CallbackUnresolvedMethodPrototypeReflection::class, \PHPStan\Reflection\Type\CallbackUnresolvedPropertyPrototypeReflection::class, \PHPStan\Reflection\ResolvedMethodReflection::class, \PHPStan\Reflection\Dummy\ChangedTypeMethodReflection::class, \PHPStan\Reflection\Callables\SimpleImpurePoint::class, \PHPStan\Reflection\SideEffects::class, \PHPStan\Reflection\PassedByReference::class, \PHPStan\Reflection\Php\DummyParameter::class, \PHPStan\Reflection\Php\ExtendedDummyParameter::class, \PHPStan\Analyser\ArgumentsNormalizer::class, \PHPStan\Reflection\ParametersAcceptorSelector::class, \PHPStan\Reflection\Php\PhpParameterReflection::class, \PHPStan\Reflection\Native\ExtendedNativeParameterReflection::class, \PHPStan\Reflection\FunctionVariant::class, \PHPStan\Reflection\ExtendedFunctionVariant::class, \PHPStan\Reflection\ExtendedCallableFunctionVariant::class, \PHPStan\Reflection\ResolvedFunctionVariantWithOriginal::class, \PHPStan\Reflection\TrivialParametersAcceptor::class, \PHPStan\Reflection\Assertions::class, \PHPStan\Reflection\InitializerExprTypeResolver::class, \PHPStan\Type\ValueSet::class, \PHPStan\Analyser\Generics\TemplateArgumentConstraints::class, \PHPStan\Analyser\Generics\TemplateArgumentObserver::class, \PHPStan\Analyser\Generics\TemplateArgumentResolver::class, \PHPStan\Analyser\RicherScopeGetTypeHelper::class, \PHPStan\Analyser\NullsafeOperatorHelper::class, \PHPStan\Analyser\LoopWrittenVariableNames::class, \PHPStan\Reflection\Php\PhpPropertyReflection::class, \PHPStan\Reflection\Dummy\ChangedTypePropertyReflection::class, \PHPStan\Reflection\ResolvedPropertyReflection::class, \PHPStan\Type\StringSet::class] as $typeClass) {
+foreach ([\PHPStan\Type\BooleanType::class, \PHPStan\Type\Constant\ConstantBooleanType::class, \PHPStan\Type\IntegerType::class, \PHPStan\Type\Constant\ConstantIntegerType::class, \PHPStan\Type\IntegerRangeType::class, \PHPStan\Type\StringType::class, \PHPStan\Type\Constant\ConstantStringType::class, \PHPStan\Type\ClassStringType::class, \PHPStan\Type\Generic\GenericClassStringType::class, \PHPStan\Type\FloatType::class, \PHPStan\Type\Constant\ConstantFloatType::class, \PHPStan\Type\FloatRangeType::class, \PHPStan\Type\NullType::class, \PHPStan\Type\VoidType::class, \PHPStan\Type\NeverType::class, \PHPStan\Type\MixedType::class, \PHPStan\Type\StrictMixedType::class, \PHPStan\Type\ObjectWithoutClassType::class, \PHPStan\Type\StaticType::class, \PHPStan\Type\ThisType::class, \PHPStan\Type\Generic\GenericStaticType::class, \PHPStan\Type\ObjectShapeType::class, \PHPStan\Type\NonexistentParentClassType::class, \PHPStan\Type\ArrayType::class, \PHPStan\Type\Accessory\NonEmptyArrayType::class, \PHPStan\Type\Accessory\AccessoryArrayListType::class, \PHPStan\Type\Accessory\OversizedArrayType::class, \PHPStan\Type\Accessory\HasOffsetType::class, \PHPStan\Type\Accessory\HasOffsetValueType::class, \PHPStan\Type\Accessory\AccessoryNumericStringType::class, \PHPStan\Type\Accessory\AccessoryNonEmptyStringType::class, \PHPStan\Type\Accessory\AccessoryNonFalsyStringType::class, \PHPStan\Type\Accessory\AccessoryLiteralStringType::class, \PHPStan\Type\Accessory\AccessoryLowercaseStringType::class, \PHPStan\Type\Accessory\AccessoryUppercaseStringType::class, \PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType::class, \PHPStan\Type\Accessory\HasMethodType::class, \PHPStan\Type\Accessory\HasPropertyType::class, \PHPStan\Type\ObjectType::class, \PHPStan\Type\Generic\GenericObjectType::class, \PHPStan\Type\Enum\EnumCaseObjectType::class, \PHPStan\Type\IterableType::class, \PHPStan\Type\CallableType::class, \PHPStan\Type\ClosureType::class, \PHPStan\Type\Constant\ConstantArrayType::class, \PHPStan\Type\UnionType::class, \PHPStan\Type\BenevolentUnionType::class, \PHPStan\Type\IntersectionType::class, \PHPStan\Type\ErrorType::class, \PHPStan\Type\CircularTypeAliasErrorType::class, \PHPStan\Type\Generic\AbsorbedTemplateArgumentType::class, \PHPStan\Type\NonAcceptingNeverType::class, \PHPStan\Type\StringAlwaysAcceptingObjectWithToStringType::class, \PHPStan\Type\StringNeverAcceptingObjectWithToStringType::class, \PHPStan\Type\ResourceType::class, \PHPStan\Type\TypeUtils::class, \PHPStan\Type\TypehintHelper::class, \PHPStan\Type\Generic\TemplateTypeVariance::class, \PHPStan\Type\Generic\TemplateTypeVarianceMap::class, \PHPStan\Type\Generic\TemplateTypeMap::class, \PHPStan\Type\Generic\TemplateTypeScope::class, \PHPStan\Type\Generic\TemplateTypeReference::class, \PHPStan\Type\Generic\TemplateTypeHelper::class, \PHPStan\Type\Generic\ArrayKeyTemplateHelper::class, \PHPStan\Type\KeyOfType::class, \PHPStan\Type\ValueOfType::class, \PHPStan\Type\OffsetAccessType::class, \PHPStan\Type\ClassConstantAccessType::class, \PHPStan\Type\NewObjectType::class, \PHPStan\Type\ConditionalType::class, \PHPStan\Type\ConditionalTypeForParameter::class, \PHPStan\Type\LateResolvableArrayShapeType::class, \PHPStan\Type\Generic\UnresolvedTemplateArgumentType::class, \PHPStan\Type\Generic\TemplateArrayType::class, \PHPStan\Type\Generic\TemplateBenevolentUnionType::class, \PHPStan\Type\Generic\TemplateBooleanType::class, \PHPStan\Type\Generic\TemplateConstantArrayType::class, \PHPStan\Type\Generic\TemplateConstantFloatType::class, \PHPStan\Type\Generic\TemplateConstantIntegerType::class, \PHPStan\Type\Generic\TemplateConstantStringType::class, \PHPStan\Type\Generic\TemplateFloatRangeType::class, \PHPStan\Type\Generic\TemplateFloatType::class, \PHPStan\Type\Generic\TemplateGenericObjectType::class, \PHPStan\Type\Generic\TemplateIntegerRangeType::class, \PHPStan\Type\Generic\TemplateIntegerType::class, \PHPStan\Type\Generic\TemplateIntersectionType::class, \PHPStan\Type\Generic\TemplateIterableType::class, \PHPStan\Type\Generic\TemplateMixedType::class, \PHPStan\Type\Generic\TemplateNullType::class, \PHPStan\Type\Generic\TemplateObjectShapeType::class, \PHPStan\Type\Generic\TemplateObjectType::class, \PHPStan\Type\Generic\TemplateObjectWithoutClassType::class, \PHPStan\Type\Generic\TemplateStrictMixedType::class, \PHPStan\Type\Generic\TemplateStringType::class, \PHPStan\Type\Generic\TemplateUnionType::class, \PHPStan\Type\Generic\TemplateTypeArgumentStrategy::class, \PHPStan\Type\Generic\TemplateTypeParameterStrategy::class, \PHPStan\Type\Generic\TemplateTypeFactory::class, \PHPStan\Type\Generic\TypeProjectionHelper::class, \PHPStan\Type\Constant\ConstantArrayTypeBuilder::class, \PHPStan\Type\UnionTypeHelper::class, \PHPStan\Type\CallableTypeHelper::class, \PHPStan\Type\Helper\GetTemplateTypeType::class, \PHPStan\Type\Generic\TemplateKeyOfType::class, \PHPStan\Rules\PhpDoc\UnresolvableTypeHelper::class, \PHPStan\Rules\RuleLevelHelper::class, \PHPStan\Reflection\Native\NativeParameterReflection::class, \PHPStan\Reflection\Type\CalledOnTypeUnresolvedMethodPrototypeReflection::class, \PHPStan\Reflection\Type\CalledOnTypeUnresolvedPropertyPrototypeReflection::class, \PHPStan\Reflection\Type\CallbackUnresolvedMethodPrototypeReflection::class, \PHPStan\Reflection\Type\CallbackUnresolvedPropertyPrototypeReflection::class, \PHPStan\Reflection\ResolvedMethodReflection::class, \PHPStan\Reflection\Dummy\ChangedTypeMethodReflection::class, \PHPStan\Reflection\Callables\SimpleImpurePoint::class, \PHPStan\Reflection\SideEffects::class, \PHPStan\Reflection\PassedByReference::class, \PHPStan\Reflection\Php\DummyParameter::class, \PHPStan\Reflection\Php\ExtendedDummyParameter::class, \PHPStan\Analyser\ArgumentsNormalizer::class, \PHPStan\Reflection\ParametersAcceptorSelector::class, \PHPStan\Reflection\Php\PhpParameterReflection::class, \PHPStan\Reflection\Native\ExtendedNativeParameterReflection::class, \PHPStan\Reflection\FunctionVariant::class, \PHPStan\Reflection\ExtendedFunctionVariant::class, \PHPStan\Reflection\ExtendedCallableFunctionVariant::class, \PHPStan\Reflection\ResolvedFunctionVariantWithOriginal::class, \PHPStan\Reflection\TrivialParametersAcceptor::class, \PHPStan\Reflection\Assertions::class, \PHPStan\Reflection\InitializerExprTypeResolver::class, \PHPStan\Type\ValueSet::class, \PHPStan\Analyser\Generics\TemplateArgumentConstraints::class, \PHPStan\Analyser\Generics\TemplateArgumentObserver::class, \PHPStan\Analyser\Generics\TemplateArgumentResolver::class, \PHPStan\Analyser\RicherScopeGetTypeHelper::class, \PHPStan\Analyser\NullsafeOperatorHelper::class, \PHPStan\Analyser\LoopWrittenVariableNames::class, \PHPStan\Reflection\Php\PhpPropertyReflection::class, \PHPStan\Reflection\Dummy\ChangedTypePropertyReflection::class, \PHPStan\Reflection\ResolvedPropertyReflection::class, \PHPStan\Type\StringSet::class, \PHPStan\Type\ScalarUnion::class, \PHPStan\Type\Combinator\NumberUnionRule::class, \PHPStan\Type\Combinator\StringUnionRule::class, \PHPStan\Type\Combinator\BooleanUnionRule::class, \PHPStan\Type\Combinator\SingleValueUnionRule::class, \PHPStan\Type\Combinator\SubsumptionUnionRule::class, \PHPStan\Type\SubtractionAlgebra::class, \PHPStan\Type\ShapeUnionAlgebra::class, \PHPStan\Type\ObjectAlgebra::class, \PHPStan\Type\Generic\GenericObjectAlgebra::class, \PHPStan\Type\Combinator\ArrayUnion::class, \PHPStan\Type\Combinator\ShapeUnionRule::class, \PHPStan\Type\Combinator\FoldedShapeUnionRule::class, \PHPStan\Type\Combinator\GeneralArrayUnionRule::class, \PHPStan\Type\Combinator\MergedGeneralArrayUnionRule::class, \PHPStan\Type\Combinator\OverlappingArrayUnionRule::class, \PHPStan\Type\Combinator\AbsorbedArrayUnionRule::class, \PHPStan\Type\Combinator\IterableUnionRule::class, \PHPStan\Type\Combinator\ArrayWidening::class, \PHPStan\Type\Combinator\GeneralArrayWidening::class, \PHPStan\Type\Combinator\SameKeysShapeWidening::class, \PHPStan\Type\Combinator\SharedKeyShapeWidening::class, \PHPStan\Type\Combinator\OversizedArrayWidening::class, \PHPStan\Type\TypeCombinator::class, \PHPStan\Type\Combinator\ExactIntersectRule::class, \PHPStan\Type\Combinator\DuplicateIntersectRule::class, \PHPStan\Type\Combinator\SubsumptionIntersectRule::class, \PHPStan\Type\Combinator\OffsetValueLimitIntersectRule::class, \PHPStan\Type\Combinator\TypeRemoveRule::class, \PHPStan\Type\Combinator\SubsumptionRemoveRule::class, \PHPStan\Type\Combinator\SubtractedMixedRemoveRule::class, \PHPStan\Type\Combinator\ShapeRemoveRule::class, \PHPStan\Type\Combinator\FiniteTypesRemoveRule::class, \PHPStan\Type\Combinator\PeelUnionRemoveRule::class, \PHPStan\Type\Combinator\DisjointFiniteUnionRemoveRule::class, \PHPStan\Type\Combinator\IntegerUnionRemoveRule::class, \PHPStan\Type\Combinator\AtOnceUnionRemoveRule::class, \PHPStan\Type\Combinator\MixedUnionRemoveRule::class] as $typeClass) {
 	check(($typeFamilyPhp["native $typeClass"] ?? null) === false, "type-family.php php: $typeClass is the PHP twin");
 	check(($typeFamilyNative["native $typeClass"] ?? null) === true, "type-family.php native: $typeClass is the native class");
 	unset($typeFamilyPhp["native $typeClass"], $typeFamilyNative["native $typeClass"]);
@@ -4480,6 +4555,86 @@ check(
 	'VarAnnotationProcessor: the fixture exercises every arm: ' . json_encode(array_intersect_key($vapResults['php'], array_flip(['class / two docs / a b / by ref', 'file / string comments / a / by ref', 'file / overriding node / a / without', 'file / plain comment / a / by ref', 'file / positional / a b / by ref', 'file / positional / keyed / by ref']))),
 );
 check(($vapResults['php']['file / named / a / by ref'][1] ?? null) === true && ($vapResults['php']['class / positional / b / by ref'][2][0][1] ?? null) === 'string', 'VarAnnotationProcessor: the fixture assigns through named and positional tags: ' . json_encode([$vapResults['php']['file / named / a / by ref'] ?? null, $vapResults['php']['class / positional / b / by ref'] ?? null]));
+
+// ---- FlowSensitiveReads ----
+// isStraightLine() over statements in and out of loops, with the parent
+// types the ParentStmtTypesVisitor sets, and the bookkeeping of record() and
+// forget() across walks. withReachingWrites() and withSiteArguments() need
+// the markers of an observing walk: the NSRT corpus of walk-trace.php runs
+// them.
+$fsrStmt = static function (string $class, mixed $parentTypes): \PhpParser\Node\Stmt {
+	$stmt = match ($class) {
+		\PhpParser\Node\Stmt\While_::class => new \PhpParser\Node\Stmt\While_(new \PhpParser\Node\Expr\Variable('x')),
+		default => new \PhpParser\Node\Stmt\Expression(new \PhpParser\Node\Expr\Variable('x')),
+	};
+	if ($parentTypes !== null) {
+		$stmt->setAttribute(\PHPStan\Parser\ParentStmtTypesVisitor::ATTRIBUTE_NAME, $parentTypes);
+	}
+	return $stmt;
+};
+$fsrStmts = [
+	'top level' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, null),
+	'in a method' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Class_::class, \PhpParser\Node\Stmt\ClassMethod::class]),
+	'in an if' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Stmt\If_::class]),
+	'in a foreach' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Stmt\Foreach_::class, \PhpParser\Node\Stmt\If_::class]),
+	'in a for' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\For_::class]),
+	'in a do' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Do_::class]),
+	'in a closure' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [\PhpParser\Node\Stmt\Function_::class, \PhpParser\Node\Expr\Closure::class]),
+	'a while' => $fsrStmt(\PhpParser\Node\Stmt\While_::class, [\PhpParser\Node\Stmt\Function_::class]),
+	'lowercase name' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, ['phpparser\node\stmt\while_']),
+	'foreign entries' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, [1, null, ['x']]),
+	'not an array' => $fsrStmt(\PhpParser\Node\Stmt\Expression::class, 'PhpParser\Node\Stmt\While_'),
+];
+$fsrCalls = ['a' => new \PhpParser\Node\Expr\Variable('a'), 'b' => new \PhpParser\Node\Expr\Variable('b')];
+$fsrResults = [];
+foreach (['php' => \PHPStan\Analyser\Generics\FlowSensitiveReads::class, 'native' => \PHPStanTurbo\FlowSensitiveReads::class] as $side => $fsrClass) {
+	// each side unions and describes its own types
+	$fsrType = static fn (string $class, mixed ...$args) => $side === 'php' ? new $class(...$args) : new ('PHPStanTurbo\\' . substr($class, strrpos($class, '\\') + 1))(...$args);
+	$fsrPrecise = $side === 'php' ? \PHPStan\Type\VerbosityLevel::precise() : \PHPStanTurbo\VerbosityLevel::precise();
+	$r = [];
+	foreach ($fsrStmts as $label => $stmt) {
+		$r['isStraightLine ' . $label] = $fsrClass::isStraightLine($stmt, $vehScope);
+	}
+	$describeReads = static function (array $reads) use ($fsrCalls, $fsrPrecise): array {
+		$described = [];
+		foreach ($reads as $id => [$call, $type, $walk]) {
+			$described[array_search($call, $fsrCalls, true) . ($id === spl_object_id($call) ? '' : ' (foreign id)')] = [$type->describe($fsrPrecise), $walk];
+		}
+		ksort($described);
+		return $described;
+	};
+	$reads = new $fsrClass();
+	$steps = [
+		'walk 1' => static fn () => $reads->startWalk(),
+		'record a int' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\IntegerType::class)),
+		'record a string, same walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\StringType::class)),
+		'forget a, same walk' => static fn () => $reads->forget($fsrCalls['a']),
+		'record b null' => static fn () => $reads->record($fsrCalls['b'], $fsrType(\PHPStan\Type\NullType::class)),
+		'walk 2' => static fn () => $reads->startWalk(),
+		'forget b, later walk' => static fn () => $reads->forget($fsrCalls['b']),
+		'forget b again' => static fn () => $reads->forget($fsrCalls['b']),
+		'record a float, later walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\FloatType::class)),
+		'record a true, same walk' => static fn () => $reads->record($fsrCalls['a'], $fsrType(\PHPStan\Type\Constant\ConstantBooleanType::class, true)),
+	];
+	foreach ($steps as $label => $step) {
+		$step();
+		$r[$label] = $describeReads($reads->getReads());
+	}
+	$fsrResults[$side] = $r;
+}
+foreach ($fsrResults['php'] as $label => $described) {
+	check($described === ($fsrResults['native'][$label] ?? null), "FlowSensitiveReads parity ($label): " . json_encode($described) . ' vs ' . json_encode($fsrResults['native'][$label] ?? null));
+}
+check(
+	$fsrResults['php']['isStraightLine in a method'] === true
+	&& $fsrResults['php']['isStraightLine in a foreach'] === false
+	&& $fsrResults['php']['isStraightLine a while'] === false
+	&& $fsrResults['php']['record a string, same walk']['a'] === ['int|string', 1]
+	&& $fsrResults['php']['forget b, later walk'] === ['a' => ['int|string', 1]]
+	&& $fsrResults['php']['record a true, same walk']['a'] === ['float|true', 2],
+	'FlowSensitiveReads: the fixture exercises every arm: ' . json_encode($fsrResults['php']),
+);
+$covered[\PHPStan\Analyser\Generics\FlowSensitiveReads::class] = true;
 
 // ---- the analyser value classes ----
 // analyser-values.php builds the value objects on both sides from the same

@@ -28,7 +28,7 @@ class TooWideMethodReturnTypehintRuleTest extends RuleTestCase
 	{
 		// @phpstan-ignore argument.type
 		return new CompositeRule([
-			new TooWideMethodReturnTypehintRule($this->checkProtectedAndPublicMethods, new TooWideTypeCheck(new PropertyReflectionFinder(), $this->reportTooWideBool, $this->reportNestedTooWideType), new OverridableMemberHelper($this->projectType)),
+			new TooWideMethodReturnTypehintRule($this->checkProtectedAndPublicMethods, new TooWideTypeCheck(new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true), $this->reportTooWideBool, $this->reportNestedTooWideType), new OverridableMemberHelper($this->projectType)),
 			new TooWideTypeInOverridableMemberRule(),
 		]);
 	}

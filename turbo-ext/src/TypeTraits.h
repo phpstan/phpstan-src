@@ -166,6 +166,9 @@ zv::Val pt_type_call_parent(zend_class_entry *scope, zend_object *object, const 
 /* Class::method(...$args) on a class-map class; UNDEF = pending exception */
 zv::Val pt_type_call_static(int classIdx, const char *lcname, size_t len, uint32_t argc, zval *argv);
 
+/* BleedingEdgeToggle::isBleedingEdge(); false = pending exception */
+[[nodiscard]] bool pt_is_bleeding_edge(bool &out);
+
 /* new Class(...$args) on a class-map class, its constructor called when it
  * declares one; UNDEF = pending exception */
 zv::Val pt_type_new(int classIdx, uint32_t argc, zval *argv);
@@ -343,6 +346,9 @@ zv::Val pt_constant_float_cast_to_string(double value);
 [[nodiscard]] bool pt_float_range_bounds(zend_object *range, double &min, double &max);
 /* FloatRangeType::fromInterval($min, $max); UNDEF = pending exception */
 zv::Val pt_float_range_from_interval(double min, double max);
+/* FloatRangeType::toOrdinal($value) / ::fromOrdinal($ordinal) */
+zend_long pt_float_range_to_ordinal(double value);
+double pt_float_range_from_ordinal(zend_long ordinal);
 /* FloatRangeType::createAll{Smaller,Greater}Than[OrEqualTo]($value) */
 zv::Val pt_float_range_create_all(double value, bool greater, bool orEqual);
 
@@ -851,6 +857,26 @@ constexpr reg::Arg pt_callable_nullable_array_arg(const char *name)
 
 /* merged from the parallel port branch */
 /* {{{ helpers of the array-shape type (ConstantArrayType.cpp) */
+/* the reads ShapeUnionAlgebra.cpp makes of a ConstantArrayType (borrowed):
+ * $shape->getKeyTypes(), getValueTypes(), isOptionalKey($i),
+ * isUnsealed() / isList() (PT_TRI_*), count(getOptionalKeys()), the
+ * key value → index map of its keys, $keyType->getValue(),
+ * getOffsetValueType($offsetType), isKeyOrderKnown(), forgetKeyOrder(),
+ * sharesKeyOrderWith($other), mergeWith($other) — the native bodies for
+ * the class's own methods; UNDEF / false / -1 = pending exception */
+zv::Val pt_carr_key_types(zval *shape);
+zv::Val pt_carr_value_types(zval *shape);
+[[nodiscard]] bool pt_carr_is_optional_key(zval *shape, zend_long i, bool &out);
+zend_long pt_carr_is_unsealed(zval *shape);
+zend_long pt_carr_is_list(zval *shape);
+zend_long pt_carr_optional_key_count(zval *shape);
+zv::Val pt_carr_key_index_map(zval *shape);
+zv::Val pt_carr_key_value(zval *keyType);
+zv::Val pt_carr_offset_value_type(zval *shape, zval *offsetType);
+[[nodiscard]] bool pt_carr_is_key_order_known(zval *shape, bool &out);
+zv::Val pt_carr_forget_key_order(zval *shape);
+[[nodiscard]] bool pt_carr_shares_key_order_with(zval *shape, zval *other, bool &out);
+zv::Val pt_carr_merge_with(zval *shape, zval *other);
 /* ArrayTypeTrait's chunkArray() handler, for a class aliasing it (`use
  * ArrayTypeTrait { chunkArray as traitChunkArray; }`) */
 zif_handler pt_carr_array_trait_chunk_array_handler();
@@ -1745,7 +1771,7 @@ void ZEND_FASTCALL pt_type_try_null_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_subtraction_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_subtraction_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 
-/* tryUnion() of ConstantArrayType: ArrayAlgebra::tryUnionConstantArray($this, $otherType) */
+/* tryUnion() of ConstantArrayType: ShapeUnionAlgebra::tryUnion($this, $otherType) */
 void ZEND_FASTCALL pt_type_constant_array_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
 
 /* tryUnion() of HasOffsetValueType: ArrayAlgebra::tryUnionHasOffsetValue($this, $otherType) */
@@ -1760,6 +1786,13 @@ void ZEND_FASTCALL pt_type_intersection_try_union_handler(INTERNAL_FUNCTION_PARA
 void ZEND_FASTCALL pt_type_array_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_iterable_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 void ZEND_FASTCALL pt_type_generic_class_string_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
+
+/* tryUnion() and tryIntersect() of GenericObjectType:
+ * GenericObjectAlgebra::tryUnion($this, $otherType) / ::tryIntersect() */
+void ZEND_FASTCALL pt_type_generic_object_try_union_handler(INTERNAL_FUNCTION_PARAMETERS);
+void ZEND_FASTCALL pt_type_generic_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
+/* tryIntersect() of ObjectType: ObjectAlgebra::tryIntersect($this, $otherType) */
+void ZEND_FASTCALL pt_type_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS);
 
 /* tryIntersect() of ConstantArrayType and OversizedArrayType:
  * ArrayAlgebra::tryIntersectConstantArray($this, $otherType) / ::tryIntersectOversizedArray() */

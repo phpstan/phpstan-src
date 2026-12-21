@@ -58,6 +58,7 @@ use PHPStan\Analyser\VirtualAssignNodeCallback;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ExistingArrayDimFetch;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
@@ -133,8 +134,11 @@ final class AssignHandler implements ExprHandler
 
 	private const DESTRUCTURED_VARIABLES_LIMIT = 8;
 
-	/** The most members of a union receiver a value read from it is tied to. */
-	private const RECEIVER_MEMBERS_LIMIT = 8;
+	/** The most members of a variable picking a read that the value read is tied to. */
+	private const PICKER_MEMBERS_LIMIT = 8;
+
+	/** Evaluations of one read for the members of all the variables picking it. */
+	private const PICKER_EVALUATIONS_LIMIT = 16;
 
 	private const ASSIGN_OP_BINARY_OPS = [
 		Expr\AssignOp\BitwiseAnd::class => Expr\BinaryOp\BitwiseAnd::class,
@@ -259,6 +263,11 @@ final class AssignHandler implements ExprHandler
 			$context,
 		);
 		$scope = $result->getScope();
+
+		if ($expr instanceof AssignRef && $expr->var instanceof Variable && is_string($expr->var->name)) {
+			// bound to another reference, the variable no longer is the one a closure's by-ref use writes to
+			$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($expr->var->name));
+		}
 
 		if (
 			$expr instanceof AssignRef
@@ -1255,9 +1264,7 @@ final class AssignHandler implements ExprHandler
 				if ($assignedExpr instanceof Ternary) {
 					// a short ternary's truthy arm is its condition
 					$if = $assignedExpr->if;
-					if ($if === null) {
-						$if = $assignedExpr->cond;
-					}
+					$if ??= $assignedExpr->cond;
 					// the walk already evaluated the arms on the cond-filtered
 					// scopes - read the captured results instead of re-walking
 					$capturedTernary = $this->ternaryHandler->getCapturedResults($assignedExpr);
@@ -1329,9 +1336,9 @@ final class AssignHandler implements ExprHandler
 
 				$conditionalExpressions = $this->processDerivedConditionalExpressionsAfterAssign($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $conditionalExpressions, $assignedExpr, $type, $impurePoints);
 
-				$receiverMemberHolders = $this->createReceiverMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $assignedExpr, $type, false);
-				if ($receiverMemberHolders !== []) {
-					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $receiverMemberHolders]);
+				$pickerMemberHolders = $this->createPickerMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $var->name, [$var->name], $assignedExpr, $type, false);
+				if ($pickerMemberHolders !== []) {
+					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $pickerMemberHolders]);
 				}
 
 				$truthyType = TypeCombinator::removeFalsey($type);
@@ -2378,9 +2385,7 @@ final class AssignHandler implements ExprHandler
 		TrinaryLogic $holderCertainty,
 	): array
 	{
-		if (!isset($conditionalExpressions[$holderExprString])) {
-			$conditionalExpressions[$holderExprString] = [];
-		}
+		$conditionalExpressions[$holderExprString] ??= [];
 
 		$holder = new ConditionalExpressionHolder([
 			'$' . $variableName => ExpressionTypeHolder::createYes(new Variable($variableName), $variableType),
@@ -2669,69 +2674,106 @@ final class AssignHandler implements ExprHandler
 	}
 
 	/**
-	 * A value read from a call on a union receiver is what the call returns for the member
-	 * the receiver is: after `$value = $box->first()` on `IntBox|StringBox`, `$value` is int
-	 * wherever `$box` is IntBox. A call checked once per member of its receiver, like
-	 * `$box->take($value)`, then reads `$value` as it reads `$box->first()` written inline.
-	 * With $readsIterableValue, the variable is the value iterated from what the call returns.
+	 * A value read through a variable that picks among a few members is what the read gives
+	 * for the member the variable is. Such a variable is the receiver of the call read, as
+	 * `$box` in `$box->first()` on `IntBox|StringBox`, or the array or the key an offset is
+	 * read by, as `$entry` in `$entry['elements']` on a union of constant arrays or `$type`
+	 * in `$types[$type]['class']` with `$type` one of a few values. After
+	 * `$value = $box->first()`, `$value` is int wherever `$box` is IntBox, so a call checked
+	 * once per member of its receiver, like `$box->take($value)`, reads `$value` as it reads
+	 * `$box->first()` written inline. A picker the statement writes, or the read itself
+	 * changes, is not tied. With $readsIterableValue, the variable is the value iterated
+	 * from what the read gives.
 	 *
+	 * @param list<string> $writtenVariableNames
 	 * @return array<string, ConditionalExpressionHolder>
 	 */
-	public function createReceiverMemberConditionalExpressionHolders(
+	public function createPickerMemberConditionalExpressionHolders(
 		NodeScopeResolver $nodeScopeResolver,
 		MutatingScope $scope,
+		MutatingScope $scopeAfterRead,
 		string $variableName,
+		array $writtenVariableNames,
 		Expr $readExpr,
 		Type $readType,
 		bool $readsIterableValue,
 	): array
 	{
+		if ($readExpr instanceof Expr\AssignOp) {
+			return [];
+		}
+
+		/** @var array<string, list<Type>> $pickers */
+		$pickers = [];
+		// the receiver a call on it is checked against the members of - see CallMethodsRule
+		$receiver = null;
 		if ($readExpr instanceof MethodCall) {
 			$receiver = $readExpr->var;
 		} elseif ($readExpr instanceof StaticCall && $readExpr->class instanceof Expr) {
 			$receiver = $readExpr->class;
-		} else {
-			return [];
 		}
 		if (
-			!$readExpr->name instanceof Node\Identifier
-			|| !$receiver instanceof Variable
-			|| !is_string($receiver->name)
-			|| $receiver->name === $variableName
-			|| $scope->hasVariableType($receiver->name)->no()
+			$receiver instanceof Variable
+			&& is_string($receiver->name)
+			&& $readExpr->name instanceof Node\Identifier
+			&& !$scope->hasVariableType($receiver->name)->no()
 		) {
-			return [];
+			$receiverType = $scope->getVariableType($receiver->name);
+			if ($receiverType instanceof UnionType && !$receiverType instanceof BenevolentUnionType && !$receiverType instanceof TemplateType) {
+				$pickers[$receiver->name] = $receiverType->getTypes();
+			}
 		}
-
-		// the members a call on the receiver is checked against - see CallMethodsRule
-		$receiverType = $scope->getVariableType($receiver->name);
-		if (!$receiverType instanceof UnionType || $receiverType instanceof BenevolentUnionType || $receiverType instanceof TemplateType) {
-			return [];
-		}
-		$members = $receiverType->getTypes();
-		if (count($members) > self::RECEIVER_MEMBERS_LIMIT) {
-			return [];
+		foreach ((new NodeFinder())->findInstanceOf([$readExpr], ArrayDimFetch::class) as $fetch) {
+			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name) && !$scope->hasExpressionType($fetch->var)->no()) {
+				$keys = $nodeScopeResolver->requireScopeStateType($fetch->dim, $scope)->getFiniteTypes();
+				if (count($keys) >= 2 && $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays() !== []) {
+					$pickers[$fetch->dim->name] ??= $keys;
+				}
+			}
+			if (!$fetch->var instanceof Variable || !is_string($fetch->var->name)) {
+				continue;
+			}
+			$arrays = $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays();
+			if (count($arrays) < 2) {
+				continue;
+			}
+			$pickers[$fetch->var->name] ??= $arrays;
 		}
 
 		$variableType = $readsIterableValue ? $scope->getIterableValueType($readType) : $readType;
 		$holders = [];
-		foreach ($members as $member) {
-			$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($receiver, new TypeExpr($member)));
-			$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
-			if ($readsIterableValue) {
-				$memberType = $memberScope->getIterableValueType($memberType);
-			}
-			// a member without the method reads as an error type, which leaves the variable as it is
-			$memberType = TypeCombinator::intersect($memberType, $variableType);
-			if ($memberType->equals($variableType)) {
+		$evaluations = 0;
+		foreach ($pickers as $pickerName => $members) {
+			$picker = new Variable($pickerName);
+			if (
+				count($members) > self::PICKER_MEMBERS_LIMIT
+				|| in_array($pickerName, $writtenVariableNames, true)
+				|| !$nodeScopeResolver->requireScopeStateType($picker, $scopeAfterRead)->equals($nodeScopeResolver->requireScopeStateType($picker, $scope))
+			) {
 				continue;
 			}
+			foreach ($members as $member) {
+				if (++$evaluations > self::PICKER_EVALUATIONS_LIMIT) {
+					return $holders;
+				}
+				// what the scope remembers about the read, like `$types[$type]` after an isset(), is for all the members
+				$memberScope = $scope->filterByTruthyValue(new Expr\BinaryOp\Identical($picker, new TypeExpr($member)))->invalidateExpression($picker, true);
+				$memberType = $nodeScopeResolver->readScopeStateOrSyntheticType($readExpr, $memberScope);
+				if ($readsIterableValue) {
+					$memberType = $memberScope->getIterableValueType($memberType);
+				}
+				// a member without the method reads as an error type, which leaves the variable as it is
+				$memberType = TypeCombinator::intersect($memberType, $variableType);
+				if ($memberType->equals($variableType)) {
+					continue;
+				}
 
-			$holder = new ConditionalExpressionHolder(
-				['$' . $receiver->name => ExpressionTypeHolder::createYes($receiver, $member)],
-				ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
-			);
-			$holders[$holder->getKey()] = $holder;
+				$holder = new ConditionalExpressionHolder(
+					['$' . $pickerName => ExpressionTypeHolder::createYes($picker, $member)],
+					ExpressionTypeHolder::createYes(new Variable($variableName), $memberType),
+				);
+				$holders[$holder->getKey()] = $holder;
+			}
 		}
 
 		return $holders;
@@ -2864,21 +2906,15 @@ final class AssignHandler implements ExprHandler
 
 		// after `$c = $c->parent` the expression `$c->parent` names the new value's
 		// property, not the one the narrowing was about
-		foreach ((new NodeFinder())->findInstanceOf([$expr], Variable::class) as $readVariable) {
-			if ($readVariable->name === $variableName) {
-				return false;
-			}
-		}
-
 		if ($expr instanceof Variable) {
-			return is_string($expr->name);
+			return is_string($expr->name) && $expr->name !== $variableName;
 		}
 
 		if (
 			$expr instanceof PropertyFetch
 			|| $expr instanceof ArrayDimFetch
 		) {
-			return true;
+			return !self::readsVariable($expr, $variableName);
 		}
 
 		if (
@@ -2897,10 +2933,22 @@ final class AssignHandler implements ExprHandler
 			// falsey-scalar loop producing `$this->nullable() === null` narrowings), the
 			// projection would survive across subsequent reassignments of the target
 			// expression and wrongly re-narrow fresh calls — so skip it.
-			return $expr !== $assignedExpr;
+			return $expr !== $assignedExpr && !self::readsVariable($expr, $variableName);
 		}
 
-		return count($rhsImpurePoints) === 0;
+		return count($rhsImpurePoints) === 0 && !self::readsVariable($expr, $variableName);
+	}
+
+	/** Searched last, as the checks before it settle most expressions without walking them. */
+	private static function readsVariable(Expr $expr, string $variableName): bool
+	{
+		foreach ((new NodeFinder())->findInstanceOf([$expr], Variable::class) as $readVariable) {
+			if ($readVariable->name === $variableName) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -3097,6 +3145,7 @@ final class AssignHandler implements ExprHandler
 		}
 
 		$lastDimKey = array_key_last($dimFetchStack);
+		$firstKeyReadingRoot = $this->findFirstKeyReadingWrittenRoot($dimFetchStack, $scope);
 		$computedContainerValues = [];
 		$writeBases = [];
 		foreach (array_reverse($offsetTypes) as $i => [$offsetType, $writtenDimFetch]) {
@@ -3112,6 +3161,7 @@ final class AssignHandler implements ExprHandler
 				$offsetType !== null
 				&& !($i === 0 && $this->writesShapeAtLiteralKey($offsetValueType, $writtenDimFetch))
 				&& $this->denotesSameOffsetEveryTime($writtenDimFetch, $storage)
+				&& ($firstKeyReadingRoot === null || $lastDimKey - $i < $firstKeyReadingRoot)
 			) {
 				$writeBaseExpr = new OffsetWriteBaseExpr($writtenDimFetch);
 				if ($writeBaseScope->hasExpressionType($writeBaseExpr)->yes()) {
@@ -3181,7 +3231,7 @@ final class AssignHandler implements ExprHandler
 
 		$additionalExpressions = [];
 		foreach ($dimFetchStack as $key => $dimFetch) {
-			if ($dimFetch->dim === null) {
+			if ($dimFetch->dim === null || ($firstKeyReadingRoot !== null && $key >= $firstKeyReadingRoot)) {
 				continue;
 			}
 
@@ -3202,6 +3252,31 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return [$valueToWrite, array_merge($additionalExpressions, $writeBases)];
+	}
+
+	/**
+	 * The position in the chain, innermost link first, of the first link whose key
+	 * reads the variable or property the write changes, like `$list[count($list)]`:
+	 * after the write the key can evaluate to another offset, so that link and every
+	 * link around it no longer denote the written offset. Null when no key does.
+	 *
+	 * @param non-empty-list<ArrayDimFetch> $dimFetchStack
+	 */
+	private function findFirstKeyReadingWrittenRoot(array $dimFetchStack, MutatingScope $scope): ?int
+	{
+		$root = $dimFetchStack[0]->var;
+		$rootKey = $scope->getNodeKey($root);
+		foreach ($dimFetchStack as $key => $dimFetch) {
+			$dim = $dimFetch->dim;
+			if ($dim === null || $dim instanceof Node\Scalar\String_ || $dim instanceof Node\Scalar\Int_) {
+				continue;
+			}
+			if (ScopeOps::shouldInvalidateExpression($scope, $this->exprPrinter, $rootKey, $root, $dim, $scope->getNodeKey($dim))) {
+				return $key;
+			}
+		}
+
+		return null;
 	}
 
 	/**

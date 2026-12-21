@@ -64,4 +64,72 @@ class PhpVersionsTest extends TestCase
 		];
 	}
 
+	#[DataProvider('dataProducesWarningForFinalMethodMadePrivateByTraitAlias')]
+	public function testProducesWarningForFinalMethodMadePrivateByTraitAlias(TrinaryLogic $expected, Type $versionType): void
+	{
+		$phpVersions = new PhpVersions($versionType);
+		$this->assertSame(
+			$expected->describe(),
+			$phpVersions->producesWarningForFinalMethodMadePrivateByTraitAlias()->describe(),
+		);
+	}
+
+	public static function dataProducesWarningForFinalMethodMadePrivateByTraitAlias(): iterable
+	{
+		yield [
+			TrinaryLogic::createNo(),
+			new ConstantIntegerType(80301),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			new ConstantIntegerType(80302),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			new ConstantIntegerType(80310),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			new ConstantIntegerType(80316),
+		];
+
+		yield [
+			TrinaryLogic::createNo(),
+			new ConstantIntegerType(80317),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			new ConstantIntegerType(80400),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			new ConstantIntegerType(80403),
+		];
+
+		yield [
+			TrinaryLogic::createNo(),
+			new ConstantIntegerType(80404),
+		];
+
+		yield [
+			TrinaryLogic::createYes(),
+			IntegerRangeType::fromInterval(80302, 80316),
+		];
+
+		yield [
+			TrinaryLogic::createMaybe(),
+			IntegerRangeType::fromInterval(80300, 80399),
+		];
+
+		yield [
+			TrinaryLogic::createNo(),
+			IntegerRangeType::fromInterval(80500, null),
+		];
+	}
+
 }

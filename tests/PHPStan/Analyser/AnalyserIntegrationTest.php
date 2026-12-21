@@ -13,6 +13,7 @@ use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPUnit\Framework\Attributes\CoversNothing;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use function array_map;
 use function array_unique;
 use function array_values;
@@ -1111,7 +1112,7 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-8082.php');
 		$this->assertSame(
-			[],
+			['Trait Bug8082\\TraitUsesSelf uses itself.'],
 			$this->uniqueErrorMessages($errors),
 		);
 	}
@@ -1121,7 +1122,25 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-8082-trait-cycle.php');
 		$this->assertSame(
-			[],
+			[
+				'Trait Bug8082TraitCycle\\TraitA uses Bug8082TraitCycle\\TraitB, which uses Bug8082TraitCycle\\TraitA.',
+				'Trait Bug8082TraitCycle\\TraitB uses Bug8082TraitCycle\\TraitA, which uses Bug8082TraitCycle\\TraitB.',
+			],
+			$this->uniqueErrorMessages($errors),
+		);
+	}
+
+	public function testTraitCycleMembers(): void
+	{
+		// crash: the members of a trait on a cycle use the members of the other trait
+		$errors = $this->runAnalyse(__DIR__ . '/data/trait-cycle-members.php');
+		$this->assertSame(
+			[
+				'Trait TraitCycleMembers\\TraitA uses TraitCycleMembers\\TraitB, which uses TraitCycleMembers\\TraitA.',
+				'Trait TraitCycleMembers\\TraitB uses TraitCycleMembers\\TraitA, which uses TraitCycleMembers\\TraitB.',
+				// a trait on a cycle uses no traits, so the class gets the members of TraitA only
+				'Access to an undefined property TraitCycleMembers\\UsesCycle::$b.',
+			],
 			$this->uniqueErrorMessages($errors),
 		);
 	}
@@ -1131,7 +1150,10 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/circular-parent-class.php');
 		$this->assertSame(
-			[],
+			[
+				'Class CircularParentClass\\Foo extends CircularParentClass\\Bar, which extends CircularParentClass\\Foo.',
+				'Class CircularParentClass\\Bar extends CircularParentClass\\Foo, which extends CircularParentClass\\Bar.',
+			],
 			$this->uniqueErrorMessages($errors),
 		);
 	}
@@ -1149,7 +1171,8 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 	{
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-7787.php');
-		$this->assertCount(0, $errors);
+		$this->assertCount(1, $errors);
+		$this->assertSame('Class Bug7787\TestClass extends itself.', $errors[0]->getMessage());
 	}
 
 	public function testBug3865(): void
@@ -1240,6 +1263,7 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 	{
 		return [
 			__DIR__ . '/../../../conf/bleedingEdge.neon',
+			__DIR__ . '/bug-16052.neon',
 		];
 	}
 
@@ -1909,6 +1933,18 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertNoErrors($errors);
 	}
 
+	public function testBug16020(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16020.php');
+		$this->assertCount(16, $errors);
+		for ($i = 1; $i <= 15; $i++) {
+			$this->assertSame(sprintf('Property Bug16020\\Child::$p%d is never read, only written.', $i), $errors[$i - 1]->getMessage());
+			$this->assertSame($i + 11, $errors[$i - 1]->getLine());
+		}
+		$this->assertSame('Value assigned to $body[$key] is never read.', $errors[15]->getMessage());
+		$this->assertSame(32, $errors[15]->getLine());
+	}
+
 	public function testReflectionMethodOfClassStringOfNonExistentClass(): void
 	{
 		$errors = $this->runAnalyse(__DIR__ . '/data/reflection-method-of-class-string-of-non-existent-class.php');
@@ -1928,6 +1964,31 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertSame(12, $errors[1]->getLine());
 		$this->assertSame('Foreach value variable $item is never read.', $errors[2]->getMessage());
 		$this->assertSame(16, $errors[2]->getLine());
+	}
+
+	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order.
+	// PHPUnit 9 reads the annotation and would otherwise re-include every file the parent process loaded,
+	// fixtures that fail to load on purpose among them; PHPUnit 10+ does not preserve global state by default
+	/**
+	 * @preserveGlobalState disabled
+	 */
+	#[RunInSeparateProcess]
+	public function testBug16052(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16052.php');
+		$this->assertNoErrors($errors);
+	}
+
+	public function testDeclareStrictTypesInMethod(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/declare-strict-types-in-method.php');
+		$this->assertCount(3, $errors);
+		$this->assertSame('Declare strict_types must be the very first statement.', $errors[0]->getMessage());
+		$this->assertSame(10, $errors[0]->getLine());
+		$this->assertSame('Declare strict_types must be the very first statement.', $errors[1]->getMessage());
+		$this->assertSame(15, $errors[1]->getLine());
+		$this->assertSame('Method DeclareStrictTypesInMethod\Foo::doBar() should return int but return statement is missing.', $errors[2]->getMessage());
+		$this->assertSame(15, $errors[2]->getLine());
 	}
 
 	/**

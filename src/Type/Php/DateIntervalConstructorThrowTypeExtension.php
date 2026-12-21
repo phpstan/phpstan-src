@@ -7,11 +7,10 @@ use PhpParser\Node\Expr\StaticCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicStaticMethodThrowTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeCombinator;
 use Throwable;
 use function count;
 
@@ -31,24 +30,17 @@ final class DateIntervalConstructorThrowTypeExtension implements DynamicStaticMe
 			return $methodReflection->getThrowType();
 		}
 
-		$valueType = $scope->getType($args[0]->value);
-		$constantStrings = $valueType->getConstantStrings();
-
-		foreach ($constantStrings as $constantString) {
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static function (ConstantStringType $constantString): bool {
 			try {
 				new DateInterval($constantString->getValue());
 			} catch (Throwable) {
-				return $this->exceptionType($scope);
+				return false;
 			}
 
-			$valueType = TypeCombinator::remove($valueType, $constantString);
-		}
+			return true;
+		});
 
-		if (!$valueType instanceof NeverType) {
-			return $this->exceptionType($scope);
-		}
-
-		return null;
+		return $accepted ? null : $this->exceptionType($scope);
 	}
 
 	private function exceptionType(Scope $scope): Type

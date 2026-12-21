@@ -32,9 +32,7 @@ final class MissingCheckedExceptionInThrowsCheck
 	 */
 	public function check(?Type $throwType, array $throwPoints): array
 	{
-		if ($throwType === null) {
-			$throwType = new NeverType();
-		}
+		$throwType ??= new NeverType();
 
 		$classes = [];
 		foreach ($throwPoints as $throwPoint) {

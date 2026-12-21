@@ -2,6 +2,7 @@
 
 namespace PHPStan\Reflection\Type;
 
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
 use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\ClassMemberReflection;
@@ -17,6 +18,7 @@ use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_map;
+use function array_merge;
 use function count;
 use function implode;
 use function is_bool;
@@ -24,6 +26,11 @@ use function is_bool;
 #[ReferencedByTurboExtension(key: 'unionTypeMethodReflection')]
 final class UnionTypeMethodReflection implements ExtendedMethodReflection
 {
+
+	/** @var list<ExtendedParametersAcceptor>|null */
+	private ?array $variants = null;
+
+	private ?ExtendedMethodReflection $mostRestrictive = null;
 
 	/**
 	 * @param non-empty-list<ExtendedMethodReflection> $methods
@@ -42,7 +49,11 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getDeclaringClass(): ClassReflection
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->getDeclaringClass();
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			return $this->methods[0]->getDeclaringClass();
+		}
+
+		return $this->getMostRestrictive()->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -58,12 +69,32 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function isPrivate(): bool
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPrivate();
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			foreach ($this->methods as $method) {
+				if ($method->isPrivate()) {
+					return true;
+				}
+			}
+
+			return false;
+		}
+
+		return $this->getMostRestrictive()->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->methods)->isPublic();
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			foreach ($this->methods as $method) {
+				if (!$method->isPublic()) {
+					return false;
+				}
+			}
+
+			return true;
+		}
+
+		return $this->getMostRestrictive()->isPublic();
 	}
 
 	public function getName(): string
@@ -78,10 +109,20 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getVariants(): array
 	{
+		if (!BleedingEdgeToggle::isBleedingEdge()) {
+			$variants = array_merge(...array_map(static fn (MethodReflection $method) => $method->getVariants(), $this->methods));
+
+			return [ParametersAcceptorSelector::combineAcceptors($variants)];
+		}
+
+		if ($this->variants !== null) {
+			return $this->variants;
+		}
+
 		// the call has to suit the method of every member, any variant of each one
 		$acceptors = array_map(static fn (MethodReflection $method) => ParametersAcceptorSelector::combineAcceptors($method->getVariants()), $this->methods);
 
-		return [ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors)];
+		return $this->variants = [ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors)];
 	}
 
 	public function getOnlyVariant(): ExtendedParametersAcceptor
@@ -193,10 +234,9 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getAsserts(): Assertions
 	{
-		$assertions = Assertions::createEmpty();
-
+		$assertions = null;
 		foreach ($this->methods as $method) {
-			$assertions = $assertions->intersect($method->getAsserts());
+			$assertions = $assertions === null ? $method->getAsserts() : $assertions->intersect($method->getAsserts());
 		}
 
 		return $assertions;
@@ -209,7 +249,19 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 
 	public function getSelfOutType(): ?Type
 	{
-		return null;
+		// the receiver is now what one of the members left it as; a member without
+		// @phpstan-self-out leaves its own part as it was, which no type here describes
+		$types = [];
+		foreach ($this->methods as $method) {
+			$type = $method->getSelfOutType();
+			if ($type === null) {
+				return null;
+			}
+
+			$types[] = $type;
+		}
+
+		return TypeCombinator::union(...$types);
 	}
 
 	public function returnsByReference(): TrinaryLogic
@@ -235,6 +287,12 @@ final class UnionTypeMethodReflection implements ExtendedMethodReflection
 	public function getResolvedPhpDoc(): ?ResolvedPhpDocBlock
 	{
 		return $this->methods[0]->getResolvedPhpDoc();
+	}
+
+	/** The member whose visibility stands for the union, found once (see UnionTypeMemberVisibility). */
+	private function getMostRestrictive(): ExtendedMethodReflection
+	{
+		return $this->mostRestrictive ??= UnionTypeMemberVisibility::getMostRestrictive($this->methods);
 	}
 
 }

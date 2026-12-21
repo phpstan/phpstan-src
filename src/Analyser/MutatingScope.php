@@ -127,9 +127,9 @@ use function array_last;
 use function array_map;
 use function array_merge;
 use function array_pop;
+use function array_reverse;
 use function array_shift;
 use function array_slice;
-use function array_unshift;
 use function array_values;
 use function count;
 use function ctype_alnum;
@@ -166,6 +166,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 {
 
 	private const COMPLEX_UNION_TYPE_MEMBER_LIMIT = 8;
+
+	/** Known values of a key that narrowing the value at it narrows the key to some of. */
+	private const OFFSET_KEYS_LIMIT = 8;
 
 	/** Distinct name/namespace combinations getGlobalConstantType() remembers the expression keys of. */
 	private const GLOBAL_CONSTANT_FETCH_KEYS_LIMIT = 8192;
@@ -354,12 +357,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $this->scopeFactory->create(
 			$this->context,
 			true,
-			null,
-			null,
+			$this->getFunction(),
+			$this->getNamespace(),
 			$this->expressionTypes,
 			$this->nativeExpressionTypes,
-			templateArgumentFrame: $this->templateArgumentFrame,
-			templateArgumentConstraints: $this->templateArgumentConstraints,
+			$this->conditionalExpressions,
+			$this->inClosureBindScopeClasses,
+			$this->anonymousFunctionReflection,
+			$this->isInFirstLevelStatement(),
+			$this->currentlyAssignedExpressions,
+			$this->currentlyAllowedUndefinedExpressions,
+			$this->inFunctionCallsStack,
+			$this->afterExtractCall,
+			$this->parentScope,
+			$this->nativeTypesPromoted,
+			$this->templateArgumentFrame,
+			$this->templateArgumentConstraints,
 		);
 	}
 
@@ -1602,13 +1615,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// raw own type keeping void without any keep-void marker on the node.
 		$storage = $this->services->expressionResultStorageStack->getCurrent();
 		$result = $storage?->findExpressionResult($node);
-		if ($result === null) {
-			$result = $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
-				$node,
-				$this->toWalkScope(),
-				$storage !== null ? $storage->duplicate() : new ExpressionResultStorage(),
-			);
-		}
+		$result ??= $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
+			$node,
+			$this->toWalkScope(),
+			$storage !== null ? $storage->duplicate() : new ExpressionResultStorage(),
+		);
 
 		return $result->getKeepVoidType($this->nativeTypesPromoted);
 	}
@@ -3065,11 +3076,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	public static function intersectButNotNever(Type $nativeType, Type $inferredType): Type
 	{
-		if ($nativeType->isSuperTypeOf($inferredType)->no()) {
+		$isSuperType = $nativeType->isSuperTypeOf($inferredType);
+		if ($isSuperType->no()) {
 			return $nativeType;
 		}
 
-		$result = TypeCombinator::intersect($nativeType, $inferredType);
+		// the inferred type is kept also when it holds the native type, as Foo<*>
+		// holds the raw Foo, because it says more - unless the two merge into one
+		// type, as an explicit mixed wins over an implicit one
+		$result = $isSuperType->yes()
+			? $inferredType->tryIntersect($nativeType) ?? $nativeType->tryIntersect($inferredType) ?? $inferredType
+			: TypeCombinator::intersect($nativeType, $inferredType);
 		if ($result instanceof NeverType) {
 			// the inferred type says no value is ever produced - the native
 			// type's nullability must not resurrect one
@@ -3866,6 +3883,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						}
 					} elseif ($certainty->yes() && $type->isNull()->no()) {
 						$varType = self::removeArraysWithoutOffsetValueType($varType, $dimType, $type);
+						$this->narrowKeyToOffsetsWithValueType($expr->dim, $exprVarType, $type);
 					}
 
 					$this->specifyExpressionTypeInPlace(
@@ -4182,25 +4200,46 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
-	 * Keys of $expr and of the objects it is fetched on, each with the property names
-	 * that lead from there to $expr.
+	 * Keys of $expr and of the objects it is fetched on, each with the number of property
+	 * fetches that lead from there to $expr, see getPropertyFetchChainNames(). Only the
+	 * counts: a deep chain has as many prefixes as names, and few prefixes are looked up.
 	 *
-	 * @return array<string, list<Node\Identifier>>
+	 * @return array<string, int>
 	 */
 	private function getPropertyFetchChainPrefixes(Expr $expr, bool $includeSelf): array
 	{
 		$prefixes = [];
 		if ($includeSelf) {
-			$prefixes[$this->getNodeKey($expr)] = [];
+			$prefixes[$this->getNodeKey($expr)] = 0;
 		}
-		$names = [];
+		$depth = 0;
 		while ($expr instanceof PropertyFetch && $expr->name instanceof Node\Identifier) {
-			array_unshift($names, $expr->name);
+			$depth++;
 			$expr = $expr->var;
-			$prefixes[$this->getNodeKey($expr)] = $names;
+			$prefixes[$this->getNodeKey($expr)] = $depth;
 		}
 
 		return $prefixes;
+	}
+
+	/**
+	 * The names of the property fetches that lead from the prefix of $expr that is $depth
+	 * fetches deep to $expr, outermost last.
+	 *
+	 * @return list<Node\Identifier>
+	 */
+	private static function getPropertyFetchChainNames(Expr $expr, int $depth): array
+	{
+		$names = [];
+		for ($i = 0; $i < $depth; $i++) {
+			if (!$expr instanceof PropertyFetch || !$expr->name instanceof Node\Identifier) {
+				throw new ShouldNotHappenException();
+			}
+			$names[] = $expr->name;
+			$expr = $expr->var;
+		}
+
+		return array_reverse($names);
 	}
 
 	/**
@@ -4223,10 +4262,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$queue = [$class[$exprKey]];
 		while (($item = array_shift($queue)) !== null) {
 			[$member, $memberCertainty] = $item;
-			foreach ($this->getPropertyFetchChainPrefixes($member, true) as $prefixKey => $names) {
+			foreach ($this->getPropertyFetchChainPrefixes($member, true) as $prefixKey => $depth) {
 				if (!array_key_exists($prefixKey, $edgesBySide)) {
 					continue;
 				}
+				$names = self::getPropertyFetchChainNames($member, $depth);
 				foreach ($edgesBySide[$prefixKey] as [$other, $certainty]) {
 					$aliased = $other;
 					foreach ($names as $name) {
@@ -4333,11 +4373,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$targetKeys[$targetKey] = ($targetKeys[$targetKey] ?? true) && $targetRequiresMoreCharacters;
 		}
 		$changed = function (Expr $expr) use ($targetKeys): bool {
-			foreach ($this->getPropertyFetchChainPrefixes($expr, true) as $prefixKey => $names) {
+			foreach ($this->getPropertyFetchChainPrefixes($expr, true) as $prefixKey => $depth) {
 				if (!array_key_exists($prefixKey, $targetKeys)) {
 					continue;
 				}
-				if (count($names) > 0 || !$targetKeys[$prefixKey]) {
+				if ($depth > 0 || !$targetKeys[$prefixKey]) {
 					return true;
 				}
 			}
@@ -4516,6 +4556,39 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return TypeCombinator::union(...$kept);
+	}
+
+	/**
+	 * Narrows a key with a few known values to the ones whose value in the
+	 * constant array can be the value at the offset: `$types[$type]['class']`
+	 * narrowed to `'A'` narrows `$type` to the keys of `$types` whose `class`
+	 * is `'A'`.
+	 */
+	private function narrowKeyToOffsetsWithValueType(Expr $dim, Type $varType, Type $offsetValueType): void
+	{
+		if ($varType->isConstantArray()->no()) {
+			return;
+		}
+		$keys = $this->getScopeStateType($dim)->getFiniteTypes();
+		if (count($keys) < 2 || count($keys) > self::OFFSET_KEYS_LIMIT) {
+			return;
+		}
+		$matchingKeys = [];
+		foreach ($keys as $key) {
+			$arrayKey = $key->toArrayKey();
+			if (
+				$varType->hasOffsetValueType($arrayKey)->no()
+				|| $offsetValueType->isSuperTypeOf($varType->getOffsetValueType($arrayKey))->no()
+			) {
+				continue;
+			}
+			$matchingKeys[] = $key;
+		}
+		if ($matchingKeys === [] || count($matchingKeys) === count($keys)) {
+			return;
+		}
+
+		$this->specifyExpressionTypeInPlace($dim, TypeCombinator::union(...$matchingKeys), $this->getScopeStateNativeType($dim), TrinaryLogic::createYes());
 	}
 
 	/**
@@ -4959,7 +5032,33 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType);
 		}
 
-		$scope = $scope->processConditionalExpressionsAfterSpecifying($specifiedExpressions);
+		// narrowing an offset narrows the array and the key it is read through
+		// in place - conditional expressions on them hold for their new types too,
+		// but only the specified expressions count as changed by the batch
+		$matchedExpressions = $specifiedExpressions;
+		foreach ($specifiedExpressions as $specifiedHolder) {
+			for ($fetch = $specifiedHolder->getExpr(); $fetch instanceof Expr\ArrayDimFetch; $fetch = $fetch->var) {
+				foreach ([$fetch->var, $fetch->dim] as $part) {
+					if ($part === null || $part instanceof Node\Scalar) {
+						continue;
+					}
+					$partString = $scope->getNodeKey($part);
+					if (
+						array_key_exists($partString, $matchedExpressions)
+						|| !array_key_exists($partString, $scope->expressionTypes)
+						|| (
+							array_key_exists($partString, $this->expressionTypes)
+							&& $this->expressionTypes[$partString]->equals($scope->expressionTypes[$partString])
+						)
+					) {
+						continue;
+					}
+					$matchedExpressions[$partString] = $scope->expressionTypes[$partString];
+				}
+			}
+		}
+
+		$scope = $scope->processConditionalExpressionsAfterSpecifying($matchedExpressions);
 
 		$newConditionalExpressionHolders = $specifiedTypes->getNewConditionalExpressionHolders();
 		foreach ($specifiedTypes->getConditionalExpressionHolderRecipes() as $recipe) {
@@ -5156,14 +5255,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/**
 	 * $joinsIterations marks a join of states from different loop iterations,
 	 * such as a loop head joining the back edge with the loop's entry.
+	 * $branchedFrom is the scope both merged states branched from: a conditional
+	 * expression one branch gained since then survives the merge, widened by the
+	 * other branch's state of its target.
 	 */
-	public function mergeWith(?self $otherScope, bool $preserveVacuousConditionals = false, bool $joinsIterations = false): self
+	public function mergeWith(?self $otherScope, bool $preserveVacuousConditionals = false, bool $joinsIterations = false, ?self $branchedFrom = null): self
 	{
 		if ($otherScope === null || $otherScope === $this) {
 			return $this;
 		}
 
-		$merged = $this->mergeWithVariableState($otherScope, $preserveVacuousConditionals, $joinsIterations)->addTemplateArgumentConstraints($otherScope->getTemplateArgumentConstraints());
+		$merged = $this->mergeWithVariableState($otherScope, $preserveVacuousConditionals, $joinsIterations, $branchedFrom)->addTemplateArgumentConstraints($otherScope->getTemplateArgumentConstraints());
 		if (
 			$merged->templateArgumentConstraints === null
 			|| $merged->templateArgumentFrame === null
@@ -5262,7 +5364,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $constraints;
 	}
 
-	private function mergeWithVariableState(?self $otherScope, bool $preserveVacuousConditionals, bool $joinsIterations): self
+	private function mergeWithVariableState(?self $otherScope, bool $preserveVacuousConditionals, bool $joinsIterations, ?self $branchedFrom): self
 	{
 		if ($otherScope === null || $this === $otherScope) {
 			return $this;
@@ -5289,14 +5391,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$conditionalExpressions = $this->preserveVacuousConditionalExpressions(
 				$conditionalExpressions,
 				$this->conditionalExpressions,
+				$ourExpressionTypes,
 				$theirExpressionTypes,
 				$joinsIterations,
+				$branchedFrom?->conditionalExpressions,
 			);
 			$conditionalExpressions = $this->preserveVacuousConditionalExpressions(
 				$conditionalExpressions,
 				$otherScope->conditionalExpressions,
+				$theirExpressionTypes,
 				$ourExpressionTypes,
 				$joinsIterations,
+				$branchedFrom?->conditionalExpressions,
 			);
 		}
 		$conditionalExpressions = $this->mergeSameGuardConditionalExpressions(
@@ -5524,6 +5630,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * true there), or the other branch's flat state for the holder's target
 	 * already satisfies the holder's consequent (subtype with at-least-as-strong
 	 * certainty) - the consequent then holds on both paths under the guard.
+	 * Otherwise a holder the branch gained since the scope both branches came
+	 * from, with guards of finite types, survives with the other branch's state
+	 * of the target joined into its consequent. A holder the branch had all
+	 * along, which the other branch dropped by writing its target, does not:
+	 * if-chains writing one variable would carry every earlier guard along.
 	 *
 	 * A join of different loop iterations rescues no holder about a call: the
 	 * next iteration evaluates the call again, and narrowing that new result
@@ -5531,14 +5642,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 *
 	 * @param array<string, ConditionalExpressionHolder[]> $currentConditionalExpressions
 	 * @param array<string, ConditionalExpressionHolder[]> $sourceConditionalExpressions
+	 * @param array<string, ExpressionTypeHolder> $sourceExpressionTypes
 	 * @param array<string, ExpressionTypeHolder> $otherExpressionTypes
+	 * @param array<string, ConditionalExpressionHolder[]>|null $branchedFromConditionalExpressions
 	 * @return array<string, ConditionalExpressionHolder[]>
 	 */
 	private function preserveVacuousConditionalExpressions(
 		array $currentConditionalExpressions,
 		array $sourceConditionalExpressions,
+		array $sourceExpressionTypes,
 		array $otherExpressionTypes,
 		bool $joinsIterations,
+		?array $branchedFromConditionalExpressions,
 	): array
 	{
 		// holders share guards: whether the other side rules out a guard type,
@@ -5591,7 +5706,23 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 
-				if (!$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
+				// A holder this branch gained since the scope both branches came from can
+				// survive below with the other branch's state widened into it. Only guards
+				// of a few known values match exactly what they say: a guard like
+				// list<string> also matches the empty array another branch may have assigned.
+				$canWiden = $branchedFromConditionalExpressions !== null && !isset($branchedFromConditionalExpressions[$exprString][$key]);
+				if ($canWiden) {
+					foreach ($holder->getConditionExpressionTypeHolders() as $guardTypeHolder) {
+						if (count($guardTypeHolder->getType()->getFiniteTypes()) === 0) {
+							$canWiden = false;
+							break;
+						}
+					}
+				}
+
+				// Any other holder survives only when its consequent holds the other branch's
+				// state, which is asked first: the union below costs more with large types.
+				if (!$canWiden && !$typeHolder->getType()->isSuperTypeOf($otherTargetHolder->getType())->yes()) {
 					continue;
 				}
 
@@ -5599,11 +5730,29 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				// of array{a?: int, b: int}, yet applying the holder would drop the 'b' key
 				// the other branch tracks. The consequent only holds on both paths when the
 				// other branch's state adds nothing to it.
-				if (!TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType())->equals($typeHolder->getType())) {
+				$joinedType = TypeCombinator::union($typeHolder->getType(), $otherTargetHolder->getType());
+				if ($joinedType->equals($typeHolder->getType())) {
+					$currentConditionalExpressions[$exprString][$key] = $holder;
 					continue;
 				}
 
-				$currentConditionalExpressions[$exprString][$key] = $holder;
+				if (!$canWiden) {
+					continue;
+				}
+
+				// Otherwise the guard leaves the target the consequent on this path and
+				// its state on the other one, widened like the joins of scopes; it tells
+				// something only when this path's state is not already in it
+				$widenedType = TypeCombinator::widen($joinedType);
+				$sourceTargetHolder = $sourceExpressionTypes[$exprString] ?? null;
+				if ($sourceTargetHolder === null || $widenedType->isSuperTypeOf($sourceTargetHolder->getType())->yes()) {
+					continue;
+				}
+				$widenedHolder = new ConditionalExpressionHolder(
+					$holder->getConditionExpressionTypeHolders(),
+					new ExpressionTypeHolder($typeHolder->getExpr(), $widenedType, $typeHolder->getCertainty()),
+				);
+				$currentConditionalExpressions[$exprString][$widenedHolder->getKey()] = $widenedHolder;
 			}
 		}
 
@@ -5646,47 +5795,25 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 
-			$theirHolders = $theirConditionalExpressions[$exprString];
-			foreach ($ourHolders as $ourKey => $ourHolder) {
-				if (isset($currentConditionalExpressions[$exprString][$ourKey])) {
-					continue;
-				}
+			$keptHolders = $currentConditionalExpressions[$exprString] ?? [];
+			$ourGroups = self::groupOneSidedHoldersByGuards($ourHolders, $keptHolders);
+			if ($ourGroups === []) {
+				continue;
+			}
 
-				$ourTypeHolder = $ourHolder->getTypeHolder();
-				if ($ourTypeHolder->getCertainty()->no()) {
-					continue;
-				}
-
-				foreach ($theirHolders as $theirKey => $theirHolder) {
-					if (isset($currentConditionalExpressions[$exprString][$theirKey])) {
+			$theirGroups = self::groupOneSidedHoldersByGuards($theirConditionalExpressions[$exprString], $keptHolders);
+			foreach ($ourGroups as [$ourHolder, $ourType]) {
+				foreach ($theirGroups as [$theirHolder, $theirType]) {
+					if (!self::haveSameGuards($ourHolder, $theirHolder)) {
 						continue;
 					}
 
-					$theirTypeHolder = $theirHolder->getTypeHolder();
-					if (!$theirTypeHolder->getCertainty()->equals($ourTypeHolder->getCertainty())) {
-						continue;
-					}
-
-					$ourGuards = $ourHolder->getConditionExpressionTypeHolders();
-					$theirGuards = $theirHolder->getConditionExpressionTypeHolders();
-					if (count($ourGuards) !== count($theirGuards)) {
-						continue;
-					}
-
-					foreach ($ourGuards as $guardExprString => $ourGuardHolder) {
-						if (
-							!array_key_exists($guardExprString, $theirGuards)
-							|| !$ourGuardHolder->equals($theirGuards[$guardExprString])
-						) {
-							continue 2;
-						}
-					}
-
+					$ourTypeHolder = $ourHolder->getTypeHolder();
 					$unionHolder = new ConditionalExpressionHolder(
-						$ourGuards,
+						$ourHolder->getConditionExpressionTypeHolders(),
 						new ExpressionTypeHolder(
 							$ourTypeHolder->getExpr(),
-							TypeCombinator::widen(TypeCombinator::union($ourTypeHolder->getType(), $theirTypeHolder->getType())),
+							TypeCombinator::widen(TypeCombinator::union($ourType, $theirType)),
 							$ourTypeHolder->getCertainty(),
 						),
 					);
@@ -5696,6 +5823,63 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return $currentConditionalExpressions;
+	}
+
+	/**
+	 * The holders of one branch that the other branch does not keep, grouped by their guards and
+	 * certainty, each group with the intersection of its targets. Matched holders are intersected,
+	 * so a group says what all of its holders say together, and uniting groups instead of every
+	 * pair of holders keeps the holders from multiplying across merges.
+	 *
+	 * @param ConditionalExpressionHolder[] $holders
+	 * @param ConditionalExpressionHolder[] $keptHolders
+	 * @return list<array{ConditionalExpressionHolder, Type}>
+	 */
+	private static function groupOneSidedHoldersByGuards(array $holders, array $keptHolders): array
+	{
+		$groups = [];
+		foreach ($holders as $key => $holder) {
+			if (isset($keptHolders[$key]) || $holder->getTypeHolder()->getCertainty()->no()) {
+				continue;
+			}
+
+			foreach ($groups as $i => [$groupHolder, $groupType]) {
+				if (!self::haveSameGuards($groupHolder, $holder)) {
+					continue;
+				}
+
+				$groups[$i][1] = TypeCombinator::intersect($groupType, $holder->getTypeHolder()->getType());
+				continue 2;
+			}
+
+			$groups[] = [$holder, $holder->getTypeHolder()->getType()];
+		}
+
+		return $groups;
+	}
+
+	private static function haveSameGuards(ConditionalExpressionHolder $a, ConditionalExpressionHolder $b): bool
+	{
+		if (!$a->getTypeHolder()->getCertainty()->equals($b->getTypeHolder()->getCertainty())) {
+			return false;
+		}
+
+		$aGuards = $a->getConditionExpressionTypeHolders();
+		$bGuards = $b->getConditionExpressionTypeHolders();
+		if (count($aGuards) !== count($bGuards)) {
+			return false;
+		}
+
+		foreach ($aGuards as $guardExprString => $aGuardHolder) {
+			if (
+				!array_key_exists($guardExprString, $bGuards)
+				|| !$aGuardHolder->equals($bGuards[$guardExprString])
+			) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
@@ -7077,7 +7261,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function canAccessProperty(PropertyReflection $propertyReflection): bool
 	{
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canAccessProperty($memberPropertyReflection)) {
 					return false;
@@ -7094,7 +7278,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	public function canReadProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
 		// the property of a union is accessed on any one of its members
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canReadProperty($memberPropertyReflection)) {
 					return false;
@@ -7110,7 +7294,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canWriteProperty(ExtendedPropertyReflection $propertyReflection): bool
 	{
-		if ($propertyReflection instanceof UnionTypePropertyReflection) {
+		if ($propertyReflection instanceof UnionTypePropertyReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($propertyReflection->getProperties() as $memberPropertyReflection) {
 				if (!$this->canWriteProperty($memberPropertyReflection)) {
 					return false;
@@ -7167,7 +7351,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canCallMethod(MethodReflection $methodReflection): bool
 	{
-		if ($methodReflection instanceof UnionTypeMethodReflection) {
+		if ($methodReflection instanceof UnionTypeMethodReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($methodReflection->getMethods() as $memberMethodReflection) {
 				if (!$this->canCallMethod($memberMethodReflection)) {
 					return false;
@@ -7187,7 +7371,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function canAccessConstant(ClassConstantReflection $constantReflection): bool
 	{
-		if ($constantReflection instanceof UnionTypeClassConstantReflection) {
+		if ($constantReflection instanceof UnionTypeClassConstantReflection && $this->services->checkUnionReceiverMembers) {
 			foreach ($constantReflection->getConstants() as $memberConstantReflection) {
 				if (!$this->canAccessConstant($memberConstantReflection)) {
 					return false;

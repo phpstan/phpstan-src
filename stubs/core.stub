@@ -312,7 +312,7 @@ function preg_replace($pattern, $replacement, $subject, int $limit = -1, &$count
  * @param string|array<string|int|float> $subject
  * @param int $count
  * @param-out 0|positive-int $count
- * @return ($subject is array ? list<string> : string|null)
+ * @return ($subject is array ? array<string> : string|null)
  */
 function preg_filter($pattern, $replacement, $subject, int $limit = -1, &$count = null) {}
 

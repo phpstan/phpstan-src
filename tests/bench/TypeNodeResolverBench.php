@@ -55,7 +55,7 @@ final class TypeNodeResolverBench
 	 * A non-empty-list shape gets both the list and the non-empty accessory.
 	 */
 	#[DataProvider(method: 'items')]
-	#[ExpectedFor(dataSet: 'items-4', instructions: '96.13K', cycles: '321.7K', memory: '4.852KiB')]
+	#[ExpectedFor(dataSet: 'items-4', instructions: '99.16K', cycles: '333.7K', memory: '4.977KiB')]
 	#[ExpectedFor(dataSet: 'items-32', instructions: '566.2K', cycles: '863.5K', memory: '14.79KiB')]
 	public function benchResolveNonEmptyListShape(int $items): Type
 	{

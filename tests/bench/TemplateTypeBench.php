@@ -66,8 +66,8 @@ final class TemplateTypeBench
 	 * T0 of int = 0, T1 of int = 1, …: the description of a default is guarded against recursion.
 	 */
 	#[DataProvider(method: 'members')]
-	#[ExpectedFor(dataSet: 'members-16', instructions: '150.0K', cycles: '243.8K', memory: '2.820KiB')]
-	#[ExpectedFor(dataSet: 'members-256', instructions: '2.385M', cycles: '2.976M', memory: '10.51KiB')]
+	#[ExpectedFor(dataSet: 'members-16', instructions: '154.5K', cycles: '251.9K', memory: '2.820KiB')]
+	#[ExpectedFor(dataSet: 'members-256', instructions: '2.456M', cycles: '3.022M', memory: '10.51KiB')]
 	public function benchDescribeWithDefault(int $members): string
 	{
 		return self::describeAll($this->withDefaults);

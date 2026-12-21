@@ -64,6 +64,7 @@ use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\RecursionGuard;
+use PHPStan\Type\ShapeUnionAlgebra;
 use PHPStan\Type\StaticTypeFactory;
 use PHPStan\Type\StrictMixedType;
 use PHPStan\Type\StringType;
@@ -4584,7 +4585,7 @@ class ConstantArrayType implements Type
 
 	public function tryUnion(Type $otherType): ?Type
 	{
-		return ArrayAlgebra::tryUnionConstantArray($this, $otherType);
+		return ShapeUnionAlgebra::tryUnion($this, $otherType);
 	}
 
 	public function tryIntersect(Type $otherType): ?Type

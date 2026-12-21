@@ -46,7 +46,7 @@ class EnumCaseAttributesRuleTest extends RuleTestCase
 					),
 					new NullsafeCheck(),
 					new UnresolvableTypeHelper(),
-					new PropertyReflectionFinder(),
+					new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 					$reflectionProvider,
 					self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 					checkArgumentTypes: true,

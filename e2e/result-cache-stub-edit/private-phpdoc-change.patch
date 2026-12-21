@@ -1,0 +1,11 @@
+--- stubs/Other.stub
++++ stubs/Other.stub
+@@ -8,7 +8,7 @@
+ 		/** @return string */
+ 		public function get() {}
+
+-		/** @return int */
++		/** @return string */
+ 		private function helper() {}
+
+ 	}

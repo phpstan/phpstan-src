@@ -18,6 +18,7 @@ use PHPStan\Analyser\VariableFlow;
 use PHPStan\Analyser\VariableFlowBuilder;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
@@ -96,6 +97,8 @@ final class GlobalHandler implements StmtHandler
 
 			$varType = $this->getGlobalVariableType($var->name);
 			$scope = $scope->assignVariable($var->name, $varType, $varType, TrinaryLogic::createYes());
+			// bound to the global, the variable no longer is the one a closure's by-ref use writes to
+			$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($var->name));
 			$vars[] = $var->name;
 		}
 		$scope = $this->varAnnotationProcessor->processVarAnnotation($scope, $vars, $stmt);

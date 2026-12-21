@@ -327,9 +327,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedPropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$properties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -435,9 +433,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedInstancePropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$instanceProperties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -519,9 +515,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$property = $ancestor->getUnresolvedStaticPropertyPrototype($propertyName, $scope)->getNakedProperty();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $property->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $property->getDeclaringClass();
 
 		return self::$staticProperties[$description][$propertyName][$canAccessProperty] = new CalledOnTypeUnresolvedPropertyPrototypeReflection(
 			$property,
@@ -977,6 +971,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 		$arrayKeys = [];
 		$arrayValues = [];
+		$seenKeyNames = [];
 
 		$isFinal = $classReflection->isFinal();
 
@@ -1002,6 +997,13 @@ class ObjectType implements TypeWithClassName, SubtractableType
 						$keyName,
 					);
 				}
+
+				// getProperties() lists the inherited public and protected properties
+				// again, the class that declares them lists them too
+				if (isset($seenKeyNames[$keyName])) {
+					continue;
+				}
+				$seenKeyNames[$keyName] = true;
 
 				$arrayKeys[] = new ConstantStringType($keyName);
 				$arrayValues[] = $property->getReadableType();
@@ -1174,9 +1176,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				$method = $ancestor->getUnresolvedMethodPrototype($methodName, $scope)->getNakedMethod();
 			}
 		}
-		if ($resolvedClassReflection === null) {
-			$resolvedClassReflection = $method->getDeclaringClass();
-		}
+		$resolvedClassReflection ??= $method->getDeclaringClass();
 
 		return self::$methods[$description][$methodName][$canCallMethod] = new CalledOnTypeUnresolvedMethodPrototypeReflection(
 			$method,
@@ -1628,9 +1628,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 				return $offsetParameter->getType();
 			});
 
-			if ($offsetType === null) {
-				$offsetType = new NullType();
-			}
+			$offsetType ??= new NullType();
 
 			if (
 				(!$offsetType instanceof MixedType && !$acceptedOffsetType->isSuperTypeOf($offsetType)->yes())
@@ -2104,6 +2102,11 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		return $this->cachedInterfaces = array_map(static fn (ClassReflection $interfaceReflection): self => $interfaceReflection->getObjectType(), $thisReflection->getInterfaces());
+	}
+
+	public function tryIntersect(Type $otherType): ?Type
+	{
+		return ObjectAlgebra::tryIntersect($this, $otherType);
 	}
 
 	public function tryRemove(Type $typeToRemove): ?Type

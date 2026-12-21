@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use function array_keys;
 use function count;
 use function is_int;
@@ -22,6 +23,7 @@ use const PHP_INT_MIN;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/ScalarUnion.cpp')]
 final class ScalarUnion
 {
 

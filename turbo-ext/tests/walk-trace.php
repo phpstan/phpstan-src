@@ -36,6 +36,7 @@ use PHPStan\Analyser\ScopeFactory;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\File\FileHelper;
+use PHPStan\Node\InArrowFunctionNode;
 use PHPStan\Turbo\TurboExtensionEnabler;
 use PHPStan\Type\VerbosityLevel;
 
@@ -140,7 +141,9 @@ if (($argv[1] ?? '') === '--child') {
 		$callback = static function (Node $node, Scope $scope) use ($handle, $precise): void {
 			$line = get_class($node) . '@' . $node->getStartLine();
 			try {
-				if ($node instanceof Node\Expr) {
+				if ($node instanceof InArrowFunctionNode) {
+					$line .= ' G=' . ($node->isGenerator() ? '1' : '0');
+				} elseif ($node instanceof Node\Expr) {
 					$line .= ' T=' . $scope->getType($node)->describe($precise) . ' N=' . $scope->getNativeType($node)->describe($precise);
 					if ($scope instanceof MutatingScope) {
 						// the rest of the callback scope's ask paths (NodeCallbackScope):
@@ -206,6 +209,7 @@ foreach (array_slice($argv, 1) as $arg) {
 if ($paths === []) {
 	$paths = [
 		$root . '/tests/PHPStan/Analyser/nsrt',
+		$root . '/tests/PHPStan/Rules/Functions/data/arrow-function-generators.php',
 		$root . '/src/Analyser',
 		$root . '/src/Type/Constant',
 		$root . '/turbo-ext/tests/walk-trace-fixtures',

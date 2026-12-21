@@ -53,6 +53,10 @@ final class AccessStaticPropertiesCheck
 		private NonStringableDynamicAccessCheck $nonStringableDynamicAccessCheck,
 		#[AutowiredParameter(ref: '%tips.discoveringSymbols%')]
 		private bool $discoveringSymbolsTip,
+		#[AutowiredParameter(ref: '%featureToggles.checkStaticAccessThroughStrings%')]
+		private bool $checkStaticAccessThroughStrings,
+		#[AutowiredParameter(ref: '%featureToggles.checkUnionReceiverMembers%')]
+		private bool $checkUnionReceiverMembers,
 	)
 	{
 	}
@@ -180,9 +184,9 @@ final class AccessStaticPropertiesCheck
 				$scope,
 				NullsafeOperatorHelper::getNullsafeShortcircuitedExprRespectingScope($scope, $node->class),
 				sprintf('Access to static property $%s on an unknown class %%s.', SprintfHelper::escapeFormatString($name)),
-				static function (Type $type) use ($name): bool {
+				function (Type $type) use ($name): bool {
 					if ($type->isString()->yes()) {
-						$type = $type->getObjectTypeOrClassStringObjectType();
+						$type = $this->checkStaticAccessThroughStrings ? $type->getObjectTypeOrClassStringObjectType() : $type;
 					}
 					return $type->canAccessProperties()->yes() && $type->hasStaticProperty($name)->yes();
 				},
@@ -194,6 +198,10 @@ final class AccessStaticPropertiesCheck
 		}
 
 		if ($classType->isString()->yes()) {
+			if (!$this->checkStaticAccessThroughStrings) {
+				return [];
+			}
+
 			$classType = $classType->getObjectTypeOrClassStringObjectType();
 			if (!$classType->isObject()->yes() || $classType->getObjectClassNames() === []) {
 				return [];
@@ -317,7 +325,9 @@ final class AccessStaticPropertiesCheck
 			return $messages;
 		}
 
-		$property = InaccessibleClassMemberFinder::findProperty($scope, $property, $write);
+		if ($this->checkUnionReceiverMembers) {
+			$property = InaccessibleClassMemberFinder::findProperty($scope, $property, $write);
+		}
 
 		if (
 			!$this->phpVersion->supportsAsymmetricVisibilityForStaticProperties()

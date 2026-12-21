@@ -8,8 +8,8 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicMethodReturnTypeExtension;
-use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use SimpleXMLElement;
@@ -36,21 +36,10 @@ final class SimpleXMLElementXpathMethodReturnTypeExtension implements DynamicMet
 			return null;
 		}
 
-		$argType = $scope->getType($args[0]->value);
-
 		$xmlElement = new SimpleXMLElement('<foo />');
-
-		foreach ($argType->getConstantStrings() as $constantString) {
-			$result = @$xmlElement->xpath($constantString->getValue());
-			if ($result === false) {
-				// We can't be sure since it's maybe a namespaced xpath
-				return null;
-			}
-
-			$argType = TypeCombinator::remove($argType, $constantString);
-		}
-
-		if (!$argType instanceof NeverType) {
+		// a false result is not sure, since it's maybe a namespaced xpath
+		$accepted = ConstantStringArgumentHelper::acceptsEveryConstantString($scope->getType($args[0]->value), static fn (ConstantStringType $constantString): bool => @$xmlElement->xpath($constantString->getValue()) !== false);
+		if (!$accepted) {
 			return null;
 		}
 

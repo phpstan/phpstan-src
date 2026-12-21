@@ -18,6 +18,8 @@ use function implode;
 final class UnionTypeClassConstantReflection implements ClassConstantReflection
 {
 
+	private ?ClassConstantReflection $mostRestrictive = null;
+
 	/**
 	 * @param non-empty-list<ClassConstantReflection> $constants
 	 */
@@ -35,7 +37,7 @@ final class UnionTypeClassConstantReflection implements ClassConstantReflection
 
 	public function getDeclaringClass(): ClassReflection
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->constants)->getDeclaringClass();
+		return $this->getMostRestrictive()->getDeclaringClass();
 	}
 
 	public function isStatic(): bool
@@ -45,12 +47,12 @@ final class UnionTypeClassConstantReflection implements ClassConstantReflection
 
 	public function isPrivate(): bool
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->constants)->isPrivate();
+		return $this->getMostRestrictive()->isPrivate();
 	}
 
 	public function isPublic(): bool
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->constants)->isPublic();
+		return $this->getMostRestrictive()->isPublic();
 	}
 
 	public function getDocComment(): ?string
@@ -65,7 +67,7 @@ final class UnionTypeClassConstantReflection implements ClassConstantReflection
 
 	public function describe(): string
 	{
-		return UnionTypeMemberVisibility::getMostRestrictive($this->constants)->describe();
+		return $this->getMostRestrictive()->describe();
 	}
 
 	public function isBuiltin(): TrinaryLogic
@@ -202,6 +204,12 @@ final class UnionTypeClassConstantReflection implements ClassConstantReflection
 	public function getResolvedPhpDoc(): ?ResolvedPhpDocBlock
 	{
 		return null;
+	}
+
+	/** The member whose visibility stands for the union, found once (see UnionTypeMemberVisibility). */
+	private function getMostRestrictive(): ClassConstantReflection
+	{
+		return $this->mostRestrictive ??= UnionTypeMemberVisibility::getMostRestrictive($this->constants);
 	}
 
 }

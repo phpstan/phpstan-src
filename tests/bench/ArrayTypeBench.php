@@ -52,7 +52,7 @@ final class ArrayTypeBench
 	 * The constructor turns a benevolent (int|string) key into mixed, which other key types do not
 	 * need to be described for.
 	 */
-	#[Expected(instructions: '1.664M', cycles: '1.697M', memory: '416B')]
+	#[Expected(instructions: '1.716M', cycles: '1.749M', memory: '496B')]
 	public function benchConstruct(): Type
 	{
 		$keyType = IntegerRangeType::fromInterval(0, 100);

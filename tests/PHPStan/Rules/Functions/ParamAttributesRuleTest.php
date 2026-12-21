@@ -45,7 +45,7 @@ class ParamAttributesRuleTest extends RuleTestCase
 					),
 					new NullsafeCheck(),
 					new UnresolvableTypeHelper(),
-					new PropertyReflectionFinder(),
+					new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 					$reflectionProvider,
 					self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 					checkArgumentTypes: true,
@@ -79,6 +79,18 @@ class ParamAttributesRuleTest extends RuleTestCase
 			[
 				'Attribute class ParamAttributes\Qux does not have the parameter target.',
 				82,
+			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				111,
+			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				117,
+			],
+			[
+				'Attribute class ParamAttributes\LegacyAttribute is deprecated.',
+				118,
 			],
 		]);
 	}

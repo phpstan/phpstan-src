@@ -211,9 +211,7 @@ final class DoWhileHandler implements StmtHandler
 			$alwaysTerminating = $bodyScopeResult->isAlwaysTerminating();
 		}
 		$finalScope = $alwaysTerminating || $backEdgeDead ? $finalScope : $bodyScope->mergeWith($finalScope, true);
-		if ($finalScope === null) {
-			$finalScope = $scope;
-		}
+		$finalScope ??= $scope;
 		if (!$alwaysTerminating && !$backEdgeDead) {
 			$hasYield = $condResult->hasYield();
 			$throwPoints = $condResult->getThrowPoints();

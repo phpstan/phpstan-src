@@ -79,20 +79,10 @@ final class IntermediaryNameScope
 
 	public function withTraitData(string $fileName, string $className, string $traitName, ?string $lookForTraitName, ?string $docComment): self
 	{
-		return new self(
-			$this->namespaceUses,
-			$this->className,
-			$this->functionName,
-			$this->templatePhpDocNodes,
-			$this->parent,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->typeAliasClassName,
-			[$fileName, $className, $traitName, $lookForTraitName, $docComment],
-			$this->localTypeAliasNodes,
-			$this->functionTypeAliasTagValueNodes,
-			$this->functionTypeAliasImportTagValueNodes,
-		);
+		$self = clone $this;
+		$self->traitData = [$fileName, $className, $traitName, $lookForTraitName, $docComment];
+
+		return $self;
 	}
 
 	/**
@@ -104,20 +94,10 @@ final class IntermediaryNameScope
 		foreach ($namesToUnset as $name) {
 			unset($templatePhpDocNodes[$name]);
 		}
-		return new self(
-			$this->namespaceUses,
-			$this->className,
-			$this->functionName,
-			$templatePhpDocNodes,
-			$this->parent,
-			$this->typeAliasesMap,
-			$this->bypassTypeAliases,
-			$this->typeAliasClassName,
-			$this->traitData,
-			$this->localTypeAliasNodes,
-			$this->functionTypeAliasTagValueNodes,
-			$this->functionTypeAliasImportTagValueNodes,
-		);
+		$self = clone $this;
+		$self->templatePhpDocNodes = $templatePhpDocNodes;
+
+		return $self;
 	}
 
 	/**

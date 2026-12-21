@@ -173,9 +173,7 @@ final class PhpClassReflectionExtension
 			$cacheKey = sprintf('%s-%s', $cacheKey, $scope->getClassReflection()->getCacheKey());
 		}
 		$this->touchMemberCacheKey($cacheKey);
-		if (!isset($this->propertiesIncludingAnnotations[$cacheKey][$propertyName])) {
-			$this->propertiesIncludingAnnotations[$cacheKey][$propertyName] = $this->createProperty($classReflection, $propertyName, $scope, true);
-		}
+		$this->propertiesIncludingAnnotations[$cacheKey][$propertyName] ??= $this->createProperty($classReflection, $propertyName, $scope, true);
 
 		return $this->propertiesIncludingAnnotations[$cacheKey][$propertyName];
 	}

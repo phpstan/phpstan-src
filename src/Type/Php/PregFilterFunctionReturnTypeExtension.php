@@ -9,7 +9,6 @@ use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
-use PHPStan\Type\IntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
@@ -42,7 +41,8 @@ final class PregFilterFunctionReturnTypeExtension implements DynamicFunctionRetu
 		$subjectType = $scope->getType($args[2]->value);
 
 		if ($subjectType->isArray()->yes()) {
-			return new ArrayType(new IntegerType(), new StringType());
+			// the keys of the subject are kept, including the gaps left by the elements that do not match
+			return new ArrayType($subjectType->getIterableKeyType(), new StringType());
 		}
 		if ($subjectType->isString()->yes()) {
 			return new UnionType([new StringType(), new NullType()]);

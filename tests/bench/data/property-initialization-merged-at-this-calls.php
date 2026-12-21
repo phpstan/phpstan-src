@@ -1,5 +1,11 @@
 <?php // lint >= 8.2
 
+/*
+ * instructions: 5.450B
+ * cycles: 6.938B
+ * memory: 39.84MiB
+ */
+
 declare(strict_types = 1);
 
 namespace BenchPropertyInitializationMergedAtThisCalls;

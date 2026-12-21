@@ -5,6 +5,7 @@ namespace PHPStan\Analyser\Generics;
 use PhpParser\Node\Expr;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Type\ErrorType;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Generic\UnresolvedTemplateArgumentType;
 use PHPStan\Type\MixedType;
@@ -288,7 +289,10 @@ final class TemplateArgumentSolver
 		$lowerBounds = [];
 		foreach ($observation['lowerBounds'] as $lowerBound) {
 			$inferred = $template->inferTemplateTypes($this->substituteResolutions($lowerBound))->getType($template->getName());
-			if ($inferred === null) {
+			// a value the body failed to compute ($box->set($box->get() + 1) once the
+			// read includes a string) would absorb the other bounds; the second pass
+			// reports the expression against the argument the rest resolve to
+			if ($inferred === null || self::containsErrorType($inferred)) {
 				continue;
 			}
 			$lowerBounds[] = $inferred;
@@ -491,7 +495,10 @@ final class TemplateArgumentSolver
 		foreach ($observation['sends'] as [$sent]) {
 			$lowerBounds[] = $sent;
 		}
-		$inferred = TypeCombinator::union(...$lowerBounds);
+		// a lower bound per invocation, so the join grows with the calls: a
+		// closure building each row of a data provider from a literal array
+		// would otherwise take a union of a shape per row
+		$inferred = TypeCombinator::widen(TypeCombinator::union(...$lowerBounds));
 		if (!$declared->isSuperTypeOf($inferred)->yes()) {
 			// an invocation the declared type rejects is reported against the
 			// declared type, which is also all the body can rely on
@@ -530,6 +537,21 @@ final class TemplateArgumentSolver
 	private static function key(Expr $site, string $templateName): string
 	{
 		return spl_object_id($site) . '#' . $templateName;
+	}
+
+	private static function containsErrorType(Type $type): bool
+	{
+		$contains = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$contains): Type {
+			if ($contains || $type instanceof ErrorType) {
+				$contains = true;
+				return $type;
+			}
+
+			return $traverse($type);
+		});
+
+		return $contains;
 	}
 
 }

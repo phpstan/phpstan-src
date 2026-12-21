@@ -9,6 +9,7 @@
  */
 
 #include "TypeTraits.h"
+#include "UnionRules.h"
 #include "Engine.h"
 #include "ParameterValues.h"
 #include "AcceptorValues.h"
@@ -220,19 +221,29 @@ static void algebraTry(INTERNAL_FUNCTION_PARAMETERS, int classIdx, const char *l
 	PT_RETURN_VAL(pt_type_call_static(classIdx, lcname, len, 2, argv));
 }
 
+/* the shadowed algebras' bodies (UnionRules.h) with ($this, $otherType) */
+static void nativeAlgebraTry(INTERNAL_FUNCTION_PARAMETERS, zv::Val (*body)(zval *, zval *))
+{
+	zval *otherType;
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_OBJECT(otherType)
+	ZEND_PARSE_PARAMETERS_END();
+	PT_RETURN_VAL(body(ZEND_THIS, otherType));
+}
+
 void ZEND_FASTCALL pt_type_subtraction_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_SUBTRACTION_ALGEBRA, PT_LC("tryunion"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_subtraction_algebra_try_union);
 }
 
 void ZEND_FASTCALL pt_type_subtraction_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_SUBTRACTION_ALGEBRA, PT_LC("tryintersect"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_subtraction_algebra_try_intersect);
 }
 
 void ZEND_FASTCALL pt_type_constant_array_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
-	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_ARRAY_ALGEBRA, PT_LC("tryunionconstantarray"));
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_shape_union_algebra_try_union);
 }
 
 void ZEND_FASTCALL pt_type_has_offset_value_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
@@ -258,6 +269,21 @@ void ZEND_FASTCALL pt_type_iterable_try_intersect_handler(INTERNAL_FUNCTION_PARA
 void ZEND_FASTCALL pt_type_generic_class_string_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
 {
 	algebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_CLASS_CLASS_STRING_ALGEBRA, PT_LC("tryintersect"));
+}
+
+void ZEND_FASTCALL pt_type_generic_object_try_union_handler(INTERNAL_FUNCTION_PARAMETERS)
+{
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_generic_object_algebra_try_union);
+}
+
+void ZEND_FASTCALL pt_type_generic_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
+{
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_generic_object_algebra_try_intersect);
+}
+
+void ZEND_FASTCALL pt_type_object_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
+{
+	nativeAlgebraTry(INTERNAL_FUNCTION_PARAM_PASSTHRU, pt_object_algebra_try_intersect);
 }
 
 void ZEND_FASTCALL pt_type_constant_array_try_intersect_handler(INTERNAL_FUNCTION_PARAMETERS)
@@ -5903,3 +5929,26 @@ void pt_type_trait_operator(reg::Class &cls)
 }
 
 /* }}} */
+
+/* BleedingEdgeToggle::isBleedingEdge(): the private static the final class
+ * returns, read through the engine's static-property path under the
+ * class's own scope (the same value the method returns, without the
+ * userland frame); false = pending exception */
+bool pt_is_bleeding_edge(bool &out)
+{
+	zend_class_entry *ce = pt_class(PT_CLASS_BLEEDING_EDGE_TOGGLE);
+	if (UNEXPECTED(ce == NULL)) return false;
+	auto previousScope = EG(fake_scope); /* const from PHP 8.4 */
+	EG(fake_scope) = ce;
+	zval *value = zend_read_static_property(ce, PT_LC("bleedingEdge"), 1);
+	EG(fake_scope) = previousScope;
+	if (EXPECTED(value != NULL && (Z_TYPE_P(value) == IS_TRUE || Z_TYPE_P(value) == IS_FALSE))) {
+		out = Z_TYPE_P(value) == IS_TRUE;
+		return true;
+	}
+	if (UNEXPECTED(EG(exception))) return false;
+	zv::Val result = pt_type_call_static(PT_CLASS_BLEEDING_EDGE_TOGGLE, PT_LC("isbleedingedge"), 0, NULL);
+	if (UNEXPECTED(result.isUndef())) return false;
+	out = zend_is_true(result.raw());
+	return true;
+}

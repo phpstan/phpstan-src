@@ -262,7 +262,9 @@ private:
 		}
 		zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), Z_STR_P(nameHold.raw()), type.raw(), nativeType.raw(), pt_trinary_singleton(PT_TRI_YES));
 		if (UNEXPECTED(assigned.isUndef())) return false;
-		scope = std::move(assigned);
+		// bound to the static variable, the variable no longer is the one a closure's by-ref use writes to
+		scope = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(assigned.raw()), Z_STR_P(nameHold.raw()));
+		if (UNEXPECTED(scope.isUndef())) return false;
 
 		zval *pushedName = ptsh::readNodeProperty(pt_svh_variable_name_site, varHold.raw(), PT_LC("name"));
 		if (UNEXPECTED(pushedName == NULL)) return false;

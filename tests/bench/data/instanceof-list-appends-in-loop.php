@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 684.1M
+ * cycles: 849.6M
+ * memory: 2.240MiB
+ */
+
 namespace BenchInstanceofListAppendsInLoop;
 
 /**

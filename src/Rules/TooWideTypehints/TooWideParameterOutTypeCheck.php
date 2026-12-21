@@ -40,6 +40,10 @@ final class TooWideParameterOutTypeCheck
 		string $functionDescription,
 	): array
 	{
+		if (!self::hasOutParameter($parameters)) {
+			return [];
+		}
+
 		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
 		if ($finalScope === null) {
 			return [];
@@ -96,6 +100,10 @@ final class TooWideParameterOutTypeCheck
 		string $functionDescription,
 	): array
 	{
+		if (!self::hasOutParameter($parameters)) {
+			return [];
+		}
+
 		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
 		if ($finalScope === null) {
 			return [];
@@ -151,6 +159,10 @@ final class TooWideParameterOutTypeCheck
 		Scope $scope,
 	): array
 	{
+		if (!self::hasOutParameter($overriddenParameters)) {
+			return [];
+		}
+
 		$finalScope = $this->getFinalScope($executionEnds, $returnStatements);
 
 		$result = [];
@@ -174,6 +186,22 @@ final class TooWideParameterOutTypeCheck
 		}
 
 		return $result;
+	}
+
+	/**
+	 * Merging the scopes the function ends in is costly, and most functions have no parameter to check.
+	 *
+	 * @param ExtendedParameterReflection[] $parameters
+	 */
+	private static function hasOutParameter(array $parameters): bool
+	{
+		foreach ($parameters as $parameter) {
+			if ($parameter->passedByReference()->createsNewVariable()) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

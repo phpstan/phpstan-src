@@ -3,7 +3,7 @@
 namespace PHPStan\Type;
 
 use PHPStan\DependencyInjection\BleedingEdgeToggle;
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Turbo\TurboExtensionEnabler;
 use PHPStan\Type\Accessory\AccessoryType;
 use PHPStan\Type\Combinator\AbsorbedArrayUnionRule;
@@ -57,7 +57,7 @@ use function usort;
 /**
  * @api
  */
-#[ReferencedByTurboExtension(key: 'typeCombinator')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/TypeCombinator.cpp')]
 final class TypeCombinator
 {
 
@@ -769,6 +769,13 @@ final class TypeCombinator
 				// two values SingleValueUnionRule keeps apart, as -0.0 and 0.0
 				&& ($otherKey === null || (SingleValueUnionRule::getValueKey($member) ?? $otherKey) === $otherKey)
 			) {
+				// a member the rules would merge with the operand into another type,
+				// as a star projection with its class written without type arguments
+				$merged = $member->tryUnion($other) ?? $other->tryUnion($member);
+				if ($merged !== null && $merged !== $member && !$member->equals($merged)) {
+					return null;
+				}
+
 				return $union;
 			}
 			$canAdd = $canAdd && $member->isConstantScalarValue()->yes() && SingleValueUnionRule::isSingleValue($member);

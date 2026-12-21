@@ -447,6 +447,8 @@ enum {
 	/* ForeachHandler.cpp */
 	PT_CLASS_IN_FOREACH_NODE,
 	PT_CLASS_FOREACH_VALUE_BY_REF_EXPR,
+	/* ClosureHandler.cpp, FuncCallHandler.cpp, and the handlers rebinding a variable */
+	PT_CLASS_CLOSURE_BY_REF_USE_EXPR,
 	PT_CLASS_PROPERTY_HOOK,
 	PT_CLASS_IN_PROPERTY_HOOK_NODE,
 	PT_CLASS_PROPERTY_HOOK_RETURN_STATEMENTS_NODE,
@@ -533,15 +535,14 @@ enum {
 	/* the callee of a closure created from a callable, and the replay of its calls */
 	PT_CLASS_CLOSURE_ORIGIN,
 	PT_CLASS_CLOSURE_ORIGIN_CALL_REPLAY,
-	PT_CLASS_TYPE_COMBINATOR,
-	/* tryUnion() and tryIntersect() of the subtractable types */
-	PT_CLASS_SUBTRACTION_ALGEBRA,
-	/* tryUnion() of ConstantArrayType and HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
+	/* tryUnion() of HasOffsetValueType, tryIntersect() of ConstantArrayType, OversizedArrayType, ArrayType and IterableType */
 	PT_CLASS_ARRAY_ALGEBRA,
 	/* tryUnion() of IntersectionType */
 	PT_CLASS_INTERSECTION_ALGEBRA,
 	/* tryIntersect() of GenericClassStringType */
 	PT_CLASS_CLASS_STRING_ALGEBRA,
+	/* the string refinements ScalarUnion merges: StringRefinement::ofConstant() and ::toType() */
+	PT_CLASS_STRING_REFINEMENT,
 	PT_CLASS_OBJECT_ALIAS_EXPR,
 	PT_CLASS_TEMPLATE_DECLARATION_TYPE_NODE,
 	PT_CLASS_OFFSET_WRITE_BASE_EXPR,
@@ -1265,15 +1266,17 @@ namespace zv { class Val; }
  * attributes must not inherit that node's key. The array is separated only
  * when the key is present; a non-array passes through. */
 zv::Val pt_attributes_without_expression_key(zval *attributes);
-/* TypeCombinator::<lcname>(...$args) (TypeCombinatorCalls.cpp): union,
- * intersect and remove through the native cache, anything else through the
- * class entry; the arguments borrowed; UNDEF = pending exception */
+/* TypeCombinator::<lcname>(...$args) (TypeCombinator.cpp) — the public
+ * entry points answered in C++ (union, joinValues, intersect, remove,
+ * removeNull, addNull, containsNull, removeFalsey, removeTruthy, widen),
+ * anything else through the class entry; the arguments borrowed; UNDEF =
+ * pending exception */
 zv::Val pt_type_combinator_call(const char *lcname, size_t len, uint32_t argc, zval *argv);
 /* the same with the arguments spread from a PHP array
  * (`TypeCombinator::union(...$types)`) */
 zv::Val pt_type_combinator_call_spread(const char *lcname, size_t len, HashTable *args);
 /* the hot entry points directly: TypeCombinator::union(...$types) /
- * intersect(...$types) (memoized) /
+ * intersect(...$types) (memoized when the twin's $cacheEnabled says so) /
  * remove($fromType, $typeToRemove) / removeNull($type) / addNull($type) /
  * containsNull($type) (false = pending exception), and the unmemoized
  * doUnion() / doIntersect() / doRemove() bodies TypeCombinatorCache
@@ -1293,6 +1296,11 @@ bool pt_type_combinator_contains_null(zval *type, bool &out);
 zv::Val pt_type_combinator_do_union(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_do_intersect(uint32_t argc, zval *argv);
 zv::Val pt_type_combinator_do_remove(zval *fromType, zval *typeToRemove);
+/* TypeCombinator::widen($type) (UNDEF = pending exception) and
+ * ::countConstantArrayValueTypes($types) over argc types (-1 = pending
+ * exception) */
+zv::Val pt_type_combinator_widen(zval *type);
+zend_long pt_type_combinator_count_constant_array_value_types(uint32_t argc, zval *argv);
 /* TypeCombinatorCache::union(...$types) / intersect(...$types) /
  * remove($fromType, $typeToRemove) / clearCache() (TypeCombinatorCache.cpp):
  * the memoized operations, the arguments borrowed; UNDEF = pending
@@ -1411,6 +1419,14 @@ bool pt_unresolved_template_argument_type_new(zval *out, zval *site, zval *templ
 /* $marker->getSite() (borrowed; NULL = pending exception) / ->getTemplateName() (UNDEF = pending exception) */
 zval *pt_unresolved_template_argument_type_site(zval *marker);
 zv::Val pt_unresolved_template_argument_type_get_template_name(zval *marker);
+/* $marker->getInitialType() (the type or PHP null) / ->getDelegate() /
+ * ->withInitialType($initialType) ($initialType NULL for null) and
+ * UnresolvedTemplateArgumentType::unwrapBare($type), on instances of the
+ * shadowing class; UNDEF = pending exception */
+zv::Val pt_unresolved_template_argument_type_get_initial_type(zval *marker);
+zv::Val pt_unresolved_template_argument_type_get_delegate(zval *marker);
+zv::Val pt_unresolved_template_argument_type_with_initial_type(zval *marker, zval *initialType);
+zv::Val pt_unresolved_template_argument_type_unwrap_bare(zval *type);
 
 
 /* merged from the parallel port branch */
@@ -2182,7 +2198,7 @@ zv::Val pt_internal_statement_result_to_public(zval *result);
  * for null) */
 zv::Val pt_mutating_scope_get_template_argument_constraints(zend_object *scope);
 zv::Val pt_mutating_scope_add_template_argument_constraints(zend_object *scope, zval *constraints);
-zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals = false, bool joinsIterations = false);
+zv::Val pt_mutating_scope_merge_with(zend_object *scope, zval *otherScope, bool preserveVacuousConditionals = false, bool joinsIterations = false, zval *branchedFrom = NULL);
 
 /* MutatingScope.cpp — $scope->getPhpVersion()-><lcMethod>() as PT_TRI_*;
  * negative = pending exception */
@@ -2201,7 +2217,7 @@ zv::Val pt_template_argument_frame_return_type_of_call(zval *acceptor, zval *sco
 /* new TemplateArgumentFrame($parent, $resolutions, $siteStatementIndexes)
  * ($parent / $resolutions NULL or IS_NULL for null, $siteStatementIndexes
  * NULL for []) */
-zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL);
+zv::Val pt_template_argument_frame_new(zval *parent, zval *resolutions = NULL, zval *siteStatementIndexes = NULL, zval *closureSignatureBody = NULL, zval *closureSignatureStmts = NULL, zval *settledClosureSites = NULL, bool observingClosures = false, zval *byRefSites = NULL, bool resolvesTemplateArguments = true, zval *sentResolutions = NULL, zval *initialTypes = NULL, zval *widenedTemplateArguments = NULL, zval *flowSensitiveReads = NULL);
 /* $frame->observedInitialType($site, $templateName) (the type or PHP null) /
  * ->getWidenedTemplateArguments(); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_observed_initial_type(zval *frame, zval *site, zend_string *templateName);
@@ -2249,6 +2265,29 @@ zv::Val pt_template_argument_frame_resolve_unconstrained(zval *frame, zval *site
 zv::Val pt_template_argument_frame_resolution_cache_key_suffix(zval *frame);
 /* $frame->substituteResolutions($type); UNDEF = pending exception */
 zv::Val pt_template_argument_frame_substitute_resolutions(zval *frame, zval *type);
+/* $frame->getFlowSensitiveReads() (the object or PHP null) /
+ * ->withFlowReadTypes($reads) / ->getFlowReadType($call) (the type or PHP
+ * null); UNDEF = pending exception */
+zv::Val pt_template_argument_frame_get_flow_sensitive_reads(zval *frame);
+zv::Val pt_template_argument_frame_with_flow_read_types(zval *frame, zval *reads);
+zv::Val pt_template_argument_frame_get_flow_read_type(zval *frame, zval *call);
+/* FlowSensitiveReads.cpp — new FlowSensitiveReads() / $reads->startWalk() /
+ * FlowSensitiveReads::isStraightLine($stmt, $scope) (false = pending
+ * exception) / $reads->withReachingWrites($object, $scope) / ->record($call,
+ * $type) (false = pending exception) / ->forget($call) / ->getReads() /
+ * whether getReads() is not []; on instances of the shadowing class (it is
+ * final); UNDEF = pending exception */
+extern zend_class_entry *pt_ce_flow_sensitive_reads;
+zv::Val pt_flow_sensitive_reads_new();
+void pt_flow_sensitive_reads_start_walk(zval *reads);
+[[nodiscard]] bool pt_flow_sensitive_reads_is_straight_line(zval *stmt, zval *scope, bool &out);
+zv::Val pt_flow_sensitive_reads_with_reaching_writes(zval *reads, zval *object, zval *scope);
+/* FlowSensitiveReads::withSiteArguments($readType, $object) */
+zv::Val pt_flow_sensitive_reads_with_site_arguments(zval *readType, zval *object);
+[[nodiscard]] bool pt_flow_sensitive_reads_record(zval *reads, zval *call, zval *type);
+void pt_flow_sensitive_reads_forget(zval *reads, zval *call);
+zv::Val pt_flow_sensitive_reads_get_reads(zval *reads);
+bool pt_flow_sensitive_reads_has_reads(zval *reads);
 
 /* MutatingScope.cpp — $scope->getCurrentTemplateArgumentFrame() / the
  * $scope->nativeTypesPromoted property */
@@ -2825,8 +2864,8 @@ extern zend_class_entry *pt_ce_assign_handler;
 zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *context, zval *mode);
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
-/* $assignHandler->createReceiverMemberConditionalExpressionHolders(...) */
-zv::Val pt_assign_handler_create_receiver_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zend_string *variableName, zval *readExpr, zval *readType, bool readsIterableValue);
+/* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
+zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */
 extern zend_class_entry *pt_ce_assign_op_handler;
 
@@ -3255,6 +3294,7 @@ extern zend_class_entry *pt_ce_parameters_acceptor_selector;
  * or IS_NULL for null, everything borrowed); UNDEF = pending exception */
 zv::Val pt_parameters_acceptor_selector_select_from_args(zval *scope, zval *args, zval *parametersAcceptors, zval *namedArgumentsVariants);
 zv::Val pt_parameters_acceptor_selector_select_from_types(zval *types, zval *parametersAcceptors, bool unpack);
+zv::Val pt_parameters_acceptor_selector_select_from_named_types(zval *types, zval *parametersAcceptors, zval *namedArgumentsVariants, bool unpack);
 zv::Val pt_parameters_acceptor_selector_combine_variants_for_normalization(zval *args, zval *variants, zval *namedArgumentsVariants);
 zv::Val pt_parameters_acceptor_selector_combine_acceptors(zval *acceptors);
 /* ::applyIntrinsicArgOverrides(...) over arrays, with the four getters any
@@ -3557,6 +3597,11 @@ zv::Val pt_closure_processor_process_deferred_by_ref_closure_body(zval *processo
 /* ClosureHandler::getVariableFlow($closure) / ArrowFunctionHandler::getVariableFlow($arrowFunction,
  * $bodyResult) (the flow or null); UNDEF = pending exception */
 zv::Val pt_closure_handler_get_variable_flow(zval *expr);
+/* new ClosureByRefUseExpr($variableName) / $scope->invalidateExpression(new
+ * ClosureByRefUseExpr($variableName)) - the variable no longer is the one a
+ * closure's by-ref use writes to; UNDEF = pending exception */
+zv::Val pt_closure_by_ref_use_expr_new(zend_string *variableName);
+zv::Val pt_mutating_scope_invalidate_closure_by_ref_use(zend_object *scope, zend_string *variableName);
 zv::Val pt_arrow_function_handler_get_variable_flow(zval *expr, zval *bodyResult);
 /* MutatingScope.cpp — ->enterAnonymousFunction(...) / ->enterArrowFunction(...)
  * / ->processClosureScope($closureScope, $prevScope, $byRefUses) /

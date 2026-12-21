@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeKind;
 use function array_keys;
@@ -19,6 +20,7 @@ use function substr_count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/GeneralArrayUnionRule.cpp')]
 final class GeneralArrayUnionRule implements UnionRule
 {
 

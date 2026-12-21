@@ -50,12 +50,13 @@ class CallMethodsRuleTest extends RuleTestCase
 				$ruleLevelHelper,
 				checkFunctionNameCase: true,
 				reportMagicMethods: true,
+				checkUnionReceiverMembers: true,
 			),
 			new FunctionCallParametersCheck(
 				$ruleLevelHelper,
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 				$reflectionProvider,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,
@@ -64,6 +65,7 @@ class CallMethodsRuleTest extends RuleTestCase
 				checkMissingTypehints: true,
 			),
 			new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
+			checkUnionReceiverMembers: true,
 		);
 	}
 
@@ -4656,10 +4658,6 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkUnionTypes = true;
 		$this->analyse([__DIR__ . '/data/intersection-member-signatures.php'], [
 			[
-				'Parameter #1 $entity of method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() expects never, IntersectionMemberSignatures\\Entity given.',
-				36,
-			],
-			[
 				'Method IntersectionMemberSignatures\\CreateHook<IntersectionMemberSignatures\\Entity>::process() invoked with 0 parameters, 1-2 required.',
 				52,
 			],
@@ -4803,6 +4801,20 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15430.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16041(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = false;
+		$this->analyse([__DIR__ . '/data/bug-16041.php'], [
+			[
+				'Call to an undefined method Bug16041Rule\Node<null>::nonexistent().',
+				31,
+			],
+		]);
+	}
+
 	public function testBug15431(): void
 	{
 		$this->checkThisOnly = false;
@@ -4917,6 +4929,25 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15964.php'], $expectedErrors);
 	}
 
+	public function testBug16033(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16033.php'], [
+			[
+				'Parameter #1 $p of method Bug16033\X::range() expects array{type: \'a\', n: int<0, 100>}|array{type: \'b\', n: int<0, 100>, extra?: int}, array{type: \'a\'|\'c\', n: int<0, 100>} given.',
+				31,
+				"• Type #1 from the union: Offset 'type' ('a') does not accept type 'a'|'c'.\n• Type #2 from the union: Offset 'type' ('b') does not accept type 'a'|'c'.",
+			],
+			[
+				'Parameter #1 $p of method Bug16033\X::narrow() expects array{type: \'a\', n: int<0, 5>}|array{type: \'b\', n: int<0, 5>, extra?: int}, array{type: \'a\'|\'b\', n: int} given.',
+				41,
+				"• Type #1 from the union: Offset 'n' (int<0, 5>) does not accept type int.\n• Type #2 from the union: Offset 'n' (int<0, 5>) does not accept type int.",
+			],
+		]);
+	}
+
 	public function testUnionReceiverGenericParameter(): void
 	{
 		$this->checkThisOnly = false;
@@ -4998,6 +5029,20 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testUnionReceiverSameSignature(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/union-receiver-same-signature.php'], [
+			[
+				'Parameter #1 $pad of method UnionReceiverSameSignature\\E::label() expects int, string given.',
+				46,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug16005(): void
 	{
@@ -5030,6 +5075,45 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->checkNullables = true;
 		$this->checkUnionTypes = true;
 		$this->analyse([__DIR__ . '/data/bug-16004.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16013(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16013.php'], [
+			[
+				'Parameter #1 $offset of method ArrayAccess<int,*>::offsetExists() expects int, string given.',
+				49,
+			],
+			[
+				'Parameter #1 $offset of method ArrayAccess<int,*>::offsetGet() expects int, string given.',
+				50,
+			],
+		]);
+	}
+
+	public function testBug16037(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/bug-16037.php'], [
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<*>::set() expects never, int given.',
+				18,
+			],
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<*>::set() expects never, int given.',
+				25,
+			],
+			[
+				'Parameter #1 $v of method Bug16037Rule\Inv<covariant Bug16037Rule\Animal>::set() expects never, Bug16037Rule\Dog given.',
+				31,
+			],
+		]);
 	}
 
 }

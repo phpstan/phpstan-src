@@ -46,6 +46,7 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OriginalForeachKeyExpr;
@@ -70,7 +71,6 @@ use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use Traversable;
 use function array_fill_keys;
-use function array_intersect_key;
 use function array_keys;
 use function array_merge;
 use function array_values;
@@ -259,7 +259,7 @@ final class ForeachHandler implements StmtHandler
 				do {
 					$prevScope = $bodyScope;
 					// a warm start begins at the loop's entry already
-					$bodyScope = $bodyScope === $loopEntryScope ? $bodyScope : $bodyScope->mergeWith($loopEntryScope, true, true);
+					$bodyScope = $bodyScope === $loopEntryScope ? $bodyScope : $bodyScope->mergeWith($loopEntryScope, true, true, $entryScope);
 					if ($prevEntryScope !== null && $bodyScope->equals($prevEntryScope)) {
 						// walking is deterministic in the entry scope - an unchanged entry
 						// reproduces the previous pass's exit, so the verification walk is skipped
@@ -329,7 +329,7 @@ final class ForeachHandler implements StmtHandler
 		if (!$entryConverged) {
 			// a body state that did not converge may still reach the guards
 			// a vacuous conditional excludes, so only a fixpoint keeps them
-			$bodyScope = $bodyScope->mergeWith($loopEntryScope, !$iterationLimitReached, true);
+			$bodyScope = $bodyScope->mergeWith($loopEntryScope, !$iterationLimitReached, true, $entryScope);
 		}
 		$finalEntryScope = $bodyScope;
 		// an unrolled loop walks each key from its own entry, without a head
@@ -388,7 +388,7 @@ final class ForeachHandler implements StmtHandler
 
 		foreach ($finalScopeResult->getExitPointsByType(Continue_::class) as $continueExitPoint) {
 			$continueScope = $continueExitPoint->getScope();
-			$finalScope = $finalScope === null ? $continueScope : $continueScope->mergeWith($finalScope, true);
+			$finalScope = $finalScope === null ? $continueScope : $continueScope->mergeWith($finalScope, true, false, $entryScope);
 			if ($trackingExpr === null || !$continueScope->hasExpressionType($trackingExpr)->yes()) {
 				$continueExitPointHasUnoriginalKeyType = true;
 				continue;
@@ -397,7 +397,7 @@ final class ForeachHandler implements StmtHandler
 		}
 		$breakExitPoints = $finalScopeResult->getExitPointsByType(Break_::class);
 		foreach ($breakExitPoints as $breakExitPoint) {
-			$finalScope = $finalScope === null ? $breakExitPoint->getScope() : $breakExitPoint->getScope()->mergeWith($finalScope, true);
+			$finalScope = $finalScope === null ? $breakExitPoint->getScope() : $breakExitPoint->getScope()->mergeWith($finalScope, true, false, $entryScope);
 		}
 		$finalScope ??= $finalScopeResult->getScope();
 
@@ -526,6 +526,8 @@ final class ForeachHandler implements StmtHandler
 			$finalScope = $finalScope->mergeWith(
 				$this->container->getByType(ForeachEmptyOrObjectNarrowingHelper::class)->narrowToEmptyOrObject($nodeScopeResolver, $scope, $stmt->expr, $condResult, $storage),
 				true,
+				false,
+				$entryScope,
 			);
 		} elseif ($isIterableAtLeastOnce->no() || $finalScopeResult->isAlwaysTerminating()) {
 			$finalScope = $scope;
@@ -607,20 +609,26 @@ final class ForeachHandler implements StmtHandler
 				$keyVarName,
 				$stmt->byRef,
 			);
-			$receiverMemberHolders = $this->assignHandler->createReceiverMemberConditionalExpressionHolders(
-				$nodeScopeResolver,
-				$originalScope,
-				$stmt->valueVar->name,
-				$stmt->expr,
-				$iterateeType,
-				true,
-			);
-			if ($receiverMemberHolders !== []) {
-				$scope = $scope->addConditionalExpressions('$' . $stmt->valueVar->name, $receiverMemberHolders);
+			if ($stmt->byRef) {
+				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
+				$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($stmt->valueVar->name));
 			}
 			$vars = [$stmt->valueVar->name];
 			if ($keyVarName !== null) {
 				$vars[] = $keyVarName;
+			}
+			$pickerMemberHolders = $this->assignHandler->createPickerMemberConditionalExpressionHolders(
+				$nodeScopeResolver,
+				$originalScope,
+				$scope,
+				$stmt->valueVar->name,
+				$vars,
+				$stmt->expr,
+				$iterateeType,
+				true,
+			);
+			if ($pickerMemberHolders !== []) {
+				$scope = $scope->addConditionalExpressions('$' . $stmt->valueVar->name, $pickerMemberHolders);
 			}
 		} else {
 			$scope = $this->assignHandler->processVirtualAssign(
@@ -755,23 +763,21 @@ final class ForeachHandler implements StmtHandler
 			return $scope;
 		}
 
-		// the loop writes its variables, conditions on them are stale
-		$loopVariables = ['$' . $valueVarName => true];
-		if ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)) {
-			$loopVariables['$' . $stmt->keyVar->name] = true;
-		}
+		// a condition the loop can change - on its own key or value, or on a
+		// variable the body assigns - no longer holds in the scope it enters the body with
+		$entryHolders = $scope->getConditionalExpressions()[$originalScope->getNodeKey($stmt->expr)] ?? [];
 		$valueType = $originalScope->getIterableValueType($iterateeType);
 		$valueHolders = [];
-		foreach ($iterateeHolders as $holder) {
+		foreach ($iterateeHolders as $holderKey => $holder) {
+			if (!isset($entryHolders[$holderKey])) {
+				continue;
+			}
 			$consequent = $holder->getTypeHolder();
 			// an iteratee that might not be defined has its values in the loop body
 			if ($consequent->getCertainty()->no()) {
 				continue;
 			}
 			$conditions = $holder->getConditionExpressionTypeHolders();
-			if (array_intersect_key($conditions, $loopVariables) !== []) {
-				continue;
-			}
 			$conditionalValueType = $originalScope->getIterableValueType($consequent->getType());
 			if ($conditionalValueType->equals($valueType)) {
 				continue;

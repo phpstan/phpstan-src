@@ -94,6 +94,7 @@ final class DirectInternalScopeFactory implements InternalScopeFactory
 			$this->configuredPhpVersionRangeHelper,
 			$this->container->getParameter('featureToggles')['checkWholePhpVersionRange'],
 			$this->container->getParameter('featureToggles')['recursiveLoopTypes'],
+			$this->container->getParameter('featureToggles')['checkUnionReceiverMembers'],
 			$this->nodeCallback,
 		);
 
@@ -133,23 +134,11 @@ final class DirectInternalScopeFactory implements InternalScopeFactory
 
 	private function withFlavor(bool $createsNodeCallbackScopes): self
 	{
-		return new self(
-			$this->container,
-			$this->reflectionProvider,
-			$this->initializerExprTypeResolver,
-			$this->expressionTypeResolverExtensions,
-			$this->exprPrinter,
-			$this->typeSpecifier,
-			$this->propertyReflectionFinder,
-			$this->parser,
-			$this->phpVersion,
-			$this->attributeReflectionFactory,
-			$this->configuredPhpVersionRangeHelper,
-			$this->nodeCallback,
-			$this->constantResolver,
-			$createsNodeCallbackScopes,
-			$this->expressionResultStorageStack,
-		);
+		$self = clone $this;
+		$self->createsNodeCallbackScopes = $createsNodeCallbackScopes;
+		$self->services = null;
+
+		return $self;
 	}
 
 }

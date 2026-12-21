@@ -210,8 +210,8 @@ final class TypeCombinatorBench
 	 */
 	#[DataProvider(method: 'types')]
 	#[ExpectedFor(dataSet: 'types-16', instructions: '1.092M', cycles: '1.607M', memory: '65.79KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '6.346M', cycles: '8.918M', memory: '276.2KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '25.51M', cycles: '34.29M', memory: '1.089MiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '6.524M', cycles: '9.208M', memory: '276.2KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '26.21M', cycles: '35.71M', memory: '1.089MiB')]
 	public function benchUnionTaggedConstantArrays(int $types): Type
 	{
 		return TypeCombinator::union(...$this->taggedArrays);
@@ -230,7 +230,7 @@ final class TypeCombinatorBench
 	 * Each member is a general bool, float, int or string.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '231.4K', cycles: '470.2K', memory: '6.789KiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '237.7K', cycles: '487.2K', memory: '6.789KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '563.3K', cycles: '854.1K', memory: '24.05KiB')]
 	#[ExpectedFor(dataSet: 'types-256', instructions: '2.044M', cycles: '2.580M', memory: '123.5KiB')]
 	public function benchUnionGeneralScalars(int $types): Type
@@ -255,9 +255,9 @@ final class TypeCombinatorBench
 	 * is told apart from them and they stay a union of shapes.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '6.702M', cycles: '9.063M', memory: '226.0KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '26.52M', cycles: '33.92M', memory: '894.0KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '106.7M', cycles: '135.4M', memory: '3.558MiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '1.381M', cycles: '1.859M', memory: '66.03KiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '5.024M', cycles: '6.114M', memory: '182.2KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '19.63M', cycles: '23.07M', memory: '649.7KiB')]
 	public function benchUnionGeneralArrayAndConstantArrays(int $types): Type
 	{
 		return TypeCombinator::union(...$this->arraysWithSameKeys);
@@ -280,8 +280,8 @@ final class TypeCombinatorBench
 	 * Intersections of stdClass with one method each are flattened into one.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '2.141M', cycles: '2.654M', memory: '5.844KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '25.12M', cycles: '26.52M', memory: '34.02KiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '2.338M', cycles: '2.898M', memory: '5.844KiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '25.72M', cycles: '27.24M', memory: '33.97KiB')]
 	#[ExpectedFor(dataSet: 'types-256', instructions: '361.9M', cycles: '368.4M', memory: '111.5KiB')]
 	public function benchIntersectIntersections(int $types): Type
 	{
@@ -331,9 +331,9 @@ final class TypeCombinatorBench
 	 * Shapes of the same two keys differing in the value of one, which merge into one shape.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '3.105M', cycles: '4.419M', memory: '74.80KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '13.61M', cycles: '17.74M', memory: '289.5KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '60.06M', cycles: '76.90M', memory: '1.389MiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '3.453M', cycles: '4.883M', memory: '78.30KiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '15.24M', cycles: '19.96M', memory: '296.3KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '65.95M', cycles: '84.98M', memory: '1.435MiB')]
 	public function benchUnionShapesDifferingAtOneKey(int $types): Type
 	{
 		return TypeCombinator::union(...$this->shapesDifferingAtOneKey);
@@ -343,9 +343,9 @@ final class TypeCombinatorBench
 	 * Lists of one to eight elements of their own values, as a list is appended to in a loop.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '1.751M', cycles: '2.672M', memory: '175.0KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '10.85M', cycles: '14.40M', memory: '584.6KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '63.59M', cycles: '80.21M', memory: '2.259MiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '2.337M', cycles: '3.953M', memory: '175.4KiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '11.77M', cycles: '16.24M', memory: '639.6KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '75.01M', cycles: '100.1M', memory: '2.220MiB')]
 	public function benchUnionListsOfGrowingLength(int $types): Type
 	{
 		return TypeCombinator::union(...$this->listsOfGrowingLength);
@@ -355,9 +355,9 @@ final class TypeCombinatorBench
 	 * Non-empty arrays with a different value at the same offset each, which merge into one.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '2.022M', cycles: '2.798M', memory: '18.00KiB')]
-	#[ExpectedFor(dataSet: 'types-64', instructions: '7.521M', cycles: '8.972M', memory: '64.97KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '29.48M', cycles: '33.65M', memory: '318.0KiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '1.825M', cycles: '2.607M', memory: '12.79KiB')]
+	#[ExpectedFor(dataSet: 'types-64', instructions: '6.659M', cycles: '8.124M', memory: '44.91KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '26.23M', cycles: '31.42M', memory: '479.7KiB')]
 	public function benchUnionOffsetValueIntersections(int $types): Type
 	{
 		return TypeCombinator::union(...$this->offsetValueIntersections);
@@ -381,7 +381,7 @@ final class TypeCombinatorBench
 	#[DataProvider(method: 'types')]
 	#[ExpectedFor(dataSet: 'types-16', instructions: '374.1K', cycles: '625.9K', memory: '22.77KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '1.677M', cycles: '2.122M', memory: '82.14KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '7.126M', cycles: '8.258M', memory: '352.1KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '7.415M', cycles: '9.536M', memory: '608.1KiB')]
 	public function benchUnionDisjointRanges(int $types): Type
 	{
 		return TypeCombinator::union(...$this->disjointRanges);
@@ -393,7 +393,7 @@ final class TypeCombinatorBench
 	#[DataProvider(method: 'types')]
 	#[ExpectedFor(dataSet: 'types-16', instructions: '324.7K', cycles: '566.1K', memory: '23.00KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '1.197M', cycles: '1.604M', memory: '83.00KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '5.561M', cycles: '6.610M', memory: '357.0KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '5.823M', cycles: '7.849M', memory: '613.0KiB')]
 	public function benchUnionTouchingRangesInReverse(int $types): Type
 	{
 		return TypeCombinator::union(...$this->touchingRangesInReverse);
@@ -417,7 +417,7 @@ final class TypeCombinatorBench
 	#[DataProvider(method: 'types')]
 	#[ExpectedFor(dataSet: 'types-16', instructions: '317.9K', cycles: '519.7K', memory: '11.86KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '1.335M', cycles: '1.653M', memory: '45.05KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '5.848M', cycles: '6.677M', memory: '186.8KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '6.111M', cycles: '7.893M', memory: '402.8KiB')]
 	public function benchIntersectRangeUnions(int $types): Type
 	{
 		return TypeCombinator::intersect(...$this->rangeUnions);

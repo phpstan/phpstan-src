@@ -473,9 +473,8 @@ final class ResultCacheManager
 		// bootstrapFiles having been executed. Restoring must not run them, so the entry is
 		// taken out of the cached meta here; the freshly computed meta below never contains it,
 		// and isMetaDifferent() never sees it on either side. Instead, the recorded hashes are
-		// verified after the meta comparison - a changed stub file invalidates the whole cache.
-		// A different list coming from an extension is not detected - projectExtensionFiles
-		// cover that.
+		// verified after the meta comparison. A different list coming from an extension is not
+		// detected - projectExtensionFiles cover that.
 		$cachedStubFiles = [];
 		if (array_key_exists('stubFiles', $data['meta']) && is_array($data['meta']['stubFiles'])) {
 			/** @var array<string, string> $cachedStubFiles */
@@ -680,6 +679,12 @@ final class ResultCacheManager
 			);
 		}
 
+		// A stub file the analysed files depend on (DependencyResolver records one for each symbol it
+		// declares) is handled by the loop over the not-analysed files below: a changed PHPDoc in it
+		// re-analyses the files using its symbols. A stub file nothing depends on gives nothing to go
+		// by, and a stub file that is analysed as well is never handled by that loop, so a change in
+		// either still invalidates the whole cache.
+		$changedStubFiles = [];
 		foreach ($cachedStubFiles as $stubFile => $stubFileHash) {
 			if (!is_file($stubFile)) {
 				return $this->fullAnalysis(
@@ -692,6 +697,11 @@ final class ResultCacheManager
 			}
 
 			if ($this->getFileHash($stubFile) === $stubFileHash) {
+				continue;
+			}
+
+			if (array_key_exists($stubFile, $data['dependencies']) && !array_key_exists($stubFile, $currentFileHashes)) {
+				$changedStubFiles[$stubFile] = true;
 				continue;
 			}
 
@@ -767,12 +777,17 @@ final class ResultCacheManager
 			}
 		};
 
-		foreach (array_keys($cachedStubFiles) as $stubFile) {
-			if (!array_key_exists($stubFile, $errors)) {
-				continue;
-			}
+		// After an edit of a project stub file, the cached errors of all of them are as outdated as
+		// after a full analysis: the errors of one depend on the others. So the restored cache has
+		// none, also for a caller that does not validate the stub files again, like PHPStan Pro.
+		if ($changedStubFiles === []) {
+			foreach (array_keys($cachedStubFiles) as $stubFile) {
+				if (!array_key_exists($stubFile, $errors)) {
+					continue;
+				}
 
-			$filteredErrors[$stubFile] = $errors[$stubFile];
+				$filteredErrors[$stubFile] = $errors[$stubFile];
+			}
 		}
 
 		// Whether a changed file's exported nodes changed decides what else has to be re-analysed with
@@ -892,6 +907,7 @@ final class ResultCacheManager
 
 		// the freshly computed metadata, so a file that stopped being scanned is not counted
 		$scannedFiles = is_array($meta['scannedFiles'] ?? null) ? $meta['scannedFiles'] : [];
+		$stubFileWithChangedSymbols = null;
 		foreach (array_keys($notAnalysedFiles) as $notAnalysedFile) {
 			if (!array_key_exists($notAnalysedFile, $invertedDependencies)) {
 				continue;
@@ -957,7 +973,10 @@ final class ResultCacheManager
 				$exportedNodesChanged = $cachedFileExportedNodes !== null
 					? $this->compareExportedNodes($cachedFileExportedNodes, $fileExportedNodes)
 					: true;
-				if ($exportedNodesChanged === null) {
+				// A stub file is the exception: the PHPDoc of a private member is not exported, and it
+				// still changes the analysis of the file declaring the class. So any edit of a stub
+				// file re-analyses the files depending on it.
+				if ($exportedNodesChanged === null && !array_key_exists($notAnalysedFile, $changedStubFiles)) {
 					if (!$this->hasTraitNode($fileExportedNodes)) {
 						continue;
 					}
@@ -971,8 +990,14 @@ final class ResultCacheManager
 					continue;
 				}
 
-				if (array_key_exists($notAnalysedFile, $scannedFiles)) {
+				if ($exportedNodesChanged !== null && array_key_exists($notAnalysedFile, $scannedFiles)) {
 					$scannedFilesWithChangedSymbols[$notAnalysedFile] = true;
+				}
+
+				if ($exportedNodesChanged === true && array_key_exists($notAnalysedFile, $changedStubFiles)) {
+					// A symbol the stub file did not declare before changes the PHPDocs of a symbol
+					// whose users recorded no edge to the stub file.
+					$stubFileWithChangedSymbols ??= $notAnalysedFile;
 				}
 
 				$dependentFiles = array_merge($dependentFiles, $usedTraitDependentFiles);
@@ -988,6 +1013,16 @@ final class ResultCacheManager
 				}
 				$filesToAnalyse[] = $dependentFile;
 			}
+		}
+
+		if ($stubFileWithChangedSymbols !== null) {
+			return $this->fullAnalysis(
+				sprintf('Result cache not used because stub file %s declares different symbols.', $stubFileWithChangedSymbols),
+				$allAnalysedFiles,
+				$meta,
+				$currentFileHashes,
+				$output,
+			);
 		}
 
 		if ($cachedExportedNodesError !== null) {
@@ -1114,6 +1149,7 @@ final class ResultCacheManager
 			currentFileHashes: $currentFileHashes,
 			appearedSymbols: $appearedSymbols,
 			collectedDataRuleResults: $collectedDataRuleResults,
+			stubFilesChanged: $changedStubFiles !== [],
 		);
 	}
 
@@ -1543,6 +1579,17 @@ final class ResultCacheManager
 	private function mergeErrors(ResultCache $resultCache, array $freshErrorsByFile): array
 	{
 		$errorsByFile = $resultCache->getErrors();
+		if ($resultCache->hasChangedStubFiles()) {
+			// restore() left out the cached errors of the project stub files. AnalyseApplication
+			// validated them all again, and no analysed file brings these errors in.
+			foreach ($this->stubFilesProvider->getProjectStubFiles() as $stubFile) {
+				if (!array_key_exists($stubFile, $freshErrorsByFile)) {
+					continue;
+				}
+
+				$errorsByFile[$stubFile] = $freshErrorsByFile[$stubFile];
+			}
+		}
 		foreach ($resultCache->getFilesToAnalyse() as $file) {
 			if (array_key_exists($file, $this->fileReplacements)) {
 				unset($errorsByFile[$file]);
@@ -1981,8 +2028,11 @@ final class ResultCacheManager
 	{
 		$invertedDependencies = [];
 		$filesNoOneIsDependingOn = array_fill_keys(array_keys($dependencies), true);
-		foreach ($dependencies as $file => $fileDependencies) {
-			foreach ($fileDependencies as $fileDep) {
+
+		$files = array_keys($dependencies);
+		sort($files);
+		foreach ($files as $file) {
+			foreach ($dependencies[$file] as $fileDep) {
 				if (!array_key_exists($fileDep, $invertedDependencies)) {
 					$invertedDependencies[$fileDep] = $this->createDependencyEntry($fileDep, $currentFileHashes);
 					unset($filesNoOneIsDependingOn[$fileDep]);
@@ -1991,8 +2041,10 @@ final class ResultCacheManager
 			}
 		}
 
-		foreach ($usedTraitDependencies as $file => $fileUsedTraitDependencies) {
-			foreach ($fileUsedTraitDependencies as $usedTraitFileDep) {
+		$traitUsers = array_keys($usedTraitDependencies);
+		sort($traitUsers);
+		foreach ($traitUsers as $file) {
+			foreach ($usedTraitDependencies[$file] as $usedTraitFileDep) {
 				if (!array_key_exists($usedTraitFileDep, $invertedDependencies)) {
 					$invertedDependencies[$usedTraitFileDep] = $this->createDependencyEntry($usedTraitFileDep, $currentFileHashes) + ['usedTraitDependentFiles' => []];
 					unset($filesNoOneIsDependingOn[$usedTraitFileDep]);
@@ -2018,21 +2070,6 @@ final class ResultCacheManager
 		ksort($linesToIgnore);
 		ksort($unmatchedLineIgnores);
 		ksort($invertedDependencies);
-
-		foreach ($invertedDependencies as $file => $fileData) {
-			$dependentFiles = $fileData['dependentFiles'];
-			sort($dependentFiles);
-			$invertedDependencies[$file]['dependentFiles'] = $dependentFiles;
-
-			$usedTraitDependentFiles = $fileData['usedTraitDependentFiles'] ?? [];
-			if (count($usedTraitDependentFiles) === 0) {
-				continue;
-			}
-
-			sort($usedTraitDependentFiles);
-			$invertedDependencies[$file]['usedTraitDependentFiles'] = $usedTraitDependentFiles;
-		}
-
 		ksort($exportedNodes);
 		ksort($collectedDataRuleResults);
 

@@ -36,7 +36,7 @@ class Bug14844Test extends RuleTestCase
 				),
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 				$broker,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,

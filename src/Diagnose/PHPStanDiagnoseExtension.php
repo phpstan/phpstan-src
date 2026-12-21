@@ -150,9 +150,7 @@ final class PHPStanDiagnoseExtension
 						}
 					}
 
-					if ($includedFilePath === null) {
-						$includedFilePath = sprintf('%s/%s', $extensionConfig['install_path'], $includedFile);
-					}
+					$includedFilePath ??= sprintf('%s/%s', $extensionConfig['install_path'], $includedFile);
 
 					$configFilesFromExtensionInstaller[] = $this->fileHelper->normalizePath($includedFilePath, '/');
 				}

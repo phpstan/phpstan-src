@@ -58,8 +58,8 @@ final class MutatingScopeArrayDimFetchBench
 	 * Specifying an offset also specifies the array: an array is offset-accessible already.
 	 */
 	#[DataProvider(method: 'arrays')]
-	#[ExpectedFor(dataSet: 'general-array', instructions: '138.1K', cycles: '496.0K', memory: '4.516KiB')]
-	#[ExpectedFor(dataSet: 'shape-32', instructions: '206.1K', cycles: '670.8K', memory: '6.398KiB')]
+	#[ExpectedFor(dataSet: 'general-array', instructions: '144.8K', cycles: '522.4K', memory: '4.578KiB')]
+	#[ExpectedFor(dataSet: 'shape-32', instructions: '214.3K', cycles: '701.5K', memory: '6.523KiB')]
 	public function benchSpecifyArrayDimFetchType(int $keys): MutatingScope
 	{
 		if ($this->scope === null) {

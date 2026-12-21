@@ -50,9 +50,7 @@ final class DuplicateClassDeclarationRule implements Rule
 			$allClasses = $this->reflector->reflectAllClasses();
 			foreach ($allClasses as $reflectionClass) {
 				$reflectionClassName = $reflectionClass->getName();
-				if (!isset($this->classMap[$reflectionClassName])) {
-					$this->classMap[$reflectionClassName] = [];
-				}
+				$this->classMap[$reflectionClassName] ??= [];
 				$this->classMap[$reflectionClassName][] = $reflectionClass;
 			}
 		}

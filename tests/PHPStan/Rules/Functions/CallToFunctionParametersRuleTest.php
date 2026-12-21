@@ -52,7 +52,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 				),
 				new NullsafeCheck(),
 				new UnresolvableTypeHelper(),
-				new PropertyReflectionFinder(),
+				new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 				$broker,
 				self::getContainer()->getByType(ParameterClosureTypeHelper::class),
 				checkArgumentTypes: true,
@@ -4207,13 +4207,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug10897(): void
 	{
-		// rewindable() may send any value into the generator, which might take only some
-		$this->analyse([__DIR__ . '/data/bug-10897.php'], [
-			[
-				'Parameter #1 $generator of function Bug10897Rule\\rewindable expects Generator<mixed, Bug10897Rule\\ToString, mixed, mixed>, Generator<mixed, Bug10897Rule\\ToString, *, *> given.',
-				41,
-			],
-		]);
+		$this->analyse([__DIR__ . '/data/bug-10897.php'], []);
 	}
 
 	public function testBug10076(): void

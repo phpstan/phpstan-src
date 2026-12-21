@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\TypeKind;
 use function array_values;
 use function count;
@@ -15,6 +16,7 @@ use function count;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/MergedGeneralArrayUnionRule.cpp')]
 final class MergedGeneralArrayUnionRule implements UnionRule
 {
 

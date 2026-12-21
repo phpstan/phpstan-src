@@ -241,9 +241,7 @@ class StaticType implements TypeWithClassName, SubtractableType
 		if ($ancestor !== null) {
 			$classReflection = $ancestor->getClassReflection();
 		}
-		if ($classReflection === null) {
-			$classReflection = $nakedProperty->getDeclaringClass();
-		}
+		$classReflection ??= $nakedProperty->getDeclaringClass();
 
 		return new CallbackUnresolvedPropertyPrototypeReflection(
 			$nakedProperty,
@@ -273,9 +271,7 @@ class StaticType implements TypeWithClassName, SubtractableType
 		if ($ancestor !== null) {
 			$classReflection = $ancestor->getClassReflection();
 		}
-		if ($classReflection === null) {
-			$classReflection = $nakedProperty->getDeclaringClass();
-		}
+		$classReflection ??= $nakedProperty->getDeclaringClass();
 
 		return new CallbackUnresolvedPropertyPrototypeReflection(
 			$nakedProperty,
@@ -305,9 +301,7 @@ class StaticType implements TypeWithClassName, SubtractableType
 		if ($ancestor !== null) {
 			$classReflection = $ancestor->getClassReflection();
 		}
-		if ($classReflection === null) {
-			$classReflection = $nakedProperty->getDeclaringClass();
-		}
+		$classReflection ??= $nakedProperty->getDeclaringClass();
 
 		return new CallbackUnresolvedPropertyPrototypeReflection(
 			$nakedProperty,
@@ -346,9 +340,7 @@ class StaticType implements TypeWithClassName, SubtractableType
 		if ($ancestor !== null) {
 			$classReflection = $ancestor->getClassReflection();
 		}
-		if ($classReflection === null) {
-			$classReflection = $nakedMethod->getDeclaringClass();
-		}
+		$classReflection ??= $nakedMethod->getDeclaringClass();
 
 		return new CallbackUnresolvedMethodPrototypeReflection(
 			$nakedMethod,

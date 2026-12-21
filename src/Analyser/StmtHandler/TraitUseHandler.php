@@ -120,6 +120,16 @@ final class TraitUseHandler implements StmtHandler
 	 */
 	private function processTraitUse(NodeScopeResolver $nodeScopeResolver, Node\Stmt\TraitUse $node, MutatingScope $classScope, ExpressionResultStorage $storage, callable $nodeCallback): ?Dependencies
 	{
+		// inside a trait, only the traits reflection says it uses are processed: a trait on a
+		// trait cycle uses none, so its members stay those reflection knows about
+		$usedTraitNames = null;
+		if ($classScope->isInTrait()) {
+			$usedTraitNames = [];
+			foreach ($classScope->getTraitReflection()->getTraits() as $usedTrait) {
+				$usedTraitNames[strtolower($usedTrait->getName())] = true;
+			}
+		}
+
 		$dependencies = [];
 		foreach ($node->traits as $trait) {
 			$traitName = (string) $trait;
@@ -132,6 +142,10 @@ final class TraitUseHandler implements StmtHandler
 				continue;
 			}
 			$traitReflection = $this->reflectionProvider->getClass($traitName);
+			// the name of the reflection, not the written one: the use can name a class alias
+			if ($usedTraitNames !== null && !array_key_exists(strtolower($traitReflection->getName()), $usedTraitNames)) {
+				continue;
+			}
 			$traitFileName = $traitReflection->getFileName();
 			if ($traitFileName === null) {
 				continue; // trait from eval or from PHP itself

@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 216.0M
- * cycles: 299.4M
- * memory: 2.492MiB
+ * instructions: 224.9M
+ * cycles: 312.1M
+ * memory: 4.102MiB
  */
 
 namespace BenchGenericInheritanceChain;

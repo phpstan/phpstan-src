@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type\Combinator;
 
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use function array_values;
 use function count;
 use function get_class;
@@ -15,6 +16,7 @@ use function get_class;
  *
  * @internal
  */
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/DuplicateIntersectRule.cpp')]
 final class DuplicateIntersectRule implements IntersectRule
 {
 

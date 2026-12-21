@@ -25,7 +25,7 @@ class TooWideMethodParameterOutTypeRuleTest extends RuleTestCase
 		return new CompositeRule([
 			new TooWideMethodParameterOutTypeRule(
 				new TooWideParameterOutTypeCheck(
-					new TooWideTypeCheck(new PropertyReflectionFinder(), true, true),
+					new TooWideTypeCheck(new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true), true, true),
 				),
 				$this->checkProtectedAndPublicMethods,
 				new OverridableMemberHelper($this->projectType),

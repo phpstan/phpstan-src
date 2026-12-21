@@ -5,6 +5,7 @@ namespace PHPStan\Reflection;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
 use PHPStan\PhpDoc\Tag\AssertTag;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_filter;
@@ -39,8 +40,11 @@ final class Assertions
 
 	/**
 	 * @param AssertTag[] $asserts
+	 * @param array{AssertTag[], AssertTag[], AssertTag[]}|null $branches what holds after
+	 *     the call, after it returned true, and after it returned false, when that is
+	 *     not derived from $asserts (see intersect())
 	 */
-	private function __construct(private array $asserts)
+	private function __construct(private array $asserts, private ?array $branches = null)
 	{
 	}
 
@@ -57,6 +61,10 @@ final class Assertions
 	 */
 	public function getAsserts(): array
 	{
+		if ($this->branches !== null) {
+			return $this->branches[0];
+		}
+
 		return array_filter($this->asserts, static fn (AssertTag $assert) => $assert->getIf() === AssertTag::NULL);
 	}
 
@@ -67,6 +75,10 @@ final class Assertions
 	 */
 	public function getAssertsIfTrue(): array
 	{
+		if ($this->branches !== null) {
+			return $this->branches[1];
+		}
+
 		$asserts = [];
 		$oppositeAsserts = [];
 		foreach ($this->asserts as $assert) {
@@ -87,6 +99,10 @@ final class Assertions
 	 */
 	public function getAssertsIfFalse(): array
 	{
+		if ($this->branches !== null) {
+			return $this->branches[2];
+		}
+
 		$asserts = [];
 		$oppositeAsserts = [];
 		foreach ($this->asserts as $assert) {
@@ -105,6 +121,14 @@ final class Assertions
 	{
 		$assertTagsCallback = static fn (AssertTag $tag): AssertTag => $tag->withType($callable($tag->getType()));
 
+		if ($this->branches !== null) {
+			return self::createFromBranches(
+				array_map($assertTagsCallback, $this->branches[0]),
+				array_map($assertTagsCallback, $this->branches[1]),
+				array_map($assertTagsCallback, $this->branches[2]),
+			);
+		}
+
 		return self::create(array_map($assertTagsCallback, $this->asserts));
 	}
 
@@ -116,6 +140,9 @@ final class Assertions
 		return $this->union($other);
 	}
 
+	/**
+	 * Combines assertions that all hold, such as those of the methods of an intersection's members.
+	 */
 	public function union(Assertions $other): self
 	{
 		if ($this === self::$empty) {
@@ -125,21 +152,73 @@ final class Assertions
 			return $this;
 		}
 
-		return self::create(array_merge($this->getAll(), $other->getAll()));
+		if ($this->branches === null && $other->branches === null) {
+			return self::create(array_merge($this->getAll(), $other->getAll()));
+		}
+
+		$thisBranches = $this->getBranches();
+		$otherBranches = $other->getBranches();
+
+		return self::createFromBranches(
+			array_merge($thisBranches[0], $otherBranches[0]),
+			array_merge($thisBranches[1], $otherBranches[1]),
+			array_merge($thisBranches[2], $otherBranches[2]),
+		);
 	}
 
+	/**
+	 * Combines the assertions of a union's members, such as of a method called on Foo|Bar:
+	 * the call ran one of them, so after it a subject is one of the types they assert,
+	 * the way the call returns one of their return types. A member that asserts nothing
+	 * about a subject leaves it as it was.
+	 *
+	 * Each branch is combined on its own, because negating the combined if-true
+	 * types does not describe what holds when every member returned false.
+	 */
 	public function intersect(Assertions $other): self
 	{
-		if ($this === self::$empty) {
-			return $other;
-		}
-		if ($other === self::$empty) {
-			return $this;
+		if ($this === self::$empty || $other === self::$empty) {
+			return self::createEmpty();
 		}
 
-		$otherAsserts = $other->getAll();
-		$thisAsserts = $this->getAll();
+		$thisBranches = $this->getBranches();
+		$otherBranches = $other->getBranches();
 
+		return self::createFromBranches(
+			self::intersectBranch($thisBranches[0], $otherBranches[0]),
+			self::intersectBranch($thisBranches[1], $otherBranches[1]),
+			self::intersectBranch($thisBranches[2], $otherBranches[2]),
+		);
+	}
+
+	/**
+	 * The unconditional asserts also hold after the call returned true or false, where
+	 * they meet the conditional asserts of another member.
+	 *
+	 * @return array{AssertTag[], AssertTag[], AssertTag[]}
+	 */
+	private function getBranches(): array
+	{
+		if ($this->branches !== null) {
+			return $this->branches;
+		}
+
+		$asserts = $this->getAsserts();
+
+		return [
+			$asserts,
+			array_merge($asserts, $this->getAssertsIfTrue()),
+			array_merge($asserts, $this->getAssertsIfFalse()),
+		];
+	}
+
+	/**
+	 * @param AssertTag[] $thisAsserts
+	 * @param AssertTag[] $otherAsserts
+	 * @return list<AssertTag>
+	 */
+	private static function intersectBranch(array $thisAsserts, array $otherAsserts): array
+	{
 		$merged = [];
 		foreach ($thisAsserts as $thisAssert) {
 			$key = self::getAssertKey($thisAssert);
@@ -149,21 +228,46 @@ final class Assertions
 					continue;
 				}
 
-				$merged[] = $thisAssert->withType(TypeCombinator::union($thisAssert->getType(), $otherAssert->getType()));
+				if (!$thisAssert->isNegated()) {
+					// the subject is either type
+					$merged[] = $thisAssert->withType(TypeCombinator::union($thisAssert->getType(), $otherAssert->getType()));
+					continue;
+				}
+
+				// the subject is not a type both of them rule out - when there is none, nothing
+				$type = TypeCombinator::intersect($thisAssert->getType(), $otherAssert->getType());
+				if ($type instanceof NeverType) {
+					continue;
+				}
+
+				$merged[] = $thisAssert->withType($type);
 			}
 		}
 
-		return self::create($merged);
+		return $merged;
 	}
 
 	private static function getAssertKey(AssertTag $assert): string
 	{
 		return sprintf(
-			'%s-%s-%s',
+			'%s-%s',
 			$assert->getParameter()->describe(),
-			$assert->getIf(),
 			$assert->isNegated() ? '1' : '0',
 		);
+	}
+
+	/**
+	 * @param AssertTag[] $asserts
+	 * @param AssertTag[] $assertsIfTrue
+	 * @param AssertTag[] $assertsIfFalse
+	 */
+	private static function createFromBranches(array $asserts, array $assertsIfTrue, array $assertsIfFalse): self
+	{
+		if (count($asserts) === 0 && count($assertsIfTrue) === 0 && count($assertsIfFalse) === 0) {
+			return self::createEmpty();
+		}
+
+		return new self(array_merge($asserts, $assertsIfTrue, $assertsIfFalse), [$asserts, $assertsIfTrue, $assertsIfFalse]);
 	}
 
 	/**

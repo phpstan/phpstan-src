@@ -412,7 +412,7 @@ public:
 		// re-derived from the already-processed argument results on the asking scope.
 		zv::Val typeCallback = isEarlyTerminating
 			? pt_native_closure(&earlyTerminatingTypeCallbackBody)
-			: pt_native_closure(&typeCallbackBody, self, beforeScope, expr, varResult.raw(), nameResult.raw(), resolvedParametersAcceptor.raw(), argsResult.raw());
+			: pt_native_closure(&typeCallbackBody, self, beforeScope, stmt, expr, varResult.raw(), nameResult.raw(), resolvedParametersAcceptor.raw(), argsResult.raw());
 		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, beforeScope, expr, normalizedExpr.raw(), varResult.raw(), resolvedParametersAcceptor.raw(), methodReflection.raw(), argsResult.raw(), callSideEffects.raw());
 		// A type constraint on a (narrowable, i.e. non-side-effecting) method call
 		// narrows the call itself - the inside-out equivalent of createForExpr's
@@ -656,7 +656,7 @@ public:
 
 	/* Mirrors resolveReturnType(); $nameResult / $preResolvedAcceptor /
 	 * $argsResult NULL or IS_NULL for null */
-	zv::Val resolveReturnType(zval *reflectionScope, bool nativeTypesPromoted, zval *expr, zval *varResult, zval *nameResult, zval *preResolvedAcceptor, zval *argsResult) const
+	zv::Val resolveReturnType(zval *reflectionScope, bool nativeTypesPromoted, zval *stmt, zval *expr, zval *varResult, zval *nameResult, zval *preResolvedAcceptor, zval *argsResult) const
 	{
 		if (nameResult != NULL && Z_TYPE_P(nameResult) == IS_NULL) nameResult = NULL;
 		// the receiver (scope-dependent) is read from the operand result; the
@@ -672,8 +672,12 @@ public:
 		if (nameIsIdentifier) {
 			zval *methodName = identifierName(name);
 			if (UNEXPECTED(methodName == NULL)) return zv::Val();
-			zv::Val type = resolveMethod(reflectionScope, nativeTypesPromoted, calledOnType.raw(), preResolvedAcceptor, argsResult, methodName, expr);
+			zv::Val type = flowSensitiveRead(reflectionScope, nativeTypesPromoted, stmt, expr, calledOnType.raw(), methodName, argsResult);
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			if (type.isNull()) {
+				type = resolveMethod(reflectionScope, nativeTypesPromoted, calledOnType.raw(), preResolvedAcceptor, argsResult, methodName, expr);
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+			}
 			// a call on a nullsafe chain whose receiver is currently nullable
 			// short-circuits to null - the receiver result carries whether the chain
 			// contains a ?-> (a plain nullable receiver does not propagate).
@@ -953,6 +957,55 @@ public:
 private:
 	zend_object *self;
 
+	/* the reads of resolveReturnType() outside of loops (FlowSensitiveReads):
+	 * what the read saw while observing, with the writes reaching it, or PHP
+	 * null for the whole template argument; UNDEF = pending exception */
+	zv::Val flowSensitiveRead(zval *reflectionScope, bool nativeTypesPromoted, zval *stmt, zval *expr, zval *calledOnType, zval *methodName, zval *argsResult) const
+	{
+		if (nativeTypesPromoted) return zv::Val::null();
+		zv::Val frame = pt_mutating_scope_get_current_template_argument_frame(Z_OBJ_P(reflectionScope));
+		if (UNEXPECTED(frame.isUndef())) return zv::Val();
+		if (!frame.ref().isObject()) return zv::Val::null();
+		bool observing;
+		if (UNEXPECTED(!pt_template_argument_frame_is_observing(frame.raw(), observing))) return zv::Val();
+		if (!observing) {
+			return pt_template_argument_frame_get_flow_read_type(frame.raw(), expr);
+		}
+		zv::Val flowSensitiveReads = pt_template_argument_frame_get_flow_sensitive_reads(frame.raw());
+		if (UNEXPECTED(flowSensitiveReads.isUndef())) return zv::Val();
+		if (!flowSensitiveReads.ref().isObject()) return zv::Val::null();
+		int hasMarker = pt_type_has_unresolved_template_argument(calledOnType);
+		if (UNEXPECTED(hasMarker < 0)) return zv::Val();
+		if (hasMarker == 0) return zv::Val::null();
+		bool straightLine;
+		if (UNEXPECTED(!pt_flow_sensitive_reads_is_straight_line(stmt, reflectionScope, straightLine))) return zv::Val();
+		if (!straightLine) return zv::Val::null();
+		/* the call's own arguments are written before it returns:
+		 * $argsResult?->getScope() ?? $reflectionScope */
+		zval *writesScope = reflectionScope;
+		zv::Val argsScopeHold;
+		if (argsResult != NULL && Z_TYPE_P(argsResult) == IS_OBJECT) {
+			writesScope = pt_args_result_scope(argsResult, argsScopeHold);
+			if (UNEXPECTED(writesScope == NULL)) return zv::Val();
+		}
+		zv::Val readObject = pt_flow_sensitive_reads_with_reaching_writes(flowSensitiveReads.raw(), calledOnType, writesScope);
+		if (UNEXPECTED(readObject.isUndef())) return zv::Val();
+		if (Z_TYPE_P(readObject.raw()) == IS_OBJECT && Z_OBJ_P(readObject.raw()) == Z_OBJ_P(calledOnType)) {
+			pt_flow_sensitive_reads_forget(flowSensitiveReads.raw(), expr);
+			return zv::Val::null();
+		}
+		zv::Val returnType = pt_method_call_return_type_helper_method_call_return_type(OBJ_PROP_NUM(self, slots::methodCallReturnTypeHelper), reflectionScope, readObject.raw(), methodName, expr, NULL, argsResult);
+		if (UNEXPECTED(returnType.isUndef())) return zv::Val();
+		if (returnType.isNull()) {
+			returnType = pt_type_new_error_type();
+			if (UNEXPECTED(returnType.isUndef())) return zv::Val();
+		}
+		zv::Val readType = pt_flow_sensitive_reads_with_site_arguments(returnType.raw(), calledOnType);
+		if (UNEXPECTED(readType.isUndef())) return zv::Val();
+		if (UNEXPECTED(!pt_flow_sensitive_reads_record(flowSensitiveReads.raw(), expr, readType.raw()))) return zv::Val();
+		return readType;
+	}
+
 	/* $resolveMethod($methodName, $methodCall) of resolveReturnType() */
 	zv::Val resolveMethod(zval *reflectionScope, bool nativeTypesPromoted, zval *calledOnType, zval *preResolvedAcceptor, zval *argsResult, zval *methodName, zval *methodCall) const
 	{
@@ -1017,10 +1070,10 @@ private:
 	}
 
 	/* fn (bool $nativeTypesPromoted): Type => $this->resolveReturnType($beforeScope,
-	 * $nativeTypesPromoted, $expr, $varResult, $nameResult, $nativeTypesPromoted ?
-	 * null : $resolvedParametersAcceptor, $argsResult) — captures: $this,
-	 * $beforeScope, $expr, $varResult, $nameResult, $resolvedParametersAcceptor,
-	 * $argsResult */
+	 * $nativeTypesPromoted, $stmt, $expr, $varResult, $nameResult,
+	 * $nativeTypesPromoted ? null : $resolvedParametersAcceptor, $argsResult) —
+	 * captures: $this, $beforeScope, $stmt, $expr, $varResult, $nameResult,
+	 * $resolvedParametersAcceptor, $argsResult */
 	static void typeCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 1)) {
@@ -1028,7 +1081,7 @@ private:
 			return;
 		}
 		bool nativeTypesPromoted = zend_is_true(&argv[0]);
-		zv::Val type = MethodCallHandler(Z_OBJ(captures[0])).resolveReturnType(&captures[1], nativeTypesPromoted, &captures[2], &captures[3], &captures[4], nativeTypesPromoted ? NULL : &captures[5], &captures[6]);
+		zv::Val type = MethodCallHandler(Z_OBJ(captures[0])).resolveReturnType(&captures[1], nativeTypesPromoted, &captures[2], &captures[3], &captures[4], &captures[5], nativeTypesPromoted ? NULL : &captures[6], &captures[7]);
 		if (UNEXPECTED(type.isUndef())) return;
 		type.intoReturnValue(return_value);
 	}
@@ -1168,18 +1221,19 @@ PT_MINIT_REGISTRATION(pt_register_method_call_handler)
 	});
 
 	cls.method(sigs::resolveReturnType, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *reflectionScope, *expr, *varResult, *nameResult, *preResolvedAcceptor, *argsResult;
+		zval *reflectionScope, *stmt, *expr, *varResult, *nameResult, *preResolvedAcceptor, *argsResult;
 		bool nativeTypesPromoted;
-		ZEND_PARSE_PARAMETERS_START(7, 7)
+		ZEND_PARSE_PARAMETERS_START(8, 8)
 			Z_PARAM_OBJECT(reflectionScope)
 			Z_PARAM_BOOL(nativeTypesPromoted)
+			Z_PARAM_OBJECT(stmt)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_OBJECT(varResult)
 			Z_PARAM_OBJECT_OR_NULL(nameResult)
 			Z_PARAM_OBJECT_OR_NULL(preResolvedAcceptor)
 			Z_PARAM_OBJECT_OR_NULL(argsResult)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(MethodCallHandler(Z_OBJ_P(ZEND_THIS)).resolveReturnType(reflectionScope, nativeTypesPromoted, expr, varResult, nameResult, preResolvedAcceptor, argsResult));
+		PT_RETURN_VAL(MethodCallHandler(Z_OBJ_P(ZEND_THIS)).resolveReturnType(reflectionScope, nativeTypesPromoted, stmt, expr, varResult, nameResult, preResolvedAcceptor, argsResult));
 	});
 
 	cls.method(sigs::specifyTypes, [](INTERNAL_FUNCTION_PARAMETERS) {

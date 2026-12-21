@@ -236,18 +236,29 @@ inline zv::Val pairOf(zval *node, zval *scope)
 	return zv::Val(std::move(pair));
 }
 
-/* the arrow-function gatherer the twins spell alike:
+/* the ClosureProcessor arrow-function gatherer:
  * static function (Node $node, Scope $scope) use ($arrowScope,
- * &$impurePoints, &$invalidateExpressions): void — captures in that order;
+ * &$impurePoints, &$invalidateExpressions, &$isGenerator): void;
  * closureName names the twin's closure in the ArgumentCountError */
-inline void arrowFunctionGatherer(zval *captures, uint32_t argc, zval *argv, const char *closureName)
+inline void arrowFunctionGatherer(zval *captures, uint32_t argc, zval *argv, const char *closureName, zval *isGeneratorReference)
 {
 	if (UNEXPECTED(!ptcall::requireArguments(argc, 2, closureName))) return;
 	zval *node = &argv[0];
 	zval *scope = &argv[1];
 	if (differentAnonymousFunction(scope, &captures[0]) != 0) return;
 
-	int is = instanceOf(node, PT_CLASS_INVALIDATE_EXPR_NODE);
+	int is = instanceOf(node, PT_CLASS_YIELD);
+	if (UNEXPECTED(is < 0)) return;
+	if (!is) {
+		is = instanceOf(node, PT_CLASS_YIELD_FROM);
+		if (UNEXPECTED(is < 0)) return;
+	}
+	if (is) {
+		ZVAL_TRUE(Z_REFVAL_P(isGeneratorReference));
+		return;
+	}
+
+	is = instanceOf(node, PT_CLASS_INVALIDATE_EXPR_NODE);
 	if (UNEXPECTED(is < 0)) return;
 	if (is) {
 		ptsh::appendToReference(&captures[2], node);

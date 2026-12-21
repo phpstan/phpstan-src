@@ -20,7 +20,6 @@ use PHPStan\Rules\Registry as RuleRegistry;
 use PHPStan\Rules\Rule;
 use function array_keys;
 use function get_class;
-use function sprintf;
 
 /**
  * @phpstan-import-type CollectorData from CollectedData
@@ -149,28 +148,10 @@ final class FileAnalyserCallback
 				}
 
 				$uniquedAnalysedCodeExceptionMessages[$e->getMessage()] = true;
-				$this->fileErrors[] = (new Error($e->getMessage(), $this->file, $node->getStartLine(), $e, tip: $e->getTip()))
-					->withIdentifier('phpstan.internal')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
+				$this->fileErrors[] = AnalysisExceptionErrorFactory::create($e, $this->file, $node->getStartLine());
 				continue;
-			} catch (IdentifierNotFound $e) {
-				$this->fileErrors[] = (new Error(sprintf('Reflection error: %s not found.', $e->getIdentifier()->getName()), $this->file, $node->getStartLine(), $e, tip: 'Learn more at https://phpstan.org/user-guide/discovering-symbols'))
-					->withIdentifier('phpstan.reflection')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
-				continue;
-			} catch (UnableToCompileNode | CircularReference $e) {
-				$this->fileErrors[] = (new Error(sprintf('Reflection error: %s', $e->getMessage()), $this->file, $node->getStartLine(), $e))
-					->withIdentifier('phpstan.reflection')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
+			} catch (IdentifierNotFound | UnableToCompileNode | CircularReference $e) {
+				$this->fileErrors[] = AnalysisExceptionErrorFactory::create($e, $this->file, $node->getStartLine());
 				continue;
 			}
 
@@ -210,28 +191,10 @@ final class FileAnalyserCallback
 				}
 
 				$uniquedAnalysedCodeExceptionMessages[$e->getMessage()] = true;
-				$this->fileErrors[] = (new Error($e->getMessage(), $this->file, $node->getStartLine(), $e, tip: $e->getTip()))
-					->withIdentifier('phpstan.internal')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
+				$this->fileErrors[] = AnalysisExceptionErrorFactory::create($e, $this->file, $node->getStartLine());
 				continue;
-			} catch (IdentifierNotFound $e) {
-				$this->fileErrors[] = (new Error(sprintf('Reflection error: %s not found.', $e->getIdentifier()->getName()), $this->file, $node->getStartLine(), $e, tip: 'Learn more at https://phpstan.org/user-guide/discovering-symbols'))
-					->withIdentifier('phpstan.reflection')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
-				continue;
-			} catch (UnableToCompileNode | CircularReference $e) {
-				$this->fileErrors[] = (new Error(sprintf('Reflection error: %s', $e->getMessage()), $this->file, $node->getStartLine(), $e))
-					->withIdentifier('phpstan.reflection')
-					->withMetadata([
-						InternalError::STACK_TRACE_METADATA_KEY => InternalError::prepareTrace($e),
-						InternalError::STACK_TRACE_AS_STRING_METADATA_KEY => $e->getTraceAsString(),
-					]);
+			} catch (IdentifierNotFound | UnableToCompileNode | CircularReference $e) {
+				$this->fileErrors[] = AnalysisExceptionErrorFactory::create($e, $this->file, $node->getStartLine());
 				continue;
 			}
 

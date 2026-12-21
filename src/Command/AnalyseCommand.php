@@ -269,13 +269,9 @@ final class AnalyseCommand extends Command
 			throw new ShouldNotHappenException();
 		}
 
-		if ($errorFormat === null) {
-			$errorFormat = $inceptionResult->getContainer()->getParameter('errorFormat');
-		}
+		$errorFormat ??= $inceptionResult->getContainer()->getParameter('errorFormat');
 
-		if ($errorFormat === null) {
-			$errorFormat = 'table';
-		}
+		$errorFormat ??= 'table';
 
 		$container = $inceptionResult->getContainer();
 		$errorFormatterServiceName = sprintf('errorFormatter.%s', $errorFormat);

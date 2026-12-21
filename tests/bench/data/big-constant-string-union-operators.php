@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 2.392B
- * cycles: 3.012B
- * memory: 6.621MiB
+ * instructions: 2.448B
+ * cycles: 3.096B
+ * memory: 7.677MiB
  */
 
 namespace BenchBigConstantStringUnionOperators;

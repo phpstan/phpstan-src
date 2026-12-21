@@ -37,6 +37,7 @@ class AccessPropertiesInAssignRuleTest extends RuleTestCase
 				new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
 				reportMagicProperties: true,
 				checkDynamicProperties: true,
+				checkUnionReceiverMembers: true,
 			),
 		);
 	}

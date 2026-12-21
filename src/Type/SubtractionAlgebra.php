@@ -2,7 +2,7 @@
 
 namespace PHPStan\Type;
 
-use PHPStan\Turbo\ReferencedByTurboExtension;
+use PHPStan\Turbo\ShadowedByTurboExtension;
 use function count;
 
 /**
@@ -11,7 +11,7 @@ use function count;
  *
  * @internal
  */
-#[ReferencedByTurboExtension(key: 'subtractionAlgebra')]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/SubtractionAlgebra.cpp')]
 final class SubtractionAlgebra
 {
 
@@ -98,6 +98,13 @@ final class SubtractionAlgebra
 				if (
 					$stillSubtractedType instanceof NeverType
 					|| !$stillSubtractedType->isSuperTypeOf($readmittedType)->no()
+					// what is left is nothing the type holds, like CacheableQuery~CacheableQuery<A>
+					// of a Query<A> that CacheableQuery<T> implements as Query<T> - only a class
+					// can rule it out, object and mixed hold everything subtracted from them
+					|| (
+						$type->getTypeWithoutSubtractedType()->getObjectClassNames() !== []
+						&& TypeCombinator::intersect($type->getTypeWithoutSubtractedType(), $stillSubtractedType) instanceof NeverType
+					)
 				) {
 					$stillSubtractedType = null;
 				}

@@ -1697,9 +1697,7 @@ final class TypeNodeResolver
 				}
 			}
 
-			if (!isset($className)) {
-				$className = $nameScope->resolveStringName($constExpr->className);
-			}
+			$className ??= $nameScope->resolveStringName($constExpr->className);
 
 			if (!$this->getReflectionProvider()->hasClass($className)) {
 				return new ErrorType();
@@ -1822,9 +1820,7 @@ final class TypeNodeResolver
 				}
 			}
 
-			if (!isset($className)) {
-				$className = $nameScope->resolveStringName($constExpr->className);
-			}
+			$className ??= $nameScope->resolveStringName($constExpr->className);
 
 			if (!$this->getReflectionProvider()->hasClass($className)) {
 				return new ErrorType();

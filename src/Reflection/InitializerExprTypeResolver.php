@@ -216,9 +216,7 @@ final class InitializerExprTypeResolver
 				$isOptionalCandidate = $param->default !== null || $param->variadic;
 
 				if ($isOptionalCandidate) {
-					if ($firstOptionalParameterIndex === null) {
-						$firstOptionalParameterIndex = $i;
-					}
+					$firstOptionalParameterIndex ??= $i;
 				} else {
 					$firstOptionalParameterIndex = null;
 				}

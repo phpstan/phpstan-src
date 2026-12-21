@@ -228,21 +228,23 @@ inline constexpr char strings[] =
 	"getAncestorWithClassName\0" /* 2925 */
 	"getParent\0" /* 2950 */
 	"getInterfaces\0" /* 2960 */
-	"typeToRemove\0" /* 2974 */
-	"tryRemove\0" /* 2987 */
-	"getFiniteTypes\0" /* 2997 */
-	"exponent\0" /* 3012 */
-	"arithmeticPower\0" /* 3021 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 3037 */
-	"toPhpDocNode\0" /* 3076 */
-	"position\0" /* 3089 */
-	"PHPStan\\Type\\NativeTypePosition\0" /* 3098 */
-	"toNativePhpTypeNode\0" /* 3130 */
-	"getAnonymousClassWrittenType\0" /* 3150 */
-	"hasTemplateOrLateResolvableType\0" /* 3179 */
-	"hasUnresolvedTemplateArgumentType\0" /* 3211 */
-	"PHPStan\\Type\\ValueSet\0" /* 3245 */
-	"toValueSet"; /* 3267 */
+	"otherType\0" /* 2974 */
+	"tryIntersect\0" /* 2984 */
+	"typeToRemove\0" /* 2997 */
+	"tryRemove\0" /* 3010 */
+	"getFiniteTypes\0" /* 3020 */
+	"exponent\0" /* 3035 */
+	"arithmeticPower\0" /* 3044 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 3060 */
+	"toPhpDocNode\0" /* 3099 */
+	"position\0" /* 3112 */
+	"PHPStan\\Type\\NativeTypePosition\0" /* 3121 */
+	"toNativePhpTypeNode\0" /* 3153 */
+	"getAnonymousClassWrittenType\0" /* 3173 */
+	"hasTemplateOrLateResolvableType\0" /* 3202 */
+	"hasUnresolvedTemplateArgumentType\0" /* 3234 */
+	"PHPStan\\Type\\ValueSet\0" /* 3268 */
+	"toValueSet"; /* 3290 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $className */
 	reg::packed(10, MAY_BE_NULL, 25, false, false, 43), /* __construct $subtractedType */
@@ -415,18 +417,20 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(111, MAY_BE_NULL, 2901), /* getAncestorWithClassName return */
 	reg::packed(111, MAY_BE_NULL, 2901), /* getParent return */
 	reg::packed(111, MAY_BE_ARRAY), /* getInterfaces return */
-	reg::packed(2974, 0, 25), /* tryRemove $typeToRemove */
+	reg::packed(2974, 0, 25), /* tryIntersect $otherType */
+	reg::packed(111, MAY_BE_NULL, 25), /* tryIntersect return */
+	reg::packed(2997, 0, 25), /* tryRemove $typeToRemove */
 	reg::packed(111, MAY_BE_NULL, 25), /* tryRemove return */
 	reg::packed(111, MAY_BE_ARRAY), /* getFiniteTypes return */
-	reg::packed(3012, 0, 25), /* arithmeticPower $exponent */
+	reg::packed(3035, 0, 25), /* arithmeticPower $exponent */
 	reg::packed(2233, 0, 2244), /* arithmeticPower $phpVersion */
 	reg::packed(111, 0, 25), /* arithmeticPower return */
-	reg::packed(111, 0, 3037), /* toPhpDocNode return */
-	reg::packed(3089, 0, 3098), /* toNativePhpTypeNode $position */
+	reg::packed(111, 0, 3060), /* toPhpDocNode return */
+	reg::packed(3112, 0, 3121), /* toNativePhpTypeNode $position */
 	reg::packed(111, MAY_BE_NULL, 25), /* getAnonymousClassWrittenType return */
 	reg::packed(111, MAY_BE_BOOL), /* hasTemplateOrLateResolvableType return */
 	reg::packed(111, MAY_BE_BOOL), /* hasUnresolvedTemplateArgumentType return */
-	reg::packed(111, 0, 3245), /* toValueSet return */
+	reg::packed(111, 0, 3268), /* toValueSet return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -547,15 +551,16 @@ inline constexpr sigtab::Sig resolvedClassReflection = { { 2877 /* resolvedClass
 inline constexpr sigtab::Sig getAncestorWithClassName = { { 2925 /* getAncestorWithClassName */, 1, 167, 1, 168, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig getParent = { { 2950 /* getParent */, 0, 169, 0, 169, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig getInterfaces = { { 2960 /* getInterfaces */, 0, 170, 0, 170, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig tryRemove = { { 2987 /* tryRemove */, 1, 171, 1, 172, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFiniteTypes = { { 2997 /* getFiniteTypes */, 0, 173, 0, 173, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig arithmeticPower = { { 3021 /* arithmeticPower */, 2, 174, 2, 176, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 3076 /* toPhpDocNode */, 0, 177, 0, 177, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toNativePhpTypeNode = { { 3130 /* toNativePhpTypeNode */, 1, 178, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAnonymousClassWrittenType = { { 3150 /* getAnonymousClassWrittenType */, 0, 179, 0, 179, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 3179 /* hasTemplateOrLateResolvableType */, 0, 180, 0, 180, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 3211 /* hasUnresolvedTemplateArgumentType */, 0, 181, 0, 181, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toValueSet = { { 3267 /* toValueSet */, 0, 182, 0, 182, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryIntersect = { { 2984 /* tryIntersect */, 1, 171, 1, 172, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig tryRemove = { { 3010 /* tryRemove */, 1, 173, 1, 174, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFiniteTypes = { { 3020 /* getFiniteTypes */, 0, 175, 0, 175, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig arithmeticPower = { { 3044 /* arithmeticPower */, 2, 176, 2, 178, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 3099 /* toPhpDocNode */, 0, 179, 0, 179, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toNativePhpTypeNode = { { 3153 /* toNativePhpTypeNode */, 1, 180, 1, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAnonymousClassWrittenType = { { 3173 /* getAnonymousClassWrittenType */, 0, 181, 0, 181, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig hasTemplateOrLateResolvableType = { { 3202 /* hasTemplateOrLateResolvableType */, 0, 182, 0, 182, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 3234 /* hasUnresolvedTemplateArgumentType */, 0, 183, 0, 183, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toValueSet = { { 3290 /* toValueSet */, 0, 184, 0, 184, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ObjectType

@@ -116,9 +116,9 @@ final class ConstantArrayTypeBench
 	 * only described when it is reported.
 	 */
 	#[DataProvider(method: 'keys')]
-	#[ExpectedFor(dataSet: 'keys-16', instructions: '49.30K', cycles: '133.3K', memory: '1.797KiB')]
-	#[ExpectedFor(dataSet: 'keys-64', instructions: '164.7K', cycles: '275.5K', memory: '4.070KiB')]
-	#[ExpectedFor(dataSet: 'keys-256', instructions: '625.6K', cycles: '871.5K', memory: '20.32KiB')]
+	#[ExpectedFor(dataSet: 'keys-16', instructions: '59.33K', cycles: '151.5K', memory: '1.797KiB')]
+	#[ExpectedFor(dataSet: 'keys-64', instructions: '198.0K', cycles: '318.2K', memory: '3.805KiB')]
+	#[ExpectedFor(dataSet: 'keys-256', instructions: '752.1K', cycles: '993.4K', memory: '20.05KiB')]
 	public function benchIsSuperTypeOfSealedWithoutKey(int $keys): bool
 	{
 		if ($this->sealed === null || $this->sealedWithoutLastKey === null) {
@@ -132,8 +132,8 @@ final class ConstantArrayTypeBench
 	 * The verbosity of the reason is only chosen when an offset does not accept.
 	 */
 	#[DataProvider(method: 'keys')]
-	#[ExpectedFor(dataSet: 'keys-16', instructions: '1.920M', cycles: '3.154M', memory: '92.96KiB')]
-	#[ExpectedFor(dataSet: 'keys-64', instructions: '3.079M', cycles: '4.727M', memory: '92.96KiB')]
+	#[ExpectedFor(dataSet: 'keys-16', instructions: '1.991M', cycles: '3.268M', memory: '94.36KiB')]
+	#[ExpectedFor(dataSet: 'keys-64', instructions: '3.161M', cycles: '4.861M', memory: '94.36KiB')]
 	#[ExpectedFor(dataSet: 'keys-256', instructions: '7.715M', cycles: '11.04M', memory: '96.77KiB')]
 	public function benchAcceptsSameShape(int $keys): bool
 	{

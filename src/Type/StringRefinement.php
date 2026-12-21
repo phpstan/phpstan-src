@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type;
 
+use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\Accessory\AccessoryDecimalIntegerStringType;
 use PHPStan\Type\Accessory\AccessoryLiteralStringType;
 use PHPStan\Type\Accessory\AccessoryLowercaseStringType;
@@ -26,6 +27,7 @@ use PHPStan\Type\Constant\ConstantStringType;
  *
  * @api
  */
+#[ReferencedByTurboExtension(key: 'stringRefinement')]
 final class StringRefinement
 {
 

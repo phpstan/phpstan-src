@@ -34,7 +34,7 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 				checkBenevolentUnionTypes: false,
 				discoveringSymbolsTip: true,
 			),
-			new PropertyReflectionFinder(),
+			new PropertyReflectionFinder(checkUnionReceiverMembers: true, checkStaticAccessThroughStrings: true),
 		);
 	}
 
@@ -1409,6 +1409,48 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 			[
 				'Property Bug15998\\C::$items (array<int|null>) does not accept array<int|string|null>.',
 				25,
+			],
+		]);
+	}
+
+	public function testBug16029(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16029.php'], [
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				15,
+			],
+			[
+				'Static property UnionStatic\\C::$items (list<int>|list<string>) does not accept non-empty-list<int|string>.',
+				32,
+			],
+			[
+				'Static property UnionStatic\\A::$count (int) does not accept string.',
+				46,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				52,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				63,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				65,
+			],
+			[
+				'Static property UnionStatic\\C::$items (list<int>|list<string>) does not accept non-empty-list<int|string>.',
+				75,
+			],
+			[
+				'Static property UnionStatic\\A::$count (int) does not accept string.',
+				89,
+			],
+			[
+				'Static property UnionStatic\\B::$count (string) does not accept int.',
+				102,
 			],
 		]);
 	}

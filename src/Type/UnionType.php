@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Error;
 use Exception;
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\DependencyInjection\ReportUnsafeArrayStringKeyCastingToggle;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
@@ -334,18 +335,8 @@ class UnionType implements CompoundType
 		// each of the shapes it holds is, even when no single member accepts all of them.
 		$constantArrays = $type->getConstantArrays();
 		if (count($constantArrays) === 1 && !$type instanceof TemplateType && $type->isConstantArray()->yes()) {
-			$shapes = ArrayAlgebra::splitConstantArrayAtFiniteValue($constantArrays[0]);
-			if ($shapes !== null) {
-				$acceptsShapes = true;
-				foreach ($shapes as $shape) {
-					if (!$this->accepts($shape, $strictTypes)->yes()) {
-						$acceptsShapes = false;
-						break;
-					}
-				}
-				if ($acceptsShapes) {
-					return AcceptsResult::createYes();
-				}
+			if (ArrayAlgebra::acceptsSplitConstantArray($this, $constantArrays[0])) {
+				return AcceptsResult::createYes();
 			}
 		}
 
@@ -875,13 +866,20 @@ class UnionType implements CompoundType
 
 	public function getConstant(string $constantName): ClassConstantReflection
 	{
+		$bleedingEdge = BleedingEdgeToggle::isBleedingEdge();
 		$constants = [];
 		foreach ($this->types as $type) {
 			if (!$type->hasConstant($constantName)->yes()) {
 				continue;
 			}
 
-			$constants[] = $type->getConstant($constantName);
+			$constant = $type->getConstant($constantName);
+			if (!$bleedingEdge) {
+				// without bleeding edge, the constant of the first member having it
+				return $constant;
+			}
+
+			$constants[] = $constant;
 		}
 
 		if (count($constants) === 0) {

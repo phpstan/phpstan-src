@@ -625,9 +625,7 @@ final class ClosureProcessor
 			$closureScope = $closureScope->forgetLoopWrittenVariables($byRefUseNames);
 		}
 
-		if ($closureResultScope === null) {
-			$closureResultScope = $closureScope;
-		}
+		$closureResultScope ??= $closureScope;
 
 		$storage = $originalStorage;
 		$nodeScopeResolver->pushNodeGatherer($closureStmtsGatherer);
@@ -1136,8 +1134,14 @@ final class ClosureProcessor
 		// feeds ClosureTypeResolver::buildClosureTypeForArrowFunction().
 		$arrowFunctionImpurePoints = [];
 		$invalidateExpressions = [];
-		$arrowFunctionStmtsGatherer = static function (Node $node, Scope $innerScope) use ($arrowFunctionScope, &$arrowFunctionImpurePoints, &$invalidateExpressions): void {
+		$isGenerator = false;
+		$arrowFunctionStmtsGatherer = static function (Node $node, Scope $innerScope) use ($arrowFunctionScope, &$arrowFunctionImpurePoints, &$invalidateExpressions, &$isGenerator): void {
 			if ($innerScope->getAnonymousFunctionReflection() !== $arrowFunctionScope->getAnonymousFunctionReflection()) {
+				return;
+			}
+
+			if ($node instanceof Node\Expr\Yield_ || $node instanceof Node\Expr\YieldFrom) {
+				$isGenerator = true;
 				return;
 			}
 
@@ -1188,7 +1192,7 @@ final class ClosureProcessor
 			$storage,
 		);
 		$refinedArrowFunctionScope = $arrowFunctionScope->withAnonymousFunctionReflection($refinedArrowFunctionType);
-		$nodeScopeResolver->callNodeCallback($nodeCallback, new InArrowFunctionNode($refinedArrowFunctionType, $expr), $refinedArrowFunctionScope, $storage);
+		$nodeScopeResolver->callNodeCallback($nodeCallback, new InArrowFunctionNode($refinedArrowFunctionType, $expr, $isGenerator), $refinedArrowFunctionScope, $storage);
 
 		return new ProcessArrowFunctionResult(
 			$this->expressionResultFactory->create(

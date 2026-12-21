@@ -20,17 +20,15 @@ final class StaticTypeFactory
 	{
 		static $falsey;
 
-		if ($falsey === null) {
-			$falsey = TypeCombinator::union(
-				new NullType(),
-				new ConstantBooleanType(false),
-				new ConstantIntegerType(0),
-				new ConstantFloatType(0.0),
-				new ConstantStringType(''),
-				new ConstantStringType('0'),
-				new ConstantArrayType([], []),
-			);
-		}
+		$falsey ??= TypeCombinator::union(
+			new NullType(),
+			new ConstantBooleanType(false),
+			new ConstantIntegerType(0),
+			new ConstantFloatType(0.0),
+			new ConstantStringType(''),
+			new ConstantStringType('0'),
+			new ConstantArrayType([], []),
+		);
 
 		return $falsey;
 	}
@@ -39,9 +37,7 @@ final class StaticTypeFactory
 	{
 		static $truthy;
 
-		if ($truthy === null) {
-			$truthy = new MixedType(subtractedType: self::falsey());
-		}
+		$truthy ??= new MixedType(subtractedType: self::falsey());
 
 		return $truthy;
 	}
@@ -64,13 +60,11 @@ final class StaticTypeFactory
 	{
 		static $generalOffsetAccessible;
 
-		if ($generalOffsetAccessible === null) {
-			$generalOffsetAccessible = TypeCombinator::union(
-				new ArrayType(new MixedType(), new MixedType()),
-				new ObjectType(ArrayAccess::class),
-				new NullType(),
-			);
-		}
+		$generalOffsetAccessible ??= TypeCombinator::union(
+			new ArrayType(new MixedType(), new MixedType()),
+			new ObjectType(ArrayAccess::class),
+			new NullType(),
+		);
 
 		return $generalOffsetAccessible;
 	}
@@ -79,12 +73,10 @@ final class StaticTypeFactory
 	{
 		static $intOffsetAccessible;
 
-		if ($intOffsetAccessible === null) {
-			$intOffsetAccessible = TypeCombinator::union(
-				self::generalOffsetAccessibleType(),
-				new StringType(),
-			);
-		}
+		$intOffsetAccessible ??= TypeCombinator::union(
+			self::generalOffsetAccessibleType(),
+			new StringType(),
+		);
 
 		return $intOffsetAccessible;
 	}

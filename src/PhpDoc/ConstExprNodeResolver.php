@@ -89,9 +89,7 @@ final class ConstExprNodeResolver
 						break;
 				}
 			}
-			if (!isset($className)) {
-				$className = $nameScope->resolveStringName($node->className);
-			}
+			$className ??= $nameScope->resolveStringName($node->className);
 			if (!$this->getReflectionProvider()->hasClass($className)) {
 				return new ErrorType();
 			}

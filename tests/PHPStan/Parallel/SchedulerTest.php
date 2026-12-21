@@ -56,7 +56,7 @@ class SchedulerTest extends TestCase
 				10,
 				298,
 				16,
-				[$a, $b, $a, $b, $a, $a, $b, $a, $a, $b, $a, $b, $a, $a, $b, $a],
+				[$a, $b, $a, $a, $b, $a, $b, $a, $a, $b, $a, $a, $b, $a, $b, $a],
 			],
 			[
 				16,
@@ -106,29 +106,25 @@ class SchedulerTest extends TestCase
 		$this->assertSame($expectedJobSizes, $jobSizes);
 	}
 
-	public function testEachWorkerGetsNeighbouringFilesHeaviestFirst(): void
+	public function testTheHeaviestFilesAreDealtAndTheRestStaysWithItsNeighbours(): void
 	{
-		$fileSizes = [
-			'a.php' => 100,
-			'b.php' => 200,
-			'c.php' => 300,
-			'd.php' => 400,
-			'e.php' => 500,
-			'f.php' => 600,
-		];
+		// b, c and d are neighbours and heavier than the rest: one run of
+		// neighbouring files would give them all to one worker
+		$fileSizes = ['a.php' => 100, 'b.php' => 200, 'c.php' => 200, 'd.php' => 200];
+		foreach (['e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'm', 'n', 'o'] as $name) {
+			$fileSizes[$name . '.php'] = 100;
+		}
 
-		$scheduler = new Scheduler(2, 16, 1);
+		$scheduler = new Scheduler(1, 3, 1);
 		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0);
 
-		// three workers: the files in path order are cut where a third of the
-		// total size falls into the middle of a file, and each file is already
-		// more than a share of what is left in its queue - so every file is its
-		// own job, the heaviest first
+		// the heaviest files, a quarter of the total, go one to each worker, and
+		// the others top each worker up with a run of neighbouring files
 		$this->assertSame(3, $schedule->getNumberOfProcesses());
 		$this->assertSame([
-			[['c.php'], ['b.php'], ['a.php']],
-			[['e.php'], ['d.php']],
-			[['f.php']],
+			[['b.php'], ['a.php'], ['e.php'], ['f.php'], ['g.php']],
+			[['c.php'], ['h.php'], ['i.php'], ['j.php'], ['k.php']],
+			[['d.php'], ['l.php'], ['m.php'], ['n.php'], ['o.php']],
 		], $schedule->getQueues());
 	}
 
@@ -174,7 +170,7 @@ class SchedulerTest extends TestCase
 
 		$this->assertSame(4, $schedule->getNumberOfProcesses());
 		$queues = $schedule->getQueues();
-		$this->assertSame(['file-150.php'], $queues[2][0]);
+		$this->assertSame(['file-150.php'], $queues[0][0]);
 
 		$evenJobCost = array_sum($sizes) / 10;
 		foreach ($queues as $queue) {

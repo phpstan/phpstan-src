@@ -3487,13 +3487,55 @@ public:
 
 				zend_long newIsList = isListAfterUnset(newKeyTypes.raw(), newOptionalKeys.raw(), isListValue, inArrayStrictLong(o, i));
 				if (UNEXPECTED(newIsList < 0)) return zv::Val();
+				zval *newUnsealed = u;
+				zv::Val sealed;
 				if (!preserveListCertainty) {
 					newIsList &= PT_TRI_MAYBE;
 				} else if (isListValue == PT_TRI_YES && newIsList == PT_TRI_NO) {
 					return neverType();
+				} else if (newIsList == PT_TRI_YES && Z_TYPE_P(offsetValue.raw()) == IS_LONG && Z_LVAL_P(offsetValue.raw()) >= 0) {
+					/* a list lacking the key N has no key from N on, and no key that is not a list's */
+					zend_long offset = Z_LVAL_P(offsetValue.raw());
+					zv::Arr truncatedKeyTypes = zv::Arr::create(newKeyTypes.arrRef().size());
+					zv::Arr truncatedValueTypes = zv::Arr::create(newKeyTypes.arrRef().size());
+					zv::Arr truncatedOptionalKeys = zv::Arr::create(newOptionalKeys.arrRef().size());
+					for (zv::ArrayEntry keyEntry : newKeyTypes.arrRef()) {
+						zend_long j = (zend_long) keyEntry.indexKey();
+						zv::Val listKey = callType(Z_OBJ_P(keyEntry.value().deref().raw()), PT_LC("toarraykey"), 0, NULL);
+						if (UNEXPECTED(listKey.isUndef())) return zv::Val();
+						if (!instanceof_function(Z_OBJCE_P(listKey.raw()), pt_ce_constant_integer_type)) continue;
+						zend_long listKeyValue;
+						if (UNEXPECTED(!pt_constant_integer_get_value(Z_OBJ_P(listKey.raw()), listKeyValue))) return zv::Val();
+						if (listKeyValue < 0 || listKeyValue >= offset) continue;
+						if (inArrayStrictLong(newOptionalKeys.raw(), j)) {
+							truncatedOptionalKeys.push(zv::Val::integer((zend_long) truncatedKeyTypes.arrRef().size()));
+						}
+						truncatedKeyTypes.push(keyEntry.value());
+						zval *newValueType = zend_hash_index_find(newValueTypes.table(), (zend_ulong) j);
+						if (newValueType == NULL) {
+							truncatedValueTypes.push(zv::Val::null());
+						} else {
+							truncatedValueTypes.push(zv::Ref(newValueType));
+						}
+					}
+					newKeyTypes = std::move(truncatedKeyTypes);
+					newValueTypes = std::move(truncatedValueTypes);
+					newOptionalKeys = std::move(truncatedOptionalKeys);
+					/* with every key below N listed, the extras cannot hold any more keys */
+					if ((zend_long) newKeyTypes.arrRef().size() == offset) {
+						zend_long unsealedness = thisIsUnsealed();
+						if (UNEXPECTED(unsealedness < 0)) return zv::Val();
+						if (unsealedness == PT_TRI_YES) {
+							zv::Val never = neverType(true);
+							if (UNEXPECTED(never.isUndef())) return zv::Val();
+							sealed = pairOf(never.raw(), never.raw());
+							if (UNEXPECTED(sealed.isUndef())) return zv::Val();
+							newUnsealed = sealed.raw();
+						}
+					}
 				}
 
-				return thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), pt_trinary_singleton(newIsList), u);
+				return thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), pt_trinary_singleton(newIsList), newUnsealed);
 			}
 
 			return zv::Val::copyOf(zv::Ref(thisZv()));
@@ -8067,6 +8109,13 @@ private:
 		zend_long unsealedness = thisIsUnsealed();
 		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 		if (unsealedness != PT_TRI_YES) return unsetResult;
+
+		/* a list lacking the offset that unsetOffset() sealed: the extras cannot supply it again */
+		if (Z_TYPE_P(unsetResult.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(unsetResult.raw()), pt_ce_constant_array_type)) {
+			zend_long resultUnsealedness = pt_type_op_trinary(Z_OBJ_P(unsetResult.raw()), PT_OP_IS_UNSEALED, 0, NULL);
+			if (UNEXPECTED(resultUnsealedness < 0)) return zv::Val();
+			if (resultUnsealedness != PT_TRI_YES) return unsetResult;
+		}
 
 		zv::Val offsetType = callType(Z_OBJ_P(offsetTypeArg), PT_LC("toarraykey"), 0, NULL);
 		if (UNEXPECTED(offsetType.isUndef())) return zv::Val();

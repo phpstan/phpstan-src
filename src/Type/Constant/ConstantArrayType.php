@@ -1796,13 +1796,39 @@ class ConstantArrayType implements Type
 					$this->isList,
 					in_array($i, $this->optionalKeys, true),
 				);
+				$newUnsealed = $this->unsealed;
 				if (!$preserveListCertainty) {
 					$newIsList = $newIsList->and(TrinaryLogic::createMaybe());
 				} elseif ($this->isList->yes() && $newIsList->no()) {
 					return new NeverType();
+				} elseif ($newIsList->yes() && $offsetType instanceof ConstantIntegerType && $offsetType->getValue() >= 0) {
+					// a list lacking the key N has no key from N on, and no key that is not a list's
+					$offset = $offsetType->getValue();
+					$truncatedKeyTypes = [];
+					$truncatedValueTypes = [];
+					$truncatedOptionalKeys = [];
+					foreach ($newKeyTypes as $j => $newKeyType) {
+						$listKey = $newKeyType->toArrayKey();
+						if (!$listKey instanceof ConstantIntegerType || $listKey->getValue() < 0 || $listKey->getValue() >= $offset) {
+							continue;
+						}
+						if (in_array($j, $newOptionalKeys, true)) {
+							$truncatedOptionalKeys[] = count($truncatedKeyTypes);
+						}
+						$truncatedKeyTypes[] = $newKeyType;
+						$truncatedValueTypes[] = $newValueTypes[$j];
+					}
+					$newKeyTypes = $truncatedKeyTypes;
+					$newValueTypes = $truncatedValueTypes;
+					$newOptionalKeys = $truncatedOptionalKeys;
+					// with every key below N listed, the extras cannot hold any more keys
+					if (count($newKeyTypes) === $offset && $this->isUnsealed()->yes()) {
+						$never = new NeverType(true);
+						$newUnsealed = [$never, $never];
+					}
 				}
 
-				return $this->recreate($newKeyTypes, $newValueTypes, $this->nextAutoIndexes, $newOptionalKeys, $newIsList, $this->unsealed);
+				return $this->recreate($newKeyTypes, $newValueTypes, $this->nextAutoIndexes, $newOptionalKeys, $newIsList, $newUnsealed);
 			}
 
 			return $this;
@@ -3478,6 +3504,12 @@ class ConstantArrayType implements Type
 		}
 
 		if ($this->unsealed === null || !$this->isUnsealed()->yes()) {
+			return $unsetResult;
+		}
+
+		// a list lacking the offset that unsetOffset() sealed: the extras cannot supply it again
+		$unsetShapes = $unsetResult->getConstantArrays();
+		if ($unsetShapes === [$unsetResult] && !$unsetShapes[0]->isUnsealed()->yes()) {
 			return $unsetResult;
 		}
 

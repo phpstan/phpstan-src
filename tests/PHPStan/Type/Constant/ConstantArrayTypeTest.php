@@ -7,6 +7,7 @@ use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\PhpDoc\TypeStringResolver;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\HasOffsetType;
 use PHPStan\Type\Accessory\HasOffsetValueType;
 use PHPStan\Type\ArrayType;
@@ -1916,6 +1917,23 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$unset = $type->unsetOffset(new ConstantIntegerType(1), true);
 		$this->assertInstanceOf(ConstantArrayType::class, $unset);
 		$this->assertSame(TrinaryLogic::createYes()->describe(), $unset->isList()->describe());
+	}
+
+	public function testRemovingOffsetFromUnsealedListSealsIt(): void
+	{
+		// a list lacking the key 1 has no extras either, not even at the key 1 the extras could hold
+		$builder = ConstantArrayTypeBuilder::createEmpty();
+		$builder->setOffsetValueType(new ConstantIntegerType(0), new StringType());
+		$builder->setOffsetValueType(new ConstantIntegerType(1), new StringType(), true);
+		$builder->makeUnsealed(IntegerRangeType::fromInterval(0, null), new IntegerType());
+		$list = TypeCombinator::intersect($builder->getArray(), new AccessoryArrayListType());
+		$this->assertInstanceOf(ConstantArrayType::class, $list);
+
+		$removed = TypeCombinator::remove($list, new HasOffsetType(new ConstantIntegerType(1)));
+		$this->assertInstanceOf(ConstantArrayType::class, $removed);
+		$this->assertSame('array{string}', $removed->describe(VerbosityLevel::precise()));
+		$this->assertSame(TrinaryLogic::createYes()->describe(), $removed->isList()->describe());
+		$this->assertSame(TrinaryLogic::createNo()->describe(), $removed->isUnsealed()->describe());
 	}
 
 	public static function dataGetArraySize(): iterable

@@ -94,6 +94,10 @@ final class IssetCheck
 
 		if ($link->isOffset()) {
 			$type = $link->getVarType();
+			// the code is unreachable, like a variable of a never type above
+			if ($type instanceof NeverType) {
+				return $error;
+			}
 			if (!$link->getIsOffsetAccessible()->yes()) {
 				return $error ?? $this->checkUndefinedInner($inner, $scope, $operatorDescription, $identifier);
 			}

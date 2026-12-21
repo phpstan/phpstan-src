@@ -65,6 +65,63 @@ function onlyThroughItself($x)
 	return $x;
 }
 
+class QueryBuilder
+{
+
+}
+
+/**
+ * @template TModel of object
+ */
+class Builder
+{
+
+	/**
+	 * Once TModel is known, the conditional type has no template type to infer.
+	 *
+	 * @param (\Closure(($operator is null ? Builder<TModel> : QueryBuilder)): mixed)|string $column
+	 * @param mixed $operator
+	 * @return $this
+	 */
+	public function where($column, $operator = null)
+	{
+		return $this;
+	}
+
+	/**
+	 * @template TValue
+	 * @param (\Closure(($nested is true ? Builder<TModel> : QueryBuilder)): mixed)|string $column
+	 * @param TValue $value
+	 * @return TValue
+	 */
+	public function pick($column, bool $nested, $value)
+	{
+		return $value;
+	}
+
+}
+
+/**
+ * @param Builder<\stdClass> $builder
+ */
+function testWithoutTemplateType(Builder $builder): void
+{
+	assertType('ConditionalParameterTypeInference\\Builder<stdClass>', $builder->where('a', '='));
+	assertType('ConditionalParameterTypeInference\\Builder<stdClass>', $builder->where(static function ($query): void {
+		assertType('ConditionalParameterTypeInference\\Builder<stdClass>', $query);
+	}));
+	$builder->where(static function ($query): void {
+		assertType('ConditionalParameterTypeInference\\QueryBuilder', $query);
+	}, '=');
+
+	assertType('1', $builder->pick(static function ($query): void {
+		assertType('ConditionalParameterTypeInference\\Builder<stdClass>', $query);
+	}, true, 1));
+	assertType('\'a\'', $builder->pick(static function ($query): void {
+		assertType('ConditionalParameterTypeInference\\QueryBuilder', $query);
+	}, false, 'a'));
+}
+
 function test(): void
 {
 	assertType('1|2', unwrap([1, 2], true));

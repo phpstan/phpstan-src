@@ -684,25 +684,44 @@ final class MethodCallHandler implements ExprHandler
 		return $nullsafeFan !== null ? $default->unionWith($nullsafeFan)->setRootExpr($expr) : $default;
 	}
 
-	/** @param MethodCall $expr */
+	/**
+	 * A call by a dynamic name, like `$shelf->{'get' . $kind}()`, is narrowable when every
+	 * method the constant strings of its name name is.
+	 *
+	 * @param MethodCall $expr
+	 */
 	private function isMethodCallNarrowable(MutatingScope $scope, Expr $expr, ExpressionResult $varResult, ?SideEffects $callSideEffects): bool
 	{
-		if (!$expr->name instanceof Identifier) {
-			return true;
+		if ($expr->name instanceof Identifier) {
+			$methodNames = [$expr->name->toString()];
+		} else {
+			$nameResult = $scope->getCurrentExpressionResultStorage()?->findExpressionResult($expr->name);
+			if ($nameResult === null) {
+				return false;
+			}
+			$methodNames = [];
+			foreach ($nameResult->getTypeOnScope($scope, $scope->nativeTypesPromoted)->getConstantStrings() as $constantString) {
+				$methodNames[] = $constantString->getValue();
+			}
+			if ($methodNames === []) {
+				return false;
+			}
 		}
 
 		$calledOnType = $varResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
-		$methodReflection = $scope->getMethodReflection($calledOnType, $expr->name->toString());
-		if ($methodReflection === null) {
-			return false;
+		foreach ($methodNames as $methodName) {
+			$methodReflection = $scope->getMethodReflection($calledOnType, $methodName);
+			if ($methodReflection === null) {
+				return false;
+			}
+
+			$resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate();
+			if ($resultVaries->yes() || (!$this->rememberPossiblyImpureFunctionValues && !$resultVaries->no())) {
+				return false;
+			}
 		}
 
-		$resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate();
-		if ($resultVaries->yes()) {
-			return false;
-		}
-
-		return $this->rememberPossiblyImpureFunctionValues || $resultVaries->no();
+		return true;
 	}
 
 }

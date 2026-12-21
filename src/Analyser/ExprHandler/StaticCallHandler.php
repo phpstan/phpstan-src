@@ -692,11 +692,28 @@ final class StaticCallHandler implements ExprHandler
 		return $this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context);
 	}
 
-	/** @param StaticCall $expr */
+	/**
+	 * A call by a dynamic name, like `Shelf::{'get' . $kind}()`, is narrowable when every
+	 * method the constant strings of its name name is.
+	 *
+	 * @param StaticCall $expr
+	 */
 	private function isStaticCallNarrowable(MutatingScope $scope, Expr $expr, ?ExpressionResult $classResult, ?SideEffects $callSideEffects): bool
 	{
-		if (!$expr->name instanceof Identifier) {
-			return true;
+		if ($expr->name instanceof Identifier) {
+			$methodNames = [$expr->name->toString()];
+		} else {
+			$nameResult = $scope->getCurrentExpressionResultStorage()?->findExpressionResult($expr->name);
+			if ($nameResult === null) {
+				return false;
+			}
+			$methodNames = [];
+			foreach ($nameResult->getTypeOnScope($scope, $scope->nativeTypesPromoted)->getConstantStrings() as $constantString) {
+				$methodNames[] = $constantString->getValue();
+			}
+			if ($methodNames === []) {
+				return false;
+			}
 		}
 
 		if ($expr->class instanceof Name) {
@@ -708,17 +725,19 @@ final class StaticCallHandler implements ExprHandler
 			$calleeType = $classResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
 		}
 
-		$methodReflection = $scope->getMethodReflection($calleeType, $expr->name->toString());
-		if ($methodReflection === null) {
-			return false;
+		foreach ($methodNames as $methodName) {
+			$methodReflection = $scope->getMethodReflection($calleeType, $methodName);
+			if ($methodReflection === null) {
+				return false;
+			}
+
+			$resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate();
+			if ($resultVaries->yes() || (!$this->rememberPossiblyImpureFunctionValues && !$resultVaries->no())) {
+				return false;
+			}
 		}
 
-		$resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate();
-		if ($resultVaries->yes()) {
-			return false;
-		}
-
-		return $this->rememberPossiblyImpureFunctionValues || $resultVaries->no();
+		return true;
 	}
 
 	/**

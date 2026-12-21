@@ -173,6 +173,39 @@ inline zv::Val getConstantStrings(zval *type)
 	return pt_call_method_cached(getConstantStringsSite, Z_OBJ_P(type), PT_LC("getconstantstrings"), 0, NULL);
 }
 
+/* the method names a call by the dynamic $name can call, as the twins'
+ * is*CallNarrowable() collect them: the values of the constant strings of the
+ * type the name's stored result has on $scope, an empty list when the result
+ * is not stored; UNDEF = pending exception */
+inline zv::Val dynamicCallMethodNames(zval *scope, zval *name, bool nativeTypesPromoted)
+{
+	zv::Arr methodNames = zv::Arr::create(0);
+	zv::Val storage = pt_mutating_scope_get_current_expression_result_storage(Z_OBJ_P(scope));
+	if (UNEXPECTED(storage.isUndef())) return zv::Val();
+	if (storage.isNull()) return zv::Val(std::move(methodNames));
+	zv::Val nameResult = pt_expression_result_storage_find(storage.raw(), name);
+	if (UNEXPECTED(nameResult.isUndef())) return zv::Val();
+	if (nameResult.isNull()) return zv::Val(std::move(methodNames));
+	zv::Val nameType = pt_expression_result_get_type_on_scope(nameResult.raw(), scope, nativeTypesPromoted);
+	if (UNEXPECTED(nameType.isUndef())) return zv::Val();
+	zv::Val constantStrings = getConstantStrings(nameType.raw());
+	if (UNEXPECTED(constantStrings.isUndef())) return zv::Val();
+	if (UNEXPECTED(!zv::Ref(constantStrings.raw()).isArray())) {
+		zend_type_error("phpstan_turbo: %s::getConstantStrings() must return array", ZSTR_VAL(Z_OBJCE_P(nameType.raw())->name));
+		return zv::Val();
+	}
+	for (zv::ArrayEntry entry : zv::ArrRef(constantStrings.raw())) {
+		if (UNEXPECTED(!entry.value().isObject())) {
+			zend_throw_error(NULL, "Call to a member function getValue() on %s", zend_zval_value_name(entry.value().raw()));
+			return zv::Val();
+		}
+		zv::Val value = pt_type_op(entry.value().asObject(), PT_OP_GET_VALUE, 0, NULL);
+		if (UNEXPECTED(value.isUndef())) return zv::Val();
+		methodNames.push(std::move(value));
+	}
+	return zv::Val(std::move(methodNames));
+}
+
 /* }}} */
 
 /* {{{ the PhpParser nodes' properties */

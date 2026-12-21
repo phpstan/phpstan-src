@@ -991,36 +991,54 @@ public:
 		if (UNEXPECTED(name == NULL)) return false;
 		int nameIsIdentifier = isIdentifier(name);
 		if (UNEXPECTED(nameIsIdentifier < 0)) return false;
-		if (!nameIsIdentifier) {
-			out = true;
-			return true;
-		}
-
 		bool nativeTypesPromoted;
 		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return false;
+
+		zv::Val methodNames;
+		if (nameIsIdentifier) {
+			/* [$expr->name->toString()] */
+			zval *methodName = identifierName(name);
+			if (UNEXPECTED(methodName == NULL)) return false;
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Val::copyOf(zv::Ref(methodName)));
+			methodNames = zv::Val(std::move(single));
+		} else {
+			methodNames = dynamicCallMethodNames(scope, name, nativeTypesPromoted);
+			if (UNEXPECTED(methodNames.isUndef())) return false;
+			if (zend_hash_num_elements(Z_ARRVAL_P(methodNames.raw())) == 0) {
+				out = false;
+				return true;
+			}
+		}
+
 		zv::Val calledOnType = pt_expression_result_get_type_on_scope(varResult, scope, nativeTypesPromoted);
 		if (UNEXPECTED(calledOnType.isUndef())) return false;
-		/* $expr->name->toString() */
-		zval *methodName = identifierName(name);
-		if (UNEXPECTED(methodName == NULL)) return false;
-		zv::Val methodReflection = pt_mutating_scope_get_method_reflection(Z_OBJ_P(scope), calledOnType.raw(), Z_STR_P(methodName));
-		if (UNEXPECTED(methodReflection.isUndef())) return false;
-		if (methodReflection.isNull()) {
-			out = false;
-			return true;
+		bool remember = zend_is_true(OBJ_PROP_NUM(self, slots::rememberPossiblyImpureFunctionValues));
+		for (zv::ArrayEntry entry : zv::ArrRef(methodNames.raw())) {
+			zval *methodName = entry.value().raw();
+			if (UNEXPECTED(Z_TYPE_P(methodName) != IS_STRING)) {
+				zend_type_error("PHPStan\\Analyser\\MutatingScope::getMethodReflection(): Argument #2 ($methodName) must be of type string, %s given", zend_zval_value_name(methodName));
+				return false;
+			}
+			zv::Val methodReflection = pt_mutating_scope_get_method_reflection(Z_OBJ_P(scope), calledOnType.raw(), Z_STR_P(methodName));
+			if (UNEXPECTED(methodReflection.isUndef())) return false;
+			if (methodReflection.isNull()) {
+				out = false;
+				return true;
+			}
+
+			/* $resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate() */
+			zend_long resultVaries = callSideEffects != NULL && Z_TYPE_P(callSideEffects) != IS_NULL
+				? pt_side_effects_result_varies(callSideEffects)
+				: pt_method_reflection_result_varies(methodReflection.raw());
+			if (UNEXPECTED(resultVaries < 0)) return false;
+			if (resultVaries == PT_TRI_YES || (!remember && resultVaries != PT_TRI_NO)) {
+				out = false;
+				return true;
+			}
 		}
 
-		/* $resultVaries = ($callSideEffects ?? $methodReflection->getSideEffects())->isDeterministic()->negate() */
-		zend_long resultVaries = callSideEffects != NULL && Z_TYPE_P(callSideEffects) != IS_NULL
-			? pt_side_effects_result_varies(callSideEffects)
-			: pt_method_reflection_result_varies(methodReflection.raw());
-		if (UNEXPECTED(resultVaries < 0)) return false;
-		if (resultVaries == PT_TRI_YES) {
-			out = false;
-			return true;
-		}
-
-		out = zend_is_true(OBJ_PROP_NUM(self, slots::rememberPossiblyImpureFunctionValues)) || resultVaries == PT_TRI_NO;
+		out = true;
 		return true;
 	}
 

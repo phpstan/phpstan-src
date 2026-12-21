@@ -14,7 +14,7 @@ final class A
 function f(string $name): void
 {
 	if (A::$name() !== null) {
-		assertType('mixed~null', A::$name()); // could be int
+		assertType('mixed', A::$name()); // any method can be called, an impure one too
 	}
 	if (A::{'get'}() !== null) {
 		assertType('int', A::{'get'}());

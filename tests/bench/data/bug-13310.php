@@ -2,8 +2,8 @@
 
 /*
  * instructions: 58.82M
- * cycles: 83.84M
- * memory: 472.5KiB
+ * cycles: 83.91M
+ * memory: 536.5KiB
  */
 
 namespace Bug13310;

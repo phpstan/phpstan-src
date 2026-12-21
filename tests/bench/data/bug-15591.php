@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 45.72M
- * cycles: 66.63M
- * memory: 299.8KiB
+ * instructions: 47.48M
+ * cycles: 69.49M
+ * memory: 342.7KiB
  */
 
 namespace MethodExistsLoopRepro;

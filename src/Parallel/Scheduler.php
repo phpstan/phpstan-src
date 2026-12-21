@@ -24,12 +24,12 @@ final class Scheduler implements DiagnoseExtension
 	public const AUTO = 'auto';
 
 	/**
-	 * Where auto scaling stops, because the returns diminish: on a 16c/32t
-	 * workstation going from 8 to 16 workers cut wall time by a third for 20 %
-	 * more CPU time, 16 to 32 bought 6 % for 73 % more, and memory grows with
-	 * every worker (https://github.com/phpstan/phpstan-src/pull/6256).
+	 * Where auto scaling stops, because more workers stop buying wall time: on
+	 * PHPStan's self-analysis, a 16c/32t Ryzen and a 30c/60t Xeon were both
+	 * fastest at 28 workers, and every worker beyond it only added CPU time and
+	 * ~70 MB of memory.
 	 */
-	private const AUTO_PROCESSES_LIMIT = 20;
+	private const AUTO_PROCESSES_LIMIT = 28;
 
 	/**
 	 * A job may take at most 1/(processes × this) of the estimated cost still left.

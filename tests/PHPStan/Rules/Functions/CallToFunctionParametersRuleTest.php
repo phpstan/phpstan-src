@@ -33,6 +33,8 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	private bool $checkMixedWitnessTypes = false;
 
+	private bool $checkBenevolentUnionTypes = false;
+
 	protected function getRule(): Rule
 	{
 		$broker = self::createReflectionProvider();
@@ -46,7 +48,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 					checkUnionTypes: $this->checkUnionTypes,
 					checkExplicitMixed: $this->checkExplicitMixed,
 					checkImplicitMixed: $this->checkImplicitMixed,
-					checkBenevolentUnionTypes: false,
+					checkBenevolentUnionTypes: $this->checkBenevolentUnionTypes,
 					discoveringSymbolsTip: true,
 					checkMixedWitnessTypes: $this->checkMixedWitnessTypes,
 				),
@@ -3600,6 +3602,30 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 			[
 				'Parameter #1 $s of function BenevolentUnionDescription\\takesString expects string, (float|int) given.',
 				19,
+			],
+		]);
+	}
+
+	public function testJsonDecodeBenevolent(): void
+	{
+		$this->analyse([__DIR__ . '/data/json-decode-benevolent.php'], []);
+	}
+
+	public function testJsonDecodeBenevolentChecked(): void
+	{
+		$this->checkBenevolentUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/json-decode-benevolent.php'], [
+			[
+				'Parameter #1 $s of function JsonDecodeBenevolent\takesString expects string, (bool|float|int|list<*RECURSION*>|stdClass|string|null) given.',
+				18,
+			],
+			[
+				'Parameter #1 $a of function JsonDecodeBenevolent\takesArray expects array<mixed>, (array<*RECURSION*>|bool|float|int|string|null) given.',
+				19,
+			],
+			[
+				'Parameter #1 $s of function JsonDecodeBenevolent\takesString expects string, (array<*RECURSION*>|bool|float|int|string|null) given.',
+				20,
 			],
 		]);
 	}

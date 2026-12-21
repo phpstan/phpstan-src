@@ -8114,7 +8114,7 @@ private:
 		if (Z_TYPE_P(unsetResult.raw()) == IS_OBJECT && instanceof_function(Z_OBJCE_P(unsetResult.raw()), pt_ce_constant_array_type)) {
 			zend_long resultUnsealedness = pt_type_op_trinary(Z_OBJ_P(unsetResult.raw()), PT_OP_IS_UNSEALED, 0, NULL);
 			if (UNEXPECTED(resultUnsealedness < 0)) return zv::Val();
-			if (resultUnsealedness != PT_TRI_YES) return unsetResult;
+			if (resultUnsealedness != unsealedness) return unsetResult;
 		}
 
 		zv::Val offsetType = callType(Z_OBJ_P(offsetTypeArg), PT_LC("toarraykey"), 0, NULL);

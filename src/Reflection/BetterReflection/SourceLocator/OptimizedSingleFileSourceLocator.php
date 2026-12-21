@@ -17,13 +17,13 @@ use PHPStan\BetterReflection\SourceLocator\Type\SourceLocator;
 use PHPStan\Cache\Cache;
 use PHPStan\DependencyInjection\GenerateFactory;
 use PHPStan\File\CouldNotReadFileException;
+use PHPStan\File\FileContentHasher;
 use PHPStan\Internal\ComposerHelper;
 use PHPStan\Php\PhpVersion;
 use PHPStan\Reflection\ConstantNameHelper;
 use PHPStan\ShouldNotHappenException;
 use function array_key_exists;
 use function array_keys;
-use function hash_file;
 use function sprintf;
 use function strtolower;
 
@@ -38,6 +38,7 @@ final class OptimizedSingleFileSourceLocator implements SourceLocator
 		private FileNodesFetcher $fileNodesFetcher,
 		private Cache $cache,
 		private PhpVersion $phpVersion,
+		private FileContentHasher $fileContentHasher,
 		private string $fileName,
 	)
 	{
@@ -45,7 +46,9 @@ final class OptimizedSingleFileSourceLocator implements SourceLocator
 
 	private function getVariableCacheKey(string $file): string
 	{
-		$fileHash = hash_file('sha256', $file);
+		// asked for with every located identifier: a file of stubs declaring thousands
+		// of functions would be read and hashed again for each one the analysis meets
+		$fileHash = $this->fileContentHasher->hash($file);
 		if ($fileHash === false) {
 			throw new CouldNotReadFileException($file);
 		}

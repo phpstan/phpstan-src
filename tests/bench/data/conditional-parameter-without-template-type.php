@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 3.956B
+ * cycles: 5.133B
+ * memory: 13.53MiB
+ */
+
 namespace ConditionalParameterWithoutTemplateType;
 
 use Closure;

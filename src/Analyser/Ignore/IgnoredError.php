@@ -10,15 +10,25 @@ use PHPStan\ShouldNotHappenException;
 use function count;
 use function implode;
 use function is_array;
+use function preg_match;
 use function preg_quote;
+use function preg_replace;
 use function sprintf;
+use function str_contains;
+use function str_ends_with;
 use function str_replace;
+use function str_starts_with;
+use function strlen;
+use function substr;
 
 /**
  * @phpstan-import-type ExpandedIgnoredErrorData from IgnoredErrorHelperResult
  */
 final class IgnoredError
 {
+
+	/** preg_quote('\r'), which preg_quote('\r\n') starts with too */
+	private const QUOTED_CARRIAGE_RETURN = '\\\\r';
 
 	/**
 	 * @param ExpandedIgnoredErrorData|string $ignoredError
@@ -82,6 +92,37 @@ final class IgnoredError
 	}
 
 	/**
+	 * The only message shouldIgnore() can let through for these, null when there may be more of them.
+	 * A message with '\r' in it, or one more "\n" at its end, can pass with another message here.
+	 *
+	 * Baselines are made of such entries, each '#^' . preg_quote($message, '#') . '$#'. With the message
+	 * known, IgnoredErrorHelperResult looks the entries of an error up instead of trying them all.
+	 */
+	public static function getOnlyMatchedMessage(?string $ignoredErrorPattern, ?string $ignoredErrorMessage): ?string
+	{
+		if ($ignoredErrorMessage !== null) {
+			return $ignoredErrorMessage;
+		}
+		if (
+			$ignoredErrorPattern === null
+			|| strlen($ignoredErrorPattern) < 4
+			|| !str_starts_with($ignoredErrorPattern, '#^')
+			|| !str_ends_with($ignoredErrorPattern, '$#')
+			|| str_contains($ignoredErrorPattern, self::QUOTED_CARRIAGE_RETURN)
+		) {
+			return null;
+		}
+
+		$quotedMessage = substr($ignoredErrorPattern, 2, -2);
+		$message = preg_replace('~\\\\(.)~s', '$1', $quotedMessage);
+		if ($message === null || preg_quote($message, '#') !== $quotedMessage) {
+			return null;
+		}
+
+		return $message;
+	}
+
+	/**
 	 * @return bool To ignore or not to ignore?
 	 */
 	public static function shouldIgnore(
@@ -101,10 +142,21 @@ final class IgnoredError
 
 		if ($ignoredErrorPattern !== null) {
 			// normalize newlines to allow working with ignore-patterns independent of used OS newline-format
+			// a baseline with thousands of entries runs this for every entry of the error's file,
+			// so the common case - nothing to normalize, a valid pattern - does only the matching
 			$errorMessage = $error->getMessage();
-			$errorMessage = str_replace(['\r\n', '\r'], '\n', $errorMessage);
-			$ignoredErrorPattern = str_replace([preg_quote('\r\n'), preg_quote('\r')], preg_quote('\n'), $ignoredErrorPattern);
-			if (Strings::match($errorMessage, $ignoredErrorPattern) === null) {
+			if (str_contains($errorMessage, '\r')) {
+				$errorMessage = str_replace(['\r\n', '\r'], '\n', $errorMessage);
+			}
+			if (str_contains($ignoredErrorPattern, self::QUOTED_CARRIAGE_RETURN)) {
+				$ignoredErrorPattern = str_replace([preg_quote('\r\n'), preg_quote('\r')], preg_quote('\n'), $ignoredErrorPattern);
+			}
+			$matched = @preg_match($ignoredErrorPattern, $errorMessage);
+			if ($matched === false) {
+				// an invalid pattern or a PCRE runtime error: Strings::match() reports both as RegexpException
+				$matched = Strings::match($errorMessage, $ignoredErrorPattern) !== null ? 1 : 0;
+			}
+			if ($matched === 0) {
 				return false;
 			}
 		}

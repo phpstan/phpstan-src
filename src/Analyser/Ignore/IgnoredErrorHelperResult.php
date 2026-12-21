@@ -13,8 +13,12 @@ use function array_keys;
 use function count;
 use function is_array;
 use function is_string;
+use function sort;
 use function spl_object_id;
 use function sprintf;
+use function str_contains;
+use function str_ends_with;
+use function substr;
 
 /**
  * `IgnoredErrorHelper` may collapse several configured ignores into one
@@ -47,7 +51,7 @@ final class IgnoredErrorHelperResult
 	/**
 	 * @param list<string> $errors
 	 * @param array<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}> $otherIgnoreErrors
-	 * @param array<string, array<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}>> $ignoreErrorsByFile
+	 * @param array<string, list<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}>> $ignoreErrorsByFile
 	 * @param (string|ExpandedIgnoredErrorData)[] $ignoreErrors
 	 * @param string[] $analysedPaths normalized
 	 * @param string[] $analysedPathsFromConfig normalized
@@ -77,7 +81,7 @@ final class IgnoredErrorHelperResult
 
 	/**
 	 * @param array<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}> $ignoreErrors
-	 * @return array<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}>
+	 * @return list<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}>
 	 */
 	private static function filterIgnoreErrorsByIdentifier(array $ignoreErrors, ?string $identifier): array
 	{
@@ -92,6 +96,74 @@ final class IgnoredErrorHelperResult
 		}
 
 		return $filtered;
+	}
+
+	/**
+	 * A file of a baseline has an entry for each distinct message reported in it. Positions of the entries
+	 * by the only message they can match, see IgnoredError::getOnlyMatchedMessage(), and of the other entries.
+	 *
+	 * @param list<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}> $ignoreErrors
+	 * @return array{array<string, list<int>>, list<int>}
+	 */
+	private static function indexIgnoreErrorsByMessage(array $ignoreErrors): array
+	{
+		$byMessage = [];
+		$others = [];
+		foreach ($ignoreErrors as $position => $ignoreError) {
+			$ignore = $ignoreError['ignoreError'];
+			$message = is_array($ignore)
+				? IgnoredError::getOnlyMatchedMessage($ignore['message'] ?? null, $ignore['rawMessage'] ?? null)
+				: IgnoredError::getOnlyMatchedMessage($ignore, null);
+			if ($message === null) {
+				$others[] = $position;
+				continue;
+			}
+
+			$byMessage[$message][] = $position;
+		}
+
+		return [$byMessage, $others];
+	}
+
+	/**
+	 * The entries that can match the message and the identifier, in their order.
+	 *
+	 * @param list<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}> $ignoreErrors
+	 * @param array{array<string, list<int>>, list<int>} $index
+	 * @return list<array{index: int<0, max>, ignoreError: string|ExpandedIgnoredErrorData}>
+	 */
+	private static function selectIgnoreErrors(array $ignoreErrors, array $index, string $message, ?string $identifier): array
+	{
+		if (str_contains($message, '\r')) {
+			// matched after its newlines are normalized
+			return self::filterIgnoreErrorsByIdentifier($ignoreErrors, $identifier);
+		}
+
+		[$byMessage, $others] = $index;
+		$positions = $others;
+		foreach ($byMessage[$message] ?? [] as $position) {
+			$positions[] = $position;
+		}
+		if (str_ends_with($message, "\n")) {
+			// $ in a pattern also matches before the last newline
+			foreach ($byMessage[substr($message, 0, -1)] ?? [] as $position) {
+				$positions[] = $position;
+			}
+		}
+		if (count($positions) === count($ignoreErrors)) {
+			return self::filterIgnoreErrorsByIdentifier($ignoreErrors, $identifier);
+		}
+		if (count($positions) > count($others)) {
+			// the entries of the message go between the others
+			sort($positions);
+		}
+
+		$selected = [];
+		foreach ($positions as $position) {
+			$selected[] = $ignoreErrors[$position];
+		}
+
+		return self::filterIgnoreErrorsByIdentifier($selected, $identifier);
 	}
 
 	/**
@@ -124,7 +196,9 @@ final class IgnoredErrorHelperResult
 		// entries that cannot match, once per distinct error identifier.
 		$otherIgnoreErrorsByIdentifier = [];
 
-		$ignoreErrorsByFileAndIdentifier = [];
+		// Which entries of a file can match a message at all: with a baseline, an error
+		// is tried against the entries of its message instead of all those of its file.
+		$ignoreErrorsIndexByFile = [];
 
 		$processIgnoreError = function (Error $error, int $i, $ignore) use (&$unmatchedIgnoredErrors, &$stringErrors, &$realCounts, &$matchedAt): bool {
 			$shouldBeIgnored = false;
@@ -219,9 +293,9 @@ final class IgnoredErrorHelperResult
 					$contextError = $error->asReportedInTraitContext($contextFilePath);
 					$contextIgnored = false;
 					$normalizedContextFilePath = $this->fileHelper->normalizePath($contextFilePath);
-					$matchingFileIgnoreErrors = $ignoreErrorsByFileAndIdentifier[$normalizedContextFilePath][$identifierKey]
-						??= self::filterIgnoreErrorsByIdentifier($this->ignoreErrorsByFile[$normalizedContextFilePath] ?? [], $identifier);
-					foreach ($matchingFileIgnoreErrors as $ignoreError) {
+					$fileIgnoreErrors = $this->ignoreErrorsByFile[$normalizedContextFilePath] ?? [];
+					$fileIgnoreErrorsIndex = $ignoreErrorsIndexByFile[$normalizedContextFilePath] ??= self::indexIgnoreErrorsByMessage($fileIgnoreErrors);
+					foreach (self::selectIgnoreErrors($fileIgnoreErrors, $fileIgnoreErrorsIndex, $contextError->getMessage(), $identifier) as $ignoreError) {
 						$i = $ignoreError['index'];
 						$ignore = $ignoreError['ignoreError'];
 						if (!$processIgnoreError($contextError, $i, $ignore)) {
@@ -280,9 +354,9 @@ final class IgnoredErrorHelperResult
 
 			$filePath = $this->fileHelper->normalizePath($error->getFilePath());
 			if (!$isStrippedSurvivor && isset($this->ignoreErrorsByFile[$filePath])) {
-				$matchingFileIgnoreErrors = $ignoreErrorsByFileAndIdentifier[$filePath][$identifierKey]
-					??= self::filterIgnoreErrorsByIdentifier($this->ignoreErrorsByFile[$filePath], $identifier);
-				foreach ($matchingFileIgnoreErrors as $ignoreError) {
+				$fileIgnoreErrors = $this->ignoreErrorsByFile[$filePath];
+				$fileIgnoreErrorsIndex = $ignoreErrorsIndexByFile[$filePath] ??= self::indexIgnoreErrorsByMessage($fileIgnoreErrors);
+				foreach (self::selectIgnoreErrors($fileIgnoreErrors, $fileIgnoreErrorsIndex, $error->getMessage(), $identifier) as $ignoreError) {
 					$i = $ignoreError['index'];
 					$ignore = $ignoreError['ignoreError'];
 					$result = $processIgnoreError($error, $i, $ignore);
@@ -297,9 +371,9 @@ final class IgnoredErrorHelperResult
 			if ($traitFilePath !== null) {
 				$normalizedTraitFilePath = $this->fileHelper->normalizePath($traitFilePath);
 				if (isset($this->ignoreErrorsByFile[$normalizedTraitFilePath])) {
-					$matchingFileIgnoreErrors = $ignoreErrorsByFileAndIdentifier[$normalizedTraitFilePath][$identifierKey]
-						??= self::filterIgnoreErrorsByIdentifier($this->ignoreErrorsByFile[$normalizedTraitFilePath], $identifier);
-					foreach ($matchingFileIgnoreErrors as $ignoreError) {
+					$fileIgnoreErrors = $this->ignoreErrorsByFile[$normalizedTraitFilePath];
+					$fileIgnoreErrorsIndex = $ignoreErrorsIndexByFile[$normalizedTraitFilePath] ??= self::indexIgnoreErrorsByMessage($fileIgnoreErrors);
+					foreach (self::selectIgnoreErrors($fileIgnoreErrors, $fileIgnoreErrorsIndex, $error->getMessage(), $identifier) as $ignoreError) {
 						$i = $ignoreError['index'];
 						$ignore = $ignoreError['ignoreError'];
 						$result = $processIgnoreError($error, $i, $ignore);

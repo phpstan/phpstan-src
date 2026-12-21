@@ -12,8 +12,8 @@ trait BaseTrait {
 		if ($pos === false)
 			return false;
 		if (($this instanceof BaseClass) && $this->length !== null)
-			return $pos >= $this->offset + $this->length;
-		return false;
+			return $pos >= $this->offset + $this->length; // Unreachable in SecondClass.
+		return $pos >= $this->offset + 1; // Reachable in SecondClass, where $offset is undefined.
 	}
 }
 

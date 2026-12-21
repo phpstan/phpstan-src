@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 17.11B
- * cycles: 21.48B
- * memory: 26.04MiB
+ * instructions: 8.042B
+ * cycles: 10.07B
+ * memory: 32.15MiB
  */
 namespace CallableUnionDescribe;
 class A1 {} class A2 {} class A3 {} class A4 {} class A5 {}

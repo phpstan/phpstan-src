@@ -50,7 +50,7 @@ final class ConstantArrayTypePhp74Bench
 	/**
 	 * [$dateTime, 'format'] and the other methods of DateTime, called on an object.
 	 */
-	#[Expected(instructions: '310.7K', cycles: '572.1K', memory: '2.117KiB')]
+	#[Expected(instructions: '215.2K', cycles: '391.3K', memory: '1.164KiB')]
 	public function benchFindTypeAndMethodNames(): int
 	{
 		$found = 0;

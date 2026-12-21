@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 1.954B
- * cycles: 2.345B
- * memory: 3.033MiB
+ * instructions: 774.8M
+ * cycles: 968.1M
+ * memory: 1.495MiB
  */
 
 namespace UnrolledForeachListGuards;

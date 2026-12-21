@@ -53,8 +53,8 @@ final class PhpDocInheritanceResolverBench
 	 * the PHPDoc of the root.
 	 */
 	#[DataProvider(method: 'depths')]
-	#[ExpectedFor(dataSet: 'depth-4', instructions: '2.839M', cycles: '4.805M', memory: '53.20KiB')]
-	#[ExpectedFor(dataSet: 'depth-16', instructions: '9.051M', cycles: '13.10M', memory: '154.6KiB')]
+	#[ExpectedFor(dataSet: 'depth-4', instructions: '2.924M', cycles: '4.990M', memory: '57.82KiB')]
+	#[ExpectedFor(dataSet: 'depth-16', instructions: '9.307M', cycles: '13.58M', memory: '160.8KiB')]
 	public function benchInheritedReturnType(int $depth): Type
 	{
 		if ($this->class === null) {

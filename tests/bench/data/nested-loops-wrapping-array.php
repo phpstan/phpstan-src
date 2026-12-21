@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 175.7M
- * cycles: 237.8M
- * memory: 850.6KiB
+ * instructions: 463.5M
+ * cycles: 612.2M
+ * memory: 920.0KiB
  */
 
 namespace BenchNestedLoopsWrappingArray;

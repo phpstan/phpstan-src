@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 2.133B
+ * cycles: 2.443B
+ * memory: 17.54MiB
+ */
+
 namespace BenchConditionalListAppends;
 
 /**

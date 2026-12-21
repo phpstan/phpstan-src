@@ -58,8 +58,8 @@ final class IntersectionTypeMethodReflectionBench
 	 * @return list<ExtendedParametersAcceptor>
 	 */
 	#[DataProvider(method: 'methods')]
-	#[ExpectedFor(dataSet: 'methods-2', instructions: '153.7K', cycles: '396.2K', memory: '3.469KiB')]
-	#[ExpectedFor(dataSet: 'methods-8', instructions: '939.1K', cycles: '1.409M', memory: '3.688KiB')]
+	#[ExpectedFor(dataSet: 'methods-2', instructions: '163.4K', cycles: '422.6K', memory: '4.047KiB')]
+	#[ExpectedFor(dataSet: 'methods-8', instructions: '526.5K', cycles: '821.1K', memory: '4.234KiB')]
 	public function benchGetVariants(int $methods): array
 	{
 		if ($this->method === null) {

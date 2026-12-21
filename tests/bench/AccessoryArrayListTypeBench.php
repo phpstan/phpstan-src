@@ -39,7 +39,7 @@ final class AccessoryArrayListTypeBench
 		$this->list->accepts($this->array, true);
 	}
 
-	#[Expected(instructions: '1.865M', cycles: '1.915M', memory: '64.46KiB')]
+	#[Expected(instructions: '1.864M', cycles: '1.910M', memory: '472B')]
 	public function benchIsSuperTypeOf(): IsSuperTypeOfResult
 	{
 		[$list, $array] = $this->types();

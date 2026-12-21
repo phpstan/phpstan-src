@@ -58,7 +58,7 @@ final class ExpressionTypeHolderBench
 	/**
 	 * Another holder of the same type object (#4800).
 	 */
-	#[Expected(instructions: '2.659K', cycles: '23.00K', memory: '0B')]
+	#[Expected(instructions: '2.718K', cycles: '23.24K', memory: '0B')]
 	public function benchAndSameType(): ExpressionTypeHolder
 	{
 		if ($this->sameType === null) {

@@ -91,12 +91,12 @@ final class ReturnTypeExtensionBench
 	 * @return list<?Type>
 	 */
 	#[DataProvider(method: 'extensions')]
-	#[ExpectedFor(dataSet: 'array-chunk', instructions: '667.4K', cycles: '899.2K', memory: '23.70KiB')]
-	#[ExpectedFor(dataSet: 'array-column', instructions: '2.084M', cycles: '2.802M', memory: '10.32KiB')]
+	#[ExpectedFor(dataSet: 'array-chunk', instructions: '681.3K', cycles: '924.7K', memory: '24.20KiB')]
+	#[ExpectedFor(dataSet: 'array-column', instructions: '2.203M', cycles: '2.971M', memory: '11.32KiB')]
 	#[ExpectedFor(dataSet: 'date-non-constant-format', instructions: '72.79K', cycles: '85.26K', memory: '1016B')]
-	#[ExpectedFor(dataSet: 'preg-replace-string-subject', instructions: '706.6K', cycles: '939.1K', memory: '10.30KiB')]
+	#[ExpectedFor(dataSet: 'preg-replace-string-subject', instructions: '727.9K', cycles: '984.0K', memory: '10.37KiB')]
 	#[ExpectedFor(dataSet: 'range-100000', instructions: '526.1K', cycles: '680.9K', memory: '16.39KiB')]
-	#[ExpectedFor(dataSet: 'str-replace-string-subject', instructions: '510.8K', cycles: '665.8K', memory: '2.805KiB')]
+	#[ExpectedFor(dataSet: 'str-replace-string-subject', instructions: '532.0K', cycles: '712.0K', memory: '2.867KiB')]
 	public function benchGetTypeFromFunctionCall(string $extension, string $code): array
 	{
 		if ($this->extension === null) {

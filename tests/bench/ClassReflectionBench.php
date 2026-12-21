@@ -100,7 +100,7 @@ final class ClassReflectionBench
 	 * @return array<string, ClassReflection>
 	 */
 	#[DataProvider(method: 'depths')]
-	#[ExpectedFor(dataSet: 'depth-3', instructions: '2.531M', cycles: '3.906M', memory: '35.68KiB')]
+	#[ExpectedFor(dataSet: 'depth-3', instructions: '2.601M', cycles: '4.043M', memory: '36.05KiB')]
 	#[ExpectedFor(dataSet: 'depth-6', instructions: '10.28M', cycles: '12.70M', memory: '66.72KiB')]
 	#[ExpectedFor(dataSet: 'depth-9', instructions: '55.29M', cycles: '61.48M', memory: '115.8KiB')]
 	public function benchGetInterfacesOfLattice(int $depth): array

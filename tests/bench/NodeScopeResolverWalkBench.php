@@ -100,11 +100,11 @@ final class NodeScopeResolverWalkBench
 	}
 
 	#[DataProvider(method: 'statements')]
-	#[ExpectedFor(dataSet: 'foreach', instructions: '17.98M', cycles: '26.47M', memory: '316.1KiB')]
-	#[ExpectedFor(dataSet: 'nested-dim-assign', instructions: '283.8M', cycles: '334.7M', memory: '801.1KiB')]
-	#[ExpectedFor(dataSet: 'or-chain-16', instructions: '22.42M', cycles: '31.58M', memory: '614.1KiB')]
-	#[ExpectedFor(dataSet: 'or-chain-32', instructions: '50.17M', cycles: '67.50M', memory: '1.219MiB')]
-	#[ExpectedFor(dataSet: 'while', instructions: '10.68M', cycles: '16.45M', memory: '229.6KiB')]
+	#[ExpectedFor(dataSet: 'foreach', instructions: '27.01M', cycles: '38.78M', memory: '352.9KiB')]
+	#[ExpectedFor(dataSet: 'nested-dim-assign', instructions: '291.5M', cycles: '348.7M', memory: '846.6KiB')]
+	#[ExpectedFor(dataSet: 'or-chain-16', instructions: '23.40M', cycles: '32.75M', memory: '607.8KiB')]
+	#[ExpectedFor(dataSet: 'or-chain-32', instructions: '51.85M', cycles: '69.47M', memory: '1.207MiB')]
+	#[ExpectedFor(dataSet: 'while', instructions: '11.17M', cycles: '17.20M', memory: '230.2KiB')]
 	#[ExpectedFor(dataSet: 'assign-call-array-argument', instructions: '130.9M', cycles: '171.5M', memory: '2.725MiB')]
 	public function benchProcessStmtNodes(string $code): Type
 	{

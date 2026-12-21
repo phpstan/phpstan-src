@@ -1,5 +1,11 @@
 <?php declare(strict_types = 1);
 
+/*
+ * instructions: 198.9M
+ * cycles: 260.8M
+ * memory: 491.3KiB
+ */
+
 namespace BenchConstantArrayForeachInLoop;
 
 /**

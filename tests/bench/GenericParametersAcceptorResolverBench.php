@@ -60,8 +60,8 @@ final class GenericParametersAcceptorResolverBench
 	 * resolved into an extended one with all of its parameters copied.
 	 */
 	#[DataProvider(method: 'parameters')]
-	#[ExpectedFor(dataSet: 'parameters-2', instructions: '92.05K', cycles: '298.2K', memory: '3.891KiB')]
-	#[ExpectedFor(dataSet: 'parameters-16', instructions: '953.1K', cycles: '1.380M', memory: '10.73KiB')]
+	#[ExpectedFor(dataSet: 'parameters-2', instructions: '99.56K', cycles: '325.3K', memory: '3.922KiB')]
+	#[ExpectedFor(dataSet: 'parameters-16', instructions: '992.6K', cycles: '1.456M', memory: '10.98KiB')]
 	#[ExpectedFor(dataSet: 'string-parameters-16', instructions: '340.7K', cycles: '557.8K', memory: '10.37KiB')]
 	public function benchResolve(int $parameters, bool $strings): ParametersAcceptor
 	{

@@ -1,9 +1,9 @@
 <?php
 
 /*
- * instructions: 10.19B
- * cycles: 12.18B
- * memory: 50.19MiB
+ * instructions: 10.36B
+ * cycles: 11.88B
+ * memory: 44.11MiB
  */
 
 namespace LooseStringComparison;

@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 127.6M
- * cycles: 176.4M
- * memory: 1.214MiB
+ * instructions: 125.2M
+ * cycles: 174.4M
+ * memory: 1.682MiB
  */
 
 namespace ProcessCalledMethodInfiniteLoop;

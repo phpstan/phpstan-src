@@ -8,10 +8,11 @@ function f(string $name): void
 {
 	if (preg_match('/^p([a-z]+)?(x)?$/', $name, $m)) {
 		if (!isset($m[1])) {
+			assertType('array{non-falsy-string}', $m);
 			$m[1] = false;
-			assertType("array{0: non-falsy-string, 2?: 'x', 1: false}", $m);
+			assertType('array{non-falsy-string, false}', $m);
 		}
-		assertType("array{0: non-falsy-string, 2?: 'x', 1: string|false}", $m);
+		assertType("array{non-falsy-string, false}|list{0: non-falsy-string, 1: string, 2?: 'x'}", $m);
 	}
 }
 
@@ -20,7 +21,7 @@ function g(array $a): void
 {
 	if (!isset($a[1])) {
 		$a[1] = true;
-		assertType('array{0: string, 2?: int, 1: true}', $a);
+		assertType('array{string, true}', $a);
 	}
 }
 

@@ -261,7 +261,7 @@ final class GenericParametersAcceptorResolver
 		$genericCallables = $callableParameters === [] ? null : self::instantiateGenericCallables($callableParameters, $namedArgTypes, $parametersAcceptor);
 		$genericCallableTypeMaps = $genericCallables === null ? [] : $genericCallables[0];
 
-		// null when no parameter has a conditional type, which is almost always
+		// null when no parameter has a conditional type to infer template types from, which is almost always
 		$conditionalInference = self::createConditionalInference($parameters, $namedArgTypes, $parametersAcceptor->getTemplateTypeMap());
 		if ($conditionalInference !== null) {
 			// conditions on later parameters are decided by their arguments, so all of them are known up front
@@ -774,7 +774,7 @@ final class GenericParametersAcceptorResolver
 		foreach ($parameters as $param) {
 			$type = $param->getType();
 			// a bare template type is the common case and has no conditional type in it
-			if ($type instanceof TemplateType || !ConditionalParameterTypeInference::hasConditionalType($type)) {
+			if ($type instanceof TemplateType || !ConditionalParameterTypeInference::infersFromConditionalType($type)) {
 				continue;
 			}
 

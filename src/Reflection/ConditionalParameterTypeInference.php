@@ -84,23 +84,36 @@ final class ConditionalParameterTypeInference
 		}
 	}
 
-	public static function hasConditionalType(Type $type): bool
+	/**
+	 * Whether deciding the conditions in the type can change what is inferred from it:
+	 * it has a conditional type, and a template type to infer. The `$column` of Eloquent's
+	 * `where()`, `(Closure(($operator is null ? Builder<User> : QueryBuilder)): mixed)|string`,
+	 * has no template type left in it, so nothing is inferred from either branch.
+	 */
+	public static function infersFromConditionalType(Type $type): bool
 	{
 		if (!$type->hasTemplateOrLateResolvableType()) {
 			return false;
 		}
 
-		$has = false;
-		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$has): Type {
-			if ($type instanceof ConditionalType || $type instanceof ConditionalTypeForParameter) {
-				$has = true;
+		$hasConditionalType = false;
+		$hasTemplateType = false;
+		TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$hasConditionalType, &$hasTemplateType): Type {
+			if ($hasConditionalType && $hasTemplateType) {
 				return $type;
 			}
 
+			if ($type instanceof TemplateType) {
+				$hasTemplateType = true;
+			} elseif ($type instanceof ConditionalType || $type instanceof ConditionalTypeForParameter) {
+				$hasConditionalType = true;
+			}
+
+			// the template types of a conditional type are in its branches, and a template type has a bound
 			return $traverse($type);
 		});
 
-		return $has;
+		return $hasConditionalType && $hasTemplateType;
 	}
 
 	/**
@@ -122,7 +135,7 @@ final class ConditionalParameterTypeInference
 	 */
 	public function resolve(string $paramName, Type $paramType, array $passedArgs, TemplateTypeMap $typeMap): Type
 	{
-		if (!self::hasConditionalType($paramType)) {
+		if (!self::infersFromConditionalType($paramType)) {
 			return $paramType;
 		}
 

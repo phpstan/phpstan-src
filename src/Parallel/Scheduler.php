@@ -15,7 +15,6 @@ use function array_values;
 use function ceil;
 use function count;
 use function floor;
-use function intdiv;
 use function max;
 use function min;
 use function round;
@@ -49,6 +48,14 @@ final class Scheduler implements DiagnoseExtension
 	 * stream of tiny jobs that each pay a round trip.
 	 */
 	private const SMALLEST_JOB_SHARE_LIMIT = 4;
+
+	/**
+	 * The heaviest files, up to this percentage of the total estimated cost, are
+	 * dealt across the workers before the rest is cut into runs of neighbouring
+	 * files. A run of the engine's heaviest files would otherwise give one
+	 * worker most of the classes they use, and that worker the highest memory peak.
+	 */
+	private const DEALT_COST_PERCENT_LIMIT = 25;
 
 	/** @var array{int, int, int, int, string}|null */
 	private ?array $storedData = null;
@@ -157,10 +164,12 @@ final class Scheduler implements DiagnoseExtension
 	}
 
 	/**
-	 * One queue of jobs per worker (see JobQueue). The files, in path order, are
-	 * cut into one contiguous run of equal estimated cost per worker: files next to
-	 * each other mostly use the same classes, so each worker reflects and caches
-	 * fewer of them. Each run is cut into jobs heaviest files first, every job
+	 * One queue of jobs per worker (see JobQueue). The heaviest files are dealt
+	 * first, each to the worker with the least cost so far. The other files, in
+	 * path order, are cut into one contiguous run per worker that tops it up to
+	 * an equal share of the total: files next to each other mostly use the same
+	 * classes, so each worker reflects and caches fewer of them. Each queue is cut
+	 * into jobs heaviest files first, every job
 	 * capped by a share of the cost still left in its queue (guided
 	 * self-scheduling), so a worker never waits on a heavy file it took last, and
 	 * the jobs other workers take over from a busier queue at the end are small.
@@ -185,10 +194,52 @@ final class Scheduler implements DiagnoseExtension
 
 		$totalCost = array_sum($costs);
 		$runs = array_fill(0, $numberOfProcesses, []);
+		$runCosts = array_fill(0, $numberOfProcesses, 0);
+
+		$byCost = $order;
+		usort($byCost, static fn (int $a, int $b): int => $costs[$b] <=> $costs[$a] ?: $a <=> $b);
+		$dealtCost = 0;
+		$dealt = [];
+		foreach ($byCost as $i) {
+			if ($dealtCost * 100 >= $totalCost * self::DEALT_COST_PERCENT_LIMIT) {
+				break;
+			}
+
+			$run = 0;
+			foreach ($runCosts as $candidate => $runCost) {
+				if ($runCost >= $runCosts[$run]) {
+					continue;
+				}
+
+				$run = $candidate;
+			}
+			$runs[$run][] = $i;
+			$runCosts[$run] += $costs[$i];
+			$dealtCost += $costs[$i];
+			$dealt[$i] = true;
+		}
+
+		// where each run of neighbouring files ends, so that every queue costs
+		// about the same with the files dealt to it
+		$runEnds = [];
+		$end = 0;
+		foreach ($runCosts as $run => $runCost) {
+			$end += max(0, $totalCost / $numberOfProcesses - $runCost);
+			$runEnds[$run] = $end;
+		}
+
+		$run = 0;
 		$costBefore = 0;
 		foreach ($order as $i) {
+			if (isset($dealt[$i])) {
+				continue;
+			}
+
 			// the run where the middle of the file falls
-			$runs[min($numberOfProcesses - 1, intdiv((2 * $costBefore + $costs[$i]) * $numberOfProcesses, 2 * $totalCost))][] = $i;
+			while ($run < $numberOfProcesses - 1 && $costBefore + $costs[$i] / 2 > $runEnds[$run]) {
+				$run++;
+			}
+			$runs[$run][] = $i;
 			$costBefore += $costs[$i];
 		}
 

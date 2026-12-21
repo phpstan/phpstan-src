@@ -194,7 +194,8 @@ final class WorkerRunner
 		$fileAnalyser = $this->fileAnalyser;
 		$ruleRegistry = $this->ruleRegistry;
 		$collectorRegistry = $this->collectorRegistry;
-		$in->on('data', static function (array $json) use ($fileAnalyser, $ruleRegistry, $collectorRegistry, $out, $analysedFiles, $tmpFile, $insteadOfFile): void {
+		$warmedUp = false;
+		$in->on('data', static function (array $json) use ($fileAnalyser, $ruleRegistry, $collectorRegistry, $out, $analysedFiles, $tmpFile, $insteadOfFile, &$warmedUp): void {
 			$action = $json['action'];
 			if ($action !== 'analyse') {
 				return;
@@ -277,6 +278,15 @@ final class WorkerRunner
 						);
 				}
 				$analysisTime = intdiv(hrtime(true) - $startTime, 1000);
+
+				// the first file a worker analyses also pays for warming it up -
+				// loading the container, reflecting the classes everything uses -
+				// which takes seconds in a large project and is no cost of that
+				// file, so its time is not recorded and it keeps an earlier one
+				if (!$warmedUp) {
+					$warmedUp = true;
+					continue;
+				}
 
 				// every class using a trait analyses its body again, so a trait
 				// counts once for each time it was processed

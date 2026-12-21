@@ -7,6 +7,7 @@ use PHPStan\Analyser\Analyser;
 use PHPStan\Analyser\AnalyserResult;
 use PHPStan\Analyser\ResultCache\LazyCollectedData;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Parallel\AnalysisTimesStorage;
 use PHPStan\Parallel\ParallelAnalyser;
 use PHPStan\Parallel\Scheduler;
 use PHPStan\Process\CpuCoreCounter;
@@ -31,6 +32,7 @@ final class AnalyserRunner
 		private ParallelAnalyser $parallelAnalyser,
 		private CpuCoreCounter $cpuCoreCounter,
 		private BootstrapFilesRunner $bootstrapFilesRunner,
+		private AnalysisTimesStorage $analysisTimesStorage,
 	)
 	{
 	}
@@ -79,7 +81,8 @@ final class AnalyserRunner
 		}
 
 		if (!$debug && $allowParallel && function_exists('proc_open')) {
-			$schedule = $this->scheduler->scheduleWork($this->cpuCoreCounter->getNumberOfCpuCores(), $files, static fn (string $file): int => (int) @filesize($file));
+			$analysisTimes = $this->analysisTimesStorage->load();
+			$schedule = $this->scheduler->scheduleWork($this->cpuCoreCounter->getNumberOfCpuCores(), $files, static fn (string $file): int => (int) @filesize($file), $analysisTimes);
 
 			$mainScript = null;
 			if (isset($_SERVER['argv'][0]) && is_file($_SERVER['argv'][0])) {
@@ -96,6 +99,11 @@ final class AnalyserRunner
 				$loop->run();
 				if ($result === null) {
 					throw new ShouldNotHappenException();
+				}
+				// editor mode analyses a temporary copy of a file, so what it
+				// measured is not the time of the file itself
+				if ($insteadOfFile === null) {
+					$this->analysisTimesStorage->save($analysisTimes, $result->getAnalysisTimes(), $allAnalysedFiles);
 				}
 				// the parallel analysis is over and no more workers fork - the
 				// main thread runs the deferred bootstrapFiles now, before the

@@ -7,14 +7,21 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Diagnose\DiagnoseExtension;
 use function array_chunk;
+use function array_fill;
+use function array_keys;
 use function array_map;
+use function array_sum;
 use function array_values;
 use function ceil;
 use function count;
 use function floor;
+use function intdiv;
 use function max;
 use function min;
+use function round;
+use function sort;
 use function sprintf;
+use function strcmp;
 use function usort;
 
 #[AutowiredService]
@@ -32,10 +39,10 @@ final class Scheduler implements DiagnoseExtension
 	private const AUTO_PROCESSES_LIMIT = 20;
 
 	/**
-	 * A job may take at most 1/(processes × this) of the estimated cost still left.
-	 * Making jobs start large and shrink as the run nears its end.
+	 * A job may take at most 1/this of the estimated cost still left in its queue,
+	 * so jobs start large and shrink as the run nears its end.
 	 */
-	private const JOB_SHARES_PER_PROCESS_LIMIT = 4;
+	private const JOB_SHARES_PER_QUEUE_LIMIT = 4;
 
 	/**
 	 * The smallest job costs at least 1/this of an evenly sized job. To prevent a
@@ -65,15 +72,19 @@ final class Scheduler implements DiagnoseExtension
 	/**
 	 * @param array<string> $files
 	 * @param callable(string): int $fileSizeCallback
+	 * @param array<string, array{int, int}> $analysisTimes how many microseconds each file took to analyse on an earlier run, and its size in bytes back then (see AnalysisTimesStorage)
 	 */
 	public function scheduleWork(
 		int $cpuCores,
 		array $files,
 		callable $fileSizeCallback,
+		array $analysisTimes = [],
 	): Schedule
 	{
+		$files = array_values($files);
+
 		// the pool is sized by how many jobs of jobSize files the files make,
-		// independently of how createJobs() then cuts them
+		// independently of how createQueues() then cuts them
 		$evenJobsCount = (int) ceil(count($files) / $this->jobSize);
 		$numberOfProcesses = min(
 			max((int) floor($evenJobsCount / $this->minimumNumberOfJobsPerProcess), 1),
@@ -83,68 +94,149 @@ final class Scheduler implements DiagnoseExtension
 		[$maximumNumberOfProcesses, $decision] = $this->resolveMaximumNumberOfProcesses($cpuCores);
 		$usedNumberOfProcesses = min($numberOfProcesses, $maximumNumberOfProcesses);
 
-		$jobs = $this->createJobs($files, $fileSizeCallback, $usedNumberOfProcesses, $evenJobsCount);
-		$this->storedData = [$cpuCores, count($files), count($jobs), $usedNumberOfProcesses, $decision];
+		$costs = $this->estimateCosts($files, $fileSizeCallback, $analysisTimes);
+		[$queues, $jobCosts] = $this->createQueues($files, $costs, $usedNumberOfProcesses, $evenJobsCount);
+		$jobsCount = 0;
+		foreach ($queues as $queue) {
+			$jobsCount += count($queue);
+		}
+		$this->storedData = [$cpuCores, count($files), $jobsCount, $usedNumberOfProcesses, $decision];
 
-		return new Schedule($usedNumberOfProcesses, $jobs);
+		return new Schedule($usedNumberOfProcesses, $queues, $jobCosts);
 	}
 
 	/**
-	 * Cuts the files into jobs in the order the workers take them: heaviest files
-	 * first, each job capped by a share of the cost still left (guided
-	 * self-scheduling). File size stands in for analysis cost. Equal-sized jobs
-	 * would leave the run waiting on whichever worker took the last heavy one.
+	 * The estimated analysis time of every file, in microseconds. A file measured
+	 * on an earlier run costs what it took then, scaled by how much it grew or
+	 * shrank since. Any other file costs its size at the rate the measured files
+	 * were analysed at: a size is not comparable to a time as it is. With nothing
+	 * measured, every cost is just the size, which keeps them comparable among
+	 * themselves.
 	 *
-	 * @param array<string> $files
+	 * @param list<string> $files
 	 * @param callable(string): int $fileSizeCallback
-	 * @return list<list<string>>
+	 * @param array<string, array{int, int}> $analysisTimes
+	 * @return list<int>
 	 */
-	private function createJobs(array $files, callable $fileSizeCallback, int $numberOfProcesses, int $evenJobsCount): array
+	private function estimateCosts(array $files, callable $fileSizeCallback, array $analysisTimes): array
+	{
+		$sizes = [];
+		$measuredTime = 0;
+		$measuredSize = 0;
+		foreach ($files as $i => $file) {
+			// an unreadable or empty file still costs a little, and with every cost
+			// zero the jobs could not be told apart
+			$sizes[$i] = max(1, $fileSizeCallback($file));
+			if (!isset($analysisTimes[$file])) {
+				continue;
+			}
+
+			$measuredTime += $analysisTimes[$file][0];
+			$measuredSize += $analysisTimes[$file][1];
+		}
+
+		$microsecondsPerByte = $measuredTime > 0 && $measuredSize > 0 ? $measuredTime / $measuredSize : 1;
+		$costs = [];
+		foreach ($files as $i => $file) {
+			if (isset($analysisTimes[$file])) {
+				[$time, $size] = $analysisTimes[$file];
+				$costs[] = max(1, (int) round($time * $sizes[$i] / max(1, $size)));
+				continue;
+			}
+
+			$costs[] = max(1, (int) round($sizes[$i] * $microsecondsPerByte));
+		}
+
+		return $costs;
+	}
+
+	/**
+	 * One queue of jobs per worker (see JobQueue). The files, in path order, are
+	 * cut into one contiguous run of equal estimated cost per worker: files next to
+	 * each other mostly use the same classes, so each worker reflects and caches
+	 * fewer of them. Each run is cut into jobs heaviest files first, every job
+	 * capped by a share of the cost still left in its queue (guided
+	 * self-scheduling), so a worker never waits on a heavy file it took last, and
+	 * the jobs other workers take over from a busier queue at the end are small.
+	 *
+	 * @param list<string> $files
+	 * @param list<int> $costs
+	 * @return array{list<list<list<string>>>, list<list<int>>}
+	 */
+	private function createQueues(array $files, array $costs, int $numberOfProcesses, int $evenJobsCount): array
 	{
 		if ($numberOfProcesses <= 1) {
 			// a single worker takes every job anyway, so their order and cut
 			// cannot shorten the run - keep the files in their input order
-			return array_chunk(array_values($files), $this->jobSize);
+			return [
+				[array_chunk($files, $this->jobSize)],
+				[array_map(static fn (array $chunk): int => array_sum($chunk), array_chunk($costs, $this->jobSize))],
+			];
 		}
 
-		$entries = [];
-		$totalCost = 0;
-		foreach (array_values($files) as $i => $file) {
-			// an unreadable or empty file still costs a little, and with every cost
-			// zero the jobs could not be told apart
-			$cost = max(1, $fileSizeCallback($file));
-			$entries[] = [$i, $file, $cost];
-			$totalCost += $cost;
-		}
-		usort($entries, static fn (array $a, array $b): int => $b[2] <=> $a[2]);
+		$order = array_keys($files);
+		usort($order, static fn (int $a, int $b): int => strcmp($files[$a], $files[$b]) ?: $a <=> $b);
 
-		$smallestJobCost = $evenJobsCount > 0 ? $totalCost / $evenJobsCount / self::SMALLEST_JOB_SHARE_LIMIT : 0;
-		$remainingCost = $totalCost;
-		$count = count($entries);
+		$totalCost = array_sum($costs);
+		$runs = array_fill(0, $numberOfProcesses, []);
+		$costBefore = 0;
+		foreach ($order as $i) {
+			// the run where the middle of the file falls
+			$runs[min($numberOfProcesses - 1, intdiv((2 * $costBefore + $costs[$i]) * $numberOfProcesses, 2 * $totalCost))][] = $i;
+			$costBefore += $costs[$i];
+		}
+
+		$smallestJobCost = $totalCost / $evenJobsCount / self::SMALLEST_JOB_SHARE_LIMIT;
+		$queues = [];
+		$jobCosts = [];
+		foreach ($runs as $run) {
+			usort($run, static fn (int $a, int $b): int => $costs[$b] <=> $costs[$a] ?: $a <=> $b);
+			[$queues[], $jobCosts[]] = $this->cutJobs($files, $costs, $run, $smallestJobCost);
+		}
+
+		return [$queues, $jobCosts];
+	}
+
+	/**
+	 * @param list<string> $files
+	 * @param list<int> $costs
+	 * @param list<int> $run indexes into $files, heaviest first
+	 * @return array{list<list<string>>, list<int>}
+	 */
+	private function cutJobs(array $files, array $costs, array $run, float $smallestJobCost): array
+	{
+		$remainingCost = 0;
+		foreach ($run as $i) {
+			$remainingCost += $costs[$i];
+		}
+
+		$count = count($run);
 		$jobs = [];
+		$jobCosts = [];
 		$next = 0;
 		while ($next < $count) {
-			$targetCost = max($remainingCost / ($numberOfProcesses * self::JOB_SHARES_PER_PROCESS_LIMIT), $smallestJobCost);
+			$targetCost = max($remainingCost / self::JOB_SHARES_PER_QUEUE_LIMIT, $smallestJobCost);
 			$job = [];
 			$jobCost = 0;
 			do {
-				$job[] = $entries[$next];
-				$jobCost += $entries[$next][2];
+				$job[] = $run[$next];
+				$jobCost += $costs[$run[$next]];
 				$next++;
 			} while (
 				$next < $count
 				&& count($job) < $this->jobSize
-				&& $jobCost + $entries[$next][2] <= $targetCost
+				&& $jobCost + $costs[$run[$next]] <= $targetCost
 			);
 			$remainingCost -= $jobCost;
 
 			// only the job composition should change, not the order in which files
 			// of a job get analysed - analysis results can be sensitive to it
-			usort($job, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
-			$jobs[] = array_map(static fn (array $entry): string => $entry[1], $job);
+			sort($job);
+			$jobs[] = array_map(static fn (int $i): string => $files[$i], $job);
+			$jobCosts[] = $jobCost;
 		}
 
-		return $jobs;
+		return [$jobs, $jobCosts];
 	}
 
 	/**

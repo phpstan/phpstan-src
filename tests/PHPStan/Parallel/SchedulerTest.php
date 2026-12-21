@@ -8,7 +8,6 @@ use function array_fill;
 use function array_keys;
 use function array_map;
 use function array_merge;
-use function array_slice;
 use function array_sum;
 use function count;
 use function sort;
@@ -19,6 +18,9 @@ class SchedulerTest extends TestCase
 
 	public static function dataSchedule(): array
 	{
+		$a = [4, 3, 3, 2, 2, 2, 2, 1];
+		$b = [4, 3, 2, 2, 2, 2, 2, 1];
+
 		return [
 			[
 				1,
@@ -27,7 +29,7 @@ class SchedulerTest extends TestCase
 				50,
 				115,
 				1,
-				[50, 50, 15],
+				[[50, 50, 15]],
 			],
 			[
 				16,
@@ -36,7 +38,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				5,
-				[6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4],
+				[[6, 6, 6, 6, 1], [6, 6, 6, 6, 1], [6, 6, 6, 6], [6, 6, 6, 6, 1], [6, 6, 6, 6, 1]],
 			],
 			[
 				16,
@@ -45,7 +47,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				3,
-				[10, 9, 8, 8, 7, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 4],
+				[[10, 7, 6, 6, 6, 6], [10, 8, 6, 6, 6, 6], [10, 7, 6, 6, 6, 6]],
 			],
 			[
 				16,
@@ -54,7 +56,7 @@ class SchedulerTest extends TestCase
 				10,
 				298,
 				16,
-				array_merge(array_fill(0, 11, 4), array_fill(0, 21, 3), array_fill(0, 95, 2), [1]),
+				[$a, $b, $a, $b, $a, $a, $b, $a, $a, $b, $a, $b, $a, $a, $b, $a],
 			],
 			[
 				16,
@@ -63,7 +65,7 @@ class SchedulerTest extends TestCase
 				30,
 				124,
 				2,
-				[15, 13, 12, 10, 9, 8, 7, 6, 6, 6, 6, 6, 6, 6, 6, 2],
+				[[15, 11, 9, 6, 6, 6, 6, 3], [15, 11, 9, 6, 6, 6, 6, 3]],
 			],
 			[
 				16,
@@ -72,7 +74,7 @@ class SchedulerTest extends TestCase
 				20,
 				1,
 				1,
-				[1],
+				[[1]],
 			],
 		];
 	}
@@ -82,7 +84,7 @@ class SchedulerTest extends TestCase
 	 * @param positive-int $maximumNumberOfProcesses
 	 * @param positive-int $minimumNumberOfJobsPerProcess
 	 * @param 0|positive-int $numberOfFiles
-	 * @param array<int> $expectedJobSizes
+	 * @param list<list<int>> $expectedJobSizes per queue
 	 */
 	#[DataProvider('dataSchedule')]
 	public function testSchedule(
@@ -100,11 +102,11 @@ class SchedulerTest extends TestCase
 		$schedule = $scheduler->scheduleWork($cpuCores, $files, static fn (string $file): int => 0);
 
 		$this->assertSame($expectedNumberOfProcesses, $schedule->getNumberOfProcesses());
-		$jobSizes = array_map(static fn (array $job): int => count($job), $schedule->getJobs());
+		$jobSizes = array_map(static fn (array $queue): array => array_map(static fn (array $job): int => count($job), $queue), $schedule->getQueues());
 		$this->assertSame($expectedJobSizes, $jobSizes);
 	}
 
-	public function testHeaviestFilesAreHandedOutFirst(): void
+	public function testEachWorkerGetsNeighbouringFilesHeaviestFirst(): void
 	{
 		$fileSizes = [
 			'a.php' => 100,
@@ -118,45 +120,65 @@ class SchedulerTest extends TestCase
 		$scheduler = new Scheduler(2, 16, 1);
 		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0);
 
-		// three workers, and each file is already more than a worker's share of
-		// what is left - so every file is its own job, heaviest first, and the
-		// run never waits on a heavy file handed out last
+		// three workers: the files in path order are cut where a third of the
+		// total size falls into the middle of a file, and each file is already
+		// more than a share of what is left in its queue - so every file is its
+		// own job, the heaviest first
 		$this->assertSame(3, $schedule->getNumberOfProcesses());
 		$this->assertSame([
-			['f.php'],
-			['e.php'],
-			['d.php'],
-			['c.php'],
-			['b.php'],
-			['a.php'],
-		], $schedule->getJobs());
+			[['c.php'], ['b.php'], ['a.php']],
+			[['e.php'], ['d.php']],
+			[['f.php']],
+		], $schedule->getQueues());
+	}
+
+	public function testMeasuredTimesAreScaledAndSizesConvertedToTimes(): void
+	{
+		$fileSizes = [
+			'known.php' => 100,
+			'grown.php' => 300,
+			'new.php' => 200,
+		];
+		$analysisTimes = [
+			'known.php' => [5000, 100],
+			// was a third of its size now
+			'grown.php' => [1000, 100],
+			// not analysed any more - its time must not count
+			'gone.php' => [1_000_000, 10],
+		];
+
+		$scheduler = new Scheduler(1, 1, 1);
+		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0, $analysisTimes);
+
+		// the measured files took 6000 microseconds for 200 bytes, so a byte of
+		// a new file is estimated at 30 microseconds
+		$this->assertSame([[5000, 3000, 6000]], $schedule->getJobCosts());
 	}
 
 	public function testTheLastJobsAreTheCheapest(): void
 	{
-		// 200 files in input order, the heaviest one last: equally sized jobs
-		// would leave its job for whichever worker comes last
+		// 200 files in input order, one of them far heavier than the rest:
+		// equally sized jobs would leave its job for whichever worker comes last
 		$files = [];
 		$sizes = [];
 		for ($i = 0; $i < 200; $i++) {
-			$file = sprintf('file-%d.php', $i);
+			$file = sprintf('file-%03d.php', $i);
 			$files[] = $file;
 			$sizes[$file] = 1000 + $i * 10;
 		}
-		$sizes['file-199.php'] = 100_000;
+		$sizes['file-150.php'] = 100_000;
 
 		$scheduler = new Scheduler(20, 4, 1);
 		$schedule = $scheduler->scheduleWork(16, $files, static fn (string $file): int => $sizes[$file]);
-		$jobs = $schedule->getJobs();
 
 		$this->assertSame(4, $schedule->getNumberOfProcesses());
-		$this->assertSame(['file-199.php'], $jobs[0]);
+		$queues = $schedule->getQueues();
+		$this->assertSame(['file-150.php'], $queues[2][0]);
 
-		$jobCosts = array_map(static fn (array $job): int => array_sum(array_map(static fn (string $file): int => $sizes[$file], $job)), $jobs);
-		$lastRound = array_slice($jobCosts, -4);
-		$evenJobCost = array_sum($jobCosts) / 10;
-		foreach ($lastRound as $cost) {
-			$this->assertLessThan($evenJobCost, $cost);
+		$evenJobCost = array_sum($sizes) / 10;
+		foreach ($queues as $queue) {
+			$lastJob = $queue[count($queue) - 1];
+			$this->assertLessThan($evenJobCost, array_sum(array_map(static fn (string $file): int => $sizes[$file], $lastJob)));
 		}
 	}
 

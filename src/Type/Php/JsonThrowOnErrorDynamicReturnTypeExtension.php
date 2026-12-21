@@ -26,12 +26,6 @@ use function json_decode;
 final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctionReturnTypeExtension
 {
 
-	/** @var array<string, int> */
-	private array $argumentPositions = [
-		'json_encode' => 1,
-		'json_decode' => 3,
-	];
-
 	public function __construct(
 		private ReflectionProvider $reflectionProvider,
 		private BitwiseFlagHelper $bitwiseFlagAnalyser,
@@ -54,39 +48,40 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 		FunctionReflection $functionReflection,
 		FuncCall $functionCall,
 		Scope $scope,
-	): Type
+	): ?Type
 	{
-		$argumentPosition = $this->argumentPositions[$functionReflection->getName()];
 		$args = $functionCall->getArgs();
-		$defaultReturnType = ParametersAcceptorSelector::selectFromArgs(
-			$scope,
-			$args,
-			$functionReflection->getVariants(),
-		)->getReturnType();
 
 		if ($functionReflection->getName() === 'json_decode') {
-			$defaultReturnType = $this->narrowTypeForJsonDecode($args, $scope, $defaultReturnType);
+			if (!isset($args[0])) {
+				return null;
+			}
+
+			return $this->narrowTypeForJsonDecode($args, $scope, $functionReflection);
 		}
 
-		if (!isset($args[$argumentPosition])) {
-			return $defaultReturnType;
+		if (!isset($args[1])) {
+			return null;
 		}
 
-		$optionsExpr = $args[$argumentPosition]->value;
+		$optionsExpr = $args[1]->value;
 		if ($functionReflection->getName() === 'json_encode' && $this->bitwiseFlagAnalyser->bitwiseOrContainsConstant($optionsExpr, $scope, 'JSON_THROW_ON_ERROR')->yes()) {
+			$defaultReturnType = ParametersAcceptorSelector::selectFromArgs(
+				$scope,
+				$args,
+				$functionReflection->getVariants(),
+			)->getReturnType();
+
 			return TypeCombinator::remove($defaultReturnType, new ConstantBooleanType(false));
 		}
 
-		return $defaultReturnType;
+		return null;
 	}
 
-	/** @param list<Arg> $args */
-	private function narrowTypeForJsonDecode(array $args, Scope $scope, Type $fallbackType): Type
+	/** @param non-empty-list<Arg> $args */
+	private function narrowTypeForJsonDecode(array $args, Scope $scope, FunctionReflection $functionReflection): Type
 	{
 		$isForceArray = $this->isForceArray($args, $scope);
-		if (!isset($args[0])) {
-			return $fallbackType;
-		}
 
 		$firstValueType = $scope->getType($args[0]->value);
 		if ($firstValueType->getConstantStrings() !== []) {
@@ -98,6 +93,12 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 
 			return TypeCombinator::union(...$types);
 		}
+
+		$fallbackType = ParametersAcceptorSelector::selectFromArgs(
+			$scope,
+			$args,
+			$functionReflection->getVariants(),
+		)->getReturnType();
 
 		if ($isForceArray->yes()) {
 			return TypeCombinator::remove($fallbackType, new ObjectWithoutClassType());

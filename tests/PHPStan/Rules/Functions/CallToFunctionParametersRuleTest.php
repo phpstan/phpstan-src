@@ -3608,6 +3608,7 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	public function testJsonDecodeBenevolent(): void
 	{
+		// a mixed result passes too: testJsonDecodeBenevolentChecked() shows the recursive type is there
 		$this->analyse([__DIR__ . '/data/json-decode-benevolent.php'], []);
 	}
 

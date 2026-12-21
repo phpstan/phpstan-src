@@ -102,18 +102,22 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ArgsResult\0" /* 1324 */
 	"PHPStan\\Type\\Type\0" /* 1352 */
 	"resolveReturnType\0" /* 1370 */
-	"normalizedExpr\0" /* 1388 */
-	"resolvedParametersAcceptor\0" /* 1403 */
-	"walkMethodReflection\0" /* 1430 */
-	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 1451 */
-	"PHPStan\\Analyser\\TypeSpecifierContext\0" /* 1495 */
-	"callSideEffects\0" /* 1533 */
-	"PHPStan\\Reflection\\SideEffects\0" /* 1549 */
-	"null\0" /* 1580 */
-	"PHPStan\\Analyser\\SpecifiedTypes\0" /* 1585 */
-	"specifyTypes\0" /* 1617 */
-	"defaultMethodCallNarrowing\0" /* 1630 */
-	"isMethodCallNarrowable"; /* 1657 */
+	"call\0" /* 1388 */
+	"calledOnType\0" /* 1393 */
+	"nameType\0" /* 1406 */
+	"dynamicNameCallWritesReceiver\0" /* 1415 */
+	"normalizedExpr\0" /* 1445 */
+	"resolvedParametersAcceptor\0" /* 1460 */
+	"walkMethodReflection\0" /* 1487 */
+	"PHPStan\\Reflection\\ExtendedMethodReflection\0" /* 1508 */
+	"PHPStan\\Analyser\\TypeSpecifierContext\0" /* 1552 */
+	"callSideEffects\0" /* 1590 */
+	"PHPStan\\Reflection\\SideEffects\0" /* 1606 */
+	"null\0" /* 1637 */
+	"PHPStan\\Analyser\\SpecifiedTypes\0" /* 1642 */
+	"specifyTypes\0" /* 1674 */
+	"defaultMethodCallNarrowing\0" /* 1687 */
+	"isMethodCallNarrowable"; /* 1714 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 27), /* __construct $methodCallReturnTypeHelper */
 	reg::packed(90, 0, 113), /* __construct $methodThrowPointHelper */
@@ -146,26 +150,31 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1255, MAY_BE_NULL, 1275), /* resolveReturnType $preResolvedAcceptor */
 	reg::packed(1313, MAY_BE_NULL, 1324), /* resolveReturnType $argsResult */
 	reg::packed(891, 0, 1352), /* resolveReturnType return */
+	reg::packed(979, 0, 985), /* dynamicNameCallWritesReceiver $scope */
+	reg::packed(1388, 0, 1203), /* dynamicNameCallWritesReceiver $call */
+	reg::packed(1393, 0, 1352), /* dynamicNameCallWritesReceiver $calledOnType */
+	reg::packed(1406, 0, 1352), /* dynamicNameCallWritesReceiver $nameType */
+	reg::packed(891, MAY_BE_BOOL), /* dynamicNameCallWritesReceiver return */
 	reg::packed(979, 0, 985), /* specifyTypes $scope */
 	reg::packed(866, 0, 871), /* specifyTypes $expr */
-	reg::packed(1388, 0, 871), /* specifyTypes $normalizedExpr */
+	reg::packed(1445, 0, 871), /* specifyTypes $normalizedExpr */
 	reg::packed(1234, 0, 1121), /* specifyTypes $varResult */
-	reg::packed(1403, MAY_BE_NULL, 1275), /* specifyTypes $resolvedParametersAcceptor */
-	reg::packed(1430, MAY_BE_NULL, 1451), /* specifyTypes $walkMethodReflection */
-	reg::packed(1078, 0, 1495), /* specifyTypes $context */
-	reg::packed(1533, MAY_BE_NULL, 1549), /* specifyTypes $callSideEffects */
-	reg::packed(1313, MAY_BE_NULL, 1324, false, false, 1580), /* specifyTypes $argsResult */
-	reg::packed(891, 0, 1585), /* specifyTypes return */
+	reg::packed(1460, MAY_BE_NULL, 1275), /* specifyTypes $resolvedParametersAcceptor */
+	reg::packed(1487, MAY_BE_NULL, 1508), /* specifyTypes $walkMethodReflection */
+	reg::packed(1078, 0, 1552), /* specifyTypes $context */
+	reg::packed(1590, MAY_BE_NULL, 1606), /* specifyTypes $callSideEffects */
+	reg::packed(1313, MAY_BE_NULL, 1324, false, false, 1637), /* specifyTypes $argsResult */
+	reg::packed(891, 0, 1642), /* specifyTypes return */
 	reg::packed(979, 0, 985), /* defaultMethodCallNarrowing $scope */
 	reg::packed(866, 0, 871), /* defaultMethodCallNarrowing $expr */
 	reg::packed(1234, 0, 1121), /* defaultMethodCallNarrowing $varResult */
-	reg::packed(1078, 0, 1495), /* defaultMethodCallNarrowing $context */
-	reg::packed(1533, MAY_BE_NULL, 1549), /* defaultMethodCallNarrowing $callSideEffects */
-	reg::packed(891, 0, 1585), /* defaultMethodCallNarrowing return */
+	reg::packed(1078, 0, 1552), /* defaultMethodCallNarrowing $context */
+	reg::packed(1590, MAY_BE_NULL, 1606), /* defaultMethodCallNarrowing $callSideEffects */
+	reg::packed(891, 0, 1642), /* defaultMethodCallNarrowing return */
 	reg::packed(979, 0, 985), /* isMethodCallNarrowable $scope */
 	reg::packed(866, 0, 871), /* isMethodCallNarrowable $expr */
 	reg::packed(1234, 0, 1121), /* isMethodCallNarrowable $varResult */
-	reg::packed(1533, MAY_BE_NULL, 1549), /* isMethodCallNarrowable $callSideEffects */
+	reg::packed(1590, MAY_BE_NULL, 1606), /* isMethodCallNarrowable $callSideEffects */
 	reg::packed(891, MAY_BE_BOOL), /* isMethodCallNarrowable return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -177,9 +186,10 @@ inline constexpr sigtab::Sig __construct = { { 854 /* __construct */, 12, 0, 12,
 inline constexpr sigtab::Sig supports = { { 892 /* supports */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 1155 /* processExpr */, 7, 14, 7, 21, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig resolveReturnType = { { 1370 /* resolveReturnType */, 8, 22, 8, 30, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyTypes = { { 1617 /* specifyTypes */, 8, 31, 9, 40, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig defaultMethodCallNarrowing = { { 1630 /* defaultMethodCallNarrowing */, 5, 41, 5, 46, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isMethodCallNarrowable = { { 1657 /* isMethodCallNarrowable */, 4, 47, 4, 51, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig dynamicNameCallWritesReceiver = { { 1415 /* dynamicNameCallWritesReceiver */, 4, 31, 4, 35, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyTypes = { { 1674 /* specifyTypes */, 8, 36, 9, 45, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig defaultMethodCallNarrowing = { { 1687 /* defaultMethodCallNarrowing */, 5, 46, 5, 51, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isMethodCallNarrowable = { { 1714 /* isMethodCallNarrowable */, 4, 52, 4, 56, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::MethodCallHandler

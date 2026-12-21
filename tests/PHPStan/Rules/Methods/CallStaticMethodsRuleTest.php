@@ -1284,4 +1284,20 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-16004.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16073(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-16073.php'], [
+			[
+				'Parameter #1 $value of static method Bug16073\\IntValues::check() expects int, int|string given.',
+				141,
+			],
+			[
+				'Parameter #1 $value of static method Bug16073\\StringValues::check() expects string, int|string given.',
+				141,
+			],
+		]);
+	}
+
 }

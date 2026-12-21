@@ -1462,16 +1462,19 @@ public:
 	}
 
 	/* (twin createPickerMemberConditionalExpressionHolders) the holders tying
-	 * a value read through a variable that picks among a few members - the
-	 * union receiver the value is read through by a call, a property or
-	 * clone, or the array or the key an offset is read by - to each member
-	 * of that variable, keyed by holder key; UNDEF = pending exception */
+	 * a value read through a picker of a few members - the union variable
+	 * the value is read through by a call, a property or clone, the union
+	 * receiver expression of a call read, or the array or the key an offset
+	 * is read by - to each member of that picker, keyed by holder key; UNDEF
+	 * = pending exception */
 	static zv::Val createPickerMemberConditionalExpressionHolders(zval *nsr, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
 	{
 		if (ahIs(readExpr, PT_CLASS_ASSIGN_OP_EXPR)) return ahEmptyArray();
 
-		/* $pickers: variable name => members, in the order first seen */
+		/* $pickers: condition key => members, and pickerExprs: condition key =>
+		 * the picker, both in the order first seen */
 		zv::Val pickers = ahEmptyArray();
+		zv::Val pickerExprs = ahEmptyArray();
 		// the receiver a call or a property write on it is checked against the members of - see CallMethodsRule
 		zval *receiver = findReadReceiver(readExpr);
 		zend_string *receiverName = receiver != NULL ? ahStringVariableName(receiver) : NULL;
@@ -1483,8 +1486,29 @@ public:
 				AH_VAL(receiverType, pt_mutating_scope_get_variable_type(Z_OBJ_P(scope), receiverName));
 				if (ahIsCe(receiverType.raw(), pt_ce_union_type) && !ahIsCe(receiverType.raw(), pt_ce_benevolent_union_type) && !ahIs(receiverType.raw(), PT_CLASS_TEMPLATE_TYPE)) {
 					AH_VAL(receiverMembers, ahTypeOp(receiverType.raw(), PT_OP_GET_TYPES, 0, NULL));
-					ahSetKey(pickers, receiverName, receiverMembers.raw());
+					zv::Str receiverKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(receiverName), ZSTR_LEN(receiverName)));
+					ahSetKey(pickers, receiverKey.get(), receiverMembers.raw());
+					ahSetKey(pickerExprs, receiverKey.get(), receiver);
 				}
+			}
+		}
+		// a call read on a receiver that is not a variable, like `$shelf->{'get' . $kind}()->first()`
+		zval *receiverExpr = NULL;
+		if (ahIs(readExpr, PT_CLASS_METHOD_CALL)) {
+			receiverExpr = AH_PROP(readExpr, var);
+		} else if (ahIs(readExpr, PT_CLASS_STATIC_CALL) && ahIs(AH_PROP(readExpr, class), PT_CLASS_EXPR)) {
+			receiverExpr = AH_PROP(readExpr, class);
+		}
+		if (receiverExpr != NULL && !ahIs(receiverExpr, PT_CLASS_VARIABLE) && ahIs(AH_PROP(readExpr, name), PT_CLASS_IDENTIFIER)) {
+			AH_VAL(receiverType, nsrReadScopeStateOrSyntheticType(nsr, receiverExpr, scope));
+			if (ahIsCe(receiverType.raw(), pt_ce_union_type) && !ahIsCe(receiverType.raw(), pt_ce_benevolent_union_type) && !ahIs(receiverType.raw(), PT_CLASS_TEMPLATE_TYPE)) {
+				AH_VAL(receiverMembers, ahTypeOp(receiverType.raw(), PT_OP_GET_TYPES, 0, NULL));
+				zval *exprPrinter = pt_mutating_scope_expr_printer(scope);
+				AH_OK(exprPrinter != NULL);
+				zv::Str receiverKey = zv::Str::adopt(pt_node_key(Z_OBJ_P(receiverExpr), exprPrinter));
+				AH_OK(!receiverKey.isNull());
+				ahSetKey(pickers, receiverKey.get(), receiverMembers.raw());
+				ahSetKey(pickerExprs, receiverKey.get(), receiverExpr);
 			}
 		}
 		AH_VAL(fetches, nodeFinderFindArrayDimFetches(readExpr));
@@ -1502,8 +1526,10 @@ public:
 					if (zend_hash_num_elements(Z_ARRVAL_P(keys.raw())) >= 2) {
 						AH_VAL(containerType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
 						AH_VAL(containerArrays, ahTypeOp(containerType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
-						if (zend_hash_num_elements(Z_ARRVAL_P(containerArrays.raw())) > 0 && zend_symtable_find(Z_ARRVAL_P(pickers.raw()), dimName) == NULL) {
-							ahSetKey(pickers, dimName, keys.raw());
+						zv::Str dimKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(dimName), ZSTR_LEN(dimName)));
+						if (zend_hash_num_elements(Z_ARRVAL_P(containerArrays.raw())) > 0 && zend_symtable_find(Z_ARRVAL_P(pickers.raw()), dimKey.get()) == NULL) {
+							ahSetKey(pickers, dimKey.get(), keys.raw());
+							ahSetKey(pickerExprs, dimKey.get(), dim);
 						}
 					}
 				}
@@ -1513,8 +1539,10 @@ public:
 			AH_VAL(arrayType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
 			AH_VAL(arrays, ahTypeOp(arrayType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
 			if (zend_hash_num_elements(Z_ARRVAL_P(arrays.raw())) < 2) continue;
-			if (zend_symtable_find(Z_ARRVAL_P(pickers.raw()), varName) == NULL) {
-				ahSetKey(pickers, varName, arrays.raw());
+			zv::Str varKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(varName), ZSTR_LEN(varName)));
+			if (zend_symtable_find(Z_ARRVAL_P(pickers.raw()), varKey.get()) == NULL) {
+				ahSetKey(pickers, varKey.get(), arrays.raw());
+				ahSetKey(pickerExprs, varKey.get(), var);
 			}
 		}
 
@@ -1525,36 +1553,51 @@ public:
 		zv::Val holders = ahEmptyArray();
 		zend_long evaluations = 0;
 		for (auto pickerEntry : zv::TableRef(Z_ARRVAL_P(pickers.raw()))) {
-			zend_string *pickerName = pickerEntry.stringKeyOrNull();
-			if (UNEXPECTED(pickerName == NULL)) continue;
+			zend_string *conditionKey = pickerEntry.stringKeyOrNull();
+			if (UNEXPECTED(conditionKey == NULL)) continue;
 			zval *members = pickerEntry.value().deref().raw();
+			zval *picker = zend_symtable_find(Z_ARRVAL_P(pickerExprs.raw()), conditionKey);
+			if (UNEXPECTED(picker == NULL)) continue;
 			if (zend_hash_num_elements(Z_ARRVAL_P(members)) > PT_AH_PICKER_MEMBERS_LIMIT) continue;
 			bool written = false;
-			for (auto writtenEntry : zv::TableRef(Z_ARRVAL_P(writtenVariableNames))) {
-				zval *writtenName = writtenEntry.value().deref().raw();
-				if (Z_TYPE_P(writtenName) == IS_STRING && zend_string_equals(Z_STR_P(writtenName), pickerName)) {
-					written = true;
-					break;
+			AH_VAL(pickerVariables, nodeFinderFindVariables(picker));
+			for (auto variableEntry : zv::TableRef(Z_ARRVAL_P(pickerVariables.raw()))) {
+				zend_string *pickerVariableName = ahStringVariableName(variableEntry.value().deref().raw());
+				if (pickerVariableName == NULL) continue;
+				for (auto writtenEntry : zv::TableRef(Z_ARRVAL_P(writtenVariableNames))) {
+					zval *writtenName = writtenEntry.value().deref().raw();
+					if (Z_TYPE_P(writtenName) == IS_STRING && zend_string_equals(Z_STR_P(writtenName), pickerVariableName)) {
+						written = true;
+						break;
+					}
 				}
+				if (written) break;
 			}
 			if (written) continue;
-			AH_VAL(picker, newVariable(pickerName));
-			AH_VAL(typeAfterRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scopeAfterRead));
-			AH_VAL(typeBeforeRead, pt_node_scope_resolver_require_scope_state_type(nsr, picker.raw(), scope));
+			AH_VAL(typeAfterRead, nsrReadScopeStateOrSyntheticType(nsr, picker, scopeAfterRead));
+			AH_VAL(typeBeforeRead, nsrReadScopeStateOrSyntheticType(nsr, picker, scope));
 			bool unchanged;
 			AH_OK(ahEquals(typeAfterRead.raw(), typeBeforeRead.raw(), unchanged));
 			if (!unchanged) continue;
-			zv::Str conditionKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(pickerName), ZSTR_LEN(pickerName)));
+			// the read would reuse what its receiver gave when it was walked, the whole union,
+			// as the variables the receiver reads are the same in the member scope
+			bool readsOnMember = receiverExpr != NULL && Z_OBJ_P(picker) == Z_OBJ_P(receiverExpr);
 			for (auto memberEntry : zv::TableRef(Z_ARRVAL_P(members))) {
 				zval *member = memberEntry.value().deref().raw();
 				if (++evaluations > PT_AH_PICKER_EVALUATIONS_LIMIT) return holders;
 				AH_VAL(typeExpr, newTypeExpr(member));
-				zv::Args identicalArgv{picker.raw(), typeExpr.raw()};
+				zv::Args identicalArgv{picker, typeExpr.raw()};
 				AH_VAL(identical, pt_type_new(PT_CLASS_IDENTICAL_EXPR, 2, identicalArgv));
 				// what the scope remembers about the read, like `$types[$type]` after an isset(), is for all the members
 				AH_VAL(memberScope, pt_mutating_scope_filter_by_value(Z_OBJ_P(scope), Z_OBJ_P(identical.raw()), true));
-				AH_SET(memberScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(memberScope.raw()), picker.raw(), true));
-				AH_VAL(memberType, nsrReadScopeStateOrSyntheticType(nsr, readExpr, memberScope.raw()));
+				AH_SET(memberScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(memberScope.raw()), picker, true));
+				zv::Val memberReadExpr = zv::Val::copyOf(zv::Ref(readExpr));
+				if (readsOnMember) {
+					AH_VAL(attributes, ahCall(readExpr, PT_LC("getattributes"), 0, NULL));
+					zv::Args callArgv{typeExpr.raw(), AH_PROP(readExpr, name), AH_PROP(readExpr, args), attributes.raw()};
+					AH_SET(memberReadExpr, pt_type_new(ahIs(readExpr, PT_CLASS_METHOD_CALL) ? PT_CLASS_METHOD_CALL : PT_CLASS_STATIC_CALL, 4, callArgv));
+				}
+				AH_VAL(memberType, nsrReadScopeStateOrSyntheticType(nsr, memberReadExpr.raw(), memberScope.raw()));
 				if (readsIterableValue) {
 					AH_SET(memberType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(memberScope.raw()), memberType.raw()));
 				}
@@ -1565,9 +1608,9 @@ public:
 				AH_OK(ahEquals(memberType.raw(), variableType.raw(), equal));
 				if (equal) continue;
 
-				AH_VAL(conditionHolder, newExpressionTypeHolder(picker.raw(), member, PT_TRI_YES));
+				AH_VAL(conditionHolder, newExpressionTypeHolder(picker, member, PT_TRI_YES));
 				zv::Val conditions = ahEmptyArray();
-				ahSetKey(conditions, conditionKey.get(), conditionHolder.raw());
+				ahSetKey(conditions, conditionKey, conditionHolder.raw());
 				AH_VAL(variable, newVariable(variableName));
 				AH_VAL(typeHolder, newExpressionTypeHolder(variable.raw(), memberType.raw(), PT_TRI_YES));
 				AH_VAL(holder, newConditionalExpressionHolder(conditions.raw(), typeHolder.raw()));

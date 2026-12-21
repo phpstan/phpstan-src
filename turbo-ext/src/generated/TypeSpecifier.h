@@ -77,16 +77,19 @@ inline constexpr char strings[] =
 	"call\0" /* 635 */
 	"PhpParser\\Node\\Expr\\CallLike\0" /* 640 */
 	"callIsNotPure\0" /* 669 */
-	"resultVaries\0" /* 683 */
-	"PHPStan\\TrinaryLogic\0" /* 696 */
-	"isNotPure\0" /* 717 */
-	"createNullsafeTypes\0" /* 727 */
-	"getFunctionTypeSpecifyingExtensions\0" /* 747 */
-	"className\0" /* 783 */
-	"getMethodTypeSpecifyingExtensionsForClass\0" /* 793 */
-	"getStaticMethodTypeSpecifyingExtensionsForClass\0" /* 835 */
-	"extensions\0" /* 883 */
-	"getTypeSpecifyingExtensionsForType"; /* 894 */
+	"calledOnType\0" /* 683 */
+	"name\0" /* 696 */
+	"anyCalledMethodIsNotPure\0" /* 701 */
+	"resultVaries\0" /* 726 */
+	"PHPStan\\TrinaryLogic\0" /* 739 */
+	"isNotPure\0" /* 760 */
+	"createNullsafeTypes\0" /* 770 */
+	"getFunctionTypeSpecifyingExtensions\0" /* 790 */
+	"className\0" /* 826 */
+	"getMethodTypeSpecifyingExtensionsForClass\0" /* 836 */
+	"getStaticMethodTypeSpecifyingExtensionsForClass\0" /* 878 */
+	"extensions\0" /* 926 */
+	"getTypeSpecifyingExtensionsForType"; /* 937 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 12), /* __construct $exprPrinter */
 	reg::packed(45, 0, 64), /* __construct $reflectionProvider */
@@ -127,7 +130,11 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(635, 0, 640), /* callIsNotPure $call */
 	reg::packed(300, 0, 306), /* callIsNotPure $scope */
 	reg::packed(400, MAY_BE_BOOL), /* callIsNotPure return */
-	reg::packed(683, 0, 696), /* isNotPure $resultVaries */
+	reg::packed(300, 0, 306), /* anyCalledMethodIsNotPure $scope */
+	reg::packed(683, 0, 517), /* anyCalledMethodIsNotPure $calledOnType */
+	reg::packed(696, 0, 334), /* anyCalledMethodIsNotPure $name */
+	reg::packed(400, MAY_BE_BOOL), /* anyCalledMethodIsNotPure return */
+	reg::packed(726, 0, 739), /* isNotPure $resultVaries */
 	reg::packed(400, MAY_BE_BOOL), /* isNotPure return */
 	reg::packed(329, 0, 334), /* createNullsafeTypes $expr */
 	reg::packed(300, 0, 306), /* createNullsafeTypes $scope */
@@ -135,12 +142,12 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(512, MAY_BE_NULL, 517), /* createNullsafeTypes $type */
 	reg::packed(400, 0, 401), /* createNullsafeTypes return */
 	reg::packed(400, MAY_BE_ARRAY), /* getFunctionTypeSpecifyingExtensions return */
-	reg::packed(783, MAY_BE_STRING), /* getMethodTypeSpecifyingExtensionsForClass $className */
+	reg::packed(826, MAY_BE_STRING), /* getMethodTypeSpecifyingExtensionsForClass $className */
 	reg::packed(400, MAY_BE_ARRAY), /* getMethodTypeSpecifyingExtensionsForClass return */
-	reg::packed(783, MAY_BE_STRING), /* getStaticMethodTypeSpecifyingExtensionsForClass $className */
+	reg::packed(826, MAY_BE_STRING), /* getStaticMethodTypeSpecifyingExtensionsForClass $className */
 	reg::packed(400, MAY_BE_ARRAY), /* getStaticMethodTypeSpecifyingExtensionsForClass return */
-	reg::packed(883, MAY_BE_ARRAY), /* getTypeSpecifyingExtensionsForType $extensions */
-	reg::packed(783, MAY_BE_STRING), /* getTypeSpecifyingExtensionsForType $className */
+	reg::packed(926, MAY_BE_ARRAY), /* getTypeSpecifyingExtensionsForType $extensions */
+	reg::packed(826, MAY_BE_STRING), /* getTypeSpecifyingExtensionsForType $className */
 	reg::packed(400, MAY_BE_ARRAY), /* getTypeSpecifyingExtensionsForType return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -157,12 +164,13 @@ inline constexpr sigtab::Sig createForExpr = { { 542 /* createForExpr */, 4, 24,
 inline constexpr sigtab::Sig expressionContainsNonPureCall = { { 556 /* expressionContainsNonPureCall */, 2, 29, 2, 31, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig findNonPureCall = { { 619 /* findNonPureCall */, 3, 32, 3, 35, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig callIsNotPure = { { 669 /* callIsNotPure */, 2, 36, 2, 38, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isNotPure = { { 717 /* isNotPure */, 1, 39, 1, 40, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createNullsafeTypes = { { 727 /* createNullsafeTypes */, 4, 41, 4, 45, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getFunctionTypeSpecifyingExtensions = { { 747 /* getFunctionTypeSpecifyingExtensions */, 0, 46, 0, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getMethodTypeSpecifyingExtensionsForClass = { { 793 /* getMethodTypeSpecifyingExtensionsForClass */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStaticMethodTypeSpecifyingExtensionsForClass = { { 835 /* getStaticMethodTypeSpecifyingExtensionsForClass */, 1, 49, 1, 50, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getTypeSpecifyingExtensionsForType = { { 894 /* getTypeSpecifyingExtensionsForType */, 2, 51, 2, 53, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig anyCalledMethodIsNotPure = { { 701 /* anyCalledMethodIsNotPure */, 3, 39, 3, 42, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isNotPure = { { 760 /* isNotPure */, 1, 43, 1, 44, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createNullsafeTypes = { { 770 /* createNullsafeTypes */, 4, 45, 4, 49, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getFunctionTypeSpecifyingExtensions = { { 790 /* getFunctionTypeSpecifyingExtensions */, 0, 50, 0, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getMethodTypeSpecifyingExtensionsForClass = { { 836 /* getMethodTypeSpecifyingExtensionsForClass */, 1, 51, 1, 52, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStaticMethodTypeSpecifyingExtensionsForClass = { { 878 /* getStaticMethodTypeSpecifyingExtensionsForClass */, 1, 53, 1, 54, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTypeSpecifyingExtensionsForType = { { 937 /* getTypeSpecifyingExtensionsForType */, 2, 55, 2, 57, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::TypeSpecifier

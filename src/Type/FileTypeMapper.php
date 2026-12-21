@@ -54,6 +54,7 @@ use function is_array;
 use function is_file;
 use function ltrim;
 use function md5;
+use function preg_match;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
@@ -65,8 +66,16 @@ final class FileTypeMapper
 	private const SKIP_NODE = 1;
 	private const POP_TYPE_MAP_STACK = 2;
 
+	/**
+	 * Matches every tag the name scope map reads from a PHPDoc: the template tags
+	 * and the type alias tags (PhpDocParser matches their names case-sensitively).
+	 */
+	private const NAME_SCOPE_TAGS_REGEX = '~@(?:(?:phpstan|psalm|phan)-)?(?:template|(?:import-)?type)~';
+
 	/** @var LruCache<array{array<string, IntermediaryNameScope>}> */
 	private LruCache $memoryCache;
+
+	private ?PhpDocNode $emptyPhpDocNode = null;
 
 	/** @var array<string, true> */
 	private array $inProcess = [];
@@ -629,7 +638,12 @@ final class FileTypeMapper
 						// only these nodes read the parsed PHPDoc below
 						&& ($node instanceof Node\Stmt\ClassLike || $node instanceof Node\Stmt\ClassMethod || $node instanceof Node\Stmt\Function_ || $node instanceof Node\PropertyHook)
 					) {
-						$phpDocNode = $this->phpDocStringResolver->resolve($docComment);
+						// The map is built for the whole file as soon as one of its PHPDocs is asked for,
+						// and most PHPDocs declare neither templates nor type aliases. Those are not parsed
+						// here: a file of stubs with thousands of documented functions costs seconds otherwise.
+						$phpDocNode = preg_match(self::NAME_SCOPE_TAGS_REGEX, $docComment) === 1
+							? $this->phpDocStringResolver->resolve($docComment)
+							: $this->emptyPhpDocNode ??= new PhpDocNode([]);
 					}
 				}
 

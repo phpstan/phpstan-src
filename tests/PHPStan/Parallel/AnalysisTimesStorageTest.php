@@ -16,6 +16,8 @@ class AnalysisTimesStorageTest extends TestCase
 
 	private string $directory;
 
+	private FileHelper $fileHelper;
+
 	#[Override]
 	protected function setUp(): void
 	{
@@ -23,6 +25,7 @@ class AnalysisTimesStorageTest extends TestCase
 		mkdir($this->directory . '/project/src', 0777, true);
 		mkdir($this->directory . '/project/vendor/phpstan/phpstan', 0777, true);
 		mkdir($this->directory . '/project/tmp');
+		$this->fileHelper = new FileHelper($this->directory);
 	}
 
 	#[Override]
@@ -51,10 +54,9 @@ class AnalysisTimesStorageTest extends TestCase
 		$this->assertSame([$b => [250, 8], $c => [40, 1]], $storage->load());
 
 		FileSystem::rename($this->directory . '/project', $this->directory . '/moved');
-		$fileHelper = new FileHelper($this->directory);
 		$this->assertSame([
-			$fileHelper->normalizePath($this->directory . '/moved/src/B.php') => [250, 8],
-			$fileHelper->normalizePath($this->directory . '/moved/src/C.php') => [40, 1],
+			$this->fileHelper->normalizePath($this->directory . '/moved/src/B.php') => [250, 8],
+			$this->fileHelper->normalizePath($this->directory . '/moved/src/C.php') => [40, 1],
 		], $this->createStorage('moved')->load());
 	}
 
@@ -78,7 +80,8 @@ class AnalysisTimesStorageTest extends TestCase
 		$file = $this->directory . '/' . $path;
 		file_put_contents($file, $contents);
 
-		return $file;
+		// analysed files always come with normalized paths
+		return $this->fileHelper->normalizePath($file);
 	}
 
 }

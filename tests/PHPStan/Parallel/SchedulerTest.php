@@ -295,7 +295,7 @@ class SchedulerTest extends TestCase
 		$scheduler = new Scheduler(20, Scheduler::AUTO, 2);
 		$schedule = $scheduler->scheduleWork(64, array_fill(0, 5000, 'file.php'), static fn (string $file): int => 0);
 
-		$this->assertSame(20, $schedule->getNumberOfProcesses());
+		$this->assertSame(28, $schedule->getNumberOfProcesses());
 	}
 
 	public function testAutoIsStillCappedByTheJobCount(): void

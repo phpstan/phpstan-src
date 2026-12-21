@@ -23,7 +23,7 @@ interface Throwable
 	public function getLine();
 
 	/**
-	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:list<mixed>,object?:object}>
+	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:array<array-key, __recursive<scalar|object|resource|null|array<array-key, __recursion>>>,object?:object}>
 	 * @throws void
 	 */
 	public function getTrace();
@@ -64,7 +64,7 @@ class Exception implements Throwable
 	final public function getLine(): int {}
 
 	/**
-	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:list<mixed>,object?:object}>
+	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:array<array-key, __recursive<scalar|object|resource|null|array<array-key, __recursion>>>,object?:object}>
 	 * @throws void
 	 */
 	final public function getTrace(): array {}
@@ -105,7 +105,7 @@ class Error implements Throwable
 	final public function getLine(): int {}
 
 	/**
-	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:list<mixed>,object?:object}>
+	 * @return list<array{function:string,line?:int,file?:string,class?:class-string,type?:'::'|'->',args?:array<array-key, __recursive<scalar|object|resource|null|array<array-key, __recursion>>>,object?:object}>
 	 * @throws void
 	 */
 	final public function getTrace(): array {}

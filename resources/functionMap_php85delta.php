@@ -16,7 +16,7 @@
 return [
 	'new' => [
 		'chr' => ['non-empty-string', 'ascii'=>'int<0,255>'],
-		'error_get_last' => ['?array{type:int,message:string,file:string,line:int,trace?:list<array{function:string,line?:int,file?:string,class?:class-string,type?:\'::\'|\'->\',args?:list<mixed>,object?:object}>}'],
+		'error_get_last' => ['?array{type:int,message:string,file:string,line:int,trace?:list<array{function:string,line?:int,file?:string,class?:class-string,type?:\'::\'|\'->\',args?:array<array-key, __recursive<scalar|object|resource|null|array<array-key, __recursion>>>,object?:object}>}'],
 		'session_get_cookie_params' => ['array{lifetime:0|positive-int,path:non-falsy-string,domain:string,secure:bool,httponly:bool,samesite:\'None\'|\'Lax\'|\'Strict\'|\'none\'|\'lax\'|\'strict\',partitioned:bool}'],
 		'session_set_cookie_params\'1' => ['bool', 'options'=>'array{lifetime?:int,path?:string,domain?:string,secure?:bool,httponly?:bool,samesite?:\'None\'|\'Lax\'|\'Strict\'|\'none\'|\'lax\'|\'strict\',partitioned?:bool}'],
 		'setcookie\'1' => ['bool', 'name'=>'string', 'value='=>'string', 'options='=>'array{ expires?:int, path?:string, domain?:string, secure?:bool, httponly?:bool, samesite?:\'None\'|\'Lax\'|\'Strict\'|\'none\'|\'lax\'|\'strict\', partitioned?:bool}'],

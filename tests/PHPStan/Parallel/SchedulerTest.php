@@ -140,19 +140,20 @@ class SchedulerTest extends TestCase
 			'new.php' => 200,
 		];
 		$analysisTimes = [
-			'known.php' => [5000, 100],
-			// was a third of its size now
-			'grown.php' => [1000, 100],
+			'known.php' => [5000, 100, 0],
+			// was 50 bytes and used 50 bytes of traits, which its time includes
+			'grown.php' => [1000, 50, 50],
 			// not analysed any more - its time must not count
-			'gone.php' => [1_000_000, 10],
+			'gone.php' => [1_000_000, 10, 0],
 		];
 
 		$scheduler = new Scheduler(1, 1, 1);
 		$schedule = $scheduler->scheduleWork(16, array_keys($fileSizes), static fn (string $file): int => $fileSizes[$file] ?? 0, $analysisTimes);
 
-		// the measured files took 6000 microseconds for 200 bytes, so a byte of
-		// a new file is estimated at 30 microseconds
-		$this->assertSame([[5000, 3000, 6000]], $schedule->getJobCosts());
+		// grown.php is 350 bytes with its traits now, 3.5 times what it was; the
+		// measured files took 6000 microseconds for 200 bytes with their traits, so
+		// a byte of a new file is estimated at 30 microseconds
+		$this->assertSame([[5000, 3500, 6000]], $schedule->getJobCosts());
 	}
 
 	public function testTheLastJobsAreTheCheapest(): void

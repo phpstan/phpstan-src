@@ -49,7 +49,7 @@ final class AnalysisTimesStorage
 	}
 
 	/**
-	 * @return array<string, array{int, int}> microseconds each file took to analyse, and its size in bytes back then
+	 * @return array<string, array{int, int, int}> microseconds each file took to analyse, its size in bytes back then, and the bytes of the traits analysed with it
 	 */
 	public function load(): array
 	{
@@ -66,11 +66,11 @@ final class AnalysisTimesStorage
 		$transformer = $this->getPathTransformer();
 		$times = [];
 		foreach ($data as $file => $entry) {
-			if (!is_string($file) || !is_array($entry) || !isset($entry[0], $entry[1]) || !is_int($entry[0]) || !is_int($entry[1])) {
+			if (!is_string($file) || !is_array($entry) || !isset($entry[0], $entry[1], $entry[2]) || !is_int($entry[0]) || !is_int($entry[1]) || !is_int($entry[2])) {
 				continue;
 			}
 
-			$times[$transformer->absolutizePath($file)] = [$entry[0], $entry[1]];
+			$times[$transformer->absolutizePath($file)] = [$entry[0], $entry[1], $entry[2]];
 		}
 
 		return $times;
@@ -82,8 +82,8 @@ final class AnalysisTimesStorage
 	 * The times only steer the scheduling, so a file that cannot be written is
 	 * no error.
 	 *
-	 * @param array<string, array{int, int}> $recorded what load() returned
-	 * @param array<string, int> $measured
+	 * @param array<string, array{int, int, int}> $recorded what load() returned
+	 * @param array<string, array{int, int}> $measured microseconds, and the bytes of the traits analysed with the file
 	 * @param string[] $allAnalysedFiles
 	 */
 	public function save(array $recorded, array $measured, array $allAnalysedFiles): void
@@ -101,7 +101,7 @@ final class AnalysisTimesStorage
 					continue;
 				}
 
-				$data[$transformer->relativizePath($file)] = [$measured[$file], $size];
+				$data[$transformer->relativizePath($file)] = [$measured[$file][0], $size, $measured[$file][1]];
 				continue;
 			}
 

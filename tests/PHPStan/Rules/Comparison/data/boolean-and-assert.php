@@ -11,7 +11,7 @@ class Foo
 		return true;
 	}
 
-	public function doFoo(bool $flag, mixed $v, ?string $s): void
+	public function doFoo(bool $flag, $v, ?string $s): void
 	{
 		if ($flag && assert(is_int($v)) && $v > 1) {
 		}

@@ -688,11 +688,24 @@ private:
 				zend_long offsetInteger;
 				if (UNEXPECTED(!pt_constant_integer_get_value(Z_OBJ_P(offsetType.raw()), offsetInteger))) return false;
 				if (offsetInteger >= 0) {
-					if (offsetInteger > min) {
-						if (offsetInteger <= max) {
+					if (offsetInteger > max) {
+						markNonListKey(optional);
+					} else if (offsetInteger > min) {
+						andIsListMaybe();
+					} else if (min != max) {
+						// a key after the set one, like `$a[1]` on `array{0: int, 2?: int}`, is there only when
+						// the array is not a list; with one next index, every key is below it
+						zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+						if (UNEXPECTED(keyTypes == NULL)) return false;
+						for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+							zv::Ref keyType = entry.value().deref();
+							if (keyType.isObject() && keyType.instanceOf(pt_ce_constant_integer_type)) {
+								zend_long keyInteger;
+								if (UNEXPECTED(!pt_constant_integer_get_value(keyType.asObject(), keyInteger))) return false;
+								if (keyInteger <= offsetInteger) continue;
+							}
 							andIsListMaybe();
-						} else {
-							markNonListKey(optional);
+							break;
 						}
 					}
 				} else {

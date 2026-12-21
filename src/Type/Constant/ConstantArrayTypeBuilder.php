@@ -328,11 +328,19 @@ final class ConstantArrayTypeBuilder
 						$max = max($this->nextAutoIndexes);
 						$offsetValue = $offsetType->getValue();
 						if ($offsetValue >= 0) {
-							if ($offsetValue > $min) {
-								if ($offsetValue <= $max) {
+							if ($offsetValue > $max) {
+								$this->markNonListKey($optional);
+							} elseif ($offsetValue > $min) {
+								$this->isList = $this->isList->and(TrinaryLogic::createMaybe());
+							} elseif ($min !== $max) {
+								// a key after the set one, like `$a[1]` on `array{0: int, 2?: int}`, is there only when
+								// the array is not a list; with one next index, every key is below it
+								foreach ($this->keyTypes as $keyType) {
+									if ($keyType instanceof ConstantIntegerType && $keyType->getValue() <= $offsetValue) {
+										continue;
+									}
 									$this->isList = $this->isList->and(TrinaryLogic::createMaybe());
-								} else {
-									$this->markNonListKey($optional);
+									break;
 								}
 							}
 						} else {

@@ -4,6 +4,7 @@ namespace PHPStan\Type\Constant;
 
 use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Testing\PHPStanTestCase;
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\ErrorType;
@@ -170,6 +171,31 @@ class ConstantArrayTypeBuilderTest extends PHPStanTestCase
 
 		$builder->setOffsetValueType(new ConstantIntegerType(2), new NullType(), true);
 		$this->assertFalse($builder->isList());
+	}
+
+	public function testIsListAfterSettingKeyBeforeOptionalKey(): void
+	{
+		// a list without the key 1, next index 1 or 3: setting the key 1 puts it after an optional key 2
+		$builder = ConstantArrayTypeBuilder::createFromConstantArray(new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(2)],
+			[new StringType(), new StringType()],
+			[1, 3],
+			[1],
+			TrinaryLogic::createYes(),
+		));
+		$builder->setOffsetValueType(new ConstantIntegerType(1), new NullType());
+		$this->assertSame('Maybe', $builder->getArray()->isList()->describe());
+
+		// the next index 3 stays after the key 2 is gone, but no key follows the key 2 set again
+		$builder = ConstantArrayTypeBuilder::createFromConstantArray(new ConstantArrayType(
+			[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+			[new StringType(), new StringType()],
+			[2, 3],
+			[],
+			TrinaryLogic::createYes(),
+		));
+		$builder->setOffsetValueType(new ConstantIntegerType(2), new NullType());
+		$this->assertSame('Yes', $builder->getArray()->isList()->describe());
 	}
 
 	public function testKeyOrder(): void

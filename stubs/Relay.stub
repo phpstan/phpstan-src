@@ -1,0 +1,18 @@
+<?php
+
+namespace Relay;
+
+/**
+ * @phpstan-all-methods-impure
+ */
+class Relay {}
+
+/**
+ * @phpstan-all-methods-impure
+ */
+class Cluster {}
+
+/**
+ * @phpstan-all-methods-impure
+ */
+class Sentinel {}

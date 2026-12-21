@@ -309,4 +309,10 @@ class BooleanNotConstantConditionRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15853.php'], []);
 	}
 
+	public function testBug16080(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/bug-16080.php'], []);
+	}
+
 }

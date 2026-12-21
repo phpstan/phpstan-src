@@ -173,6 +173,7 @@ parameters:
 	stubFiles:
 		- ../stubs/Memcached.stub
 		- ../stubs/Redis.stub
+		- ../stubs/Relay.stub
 		- ../stubs/ReflectionAttribute.stub
 		- ../stubs/ReflectionClassConstant.stub
 		- ../stubs/ReflectionFunctionAbstract.stub

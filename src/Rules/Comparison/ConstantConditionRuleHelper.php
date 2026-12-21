@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\Comparison;
 
 use PhpParser\Node\Expr;
+use PhpParser\Node\Name;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -44,6 +45,15 @@ final class ConstantConditionRuleHelper
 			|| $expr instanceof Expr\BinaryOp\SmallerOrEqual
 		) {
 			// already checked by different rules
+			return true;
+		}
+
+		if (
+			$expr instanceof Expr\FuncCall
+			&& $expr->name instanceof Name
+			&& $expr->name->toLowerString() === 'assert'
+		) {
+			// assert() always returns true, a condition calls it only to narrow types
 			return true;
 		}
 

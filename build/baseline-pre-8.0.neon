@@ -293,3 +293,15 @@ parameters:
 			identifier: argument.type
 			count: 1
 			path: ../src/Type/Php/StrCaseFunctionsReturnTypeExtension.php
+
+		-
+			rawMessage: Access to property $id of internal class Symfony\Polyfill\Php80\PhpToken from outside its root namespace Symfony.
+			identifier: property.internalClass
+			count: 3
+			path: ../src/Fixable/PhpPrinterTokenStream.php
+
+		-
+			rawMessage: Access to property $text of internal class Symfony\Polyfill\Php80\PhpToken from outside its root namespace Symfony.
+			identifier: property.internalClass
+			count: 3
+			path: ../src/Fixable/PhpPrinterTokenStream.php

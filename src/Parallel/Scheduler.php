@@ -7,7 +7,6 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Diagnose\DiagnoseExtension;
 use function array_chunk;
-use function array_combine;
 use function array_fill;
 use function array_keys;
 use function array_map;
@@ -103,6 +102,10 @@ final class Scheduler implements DiagnoseExtension
 		$usedNumberOfProcesses = min($numberOfProcesses, $maximumNumberOfProcesses);
 
 		[$costs, $costsMeasured] = $this->estimateCosts($files, $fileSizeCallback, $analysisTimes);
+		$fileCosts = [];
+		foreach ($files as $i => $file) {
+			$fileCosts[$file] = $costs[$i];
+		}
 		[$queues, $jobCosts] = $this->createQueues($files, $costs, $usedNumberOfProcesses, $evenJobsCount);
 		$jobsCount = 0;
 		foreach ($queues as $queue) {
@@ -110,7 +113,7 @@ final class Scheduler implements DiagnoseExtension
 		}
 		$this->storedData = [$cpuCores, count($files), $jobsCount, $usedNumberOfProcesses, $decision];
 
-		return new Schedule($usedNumberOfProcesses, $queues, $jobCosts, array_combine($files, $costs), $costsMeasured);
+		return new Schedule($usedNumberOfProcesses, $queues, $jobCosts, $fileCosts, $costsMeasured);
 	}
 
 	/**

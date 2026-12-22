@@ -290,7 +290,7 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 	 */
 	private static function toText(string|array $message): string
 	{
-		return is_array($message) ? implode("\n", array_filter($message, is_string(...))) : $message;
+		return is_array($message) ? implode("\n", array_filter($message, static fn ($line): bool => is_string($line))) : $message;
 	}
 
 	/**

@@ -88,17 +88,18 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 	 */
 	public function getUninitializedInheritedReadonlyProperties(array $constructors): array
 	{
-		$class = $this->getClassReflection();
-		$parent = $class->getParentClass();
 		$constructor = $this->returnStatementNodes['__construct'] ?? null;
 		if (
 			!$this->getClass() instanceof Class_
-			|| $parent === null
-			|| !$parent->hasConstructor()
 			|| $constructor === null
 			|| $constructors !== [$constructor->getMethodName()]
 			|| ($constructor->getStatementResult()->isAlwaysTerminating() && $constructor->getReturnStatements() === [])
 		) {
+			return [];
+		}
+		$class = $this->getClassReflection();
+		$parent = $class->getParentClass();
+		if ($parent === null || !$parent->hasConstructor()) {
 			return [];
 		}
 
@@ -130,8 +131,13 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 		}
 
 		$declaringClass = $parent->getConstructor()->getDeclaringClass();
+		// Attribute subclasses can define a different metadata contract.
+		if ($declaringClass->isAttributeClass() && $class->isAttributeClass()) {
+			return [];
+		}
 		$properties = [];
-		foreach ($declaringClass->getNativeReflection()->getProperties(ReflectionProperty::IS_PUBLIC | ReflectionProperty::IS_PROTECTED) as $property) {
+		// A subclass can replace the behavior that uses inherited protected state.
+		foreach ($declaringClass->getNativeReflection()->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
 			if (!$property->isReadOnly() || !$property->isPromoted() || $property->hasDefaultValue() || $property->getDeclaringClass()->getName() !== $declaringClass->getName()) {
 				continue;
 			}

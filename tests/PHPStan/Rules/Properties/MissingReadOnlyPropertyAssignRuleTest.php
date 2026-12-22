@@ -221,6 +221,12 @@ class MissingReadOnlyPropertyAssignRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-16061-child-initialization.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug16061SpecializedSubclasses(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16061-specialized-subclasses.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.3.0')]
 	public function testAnonymousReadonlyClass(): void
 	{

@@ -3393,6 +3393,7 @@ final class ResultCacheManager
 			// list in any config file, including the included ones that are not part of the
 			// projectConfig entry above.
 			'configStubFiles' => $this->configStubFiles,
+			'attributeServicesClasses' => $this->attributeServicesClasses,
 			'level' => $this->usedLevel,
 		]);
 	}

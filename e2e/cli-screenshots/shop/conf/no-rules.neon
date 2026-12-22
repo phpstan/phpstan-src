@@ -1,0 +1,4 @@
+parameters:
+	paths:
+		- ../src
+	tmpDir: ../tmp

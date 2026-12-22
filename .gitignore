@@ -16,6 +16,9 @@ tmp/.memory_limit
 e2e/bashunit
 /.bashunit
 /.amp/portals/
+/e2e/cli-screenshots/node_modules
+/e2e/cli-screenshots/playwright-report
+/e2e/cli-screenshots/test-results
 /e2e/turbo-arena/tmp
 /e2e/fork-unsafe-extension/tmp
 /e2e/result-cache-atomic-save/tmp

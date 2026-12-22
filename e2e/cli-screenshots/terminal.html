@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<title>Terminal</title>
+	<link rel="stylesheet" href="node_modules/@xterm/xterm/css/xterm.css">
+	<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/400.css">
+	<link rel="stylesheet" href="node_modules/@fontsource/jetbrains-mono/700.css">
+	<link rel="stylesheet" href="node_modules/@fontsource/dejavu-mono/400.css">
+	<link rel="stylesheet" href="node_modules/@fontsource/dejavu-mono/700.css">
+	<link rel="stylesheet" href="node_modules/twemoji-colr-font/twemoji.css">
+	<style>
+		body { margin: 0; background: #15171c; }
+		#terminal { width: max-content; padding: 14px 16px; }
+		#terminal .xterm-viewport { overflow: hidden !important; }
+	</style>
+	<script src="node_modules/@xterm/xterm/lib/xterm.js"></script>
+	<script src="node_modules/@xterm/addon-unicode11/lib/addon-unicode11.js"></script>
+</head>
+<body>
+<div id="terminal"></div>
+<script>
+	// only fonts from node_modules, the ones installed in the system differ
+	const FONTS = ['JetBrains Mono', 'DejaVu Mono', 'Twemoji'];
+
+	async function render(columns, command, output) {
+		const text = `\x1b[90m$\x1b[0m ${command}\r\n${output}\x1b[0m\x1b[90m$\x1b[0m \x1b[?25l`;
+		// the terminal measures its cells when it opens
+		await Promise.all(FONTS.flatMap((font) => ['400', '700'].map(async (weight) => {
+			const faces = await document.fonts.load(`${weight} 13px "${font}"`, text);
+			if (faces.length === 0) {
+				throw new Error(`Font ${font} is missing.`);
+			}
+		})));
+
+		const terminal = new Terminal({
+			cols: columns,
+			rows: 2000,
+			scrollback: 0,
+			allowProposedApi: true,
+			fontFamily: FONTS.map((font) => `"${font}"`).join(', '),
+			fontSize: 13,
+			lineHeight: 1.25,
+			cursorInactiveStyle: 'none',
+			theme: {
+				background: '#15171c', foreground: '#d5d8df',
+				black: '#15171c', red: '#c9414d', green: '#7fc77a', yellow: '#dcb35c', blue: '#6aa5ea', magenta: '#c08be0', cyan: '#5cc0cc', white: '#ffffff',
+				brightBlack: '#8d94a3',
+			},
+		});
+		terminal.loadAddon(new Unicode11Addon.Unicode11Addon());
+		terminal.unicode.activeVersion = '11';
+		await new Promise((resolve) => terminal.write(text, resolve));
+		terminal.resize(columns, terminal.buffer.active.cursorY + 1);
+		terminal.open(document.getElementById('terminal'));
+		await document.fonts.ready;
+		// the terminal draws its rows in an animation frame
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+	}
+</script>
+</body>
+</html>

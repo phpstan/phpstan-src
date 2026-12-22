@@ -1,0 +1,10 @@
+parameters:
+	level: 5
+	paths:
+		- ../src
+	tmpDir: ../tmp
+services:
+	-
+		class: Rules\ParserRule
+		tags:
+			- phpstan.rules.rule

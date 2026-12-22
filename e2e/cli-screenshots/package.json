@@ -1,0 +1,17 @@
+{
+  "name": "cli-screenshots",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "update": "playwright test --update-snapshots"
+  },
+  "devDependencies": {
+    "@fontsource/dejavu-mono": "5.3.1",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@playwright/test": "1.66.1",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/xterm": "6.0.0",
+    "twemoji-colr-font": "15.0.3"
+  }
+}

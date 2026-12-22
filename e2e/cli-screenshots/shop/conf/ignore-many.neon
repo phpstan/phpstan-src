@@ -1,0 +1,11 @@
+parameters:
+	level: 5
+	paths:
+		- ../src
+	tmpDir: ../tmp
+	ignoreErrors:
+		- '#Call to an undefined method (#'
+		- '#Method should return string|int#'
+		-
+			message: '#Call to an undefined method#'
+			path: ../src/Basket.php

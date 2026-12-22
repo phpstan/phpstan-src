@@ -106,6 +106,69 @@ jobs:
       - name: "Test"
         run: "e2e/bashunit test e2e --tag windows"
 
+  cli-screenshots:
+    name: "CLI screenshots"
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 30
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - name: "Checkout"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: "Install PHP"
+        uses: "shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962" # 2.40.0
+        with:
+          coverage: "none"
+          php-version: "8.4"
+          extensions: mbstring
+
+      - uses: "ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda" # 4.0.0
+
+      - name: "Install Node"
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - name: "Install Playwright"
+        working-directory: "e2e/cli-screenshots"
+        run: |
+          npm ci
+          npx playwright install --with-deps --only-shell chromium
+
+      - name: "Compare screenshots"
+        id: compare
+        working-directory: "e2e/cli-screenshots"
+        run: "npx playwright test"
+
+      # expected, actual and highlighted difference side by side
+      - name: "Upload report"
+        if: failure() && steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-screenshots-report
+          path: e2e/cli-screenshots/playwright-report
+
+      # e2e/cli-screenshots/README.md says how to accept them
+      - name: "Take new screenshots"
+        if: failure() && steps.compare.outcome == 'failure'
+        working-directory: "e2e/cli-screenshots"
+        run: "npx playwright test --update-snapshots --reporter=line"
+
+      - name: "Upload new screenshots"
+        if: failure() && steps.compare.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cli-screenshots
+          path: e2e/cli-screenshots/screenshots
+
   e2e-tests:
     name: "E2E tests"
     runs-on: "ubuntu-latest"

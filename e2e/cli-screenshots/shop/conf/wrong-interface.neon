@@ -1,0 +1,10 @@
+parameters:
+	level: 5
+	paths:
+		- ../src
+	tmpDir: ../tmp
+services:
+	-
+		class: App\Cart
+		tags:
+			- phpstan.rules.rule

@@ -178,7 +178,7 @@ class ErrorsConsoleStyleTest extends TestCase
 		self::assertIsString($contents);
 
 		// the table pads its cells
-		return implode("\n", array_map(rtrim(...), explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))));
+		return implode("\n", array_map(static fn (string $line): string => rtrim($line), explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))));
 	}
 
 	private function renderProgressOutput(bool $isAgent): string

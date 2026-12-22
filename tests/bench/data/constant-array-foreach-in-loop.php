@@ -2,8 +2,8 @@
 
 /*
  * instructions: 198.9M
- * cycles: 260.8M
- * memory: 491.3KiB
+ * cycles: 261.2M
+ * memory: 548.0KiB
  */
 
 namespace BenchConstantArrayForeachInLoop;

@@ -6,6 +6,7 @@ use PHPStan\Analyser\Error;
 use PHPStan\Command\AnalyseCommand;
 use PHPStan\Command\AnalysisResult;
 use PHPStan\Command\CommandHelper;
+use PHPStan\Command\Message;
 use PHPStan\Command\Output;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -17,7 +18,6 @@ use function array_slice;
 use function count;
 use function explode;
 use function getenv;
-use function implode;
 use function in_array;
 use function is_string;
 use function ltrim;
@@ -76,20 +76,15 @@ final class TableErrorFormatter implements ErrorFormatter
 		$style = $output->getStyle();
 
 		if (!$analysisResult->hasErrors() && !$analysisResult->hasWarnings()) {
-			$style->success('No errors');
-			$this->printFixableIgnoredErrors($analysisResult, $output);
-
-			if ($this->showTipsOfTheDay) {
-				if ($analysisResult->isDefaultLevelUsed()) {
-					$output->writeLineFormatted('💡 Tip of the Day:');
-					$output->writeLineFormatted(sprintf(
-						"PHPStan is performing only the most basic checks.\nYou can pass a higher rule level through the <fg=cyan>--%s</> option\n(the default and current level is %d) to analyse code more thoroughly.",
-						AnalyseCommand::OPTION_LEVEL,
-						(int) AnalyseCommand::DEFAULT_LEVEL,
-					));
-					$output->writeLineFormatted('');
-				}
+			$message = $this->withFixableIgnoredErrors(Message::success('No errors'), $analysisResult);
+			if ($this->showTipsOfTheDay && $analysisResult->isDefaultLevelUsed()) {
+				$message = $message->withHint(sprintf(
+					'PHPStan is performing only the most basic checks. You can pass a higher rule level through the <fg=cyan>--%s</> option (the default and current level is %d) to analyse code more thoroughly.',
+					AnalyseCommand::OPTION_LEVEL,
+					(int) AnalyseCommand::DEFAULT_LEVEL,
+				));
 			}
+			$style->message($message);
 
 			return 0;
 		}
@@ -196,50 +191,39 @@ final class TableErrorFormatter implements ErrorFormatter
 		}
 
 		if ($errorsBudget !== null && $printedErrors > $errorsBudget) {
-			$style->error(sprintf('Found %s+ errors', $errorsBudget));
-
-			$note = [];
-			$note[] = sprintf('Result is limited to the first %d errors', $errorsBudget);
+			$message = Message::error(sprintf('Found %s+ errors', $errorsBudget))
+				->withDetails(sprintf('Result is limited to the first %d errors', $errorsBudget));
 			if ($this->usedLevel !== CommandHelper::DEFAULT_LEVEL) {
-				$note[] = '- Consider lowering the PHPStan level';
+				$message = $message->withHint('Consider lowering the PHPStan level');
 			}
-			$note[] = sprintf('- Pass %s=1 environment variable to show all errors', self::FORCE_SHOW_ALL_ERRORS);
-			$note[] = '- Consider using PHPStan Pro for more comfortable error browsing';
-			$note[] = '  Learn more: https://phpstan.com';
-			$style->note(implode("\n", $note));
+			$message = $message
+				->withHint(sprintf('Pass <fg=cyan>%s=1</> environment variable to show all errors', self::FORCE_SHOW_ALL_ERRORS))
+				->withHint('Consider using PHPStan Pro for more comfortable error browsing. Learn more: https://phpstan.com');
 		} else {
 			$finalMessage = sprintf($analysisResult->getTotalErrorsCount() === 1 ? 'Found %d error' : 'Found %d errors', $analysisResult->getTotalErrorsCount());
 			if ($warningsCount > 0) {
 				$finalMessage .= sprintf($warningsCount === 1 ? ' and %d warning' : ' and %d warnings', $warningsCount);
 			}
 
-			if ($analysisResult->getTotalErrorsCount() > 0) {
-				$style->error($finalMessage);
-			} else {
-				$style->warning($finalMessage);
-			}
+			$message = $analysisResult->getTotalErrorsCount() > 0 ? Message::error($finalMessage) : Message::warning($finalMessage);
 		}
 
 		if ($fixableErrorsCount > 0) {
-			$output->writeLineFormatted(sprintf('🔧 %d %s can be fixed automatically. Run PHPStan again with <fg=cyan>--fix</>.', $fixableErrorsCount, $fixableErrorsCount === 1 ? 'error' : 'errors'));
-			if (count($analysisResult->getFixableIgnoredErrors()) === 0) {
-				$output->writeLineFormatted('');
-			}
+			$message = $message->withHint(sprintf('%d %s can be fixed automatically. Run PHPStan again with <fg=cyan>--fix</>.', $fixableErrorsCount, $fixableErrorsCount === 1 ? 'error' : 'errors'));
 		}
-		$this->printFixableIgnoredErrors($analysisResult, $output);
+		$style->message($this->withFixableIgnoredErrors($message, $analysisResult));
 
 		return $analysisResult->getTotalErrorsCount() > 0 ? 1 : 0;
 	}
 
-	private function printFixableIgnoredErrors(AnalysisResult $analysisResult, Output $output): void
+	private function withFixableIgnoredErrors(Message $message, AnalysisResult $analysisResult): Message
 	{
 		$count = count($analysisResult->getFixableIgnoredErrors());
 		if ($count === 0) {
-			return;
+			return $message;
 		}
 
-		$output->writeLineFormatted(sprintf('<fg=gray>🔧 %d ignored %s can be fixed automatically. Run PHPStan again with --fix-ignored.</>', $count, $count === 1 ? 'error' : 'errors'));
-		$output->writeLineFormatted('');
+		return $message->withHint(sprintf('%d ignored %s can be fixed automatically. Run PHPStan again with <fg=cyan>--fix-ignored</>.', $count, $count === 1 ? 'error' : 'errors'));
 	}
 
 	private function formatLineNumber(?int $lineNumber): string

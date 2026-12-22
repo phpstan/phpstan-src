@@ -196,13 +196,11 @@ final class Neon2AttributesCommand extends Command
 
 		$directories = $container->getParameter('attributeServicesDirectories');
 		if (!is_array($directories) || count($directories) === 0) {
-			$errorStyle->error(implode("\n", [
-				'The attributeServicesDirectories section is missing in the configuration.',
-				'List the directories with the service classes in it first, for example:',
-				'',
-				'attributeServicesDirectories:',
-				'    - src',
-			]));
+			$errorStyle->message(
+				Message::error('The attributeServicesDirectories section is missing in the configuration.')
+					->withHint('List the directories with the service classes in it first, for example:')
+					->withExample("attributeServicesDirectories:\n\t- src"),
+			);
 			return 1;
 		}
 

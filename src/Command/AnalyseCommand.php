@@ -235,21 +235,21 @@ final class AnalyseCommand extends Command
 		}
 
 		if ($generateBaselineFile === null && $allowEmptyBaseline) {
-			$inceptionResult->getStdOutput()->getStyle()->error('You must pass the --generate-baseline option alongside --allow-empty-baseline.');
+			$inceptionResult->getStdOutput()->getStyle()->error('Option --allow-empty-baseline needs --generate-baseline.');
 			return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 		}
 
 		if ($inceptionResult->getEditorModeTmpFile() !== null) {
 			if ($generateBaselineFile !== null) {
-				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode options --tmp-file and --instead-of cannot be used when generating the baseline.');
+				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode cannot be used when generating the baseline.');
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 			if ($pro) {
-				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode options --tmp-file and --instead-of cannot be used with PHPStan Pro.');
+				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode cannot be used with PHPStan Pro.');
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 			if ($fix) {
-				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode options --tmp-file and --instead-of cannot be used with --fix and --fix-ignored.');
+				$inceptionResult->getStdOutput()->getStyle()->error('Editor mode cannot be used with --fix and --fix-ignored.');
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 		}
@@ -276,11 +276,14 @@ final class AnalyseCommand extends Command
 		$container = $inceptionResult->getContainer();
 		$errorFormatterServiceName = sprintf('errorFormatter.%s', $errorFormat);
 		if (!$container->hasService($errorFormatterServiceName)) {
-			$errorOutput->writeLineFormatted(sprintf(
-				'Error formatter "%s" not found. Available error formatters are: %s',
-				$errorFormat,
-				implode(', ', array_map(static fn (string $name): string => substr($name, strlen('errorFormatter.')), $container->findServiceNamesByType(ErrorFormatter::class))),
-			));
+			$availableFormats = array_map(
+				static fn (string $name): string => substr($name, strlen('errorFormatter.')),
+				array_filter($container->findServiceNamesByType(ErrorFormatter::class), static fn (string $name): bool => str_starts_with($name, 'errorFormatter.')),
+			);
+			$errorOutput->getStyle()->message(
+				Message::error(sprintf('Error formatter "%s" not found.', $errorFormat))
+					->withHint(sprintf('Available error formatters are: %s', implode(', ', array_map(static fn (string $name): string => sprintf('<fg=cyan>%s</>', $name), $availableFormats)))),
+			);
 			return 1;
 		}
 
@@ -288,7 +291,10 @@ final class AnalyseCommand extends Command
 		if ($generateBaselineFile !== null) {
 			$baselineExtension = pathinfo($generateBaselineFile, PATHINFO_EXTENSION);
 			if ($baselineExtension === '') {
-				$inceptionResult->getStdOutput()->getStyle()->error(sprintf('Baseline filename must have an extension, %s provided instead.', pathinfo($generateBaselineFile, PATHINFO_BASENAME)));
+				$inceptionResult->getStdOutput()->getStyle()->message(
+					Message::error(sprintf('Baseline filename must have an extension, %s provided instead.', pathinfo($generateBaselineFile, PATHINFO_BASENAME)))
+						->withHint('Use <fg=cyan>.neon</> or <fg=cyan>.php</>.'),
+				);
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 
@@ -303,7 +309,7 @@ final class AnalyseCommand extends Command
 			[$files, $onlyFiles] = $inceptionResult->getFiles();
 		} catch (PathNotFoundException $e) {
 			$this->runDiagnoseExtensions($container, $inceptionResult->getErrorOutput());
-			$inceptionResult->getErrorOutput()->writeLineFormatted(sprintf('<error>%s</error>', $e->getMessage()));
+			$inceptionResult->getErrorOutput()->getStyle()->message(Message::error('Path to analyse does not exist.')->withDetails($e->getPath()));
 			return 1;
 		} catch (InceptionNotSuccessfulException) {
 			$this->runDiagnoseExtensions($container, $inceptionResult->getErrorOutput());
@@ -313,21 +319,24 @@ final class AnalyseCommand extends Command
 		if (count($files) === 0) {
 			$this->runDiagnoseExtensions($container, $inceptionResult->getErrorOutput());
 
-			$inceptionResult->getErrorOutput()->getStyle()->error('No files found to analyse.');
+			$inceptionResult->getErrorOutput()->getStyle()->message(
+				Message::error('No files found to analyse.')
+					->withHint('Check the analysed paths, and <fg=cyan>excludePaths</> and <fg=cyan>fileExtensions</> in your configuration file.'),
+			);
 
 			return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 		}
 
 		if ($inceptionResult->getEditorModeInsteadOfFile() !== null) {
 			if (!in_array($inceptionResult->getEditorModeInsteadOfFile(), $files, true)) {
-				$inceptionResult->getStdOutput()->getStyle()->error(sprintf('File %s passed to --instead-of is not in analysed project files.', $inceptionResult->getEditorModeInsteadOfFile()));
+				$inceptionResult->getStdOutput()->getStyle()->message(Message::error('File passed to --instead-of is not in analysed project files.')->withDetails($inceptionResult->getEditorModeInsteadOfFile()));
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 		}
 
 		if ($inceptionResult->getEditorModeTmpFile() !== null) {
 			if (in_array($inceptionResult->getEditorModeTmpFile(), $files, true)) {
-				$inceptionResult->getStdOutput()->getStyle()->error(sprintf('File %s passed to --tmp-file is already in analysed project files.', $inceptionResult->getEditorModeInsteadOfFile()));
+				$inceptionResult->getStdOutput()->getStyle()->message(Message::error('File passed to --tmp-file is already in analysed project files.')->withDetails($inceptionResult->getEditorModeTmpFile()));
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 		}
@@ -345,11 +354,11 @@ final class AnalyseCommand extends Command
 				continue;
 			}
 
-			$inceptionResult->getErrorOutput()->getStyle()->warning(sprintf(
-				'Configuration file %s (%s) is too big and might slow down PHPStan. Consider adding it to excludePaths.',
-				$relativePathHelper->getRelativePath($analysedConfigFile),
-				BytesHelper::bytes($fileSize),
-			));
+			$inceptionResult->getErrorOutput()->getStyle()->message(
+				Message::warning('Analysed configuration file is too big and might slow down PHPStan.')
+					->withDetails(sprintf('%s (%s)', $relativePathHelper->getRelativePath($analysedConfigFile), BytesHelper::bytes($fileSize)))
+					->withHint('Consider adding it to <fg=cyan>excludePaths</>.'),
+			);
 		}
 
 		$incompatibleTurboVersion = TurboExtensionEnabler::getIncompatibleLoadedVersion();
@@ -377,7 +386,7 @@ final class AnalyseCommand extends Command
 
 		if ($pro) {
 			if ($generateBaselineFile !== null) {
-				$inceptionResult->getStdOutput()->getStyle()->error('You cannot pass the --generate-baseline option when running PHPStan Pro.');
+				$inceptionResult->getStdOutput()->getStyle()->error('Baseline cannot be generated when running PHPStan Pro.');
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 
@@ -410,40 +419,24 @@ final class AnalyseCommand extends Command
 				$inceptionResult->getEditorModeInsteadOfFile(),
 				$input,
 			);
+		} catch (InceptionNotSuccessfulException) {
+			// a deferred bootstrap file failed - its error is already printed
+			return 1;
 		} catch (Throwable $t) {
 			if ($debug) {
-				$stdOutput = $inceptionResult->getStdOutput();
-				$stdOutput->writeRaw(sprintf(
-					'Uncaught %s: %s in %s:%d',
-					get_class($t),
-					$t->getMessage(),
-					$t->getFile(),
-					$t->getLine(),
-				));
-				$stdOutput->writeLineFormatted('');
-				$stdOutput->writeRaw($t->getTraceAsString());
-				$stdOutput->writeLineFormatted('');
+				$style = $inceptionResult->getStdOutput()->getStyle();
+				$style->message(self::createUncaughtMessage('Uncaught', $t));
 
 				$previous = $t->getPrevious();
 				while ($previous !== null) {
-					$stdOutput->writeLineFormatted('');
-					$stdOutput->writeLineFormatted('Caused by:');
-					$stdOutput->writeRaw(sprintf(
-						'Uncaught %s: %s in %s:%d',
-						get_class($previous),
-						$previous->getMessage(),
-						$previous->getFile(),
-						$previous->getLine(),
-					));
-					$stdOutput->writeRaw($previous->getTraceAsString());
-					$stdOutput->writeLineFormatted('');
+					$style->message(self::createUncaughtMessage('Caused by', $previous));
 					$previous = $previous->getPrevious();
 				}
 
 				return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 			}
 
-			throw $t;
+			throw $t; // @phpstan-ignore missingType.checkedException (any Throwable, only without the exception caught above)
 		}
 
 		/**
@@ -518,14 +511,13 @@ final class AnalyseCommand extends Command
 			$this->runDiagnoseExtensions($container, $inceptionResult->getErrorOutput(), $analysisResult->getProcessedFiles());
 			if (count($internalErrorsTuples) > 0) {
 				foreach ($internalErrorsTuples as [$internalError]) {
-					$inceptionResult->getStdOutput()->writeLineFormatted($internalError->getMessage());
-					$inceptionResult->getStdOutput()->writeLineFormatted('');
+					$inceptionResult->getStdOutput()->getStyle()->error($this->getMessageFromInternalError($fileHelper, $internalError, $output->getVerbosity()));
 				}
 
-				$inceptionResult->getStdOutput()->getStyle()->error(sprintf(
-					'%s occurred. Baseline could not be generated.',
-					count($internalErrors) === 1 ? 'An internal error' : 'Internal errors',
-				));
+				$inceptionResult->getStdOutput()->getStyle()->message(
+					Message::error('Baseline could not be generated.')
+						->withHint('Fix these errors first and then generate the baseline again.'),
+				);
 
 				return $inceptionResult->handleReturn(1, $analysisResult->getPeakMemoryUsageBytes(), $this->analysisStartTime, $analysisResult->getWorkerCount());
 			}
@@ -556,10 +548,10 @@ final class AnalyseCommand extends Command
 
 			$this->runDiagnoseExtensions($container, $inceptionResult->getErrorOutput(), $analysisResult->getProcessedFiles());
 
-			$errorOutput->writeLineFormatted('⚠️  Result is incomplete because of severe errors. ⚠️');
-			$errorOutput->writeLineFormatted('   Fix these errors first and then re-run PHPStan');
-			$errorOutput->writeLineFormatted('   to get all reported errors.');
-			$errorOutput->writeLineFormatted('');
+			$errorOutput->getStyle()->message(
+				Message::warning('Result is incomplete because of severe errors.')
+					->withHint('Fix these errors first and then re-run PHPStan to get all reported errors.'),
+			);
 
 			return $inceptionResult->handleReturn(
 				$exitCode,
@@ -631,36 +623,35 @@ final class AnalyseCommand extends Command
 			}
 		} else {
 			if (AgentDetector::isRunningInAgent() && count($analysisResult->getFileSpecificErrors()) > 0) {
-				$errorOutput->writeLineFormatted('Instructions for interpreting errors');
-				$errorOutput->writeLineFormatted('---------');
-				$errorOutput->writeLineFormatted('');
-				$errorOutput->writeLineFormatted('Each error has an associated identifier, like `argument.type`');
-				$errorOutput->writeLineFormatted('or `return.missing`.');
-				$errorOutput->writeLineFormatted('');
-				$errorOutput->writeLineFormatted('Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>');
-				$errorOutput->writeLineFormatted('This page contains code example, explanation why is this an error');
-				$errorOutput->writeLineFormatted('and instruction how to fix it.');
-				$errorOutput->writeLineFormatted('Before fixing the error, fetch the documentation page for its identifier.');
-				$errorOutput->writeLineFormatted('');
-				$errorOutput->writeLineFormatted('The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.');
-				$errorOutput->writeLineFormatted('Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.');
-				$errorOutput->writeLineFormatted('Do not use assert() or inline @var PHPDoc tag to override PHPStan\'s inferred type.');
-				$errorOutput->writeLineFormatted('Do not add type casts just to silence errors.');
-				$errorOutput->writeLineFormatted('Do not widen parameter or return types just to make the error go away.');
+				$message = Message::note('Instructions for interpreting errors')->withDetails(
+					"Each error has an associated identifier, like `argument.type` or `return.missing`.\n"
+					. "Each error identifier has documentation at URL https://phpstan.org/error-identifiers/<identifier>\n"
+					. "This page contains code example, explanation why is this an error and instruction how to fix it.\n"
+					. 'Before fixing the error, fetch the documentation page for its identifier.',
+					"The error usually indicates a real bug or incorrect type in the code. Fix the underlying cause, do not just make the error go away.\n"
+					. "Do not add `@phpstan-ignore` comments, `@phpstan-ignore-next-line` comments, or baseline entries to suppress the error.\n"
+					. "Do not use assert() or inline @var PHPDoc tag to override PHPStan's inferred type.\n"
+					. "Do not add type casts just to silence errors.\n"
+					. 'Do not widen parameter or return types just to make the error go away.',
+				);
 
 				$fixableErrorsCount = count(array_filter($analysisResult->getFileSpecificErrors(), static fn (Error $error): bool => $error->isFixable()));
 				if ($fixableErrorsCount > 0) {
-					$errorOutput->writeLineFormatted('');
-					$errorOutput->writeLineFormatted(sprintf(
+					$message = $message->withDetails(sprintf(
 						'%d of the errors can be fixed automatically. Run PHPStan again with --fix to fix them first, then fix the rest.',
 						$fixableErrorsCount,
 					));
 				}
+				$errorOutput->getStyle()->message($message);
 			}
 			$exitCode = $errorFormatter->formatErrors($analysisResult, $inceptionResult->getStdOutput());
 		}
 
 		if ($exitCode === 0 && $failWithoutResultCache && !$analysisResult->isResultCacheUsed()) {
+			$errorOutput->getStyle()->message(
+				Message::error('Result cache was not used.')
+					->withHint('Run <fg=cyan>phpstan result-cache-info</> to see why.'),
+			);
 			$exitCode = 2;
 		}
 
@@ -674,6 +665,12 @@ final class AnalyseCommand extends Command
 			$this->analysisStartTime,
 			$analysisResult->getWorkerCount(),
 		);
+	}
+
+	private static function createUncaughtMessage(string $prefix, Throwable $t): Message
+	{
+		return Message::fromText(Message::ERROR, sprintf("%s %s: %s\nin %s:%d", $prefix, get_class($t), $t->getMessage(), $t->getFile(), $t->getLine()))
+			->withDetails($t->getTraceAsString());
 	}
 
 	/**
@@ -775,7 +772,10 @@ final class AnalyseCommand extends Command
 			count($changedFiles) === 1 ? 'file' : 'files',
 		);
 		if ($appliedCount > 0) {
-			$stdOutput->getStyle()->warning(sprintf('%s. Fixing stopped after %d rounds, run PHPStan again to see what is left.', $summary, $round));
+			$stdOutput->getStyle()->message(
+				Message::warning(sprintf('%s. Fixing stopped after %d rounds.', $summary, $round))
+					->withHint('Run PHPStan again to see what is left.'),
+			);
 		} elseif ($fixableCount > 0) {
 			$stdOutput->getStyle()->warning(sprintf(
 				'%s, %d %s could not be fixed because of conflicting fixes',
@@ -811,11 +811,11 @@ final class AnalyseCommand extends Command
 			return;
 		}
 
-		$errorOutput->writeLineFormatted('<comment>Tip: This CI run was slow because it analysed your whole project from scratch - there was no result cache.</comment>');
-		$errorOutput->writeLineFormatted('Persist PHPStan\'s result cache directory between CI runs to make your pipeline dramatically faster.');
-		$errorOutput->writeLineFormatted('Only changed files and their dependencies are re-analysed, so most runs finish in a fraction of the time.');
-		$errorOutput->writeLineFormatted('Learn how to set it up: https://phpstan.org/user-guide/result-cache');
-		$errorOutput->writeLineFormatted('');
+		$errorOutput->getStyle()->message(
+			Message::note('This CI run was slow because it analysed your whole project from scratch - there was no result cache.')
+				->withDetails("Persist PHPStan's result cache directory between CI runs to make your pipeline dramatically faster. Only changed files and their dependencies are re-analysed, so most runs finish in a fraction of the time.")
+				->withHint('Learn how to set it up: https://phpstan.org/user-guide/result-cache'),
+		);
 	}
 
 	private function createStreamOutput(): StreamOutput
@@ -906,8 +906,10 @@ final class AnalyseCommand extends Command
 	private function generateBaseline(string $generateBaselineFile, InceptionResult $inceptionResult, AnalysisResult $analysisResult, OutputInterface $output, bool $allowEmptyBaseline, string $baselineExtension, bool $failWithoutResultCache): int
 	{
 		if (!$allowEmptyBaseline && !$analysisResult->hasErrors()) {
-			$inceptionResult->getStdOutput()->getStyle()->error('No errors were found during the analysis. Baseline could not be generated.');
-			$inceptionResult->getStdOutput()->writeLineFormatted('To allow generating empty baselines, pass <fg=cyan>--allow-empty-baseline</> option.');
+			$inceptionResult->getStdOutput()->getStyle()->message(
+				Message::error('No errors were found during the analysis. Baseline could not be generated.')
+					->withHint('To allow generating empty baselines, pass <fg=cyan>--allow-empty-baseline</> option.'),
+			);
 
 			return $inceptionResult->handleReturn(1, $analysisResult->getPeakMemoryUsageBytes(), $this->analysisStartTime, $analysisResult->getWorkerCount());
 		}
@@ -935,7 +937,7 @@ final class AnalyseCommand extends Command
 		try {
 			DirectoryCreator::ensureDirectoryExists($baselineFileDirectory, 0644);
 		} catch (DirectoryCreatorException $e) {
-			$inceptionResult->getStdOutput()->writeLineFormatted($e->getMessage());
+			$inceptionResult->getStdOutput()->getStyle()->message(Message::error('Baseline could not be generated.')->withDetails($e->getMessage()));
 
 			return $inceptionResult->handleReturn(1, $analysisResult->getPeakMemoryUsageBytes(), $this->analysisStartTime, $analysisResult->getWorkerCount());
 		}
@@ -943,7 +945,7 @@ final class AnalyseCommand extends Command
 		try {
 			FileWriter::write($generateBaselineFile, $baselineContents);
 		} catch (CouldNotWriteFileException $e) {
-			$inceptionResult->getStdOutput()->writeLineFormatted($e->getMessage());
+			$inceptionResult->getStdOutput()->getStyle()->message(Message::error('Baseline could not be generated.')->withDetails($e->getMessage()));
 
 			return $inceptionResult->handleReturn(1, $analysisResult->getPeakMemoryUsageBytes(), $this->analysisStartTime, $analysisResult->getWorkerCount());
 		}
@@ -976,7 +978,11 @@ final class AnalyseCommand extends Command
 			if ($output->isVeryVerbose()) {
 				$inceptionResult->getStdOutput()->getStyle()->warning($message . "\nSome errors could not be put into baseline.");
 			} else {
-				$inceptionResult->getStdOutput()->getStyle()->warning($message . "\nSome errors could not be put into baseline. Re-run PHPStan with \"-vv\" and fix them.");
+				$inceptionResult->getStdOutput()->getStyle()->message(
+					Message::warning($message)
+						->withDetails('Some errors could not be put into baseline.')
+						->withHint('Re-run PHPStan with <fg=cyan>-vv</> and fix them.'),
+				);
 			}
 		}
 
@@ -995,7 +1001,7 @@ final class AnalyseCommand extends Command
 	{
 		$ciDetector = new CiDetector();
 		if ($ciDetector->isCiDetected()) {
-			$inceptionResult->getStdOutput()->writeLineFormatted('PHPStan Pro can\'t run in CI environment yet. Stay tuned!');
+			$inceptionResult->getStdOutput()->getStyle()->error('PHPStan Pro can\'t run in CI environment yet. Stay tuned!');
 
 			return $inceptionResult->handleReturn(1, null, $this->analysisStartTime);
 		}

@@ -46,7 +46,47 @@ class AnalyseCommandTest extends PHPStanTestCase
 		$autoloadFile = $dir . DIRECTORY_SEPARATOR . 'phpstan.123456789.php';
 
 		$output = $this->runCommand(1, ['--autoload-file' => $autoloadFile]);
-		$this->assertSame(sprintf('Autoload file "%s" not found.' . PHP_EOL, $autoloadFile), $output);
+		$this->assertSame(sprintf(PHP_EOL . ' [ERROR] Autoload file does not exist.' . PHP_EOL . '         %s' . PHP_EOL . PHP_EOL, $autoloadFile), $output);
+	}
+
+	/**
+	 * @param array<string, string|bool> $parameters
+	 */
+	#[DataProvider('dataErrorStream')]
+	public function testErrorStream(array $parameters, string $expectedStdOutput, string $expectedErrorOutput): void
+	{
+		$commandTester = new CommandTester(new AnalyseCommand([], microtime(true)));
+		$commandTester->execute([
+			'paths' => [__DIR__ . DIRECTORY_SEPARATOR . 'test'],
+			'--configuration' => __DIR__ . '/data/includePhp.neon',
+			'--debug' => true,
+		] + $parameters, ['capture_stderr_separately' => true]);
+
+		$this->assertSame(1, $commandTester->getStatusCode());
+		$this->assertSame($expectedStdOutput, $commandTester->getDisplay(true));
+		$this->assertSame($expectedErrorOutput, $commandTester->getErrorOutput(true));
+	}
+
+	/**
+	 * @return iterable<string, array{array<string, string|bool>, string, string}>
+	 */
+	public static function dataErrorStream(): iterable
+	{
+		yield 'options that do not go together' => [
+			['--allow-empty-baseline' => true],
+			"\n [ERROR] Option --allow-empty-baseline needs --generate-baseline.\n\n",
+			'',
+		];
+		yield 'wrong baseline extension' => [
+			['--generate-baseline' => 'baseline.json'],
+			"\n [ERROR] Baseline filename extension must be .neon or .php, .json was used instead.\n\n",
+			'',
+		];
+		yield 'wrong level' => [
+			['--level' => '42'],
+			'',
+			"\n [ERROR] Rule level 42 does not exist.\n         💡 Pick a level from 0 to 10, or max for the highest one.\n\n",
+		];
 	}
 
 	public function testValidAutoloadFile(): void
@@ -63,7 +103,7 @@ class AnalyseCommandTest extends PHPStanTestCase
 		try {
 			$output = $this->runCommand(0, ['--autoload-file' => $autoloadFile]);
 			$this->assertStringContainsString('[OK] No errors', $output);
-			$this->assertStringNotContainsString(sprintf('Autoload file "%s" not found.' . PHP_EOL, $autoloadFile), $output);
+			$this->assertStringNotContainsString('Autoload file does not exist.', $output);
 			$this->assertSame('magic value', SOME_CONSTANT_IN_AUTOLOAD_FILE);
 		} catch (Throwable $e) {
 			chdir($originalDir);

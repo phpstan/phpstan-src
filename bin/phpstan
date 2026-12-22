@@ -6,14 +6,19 @@ use PHPStan\Command\BisectCommand;
 use PHPStan\Command\ClearResultCacheCommand;
 use PHPStan\Command\DiagnoseCommand;
 use PHPStan\Command\DumpParametersCommand;
+use PHPStan\Command\ErrorsConsoleStyle;
 use PHPStan\Command\FixerWorkerCommand;
+use PHPStan\Command\Message;
 use PHPStan\Command\Neon2AttributesCommand;
 use PHPStan\Command\ResultCacheInfoCommand;
 use PHPStan\Command\WorkerCommand;
 use PHPStan\Internal\ComposerHelper;
 use PHPStan\Process\Restart\RestartManager;
 use PHPStan\Turbo\TurboExtensionEnabler;
+use Symfony\Component\Console\Exception\ExceptionInterface as ConsoleException;
 use Symfony\Component\Console\Helper\ProgressBar;
+use Symfony\Component\Console\Input\StringInput;
+use Symfony\Component\Console\Output\OutputInterface;
 
 (function () {
 	error_reporting(E_ALL & ~E_DEPRECATED);
@@ -125,10 +130,33 @@ use Symfony\Component\Console\Helper\ProgressBar;
 
 	$devOrPharLoader->register(true);
 
-	$application = new \Symfony\Component\Console\Application(
+	$application = new class (
 		'PHPStan - PHP Static Analysis Tool',
 		ComposerHelper::getPhpStanVersion()
-	);
+	) extends \Symfony\Component\Console\Application {
+
+		public function renderThrowable(\Throwable $e, OutputInterface $output): void
+		{
+			$message = Message::fromText(Message::ERROR, $e->getMessage() === '' ? get_class($e) : $e->getMessage());
+			if ($e instanceof ConsoleException) {
+				$message = $message->withHint('Run PHPStan with <fg=cyan>--help</> to see the available commands and options.');
+			} elseif ($output->isVerbose()) {
+				$message = $message->withDetails(
+					sprintf('%s thrown in %s:%d', get_class($e), $e->getFile(), $e->getLine()),
+					$e->getTraceAsString()
+				);
+			} else {
+				$message = $message->withHint('Run PHPStan with <fg=cyan>-v</> option to see the stack trace.');
+			}
+
+			if ($output->isQuiet()) {
+				// printed even with -q
+				$output->setVerbosity(OutputInterface::VERBOSITY_NORMAL);
+			}
+			(new ErrorsConsoleStyle(new StringInput(''), $output))->message($message);
+		}
+
+	};
 	$application->setDefaultCommand('analyse');
 	ProgressBar::setFormatDefinition('file_download', ' [%bar%] %percent:3s%% %fileSize%');
 

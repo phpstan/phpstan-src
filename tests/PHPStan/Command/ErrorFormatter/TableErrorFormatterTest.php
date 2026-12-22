@@ -68,7 +68,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   4      Foo
  ------ -------------------------------------------------------------------
 
-
  [ERROR] Found 1 error
 
 ',
@@ -86,7 +85,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
  -- ---------------------
      first generic error
  -- ---------------------
-
 
  [ERROR] Found 1 error
 
@@ -135,7 +133,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
      first generic error
      second generic<error>
  -- -----------------------
-
 
  [ERROR] Found 2 errors
 
@@ -191,7 +188,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   :4     Foo
  ------ -------------------------------------------------------------------
 
-
  [ERROR] Found 1 error
 
 ',
@@ -212,7 +208,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
          💡  a tip
  ------ ----------------
 
-
  [ERROR] Found 1 error
 
 ',
@@ -232,7 +227,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
          🪪  foobar.buz
          💡  a tip
  ------ ----------------
-
 
  [ERROR] Found 1 error
 
@@ -312,7 +306,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   15     Test
  ------ -------------------------------
 
-
  [ERROR] Found 4 errors
 
 ',
@@ -327,14 +320,11 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   12     Test
  ------ -------------------------------
 
-
  [ERROR] Found 1+ errors
+         Result is limited to the first 1 errors
 
- ! [NOTE] Result is limited to the first 1 errors
- !        - Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1
- !        environment variable to show all errors
- !        - Consider using PHPStan Pro for more comfortable error browsing
- !          Learn more: https://phpstan.com
+         💡 Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1 environment variable to show all errors
+         💡 Consider using PHPStan Pro for more comfortable error browsing. Learn more: https://phpstan.com
 
 ',
 		];
@@ -351,15 +341,12 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   14     Test
  ------ -------------------------------
 
-
  [ERROR] Found 3+ errors
+         Result is limited to the first 3 errors
 
- ! [NOTE] Result is limited to the first 3 errors
- !        - Consider lowering the PHPStan level
- !        - Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1
- !        environment variable to show all errors
- !        - Consider using PHPStan Pro for more comfortable error browsing
- !          Learn more: https://phpstan.com
+         💡 Consider lowering the PHPStan level
+         💡 Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1 environment variable to show all errors
+         💡 Consider using PHPStan Pro for more comfortable error browsing. Learn more: https://phpstan.com
 
 ',
 		];
@@ -376,14 +363,11 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   14     Test
  ------ -------------------------------
 
-
  [ERROR] Found 3+ errors
+         Result is limited to the first 3 errors
 
- ! [NOTE] Result is limited to the first 3 errors
- !        - Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1
- !        environment variable to show all errors
- !        - Consider using PHPStan Pro for more comfortable error browsing
- !          Learn more: https://phpstan.com
+         💡 Pass PHPSTAN_TABLE_ERROR_FORMATTER_FORCE_SHOW_ALL_ERRORS=1 environment variable to show all errors
+         💡 Consider using PHPStan Pro for more comfortable error browsing. Learn more: https://phpstan.com
 ',
 			];
 
@@ -399,7 +383,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   14     Test
   15     Test
  ------ -------------------------------
-
 
  [ERROR] Found 4 errors
 
@@ -418,7 +401,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   15     Test
  ------ -------------------------------
 
-
  [ERROR] Found 4 errors
 
 ',
@@ -429,9 +411,8 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
 				'usedLevel' => '8',
 				'showAllErrors' => false,
 				'expected' => '
-
  [ERROR] Found 1000+ errors
-
+         Result is limited to the first 1000 errors
 ',
 				'generateErrorsCount' => TableErrorFormatter::ERRORS_LIMIT + 5,
 			];
@@ -441,7 +422,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
 				'usedLevel' => '8',
 				'showAllErrors' => true,
 				'expected' => '
-
  [ERROR] Found 1005 errors
 
 ',
@@ -494,17 +474,19 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
 		$fixable = new Error('Fixable', 'Foo.php', 12, filePath: 'Foo.php', fixedErrorDiffs: $fixed);
 		$ignoredFixable = new Error('Ignored', 'Foo.php', 13, filePath: 'Foo.php', fixedErrorDiffs: $fixed);
 
+		putenv('COLUMNS=120');
+
 		// shown with a green build too, the ignored errors are not in the table
 		$formatter = $this->createErrorFormatter(null);
 		$formatter->formatErrors(new AnalysisResult([], [], [], [], [], false, null, true, 0, false, fixableIgnoredErrors: [$ignoredFixable, $ignoredFixable]), $this->getOutput(true));
 		$output = $this->getOutputContent(true);
-		$this->assertStringContainsString("\e[90m🔧 2 ignored errors can be fixed automatically. Run PHPStan again with --fix-ignored.\e[39m", $output);
+		$this->assertStringContainsString("\e[30;42m OK \e[39;49m \e[1mNo errors\e[22m\n      💡 2 ignored errors can be fixed automatically. Run PHPStan again with \e[36m--fix-ignored\e[39m.\n", $output);
 		$this->assertStringNotContainsString('Ignored', $output);
 
 		$formatter = $this->createErrorFormatter(null);
 		$formatter->formatErrors(new AnalysisResult([$fixable], [], [], [], [], false, null, true, 0, false, fixableIgnoredErrors: [$ignoredFixable]), $this->getOutput());
 		$this->assertStringContainsString(
-			"🔧 1 error can be fixed automatically. Run PHPStan again with --fix.\n🔧 1 ignored error can be fixed automatically. Run PHPStan again with --fix-ignored.\n",
+			" [ERROR] Found 1 error\n         💡 1 error can be fixed automatically. Run PHPStan again with --fix.\n         💡 1 ignored error can be fixed automatically. Run PHPStan again with --fix-ignored.\n",
 			$this->getOutputContent(),
 		);
 	}
@@ -630,7 +612,6 @@ class TableErrorFormatterTest extends ErrorFormatterTestCase
   6      Property bla::$error_params (non-empty-list<string>|null) is never assigned non-empty-list<string> so it can be removed from the property type.
          🪪  property.unusedType
  ------ -------------------------------------------------------------------------------------------------------------------------------------------------
-
 
  [ERROR] Found 1 error
 

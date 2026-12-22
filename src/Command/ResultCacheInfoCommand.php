@@ -123,7 +123,7 @@ final class ResultCacheInfoCommand extends Command
 		try {
 			[$files, $onlyFiles] = $inceptionResult->getFiles();
 		} catch (PathNotFoundException $e) {
-			$errorOutput->writeLineFormatted(sprintf('<error>%s</error>', $e->getMessage()));
+			$errorOutput->getStyle()->message(Message::error('Path to analyse does not exist.')->withDetails($e->getPath()));
 			return 1;
 		} catch (InceptionNotSuccessfulException) {
 			return 1;

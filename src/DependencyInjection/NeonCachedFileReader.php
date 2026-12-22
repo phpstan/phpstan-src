@@ -3,6 +3,7 @@
 namespace PHPStan\DependencyInjection;
 
 use Nette\DI\Config\Adapter;
+use Nette\DI\InvalidConfigurationException;
 use Nette\Neon\Exception;
 use Nette\Neon\Neon;
 use Override;
@@ -43,7 +44,7 @@ final class NeonCachedFileReader implements Adapter
 
 			return $this->adapter->process($neon, '', $file);
 		} catch (Exception $e) {
-			throw new Exception(sprintf('Error while loading %s: %s', $file, $e->getMessage()));
+			throw new InvalidConfigurationException(sprintf('Error while loading %s: %s', $file, $e->getMessage()));
 		}
 	}
 

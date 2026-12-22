@@ -16,7 +16,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
-use Symfony\Component\Console\Style\SymfonyStyle;
 use Throwable;
 use function array_filter;
 use function array_merge;
@@ -72,7 +71,7 @@ final class BisectCommand extends Command
 	#[Override]
 	protected function execute(InputInterface $input, OutputInterface $output): int
 	{
-		$io = new SymfonyStyle($input, $output);
+		$io = new ErrorsConsoleStyle($input, $output);
 
 		$good = $input->getOption('good');
 		if (!is_string($good)) {
@@ -430,7 +429,7 @@ final class BisectCommand extends Command
 	/**
 	 * @param array{sha: string, commit: array{message: string}} $commit
 	 */
-	private function printResult(array $commit, SymfonyStyle $io): void
+	private function printResult(array $commit, ErrorsConsoleStyle $io): void
 	{
 		$sha = $commit['sha'];
 		$message = $commit['commit']['message'];

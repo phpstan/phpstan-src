@@ -5,6 +5,7 @@ namespace PHPStan\Command;
 use OndraM\CiDetector\CiDetector;
 use Override;
 use PHPStan\Internal\AgentDetector;
+use Symfony\Component\Console\Formatter\OutputFormatter;
 use Symfony\Component\Console\Helper\Helper;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Helper\TableSeparator;
@@ -12,11 +13,24 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\Console\Terminal;
+use function array_filter;
+use function array_map;
+use function array_merge;
 use function array_unshift;
+use function count;
 use function explode;
 use function implode;
+use function is_array;
+use function is_string;
+use function min;
+use function preg_match_all;
+use function rtrim;
 use function sprintf;
+use function str_repeat;
+use function str_replace;
 use function strlen;
+use function strspn;
+use function substr;
 use const DIRECTORY_SEPARATOR;
 
 final class ErrorsConsoleStyle extends SymfonyStyle
@@ -30,9 +44,20 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 
 	private ?bool $isCiDetected = null;
 
-	public function __construct(InputInterface $input, OutputInterface $output)
+	private bool $isProgressShown = false;
+
+	private bool $endsWithBlankLine = false;
+
+	private self $terminal;
+
+	/**
+	 * @param self|null $sameTerminal the style of the standard output, when this one is for the error output:
+	 * what one of them prints decides the spacing before a message of the other one
+	 */
+	public function __construct(InputInterface $input, OutputInterface $output, ?self $sameTerminal = null)
 	{
 		parent::__construct($input, $output);
+		$this->terminal = $sameTerminal ?? $this;
 		$this->showProgress = $input->hasOption(self::OPTION_NO_PROGRESS) && !(bool) $input->getOption(self::OPTION_NO_PROGRESS);
 	}
 
@@ -44,6 +69,228 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 		}
 
 		return $this->isCiDetected;
+	}
+
+	/** For what is written to the output of this style without it. */
+	public function setEndsWithBlankLine(bool $endsWithBlankLine): void
+	{
+		$this->terminal->endsWithBlankLine = $endsWithBlankLine;
+	}
+
+	/**
+	 * @param string|iterable<mixed> $messages
+	 */
+	#[Override]
+	public function writeln($messages, int $type = self::OUTPUT_NORMAL): void
+	{
+		parent::writeln($messages, $type);
+		$this->terminal->endsWithBlankLine = $messages === '';
+	}
+
+	/**
+	 * @param string|iterable<mixed> $messages
+	 */
+	#[Override]
+	public function write($messages, bool $newline = false, int $type = self::OUTPUT_NORMAL): void
+	{
+		parent::write($messages, $newline, $type);
+		$this->terminal->endsWithBlankLine = false;
+	}
+
+	/** Everything in this style and in its parent calls it at the end of a line. */
+	#[Override]
+	public function newLine(int $count = 1): void
+	{
+		parent::newLine($count);
+		$this->terminal->endsWithBlankLine = true;
+	}
+
+	/**
+	 * Every message PHPStan prints outside of the reported errors looks the way this method says.
+	 *
+	 * Without colours the lines are not wrapped, so that paths and sentences stay whole for whoever
+	 * reads or greps the output of a pipe.
+	 */
+	public function message(Message $message): void
+	{
+		if ($this->terminal->isProgressShown) {
+			// does not continue on the line of an unfinished progress bar
+			$this->newLine(2);
+		} elseif (!$this->terminal->endsWithBlankLine) {
+			$this->newLine();
+		}
+
+		$isDecorated = $this->isDecorated();
+		$severity = $message->getSeverity();
+		$colour = [
+			Message::ERROR => 'red',
+			Message::WARNING => 'yellow',
+			Message::NOTE => 'cyan',
+			Message::SUCCESS => 'green',
+		][$severity];
+		$label = [
+			Message::ERROR => 'ERROR',
+			Message::WARNING => 'WARNING',
+			Message::NOTE => 'NOTE',
+			Message::SUCCESS => 'OK',
+		][$severity];
+
+		$firstPrefix = $isDecorated
+			? sprintf(' <fg=%s;bg=%s> %s </> ', $severity === Message::ERROR ? 'white' : 'black', $colour, $label)
+			: sprintf(' [%s] ', $label);
+		$prefix = str_repeat(' ', strlen($label) + 4);
+		$width = $isDecorated ? min((new Terminal())->getWidth(), self::MAX_LINE_LENGTH) - strlen($prefix) - 1 : null;
+
+		$blocks = [[]];
+		foreach (self::wrap($message->getTitle(), $width) as $line) {
+			$blocks[0][] = sprintf('<options=bold>%s</>', $line);
+		}
+
+		$details = $message->getDetails();
+		if ($message->isList() && count($details) > 1) {
+			$items = [];
+			foreach ($details as $detail) {
+				foreach (self::wrap($detail, $width === null ? null : $width - 2) as $i => $line) {
+					$items[] = ($i === 0 ? '• ' : '  ') . $line;
+				}
+			}
+			$blocks[0] = array_merge($blocks[0], $items);
+		} else {
+			foreach ($details as $i => $detail) {
+				$lines = self::wrap($detail, $width);
+				if ($i === 0) {
+					$blocks[0] = array_merge($blocks[0], $lines);
+					continue;
+				}
+				$blocks[] = $lines;
+			}
+		}
+
+		$hintPrefix = '💡 ';
+		$hintIndent = str_repeat(' ', Helper::width($hintPrefix));
+		$hints = [];
+		foreach ($message->getHints() as $hint) {
+			foreach (self::wrap($hint, $width === null ? null : $width - strlen($hintIndent)) as $i => $line) {
+				$hints[] = ($i === 0 ? $hintPrefix : $hintIndent) . $line;
+			}
+		}
+		if ($details === []) {
+			$blocks[0] = array_merge($blocks[0], $hints);
+		} elseif ($hints !== []) {
+			$blocks[] = $hints;
+		}
+
+		if ($message->getExample() !== null) {
+			$blocks[] = array_map(
+				static fn (string $line): string => sprintf('%s<fg=cyan>%s</>', $hintIndent, $line),
+				explode("\n", str_replace("\t", '    ', $message->getExample())),
+			);
+		}
+
+		foreach ($blocks as $i => $lines) {
+			if ($i > 0) {
+				$this->newLine();
+			}
+			foreach ($lines as $j => $line) {
+				$this->writeln(rtrim(($i === 0 && $j === 0 ? $firstPrefix : $prefix) . $line));
+			}
+		}
+
+		$this->newLine();
+	}
+
+	/**
+	 * Keeps the indentation of the text, and a word longer than the line whole, so that a path can be copied.
+	 *
+	 * @return list<string>
+	 */
+	private static function wrap(string $text, ?int $width): array
+	{
+		$lines = [];
+		$formatter = new OutputFormatter();
+		foreach (explode("\n", $text) as $textLine) {
+			if ($width === null || Helper::width(Helper::removeDecoration($formatter, $textLine)) <= $width) {
+				$lines[] = $textLine;
+				continue;
+			}
+
+			$indent = substr($textLine, 0, strspn($textLine, ' '));
+			$line = $indent;
+			$lineWidth = strlen($indent);
+			// a console tag with several words inside is one word
+			preg_match_all('~(?:(?<!\\\\)<[a-z][^<>]*>.*?</[^<>]*>|\S)+~', $textLine, $matches);
+			foreach ($matches[0] as $i => $word) {
+				$wordWidth = Helper::width(Helper::removeDecoration($formatter, $word));
+				if ($i > 0 && $lineWidth + 1 + $wordWidth > $width) {
+					$lines[] = $line;
+					$line = $indent . $word;
+					$lineWidth = strlen($indent) + $wordWidth;
+					continue;
+				}
+				if ($i > 0) {
+					$line .= ' ';
+					$lineWidth++;
+				}
+				$line .= $word;
+				$lineWidth += $wordWidth;
+			}
+			$lines[] = $line;
+		}
+
+		return $lines;
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	#[Override]
+	public function success($message): void
+	{
+		$this->message(Message::fromText(Message::SUCCESS, self::toText($message)));
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	#[Override]
+	public function error($message): void
+	{
+		$this->message(Message::fromText(Message::ERROR, self::toText($message)));
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	#[Override]
+	public function warning($message): void
+	{
+		$this->message(Message::fromText(Message::WARNING, self::toText($message)));
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	#[Override]
+	public function note($message): void
+	{
+		$this->message(Message::fromText(Message::NOTE, self::toText($message)));
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	#[Override]
+	public function caution($message): void
+	{
+		$this->message(Message::fromText(Message::WARNING, self::toText($message)));
+	}
+
+	/**
+	 * @param string|mixed[] $message
+	 */
+	private static function toText(string|array $message): string
+	{
+		return is_array($message) ? implode("\n", array_filter($message, is_string(...))) : $message;
 	}
 
 	/**
@@ -145,6 +392,7 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 			return;
 		}
 		parent::progressStart($max);
+		$this->terminal->isProgressShown = true;
 	}
 
 	#[Override]
@@ -164,6 +412,7 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 			return;
 		}
 		parent::progressFinish();
+		$this->terminal->isProgressShown = false;
 	}
 
 }

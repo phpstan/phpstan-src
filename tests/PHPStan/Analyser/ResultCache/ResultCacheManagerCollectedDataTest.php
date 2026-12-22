@@ -177,6 +177,7 @@ class ResultCacheManagerCollectedDataTest extends PHPStanTestCase
 		$data[$this->files[0]][PossiblyPureFuncCallCollector::class] = ['call in a'];
 		// a collector with paths in its values is stored with them relative
 		$data[$this->files[2]][ConstantConditionInTraitCollector::class] = [['SomeRule', 'SomeTrait', 'key', true, new Error('An error.', $this->files[2], 3)]];
+		$this->waitUntilTheFilesAreInThePast();
 		$this->saveFullAnalysis($data);
 		$fromArrays = $this->cacheContentsWithoutTime();
 

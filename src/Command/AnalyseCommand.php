@@ -69,6 +69,7 @@ use function microtime;
 use function pathinfo;
 use function preg_match;
 use function rewind;
+use function sort;
 use function sprintf;
 use function str_contains;
 use function str_starts_with;
@@ -280,6 +281,7 @@ final class AnalyseCommand extends Command
 				static fn (string $name): string => substr($name, strlen('errorFormatter.')),
 				array_filter($container->findServiceNamesByType(ErrorFormatter::class), static fn (string $name): bool => str_starts_with($name, 'errorFormatter.')),
 			);
+			sort($availableFormats);
 			$errorOutput->getStyle()->message(
 				Message::error(sprintf('Error formatter "%s" not found.', $errorFormat))
 					->withHint(sprintf('Available error formatters are: %s', implode(', ', array_map(static fn (string $name): string => sprintf('<fg=cyan>%s</>', $name), $availableFormats)))),

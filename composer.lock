@@ -4,7 +4,7 @@
     "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
     "This file is @generated automatically"
   ],
-  "content-hash": "983ab486c9cd04371c05bdfc99134e6e",
+  "content-hash": "a84e50c5902f7f799a418150741d5283",
   "packages": [
     {
       "name": "clue/ndjson-react",
@@ -598,12 +598,12 @@
       "source": {
         "type": "git",
         "url": "https://github.com/JetBrains/phpstorm-stubs.git",
-        "reference": "0b7315a001bc35745e58333f4ec41ca065e96bab"
+        "reference": "6e6e11eb8dd6c5640fdd18e7922ef71690e9c9d1"
       },
       "dist": {
         "type": "zip",
-        "url": "https://api.github.com/repos/JetBrains/phpstorm-stubs/zipball/0b7315a001bc35745e58333f4ec41ca065e96bab",
-        "reference": "0b7315a001bc35745e58333f4ec41ca065e96bab",
+        "url": "https://api.github.com/repos/JetBrains/phpstorm-stubs/zipball/6e6e11eb8dd6c5640fdd18e7922ef71690e9c9d1",
+        "reference": "6e6e11eb8dd6c5640fdd18e7922ef71690e9c9d1",
         "shasum": ""
       },
       "require-dev": {
@@ -638,8 +638,8 @@
       "support": {
         "source": "https://github.com/JetBrains/phpstorm-stubs/tree/master"
       },
-      "time": "2026-11-25T15:27:35+00:00",
-      "published-time": "2026-11-25T15:27:41+00:00"
+      "time": "2026-12-21T19:43:10+00:00",
+      "published-time": "2026-12-21T19:43:16+00:00"
     },
     {
       "name": "nette/bootstrap",

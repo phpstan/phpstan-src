@@ -1,0 +1,9 @@
+parameters:
+	level: 5
+	paths:
+		- ../src
+	tmpDir: ../tmp
+	ignoreErrors:
+		-
+			count: 1
+			message: '#x#'

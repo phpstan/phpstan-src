@@ -1,0 +1,8 @@
+parameters:
+	level: 5
+	paths:
+		- ../src
+	tmpDir: ../tmp
+	excludePaths:
+		- ../src/legacy
+		- ../src/generated

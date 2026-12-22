@@ -2,6 +2,8 @@
 
 namespace PHPStan\Command\Symfony;
 
+use PHPStan\Command\ErrorsConsoleStyle;
+use PHPStan\Command\Message;
 use PHPStan\Command\OutputStyle;
 use Symfony\Component\Console\Style\StyleInterface;
 
@@ -13,6 +15,25 @@ final class SymfonyStyle implements OutputStyle
 
 	public function __construct(private StyleInterface $symfonyStyle)
 	{
+	}
+
+	public function message(Message $message): void
+	{
+		if ($this->symfonyStyle instanceof ErrorsConsoleStyle) {
+			$this->symfonyStyle->message($message);
+			return;
+		}
+
+		$this->symfonyStyle->text([$message->getTitle(), ...$message->getDetails(), ...$message->getHints()]);
+	}
+
+	public function setEndsWithBlankLine(bool $endsWithBlankLine): void
+	{
+		if (!$this->symfonyStyle instanceof ErrorsConsoleStyle) {
+			return;
+		}
+
+		$this->symfonyStyle->setEndsWithBlankLine($endsWithBlankLine);
 	}
 
 	public function title(string $message): void

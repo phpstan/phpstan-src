@@ -9,6 +9,9 @@ namespace PHPStan\Command;
 interface OutputStyle
 {
 
+	/** @internal */
+	public function message(Message $message): void;
+
 	public function title(string $message): void;
 
 	public function section(string $message): void;

@@ -100,9 +100,10 @@ final class CommandHelper
 		bool $deferBootstrapFiles = false,
 	): InceptionResult
 	{
-		$stdOutput = new SymfonyOutput($output, new SymfonyStyle(new ErrorsConsoleStyle($input, $output)));
+		$stdOutputStyle = new ErrorsConsoleStyle($input, $output);
+		$stdOutput = new SymfonyOutput($output, new SymfonyStyle($stdOutputStyle));
 		$symfonyErrorOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
-		$errorOutput = new SymfonyOutput($symfonyErrorOutput, new SymfonyStyle(new ErrorsConsoleStyle($input, $symfonyErrorOutput)));
+		$errorOutput = new SymfonyOutput($symfonyErrorOutput, new SymfonyStyle(new ErrorsConsoleStyle($input, $symfonyErrorOutput, $stdOutputStyle)));
 
 		if ($allowXdebug) {
 			if (!RestartExtensionRegistry::isXdebugActive()) {
@@ -122,11 +123,17 @@ final class CommandHelper
 
 		if ($memoryLimit !== null) {
 			if (Strings::match($memoryLimit, '#^-?\d+[kMG]?$#i') === null) {
-				$errorOutput->writeLineFormatted(sprintf('Invalid memory limit format "%s".', $memoryLimit));
+				$errorOutput->getStyle()->message(
+					Message::error(sprintf('Invalid memory limit format "%s".', $memoryLimit))
+						->withHint('Pass a number with a unit like <fg=cyan>512M</> or <fg=cyan>2G</>, or <fg=cyan>-1</> for no limit.'),
+				);
 				throw new InceptionNotSuccessfulException();
 			}
-			if (ini_set('memory_limit', $memoryLimit) === false) {
-				$errorOutput->writeLineFormatted(sprintf('Memory limit "%s" cannot be set.', $memoryLimit));
+			if (@ini_set('memory_limit', $memoryLimit) === false) {
+				$errorOutput->getStyle()->message(
+					Message::error(sprintf('Memory limit "%s" cannot be set.', $memoryLimit))
+						->withDetails(error_get_last()['message'] ?? 'Unknown cause'),
+				);
 				throw new InceptionNotSuccessfulException();
 			}
 		}
@@ -156,9 +163,13 @@ final class CommandHelper
 				return;
 			}
 
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted(sprintf('<error>%s</error>: %s', self::MEMORY_LIMIT_CRASH_MESSAGE, ini_get('memory_limit')));
-			$errorOutput->writeLineFormatted('Increase your memory limit in php.ini or run PHPStan with --memory-limit CLI option.');
+			$memoryLimit = ini_get('memory_limit');
+			// the reserved memory is not enough to print the message
+			ini_set('memory_limit', '-1');
+			$errorOutput->getStyle()->message(
+				Message::error(sprintf('%s: %s', self::MEMORY_LIMIT_CRASH_MESSAGE, $memoryLimit))
+					->withHint('Increase your memory limit in php.ini or run PHPStan with <fg=cyan>--memory-limit</> CLI option.'),
+			);
 		});
 
 		$currentWorkingDirectory = getcwd();
@@ -174,7 +185,7 @@ final class CommandHelper
 		if ($autoloadFile !== null) {
 			$autoloadFile = $currentWorkingDirectoryFileHelper->normalizePath($currentWorkingDirectoryFileHelper->absolutizePath($autoloadFile));
 			if (!is_file($autoloadFile)) {
-				$errorOutput->writeLineFormatted(sprintf('Autoload file "%s" not found.', $autoloadFile));
+				$errorOutput->getStyle()->message(Message::error('Autoload file does not exist.')->withDetails($autoloadFile));
 				throw new InceptionNotSuccessfulException();
 			}
 
@@ -185,7 +196,7 @@ final class CommandHelper
 		if ($projectConfigFile === null) {
 			$projectConfigFile = self::findDiscoverableConfigFile($currentWorkingDirectory);
 			if ($projectConfigFile !== null) {
-				$errorOutput->writeLineFormatted(sprintf('Note: Using configuration file %s.', $projectConfigFile));
+				$errorOutput->writeLineFormatted(sprintf('<fg=gray>Note: Using configuration file %s.</>', $projectConfigFile));
 			}
 		} else {
 			$projectConfigFile = $currentWorkingDirectoryFileHelper->normalizePath($currentWorkingDirectoryFileHelper->absolutizePath($projectConfigFile));
@@ -198,12 +209,12 @@ final class CommandHelper
 		if ($singleReflectionFile !== null) {
 			$singleReflectionFile = $currentWorkingDirectoryFileHelper->normalizePath($currentWorkingDirectoryFileHelper->absolutizePath($singleReflectionFile));
 			if (!is_file($singleReflectionFile)) {
-				$errorOutput->writeLineFormatted(sprintf('File passed to <fg=cyan>--tmp-file</> option does not exist: <error>%s</error>', $singleReflectionFile));
+				$errorOutput->getStyle()->message(Message::error('File passed to --tmp-file option does not exist.')->withDetails($singleReflectionFile));
 				throw new InceptionNotSuccessfulException();
 			}
 
 			if ($singleReflectionInsteadOfFile === null) {
-				$errorOutput->writeLineFormatted('Both <fg=cyan>--tmp-file</> and <fg=cyan>--instead-of</> options must be passed at the same time for editor mode to work.');
+				$errorOutput->getStyle()->message(Message::error('Editor mode needs both --tmp-file and --instead-of options.'));
 				throw new InceptionNotSuccessfulException();
 			}
 		}
@@ -211,12 +222,12 @@ final class CommandHelper
 		if ($singleReflectionInsteadOfFile !== null) {
 			$singleReflectionInsteadOfFile = $currentWorkingDirectoryFileHelper->normalizePath($currentWorkingDirectoryFileHelper->absolutizePath($singleReflectionInsteadOfFile));
 			if (!is_file($singleReflectionInsteadOfFile)) {
-				$errorOutput->writeLineFormatted(sprintf('File passed to <fg=cyan>--instead-of</> option does not exist: <error>%s</error>', $singleReflectionInsteadOfFile));
+				$errorOutput->getStyle()->message(Message::error('File passed to --instead-of option does not exist.')->withDetails($singleReflectionInsteadOfFile));
 				throw new InceptionNotSuccessfulException();
 			}
 
 			if ($singleReflectionFile === null) {
-				$errorOutput->writeLineFormatted('Both <fg=cyan>--tmp-file</> and <fg=cyan>--instead-of</> options must be passed at the same time for editor mode to work.');
+				$errorOutput->getStyle()->message(Message::error('Editor mode needs both --tmp-file and --instead-of options.'));
 				throw new InceptionNotSuccessfulException();
 			}
 		}
@@ -237,7 +248,7 @@ final class CommandHelper
 		$projectConfig = null;
 		if ($projectConfigFile !== null) {
 			if (!is_file($projectConfigFile)) {
-				$errorOutput->writeLineFormatted(sprintf('Project config file at path %s does not exist.', $projectConfigFile));
+				$errorOutput->getStyle()->message(Message::error('Configuration file does not exist.')->withDetails($projectConfigFile));
 				throw new InceptionNotSuccessfulException();
 			}
 
@@ -255,7 +266,7 @@ final class CommandHelper
 			try {
 				$projectConfig = $loader->load($projectConfigFile, null);
 			} catch (InvalidStateException | FileNotFoundException $e) {
-				$errorOutput->writeLineFormatted($e->getMessage());
+				$errorOutput->getStyle()->message(Message::error('Configuration file cannot be loaded.')->withDetails($e->getMessage()));
 				throw new InceptionNotSuccessfulException();
 			}
 			$defaultParameters = [
@@ -282,7 +293,10 @@ final class CommandHelper
 		if ($level !== null) {
 			$levelConfigFile = sprintf('%s/config.level%s.neon', $containerFactory->getConfigDirectory(), $level);
 			if (!is_file($levelConfigFile)) {
-				$errorOutput->writeLineFormatted(sprintf('Level config file %s was not found.', $levelConfigFile));
+				$errorOutput->getStyle()->message(
+					Message::error(sprintf('Rule level %s does not exist.', $level))
+						->withHint('Pick a level from <fg=cyan>0</> to <fg=cyan>10</>, or <fg=cyan>max</> for the highest one.'),
+				);
 				throw new InceptionNotSuccessfulException();
 			}
 
@@ -299,7 +313,10 @@ final class CommandHelper
 			foreach (GeneratedConfig::EXTENSIONS as $name => $extensionConfig) {
 				foreach ($extensionConfig['extra']['includes'] ?? [] as $includedFile) {
 					if (!is_string($includedFile)) {
-						$errorOutput->writeLineFormatted(sprintf('Cannot include config from package %s, expecting string file path but got %s', $name, gettype($includedFile)));
+						$errorOutput->getStyle()->message(
+							Message::error(sprintf('Cannot include configuration of extension %s.', $name))
+								->withDetails(sprintf('Expected a file path in extra.phpstan.includes of its composer.json, got %s.', gettype($includedFile))),
+						);
 						throw new InceptionNotSuccessfulException();
 					}
 					$includedFilePath = null;
@@ -312,7 +329,10 @@ final class CommandHelper
 
 					$includedFilePath ??= sprintf('%s/%s', $extensionConfig['install_path'], $includedFile);
 					if (!is_file($includedFilePath) || !is_readable($includedFilePath)) {
-						$errorOutput->writeLineFormatted(sprintf('Config file %s does not exist or isn\'t readable', $includedFilePath));
+						$errorOutput->getStyle()->message(
+							Message::error(sprintf('Configuration file of extension %s does not exist or is not readable.', $name))
+								->withDetails($includedFilePath),
+						);
 						throw new InceptionNotSuccessfulException();
 					}
 					$additionalConfigFiles[] = $includedFilePath;
@@ -331,26 +351,25 @@ final class CommandHelper
 						&& !str_contains($phpstanSemverVersion, '@')
 						&& !Semver::satisfies($phpstanSemverVersion, $generatedConfigPhpStanVersionConstraint)
 					) {
-						$errorOutput->writeLineFormatted('<error>Running PHPStan with incompatible extensions</error>');
-						$errorOutput->writeLineFormatted('You\'re running PHPStan from a different Composer project');
-						$errorOutput->writeLineFormatted('than the one where you installed extensions.');
-						$errorOutput->writeLineFormatted('');
-						$errorOutput->writeLineFormatted(sprintf('Your PHPStan version is: <fg=red>%s</>', $phpstanSemverVersion));
-						$errorOutput->writeLineFormatted(sprintf('Installed PHPStan extensions support: %s', $generatedConfigPhpStanVersionConstraint));
-
-						$errorOutput->writeLineFormatted('');
+						$versions = [
+							sprintf('PHPStan version:          %s', $phpstanSemverVersion),
+							sprintf('Extensions support:       %s', $generatedConfigPhpStanVersionConstraint),
+						];
 						if (isset($_SERVER['argv'][0]) && is_file($_SERVER['argv'][0])) {
-							$mainScript = $_SERVER['argv'][0];
-							$errorOutput->writeLineFormatted(sprintf('PHPStan is running from: %s', $currentWorkingDirectoryFileHelper->absolutizePath(dirname($mainScript))));
+							$versions[] = sprintf('PHPStan is running from:  %s', $currentWorkingDirectoryFileHelper->absolutizePath(dirname($_SERVER['argv'][0])));
 						}
-
-						$errorOutput->writeLineFormatted(sprintf('Extensions were installed in: %s', dirname($generatedConfigDirectory, 3)));
-						$errorOutput->writeLineFormatted('');
+						$versions[] = sprintf('Extensions installed in:  %s', dirname($generatedConfigDirectory, 3));
 
 						$simpleRelativePathHelper = new SimpleRelativePathHelper($currentWorkingDirectory);
-						$errorOutput->writeLineFormatted(sprintf('Run PHPStan with <fg=green>%s</> to fix this problem.', $simpleRelativePathHelper->getRelativePath(dirname($generatedConfigDirectory, 3) . '/bin/phpstan')));
+						$errorOutput->getStyle()->message(
+							Message::error('Running PHPStan with incompatible extensions')
+								->withDetails(
+									'You\'re running PHPStan from a different Composer project than the one where you installed extensions.',
+									implode("\n", $versions),
+								)
+								->withHint(sprintf('Run PHPStan with <fg=cyan>%s</> to fix this problem.', $simpleRelativePathHelper->getRelativePath(dirname($generatedConfigDirectory, 3) . '/bin/phpstan'))),
+						);
 
-						$errorOutput->writeLineFormatted('');
 						throw new InceptionNotSuccessfulException();
 					}
 				}
@@ -368,7 +387,7 @@ final class CommandHelper
 			try {
 				DirectoryCreator::ensureDirectoryExists($path, 0777);
 			} catch (DirectoryCreatorException $e) {
-				$errorOutput->writeLineFormatted($e->getMessage());
+				$errorOutput->getStyle()->error($e->getMessage());
 				throw new InceptionNotSuccessfulException();
 			}
 		};
@@ -381,33 +400,23 @@ final class CommandHelper
 		try {
 			$container = $containerFactory->create($tmpDir, $additionalConfigFiles, $paths, $composerAutoloaderProjectPaths, $analysedPathsFromConfig, $level ?? self::DEFAULT_LEVEL, $generateBaselineFile, $autoloadFile, $singleReflectionFile, $singleReflectionInsteadOfFile);
 		} catch (InvalidConfigurationException | AssertionException $e) {
-			$errorOutput->writeLineFormatted('<error>Invalid configuration:</error>');
-			$errorOutput->writeLineFormatted($e->getMessage());
+			$errorOutput->getStyle()->message(Message::error('Invalid configuration')->withDetails($e->getMessage()));
 			throw new InceptionNotSuccessfulException();
 		} catch (InvalidIgnoredErrorPatternsException $e) {
-			$errorOutput->writeLineFormatted(sprintf('<error>Invalid %s in ignoreErrors:</error>', count($e->getErrors()) === 1 ? 'entry' : 'entries'));
-			foreach ($e->getErrors() as $error) {
-				$errorOutput->writeLineFormatted($error);
-				$errorOutput->writeLineFormatted('');
-			}
-
-			$errorOutput->writeLineFormatted('To ignore non-existent paths in ignoreErrors,');
-			$errorOutput->writeLineFormatted('set <fg=cyan>reportUnmatchedIgnoredErrors: false</> in your configuration file.');
-			$errorOutput->writeLineFormatted('');
+			$errorOutput->getStyle()->message(
+				Message::error(sprintf('Invalid %s in ignoreErrors', count($e->getErrors()) === 1 ? 'entry' : 'entries'))
+					->withList($e->getErrors())
+					->withHint('To ignore non-existent paths in ignoreErrors, set <fg=cyan>reportUnmatchedIgnoredErrors: false</> in your configuration file.'),
+			);
 
 			throw new InceptionNotSuccessfulException();
 		} catch (MissingImplementedInterfaceInServiceWithTagException $e) {
-			$errorOutput->writeLineFormatted('<error>Invalid service:</error>');
-			$errorOutput->writeLineFormatted($e->getMessage());
-			$errorOutput->writeLineFormatted('');
+			$errorOutput->getStyle()->message(Message::error('Invalid service')->withDetails($e->getMessage()));
 
 			throw new InceptionNotSuccessfulException();
 		} catch (InvalidExcludePathsException $e) {
-			$errorOutput->writeLineFormatted(sprintf('<error>Invalid %s in excludePaths:</error>', count($e->getErrors()) === 1 ? 'entry' : 'entries'));
-			foreach ($e->getErrors() as $error) {
-				$errorOutput->writeLineFormatted($error);
-				$errorOutput->writeLineFormatted('');
-			}
+			$message = Message::error(sprintf('Invalid %s in excludePaths', count($e->getErrors()) === 1 ? 'entry' : 'entries'))
+				->withList($e->getErrors());
 
 			$suggestOptional = $e->getSuggestOptional();
 			if (count($suggestOptional) > 0) {
@@ -415,34 +424,25 @@ final class CommandHelper
 				if ($projectConfigFile !== null) {
 					$baselinePathHelper = new ParentDirectoryRelativePathHelper(dirname($projectConfigFile));
 				}
-				$errorOutput->writeLineFormatted('If the excluded path can sometimes exist, append <fg=cyan>(?)</>');
-				$errorOutput->writeLineFormatted('to its config entry to mark it as optional. Example:');
-				$errorOutput->writeLineFormatted('');
-				$errorOutput->writeLineFormatted('<fg=cyan>parameters:</>');
-				$errorOutput->writeLineFormatted("\t<fg=cyan>excludePaths:</>");
+				$example = ['parameters:', "\texcludePaths:"];
 				foreach ($suggestOptional as $key => $suggestOptionalPaths) {
-					$errorOutput->writeLineFormatted(sprintf("\t\t<fg=cyan>%s:</>", $key));
+					$example[] = sprintf("\t\t%s:", $key);
 					foreach ($suggestOptionalPaths as $suggestOptionalPath) {
-						if ($baselinePathHelper === null) {
-							$errorOutput->writeLineFormatted(sprintf("\t\t\t- <fg=cyan>%s (?)</>", $suggestOptionalPath));
-							continue;
-						}
-
-						$errorOutput->writeLineFormatted(sprintf("\t\t\t- <fg=cyan>%s (?)</>", $baselinePathHelper->getRelativePath($suggestOptionalPath)));
+						$example[] = sprintf("\t\t\t- %s (?)", $baselinePathHelper === null ? $suggestOptionalPath : $baselinePathHelper->getRelativePath($suggestOptionalPath));
 					}
 				}
-				$errorOutput->writeLineFormatted('');
+				$message = $message
+					->withHint('If the excluded path can sometimes exist, append <fg=cyan>(?)</> to its config entry to mark it as optional:')
+					->withExample(implode("\n", $example));
 			}
+			$errorOutput->getStyle()->message($message);
 
 			throw new InceptionNotSuccessfulException();
 		} catch (ValidationException $e) {
-			foreach ($e->getMessages() as $message) {
-				$errorOutput->writeLineFormatted('<error>Invalid configuration:</error>');
-				$errorOutput->writeLineFormatted($message);
-			}
+			$errorOutput->getStyle()->message(Message::error('Invalid configuration')->withList($e->getMessages()));
 			throw new InceptionNotSuccessfulException();
 		} catch (ServiceCreationException $e) {
-			$matches = Strings::match($e->getMessage(), '#Service of type (?<serviceType>[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*[a-zA-Z0-9_\x7f-\xff]): Service of type (?<parserServiceType>[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*[a-zA-Z0-9_\x7f-\xff]) needed by \$(?<parameterName>[a-zA-Z_\x7f-\xff][a-zA-Z_0-9\x7f-\xff]*) in (?<methodName>[a-zA-Z_\x7f-\xff][a-zA-Z_0-9\x7f-\xff]*)\(\)#');
+			$matches = Strings::match($e->getMessage(), '#Service of type (?<serviceType>[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*[a-zA-Z0-9_\x7f-\xff]): Service of type (?<parserServiceType>[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*[a-zA-Z0-9_\x7f-\xff]) required by \$(?<parameterName>[a-zA-Z_\x7f-\xff][a-zA-Z_0-9\x7f-\xff]*) in (?:[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\\\\]*::)?(?<methodName>[a-zA-Z_\x7f-\xff][a-zA-Z_0-9\x7f-\xff]*)\(\)#');
 			if ($matches === null) {
 				throw $e;
 			}
@@ -455,34 +455,25 @@ final class CommandHelper
 				throw $e;
 			}
 
-			$errorOutput->writeLineFormatted('<error>Invalid configuration:</error>');
-			$errorOutput->writeLineFormatted(sprintf("Service of type <fg=cyan>%s</> is no longer autowired.\n", $matches['parserServiceType']));
-			$errorOutput->writeLineFormatted('You need to choose one of the following services');
-			$errorOutput->writeLineFormatted(sprintf('and use it in the %s argument of your service <fg=cyan>%s</>:', $matches['parameterName'], $matches['serviceType']));
-			$errorOutput->writeLineFormatted('* <fg=cyan>defaultAnalysisParser</> (if you\'re parsing files from analysed paths)');
-			$errorOutput->writeLineFormatted('* <fg=cyan>currentPhpVersionSimpleDirectParser</> (in most other situations)');
-
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted('After fixing this problem, your configuration will look something like this:');
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted('-');
-			$errorOutput->writeLineFormatted(sprintf("\tclass: %s", $matches['serviceType']));
-			$errorOutput->writeLineFormatted(sprintf("\targuments:"));
-			$errorOutput->writeLineFormatted(sprintf("\t\t%s: @defaultAnalysisParser", $matches['parameterName']));
-			$errorOutput->writeLineFormatted('');
+			$errorOutput->getStyle()->message(
+				Message::error(sprintf('Service of type %s is no longer autowired.', $matches['parserServiceType']))
+					->withDetails(
+						sprintf('Choose one of these services for the $%s argument of your service %s:', $matches['parameterName'], $matches['serviceType']),
+						"defaultAnalysisParser                if you're parsing files from analysed paths\ncurrentPhpVersionSimpleDirectParser  in most other situations",
+					)
+					->withHint('After fixing this problem, your configuration will look something like this:')
+					->withExample(sprintf("-\n\tclass: %s\n\targuments:\n\t\t%s: @defaultAnalysisParser", $matches['serviceType'], $matches['parameterName'])),
+			);
 
 			throw new InceptionNotSuccessfulException();
 		} catch (DuplicateIncludedFilesException $e) {
-			$format = "<error>These files are included multiple times:</error>\n- %s";
-			if (count($e->getFiles()) === 1) {
-				$format = "<error>This file is included multiple times:</error>\n- %s";
-			}
-			$errorOutput->writeLineFormatted(sprintf($format, implode("\n- ", $e->getFiles())));
+			$message = Message::error(count($e->getFiles()) === 1 ? 'This file is included multiple times' : 'These files are included multiple times')
+				->withList($e->getFiles());
 
 			if (class_exists('PHPStan\ExtensionInstaller\GeneratedConfig')) {
-				$errorOutput->writeLineFormatted('');
-				$errorOutput->writeLineFormatted('It can lead to unexpected results. If you\'re using phpstan/extension-installer, make sure you have removed corresponding neon files from your project config file.');
+				$message = $message->withHint('It can lead to unexpected results. If you\'re using phpstan/extension-installer, make sure you have removed corresponding neon files from your project config file.');
 			}
+			$errorOutput->getStyle()->message($message);
 
 			throw new InceptionNotSuccessfulException();
 		}
@@ -497,16 +488,11 @@ final class CommandHelper
 		/** @var bool|null $customRulesetUsed */
 		$customRulesetUsed = $container->getParameter('customRulesetUsed');
 		if ($customRulesetUsed === null) {
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted('<comment>No rules detected</comment>');
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted('You have the following choices:');
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted('* while running the analyse option, use the <info>--level</info> option to adjust your rule level - the higher the stricter');
-			$errorOutput->writeLineFormatted('');
-			$errorOutput->writeLineFormatted(sprintf('* create your own <info>custom ruleset</info> by selecting which rules you want to check by copying the service definitions from the built-in config level files in <options=bold>%s</>.', $currentWorkingDirectoryFileHelper->normalizePath(__DIR__ . '/../../conf')));
-			$errorOutput->writeLineFormatted('  * in this case, don\'t forget to define parameter <options=bold>customRulesetUsed</> in your config file.');
-			$errorOutput->writeLineFormatted('');
+			$errorOutput->getStyle()->message(
+				Message::error('No rules detected')
+					->withHint('Set your rule level with the <fg=cyan>--level</> option or the <fg=cyan>level</> parameter - the higher the stricter.')
+					->withHint(sprintf('Or create a custom ruleset by copying service definitions from the level files in %s and set <fg=cyan>customRulesetUsed: true</> in your configuration file.', $currentWorkingDirectoryFileHelper->normalizePath(__DIR__ . '/../../conf'))),
+			);
 			throw new InceptionNotSuccessfulException();
 		} elseif ($customRulesetUsed) {
 			$defaultLevelUsed = false;
@@ -541,12 +527,23 @@ final class CommandHelper
 			require_once __DIR__ . '/../../stubs/runtime/Enum/ReflectionEnumBackedCase.php';
 		}
 
+		// the result cache hashes them long before they run
+		foreach ($container->getParameter('bootstrapFiles') as $bootstrapFile) {
+			if (is_file($bootstrapFile)) {
+				continue;
+			}
+
+			$errorOutput->getStyle()->message(Message::error('Bootstrap file does not exist.')->withDetails($bootstrapFile));
+
+			throw new InceptionNotSuccessfulException();
+		}
+
 		foreach ($container->getParameter('scanFiles') as $scannedFile) {
 			if (is_file($scannedFile)) {
 				continue;
 			}
 
-			$errorOutput->writeLineFormatted(sprintf('Scanned file %s does not exist.', $scannedFile));
+			$errorOutput->getStyle()->message(Message::error('Scanned file does not exist.')->withDetails($scannedFile));
 
 			throw new InceptionNotSuccessfulException();
 		}
@@ -556,7 +553,7 @@ final class CommandHelper
 				continue;
 			}
 
-			$errorOutput->writeLineFormatted(sprintf('Scanned directory %s does not exist.', $scannedDirectory));
+			$errorOutput->getStyle()->message(Message::error('Scanned directory does not exist.')->withDetails($scannedDirectory));
 
 			throw new InceptionNotSuccessfulException();
 		}
@@ -564,7 +561,7 @@ final class CommandHelper
 		$alreadyAddedStubFiles = [];
 		foreach ($container->getParameter('stubFiles') as $stubFile) {
 			if (array_key_exists($stubFile, $alreadyAddedStubFiles)) {
-				$errorOutput->writeLineFormatted(sprintf('Stub file %s is added multiple times.', $stubFile));
+				$errorOutput->getStyle()->message(Message::error('Stub file is added multiple times.')->withDetails($stubFile));
 
 				throw new InceptionNotSuccessfulException();
 			}
@@ -575,7 +572,7 @@ final class CommandHelper
 				continue;
 			}
 
-			$errorOutput->writeLineFormatted(sprintf('Stub file %s does not exist.', $stubFile));
+			$errorOutput->getStyle()->message(Message::error('Stub file does not exist.')->withDetails($stubFile));
 
 			throw new InceptionNotSuccessfulException();
 		}
@@ -590,7 +587,10 @@ final class CommandHelper
 
 		$filesCallback = static function () use ($currentWorkingDirectoryFileHelper, $configStubFiles, $fileFinder, $pathRoutingParser, $paths, $errorOutput): array {
 			if (count($paths) === 0) {
-				$errorOutput->writeLineFormatted('At least one path must be specified to analyse.');
+				$errorOutput->getStyle()->message(
+					Message::error('At least one path must be specified to analyse.')
+						->withHint('Pass it as an argument, or set <fg=cyan>paths</> in your configuration file.'),
+				);
 				throw new InceptionNotSuccessfulException();
 			}
 			$fileFinderResult = $fileFinder->findFilesCached($paths);
@@ -632,7 +632,7 @@ final class CommandHelper
 	): void
 	{
 		if (!is_file($file)) {
-			$errorOutput->writeLineFormatted(sprintf('Bootstrap file %s does not exist.', $file));
+			$errorOutput->getStyle()->message(Message::error('Bootstrap file does not exist.')->withDetails($file));
 			throw new InceptionNotSuccessfulException();
 		}
 		try {
@@ -640,11 +640,12 @@ final class CommandHelper
 				require_once $file;
 			})($file);
 		} catch (Throwable $e) {
-			$errorOutput->writeLineFormatted(sprintf('%s thrown in %s on line %d while loading bootstrap file %s: %s', get_class($e), $e->getFile(), $e->getLine(), $file, $e->getMessage()));
-
+			$message = Message::error(sprintf('%s thrown while loading bootstrap file.', get_class($e)))
+				->withDetails(sprintf("%s\n%s:%d", $e->getMessage(), $e->getFile(), $e->getLine()));
 			if ($debugEnabled) {
-				$errorOutput->writeLineFormatted($e->getTraceAsString());
+				$message = $message->withDetails($e->getTraceAsString());
 			}
+			$errorOutput->getStyle()->message($message);
 
 			throw new InceptionNotSuccessfulException();
 		}

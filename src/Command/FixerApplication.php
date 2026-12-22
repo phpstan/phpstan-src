@@ -42,6 +42,7 @@ use React\Socket\ConnectionInterface;
 use React\Socket\TcpServer;
 use Symfony\Component\Console\Helper\ProgressBar;
 use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\OutputInterface;
 use Throwable;
 use function array_merge;
@@ -61,6 +62,7 @@ use function rename;
 use function sha1;
 use function sprintf;
 use function substr;
+use function ucfirst;
 use function unlink;
 use const JSON_INVALID_UTF8_IGNORE;
 use const PHP_BINARY;
@@ -357,7 +359,7 @@ final class FixerApplication
 			if ($exitCode === 0) {
 				return;
 			}
-			$output->writeln(sprintf('<fg=red>PHPStan Pro process exited with code %d.</>', $exitCode));
+			self::printMessage($output, Message::error(sprintf('PHPStan Pro process exited with code %d.', $exitCode)));
 			@unlink($this->proTmpDir . '/phar-info.json');
 		});
 	}
@@ -479,7 +481,7 @@ final class FixerApplication
 		$restart = $this->restartRequested;
 		$this->restartRequested = false;
 		if ($restart) {
-			$output->writeln(sprintf('<fg=red>%s</>', $message));
+			self::printMessage($output, Message::fromText(Message::ERROR, $message));
 		}
 		$this->fixerEncoder?->write(['action' => 'updateFailed', 'data' => [
 			'message' => $message,
@@ -557,7 +559,7 @@ final class FixerApplication
 				@rename($backupPath, $pharPath);
 			}
 			$this->updateFailureAfterRestart = sprintf('Could not replace the PHPStan Pro PHAR in %s.', $this->proTmpDir);
-			$output->writeln(sprintf('<fg=red>%s</>', $this->updateFailureAfterRestart));
+			self::printMessage($output, Message::error($this->updateFailureAfterRestart));
 			$this->startFixerProcess($previousCommand, $this->webPort, $loop, $output, $serverPort);
 			return;
 		}
@@ -597,7 +599,7 @@ final class FixerApplication
 		}
 
 		$this->updateFailureAfterRestart = sprintf('The updated PHPStan Pro did not start (exit code %s), the previous version runs again.', $exitCode ?? 'none');
-		$output->writeln(sprintf('<fg=red>%s</>', $this->updateFailureAfterRestart));
+		self::printMessage($output, Message::error($this->updateFailureAfterRestart));
 		$this->startFixerProcess($previous['command'], $this->webPort, $loop, $output, $serverPort);
 	}
 
@@ -663,7 +665,7 @@ final class FixerApplication
 		try {
 			DirectoryCreator::ensureDirectoryExists($this->proTmpDir, 0777);
 		} catch (DirectoryCreatorException $e) {
-			$output->writeln($e->getMessage());
+			self::printMessage($output, Message::error($e->getMessage()));
 			throw new FixerProcessException();
 		}
 
@@ -688,8 +690,7 @@ final class FixerApplication
 		} catch (Throwable $e) {
 			@unlink($pharPath);
 			@unlink($infoPath);
-			$output->writeln('<fg=red>PHPStan Pro PHAR signature is corrupted.</>');
-			$output->writeln(sprintf('%s: %s', get_class($e), $e->getMessage()));
+			self::printMessage($output, Message::error('PHPStan Pro PHAR signature is corrupted.')->withDetails(sprintf('%s: %s', get_class($e), $e->getMessage())));
 
 			throw new FixerProcessException();
 		}
@@ -697,8 +698,7 @@ final class FixerApplication
 		if ($phar->getSignature()['hash_type'] !== 'OpenSSL') {
 			@unlink($pharPath);
 			@unlink($infoPath);
-			$output->writeln('<fg=red>PHPStan Pro PHAR signature is corrupted.</>');
-			$output->writeln(sprintf('Wrong hash type: %s', $phar->getSignature()['hash_type']));
+			self::printMessage($output, Message::error('PHPStan Pro PHAR signature is corrupted.')->withDetails(sprintf('Wrong hash type: %s', $phar->getSignature()['hash_type'])));
 
 			throw new FixerProcessException();
 		}
@@ -842,8 +842,12 @@ final class FixerApplication
 
 	private function printDownloadError(OutputInterface $output, Throwable $e): void
 	{
-		$output->writeln(sprintf('<fg=red>Could not download the PHPStan Pro executable:</> %s', $e->getMessage()));
-		$output->writeln('');
+		self::printMessage($output, Message::error('Could not download the PHPStan Pro executable.')->withDetails(ucfirst(self::describeHttpFailure($e)) . '.'));
+	}
+
+	private static function printMessage(OutputInterface $output, Message $message): void
+	{
+		(new ErrorsConsoleStyle(new StringInput(''), $output))->message($message);
 	}
 
 	/**

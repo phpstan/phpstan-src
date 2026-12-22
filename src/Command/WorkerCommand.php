@@ -15,7 +15,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 use function is_array;
 use function is_bool;
 use function is_string;
-use function sprintf;
 
 final class WorkerCommand extends Command
 {
@@ -133,7 +132,7 @@ final class WorkerCommand extends Command
 			try {
 				[$analysedFiles] = $inceptionResult->getFiles();
 			} catch (PathNotFoundException $e) {
-				$inceptionResult->getErrorOutput()->writeLineFormatted(sprintf('<error>%s</error>', $e->getMessage()));
+				$inceptionResult->getErrorOutput()->getStyle()->message(Message::error('Path to analyse does not exist.')->withDetails($e->getPath()));
 				return 1;
 			} catch (InceptionNotSuccessfulException) {
 				return 1;

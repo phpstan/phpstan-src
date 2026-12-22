@@ -98,8 +98,7 @@ final class ClearResultCacheCommand extends Command
 		$resultCacheClearer = $container->getByType(ResultCacheClearer::class);
 		$path = $resultCacheClearer->clear();
 
-		$output->writeln('<info>Result cache cleared from directory:</info>');
-		$output->writeln($path);
+		$inceptionResult->getStdOutput()->getStyle()->message(Message::success('Result cache cleared from directory')->withDetails($path));
 
 		return 0;
 	}

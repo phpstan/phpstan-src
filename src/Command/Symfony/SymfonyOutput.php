@@ -22,16 +22,28 @@ final class SymfonyOutput implements Output
 	public function writeFormatted(string $message): void
 	{
 		$this->symfonyOutput->write($message, false, OutputInterface::OUTPUT_NORMAL);
+		$this->setEndsWithBlankLine(false);
 	}
 
 	public function writeLineFormatted(string $message): void
 	{
 		$this->symfonyOutput->writeln($message, OutputInterface::OUTPUT_NORMAL);
+		$this->setEndsWithBlankLine($message === '');
 	}
 
 	public function writeRaw(string $message): void
 	{
 		$this->symfonyOutput->write($message, false, OutputInterface::OUTPUT_RAW);
+		$this->setEndsWithBlankLine(false);
+	}
+
+	private function setEndsWithBlankLine(bool $endsWithBlankLine): void
+	{
+		if (!$this->style instanceof SymfonyStyle) {
+			return;
+		}
+
+		$this->style->setEndsWithBlankLine($endsWithBlankLine);
 	}
 
 	public function getStyle(): OutputStyle

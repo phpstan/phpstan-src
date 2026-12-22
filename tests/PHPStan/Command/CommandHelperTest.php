@@ -15,6 +15,7 @@ use function realpath;
 use function rewind;
 use function stream_get_contents;
 use const DIRECTORY_SEPARATOR;
+use const PHP_EOL;
 
 #[Group('exec')]
 #[CoversNothing]
@@ -55,6 +56,30 @@ class CommandHelperTest extends TestCase
 				'is missing or is not readable',
 				__DIR__ . '/data/containsNonexistent.neon',
 				null,
+				[],
+				true,
+			],
+			[
+				'',
+				' [ERROR] Configuration file cannot be loaded.' . PHP_EOL . '         Error while loading ',
+				__DIR__ . '/data/syntaxError.neon',
+				null,
+				[],
+				true,
+			],
+			[
+				'',
+				' [ERROR] Bootstrap file does not exist.' . PHP_EOL . '         ' . __DIR__ . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'nonexistent.php' . PHP_EOL,
+				__DIR__ . '/data/missingBootstrapFile.neon',
+				'0',
+				[],
+				true,
+			],
+			[
+				'',
+				' [ERROR] Service of type PHPStan\Parser\Parser is no longer autowired.',
+				__DIR__ . '/data/parserService.neon',
+				'0',
 				[],
 				true,
 			],

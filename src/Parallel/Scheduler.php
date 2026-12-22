@@ -7,6 +7,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Diagnose\DiagnoseExtension;
 use function array_chunk;
+use function array_combine;
 use function array_fill;
 use function array_keys;
 use function array_map;
@@ -101,7 +102,7 @@ final class Scheduler implements DiagnoseExtension
 		[$maximumNumberOfProcesses, $decision] = $this->resolveMaximumNumberOfProcesses($cpuCores);
 		$usedNumberOfProcesses = min($numberOfProcesses, $maximumNumberOfProcesses);
 
-		$costs = $this->estimateCosts($files, $fileSizeCallback, $analysisTimes);
+		[$costs, $costsMeasured] = $this->estimateCosts($files, $fileSizeCallback, $analysisTimes);
 		[$queues, $jobCosts] = $this->createQueues($files, $costs, $usedNumberOfProcesses, $evenJobsCount);
 		$jobsCount = 0;
 		foreach ($queues as $queue) {
@@ -109,7 +110,7 @@ final class Scheduler implements DiagnoseExtension
 		}
 		$this->storedData = [$cpuCores, count($files), $jobsCount, $usedNumberOfProcesses, $decision];
 
-		return new Schedule($usedNumberOfProcesses, $queues, $jobCosts);
+		return new Schedule($usedNumberOfProcesses, $queues, $jobCosts, array_combine($files, $costs), $costsMeasured);
 	}
 
 	/**
@@ -128,7 +129,7 @@ final class Scheduler implements DiagnoseExtension
 	 * @param list<string> $files
 	 * @param callable(string): int $fileSizeCallback
 	 * @param array<string, array{int, int, int}> $analysisTimes
-	 * @return list<int>
+	 * @return array{list<int>, bool} the costs, and whether they are microseconds
 	 */
 	private function estimateCosts(array $files, callable $fileSizeCallback, array $analysisTimes): array
 	{
@@ -148,7 +149,8 @@ final class Scheduler implements DiagnoseExtension
 			$measuredSize += $size + $traitsSize;
 		}
 
-		$microsecondsPerByte = $measuredTime > 0 && $measuredSize > 0 ? $measuredTime / $measuredSize : 1;
+		$costsMeasured = $measuredTime > 0 && $measuredSize > 0;
+		$microsecondsPerByte = $costsMeasured ? $measuredTime / $measuredSize : 1;
 		$costs = [];
 		foreach ($files as $i => $file) {
 			if (isset($analysisTimes[$file])) {
@@ -160,7 +162,7 @@ final class Scheduler implements DiagnoseExtension
 			$costs[] = max(1, (int) round($sizes[$i] * $microsecondsPerByte));
 		}
 
-		return $costs;
+		return [$costs, $costsMeasured];
 	}
 
 	/**

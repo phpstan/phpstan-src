@@ -20,10 +20,12 @@ use function array_unshift;
 use function count;
 use function explode;
 use function implode;
+use function intdiv;
 use function is_array;
 use function is_string;
 use function min;
 use function preg_match_all;
+use function round;
 use function rtrim;
 use function sprintf;
 use function str_repeat;
@@ -31,6 +33,7 @@ use function str_replace;
 use function strlen;
 use function strspn;
 use function substr;
+use function time;
 use const DIRECTORY_SEPARATOR;
 
 final class ErrorsConsoleStyle extends SymfonyStyle
@@ -38,9 +41,17 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 
 	public const OPTION_NO_PROGRESS = 'no-progress';
 
+	/** Unlike Symfony's %estimated%, which only counts the steps, comes from progressRemainingTime() */
+	private const ESTIMATED_PLACEHOLDER = 'estimated_total';
+
+	/** Unlike Symfony's %elapsed%, does not round down to whole minutes */
+	private const ELAPSED_PLACEHOLDER = 'elapsed_time';
+
 	private bool $showProgress;
 
 	private ProgressBar $progressBar;
+
+	private bool $hasRemainingTime = false;
 
 	private ?bool $isCiDetected = null;
 
@@ -336,6 +347,9 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 	public function createProgressBar(int $max = 0): ProgressBar
 	{
 		$this->progressBar = parent::createProgressBar($max);
+		ProgressBar::setPlaceholderFormatterDefinition(self::ELAPSED_PLACEHOLDER, static fn (ProgressBar $bar): string => self::formatTime(time() - $bar->getStartTime()));
+		$this->progressBar->setMessage('', self::ESTIMATED_PLACEHOLDER);
+		$this->hasRemainingTime = false;
 
 		$format = $this->getProgressBarFormat();
 		if ($format !== null) {
@@ -362,27 +376,19 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 
 	private function getProgressBarFormat(): ?string
 	{
+		$format = ProgressBar::getFormatDefinition(ProgressBar::FORMAT_NORMAL);
+		$elapsed = sprintf(' %%%s:6s%%', self::ELAPSED_PLACEHOLDER);
 		switch ($this->getVerbosity()) {
 			case OutputInterface::VERBOSITY_NORMAL:
-				$formatName = ProgressBar::FORMAT_NORMAL;
-				break;
+				return $format;
 			case OutputInterface::VERBOSITY_VERBOSE:
-				$formatName = ProgressBar::FORMAT_VERBOSE;
-				break;
+				return $format . $elapsed;
 			case OutputInterface::VERBOSITY_VERY_VERBOSE:
 			case OutputInterface::VERBOSITY_DEBUG:
-				$formatName = ProgressBar::FORMAT_VERY_VERBOSE;
-				break;
+				return $format . $elapsed . sprintf('%%%s:-7s%%', self::ESTIMATED_PLACEHOLDER);
 			default:
-				$formatName = null;
-				break;
+				return null;
 		}
-
-		if ($formatName === null) {
-			return null;
-		}
-
-		return ProgressBar::getFormatDefinition($formatName);
 	}
 
 	#[Override]
@@ -405,12 +411,62 @@ final class ErrorsConsoleStyle extends SymfonyStyle
 		parent::progressAdvance($step);
 	}
 
+	public function progressRemainingTime(float $seconds): void
+	{
+		if (!$this->showProgress) {
+			return;
+		}
+
+		$this->setEstimatedTime($seconds);
+		if ($this->hasRemainingTime) {
+			return;
+		}
+
+		// the first estimate can come long before the first progress
+		$this->hasRemainingTime = true;
+		if ($this->isCiDetected() || AgentDetector::isRunningInAgent()) {
+			return;
+		}
+
+		$this->progressBar->display();
+	}
+
+	private function setEstimatedTime(float $remainingSeconds): void
+	{
+		$estimatedTime = time() - $this->progressBar->getStartTime() + $remainingSeconds;
+		$this->progressBar->setMessage('/' . self::formatTime((int) round($estimatedTime)), self::ESTIMATED_PLACEHOLDER);
+	}
+
+	private static function formatTime(int $seconds): string
+	{
+		if ($seconds < 1) {
+			return '< 1 sec';
+		}
+
+		$minutes = intdiv($seconds, 60);
+		$units = $minutes >= 60
+			? ['hr' => intdiv($minutes, 60), 'min' => $minutes % 60]
+			: ['min' => $minutes, 'sec' => $seconds % 60];
+		$parts = [];
+		foreach ($units as $unit => $value) {
+			if ($value === 0) {
+				continue;
+			}
+
+			$parts[] = sprintf('%d %s%s', $value, $unit, $value > 1 ? 's' : '');
+		}
+
+		return implode(' ', $parts);
+	}
+
 	#[Override]
 	public function progressFinish(): void
 	{
 		if (!$this->showProgress) {
 			return;
 		}
+
+		$this->setEstimatedTime(0);
 		parent::progressFinish();
 		$this->terminal->isProgressShown = false;
 	}

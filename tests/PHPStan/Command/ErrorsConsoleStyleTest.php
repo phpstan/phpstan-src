@@ -2,9 +2,14 @@
 
 namespace PHPStan\Command;
 
+use Closure;
 use Override;
 use PHPStan\Internal\AgentDetector;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Input\InputDefinition;
+use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Input\StringInput;
 use Symfony\Component\Console\Output\StreamOutput;
 use function array_map;
@@ -179,6 +184,60 @@ class ErrorsConsoleStyleTest extends TestCase
 
 		// the table pads its cells
 		return implode("\n", array_map(static fn (string $line): string => rtrim($line), explode("\n", str_replace(["\r\n", "\r"], "\n", $contents))));
+	}
+
+	public static function dataVeryVerboseProgress(): iterable
+	{
+		// the clock can move to the next second during the test
+		yield [85.0, '1 min 2[56] secs'];
+		yield [120.0, '2 mins(?: 1 sec)?'];
+		yield [59.0, '(?:59 secs|1 min)'];
+		yield [7500.0, '2 hrs 5 mins'];
+		yield [3600.0, '1 hr'];
+	}
+
+	#[DataProvider('dataVeryVerboseProgress')]
+	public function testVeryVerboseProgressShowsTheEstimatedTimeOnceItIsKnown(float $remainingTime, string $expectedEstimate): void
+	{
+		$lines = $this->renderProgressLines(StreamOutput::VERBOSITY_VERY_VERBOSE, static function (ErrorsConsoleStyle $style) use ($remainingTime): void {
+			$style->progressStart(4);
+			$style->progressAdvance(2);
+			$style->progressRemainingTime($remainingTime);
+			$style->progressAdvance(2);
+			$style->progressFinish();
+		});
+
+		$elapsed = '(?:< 1 sec|\d+ secs?)';
+		self::assertCount(4, $lines);
+		self::assertMatchesRegularExpression('~ 0% +' . $elapsed . ' +$~', $lines[0]);
+		self::assertMatchesRegularExpression('~ 50% +' . $elapsed . '/' . $expectedEstimate . ' *$~', $lines[1]);
+		self::assertMatchesRegularExpression('~ 100% +' . $elapsed . '/' . $elapsed . '\s*$~', $lines[3]);
+	}
+
+	public function testVerboseProgressShowsOnlyTheElapsedTime(): void
+	{
+		$lines = $this->renderProgressLines(StreamOutput::VERBOSITY_VERBOSE, static function (ErrorsConsoleStyle $style): void {
+			$style->progressStart(4);
+			$style->progressRemainingTime(85.0);
+		});
+
+		self::assertMatchesRegularExpression('~ 0% +(?:< 1 sec|\d+ secs?)$~', $lines[0]);
+	}
+
+	/**
+	 * @param Closure(ErrorsConsoleStyle): void $callback
+	 * @return list<string>
+	 */
+	private function renderProgressLines(int $verbosity, Closure $callback): array
+	{
+		$stream = fopen('php://memory', 'w+');
+		self::assertNotFalse($stream);
+
+		$callback(new ErrorsConsoleStyle(new ArrayInput([], new InputDefinition([
+			new InputOption(ErrorsConsoleStyle::OPTION_NO_PROGRESS),
+		])), new StreamOutput($stream, $verbosity, true)));
+
+		return explode("\033[1G\033[2K", self::getContents($stream));
 	}
 
 	private function renderProgressOutput(bool $isAgent): string

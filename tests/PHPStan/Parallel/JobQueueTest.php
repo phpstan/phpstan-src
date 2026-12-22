@@ -18,7 +18,7 @@ class JobQueueTest extends TestCase
 			[10, 1],
 			[5],
 			[2, 2, 2],
-		]));
+		], [], false));
 
 		$this->assertSame(['c.php'], $queue->take(1));
 		$this->assertSame(['a.php'], $queue->take(1));

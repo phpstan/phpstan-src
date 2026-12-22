@@ -37,6 +37,7 @@ use function count;
 use function defined;
 use function escapeshellarg;
 use function getenv;
+use function hrtime;
 use function ini_get;
 use function intdiv;
 use function max;
@@ -81,7 +82,7 @@ final class ParallelAnalyser
 
 	/**
 	 * @param string[] $allAnalysedFiles
-	 * @param Closure(int, list<string>=): void|null $postFileCallback
+	 * @param Closure(int, list<string>, float|null): void|null $postFileCallback called once before the first job and then after every job, with the number of files analysed since the last call, the processed files, and the estimated remaining time in seconds
 	 * @param (callable(list<Error>, list<Error>, string[]): void)|null $onFileAnalysisHandler
 	 * @param Output|null $errorOutput where spawned workers report what they run with at -vvv; null when nobody is listening
 	 * @return PromiseInterface<AnalyserResult>
@@ -101,6 +102,10 @@ final class ParallelAnalyser
 	): PromiseInterface
 	{
 		$jobs = new JobQueue($schedule);
+		$remainingTimeEstimator = new RemainingTimeEstimator($schedule);
+		if ($postFileCallback !== null) {
+			$postFileCallback(0, [], $remainingTimeEstimator->getRemainingTime(self::getTime()));
+		}
 		// which queue a worker takes its jobs from, by its identifier
 		/** @var array<string, int> $homeQueues */
 		$homeQueues = [];
@@ -206,13 +211,13 @@ final class ParallelAnalyser
 				analysisTimes: $analysisTimes,
 			));
 		});
-		$server->on('connection', function (ConnectionInterface $connection) use ($jobs, &$homeQueues, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
+		$server->on('connection', function (ConnectionInterface $connection) use ($jobs, $remainingTimeEstimator, &$homeQueues, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
 			// phpcs:disable SlevomatCodingStandard.Namespaces.ReferenceUsedNamesOnly
 			$jsonInvalidUtf8Ignore = defined('JSON_INVALID_UTF8_IGNORE') ? JSON_INVALID_UTF8_IGNORE : 0;
 			// phpcs:enable
 			$decoder = new Decoder($connection, true, options: $jsonInvalidUtf8Ignore, maxlength: $this->decoderBufferSize);
 			$encoder = new Encoder($connection, $jsonInvalidUtf8Ignore);
-			$decoder->on('data', function (array $data) use ($jobs, &$homeQueues, $decoder, $encoder, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
+			$decoder->on('data', function (array $data) use ($jobs, $remainingTimeEstimator, &$homeQueues, $decoder, $encoder, $arenaName, $expectedWorkerCount, &$helloCount, $errorOutput, $useFork): void {
 				if ($data['action'] !== 'hello') {
 					return;
 				}
@@ -248,6 +253,7 @@ final class ParallelAnalyser
 					return;
 				}
 
+				$remainingTimeEstimator->jobStarted($identifier, $job, self::getTime());
 				$process->request(['action' => 'analyse', 'files' => $job]);
 			});
 		});
@@ -279,7 +285,7 @@ final class ParallelAnalyser
 			$this->preForkDirectorySymbolScanner->scanBeforeFork();
 		}
 
-		$startWorker = function (int $homeQueue) use (&$startWorker, &$homeQueues, $serverPort, $arenaName, $tmpFile, $insteadOfFile, $useFork, $loop, $server, $allAnalysedFiles, $mainScript, $projectConfigFile, $input, $handleError, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, &$someChildEnded, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
+		$startWorker = function (int $homeQueue) use (&$startWorker, &$homeQueues, $serverPort, $arenaName, $tmpFile, $insteadOfFile, $useFork, $loop, $server, $allAnalysedFiles, $mainScript, $projectConfigFile, $input, $handleError, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $remainingTimeEstimator, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, &$someChildEnded, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
 			$processIdentifier = Random::generate();
 			$homeQueues[$processIdentifier] = $homeQueue;
 			$commandOptions = [
@@ -315,7 +321,7 @@ final class ParallelAnalyser
 				$insteadOfFile,
 				$input,
 			);
-			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $homeQueue, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, $startWorker, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
+			$process->start(function (array $json) use ($process, &$internalErrors, &$errors, &$filteredPhpErrors, &$allPhpErrors, &$locallyIgnoredErrors, &$linesToIgnore, &$unmatchedLineIgnores, &$collectedData, &$spool, &$dependencies, &$usedTraitDependencies, &$valueDependencies, &$packageDependencies, &$exportedNodes, &$peakMemoryUsages, $jobs, $homeQueue, $remainingTimeEstimator, $postFileCallback, &$internalErrorsCount, &$reachedInternalErrorsCountLimit, $processIdentifier, $onFileAnalysisHandler, &$allProcessedFiles, &$analysisTimes, $startWorker, $memoryLimit, &$largestJobGrowth, &$restartedWorkersCount, $errorOutput): void {
 				$fileErrors = [];
 				foreach ($json['errors'] as $jsonError) {
 					$fileErrors[] = Error::decode($jsonError);
@@ -434,8 +440,10 @@ final class ParallelAnalyser
 					$analysisTimes[$file] = $analysisTime;
 				}
 
+				$now = self::getTime();
+				$remainingTimeEstimator->jobFinished($processIdentifier, $json['analysisTimes'], $now);
 				if ($postFileCallback !== null) {
-					$postFileCallback(count($json['files']), $json['processedFiles']);
+					$postFileCallback(count($json['files']), $json['processedFiles'], $remainingTimeEstimator->getRemainingTime($now));
 				}
 
 				$previousPeak = $peakMemoryUsages[$processIdentifier] ?? null;
@@ -484,6 +492,7 @@ final class ParallelAnalyser
 					return;
 				}
 
+				$remainingTimeEstimator->jobStarted($processIdentifier, $job, $now);
 				$process->request(['action' => 'analyse', 'files' => $job]);
 			}, $handleError, function ($exitCode, string $output, ?int $termSignal) use (&$someChildEnded, &$internalErrors, &$internalErrorsCount, $processIdentifier): void {
 				// The main process is not sampled here any more: its own peak comes
@@ -566,6 +575,11 @@ final class ParallelAnalyser
 		}
 
 		return $deferred->promise();
+	}
+
+	private static function getTime(): float
+	{
+		return hrtime(true) / 1_000_000_000;
 	}
 
 	/**

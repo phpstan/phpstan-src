@@ -41,7 +41,7 @@ final class AnalyserRunner
 	 * @param string[] $files
 	 * @param string[] $allAnalysedFiles
 	 * @param Closure(string $file): void|null $preFileCallback
-	 * @param Closure(int, list<string>=): void|null $postFileCallback
+	 * @param Closure(int, list<string>=, float|null=): void|null $postFileCallback
 	 * @throws InceptionNotSuccessfulException
 	 */
 	public function runAnalyser(

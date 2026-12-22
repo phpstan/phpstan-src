@@ -1,0 +1,19 @@
+{
+	"repositories": [
+		{
+			"type": "path",
+			"url": "./library",
+			"options": {
+				"symlink": false
+			}
+		}
+	],
+	"require": {
+		"bug16069/library": "*"
+	},
+	"autoload": {
+		"psr-4": {
+			"Bug16069\\": "extension/"
+		}
+	}
+}

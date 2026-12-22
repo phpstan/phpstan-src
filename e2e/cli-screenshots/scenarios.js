@@ -72,7 +72,7 @@ export const scenarios = {
 		{ name: 'larastan', title: 'Laravel fails to boot', command: 'phpstan analyse -c conf/larastan.neon' },
 		{ name: 'parse-error', title: 'Syntax error in analysed code', command: 'phpstan analyse -c conf/parse-error.neon' },
 		{ name: 'oom-worker', title: 'Worker out of memory', command: 'phpstan analyse -c conf/oom.neon --memory-limit=300M' },
-		{ name: 'oom-main', title: 'Main process out of memory', command: 'phpstan analyse -c conf/oom.neon --memory-limit=300M --debug' },
+		{ name: 'oom-main', title: 'Main process out of memory', command: 'phpstan analyse -c conf/oom.neon --memory-limit=300M --debug', mask: [/(?<=tried to allocate )\d+/, '10485760'] },
 		{ name: 'killed', title: 'Worker killed by a signal', command: 'phpstan analyse -c conf/killed.neon' },
 		{ name: 'exits', title: 'Worker exits', command: 'phpstan analyse -c conf/exits.neon' },
 		{ name: 'baseline-internal', title: 'Baseline with an internal error', command: 'phpstan analyse -c conf/throwing.neon -b' },

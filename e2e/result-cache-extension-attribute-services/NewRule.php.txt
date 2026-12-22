@@ -1,0 +1,28 @@
+<?php declare(strict_types = 1);
+
+namespace ResultCacheE2EAttributeServices;
+
+use PhpParser\Node;
+use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\RegisteredRule;
+use PHPStan\Rules\Rule;
+use PHPStan\Rules\RuleErrorBuilder;
+
+/**
+ * @implements Rule<Node\Stmt\Class_>
+ */
+#[RegisteredRule(level: 0)]
+class NewRule implements Rule
+{
+
+	public function getNodeType(): string
+	{
+		return Node\Stmt\Class_::class;
+	}
+
+	public function processNode(Node $node, Scope $scope): array
+	{
+		return [RuleErrorBuilder::message('the new rule reports this class')->identifier('test.newRule')->build()];
+	}
+
+}

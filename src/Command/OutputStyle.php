@@ -43,6 +43,12 @@ interface OutputStyle
 
 	public function progressAdvance(int $step = 1): void;
 
+	/**
+	 * How many seconds the progress is going to take from now on. Verbose progress
+	 * bars show no estimated time until this is called.
+	 */
+	public function progressRemainingTime(float $seconds): void;
+
 	public function progressFinish(): void;
 
 }

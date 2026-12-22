@@ -280,7 +280,10 @@ final class AnalyseApplication
 
 		if (!$debug) {
 			$preFileCallback = null;
-			$postFileCallback = static function (int $step) use ($errorOutput): void {
+			$postFileCallback = static function (int $step, array $processedFiles = [], ?float $remainingTime = null) use ($errorOutput): void {
+				if ($remainingTime !== null) {
+					$errorOutput->getStyle()->progressRemainingTime($remainingTime);
+				}
 				$errorOutput->getStyle()->progressAdvance($step);
 			};
 

@@ -96,6 +96,15 @@ final class SymfonyStyle implements OutputStyle
 		$this->symfonyStyle->progressAdvance($step);
 	}
 
+	public function progressRemainingTime(float $seconds): void
+	{
+		if (!$this->symfonyStyle instanceof ErrorsConsoleStyle) {
+			return;
+		}
+
+		$this->symfonyStyle->progressRemainingTime($seconds);
+	}
+
 	public function progressFinish(): void
 	{
 		$this->symfonyStyle->progressFinish();

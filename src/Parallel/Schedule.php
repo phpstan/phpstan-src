@@ -10,11 +10,15 @@ final class Schedule
 	/**
 	 * @param list<list<list<string>>> $queues one queue of jobs per worker (see JobQueue)
 	 * @param list<list<int>> $jobCosts the estimated cost of every job, in the shape of $queues
+	 * @param array<string, int> $fileCosts the estimated cost of every file
+	 * @param bool $costsMeasured whether the costs are microseconds based on an earlier run; they are only comparable among themselves otherwise
 	 */
 	public function __construct(
 		private int $numberOfProcesses,
 		private array $queues,
 		private array $jobCosts,
+		private array $fileCosts,
+		private bool $costsMeasured,
 	)
 	{
 	}
@@ -48,6 +52,19 @@ final class Schedule
 	public function getJobCosts(): array
 	{
 		return $this->jobCosts;
+	}
+
+	/**
+	 * @return array<string, int>
+	 */
+	public function getFileCosts(): array
+	{
+		return $this->fileCosts;
+	}
+
+	public function areCostsMeasured(): bool
+	{
+		return $this->costsMeasured;
 	}
 
 }

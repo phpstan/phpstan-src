@@ -101,6 +101,9 @@ final class CrossCheckInterfacesHelper
 
 		$check($classReflection, true);
 
+		// the closure captures itself by reference; PHPStan runs with the cycle collector disabled, so break the cycle here
+		$check = null; // phpcs:ignore SlevomatCodingStandard.Variables.UnusedVariable.UnusedVariable
+
 		return $errors;
 	}
 

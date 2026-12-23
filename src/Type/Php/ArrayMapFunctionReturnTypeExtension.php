@@ -5,6 +5,7 @@ namespace PHPStan\Type\Php;
 use PhpParser\Node;
 use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\Traverser\VoidToNullTraverser;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Parser\ArrayMapArgVisitor;
@@ -25,6 +26,7 @@ use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use function array_filter;
 use function array_map;
@@ -61,13 +63,13 @@ final class ArrayMapFunctionReturnTypeExtension implements DynamicFunctionReturn
 			if (count(array_filter($arrayArgs, static fn (Node\Arg $arg) => $arg->unpack)) === 0) {
 				$callbackValueTypes = ArrayMapCallbackParameterTypes::addPaddingNull($callbackValueTypes, $arrayTypes);
 			}
-			$valueType = $scope->getType(new FuncCall(
+			$valueType = self::voidToNull($scope->getType(new FuncCall(
 				$callback,
 				array_map(
 					static fn (Type $valueType) => new Node\Arg(new TypeExpr($valueType)),
 					$callbackValueTypes,
 				),
-			));
+			)));
 		} elseif ($callableIsNull) {
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
 			$argTypes = [];
@@ -184,12 +186,18 @@ final class ArrayMapFunctionReturnTypeExtension implements DynamicFunctionReturn
 			// (ClosureTypeResolver::$cachedTypes), so the clone starts uncached
 			$clone->setAttribute(ArrayMapArgVisitor::ATTRIBUTE_NAME, [new Node\Arg(new TypeExpr($wrappedType))]);
 
-			return $scope->getType($clone)->getCallableParametersAcceptors($scope)[0]->getReturnType();
+			return self::voidToNull($scope->getType($clone)->getCallableParametersAcceptors($scope)[0]->getReturnType());
 		}
 
-		return $scope->getType(new FuncCall($callback, [
+		return self::voidToNull($scope->getType(new FuncCall($callback, [
 			new Node\Arg(new TypeExpr($argType)),
-		]));
+		])));
+	}
+
+	/** array_map() stores the null that a call of a void callback evaluates to. */
+	private static function voidToNull(Type $type): Type
+	{
+		return TypeTraverser::map($type, new VoidToNullTraverser());
 	}
 
 	/**

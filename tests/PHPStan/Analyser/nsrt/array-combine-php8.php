@@ -93,7 +93,7 @@ function withUnionConstArraysDifferentKeyValueCount(): void
 		$b = ['apple', 'banana'];
 	}
 
-	assertType("*NEVER*", array_combine($a, $b));
+	assertType("array{2: 'apple', 3: 'banana'}", array_combine($a, $b));
 }
 
 function withUnionConstArraysDifferentArraysCount(): void

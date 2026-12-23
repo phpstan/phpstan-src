@@ -83,3 +83,16 @@ function withDifferentNumberOfElements(): void
 {
 	assertType('false', array_combine(['foo'], ['bar', 'baz']));
 }
+
+function withUnionConstArraysDifferentKeyValueCount(): void
+{
+	if (rand(0, 1)) {
+		$a = [1];
+		$b = [];
+	} else {
+		$a = ["2", "3"];
+		$b = ['apple', 'banana'];
+	}
+
+	assertType("array{2: 'apple', 3: 'banana'}|false", array_combine($a, $b));
+}

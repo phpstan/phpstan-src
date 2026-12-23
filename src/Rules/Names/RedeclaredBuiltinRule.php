@@ -24,6 +24,7 @@ use PHPStan\Reflection\SignatureMap\UnconditionalBuiltinProvider;
 use PHPStan\Rules\MultipleNodeTypesRule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\IntegerRangeType;
+use function array_map;
 use function array_unique;
 use function sprintf;
 
@@ -120,13 +121,21 @@ final class RedeclaredBuiltinRule implements MultipleNodeTypesRule
 	 */
 	private function getExistenceChecks(string $type, Name $name): array
 	{
+		$stringArgs = [new String_($name->toString()), new String_('\\' . $name->toString())];
 		if ($type === 'function') {
-			return [new FuncCall(new FullyQualified('function_exists'), [new Arg(new String_($name->toString()))])];
+			return array_map(static fn (String_ $arg): FuncCall => new FuncCall(new FullyQualified('function_exists'), [new Arg($arg)]), $stringArgs);
 		}
 
+		$nameArgs = [$stringArgs[0], new ClassConstFetch(new FullyQualified($name), 'class')];
 		$checks = [];
-		foreach (array_unique([$type . '_exists', 'class_exists']) as $functionName) {
-			foreach ([new String_($name->toString()), new ClassConstFetch(new FullyQualified($name), 'class')] as $nameArg) {
+		$typeExistsFunction = $type . '_exists';
+		foreach (array_unique([$typeExistsFunction, 'class_exists']) as $functionName) {
+			$guardArgs = $nameArgs;
+			if ($functionName === $typeExistsFunction || $type === 'enum') {
+				$guardArgs[] = $stringArgs[1];
+			}
+
+			foreach ($guardArgs as $nameArg) {
 				foreach ([[], [new Arg(new ConstFetch(new FullyQualified('false')))], [new Arg(new ConstFetch(new FullyQualified('true')))]] as $autoloadArgs) {
 					$checks[] = new FuncCall(new FullyQualified($functionName), [new Arg($nameArg), ...$autoloadArgs]);
 				}

@@ -1,0 +1,9 @@
+--- src/duplicate.php
++++ src/duplicate.php
+@@ -2,5 +2,5 @@
+ 
+ namespace ResultCacheE2EReorderedSymbols;
+ 
+-define('RESULT_CACHE_E2E_REORDERED_DUPLICATE', 1);
+ define('RESULT_CACHE_E2E_REORDERED_DUPLICATE', 'foo');
++define('RESULT_CACHE_E2E_REORDERED_DUPLICATE', 1);

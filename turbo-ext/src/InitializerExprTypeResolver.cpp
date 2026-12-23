@@ -756,7 +756,7 @@ public:
 		}
 
 		if (isA(leftType, pt_ce_constant_array_type) && isA(rightType, pt_ce_constant_array_type)) {
-			return resolveConstantArrayTypeComparison(leftType, rightType, true);
+			return resolveConstantArrayTypeComparison(leftType, rightType, true, true);
 		}
 
 		return newTypeResult(newBooleanType());
@@ -869,7 +869,7 @@ public:
 		}
 
 		if (isA(leftType, pt_ce_constant_array_type) && isA(rightType, pt_ce_constant_array_type)) {
-			return resolveConstantArrayTypeComparison(leftType, rightType, false, NULL, phpVersions);
+			return resolveConstantArrayTypeComparison(leftType, rightType, false, false, NULL, phpVersions);
 		}
 
 		bool singleVersion = versions.isUndef() || zend_hash_num_elements(Z_ARRVAL_P(versions.raw())) == 1;
@@ -940,7 +940,7 @@ public:
 	/* Mirrors resolveConstantArrayTypeComparison() with the twin's value
 	 * comparison callbacks: resolveIdenticalType() (identical) or
 	 * resolveEqualType() */
-	zv::Val resolveConstantArrayTypeComparison(zval *leftType, zval *rightType, bool identical, zval *valueComparisonCallback = NULL, zval *phpVersions = NULL) const
+	zv::Val resolveConstantArrayTypeComparison(zval *leftType, zval *rightType, bool identical, bool keyOrderMatters, zval *valueComparisonCallback = NULL, zval *phpVersions = NULL) const
 	{
 		IETR_VAL(leftKeyTypes, callOn(leftType, mGetKeyTypes));
 		IETR_VAL(rightKeyTypesHold, callOn(rightType, mGetKeyTypes));
@@ -963,9 +963,11 @@ public:
 
 		IETR_VAL(leftKeyOrderKnown, pt_type_call(Z_OBJ_P(leftType), PT_LC("iskeyorderknown"), 0, NULL));
 		IETR_VAL(rightKeyOrderKnown, pt_type_call(Z_OBJ_P(rightType), PT_LC("iskeyorderknown"), 0, NULL));
-		if (!zend_is_true(leftKeyOrderKnown.raw()) || !zend_is_true(rightKeyOrderKnown.raw())) {
-			/* a shape that does not know its key order is compared key by
-			 * key, and it is never certainly identical to another array */
+		if (!keyOrderMatters || !zend_is_true(leftKeyOrderKnown.raw()) || !zend_is_true(rightKeyOrderKnown.raw())) {
+			/* a loose comparison ignores the key order, and a shape that does
+			 * not know its key order is never certainly identical to another
+			 * array: both are compared key by key */
+			bool certainlyEqual = !keyOrderMatters;
 			zv::Arr rightKeyIndexes = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(rightKeyTypesHold.raw())));
 			for (zv::ArrayEntry rightEntry : zv::ArrRef(rightKeyTypesHold.raw())) {
 				IETR_VAL(keyValue, pt_type_call(Z_OBJ_P(rightEntry.value().deref().raw()), PT_LC("getvalue"), 0, NULL));
@@ -990,6 +992,7 @@ public:
 					if (!zend_is_true(leftOptionalHold.raw())) {
 						return newTypeResult(newConstantBooleanType(false));
 					}
+					certainlyEqual = false;
 					continue;
 				}
 				zval jFound;
@@ -1001,9 +1004,12 @@ public:
 				}
 
 				IETR_VAL(leftOptionalHold, callOn(leftType, mIsOptionalKey, 1, &i));
-				if (zend_is_true(leftOptionalHold.raw())) {
-					IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, &jFound));
-					if (zend_is_true(rightOptionalHold.raw())) continue;
+				IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, &jFound));
+				bool leftOptional = zend_is_true(leftOptionalHold.raw());
+				bool rightOptional = zend_is_true(rightOptionalHold.raw());
+				if (leftOptional || rightOptional) {
+					certainlyEqual = false;
+					if (leftOptional && rightOptional) continue;
 				}
 
 				zval *leftValueType = arrayOffsetForRead(leftValueTypes.raw(), &i);
@@ -1018,6 +1024,8 @@ public:
 				if (isFalse == PT_TRI_YES) {
 					return comparison;
 				}
+				IETR_TRI(isTrue, triOn(comparisonBooleanType.raw(), mIsTrue));
+				certainlyEqual = certainlyEqual && isTrue == PT_TRI_YES;
 			}
 
 			for (zv::ArrayEntry rest : rightKeyIndexes.arrRef()) {
@@ -1025,9 +1033,10 @@ public:
 				if (!zend_is_true(rightOptionalHold.raw())) {
 					return newTypeResult(newConstantBooleanType(false));
 				}
+				certainlyEqual = false;
 			}
 
-			return newTypeResult(newBooleanType());
+			return newTypeResult(certainlyEqual ? newConstantBooleanType(true) : newBooleanType());
 		}
 
 		IETR_VAL(resultTypeInit, newConstantBooleanType(true));
@@ -1060,19 +1069,25 @@ public:
 				continue;
 			}
 
+			// the next right key it can be: one that only optional right keys
+			// precede; the scan moves a copy of the position, so a key that is
+			// not found consumes nothing
 			bool found = false;
-			while (rightRemaining > 0) {
-				zval *rightKeyType = zend_hash_get_current_data_ex(rightKeyTypes, &rightPosition);
+			bool skippedOptional = false;
+			HashPosition scanPosition = rightPosition;
+			uint32_t scanRemaining = rightRemaining;
+			while (scanRemaining > 0) {
+				zval *rightKeyType = zend_hash_get_current_data_ex(rightKeyTypes, &scanPosition);
 				zend_string *stringKey = NULL;
 				zend_ulong indexKey = 0;
-				int keyKind = zend_hash_get_current_key_ex(rightKeyTypes, &stringKey, &indexKey, &rightPosition);
+				int keyKind = zend_hash_get_current_key_ex(rightKeyTypes, &stringKey, &indexKey, &scanPosition);
 				if (keyKind == HASH_KEY_IS_STRING) {
 					ZVAL_STR(&j, stringKey);
 				} else {
 					ZVAL_LONG(&j, (zend_long) indexKey);
 				}
-				zend_hash_move_forward_ex(rightKeyTypes, &rightPosition);
-				rightRemaining--;
+				zend_hash_move_forward_ex(rightKeyTypes, &scanPosition);
+				scanRemaining--;
 
 				IETR_VAL(equals, callOn(leftKeyType, mEquals, 1, rightKeyType));
 				if (zend_is_true(equals.raw())) {
@@ -1081,15 +1096,25 @@ public:
 				}
 				IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, &j));
 				if (!zend_is_true(rightOptionalHold.raw())) {
-					return newTypeResult(newConstantBooleanType(false));
+					break;
 				}
+				skippedOptional = true;
 			}
 
 			if (!found) {
 				if (!leftOptional) {
 					return newTypeResult(newConstantBooleanType(false));
 				}
+				// the optional left key is absent, and every right key is still to match
 				continue;
+			}
+
+			// the optional right keys before it are absent, which is only maybe
+			rightPosition = scanPosition;
+			rightRemaining = scanRemaining;
+			if (skippedOptional) {
+				IETR_VAL(booleanType, newBooleanType());
+				resultType = std::move(booleanType);
 			}
 
 			IETR_VAL(rightOptionalHold, callOn(rightType, mIsOptionalKey, 1, &j));
@@ -3968,13 +3993,14 @@ PT_MINIT_REGISTRATION(pt_register_initializer_expr_type_resolver)
 
 	cls.method(sigs::resolveConstantArrayTypeComparison, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *leftType, *rightType, *valueComparisonCallback;
-		if (!zp::parse<zp::Obj, zp::Obj, zp::Zval>(execute_data, leftType, rightType, valueComparisonCallback)) RETURN_THROWS();
+		bool keyOrderMatters;
+		if (!zp::parse<zp::Obj, zp::Obj, zp::Zval, zp::Bool>(execute_data, leftType, rightType, valueComparisonCallback, keyOrderMatters)) RETURN_THROWS();
 		if (UNEXPECTED(
 			!ietrArgNativeClass(leftType, 1, pt_ce_constant_array_type, "PHPStan\\Type\\Constant\\ConstantArrayType")
 			|| !ietrArgNativeClass(rightType, 2, pt_ce_constant_array_type, "PHPStan\\Type\\Constant\\ConstantArrayType")
 			|| !ietrArgCallable(valueComparisonCallback, 3)
 		)) RETURN_THROWS();
-		PT_RETURN_VAL(IETR_THIS.resolveConstantArrayTypeComparison(leftType, rightType, true, valueComparisonCallback));
+		PT_RETURN_VAL(IETR_THIS.resolveConstantArrayTypeComparison(leftType, rightType, true, keyOrderMatters, valueComparisonCallback));
 	});
 
 	cls.method(sigs::getClassConstFetchTypeByReflection, [](INTERNAL_FUNCTION_PARAMETERS) {

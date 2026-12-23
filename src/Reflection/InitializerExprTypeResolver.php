@@ -1299,7 +1299,7 @@ final class InitializerExprTypeResolver
 		}
 
 		if ($leftType instanceof ConstantArrayType && $rightType instanceof ConstantArrayType) {
-			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveIdenticalType($leftValueType, $rightValueType));
+			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveIdenticalType($leftValueType, $rightValueType), true);
 		}
 
 		return new TypeResult(new BooleanType(), []);
@@ -1333,7 +1333,7 @@ final class InitializerExprTypeResolver
 		}
 
 		if ($leftType instanceof ConstantArrayType && $rightType instanceof ConstantArrayType) {
-			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveEqualType($leftValueType, $rightValueType, $phpVersions));
+			return $this->resolveConstantArrayTypeComparison($leftType, $rightType, fn ($leftValueType, $rightValueType): TypeResult => $this->resolveEqualType($leftValueType, $rightValueType, $phpVersions), false);
 		}
 
 		// constant only when every PHP version agrees
@@ -1401,16 +1401,18 @@ final class InitializerExprTypeResolver
 	 * @param callable(Type, Type): TypeResult<BooleanType> $valueComparisonCallback
 	 * @return TypeResult<BooleanType>
 	 */
-	private function resolveConstantArrayTypeComparison(ConstantArrayType $leftType, ConstantArrayType $rightType, callable $valueComparisonCallback): TypeResult
+	private function resolveConstantArrayTypeComparison(ConstantArrayType $leftType, ConstantArrayType $rightType, callable $valueComparisonCallback, bool $keyOrderMatters): TypeResult
 	{
 		$leftKeyTypes = $leftType->getKeyTypes();
 		$rightKeyTypes = $rightType->getKeyTypes();
 		$leftValueTypes = $leftType->getValueTypes();
 		$rightValueTypes = $rightType->getValueTypes();
 
-		if (!$leftType->isKeyOrderKnown() || !$rightType->isKeyOrderKnown()) {
-			// a shape that does not know its key order is compared key by key,
-			// and it is never certainly identical to another array
+		if (!$keyOrderMatters || !$leftType->isKeyOrderKnown() || !$rightType->isKeyOrderKnown()) {
+			// a loose comparison ignores the key order, and a shape that does
+			// not know its key order is never certainly identical to another
+			// array: both are compared key by key
+			$certainlyEqual = !$keyOrderMatters;
 			$rightKeyIndexes = [];
 			foreach ($rightKeyTypes as $j => $rightKeyType) {
 				$rightKeyIndexes[$rightKeyType->getValue()] = $j;
@@ -1422,27 +1424,34 @@ final class InitializerExprTypeResolver
 					if (!$leftType->isOptionalKey($i)) {
 						return new TypeResult(new ConstantBooleanType(false), []);
 					}
+					$certainlyEqual = false;
 					continue;
 				}
 
 				unset($rightKeyIndexes[$leftKeyType->getValue()]);
-				if ($leftType->isOptionalKey($i) && $rightType->isOptionalKey($j)) {
-					continue;
+				if ($leftType->isOptionalKey($i) || $rightType->isOptionalKey($j)) {
+					$certainlyEqual = false;
+					if ($leftType->isOptionalKey($i) && $rightType->isOptionalKey($j)) {
+						continue;
+					}
 				}
 
 				$leftIdenticalToRightResult = $valueComparisonCallback($leftValueTypes[$i], $rightValueTypes[$j]);
-				if ($leftIdenticalToRightResult->type->toBoolean()->isFalse()->yes()) {
+				$leftIdenticalToRightBoolean = $leftIdenticalToRightResult->type->toBoolean();
+				if ($leftIdenticalToRightBoolean->isFalse()->yes()) {
 					return $leftIdenticalToRightResult;
 				}
+				$certainlyEqual = $certainlyEqual && $leftIdenticalToRightBoolean->isTrue()->yes();
 			}
 
 			foreach ($rightKeyIndexes as $j) {
 				if (!$rightType->isOptionalKey($j)) {
 					return new TypeResult(new ConstantBooleanType(false), []);
 				}
+				$certainlyEqual = false;
 			}
 
-			return new TypeResult(new BooleanType(), []);
+			return new TypeResult($certainlyEqual ? new ConstantBooleanType(true) : new BooleanType(), []);
 		}
 
 		$resultType = new ConstantBooleanType(true);
@@ -1460,27 +1469,33 @@ final class InitializerExprTypeResolver
 				continue;
 			}
 
-			$found = false;
-			foreach ($rightKeyTypes as $j => $rightKeyType) {
-				unset($rightKeyTypes[$j]);
-
+			// the next right key it can be: one that only optional right keys precede
+			$j = null;
+			foreach ($rightKeyTypes as $rightIndex => $rightKeyType) {
 				if ($leftKeyType->equals($rightKeyType)) {
-					$found = true;
+					$j = $rightIndex;
 					break;
-				} elseif (!$rightType->isOptionalKey($j)) {
-					return new TypeResult(new ConstantBooleanType(false), []);
+				}
+				if (!$rightType->isOptionalKey($rightIndex)) {
+					break;
 				}
 			}
 
-			if (!$found) {
+			if ($j === null) {
 				if (!$leftOptional) {
 					return new TypeResult(new ConstantBooleanType(false), []);
 				}
+				// the optional left key is absent, and every right key is still to match
 				continue;
 			}
 
-			if (!isset($j)) {
-				throw new ShouldNotHappenException();
+			// the optional right keys before it are absent, which is only maybe
+			foreach (array_keys($rightKeyTypes) as $rightIndex) {
+				unset($rightKeyTypes[$rightIndex]);
+				if ($rightIndex === $j) {
+					break;
+				}
+				$resultType = new BooleanType();
 			}
 
 			$rightOptional = $rightType->isOptionalKey($j);

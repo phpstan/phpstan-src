@@ -1478,4 +1478,15 @@ class TypesAssignedToPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.4.0')]
+	public function testDomTextContent(): void
+	{
+		$this->analyse([__DIR__ . '/data/dom-text-content.php'], [
+			[
+				'Property Dom\\Element::$textContent (string|null) does not accept int.',
+				14,
+			],
+		]);
+	}
+
 }

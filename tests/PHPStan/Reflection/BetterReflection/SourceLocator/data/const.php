@@ -4,6 +4,8 @@ namespace ConstFile;
 
 const TABLE_NAME = 'resized_images';
 
+const FIRST_IN_LIST = 'first', SECOND_IN_LIST = 'second';
+
 define('ANOTHER_NAME', 'foo_images');
 define('ConstFile\\ANOTHER_NAME', 'bar_images');
 

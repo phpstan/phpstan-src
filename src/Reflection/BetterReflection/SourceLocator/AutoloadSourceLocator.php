@@ -8,7 +8,6 @@ use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\String_;
-use PhpParser\Node\Stmt\Const_;
 use PHPStan\BetterReflection\Identifier\Identifier;
 use PHPStan\BetterReflection\Identifier\IdentifierType;
 use PHPStan\BetterReflection\Reflection\Reflection;
@@ -19,7 +18,6 @@ use PHPStan\BetterReflection\SourceLocator\Located\LocatedSource;
 use PHPStan\BetterReflection\SourceLocator\Type\SourceLocator;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Reflection\ConstantNameHelper;
-use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\ConstantTypeHelper;
 use ReflectionClass;
 use ReflectionFunction;
@@ -265,33 +263,12 @@ final class AutoloadSourceLocator implements SourceLocator
 			}
 
 			foreach ($constantNodes[$identifierName] as $fetchedConstantNode) {
-				$constantNode = $fetchedConstantNode->getNode();
-
-				$positionInNode = null;
-				if ($constantNode instanceof Const_) {
-					foreach ($constantNode->consts as $constPosition => $const) {
-						if ($const->namespacedName === null) {
-							throw new ShouldNotHappenException();
-						}
-
-						if (ConstantNameHelper::normalize($const->namespacedName->toString()) === $identifierName) {
-							/** @var int $positionInNode */
-							$positionInNode = $constPosition;
-							break;
-						}
-					}
-
-					if ($positionInNode === null) {
-						throw new ShouldNotHappenException();
-					}
-				}
-
 				return $nodeToReflection->__invoke(
 					$reflector,
-					$constantNode,
+					$fetchedConstantNode->getNode(),
 					$fetchedConstantNode->getLocatedSource(),
 					$fetchedConstantNode->getNamespace(),
-					$positionInNode,
+					ConstantNodePosition::find($fetchedConstantNode->getNode(), $identifierName),
 				);
 			}
 		}

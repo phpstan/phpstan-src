@@ -3,7 +3,6 @@
 namespace PHPStan\Reflection\BetterReflection\SourceLocator;
 
 use Override;
-use PhpParser\Node\Stmt\Const_;
 use PHPStan\BetterReflection\Identifier\Identifier;
 use PHPStan\BetterReflection\Identifier\IdentifierType;
 use PHPStan\BetterReflection\Reflection\Reflection;
@@ -227,33 +226,12 @@ final class OptimizedSingleFileSourceLocator implements SourceLocator
 			}
 
 			foreach ($constantNodes[$constantName] as $fetchedConstantNode) {
-				$constantNode = $fetchedConstantNode->getNode();
-
-				$positionInNode = null;
-				if ($constantNode instanceof Const_) {
-					foreach ($constantNode->consts as $constPosition => $const) {
-						if ($const->namespacedName === null) {
-							throw new ShouldNotHappenException();
-						}
-
-						if (ConstantNameHelper::normalize($const->namespacedName->toString()) === $constantName) {
-							/** @var int $positionInNode */
-							$positionInNode = $constPosition;
-							break;
-						}
-					}
-
-					if ($positionInNode === null) {
-						throw new ShouldNotHappenException();
-					}
-				}
-
 				$constantReflection = $nodeToReflection->__invoke(
 					$reflector,
 					$fetchedConstantNode->getNode(),
 					$fetchedConstantNode->getLocatedSource(),
 					$fetchedConstantNode->getNamespace(),
-					$positionInNode,
+					ConstantNodePosition::find($fetchedConstantNode->getNode(), $constantName),
 				);
 				if (!$constantReflection instanceof ReflectionConstant) {
 					throw new ShouldNotHappenException();
@@ -316,38 +294,15 @@ final class OptimizedSingleFileSourceLocator implements SourceLocator
 
 		if ($identifierType->isConstant()) {
 			$constantNodes = $fetchedNodesResult->getConstantNodes();
-			foreach ($constantNodes as $constantNodesArray) {
+			foreach ($constantNodes as $constantName => $constantNodesArray) {
 				foreach ($constantNodesArray as $fetchedConstantNode) {
-					$constantNode = $fetchedConstantNode->getNode();
-
-					if ($constantNode instanceof Const_) {
-						foreach ($constantNode->consts as $constPosition => $const) {
-							if ($const->namespacedName === null) {
-								throw new ShouldNotHappenException();
-							}
-
-							$constantReflection = $nodeToReflection->__invoke(
-								$reflector,
-								$constantNode,
-								$fetchedConstantNode->getLocatedSource(),
-								$fetchedConstantNode->getNamespace(),
-								$constPosition,
-							);
-							if (!$constantReflection instanceof ReflectionConstant) {
-								throw new ShouldNotHappenException();
-							}
-
-							$reflections[] = $constantReflection;
-						}
-
-						continue;
-					}
-
+					// a const statement that declares more than one constant is listed under each name
 					$constantReflection = $nodeToReflection->__invoke(
 						$reflector,
-						$constantNode,
+						$fetchedConstantNode->getNode(),
 						$fetchedConstantNode->getLocatedSource(),
 						$fetchedConstantNode->getNamespace(),
+						ConstantNodePosition::find($fetchedConstantNode->getNode(), $constantName),
 					);
 					if (!$constantReflection instanceof ReflectionConstant) {
 						throw new ShouldNotHappenException();

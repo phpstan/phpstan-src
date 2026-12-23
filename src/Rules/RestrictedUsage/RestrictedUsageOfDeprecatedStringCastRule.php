@@ -11,8 +11,6 @@ use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use PHPStan\Type\ObjectWithoutClassType;
-use PHPStan\Type\TypeCombinator;
 
 /**
  * @implements Rule<Cast\String_>
@@ -45,9 +43,7 @@ final class RestrictedUsageOfDeprecatedStringCastRule implements Rule
 		}
 
 		$exprType = $scope->getType($node->expr);
-		// the intersection only removes what is not an object, such as the null of a nullable type
-		$objectType = $exprType->isObject()->yes() ? $exprType : TypeCombinator::intersect($exprType, new ObjectWithoutClassType());
-		$referencedClasses = $objectType->getObjectClassNames();
+		$referencedClasses = RestrictedUsageObjectClassNames::get($exprType);
 
 		$errors = [];
 

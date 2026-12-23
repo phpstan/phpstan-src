@@ -832,14 +832,28 @@ final class FunctionDefinitionCheck
 			}
 		}
 
-		return RuleErrorBuilder::message(sprintf(
+		$errorBuilder = RuleErrorBuilder::message(sprintf(
 			'Deprecated in PHP 8.4: Parameter #%d $%s (%s) is implicitly nullable via default value null.',
 			$order,
 			$name,
 			NodeTypePrinter::printType($type),
 		))->line($line)
-			->identifier('parameter.implicitlyNullable')
-			->build();
+			->identifier('parameter.implicitlyNullable');
+
+		if ($type instanceof UnionType) {
+			$errorBuilder->fixNode($type, static function (UnionType $type): UnionType {
+				$types   = $type->types;
+				$types[] = new Identifier('null');
+
+				return new UnionType($types);
+			});
+		} elseif ($type instanceof Identifier && in_array(strtolower($type->name), ['true', 'false'], true)) {
+			$errorBuilder->fixNode($type, static fn (Identifier $type): UnionType => new UnionType([$type, new Identifier('null')]));
+		} elseif ($type instanceof Identifier || $type instanceof Name) {
+			$errorBuilder->fixNode($type, static fn (Identifier|Name $type): NullableType => new NullableType($type));
+		}
+
+		return $errorBuilder->build();
 	}
 
 	/**

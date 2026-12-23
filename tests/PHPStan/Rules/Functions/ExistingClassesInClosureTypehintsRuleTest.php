@@ -269,6 +269,12 @@ class ExistingClassesInClosureTypehintsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.4.0')]
+	public function testFixImplicitlyNullableParameterType(): void
+	{
+		$this->fix(__DIR__ . '/data/closure-implicitly-nullable.php', __DIR__ . '/data/closure-implicitly-nullable.php.fixed');
+	}
+
 	#[RequiresPhp('>= 8.2.0')]
 	public function testNoDiscardVoid(): void
 	{

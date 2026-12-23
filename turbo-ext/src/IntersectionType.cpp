@@ -1886,8 +1886,8 @@ public:
 		return intersectCall(PT_LC("shufflearray"), 0, NULL);
 	}
 
-	/* the slice of a non-empty list from 0 with a positive length stays
-	 * non-empty */
+	/* the slice of a list from an offset it has, with a null or positive
+	 * length, is non-empty */
 	zv::Val sliceArray(zval *offsetType, zval *lengthType, zval *preserveKeys) const
 	{
 		zv::Args args{offsetType, lengthType, preserveKeys};
@@ -1896,17 +1896,18 @@ public:
 		zend_long isList = thisTrinary(PT_LC("islist"), &IntersectionType::isList);
 		if (UNEXPECTED(isList < 0)) return zv::Val();
 		if (isList != PT_TRI_YES) return result;
-		zend_long nonEmpty = thisTrinary(PT_LC("isiterableatleastonce"), &IntersectionType::isIterableAtLeastOnce);
-		if (UNEXPECTED(nonEmpty < 0)) return zv::Val();
-		if (nonEmpty != PT_TRI_YES) return result;
-		zend_long fromZero = constantIsSuperTypeOf(0, offsetType);
-		if (UNEXPECTED(fromZero < 0)) return zv::Val();
-		if (fromZero != PT_TRI_YES) return result;
-		zv::Val positive = integerRange(NullableLong::of(1), NullableLong::null());
-		if (UNEXPECTED(positive.isUndef())) return zv::Val();
-		zend_long positiveLength = pt_type_call_result_trinary(Z_OBJ_P(positive.raw()), PT_LC("issupertypeof"), 1, lengthType);
-		if (UNEXPECTED(positiveLength < 0)) return zv::Val();
-		if (positiveLength != PT_TRI_YES) return result;
+		zend_long lengthIsNull = pt_type_op_trinary(Z_OBJ_P(lengthType), PT_OP_IS_NULL, 0, NULL);
+		if (UNEXPECTED(lengthIsNull < 0)) return zv::Val();
+		if (lengthIsNull != PT_TRI_YES) {
+			zv::Val positive = integerRange(NullableLong::of(1), NullableLong::null());
+			if (UNEXPECTED(positive.isUndef())) return zv::Val();
+			zend_long positiveLength = pt_type_call_result_trinary(Z_OBJ_P(positive.raw()), PT_LC("issupertypeof"), 1, lengthType);
+			if (UNEXPECTED(positiveLength < 0)) return zv::Val();
+			if (positiveLength != PT_TRI_YES) return result;
+		}
+		zend_long hasOffset = hasOffsetValueType(offsetType);
+		if (UNEXPECTED(hasOffset < 0)) return zv::Val();
+		if (hasOffset != PT_TRI_YES) return result;
 		return intersectWithNew(result.raw(), pt_non_empty_array_type_new);
 	}
 

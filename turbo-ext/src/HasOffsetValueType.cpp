@@ -388,43 +388,48 @@ public:
 		return pt_type_new_mixed_type();
 	}
 
-	/* a slice from the offset with a null or positive length keeps the
-	 * offset (as $this & non-empty with the keys preserved, non-empty
-	 * otherwise); mixed otherwise; UNDEF = pending exception */
+	/* the offset of a slice is a position, which tells nothing about the key
+	 * at it: only the whole array (from 0 with a null length) keeps the offset,
+	 * as $this & non-empty unless an integer one is renumbered, non-empty
+	 * then; mixed otherwise; UNDEF = pending exception */
 	zv::Val sliceArray(zval *offsetTypeArg, zval *lengthType, zval *preserveKeys) const
 	{
-		zend_long covers = offsetIsSuperTypeOf(offsetTypeArg);
-		if (UNEXPECTED(covers < 0)) return zv::Val();
-		if (covers == PT_TRI_YES) {
-			zend_long lengthIsNull = pt_type_op_trinary(Z_OBJ_P(lengthType), PT_OP_IS_NULL, 0, NULL);
-			if (UNEXPECTED(lengthIsNull < 0)) return zv::Val();
-			bool lengthFits = lengthIsNull == PT_TRI_YES;
-			if (!lengthFits) {
-				zv::Val positive = pt_integer_range_from_interval(NullableLong::of(1), NullableLong::null(), 0);
-				if (UNEXPECTED(positive.isUndef())) return zv::Val();
-				zend_long isPositive = resultTrinaryOf(positive.raw(), PT_LC("issupertypeof"), lengthType);
-				if (UNEXPECTED(isPositive < 0)) return zv::Val();
-				lengthFits = isPositive == PT_TRI_YES;
-			}
-			if (lengthFits) {
-				zend_long preserve = pt_type_trinary_value(preserveKeys);
-				if (UNEXPECTED(preserve < 0)) return zv::Val();
-				if (preserve == PT_TRI_YES) return intersectedWithNonEmpty();
-				return nonEmptyArray();
-			}
-		}
-		return pt_type_new_mixed_type();
+		zv::Val zero = pt_type_new_constant_integer(0);
+		if (UNEXPECTED(zero.isUndef())) return zv::Val();
+		zend_long fromZero = resultTrinaryOf(zero.raw(), PT_LC("issupertypeof"), offsetTypeArg);
+		if (UNEXPECTED(fromZero < 0)) return zv::Val();
+		if (fromZero != PT_TRI_YES) return pt_type_new_mixed_type();
+		zend_long lengthIsNull = pt_type_op_trinary(Z_OBJ_P(lengthType), PT_OP_IS_NULL, 0, NULL);
+		if (UNEXPECTED(lengthIsNull < 0)) return zv::Val();
+		if (lengthIsNull != PT_TRI_YES) return pt_type_new_mixed_type();
+		zend_long preserve = pt_type_trinary_value(preserveKeys);
+		if (UNEXPECTED(preserve < 0)) return zv::Val();
+		if (preserve == PT_TRI_YES) return intersectedWithNonEmpty();
+		zend_long isInteger = offsetIsInteger();
+		if (UNEXPECTED(isInteger < 0)) return zv::Val();
+		return isInteger == PT_TRI_NO ? intersectedWithNonEmpty() : nonEmptyArray();
 	}
 
-	/* $this for a zero length, mixed otherwise; UNDEF = pending exception */
+	/* a zero length removes nothing, but integer keys are renumbered: $this
+	 * or non-empty for it, mixed otherwise; UNDEF = pending exception */
 	zv::Val spliceArray(zval *lengthType) const
 	{
 		zv::Val zero = pt_type_new_constant_integer(0);
 		if (UNEXPECTED(zero.isUndef())) return zv::Val();
 		zend_long lengthIsZero = resultTrinaryOf(zero.raw(), PT_LC("issupertypeof"), lengthType);
 		if (UNEXPECTED(lengthIsZero < 0)) return zv::Val();
-		if (lengthIsZero == PT_TRI_YES) return thisValue();
-		return pt_type_new_mixed_type();
+		if (lengthIsZero != PT_TRI_YES) return pt_type_new_mixed_type();
+		zend_long isInteger = offsetIsInteger();
+		if (UNEXPECTED(isInteger < 0)) return zv::Val();
+		return isInteger == PT_TRI_NO ? thisValue() : nonEmptyArray();
+	}
+
+	/* $this->offsetType->isInteger(); -1 = pending exception */
+	zend_long offsetIsInteger() const
+	{
+		zval *offset = offsetType();
+		if (UNEXPECTED(offset == NULL)) return -1;
+		return pt_type_op_trinary(Z_OBJ_P(offset), PT_OP_IS_INTEGER, 0, NULL);
 	}
 
 	/* new self($this->offsetType, $cb($this->valueType)) */

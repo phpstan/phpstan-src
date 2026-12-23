@@ -2,6 +2,7 @@
 
 namespace PHPStan\Rules\Properties;
 
+use BackedEnum;
 use PhpParser\Node;
 use PhpParser\Node\Attribute;
 use PHPStan\Analyser\CollectedDataEmitter;
@@ -22,6 +23,7 @@ use PHPStan\Rules\PhpDoc\OverridingAssertsCheck;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\VerbosityLevel;
+use UnitEnum;
 use function array_merge;
 use function count;
 use function sprintf;
@@ -616,6 +618,13 @@ final class OverridingPropertyRule implements Rule
 
 		foreach ($classReflection->getInterfaces() as $interfaceName => $interface) {
 			if (isset($parentInterfaces[$interfaceName])) {
+				continue;
+			}
+			// Enum case properties are modeled in stubs, but PHP does not declare them on these interfaces.
+			if (
+				($interfaceName === BackedEnum::class && $propertyName === 'value')
+				|| ($interfaceName === UnitEnum::class && $propertyName === 'name')
+			) {
 				continue;
 			}
 			if (!$interface->hasNativeProperty($propertyName)) {

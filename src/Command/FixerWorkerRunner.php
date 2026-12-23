@@ -54,6 +54,19 @@ final class FixerWorkerRunner
 {
 
 	/**
+	 * Errors known only from the whole analysis, which analysisEnd sends and analysisStream leaves out.
+	 * PHPStan Pro appends them to the streamed errors of their files, so each must come only once.
+	 * The finalizer adds the fix to ignore.allLineErrors, which the file analysis reports without it.
+	 */
+	private const ANALYSIS_END_IDENTIFIERS = [
+		'ignore.count',
+		'ignore.unmatched',
+		'ignore.unmatchedLine',
+		'ignore.unmatchedIdentifier',
+		'ignore.allLineErrors',
+	];
+
+	/**
 	 * @param string[] $allConfigFiles
 	 */
 	public function __construct(
@@ -306,10 +319,7 @@ final class FixerWorkerRunner
 				);
 				$ignoreFileErrors = [];
 				foreach ($ignoredErrorHelperProcessedResult->getNotIgnoredErrors() as $error) {
-					if ($error->getIdentifier() === null) {
-						continue;
-					}
-					if (!in_array($error->getIdentifier(), ['ignore.count', 'ignore.unmatched', 'ignore.unmatchedLine', 'ignore.unmatchedIdentifier', 'ignore.noComment'], true)) {
+					if (!in_array($error->getIdentifier(), self::ANALYSIS_END_IDENTIFIERS, true)) {
 						continue;
 					}
 					$ignoreFileErrors[] = $error;
@@ -396,7 +406,7 @@ final class FixerWorkerRunner
 				$finalErrors[] = $error;
 				continue;
 			}
-			if (in_array($error->getIdentifier(), ['ignore.count', 'ignore.unmatched'], true)) {
+			if (in_array($error->getIdentifier(), self::ANALYSIS_END_IDENTIFIERS, true)) {
 				continue;
 			}
 			$finalErrors[] = $error;

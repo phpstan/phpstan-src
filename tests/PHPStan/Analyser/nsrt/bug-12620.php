@@ -16,12 +16,12 @@ function (): void {
 
 
 	if($isA){
-		assertType("non-empty-array<mixed>&hasOffset('a')", $data);
+		assertType("non-empty-array&hasOffset('a')", $data);
 		assertType("mixed~(''|null)", $data['a']);
 		var_dump($data['a']);
 	}
 	if($isB){
-		assertType("non-empty-array<mixed>&hasOffset('b')", $data);
+		assertType("non-empty-array&hasOffset('b')", $data);
 		assertType("mixed~(''|null)", $data['b']);
 		var_dump($data['b']);
 	}
@@ -39,12 +39,12 @@ function (): void {
 
 
 	if($isA){
-		assertType("non-empty-array<mixed>&hasOffset('a')", $data);
+		assertType("non-empty-array&hasOffset('a')", $data);
 		assertType("mixed~(''|null)", $data['a']);
 		var_dump($data['a']);
 	}
 	if($isB){
-		assertType("non-empty-array<mixed>&hasOffset('b')", $data);
+		assertType("non-empty-array&hasOffset('b')", $data);
 		assertType("mixed~(''|null)", $data['b']);
 		var_dump($data['b']);
 	}

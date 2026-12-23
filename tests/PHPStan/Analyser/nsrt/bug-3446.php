@@ -15,7 +15,7 @@ class HelloWorld
 
 	public function main2(string $input) : void{
 		if(is_array($var = json_decode($input))){
-			assertType('array<mixed, mixed>', $var);
+			assertType('list<__recursive<(bool|float|int|list<__recursion>|stdClass|string|null)>>', $var);
 		}
 	}
 }

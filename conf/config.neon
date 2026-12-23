@@ -82,6 +82,7 @@ parameters:
 		checkStaticAccessThroughStrings: false
 		checkUnionReceiverMembers: false
 		reportCircularInheritance: false
+		jsonDecodeRecursiveType: false
 	fileExtensions:
 		- php
 	checkAdvancedIsset: false

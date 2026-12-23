@@ -1,0 +1,6 @@
+<?php
+
+/**
+ * @return ($associative is true ? array<string, mixed>|null : mixed)
+ */
+function json_decode(string $json, ?bool $associative = null, int $depth = 512, int $flags = 0) {}

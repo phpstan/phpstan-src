@@ -31,12 +31,12 @@ function sameValueInIfElse($v): void
 /** @param mixed $item */
 function decode($item): int
 {
-	$decoded = $item ? json_decode($item, true) : $item;
+	$decoded = $item ? decodeToMixed($item) : $item;
 	if ($decoded === null) {
 		return 0;
 	}
 
-	assertType('mixed~(object|null)', $decoded);
+	assertType('mixed~null', $decoded);
 	return count($decoded);
 }
 
@@ -93,4 +93,13 @@ function narrowingKeepsWitness($m, bool $c): void
 	}
 	assertType('mixed+1', $y);
 	takesString($y);
+}
+
+/**
+ * @param mixed $item
+ * @return mixed
+ */
+function decodeToMixed($item)
+{
+	return $item;
 }

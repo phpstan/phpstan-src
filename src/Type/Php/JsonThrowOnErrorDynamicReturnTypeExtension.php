@@ -6,19 +6,32 @@ use PhpParser\Node\Arg;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Name\FullyQualified;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\AccessoryArrayListType;
+use PHPStan\Type\ArrayType;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BitwiseFlagHelper;
+use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
+use PHPStan\Type\FloatType;
+use PHPStan\Type\IntegerRangeType;
+use PHPStan\Type\IntegerType;
+use PHPStan\Type\NullType;
+use PHPStan\Type\ObjectType;
 use PHPStan\Type\ObjectWithoutClassType;
+use PHPStan\Type\RecursiveType;
+use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use stdClass;
 use function is_bool;
 use function json_decode;
 
@@ -35,6 +48,8 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 	public function __construct(
 		private ReflectionProvider $reflectionProvider,
 		private BitwiseFlagHelper $bitwiseFlagAnalyser,
+		#[AutowiredParameter(ref: '%featureToggles.jsonDecodeRecursiveType%')]
+		private bool $jsonDecodeRecursiveType,
 	)
 	{
 	}
@@ -83,10 +98,20 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 	/** @param list<Arg> $args */
 	private function narrowTypeForJsonDecode(array $args, Scope $scope, Type $fallbackType): Type
 	{
-		$isForceArray = $this->isForceArray($args, $scope);
 		if (!isset($args[0])) {
 			return $fallbackType;
 		}
+
+		if ($this->jsonDecodeRecursiveType) {
+			foreach ($args as $arg) {
+				// the arguments cannot be told apart by their position
+				if ($arg->unpack) {
+					return $fallbackType;
+				}
+			}
+		}
+
+		$isForceArray = $this->isForceArray($args, $scope);
 
 		$firstValueType = $scope->getType($args[0]->value);
 		if ($firstValueType->getConstantStrings() !== []) {
@@ -99,11 +124,57 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 			return TypeCombinator::union(...$types);
 		}
 
+		if ($this->jsonDecodeRecursiveType) {
+			if ($isForceArray->yes()) {
+				$decodedType = $this->createDecodedJsonType(true);
+			} elseif ($isForceArray->no()) {
+				$decodedType = $this->createDecodedJsonType(false);
+			} else {
+				$decodedType = TypeCombinator::union($this->createDecodedJsonType(true), $this->createDecodedJsonType(false));
+			}
+
+			// keep a narrower return type that a stub declares
+			return TypeCombinator::intersect($fallbackType, $decodedType);
+		}
+
 		if ($isForceArray->yes()) {
 			return TypeCombinator::remove($fallbackType, new ObjectWithoutClassType());
 		}
 
 		return $fallbackType;
+	}
+
+	/**
+	 * The type of any value json_decode() returns: a scalar or null, or a JSON array or object
+	 * holding such values in turn, decoded to a list and a stdClass, or both to arrays when
+	 * $objectsAsArrays. A numeric key of a JSON object decodes to an int key of the array.
+	 *
+	 * The union is benevolent, as a mixed result was, so a value used as one of its members
+	 * without being checked is not reported.
+	 */
+	private function createDecodedJsonType(bool $objectsAsArrays): Type
+	{
+		return RecursiveType::create(static function (Type $self) use ($objectsAsArrays): Type {
+			$types = [
+				new StringType(),
+				new IntegerType(),
+				new FloatType(),
+				new BooleanType(),
+				new NullType(),
+			];
+
+			if ($objectsAsArrays) {
+				$types[] = new ArrayType(new BenevolentUnionType([new IntegerType(), new StringType()]), $self);
+			} else {
+				$types[] = TypeCombinator::intersect(
+					new ArrayType(IntegerRangeType::fromInterval(0, null), $self),
+					new AccessoryArrayListType(),
+				);
+				$types[] = new ObjectType(stdClass::class);
+			}
+
+			return new BenevolentUnionType($types);
+		});
 	}
 
 	/**
@@ -126,13 +197,23 @@ final class JsonThrowOnErrorDynamicReturnTypeExtension implements DynamicFunctio
 				continue;
 			}
 			if (!is_bool($value)) {
-				return TrinaryLogic::createNo();
+				if (!$this->jsonDecodeRecursiveType) {
+					return TrinaryLogic::createNo();
+				}
+
+				// without strict types, PHP casts a scalar argument to bool
+				$value = (bool) $value;
 			}
 			$secondArgValues[] = TrinaryLogic::createFromBoolean($value);
 		}
 
 		if ($secondArgValues === []) {
-			return TrinaryLogic::createNo();
+			if (!$this->jsonDecodeRecursiveType) {
+				return TrinaryLogic::createNo();
+			}
+
+			// an argument of an unknown value may decode objects as arrays or not
+			return TrinaryLogic::createMaybe();
 		}
 
 		return TrinaryLogic::extremeIdentity(...$secondArgValues);

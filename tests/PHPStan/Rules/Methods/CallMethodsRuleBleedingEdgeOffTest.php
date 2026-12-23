@@ -133,6 +133,12 @@ class CallMethodsRuleBleedingEdgeOffTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug15795(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15795.php'], []);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [];

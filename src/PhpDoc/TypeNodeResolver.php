@@ -1697,6 +1697,23 @@ final class TypeNodeResolver
 				}
 			}
 
+			if (!isset($className)) {
+				$templateType = $nameScope->resolveTemplateTypeName($constExpr->className);
+				if ($templateType instanceof TemplateType) {
+					if (strtolower($constExpr->name) === 'class') {
+						return new GenericClassStringType($templateType);
+					}
+
+					// see resolveConstTypeNode()
+					$boundClassReflections = $templateType->getBound()->getObjectClassReflections();
+					if (count($boundClassReflections) !== 1 || !$boundClassReflections[0]->isFinal()) {
+						return new ClassConstantAccessType($templateType, $constExpr->name);
+					}
+
+					$className = $boundClassReflections[0]->getName();
+				}
+			}
+
 			$className ??= $nameScope->resolveStringName($constExpr->className);
 
 			if (!$this->getReflectionProvider()->hasClass($className)) {

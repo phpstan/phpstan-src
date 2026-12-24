@@ -95,4 +95,17 @@ class Foo
 		assertType('1|3', $array['foo']);
 	}
 
+	/**
+	 * @param array<mixed> $array
+	 * @param class-string $className
+	 */
+	public function className(array $array, string $className): void
+	{
+		$array['Bug12578\\UnknownClass'] = 1;
+		$array['not a class'] = 1;
+		$array[$className] = 2;
+		assertType('1|2', $array['Bug12578\\UnknownClass']);
+		assertType('1', $array['not a class']);
+	}
+
 }

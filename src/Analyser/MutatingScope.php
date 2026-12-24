@@ -383,6 +383,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	private function rememberConstructorExpressions(array $currentExpressionTypes): array
 	{
 		$rememberPropertyState = !$this->classHasCustomSerialization();
+		// __clone() can reinitialize readonly properties with a different value,
+		// they stay initialized though
+		$rememberPropertyTypes = $rememberPropertyState && !(
+			$this->isInClass()
+			&& $this->getClassReflection()->hasNativeMethod('__clone')
+			&& !$this->getPhpVersion()->supportsReadonlyPropertyReinitializationOnClone()->no()
+		);
 		$expressionTypes = [];
 		foreach ($currentExpressionTypes as $exprString => $expressionTypeHolder) {
 			$expr = $expressionTypeHolder->getExpr();
@@ -395,7 +402,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 			} elseif ($expr instanceof PropertyFetch) {
-				if (!$rememberPropertyState || !$this->isReadonlyPropertyFetch($expr, true)) {
+				if (!$rememberPropertyTypes || !$this->isReadonlyPropertyFetch($expr, true)) {
 					continue;
 				}
 			} elseif ($expr instanceof PropertyInitializationExpr) {

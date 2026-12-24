@@ -45,6 +45,7 @@ final class MissingReadOnlyByPhpDocPropertyAssignRule implements Rule
 				$propertyName,
 			))
 				->line($propertyNode->getStartLine())
+				->file($scope->getFile(), $node->getPropertyFileDescription($propertyNode, $scope))
 				->identifier('property.uninitializedReadonlyByPhpDoc')
 				->build();
 		}
@@ -64,7 +65,7 @@ final class MissingReadOnlyByPhpDocPropertyAssignRule implements Rule
 				->build();
 		}
 
-		foreach ($additionalAssigns as [$propertyName, $line, $propertyNode]) {
+		foreach ($additionalAssigns as [$propertyName, $line, $propertyNode, $file, $fileDescription]) {
 			if (!$propertyNode->isReadOnlyByPhpDoc() || $propertyNode->isReadOnly()) {
 				continue;
 			}
@@ -72,7 +73,7 @@ final class MissingReadOnlyByPhpDocPropertyAssignRule implements Rule
 				'@readonly property %s::$%s is already assigned.',
 				$classReflection->getDisplayName(),
 				$propertyName,
-			))->identifier('assign.readOnlyPropertyByPhpDoc')->line($line)->build();
+			))->identifier('assign.readOnlyPropertyByPhpDoc')->line($line)->file($file, $fileDescription)->build();
 		}
 
 		return $errors;

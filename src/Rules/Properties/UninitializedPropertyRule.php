@@ -49,6 +49,7 @@ final class UninitializedPropertyRule implements Rule
 				$propertyName,
 			))
 				->line($propertyNode->getStartLine())
+				->file($scope->getFile(), $node->getPropertyFileDescription($propertyNode, $scope))
 				->identifier('property.uninitialized')
 				->build();
 		}

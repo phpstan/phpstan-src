@@ -306,7 +306,7 @@ final class ResolvedPhpDocBlock
 		$result->typeAliasTags = $this->getTypeAliasTags();
 		$result->typeAliasImportTags = $this->getTypeAliasImportTags();
 		$result->assertTags = self::mergeAssertTags($this->getAssertTags(), $parent, $parameterMapping, $parentClass);
-		$result->selfOutTypeTag = self::mergeSelfOutTypeTags($this->getSelfOutTag(), $parent);
+		$result->selfOutTypeTag = self::mergeSelfOutTypeTags($this->getSelfOutTag(), $declaringClass, $parent, $parameterMapping, $parentClass);
 		$result->deprecatedTag = self::mergeDeprecatedTags($this->getDeprecatedTag(), $this->isNotDeprecated(), $parent);
 		$result->isDeprecated = $result->deprecatedTag !== null;
 		$result->isNotDeprecated = $this->isNotDeprecated();
@@ -405,6 +405,11 @@ final class ResolvedPhpDocBlock
 			}, $assertTags);
 		}
 
+		$selfOutTypeTag = $this->getSelfOutTag();
+		if ($selfOutTypeTag !== null) {
+			$selfOutTypeTag = $selfOutTypeTag->withType(TypeTraverser::map($selfOutTypeTag->getType(), $mapParameterCb));
+		}
+
 		$self = new self();
 		$self->phpDocNode = $this->phpDocNode;
 		$self->phpDocNodes = $this->phpDocNodes;
@@ -433,7 +438,7 @@ final class ResolvedPhpDocBlock
 		$self->typeAliasTags = $this->typeAliasTags;
 		$self->typeAliasImportTags = $this->typeAliasImportTags;
 		$self->assertTags = $assertTags;
-		$self->selfOutTypeTag = $this->selfOutTypeTag;
+		$self->selfOutTypeTag = $selfOutTypeTag;
 		$self->deprecatedTag = $this->deprecatedTag;
 		$self->isDeprecated = $this->isDeprecated;
 		$self->isNotDeprecated = $this->isNotDeprecated;
@@ -991,17 +996,7 @@ final class ResolvedPhpDocBlock
 			return $returnTag;
 		}
 
-		$parentType = $parentReturnTag->getType();
-		$parentType = TypeTraverser::map(
-			$parentType,
-			static function (Type $type, callable $traverse) use ($classReflection): Type {
-				if ($type instanceof StaticType) {
-					return $type->changeBaseClass($classReflection);
-				}
-
-				return $traverse($type);
-			},
-		);
+		$parentType = self::changeStaticBaseClass($parentReturnTag->getType(), $classReflection);
 
 		$parentReturnTag = $parentReturnTag->withType($parentType);
 
@@ -1042,13 +1037,37 @@ final class ResolvedPhpDocBlock
 		);
 	}
 
-	private static function mergeSelfOutTypeTags(?SelfOutTypeTag $selfOutTypeTag, self $parent): ?SelfOutTypeTag
+	private static function mergeSelfOutTypeTags(?SelfOutTypeTag $selfOutTypeTag, ClassReflection $classReflection, self $parent, InheritedPhpDocParameterMapping $parameterMapping, ClassReflection $parentClass): ?SelfOutTypeTag
 	{
 		if ($selfOutTypeTag !== null) {
 			return $selfOutTypeTag;
 		}
 
-		return $parent->getSelfOutTag();
+		$parentSelfOutTypeTag = $parent->getSelfOutTag();
+		if ($parentSelfOutTypeTag === null) {
+			return null;
+		}
+
+		$parentType = self::changeStaticBaseClass($parentSelfOutTypeTag->getType(), $classReflection);
+
+		return self::resolveTemplateTypeInTag(
+			$parentSelfOutTypeTag->withType(
+				$parameterMapping->transformConditionalReturnTypeWithParameterNameMapping($parentType),
+			),
+			$parentClass,
+			TemplateTypeVariance::createCovariant(),
+		);
+	}
+
+	private static function changeStaticBaseClass(Type $type, ClassReflection $classReflection): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse) use ($classReflection): Type {
+			if ($type instanceof StaticType) {
+				return $type->changeBaseClass($classReflection);
+			}
+
+			return $traverse($type);
+		});
 	}
 
 	private static function mergeDeprecatedTags(?DeprecatedTag $deprecatedTag, bool $hasNotDeprecatedTag, self $parent): ?DeprecatedTag

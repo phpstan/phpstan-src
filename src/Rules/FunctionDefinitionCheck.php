@@ -593,6 +593,14 @@ final class FunctionDefinitionCheck
 
 		$templateTypeMap = $parametersAcceptor->getTemplateTypeMap();
 		$templateTypes = $templateTypeMap->getTypes();
+		if (count($templateTypes) > 0 && $parametersAcceptor instanceof PhpMethodFromParserNodeReflection) {
+			// an inherited template is reported above the method that declares it
+			$className = $parametersAcceptor->getDeclaringClass()->getName();
+			$templateTypes = array_filter(
+				$templateTypes,
+				static fn (Type $type): bool => !$type instanceof TemplateType || $type->getScope()->getClassName() === $className,
+			);
+		}
 		if (count($templateTypes) > 0) {
 			foreach ($parametersAcceptor->getParameters() as $parameter) {
 				TypeTraverser::map($parameter->getType(), static function (Type $type, callable $traverse) use (&$templateTypes): Type {

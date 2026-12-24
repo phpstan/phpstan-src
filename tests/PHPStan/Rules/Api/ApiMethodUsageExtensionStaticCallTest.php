@@ -33,7 +33,12 @@ class ApiMethodUsageExtensionStaticCallTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/static-call-out-of-phpstan.php'], [
 			[
 				'Calling PHPStan\Command\CommandHelper::begin() is not covered by backward compatibility promise. The method might change in a minor PHPStan version.',
-				17,
+				18,
+				$tip,
+			],
+			[
+				'Calling PHPStan\Analyser\VariableFlow::sequence() is not covered by backward compatibility promise. The method might change in a minor PHPStan version.',
+				56,
 				$tip,
 			],
 		]);

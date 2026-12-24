@@ -3,6 +3,7 @@
 namespace App\StaticCall;
 
 use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\VariableFlow;
 use PHPStan\Command\CommandHelper;
 use PHPStan\Node\InClassNode;
 use PHPStan\Reflection\FunctionReflection;
@@ -43,4 +44,14 @@ class Baz extends ObjectType
 		parent::__construct();
 	}
 
+}
+
+abstract class Lorem extends VariableFlow
+{
+
+}
+
+function doFoo(): void
+{
+	Lorem::sequence();
 }

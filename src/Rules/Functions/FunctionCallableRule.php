@@ -110,11 +110,18 @@ final class FunctionCallableRule implements Rule
 						strtolower($function->getName()) === strtolower($calledFunctionName)
 						&& $function->getName() !== $calledFunctionName
 					) {
-						$errors[] = RuleErrorBuilder::message(sprintf(
+						$errorBuilder = RuleErrorBuilder::message(sprintf(
 							'Call to function %s() with incorrect case: %s',
 							$function->getName(),
 							$functionNameName,
-						))->identifier('function.nameCase')->build();
+						))->identifier('function.nameCase');
+
+						$correctName = FunctionNameCaseHelper::correctCase($functionName, $calledFunctionName, $function->getName());
+						if ($correctName !== null) {
+							$errorBuilder->fixNode($functionName, static fn () => $correctName);
+						}
+
+						$errors[] = $errorBuilder->build();
 					}
 				}
 

@@ -361,14 +361,21 @@ final class StaticMethodCallCheck
 			$this->checkFunctionNameCase
 			&& $method->getName() !== $methodName
 		) {
-			$errors[] = RuleErrorBuilder::message(sprintf(
+			$errorBuilder = RuleErrorBuilder::message(sprintf(
 				'Call to %s with incorrect case: %s',
 				$lowercasedMethodName,
 				$methodName,
 			))
 				->line($astName->getStartLine())
-				->identifier('staticMethod.nameCase')
-				->build();
+				->identifier('staticMethod.nameCase');
+
+			$correctName = $method->getName();
+			// in a trait, the case can differ between the classes using it; an inaccessible method can be handled by __callStatic()
+			if ($astName instanceof Identifier && $correctName !== '' && !$scope->isInTrait() && $scope->canCallMethod($method)) {
+				$errorBuilder->fixNode($astName, static fn () => new Identifier($correctName));
+			}
+
+			$errors[] = $errorBuilder->build();
 		}
 
 		return [$errors, $method];

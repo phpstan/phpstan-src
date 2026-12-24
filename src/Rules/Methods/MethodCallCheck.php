@@ -173,12 +173,19 @@ final class MethodCallCheck
 			&& strtolower($methodReflection->getName()) === strtolower($methodName)
 			&& $methodReflection->getName() !== $methodName
 		) {
-			$errors[] = RuleErrorBuilder::message(
+			$errorBuilder = RuleErrorBuilder::message(
 				sprintf('Call to method %s with incorrect case: %s', $messagesMethodName, $methodName),
 			)
 				->line($astName->getStartLine())
-				->identifier('method.nameCase')
-				->build();
+				->identifier('method.nameCase');
+
+			$correctName = $methodReflection->getName();
+			// in a trait, the case can differ between the classes using it; an inaccessible method can be handled by __call()
+			if ($astName instanceof Identifier && $correctName !== '' && !$scope->isInTrait() && $scope->canCallMethod($methodReflection)) {
+				$errorBuilder->fixNode($astName, static fn () => new Identifier($correctName));
+			}
+
+			$errors[] = $errorBuilder->build();
 		}
 
 		return [$errors, $methodReflection];

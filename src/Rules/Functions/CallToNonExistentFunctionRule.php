@@ -68,12 +68,19 @@ final class CallToNonExistentFunctionRule implements Rule
 				strtolower($function->getName()) === strtolower($calledFunctionName)
 				&& $function->getName() !== $calledFunctionName
 			) {
+				$errorBuilder = RuleErrorBuilder::message(sprintf(
+					'Call to function %s() with incorrect case: %s',
+					$function->getName(),
+					$name,
+				))->identifier('function.nameCase');
+
+				$correctName = FunctionNameCaseHelper::correctCase($node->name, $calledFunctionName, $function->getName());
+				if ($correctName !== null) {
+					$errorBuilder->fixNode($node->name, static fn () => $correctName);
+				}
+
 				return [
-					RuleErrorBuilder::message(sprintf(
-						'Call to function %s() with incorrect case: %s',
-						$function->getName(),
-						$name,
-					))->identifier('function.nameCase')->build(),
+					$errorBuilder->build(),
 				];
 			}
 		}

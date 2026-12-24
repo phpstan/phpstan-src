@@ -1300,4 +1300,10 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFixMethodNameCase(): void
+	{
+		$this->checkThisOnly = false;
+		$this->fix(__DIR__ . '/data/fix-static-method-name-case.php', __DIR__ . '/data/fix-static-method-name-case.php.fixed');
+	}
+
 }

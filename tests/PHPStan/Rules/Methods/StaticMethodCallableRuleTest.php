@@ -194,4 +194,10 @@ class StaticMethodCallableRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/static-method-callable-php-versions.php'], $errors);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testFixMethodNameCase(): void
+	{
+		$this->fix(__DIR__ . '/data/fix-static-method-callable-name-case.php', __DIR__ . '/data/fix-static-method-callable-name-case.php.fixed');
+	}
+
 }

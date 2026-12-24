@@ -3130,6 +3130,20 @@ class CallMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-16001.php'], []);
 	}
 
+	public function testNullableNestedNulls(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = false;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/data/nullable-nested-nulls.php'], [
+			[
+				'Parameter #1 $closure of method NullableNestedNulls\Foo::acceptNullableClosure() expects (Closure(string|null): void)|null, (Closure(string): void)|null given.',
+				41,
+				'Type #1 from the union: Type string of parameter #1 of passed callable needs to be same or wider than parameter type string|null of accepting callable.',
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug8713(): void
 	{

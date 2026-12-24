@@ -61,14 +61,14 @@ final class RuleLevelHelper
 	/**
 	 * @param callable(Type): Type $traverse
 	 */
-	private function traverseWithoutMapping(Type $type, ?Type $acceptingType, callable $traverse): Type
+	private function traverseWithoutMapping(Type $type, ?Type $acceptingType, callable $traverse, bool $checkNullables): Type
 	{
 		if ($type instanceof GenericObjectType && $acceptingType !== null) {
 			$objectType = new ObjectType($type->getClassName());
 			$acceptingType = $this->findSoleAcceptingMember($acceptingType, static fn (Type $member): bool => !$member->isSuperTypeOf($objectType)->no());
-			return $type->traverseSimultaneously($acceptingType, function (Type $type, Type $acceptingType) use ($traverse): Type {
+			return $type->traverseSimultaneously($acceptingType, static function (Type $type, Type $acceptingType) use ($traverse, $checkNullables): Type {
 				if (
-					!$this->checkNullables
+					!$checkNullables
 					&& !$type instanceof BenevolentUnionType
 					&& TypeCombinator::containsNull($type)
 					&& !TypeCombinator::containsNull($acceptingType)
@@ -210,10 +210,10 @@ final class RuleLevelHelper
 	/**
 	 * @return array{Type, bool}
 	 */
-	private function transformAcceptedType(Type $acceptingType, Type $acceptedType): array
+	private function transformAcceptedType(Type $acceptingType, Type $acceptedType, bool $checkNullables): array
 	{
 		$checkForUnion = $this->checkUnionTypes;
-		$acceptedType = TypeTraverser::mapMemoized($acceptedType, function (Type $acceptedType, callable $traverse) use ($acceptingType, &$checkForUnion): Type {
+		$acceptedType = TypeTraverser::mapMemoized($acceptedType, function (Type $acceptedType, callable $traverse) use ($acceptingType, $checkNullables, &$checkForUnion): Type {
 			if ($acceptedType instanceof CallableType) {
 				if ($acceptedType->isCommonCallable()) {
 					return $acceptedType;
@@ -222,7 +222,7 @@ final class RuleLevelHelper
 				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new CallableType(
 					$acceptedType->getParameters(),
-					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),
+					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse, $checkNullables),
 					$acceptedType->isVariadic(),
 					$acceptedType->getTemplateTypeMap(),
 					$acceptedType->getResolvedTemplateTypeMap(),
@@ -239,7 +239,7 @@ final class RuleLevelHelper
 				$acceptingReturnType = $this->getAcceptingReturnType($acceptingType);
 				return new ClosureType(
 					$acceptedType->getParameters(),
-					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse),
+					$this->traverseWithoutMapping($acceptedType->getReturnType(), $acceptingReturnType, $traverse, $checkNullables),
 					$acceptedType->isVariadic(),
 					$acceptedType->getTemplateTypeMap(),
 					$acceptedType->getResolvedTemplateTypeMap(),
@@ -257,11 +257,11 @@ final class RuleLevelHelper
 			}
 
 			if ($acceptedType instanceof GenericObjectType) {
-				return $this->traverseWithoutMapping($acceptedType, $acceptingType, $traverse);
+				return $this->traverseWithoutMapping($acceptedType, $acceptingType, $traverse, $checkNullables);
 			}
 
 			if (
-				!$this->checkNullables
+				!$checkNullables
 				&& !$acceptingType instanceof NullType
 				&& !$acceptedType instanceof NullType
 				&& !$acceptedType instanceof BenevolentUnionType
@@ -285,12 +285,20 @@ final class RuleLevelHelper
 	/** @api */
 	public function accepts(Type $acceptingType, Type $acceptedType, bool $strictTypes): RuleLevelHelperAcceptsResult
 	{
-		[$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType);
+		[$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType, $this->checkNullables);
 		$transformedAcceptingType = $this->transformCommonType($acceptingType);
 
 		$accepts = $transformedAcceptingType->accepts($transformedAcceptedType, $strictTypes);
 		$result = $checkForUnion ? $accepts->yes() : !$accepts->no();
 		if (!$result) {
+			// a type can stop matching when null is removed from the types nested in it
+			if (!$this->checkNullables && !$acceptedType->isNull()->yes()) {
+				[$typeWithNestedNulls] = $this->transformAcceptedType($acceptingType, TypeCombinator::removeNull($acceptedType), true);
+				if ($transformedAcceptingType->accepts($typeWithNestedNulls, $strictTypes)->yes()) {
+					return new RuleLevelHelperAcceptsResult(true, []);
+				}
+			}
+
 			return new RuleLevelHelperAcceptsResult(false, $accepts->reasons);
 		}
 

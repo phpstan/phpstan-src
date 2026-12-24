@@ -1807,7 +1807,7 @@ public:
 				if (UNEXPECTED(!requireArray(constantArrays.raw()))) return zv::Val();
 				uint32_t totalArrays = zend_hash_num_elements(Z_ARRVAL_P(constantArrays.raw()));
 				if (totalArrays > 0) {
-					if (UNEXPECTED(!unpackConstantArrays(arrayBuilder.raw(), constantArrays.raw(), totalArrays, keepStringKeys, hasOffsetValueTypes))) return zv::Val();
+					if (UNEXPECTED(!unpackConstantArrays(arrayBuilder.raw(), constantArrays.raw(), totalArrays, keepStringKeys, hasOffsetValueTypes, isList))) return zv::Val();
 				} else {
 					if (UNEXPECTED(!pt_constant_array_type_builder_degrade_to_general_array(arrayBuilder.raw()))) return zv::Val();
 
@@ -1856,6 +1856,9 @@ public:
 				if (UNEXPECTED(key == NULL)) return zv::Val();
 				zv::Val keyType;
 				if (Z_TYPE_P(key) != IS_NULL) {
+					if (Z_TYPE(isList) == IS_TRUE) {
+						ZVAL_FALSE(&isList);
+					}
 					keyType = getTypeOf(getTypeCallback, key);
 					if (UNEXPECTED(keyType.isUndef())) return zv::Val();
 				}
@@ -1893,8 +1896,9 @@ public:
 
 	/* the unpack arm of getArrayType() over the item's constant arrays:
 	 * the slots merged by string key / integer position, set on the builder
-	 * and remembered as HasOffsetValueTypes; false = pending exception */
-	bool unpackConstantArrays(zval *arrayBuilder, zval *constantArrays, uint32_t totalArrays, bool keepStringKeys, zv::Arr &hasOffsetValueTypes) const
+	 * and remembered as HasOffsetValueTypes, a string key makes isList false;
+	 * false = pending exception */
+	bool unpackConstantArrays(zval *arrayBuilder, zval *constantArrays, uint32_t totalArrays, bool keepStringKeys, zv::Arr &hasOffsetValueTypes, zval &isList) const
 	{
 
 		// Unpacking merges string keys by name, while integer keys are always
@@ -2012,6 +2016,7 @@ public:
 				continue;
 			}
 
+			ZVAL_FALSE(&isList);
 			zv::Val keyValue = callOn(slotKeyType, mGetValue);
 			if (UNEXPECTED(keyValue.isUndef())) return false;
 			zval *existing = arrayKeyFind(hasOffsetValueTypes.raw(), keyValue.raw());

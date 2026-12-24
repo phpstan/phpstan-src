@@ -6,6 +6,7 @@ use EnumTypeAssertions\Foo;
 use PHPStan\File\FileHelper;
 use PHPStan\Testing\TypeInferenceTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\RunTestsInParallel;
 use stdClass;
 use function array_merge;
 use function define;
@@ -20,6 +21,7 @@ use const DIRECTORY_SEPARATOR;
 use const PHP_INT_SIZE;
 use const PHP_VERSION_ID;
 
+#[RunTestsInParallel]
 class NodeScopeResolverTest extends TypeInferenceTestCase
 {
 

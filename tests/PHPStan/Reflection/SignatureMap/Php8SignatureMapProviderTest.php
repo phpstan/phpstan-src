@@ -35,6 +35,7 @@ use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use PHPStan\Type\VoidType;
 use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
 use function array_map;
 use function array_merge;
 use function count;
@@ -315,12 +316,13 @@ class Php8SignatureMapProviderTest extends PHPStanTestCase
 		return array_map(static fn (string $file): array => [__DIR__ . '/../../../../vendor/phpstan/php-8-stubs/' . $file], array_merge($map->classes, $map->functions));
 	}
 
+	/** @doesNotPerformAssertions */
 	#[DataProvider('dataParseAll')]
+	#[DoesNotPerformAssertions]
 	public function testParseAll(string $stubFile): void
 	{
 		$parser = $this->getParser();
 		$parser->parseFile($stubFile);
-		$this->expectNotToPerformAssertions();
 	}
 
 }

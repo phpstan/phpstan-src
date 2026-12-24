@@ -22,6 +22,7 @@ parameters:
 		- ../tests/phpstan-bootstrap.php
 	scanFiles:
 		- ../turbo-ext/analysis-stub.php
+		- phpunit-attributes.php
 	cache:
 		nodesByStringCountMax: 128
 	checkUninitializedProperties: true

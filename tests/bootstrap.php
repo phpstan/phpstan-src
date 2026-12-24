@@ -6,6 +6,13 @@ use PHPStan\Turbo\TurboExtensionEnabler;
 error_reporting(E_ALL);
 
 require_once __DIR__ . '/../vendor/autoload.php';
+if (defined('PHPUNIT_COMPOSER_INSTALL') && realpath(PHPUNIT_COMPOSER_INSTALL) === realpath(__DIR__ . '/vendor/autoload.php')) {
+	// The root Composer loader is prepended above; keep the test runner's
+	// dependencies first, including in PHPUnit's isolated child processes.
+	$loader = require PHPUNIT_COMPOSER_INSTALL;
+	$loader->unregister();
+	$loader->register(true);
+}
 TurboExtensionEnabler::activateIfCompatible();
 require_once __DIR__ . '/PHPStan/Rules/AlwaysFailRule.php';
 require_once __DIR__ . '/PHPStan/Rules/DummyRule.php';
@@ -24,9 +31,6 @@ eval('trait TraitInEval {
 
 }');
 
-// A ParaTest worker builds the test suite of the first test file it picks up - and with it
-// runs that file's data providers - before any PHPUnit hook of ours gets a chance to run on
-// PHPUnit 9, which rejects PHPStanPHPUnitExtension. Install the base container's global state
-// (the static reflection provider, the PhpVersion, the bleeding edge toggle) up front so those
-// data providers see the same state as every later one.
+// PHPUnit 9 does not load PHPStanPHPUnitExtension, so data providers need the
+// base container's global state to be initialized before the suite is built.
 PHPStanTestCase::restoreBaseContainer();

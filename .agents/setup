@@ -75,7 +75,9 @@ log "Using $(composer --version 2>/dev/null | head -1)"
 # the same lockfile. Patches are applied by cweagans/composer-patches on install.
 log "composer install (root)"
 composer install --no-interaction --no-progress
-log "composer install (tests: paratest, phpunit)"
-composer install --working-dir tests --no-interaction --no-progress
+if php -r 'exit(PHP_VERSION_ID >= 80512 ? 0 : 1);'; then
+	log "composer install (PHPUnit 14)"
+	composer install --working-dir tests --no-interaction --no-progress
+fi
 
 log "setup complete"

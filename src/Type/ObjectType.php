@@ -696,10 +696,19 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		if ($thisClassReflection->isInterface() && !$thatClassReflection->isFinalByKeyword()) {
+			// only enums can implement UnitEnum
+			if (!$thatClassReflection->isInterface() && $thisClassReflection->is('UnitEnum')) {
+				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
+			}
+
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 
 		if ($thatClassReflection->isInterface() && !$thisClassReflection->isFinalByKeyword()) {
+			if ($thatClassReflection->is('UnitEnum')) {
+				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
+			}
+
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 

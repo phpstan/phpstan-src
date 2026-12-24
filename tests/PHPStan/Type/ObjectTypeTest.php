@@ -126,7 +126,7 @@ class ObjectTypeTest extends PHPStanTestCase
 	{
 		$reflectionProvider = self::createReflectionProvider();
 
-		return [
+		$cases = [
 			0 => [
 				new ObjectType('UnknownClassA'),
 				new ObjectType('UnknownClassB'),
@@ -484,6 +484,36 @@ class ObjectTypeTest extends PHPStanTestCase
 				TrinaryLogic::createNo(),
 			],
 		];
+
+		if (PHP_VERSION_ID >= 80100) {
+			$cases[] = [
+				new ObjectType(DateTime::class),
+				new ObjectType('UnitEnum'),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('UnitEnum'),
+				new ObjectType(DateTime::class),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType(DateTime::class),
+				new ObjectType('BackedEnum'),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('BackedEnum'),
+				new ObjectType(DateTime::class),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('UnitEnum'),
+				new ObjectType(Countable::class),
+				TrinaryLogic::createMaybe(),
+			];
+		}
+
+		return $cases;
 	}
 
 	#[DataProvider('dataIsSuperTypeOf')]

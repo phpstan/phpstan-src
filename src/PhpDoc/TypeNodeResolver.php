@@ -1729,6 +1729,9 @@ final class TypeNodeResolver
 			if ($reflectionConstant === false) {
 				return new ErrorType();
 			}
+			if ($reflectionConstant->isEnumCase()) {
+				return new EnumCaseObjectType($classReflection->getName(), $constantName);
+			}
 			$declaringClass = $reflectionConstant->getDeclaringClass();
 
 			return $this->initializerExprTypeResolver->getType($reflectionConstant->getValueExpression(), InitializerExprContext::fromClass($declaringClass->getName(), $declaringClass->getFileName() ?: null));

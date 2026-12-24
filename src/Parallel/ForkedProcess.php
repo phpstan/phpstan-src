@@ -24,7 +24,10 @@ use function pcntl_wtermsig;
 use function rewind;
 use function stream_get_contents;
 use function tmpfile;
+use function posix_kill;
 use const WNOHANG;
+use const SIGTERM;
+use const SIGKILL;
 
 /**
  * Parallel worker backed by pcntl_fork(): the worker is forked from the
@@ -46,6 +49,8 @@ final class ForkedProcess extends ProcessBase
 	private $stdErr = null;
 
 	private ?TimerInterface $waitTimer = null;
+	private ?TimerInterface $terminateTimer = null;
+	private ?int $pid = null;
 
 	/**
 	 * @param string[] $analysedFiles
@@ -94,6 +99,7 @@ final class ForkedProcess extends ProcessBase
 		gc_mem_caches();
 
 		$pid = pcntl_fork();
+		$this->pid = $pid > 0 ? $pid : null;
 
 		if ($pid === -1) {
 			$this->closeCaptureFiles();
@@ -159,6 +165,7 @@ final class ForkedProcess extends ProcessBase
 		}
 
 		// Parent: poll for the child to exit and report it through $onExit.
+		$this->startTimeout();
 		$this->waitTimer = $this->loop->addPeriodicTimer(self::WAITPID_POLL_INTERVAL, function () use ($pid, $onExit): void {
 			$status = 0;
 			$result = pcntl_waitpid($pid, $status, WNOHANG);
@@ -167,6 +174,7 @@ final class ForkedProcess extends ProcessBase
 			}
 
 			$this->cancelWaitTimer();
+			$this->cancelShutdownTimers();
 			$this->cancelTimer();
 
 			$exitCode = null;
@@ -200,10 +208,28 @@ final class ForkedProcess extends ProcessBase
 
 	public function quit(): void
 	{
-		// Ending the connection makes the child's event loop drain and the
-		// child exit; the waitpid poll timer must keep running until then so
-		// the child is actually reaped (otherwise: zombie + hang).
 		$this->endConnection();
+		if ($this->pid === null) {
+			return;
+		}
+
+		if (function_exists('posix_kill')) {
+			posix_kill($this->pid, SIGTERM);
+		}
+		$this->terminateTimer = $this->loop->addTimer(1.0, function (): void {
+			if ($this->pid === null || !function_exists('posix_kill')) {
+				return;
+			}
+			posix_kill($this->pid, SIGKILL);
+		});
+	}
+
+	private function cancelShutdownTimers(): void
+	{
+		if ($this->terminateTimer !== null) {
+			$this->loop->cancelTimer($this->terminateTimer);
+			$this->terminateTimer = null;
+		}
 	}
 
 	private function cancelWaitTimer(): void

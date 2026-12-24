@@ -55,6 +55,15 @@ abstract class ProcessBase implements Process
 		$this->timer = null;
 	}
 
+	protected function startTimeout(): void
+	{
+		$this->cancelTimer();
+		$this->timer = $this->loop->addTimer($this->timeoutSeconds, function (): void {
+			$onError = $this->onError;
+			$onError(new ProcessTimedOutException(sprintf('Child process timed out after %.1f seconds. Try making it longer with parallel.processTimeout setting.', $this->timeoutSeconds)));
+		});
+	}
+
 	/** Cancels the timeout timer and ends the writable side of the connection. */
 	protected function endConnection(): void
 	{
@@ -71,15 +80,11 @@ abstract class ProcessBase implements Process
 	 */
 	public function request(array $data): void
 	{
-		$this->cancelTimer();
 		if ($this->in === null) {
 			throw new ShouldNotHappenException();
 		}
 		$this->in->write($data);
-		$this->timer = $this->loop->addTimer($this->timeoutSeconds, function (): void {
-			$onError = $this->onError;
-			$onError(new ProcessTimedOutException(sprintf('Child process timed out after %.1f seconds. Try making it longer with parallel.processTimeout setting.', $this->timeoutSeconds)));
-		});
+		$this->startTimeout();
 	}
 
 	public function bindConnection(ReadableStreamInterface $out, WritableStreamInterface $in): void

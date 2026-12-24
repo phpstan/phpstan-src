@@ -5,11 +5,14 @@ namespace PHPStan\Parallel;
 use PHPStan\ShouldNotHappenException;
 use React\ChildProcess\Process;
 use React\EventLoop\LoopInterface;
+use React\EventLoop\TimerInterface;
 use Throwable;
 use function fclose;
 use function rewind;
 use function stream_get_contents;
 use function tmpfile;
+use const SIGTERM;
+use const SIGKILL;
 
 /**
  * Parallel worker backed by a freshly spawned PHP process (react/child-process).
@@ -21,6 +24,7 @@ final class SpawnedProcess extends ProcessBase
 {
 
 	private Process $process;
+	private ?TimerInterface $terminateTimer = null;
 
 	/** @var resource */
 	private $stdOut;
@@ -44,6 +48,7 @@ final class SpawnedProcess extends ProcessBase
 	 */
 	public function start(callable $onData, callable $onError, callable $onExit): void
 	{
+		$this->startTimeout();
 		$tmpStdOut = tmpfile();
 		if ($tmpStdOut === false) {
 			throw new ShouldNotHappenException('Failed creating temp file for stdout.');
@@ -62,6 +67,7 @@ final class SpawnedProcess extends ProcessBase
 		$this->setCallbacks($onData, $onError);
 		$this->process->on('exit', function ($exitCode, $termSignal) use ($onExit): void {
 			$this->cancelTimer();
+			$this->cancelShutdownTimers();
 
 			$output = '';
 			rewind($this->stdOut);
@@ -88,6 +94,20 @@ final class SpawnedProcess extends ProcessBase
 		}
 
 		$this->endConnection();
+		$this->process->terminate(SIGTERM);
+		$this->terminateTimer = $this->loop->addTimer(1.0, function (): void {
+			if ($this->process->isRunning()) {
+				$this->process->terminate(SIGKILL);
+			}
+		});
+	}
+
+	private function cancelShutdownTimers(): void
+	{
+		if ($this->terminateTimer !== null) {
+			$this->loop->cancelTimer($this->terminateTimer);
+			$this->terminateTimer = null;
+		}
 	}
 
 }

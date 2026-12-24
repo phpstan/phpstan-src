@@ -728,4 +728,26 @@ class CallCallablesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testVoidOfCallableUsed(): void
+	{
+		$this->analyse([__DIR__ . '/data/callable-void-used.php'], [
+			[
+				'Result of callable callable(): void (void) is used.',
+				17,
+			],
+			[
+				'Result of closure (void) is used.',
+				18,
+			],
+			[
+				'Result of closure (void) is used.',
+				19,
+			],
+			[
+				'Result of callable callable(): void (void) is used.',
+				24,
+			],
+		]);
+	}
+
 }

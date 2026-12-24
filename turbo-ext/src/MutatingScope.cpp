@@ -6226,14 +6226,14 @@ public:
 		if (UNEXPECTED(!resultYes(isSuperType.ref().asObject(), yes))) return zv::Val();
 		zv::Val result;
 		if (yes) {
-			if (UNEXPECTED(Z_TYPE_P(inferredType) != IS_OBJECT)) {
-				zend_throw_error(NULL, "Call to a member function tryIntersect() on %s", zend_zval_value_name(inferredType));
-				return zv::Val();
-			}
-			result = pt_type_call(Z_OBJ_P(inferredType), PT_LC("tryintersect"), 1, nativeType);
+			result = pt_type_call(Z_OBJ_P(nativeType), PT_LC("tryintersect"), 1, inferredType);
 			if (UNEXPECTED(result.isUndef())) return zv::Val();
 			if (result.isNull()) {
-				result = pt_type_call(Z_OBJ_P(nativeType), PT_LC("tryintersect"), 1, inferredType);
+				if (UNEXPECTED(Z_TYPE_P(inferredType) != IS_OBJECT)) {
+					zend_throw_error(NULL, "Call to a member function tryIntersect() on %s", zend_zval_value_name(inferredType));
+					return zv::Val();
+				}
+				result = pt_type_call(Z_OBJ_P(inferredType), PT_LC("tryintersect"), 1, nativeType);
 				if (UNEXPECTED(result.isUndef())) return zv::Val();
 				if (result.isNull()) result = zv::Val::copyOf(zv::Ref(inferredType));
 			}

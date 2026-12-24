@@ -3085,7 +3085,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		// holds the raw Foo, because it says more - unless the two merge into one
 		// type, as an explicit mixed wins over an implicit one
 		$result = $isSuperType->yes()
-			? $inferredType->tryIntersect($nativeType) ?? $nativeType->tryIntersect($inferredType) ?? $inferredType
+			? $nativeType->tryIntersect($inferredType) ?? $inferredType->tryIntersect($nativeType) ?? $inferredType
 			: TypeCombinator::intersect($nativeType, $inferredType);
 		if ($result instanceof NeverType) {
 			// the inferred type says no value is ever produced - the native

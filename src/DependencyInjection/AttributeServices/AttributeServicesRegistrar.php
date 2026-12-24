@@ -27,6 +27,7 @@ use PHPStan\ShouldNotHappenException;
 use ReflectionClass;
 use function array_key_exists;
 use function array_slice;
+use function class_implements;
 use function count;
 use function explode;
 use function implode;
@@ -72,6 +73,7 @@ final class AttributeServicesRegistrar
 			// otherwise Nette would autowire the service as the implementation class too
 			$type = is_string($attribute->as) ? $attribute->as : $class->name;
 			$reflection = new ReflectionClass($type);
+			$typeName = $reflection->getName();
 
 			$definition = $builder->addDefinition($attribute->name)
 				->setType($type)
@@ -90,8 +92,9 @@ final class AttributeServicesRegistrar
 				continue;
 			}
 
+			$implementedInterfaces = class_implements($typeName);
 			foreach ($interfaceTagMapping as $interface => $tag) {
-				if (!$reflection->implementsInterface($interface)) {
+				if ($interface !== $typeName && !isset($implementedInterfaces[$interface])) {
 					continue;
 				}
 

@@ -779,8 +779,8 @@ $floatOthers = static fn (string $float, string $constFloat, string $null, strin
 			$r["$name bounds"] = [$subject->getMin(), $subject->getMax()];
 			foreach ($others as $otherName => $other) {
 				$r["$name tryIntersect $otherName"] = $view($subject->tryIntersect($other));
-				// the private ordinal helpers the interval operations run on
-				$r["$name getOrdinalBounds $otherName"] = (static fn () => self::getOrdinalBounds($other))->bindTo(null, \PHPStan\Type\FloatRangeType::class)();
+				// the private helper the interval operations run on
+				$r["$name getBounds $otherName"] = (static fn () => self::getBounds($other))->bindTo(null, \PHPStan\Type\FloatRangeType::class)();
 			}
 		}
 		foreach (['typeOnly' => \PHPStan\Type\VerbosityLevel::typeOnly(), 'value' => \PHPStan\Type\VerbosityLevel::value(), 'precise' => \PHPStan\Type\VerbosityLevel::precise(), 'cache' => \PHPStan\Type\VerbosityLevel::cache()] as $levelName => $level) {
@@ -975,11 +975,22 @@ $floatOthers = static fn (string $float, string $constFloat, string $null, strin
 	$r['anonymousNull looseCompare emptyArray'] = $view($anonymousNull->looseCompare($others['emptyArray'], $floatPhpVersions[1]));
 	$r['null isSuperTypeOf anonymousNull'] = [$view($subjects['null']->isSuperTypeOf($anonymousNull)), $subjects['null']->equals($anonymousNull), $view($subjects['void']->accepts($anonymousNull, true))];
 	$floatRangeClass = \PHPStan\Type\FloatRangeType::class;
-	$ordinal = static fn (string $method, $value) => (static fn () => self::$method($value))->bindTo(null, $floatRangeClass)();
-	foreach ([0.0, -0.0, 5e-324, -5e-324, 1.0, -1.0, 1.5, 0.1, PHP_FLOAT_EPSILON, PHP_FLOAT_MAX, -PHP_FLOAT_MAX, INF, -INF, (float) PHP_INT_MAX, 2.2250738585072014E-308] as $value) {
+	$callFloatRange = static fn (string $method, ...$args) => var_export((static fn () => self::$method(...$args))->bindTo(null, $floatRangeClass)(), true);
+	foreach ([0.0, -0.0, 5e-324, -5e-324, 1.0, -1.0, 1.5, 0.1, 1.0000152587890623, 1.0000152587890625, PHP_FLOAT_EPSILON, PHP_FLOAT_MAX, -PHP_FLOAT_MAX, INF, -INF, (float) PHP_INT_MAX, 2.2250738585072014E-308] as $value) {
 		$key = var_export($value, true);
-		$r["fromInterval toOrdinal $key"] = $ordinal('toOrdinal', $value);
-		$r["fromInterval fromOrdinal $key"] = var_export($ordinal('fromOrdinal', $ordinal('toOrdinal', $value)), true);
+		$r["fromInterval normalizeZero $key"] = $callFloatRange('normalizeZero', $value);
+		if ($value !== INF) {
+			$r["fromInterval next $key"] = $callFloatRange('next', $value);
+		}
+		if ($value !== -INF) {
+			$r["fromInterval previous $key"] = $callFloatRange('previous', $value);
+		}
+		if ($value >= 0.0 && $value !== INF) {
+			$r["fromInterval moveMagnitude away $key"] = $callFloatRange('moveMagnitude', $value, true);
+		}
+		if ($value > 0.0) {
+			$r["fromInterval moveMagnitude towards $key"] = $callFloatRange('moveMagnitude', $value, false);
+		}
 	}
 	foreach ([[0.0, 10.0], [-0.0, 0.0], [0.0, -0.0], [5.0, 5.0], [5.0, 1.0], [-INF, INF], [-0.0, 5e-324], [1.0, 1.0000000000000002]] as [$min, $max]) {
 		$r['fromInterval ' . var_export($min, true) . ' ' . var_export($max, true)] = $view($floatRangeClass::fromInterval($min, $max));

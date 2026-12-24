@@ -21,7 +21,6 @@ use function array_map;
 use function get_class;
 use function is_finite;
 use function is_float;
-use function is_int;
 use function is_nan;
 use function max;
 use function min;
@@ -42,9 +41,8 @@ use const PHP_INT_MIN;
  * a range never holds one zero without the other, and its zero bound is
  * stored as 0.0. NAN is in no range, so float<min, max> is float without NAN.
  *
- * The bounds are mapped to integers that keep this order (see toOrdinal()),
- * which makes the next and the previous float the next and the previous
- * integer, and every interval operation the integer one.
+ * The bounds compare as the floats they are, and next() and previous() step
+ * to the neighbouring float.
  */
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/FloatRangeType.cpp')]
 class FloatRangeType extends FloatType implements CompoundType
@@ -61,70 +59,79 @@ class FloatRangeType extends FloatType implements CompoundType
 			throw new ShouldNotHappenException();
 		}
 
-		$minOrdinal = self::toOrdinal($min);
-		$maxOrdinal = self::toOrdinal($max);
-		if ($minOrdinal > $maxOrdinal) {
+		if ($min > $max) {
 			return new NeverType();
 		}
 
-		if ($minOrdinal === $maxOrdinal) {
-			return new ConstantFloatType(self::fromOrdinal($minOrdinal));
+		$min = self::normalizeZero($min);
+		$max = self::normalizeZero($max);
+		if ($min === $max) {
+			return new ConstantFloatType($min);
 		}
 
-		return new self(self::fromOrdinal($minOrdinal), self::fromOrdinal($maxOrdinal));
+		return new self($min, $max);
+	}
+
+	private static function normalizeZero(float $value): float
+	{
+		return $value === 0.0 ? 0.0 : $value;
+	}
+
+	/** The smallest float bigger than $value, which is neither NAN nor INF. */
+	public static function next(float $value): float
+	{
+		return $value < 0.0 ? -self::moveMagnitude(-$value, false) : self::moveMagnitude($value, true);
+	}
+
+	/** The biggest float smaller than $value, which is neither NAN nor -INF. */
+	public static function previous(float $value): float
+	{
+		return -self::next(-$value);
 	}
 
 	/**
-	 * Maps the non-NAN floats onto integers in their order, both zeros onto 0:
-	 * a float's bits read as an integer grow with the float's magnitude.
+	 * The float next to a non-negative one, away from zero or towards it: a
+	 * float's bits read as an integer grow with the float's magnitude, so that
+	 * integer is moved by one. It does not fit into an int of a 32-bit PHP, so
+	 * it is moved as four 16-bit digits, the least significant one first.
 	 */
-	public static function toOrdinal(float $value): int
+	private static function moveMagnitude(float $value, bool $away): float
 	{
-		if ($value === 0.0) {
-			return 0;
-		}
-
-		$unpacked = unpack('q', pack('d', $value));
-		if ($unpacked === false || !is_int($unpacked[1])) {
+		$digits = unpack('v4', pack('e', self::normalizeZero($value)));
+		if ($digits === false) {
 			throw new ShouldNotHappenException();
 		}
 
-		$bits = $unpacked[1];
-		if ($bits >= 0) {
-			return $bits;
+		[$wrapsAt, $wrapsTo, $step] = $away ? [0xFFFF, 0, 1] : [0, 0xFFFF, -1];
+		foreach ($digits as $i => $digit) {
+			if ($digit !== $wrapsAt) {
+				$digits[$i] += $step;
+				break;
+			}
+			$digits[$i] = $wrapsTo;
 		}
 
-		return -($bits & PHP_INT_MAX);
-	}
-
-	public static function fromOrdinal(int $ordinal): float
-	{
-		if ($ordinal === 0) {
-			return 0.0;
-		}
-
-		$unpacked = unpack('d', pack('q', $ordinal < 0 ? -$ordinal : $ordinal));
+		$unpacked = unpack('e', pack('v4', ...$digits));
 		if ($unpacked === false || !is_float($unpacked[1])) {
 			throw new ShouldNotHappenException();
 		}
 
-		return $ordinal < 0 ? -$unpacked[1] : $unpacked[1];
+		return $unpacked[1];
 	}
 
 	/**
-	 * The bounds of a range or of a non-NAN constant as ordinals.
+	 * The bounds of a range or of a non-NAN constant.
 	 *
-	 * @return array{int, int}|null
+	 * @return array{float, float}|null
 	 */
-	private static function getOrdinalBounds(Type $type): ?array
+	private static function getBounds(Type $type): ?array
 	{
 		if ($type instanceof self) {
-			return [self::toOrdinal($type->min), self::toOrdinal($type->max)];
+			return [$type->min, $type->max];
 		}
 
 		if ($type instanceof ConstantFloatType && !is_nan($type->getValue())) {
-			$ordinal = self::toOrdinal($type->getValue());
-			return [$ordinal, $ordinal];
+			return [$type->getValue(), $type->getValue()];
 		}
 
 		return null;
@@ -137,7 +144,7 @@ class FloatRangeType extends FloatType implements CompoundType
 			return new NeverType();
 		}
 
-		return self::fromInterval(-INF, self::fromOrdinal(self::toOrdinal($value) - 1));
+		return self::fromInterval(-INF, self::previous($value));
 	}
 
 	public static function createAllSmallerThanOrEqualTo(float $value): Type
@@ -155,7 +162,7 @@ class FloatRangeType extends FloatType implements CompoundType
 			return new NeverType();
 		}
 
-		return self::fromInterval(self::fromOrdinal(self::toOrdinal($value) + 1), INF);
+		return self::fromInterval(self::next($value), INF);
 	}
 
 	public static function createAllGreaterThanOrEqualTo(float $value): Type
@@ -232,16 +239,14 @@ class FloatRangeType extends FloatType implements CompoundType
 
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
 	{
-		$bounds = self::getOrdinalBounds($type);
+		$bounds = self::getBounds($type);
 		if ($bounds !== null) {
 			[$typeMin, $typeMax] = $bounds;
-			$min = self::toOrdinal($this->min);
-			$max = self::toOrdinal($this->max);
-			if ($typeMax < $min || $max < $typeMin) {
+			if ($typeMax < $this->min || $this->max < $typeMin) {
 				return IsSuperTypeOfResult::createNo();
 			}
 
-			if ($min <= $typeMin && $typeMax <= $max) {
+			if ($this->min <= $typeMin && $typeMax <= $this->max) {
 				return IsSuperTypeOfResult::createYes();
 			}
 
@@ -415,7 +420,7 @@ class FloatRangeType extends FloatType implements CompoundType
 
 	private function excludesZero(): bool
 	{
-		return self::toOrdinal($this->min) > 0 || self::toOrdinal($this->max) < 0;
+		return $this->min > 0.0 || $this->max < 0.0;
 	}
 
 	public function toBoolean(): BooleanType
@@ -468,11 +473,11 @@ class FloatRangeType extends FloatType implements CompoundType
 
 	public function toAbsoluteNumber(): Type
 	{
-		if (self::toOrdinal($this->min) >= 0) {
+		if ($this->min >= 0.0) {
 			return $this;
 		}
 
-		if (self::toOrdinal($this->max) <= 0) {
+		if ($this->max <= 0.0) {
 			return self::fromInterval(-$this->max, -$this->min);
 		}
 
@@ -490,14 +495,11 @@ class FloatRangeType extends FloatType implements CompoundType
 			return null;
 		}
 
-		$bounds = self::getOrdinalBounds($otherType);
+		$bounds = self::getBounds($otherType);
 		if ($bounds !== null) {
 			[$otherMin, $otherMax] = $bounds;
 
-			return self::fromInterval(
-				self::fromOrdinal(max(self::toOrdinal($this->min), $otherMin)),
-				self::fromOrdinal(min(self::toOrdinal($this->max), $otherMax)),
-			);
+			return self::fromInterval(max($this->min, $otherMin), min($this->max, $otherMax));
 		}
 
 		// NAN
@@ -525,25 +527,23 @@ class FloatRangeType extends FloatType implements CompoundType
 			return null;
 		}
 
-		$bounds = self::getOrdinalBounds($typeToRemove);
+		$bounds = self::getBounds($typeToRemove);
 		if ($bounds === null) {
 			// NAN is in no range
 			return $typeToRemove instanceof ConstantFloatType ? $this : null;
 		}
 
 		[$removeMin, $removeMax] = $bounds;
-		$min = self::toOrdinal($this->min);
-		$max = self::toOrdinal($this->max);
-		if ($removeMax < $min || $max < $removeMin) {
+		if ($removeMax < $this->min || $this->max < $removeMin) {
 			return $this;
 		}
 
 		$parts = [];
-		if ($min < $removeMin) {
-			$parts[] = self::fromInterval($this->min, self::fromOrdinal($removeMin - 1));
+		if ($this->min < $removeMin) {
+			$parts[] = self::fromInterval($this->min, self::previous($removeMin));
 		}
-		if ($removeMax < $max) {
-			$parts[] = self::fromInterval(self::fromOrdinal($removeMax + 1), $this->max);
+		if ($removeMax < $this->max) {
+			$parts[] = self::fromInterval(self::next($removeMax), $this->max);
 		}
 
 		return TypeCombinator::union(...$parts);

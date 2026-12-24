@@ -4,9 +4,9 @@
  *
  * Declared as PHPStan\Type\ScalarUnion itself at activation: final, static
  * methods only. The numbers are swept as the twin sweeps them: integer
- * intervals with null for an unbounded side, float intervals as the
- * ordinals of FloatRangeType, merged in the order of their lower bounds,
- * the member index breaking ties. The integer bounds of intersectIntegers()
+ * intervals with null for an unbounded side, float intervals with their
+ * infinities, merged in the order of their lower bounds, the member index
+ * breaking ties. The integer bounds of intersectIntegers()
  * and removeIntegers() are the twin's int|float: an integer or an infinity.
  *
  * The private helpers are inlined into the public bodies, as the twin's
@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstring>
 #include <unordered_set>
 
@@ -93,8 +94,8 @@ public:
 	 * left (the members' types, borrowed); false = pending exception */
 	[[nodiscard]] static bool unionNumbersOf(const std::vector<pt_number_member> &members, std::vector<zv::Val> &ranges, std::vector<zval *> &constantsOut)
 	{
-		std::vector<Interval> integers;
-		std::vector<Interval> floats;
+		std::vector<Interval<NullableLong>> integers;
+		std::vector<Interval<FloatBound>> floats;
 		/* the members holding NAN alone, by index */
 		std::vector<std::pair<size_t, zval *>> nans;
 		bool nanAbsorbed = false;
@@ -105,7 +106,7 @@ public:
 				integers.push_back({ interval.min, interval.max, type, index });
 			}
 			for (const NumberSetData::FloatInterval &interval : set.floatIntervals) {
-				floats.push_back({ NullableLong::of(pt_float_range_to_ordinal(interval.min)), NullableLong::of(pt_float_range_to_ordinal(interval.max)), type, index });
+				floats.push_back({ { interval.min }, { interval.max }, type, index });
 			}
 			if (set.nan) {
 				if (set.floatIntervals.empty()) {
@@ -118,9 +119,9 @@ public:
 		}
 
 		Merged integerMerged;
-		if (UNEXPECTED(!mergeIntervals(integers, false, integerMerged))) return false;
+		if (UNEXPECTED(!mergeIntervals(integers, integerMerged))) return false;
 		Merged floatMerged;
-		if (UNEXPECTED(!mergeIntervals(floats, true, floatMerged))) return false;
+		if (UNEXPECTED(!mergeIntervals(floats, floatMerged))) return false;
 
 		for (zv::Val &range : integerMerged.ranges) {
 			ranges.push_back(std::move(range));
@@ -321,12 +322,20 @@ public:
 private:
 	/* {{{ unionNumbers() */
 
-	/* array{T, T, Type, int}: the bounds (ordinals for the floats), the
+	/* a bound of the floats, which are bounded by their infinities */
+	struct FloatBound
+	{
+		static constexpr bool isNull = false;
+		double value;
+	};
+
+	/* array{T, T, Type, int}: the bounds (NullableLong or FloatBound), the
 	 * member, its index */
+	template <typename T>
 	struct Interval
 	{
-		NullableLong min;
-		NullableLong max;
+		T min;
+		T max;
 		zval *type;
 		size_t index;
 	};
@@ -338,35 +347,40 @@ private:
 		std::vector<std::pair<size_t, zval *>> constants;
 	};
 
-	static bool isConstant(const Interval &item)
+	template <typename T>
+	static bool isConstant(const Interval<T> &item)
 	{
 		return !item.min.isNull && !item.max.isNull && item.min.value == item.max.value;
 	}
 
-	static bool sameBound(NullableLong a, NullableLong b)
+	template <typename T>
+	static bool sameBound(T a, T b)
 	{
 		return a.isNull == b.isNull && (a.isNull || a.value == b.value);
 	}
 
+	template <typename T>
 	struct BoundsHash
 	{
-		size_t operator()(const std::pair<NullableLong, NullableLong> &bounds) const
+		size_t operator()(const std::pair<T, T> &bounds) const
 		{
-			auto part = [](NullableLong bound) { return bound.isNull ? (size_t) 0x9E3779B97F4A7C15ull : std::hash<zend_long>()(bound.value); };
+			auto part = [](T bound) { return bound.isNull ? (size_t) 0x9E3779B97F4A7C15ull : std::hash<decltype(bound.value)>()(bound.value); };
 			return part(bounds.first) * 31 + part(bounds.second);
 		}
 	};
 
+	template <typename T>
 	struct BoundsEqual
 	{
-		bool operator()(const std::pair<NullableLong, NullableLong> &a, const std::pair<NullableLong, NullableLong> &b) const
+		bool operator()(const std::pair<T, T> &a, const std::pair<T, T> &b) const
 		{
 			return sameBound(a.first, b.first) && sameBound(a.second, b.second);
 		}
 	};
 
 	/* compareBound(): orders the lower bounds, null being the smallest */
-	static int compareBound(NullableLong a, NullableLong b)
+	template <typename T>
+	static int compareBound(T a, T b)
 	{
 		if (a.isNull || b.isNull) {
 			int left = a.isNull ? 0 : 1;
@@ -377,23 +391,30 @@ private:
 	}
 
 	/* whether an interval starting at min meets one ending at max:
-	 * `$max === null || $min === null || $min - 1 <= $max` (the floats'
-	 * ordinals are never null and never PHP_INT_MIN) */
+	 * `$max === null || $min === null || $min - 1 <= $max` */
 	static bool touches(NullableLong max, NullableLong min)
 	{
 		if (max.isNull || min.isNull) return true;
 		return min.value == ZEND_LONG_MIN || min.value - 1 <= max.value;
 	}
 
-	/* the key that keeps one of the constants of the same value: the integer,
-	 * or the bits of the float constant's value (both zeros are one ordinal,
-	 * but two constants); false = pending exception */
-	[[nodiscard]] static bool constantKey(const Interval &item, bool isFloat, zend_long &key)
+	/* `$min <= $max || $min === FloatRangeType::next($max)` */
+	static bool touches(FloatBound max, FloatBound min)
 	{
-		if (!isFloat) {
-			key = item.min.value;
-			return true;
-		}
+		return min.value <= max.value || min.value == pt_float_range_next(max.value);
+	}
+
+	/* the key that keeps one of the constants of the same value: the integer,
+	 * or the bits of the float constant's value (both zeros are one bound,
+	 * but two constants); false = pending exception */
+	[[nodiscard]] static bool constantKey(const Interval<NullableLong> &item, uint64_t &key)
+	{
+		key = (uint64_t) item.min.value;
+		return true;
+	}
+
+	[[nodiscard]] static bool constantKey(const Interval<FloatBound> &item, uint64_t &key)
+	{
 		zv::Val values = pt_type_op(Z_OBJ_P(item.type), PT_OP_GET_CONSTANT_SCALAR_VALUES, 0, NULL);
 		if (UNEXPECTED(values.isUndef())) return false;
 		zval *value = Z_TYPE_P(values.raw()) == IS_ARRAY ? zend_hash_index_find(Z_ARRVAL_P(values.raw()), 0) : NULL;
@@ -402,56 +423,56 @@ private:
 		return true;
 	}
 
-	/* IntegerRangeType::fromInterval($min, $max) / FloatRangeType::fromInterval() of the ordinals */
-	static zv::Val create(NullableLong min, NullableLong max, bool isFloat)
-	{
-		if (!isFloat) return pt_integer_range_from_interval(min, max, 0);
-		return pt_float_range_from_interval(pt_float_range_from_ordinal(min.value), pt_float_range_from_ordinal(max.value));
-	}
+	/* IntegerRangeType::fromInterval($min, $max) / FloatRangeType::fromInterval($min, $max) */
+	static zv::Val create(NullableLong min, NullableLong max) { return pt_integer_range_from_interval(min, max, 0); }
+
+	static zv::Val create(FloatBound min, FloatBound max) { return pt_float_range_from_interval(min.value, max.value); }
 
 	/* mergeIntervals(): the ranges, then the constants left by member
 	 * index; false = pending exception */
-	[[nodiscard]] static bool mergeIntervals(std::vector<Interval> &items, bool isFloat, Merged &out)
+	template <typename T>
+	[[nodiscard]] static bool mergeIntervals(std::vector<Interval<T>> &items, Merged &out)
 	{
 		if (items.empty()) return true;
 
 		/* A range repeated adds nothing: sorted after the first one of its
 		 * bounds, it never takes that one's place. A constant stays, both
-		 * zeros being one ordinal but two constants. */
+		 * zeros being one bound but two constants. */
 		{
-			std::unordered_set<std::pair<NullableLong, NullableLong>, BoundsHash, BoundsEqual> seenBounds;
-			std::vector<Interval> kept;
+			std::unordered_set<std::pair<T, T>, BoundsHash<T>, BoundsEqual<T>> seenBounds;
+			std::vector<Interval<T>> kept;
 			kept.reserve(items.size());
-			for (const Interval &item : items) {
+			for (const Interval<T> &item : items) {
 				if (!isConstant(item) && !seenBounds.insert({ item.min, item.max }).second) continue;
 				kept.push_back(item);
 			}
 			items = std::move(kept);
 		}
 
-		std::stable_sort(items.begin(), items.end(), [](const Interval &a, const Interval &b) {
+		std::stable_sort(items.begin(), items.end(), [](const Interval<T> &a, const Interval<T> &b) {
 			int bound = compareBound(a.min, b.min);
 			if (bound != 0) return bound < 0;
 			return a.index < b.index;
 		});
 
 		size_t groupStart = 0;
-		NullableLong groupMax = NullableLong::null();
+		T groupMax = items[0].max;
 		for (size_t i = 0; i < items.size(); i++) {
-			const Interval &item = items[i];
+			const Interval<T> &item = items[i];
 			if (i > groupStart && !touches(groupMax, item.min)) {
-				if (UNEXPECTED(!flush(items, groupStart, i, isFloat, out))) return false;
+				if (UNEXPECTED(!flush(items, groupStart, i, out))) return false;
 				groupStart = i;
 			}
 			if (i == groupStart || (!groupMax.isNull && (item.max.isNull || item.max.value > groupMax.value))) {
 				groupMax = item.max;
 			}
 		}
-		return flush(items, groupStart, items.size(), isFloat, out);
+		return flush(items, groupStart, items.size(), out);
 	}
 
 	/* the $flush closure of mergeIntervals() over the group [start, end) */
-	[[nodiscard]] static bool flush(const std::vector<Interval> &items, size_t start, size_t end, bool isFloat, Merged &out)
+	template <typename T>
+	[[nodiscard]] static bool flush(const std::vector<Interval<T>> &items, size_t start, size_t end, Merged &out)
 	{
 		bool hasRange = false;
 		for (size_t i = start; i < end; i++) {
@@ -462,10 +483,10 @@ private:
 		}
 
 		if (!hasRange) {
-			std::unordered_set<zend_long> seen;
+			std::unordered_set<uint64_t> seen;
 			for (size_t i = start; i < end; i++) {
-				zend_long key;
-				if (UNEXPECTED(!constantKey(items[i], isFloat, key))) return false;
+				uint64_t key;
+				if (UNEXPECTED(!constantKey(items[i], key))) return false;
 				if (!seen.insert(key).second) continue;
 				bool replaced = false;
 				for (auto &constant : out.constants) {
@@ -479,24 +500,24 @@ private:
 			return true;
 		}
 
-		NullableLong min = items[start].min;
-		NullableLong max = items[start].max;
+		T min = items[start].min;
+		T max = items[start].max;
 		for (size_t i = start; i < end; i++) {
-			const Interval &item = items[i];
+			const Interval<T> &item = items[i];
 			if (!item.max.isNull && (max.isNull || item.max.value <= max.value)) continue;
 			max = item.max;
 		}
 
 		/* a range that covers its group stays the same object */
 		for (size_t i = start; i < end; i++) {
-			const Interval &item = items[i];
+			const Interval<T> &item = items[i];
 			if (isConstant(item)) continue;
 			if (sameBound(item.min, min) && sameBound(item.max, max)) {
 				out.ranges.push_back(zv::Val::copyOf(zv::Ref(item.type)));
 				return true;
 			}
 		}
-		zv::Val range = create(min, max, isFloat);
+		zv::Val range = create(min, max);
 		if (UNEXPECTED(range.isUndef())) return false;
 		out.ranges.push_back(std::move(range));
 		return true;

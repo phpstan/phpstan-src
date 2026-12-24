@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 46.27M
- * cycles: 68.48M
- * memory: 723.9KiB
+ * instructions: 61.18M
+ * cycles: 87.83M
+ * memory: 808.8KiB
  */
 
 namespace Bug12787;

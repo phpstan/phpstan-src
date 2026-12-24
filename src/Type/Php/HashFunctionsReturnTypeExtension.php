@@ -177,7 +177,7 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 			new StringType(),
 			new AccessoryNonFalsyStringType(),
 		];
-		if ($binaryType->isFalse()->yes()) {
+		if ($binaryType->toBoolean()->isFalse()->yes()) {
 			$stringTypes[] = new AccessoryLowercaseStringType();
 		}
 

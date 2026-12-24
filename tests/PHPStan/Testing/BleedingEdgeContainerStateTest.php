@@ -8,7 +8,7 @@ use PHPStan\DependencyInjection\BleedingEdgeToggle;
 /**
  * The global state a container installs - here the bleeding edge toggle, which
  * ConstantArrayType reads in its constructor - has to belong to the test class
- * that is running, not to whichever class ran before it in the same ParaTest
+ * that is running, not to whichever class ran before it in the same
  * worker process. PHPStanTestCase::setUp() guarantees that on every PHPUnit
  * version.
  */

@@ -40,8 +40,7 @@ trait PHPStanTestCaseTrait
 	 * providers are called while the test suite is being built, so on PHPUnit >= 10
 	 * InitContainerBeforeDataProviderSubscriber installs it before each of them.
 	 * PHPUnit 9 - which the "Tests with old PHPUnit" jobs run - rejects that extension
-	 * and has no hook that fires before a data provider, while ParaTest reuses one
-	 * worker process for many test files. A
+	 * and has no hook that fires before a data provider. A
 	 * class whose container turns on e.g. bleeding edge would therefore leak that
 	 * state into the data providers of the next test file, which build Type objects
 	 * that read the toggle in their constructor. Restoring the base state when a test

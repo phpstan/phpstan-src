@@ -53,9 +53,7 @@ final class RequiredPhpVersionCommentTest extends TestCase
 	public function testFixtureHasRequiredLintComment(string $file): void
 	{
 		$code = file_get_contents($file);
-		if ($code === false) {
-			self::fail(sprintf('Could not read %s', $file));
-		}
+		self::assertIsString($code, sprintf('Could not read %s', $file));
 
 		$parser = (new ParserFactory())->createForNewestSupportedVersion();
 		try {
@@ -63,11 +61,9 @@ final class RequiredPhpVersionCommentTest extends TestCase
 		} catch (ParserError) {
 			// Some fixtures intentionally contain syntax errors; the required PHP
 			// version cannot be (and need not be) determined for those.
-			$this->expectNotToPerformAssertions();
 			return;
 		}
 		if ($ast === null) {
-			$this->expectNotToPerformAssertions();
 			return;
 		}
 
@@ -77,7 +73,6 @@ final class RequiredPhpVersionCommentTest extends TestCase
 
 		$requiredVersionId = $visitor->getRequiredVersionId();
 		if ($requiredVersionId === null) {
-			$this->expectNotToPerformAssertions();
 			return;
 		}
 
@@ -93,7 +88,6 @@ final class RequiredPhpVersionCommentTest extends TestCase
 			$requiredVersionId === 80000
 			&& self::hasUpperBoundLintConstraint($code)
 		) {
-			$this->expectNotToPerformAssertions();
 			return;
 		}
 

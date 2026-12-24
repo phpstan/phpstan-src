@@ -2,11 +2,11 @@
 
 build: cs tests phpstan
 
-tests: install-paratest
-	XDEBUG_MODE=off php tests/vendor/bin/paratest --runner WrapperRunner --no-coverage
+tests: install-test-phpunit
+	XDEBUG_MODE=off php tests/run-tests.php --no-coverage
 
-tests-integration: install-paratest
-	php tests/vendor/bin/paratest --runner WrapperRunner --no-coverage --group exec
+tests-integration: install-test-phpunit
+	php tests/run-tests.php --no-coverage --group exec
 
 tests-golden-reflection:
 	php vendor/bin/phpunit tests/PHPStan/Reflection/ReflectionProviderGoldenTest.php
@@ -161,8 +161,8 @@ lint:
 		--exclude tests/PHPStan/Rules/Properties/data/bug-14457.php \
 		src tests tally.php
 
-install-paratest:
-	composer install --working-dir tests
+install-test-phpunit:
+	@if php -r 'exit(PHP_VERSION_ID >= 80512 ? 0 : 1);'; then composer install --working-dir tests; fi
 
 .PHONY: cs-install
 cs-install:
@@ -211,12 +211,12 @@ composer-dependency-analyser:
 	php vendor/bin/composer-dependency-analyser --config build/composer-dependency-analyser.php
 
 .PHONY: infection
-infection:
+infection: install-test-phpunit
 	git -C build-infection pull || git clone https://github.com/phpstan/build-infection.git
 	git -C build-infection fetch origin && git -C build-infection reset --hard origin/1.x
 	composer install --working-dir build-infection --no-interaction --no-progress
 	php build-infection/bin/infection-config.php --source-directory='build/PHPStan/Build'> infection.json5
-	XDEBUG_MODE=coverage php tests/vendor/bin/paratest \
+	XDEBUG_MODE=coverage php tests/run-tests.php \
 		--coverage-xml=tmp/coverage/coverage-xml \
 		--log-junit=tmp/coverage/junit.xml
 	php build-infection/vendor/bin/infection \

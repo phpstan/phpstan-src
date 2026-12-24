@@ -61,6 +61,9 @@ Run:
 make tests
 ```
 
+On PHP 8.5.12 and later, this uses PHPUnit 14's native parallel runner. Older PHP versions use the root PHPUnit dependency sequentially and need more memory.
+The PHPUnit 14 runner temporarily tracks [the test-class parallelism pull request](https://github.com/sebastianbergmann/phpunit/pull/7279).
+
 ### Debugging
 
 1. Make sure Xdebug is installed and configured.

@@ -66,7 +66,7 @@ abstract class PHPStanTestCase extends TestCase
 		parent::tearDownAfterClass();
 
 		// The next test class's data providers run before any hook this test case has
-		// on PHPUnit 9, in the same ParaTest worker process - see restoreBaseContainer().
+		// on PHPUnit 9 - see restoreBaseContainer().
 		self::restoreBaseContainer();
 	}
 

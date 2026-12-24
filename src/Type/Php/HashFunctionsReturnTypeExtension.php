@@ -63,6 +63,14 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		],
 	];
 
+	/** functions that always use the same algorithm */
+	private const FIXED_ALGORITHM_FUNCTIONS = [
+		'md5' => ['possiblyFalse' => false],
+		'md5_file' => ['possiblyFalse' => true],
+		'sha1' => ['possiblyFalse' => false],
+		'sha1_file' => ['possiblyFalse' => true],
+	];
+
 	private const NON_CRYPTOGRAPHIC_ALGORITHMS = [
 		'adler32',
 		'crc32',
@@ -88,7 +96,7 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 	public function isFunctionSupported(FunctionReflection $functionReflection): bool
 	{
 		$name = strtolower($functionReflection->getName());
-		return isset(self::SUPPORTED_FUNCTIONS[$name]);
+		return isset(self::SUPPORTED_FUNCTIONS[$name]) || isset(self::FIXED_ALGORITHM_FUNCTIONS[$name]);
 	}
 
 	public function getTypeFromFunctionCall(FunctionReflection $functionReflection, FuncCall $functionCall, Scope $scope): ?Type
@@ -99,6 +107,13 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		}
 
 		$lowerFunctionName = strtolower($functionReflection->getName());
+		if (array_key_exists($lowerFunctionName, self::FIXED_ALGORITHM_FUNCTIONS)) {
+			$stringReturnType = $this->getStringReturnType(isset($args[1]) ? $scope->getType($args[1]->value) : new ConstantBooleanType(false));
+
+			return self::FIXED_ALGORITHM_FUNCTIONS[$lowerFunctionName]['possiblyFalse']
+				? TypeCombinator::union($stringReturnType, new ConstantBooleanType(false))
+				: $stringReturnType;
+		}
 		if (!array_key_exists($lowerFunctionName, self::SUPPORTED_FUNCTIONS)) {
 			throw new ShouldNotHappenException();
 		}
@@ -111,14 +126,7 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 			$binaryType = new ConstantBooleanType(false);
 		}
 
-		$stringTypes = [
-			new StringType(),
-			new AccessoryNonFalsyStringType(),
-		];
-		if ($binaryType->isFalse()->yes()) {
-			$stringTypes[] = new AccessoryLowercaseStringType();
-		}
-		$stringReturnType = new IntersectionType($stringTypes);
+		$stringReturnType = $this->getStringReturnType($binaryType);
 
 		$throwsValueError = $scope->getPhpVersion()->throwsValueErrorForInternalFunctions();
 		$algorithmType = $scope->getType($args[0]->value);
@@ -161,6 +169,19 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		}
 
 		return $returnType;
+	}
+
+	private function getStringReturnType(Type $binaryType): Type
+	{
+		$stringTypes = [
+			new StringType(),
+			new AccessoryNonFalsyStringType(),
+		];
+		if ($binaryType->isFalse()->yes()) {
+			$stringTypes[] = new AccessoryLowercaseStringType();
+		}
+
+		return new IntersectionType($stringTypes);
 	}
 
 }

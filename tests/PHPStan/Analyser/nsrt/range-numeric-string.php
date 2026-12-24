@@ -1,4 +1,4 @@
-<?php // lint < 8.3
+<?php
 
 namespace RangeNumericString;
 
@@ -16,7 +16,29 @@ class Foo
 		string $b
 	): void
 	{
-		assertType('non-empty-list<float|int>', range($a, $b));
+		if (PHP_VERSION_ID >= 80300) {
+			// range('1', '3') is ['1', '2', '3']
+			assertType('non-empty-list<(float|int|string)>', range($a, $b));
+		} else {
+			assertType('non-empty-list<float|int>', range($a, $b));
+		}
+
+		if (PHP_VERSION_ID >= 80200) {
+			assertType('non-empty-list<(float|int|string)>', range($a, $b));
+		}
+	}
+
+	/**
+	 * @param ''|'a' $letterOrEmpty
+	 */
+	public function doBar(string $s, string $letterOrEmpty, int $step): void
+	{
+		if (PHP_VERSION_ID < 80300) {
+			assertType('non-empty-list<(float|int|string)>', range($s, $s));
+		}
+
+		// range('', 'z') is [0]
+		assertType('non-empty-list<(float|int|string)>', range($letterOrEmpty, 'z', $step));
 	}
 
 }

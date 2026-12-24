@@ -10,31 +10,58 @@ use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\BooleanType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
+use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantFloatType;
+use PHPStan\Type\Constant\ConstantIntegerType;
+use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\FloatType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeVariance;
+use PHPStan\Type\IntegerRangeType;
+use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\StrictMixedType;
+use PHPStan\Type\StringType;
+use PHPStan\Type\SubtractableType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\UnionType;
+use PHPStan\Type\VoidType;
 use function count;
+use function get_class;
 use function sprintf;
 
 #[AutowiredService]
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/RuleLevelHelper.cpp')]
 final class RuleLevelHelper
 {
+
+	/** Types without inner types that are neither mixed nor callable: accepts() compares them as they are. */
+	private const LEAF_TYPES = [
+		BooleanType::class => true,
+		ConstantBooleanType::class => true,
+		ConstantFloatType::class => true,
+		ConstantIntegerType::class => true,
+		ConstantStringType::class => true,
+		FloatType::class => true,
+		IntegerRangeType::class => true,
+		IntegerType::class => true,
+		NullType::class => true,
+		StringType::class => true,
+		VoidType::class => true,
+	];
 
 	public function __construct(
 		private ReflectionProvider $reflectionProvider,
@@ -126,7 +153,7 @@ final class RuleLevelHelper
 
 	private function transformCommonType(Type $type): Type
 	{
-		if (!$this->checkExplicitMixed && !$this->checkImplicitMixed) {
+		if ((!$this->checkExplicitMixed && !$this->checkImplicitMixed) || self::isLeafType($type)) {
 			return $type;
 		}
 
@@ -137,6 +164,14 @@ final class RuleLevelHelper
 
 			return $this->transformMixedType($type) ?? $traverse($type);
 		});
+	}
+
+	private static function isLeafType(Type $type): bool
+	{
+		$class = get_class($type);
+
+		return isset(self::LEAF_TYPES[$class])
+			|| ($class === ObjectType::class && $type instanceof SubtractableType && $type->getSubtractedType() === null);
 	}
 
 	private function transformMixedType(Type $type): ?Type
@@ -213,6 +248,10 @@ final class RuleLevelHelper
 	private function transformAcceptedType(Type $acceptingType, Type $acceptedType): array
 	{
 		$checkForUnion = $this->checkUnionTypes;
+		if (self::isLeafType($acceptedType)) {
+			return [$acceptedType, $checkForUnion];
+		}
+
 		$acceptedType = TypeTraverser::mapMemoized($acceptedType, function (Type $acceptedType, callable $traverse) use ($acceptingType, &$checkForUnion): Type {
 			if ($acceptedType instanceof CallableType) {
 				if ($acceptedType->isCommonCallable()) {

@@ -223,12 +223,14 @@ final class BetterReflectionProvider implements ReflectionProvider
 			throw new ShouldNotHappenException();
 		}
 
-		if (!$scope->isInTrait()) {
-			$scopeFile = $scope->getFile();
-		} else {
+		$scopeFile = null;
+		if ($scope->isInTrait()) {
 			$scopeFile = $scope->getTraitReflection()->getFileName();
-			$scopeFile ??= $scope->getFile();
+		} elseif ($scope->isInClass() && $scope->getClassReflection()->isAnonymous()) {
+			// the outer anonymous class can be declared in a trait from another file
+			$scopeFile = $scope->getClassReflection()->getFileName();
 		}
+		$scopeFile ??= $scope->getFile();
 
 		$className = $this->anonymousClassNameHelper->getAnonymousClassName(
 			$classNode,

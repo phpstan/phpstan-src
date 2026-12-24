@@ -569,4 +569,14 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14617-group-use.php'], []);
 	}
 
+	public function testInheritedMethodTemplateMissingInParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/inherited-method-template-missing-in-parameter.php'], [
+			[
+				'Template type T of method InheritedMethodTemplateMissingInParameter\\Contract::retOnly() is not referenced in a parameter.',
+				12,
+			],
+		]);
+	}
+
 }

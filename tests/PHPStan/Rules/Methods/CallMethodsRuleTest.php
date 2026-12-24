@@ -5184,4 +5184,19 @@ class CallMethodsRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testInheritedMethodTemplate(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/inherited-method-template-defaults.php'], [
+			[
+				'Unable to resolve the template type T in call to method InheritedMethodTemplateDefaults\\IntBox::listOf()',
+				95,
+				'See: https://phpstan.org/blog/solving-phpstan-error-unable-to-resolve-template-type',
+			],
+		]);
+	}
+
 }

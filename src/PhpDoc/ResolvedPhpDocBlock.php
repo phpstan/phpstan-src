@@ -31,14 +31,17 @@ use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\ConditionalTypeForParameter;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\StaticType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_map;
+use function array_merge;
 use function count;
 use function is_bool;
 use function substr;
@@ -275,7 +278,6 @@ final class ResolvedPhpDocBlock
 		$result->phpDocString = $this->phpDocString;
 		$result->filename = $this->filename;
 		// skip $result->nameScope
-		$result->templateTypeMap = $this->templateTypeMap;
 		$result->templateTags = $this->templateTags;
 		// skip $result->phpDocNodeResolver
 		$result->varTags = self::mergeVarTags($this->getVarTags(), $parent, $parentClass);
@@ -298,6 +300,7 @@ final class ResolvedPhpDocBlock
 		}
 		$result->paramClosureThisTags = self::mergeParamClosureThisTags($this->getParamClosureThisTags(), $parent, $parameterMapping, $parentClass);
 		$result->returnTag = self::mergeReturnTags($this->getReturnTag(), $declaringClass, $parent, $parameterMapping, $parentClass);
+		$result->templateTypeMap = self::mergeTemplateTypeMap($result, $this->templateTypeMap, $parent, $parentClass);
 		$result->throwsTag = self::mergeThrowsTags($this->getThrowsTag(), $parent, $parameterMapping);
 		$result->mixinTags = $this->getMixinTags();
 		$result->requireExtendsTags = $this->getRequireExtendsTags();
@@ -1242,6 +1245,53 @@ final class ResolvedPhpDocBlock
 		}
 
 		return $parent->isPure();
+	}
+
+	private static function mergeTemplateTypeMap(self $result, TemplateTypeMap $templateTypeMap, self $parent, ClassReflection $parentClass): TemplateTypeMap
+	{
+		$parentTemplateTypes = $parent->getTemplateTypeMap()->getTypes();
+		if ($parentTemplateTypes === []) {
+			return $templateTypeMap;
+		}
+
+		$types = array_map(static fn (ParamTag $paramTag): Type => $paramTag->getType(), $result->getParamTags());
+		$returnTag = $result->getReturnTag();
+		if ($returnTag !== null) {
+			$types[] = $returnTag->getType();
+		}
+
+		// the overriding method can replace all the types that refer to a template
+		$referencedNames = [];
+		foreach ($types as $type) {
+			if (!$type->hasTemplateOrLateResolvableType()) {
+				continue;
+			}
+
+			TypeTraverser::map($type, static function (Type $type, callable $traverse) use (&$referencedNames): Type {
+				if ($type instanceof TemplateType && $type->getScope()->getFunctionName() !== null) {
+					$referencedNames[$type->getName()] = true;
+				}
+
+				return $traverse($type);
+			});
+		}
+
+		$inheritedTemplateTypes = array_intersect_key($parentTemplateTypes, $referencedNames);
+		if ($inheritedTemplateTypes === []) {
+			return $templateTypeMap;
+		}
+
+		$parentClassTemplateTypeMap = $parentClass->getActiveTemplateTypeMap();
+		if (!$parentClassTemplateTypeMap->isEmpty()) {
+			$inheritedTemplateTypes = array_map(static fn (Type $type): Type => TemplateTypeHelper::resolveTemplateTypes(
+				$type,
+				$parentClassTemplateTypeMap,
+				$parentClass->getCallSiteVarianceMap(),
+				TemplateTypeVariance::createInvariant(),
+			), $inheritedTemplateTypes);
+		}
+
+		return new TemplateTypeMap(array_merge($inheritedTemplateTypes, $templateTypeMap->getTypes()));
 	}
 
 	/**

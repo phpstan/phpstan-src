@@ -2976,6 +2976,7 @@ enum pt_class_statements_gatherer_list
 };
 zv::Val pt_class_statements_gatherer_new(zval *classReflection, zval *nodeCallback);
 zv::Val pt_class_statements_gatherer_get(zval *gatherer, pt_class_statements_gatherer_list list);
+[[nodiscard]] bool pt_class_statements_gatherer_add_trait(zval *nodeCallback, zval *traitReflection, bool &added);
 
 /* }}} */
 

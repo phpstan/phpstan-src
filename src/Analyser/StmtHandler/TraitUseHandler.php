@@ -19,6 +19,7 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\FileHelper;
+use PHPStan\Node\ClassStatementsGatherer;
 use PHPStan\Node\InTraitNode;
 use PHPStan\Parser\Parser;
 use PHPStan\Reflection\ClassReflection;
@@ -165,6 +166,10 @@ final class TraitUseHandler implements StmtHandler
 				}
 
 				$adaptations[] = $adaptation;
+			}
+			// a trait used by several traits of the class is still composed into it only once
+			if ($adaptations === [] && $nodeCallback instanceof ClassStatementsGatherer && !$nodeCallback->addTrait($traitReflection)) {
+				continue;
 			}
 			$parserNodes = $this->parser->parseFile($fileName);
 			$this->currentlyProcessedTraits[strtolower($traitName)] = true;

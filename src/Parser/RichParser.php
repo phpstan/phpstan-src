@@ -16,6 +16,7 @@ use PHPStan\DependencyInjection\AutowiredExtensions;
 use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\File\FileReader;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\Turbo\TurboExtensionEnabler;
 use function array_filter;
 use function array_key_last;
 use function array_map;
@@ -44,6 +45,10 @@ final class RichParser implements Parser
 	private const PHPDOC_TAG_REGEX = '(@(?:[a-z][a-z0-9-\\\\]+:)?[a-z][a-z0-9-\\\\]*+)';
 
 	private const PHPDOC_DOCTRINE_TAG_REGEX = '(@[a-z_\\\\][a-z0-9_\:\\\\]*[a-z_][a-z0-9_]*)';
+
+	private ?RichParserNodeTraverser $nodeTraverser = null;
+
+	private ?TraitCollectingVisitor $traitCollectingVisitor = null;
 
 	/**
 	 * @param ExtensionsCollection<NodeVisitor> $nodeVisitors
@@ -87,19 +92,19 @@ final class RichParser implements Parser
 			throw new ShouldNotHappenException();
 		}
 
-		$pipeTransformer = new NodeTraverser(new PipeTransformerVisitor());
-		/** @var array<Node\Stmt> */
-		$nodes = $pipeTransformer->traverse($nodes);
-
-		$nodeTraverser = new NodeTraverser();
-		$nodeTraverser->addVisitor($this->nameResolver);
-
-		$traitCollectingVisitor = new TraitCollectingVisitor();
-		$nodeTraverser->addVisitor($traitCollectingVisitor);
-
-		foreach ($this->nodeVisitors->getAll() as $visitor) {
-			$nodeTraverser->addVisitor($visitor);
+		$hasPipe = str_contains($sourceCode, '|>');
+		if ($hasPipe) {
+			$pipeTransformer = new NodeTraverser(new PipeTransformerVisitor());
+			/** @var array<Node\Stmt> */
+			$nodes = $pipeTransformer->traverse($nodes);
 		}
+
+		// a visitor of an extension can parse something else in the meantime,
+		// so they are available again only after the traversal
+		$traitCollectingVisitor = $this->traitCollectingVisitor ?? new TraitCollectingVisitor();
+		$nodeTraverser = $this->getNodeTraverser($traitCollectingVisitor);
+		$this->traitCollectingVisitor = null;
+		$this->nodeTraverser = null;
 
 		try {
 			/** @var array<Node\Stmt> */
@@ -108,9 +113,17 @@ final class RichParser implements Parser
 			throw new ParserErrorsException([$e], null);
 		}
 
-		$reversePipeTransformer = new NodeTraverser(new ReversePipeTransformerVisitor());
-		/** @var array<Node\Stmt> */
-		$nodes = $reversePipeTransformer->traverse($nodes);
+		/** @var list<Node\Stmt\Trait_> $traits */
+		$traits = $traitCollectingVisitor->traits;
+		$traitCollectingVisitor->traits = [];
+		$this->traitCollectingVisitor = $traitCollectingVisitor;
+		$this->nodeTraverser = $nodeTraverser instanceof RichParserNodeTraverser ? $nodeTraverser : null;
+
+		if ($hasPipe) {
+			$reversePipeTransformer = new NodeTraverser(new ReversePipeTransformerVisitor());
+			/** @var array<Node\Stmt> */
+			$nodes = $reversePipeTransformer->traverse($nodes);
+		}
 
 		['lines' => $linesToIgnore, 'errors' => $ignoreParseErrors] = $this->getLinesToIgnore($tokens);
 		if (isset($nodes[0])) {
@@ -120,7 +133,7 @@ final class RichParser implements Parser
 			}
 		}
 
-		foreach ($traitCollectingVisitor->traits as $trait) {
+		foreach ($traits as $trait) {
 			$preexisting = $trait->getAttribute('linesToIgnore', []);
 			$filteredLinesToIgnore = array_filter($linesToIgnore, static fn (int $line): bool => $line >= $trait->getStartLine() && $line <= $trait->getEndLine(), ARRAY_FILTER_USE_KEY);
 			foreach ($preexisting as $line => $ignores) {
@@ -130,6 +143,25 @@ final class RichParser implements Parser
 		}
 
 		return $nodes;
+	}
+
+	private function getNodeTraverser(TraitCollectingVisitor $traitCollectingVisitor): NodeTraverser|RichParserNodeTraverser
+	{
+		$visitors = [$this->nameResolver, $traitCollectingVisitor];
+		foreach ($this->nodeVisitors->getAll() as $visitor) {
+			$visitors[] = $visitor;
+		}
+
+		if (TurboExtensionEnabler::isActive()) {
+			// the native traverser is faster at calling all the visitors
+			return new NodeTraverser(...$visitors);
+		}
+
+		if ($this->nodeTraverser === null || $this->nodeTraverser->getVisitors() !== $visitors) {
+			return new RichParserNodeTraverser($visitors);
+		}
+
+		return $this->nodeTraverser;
 	}
 
 	/**

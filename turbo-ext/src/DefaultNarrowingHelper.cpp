@@ -736,13 +736,6 @@ public:
 	{
 		zv::Val defaultTypes = specifyDefaultTypes(expr, context);
 		if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
-		bool truthy;
-		if (UNEXPECTED(!ctxTruthy(context, truthy))) return zv::Val();
-		if (!truthy) return defaultTypes;
-		bool falsey;
-		if (UNEXPECTED(!ctxFalsey(context, falsey))) return zv::Val();
-		if (falsey) return defaultTypes;
-
 		zv::Val promotedScope;
 		zval *s = beforeScope;
 		if (nativeTypesPromoted) {
@@ -752,6 +745,28 @@ public:
 		}
 		zv::Val result = findStoredResult(s, expr);
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		// a property or an offset of an impure call's value, like
+		// $queue->next()->done, may differ next time - asked of the fetched
+		// value, so that an increment in the offset, like $list[++$i], does not count
+		zval *subject = expr;
+		if (isA(expr, PT_CLASS_PROPERTY_FETCH) || isA(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
+			subject = varOf(expr);
+		}
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		if (!result.isNull()) {
+			bool remembered;
+			if (UNEXPECTED(!isSubjectValueRemembered(result.raw(), subject, remembered))) return zv::Val();
+			if (!remembered) {
+				defaultTypes = emptyTypesRooted(expr);
+				if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
+			}
+		}
+		bool truthy;
+		if (UNEXPECTED(!ctxTruthy(context, truthy))) return zv::Val();
+		if (!truthy) return defaultTypes;
+		bool falsey;
+		if (UNEXPECTED(!ctxFalsey(context, falsey))) return zv::Val();
+		if (falsey) return defaultTypes;
 		if (result.isNull()) return defaultTypes;
 
 		zv::Val falseyType = pt_static_type_factory_falsey();

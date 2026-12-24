@@ -395,13 +395,19 @@ final class DefaultNarrowingHelper
 	public function specifyDefaultTypesWithNullsafeFan(Expr $expr, TypeSpecifierContext $context, MutatingScope $beforeScope, bool $nativeTypesPromoted): SpecifiedTypes
 	{
 		$default = $this->specifyDefaultTypes($expr, $context);
-		if (!$context->truthy() || $context->falsey()) {
-			return $default;
-		}
-
 		$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 		$storage = $s->getCurrentExpressionResultStorage();
 		$result = $storage?->findExpressionResult($expr);
+		// a property or an offset of an impure call's value, like
+		// $queue->next()->done, may differ next time - asked of the fetched
+		// value, so that an increment in the offset, like $list[++$i], does not count
+		$subject = $expr instanceof PropertyFetch || $expr instanceof ArrayDimFetch ? $expr->var : $expr;
+		if ($result !== null && !$this->isSubjectValueRemembered($result, $subject)) {
+			$default = (new SpecifiedTypes([], []))->setRootExpr($expr);
+		}
+		if (!$context->truthy() || $context->falsey()) {
+			return $default;
+		}
 		if ($result === null) {
 			return $default;
 		}

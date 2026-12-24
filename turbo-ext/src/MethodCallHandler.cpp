@@ -964,6 +964,13 @@ public:
 
 		bool narrowable;
 		if (UNEXPECTED(!isMethodCallNarrowable(scope, expr, varResult, callSideEffects, narrowable))) return zv::Val();
+		// a call on an impure receiver, like $queue->next()->isDone(), is made
+		// on another object next time
+		if (narrowable) {
+			zval *var = exprVar(expr);
+			if (UNEXPECTED(var == NULL)) return zv::Val();
+			if (UNEXPECTED(!pt_default_narrowing_helper_is_subject_value_remembered(OBJ_PROP_NUM(self, slots::defaultNarrowingHelper), varResult, var, narrowable))) return zv::Val();
+		}
 		if (!narrowable) {
 			zv::Val empty = pt_specified_types_new();
 			if (UNEXPECTED(empty.isUndef())) return zv::Val();

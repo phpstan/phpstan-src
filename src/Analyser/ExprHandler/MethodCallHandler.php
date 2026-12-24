@@ -673,7 +673,12 @@ final class MethodCallHandler implements ExprHandler
 			}
 		}
 
-		if (!$this->isMethodCallNarrowable($scope, $expr, $varResult, $callSideEffects)) {
+		// a call on an impure receiver, like $queue->next()->isDone(), is made
+		// on another object next time
+		if (
+			!$this->isMethodCallNarrowable($scope, $expr, $varResult, $callSideEffects)
+			|| !$this->defaultNarrowingHelper->isSubjectValueRemembered($varResult, $expr->var)
+		) {
 			$base = (new SpecifiedTypes([], []))->setRootExpr($expr);
 
 			return $nullsafeFan !== null ? $base->unionWith($nullsafeFan)->setRootExpr($expr) : $base;

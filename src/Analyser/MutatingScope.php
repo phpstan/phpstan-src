@@ -322,19 +322,21 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @api */
 	public function getFileDescription(): string
 	{
-		if ($this->context->getTraitReflection() === null) {
+		$traitContext = $this->context->getTraitContext();
+		if ($traitContext === null) {
 			return $this->getFile();
 		}
 
 		/** @var ClassReflection $classReflection */
-		$classReflection = $this->context->getClassReflection();
+		$classReflection = $traitContext->getClassReflection();
 
 		$className = $classReflection->getDisplayName();
 		if (!$classReflection->isAnonymous()) {
 			$className = sprintf('class %s', $className);
 		}
 
-		$traitReflection = $this->context->getTraitReflection();
+		/** @var ClassReflection $traitReflection */
+		$traitReflection = $traitContext->getTraitReflection();
 		if ($traitReflection->getFileName() === null) {
 			throw new ShouldNotHappenException();
 		}

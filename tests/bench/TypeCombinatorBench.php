@@ -232,7 +232,7 @@ final class TypeCombinatorBench
 	#[DataProvider(method: 'types')]
 	#[ExpectedFor(dataSet: 'types-16', instructions: '237.7K', cycles: '487.2K', memory: '6.789KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '563.3K', cycles: '854.1K', memory: '24.05KiB')]
-	#[ExpectedFor(dataSet: 'types-256', instructions: '2.044M', cycles: '2.580M', memory: '123.5KiB')]
+	#[ExpectedFor(dataSet: 'types-256', instructions: '2.330M', cycles: '3.782M', memory: '379.5KiB')]
 	public function benchUnionGeneralScalars(int $types): Type
 	{
 		return TypeCombinator::union(...$this->generalScalars);

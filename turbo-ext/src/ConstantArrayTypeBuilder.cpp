@@ -396,6 +396,71 @@ public:
 		return true;
 	}
 
+	/* the private getPossibleNextAutoIndexes(): the auto indexes and the ones
+	 * that follow from leaving out the greatest optional keys; false =
+	 * pending exception */
+	bool possibleNextAutoIndexes(std::vector<zend_long> &indexes)
+	{
+		zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
+		if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
+		if (UNEXPECTED(zend_hash_num_elements(Z_ARRVAL_P(nextAutoIndexes)) == 0)) {
+			pt_throw_should_not_happen();
+			return false;
+		}
+		for (zv::ArrayEntry entry : zv::ArrRef(nextAutoIndexes)) {
+			zv::Ref index = entry.value().deref();
+			if (UNEXPECTED(!index.isLong())) {
+				zend_type_error("phpstan_turbo: %s::$nextAutoIndexes must hold ints", ZSTR_VAL(self->ce->name));
+				return false;
+			}
+			indexes.push_back(index.asLong());
+		}
+
+		zval *optionalKeys = arraySlot(slots::optionalKeys, "optionalKeys");
+		if (UNEXPECTED(optionalKeys == NULL)) return false;
+		if (zend_hash_num_elements(Z_ARRVAL_P(optionalKeys)) == 0) return true;
+
+		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+		if (UNEXPECTED(keyTypes == NULL)) return false;
+		std::vector<bool> isOptional(zend_hash_num_elements(Z_ARRVAL_P(keyTypes)), false);
+		for (zv::ArrayEntry entry : zv::ArrRef(optionalKeys)) {
+			zv::Ref index = entry.value().deref();
+			if (index.isLong() && index.asLong() >= 0 && (size_t) index.asLong() < isOptional.size()) {
+				isOptional[(size_t) index.asLong()] = true;
+			}
+		}
+
+		std::vector<zend_long> integerKeys;
+		zend_long greatestRequired = -1;
+		zend_long greatest = -1;
+		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+			zv::Ref keyType = entry.value().deref();
+			if (!keyType.instanceOf(pt_ce_constant_integer_type)) continue;
+			zend_long keyValue;
+			if (UNEXPECTED(!pt_constant_integer_get_value(keyType.asObject(), keyValue))) return false;
+			if (keyValue < 0) continue;
+			integerKeys.push_back(keyValue);
+			if (keyValue > greatest) {
+				greatest = keyValue;
+			}
+			size_t i = (size_t) entry.indexKey();
+			if (i < isOptional.size() && isOptional[i]) continue;
+			if (keyValue > greatestRequired) {
+				greatestRequired = keyValue;
+			}
+		}
+		if (integerKeys.empty()) return true;
+
+		if (greatestRequired == -1) {
+			addIndex(indexes, 0);
+		}
+		for (zend_long key : integerKeys) {
+			if (key < greatestRequired || key == greatest) continue;
+			addIndex(indexes, key + 1);
+		}
+		return true;
+	}
+
 	/* the private markNonListKey($optional) */
 	void markNonListKey(bool optional)
 	{
@@ -577,15 +642,47 @@ private:
 
 	/* {{{ setOffsetValueType()'s branches */
 
+	static bool hasIndex(const std::vector<zend_long> &indexes, zend_long index)
+	{
+		for (zend_long existing : indexes) {
+			if (existing == index) return true;
+		}
+		return false;
+	}
+
+	static void addIndex(std::vector<zend_long> &indexes, zend_long index)
+	{
+		if (!hasIndex(indexes, index)) indexes.push_back(index);
+	}
+
 	/* $offsetType === null: the value unioned into every key the auto
-	 * indexes name, appended under the greatest auto index, the auto
-	 * indexes advanced */
+	 * indexes name, set as an optional one under those that are no key yet,
+	 * appended under the greatest auto index, the auto indexes advanced */
 	bool appendAutoIndexed(zval *valueType, bool optional)
 	{
-		zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
-		if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
-		zv::Arr newAutoIndexes = optional ? zv::Arr::copyOfTable(Z_ARRVAL_P(nextAutoIndexes)) : zv::Arr::create(0);
-		bool hasOptional = false;
+		std::vector<zend_long> indexes;
+		if (UNEXPECTED(!possibleNextAutoIndexes(indexes))) return false;
+		zend_long min = indexes[0];
+		zend_long max = indexes[0];
+		for (zend_long index : indexes) {
+			if (index < min) {
+				min = index;
+			}
+			if (index > max) {
+				max = index;
+			}
+		}
+		zv::Arr newAutoIndexes = zv::Arr::create(0);
+		if (optional) {
+			for (zend_long index : indexes) {
+				newAutoIndexes.push(zv::Val::integer(index));
+			}
+		}
+
+		/* the indexes below the greatest one that are not a key yet, like 0 in `$a[] = 1` on `array{5?: int}` */
+		std::vector<zend_long> integerKeys;
+		bool hasGreatestKey = false;
+		zend_long greatestKey = 0;
 		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
 		if (UNEXPECTED(keyTypes == NULL)) return false;
 		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
@@ -593,12 +690,31 @@ private:
 			if (!keyType.instanceOf(pt_ce_constant_integer_type)) continue;
 			zend_long keyValue;
 			if (UNEXPECTED(!pt_constant_integer_get_value(keyType.asObject(), keyValue))) return false;
-			nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
-			if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
-			if (!inArrayLong(Z_ARRVAL_P(nextAutoIndexes), keyValue)) continue;
+			integerKeys.push_back(keyValue);
+			if (!hasGreatestKey || keyValue > greatestKey) {
+				greatestKey = keyValue;
+			}
+			hasGreatestKey = true;
+		}
+		std::vector<zend_long> missingIndexes;
+		for (zend_long index : indexes) {
+			if (index == max || hasIndex(integerKeys, index)) continue;
+			missingIndexes.push_back(index);
+		}
+
+		zval *isList = OBJ_PROP_NUM(self, slots::isList);
+		bool minIsAppendedWhenMissing = pt_type_trinary_value(isList) == PT_TRI_YES || (hasGreatestKey && min == greatestKey);
+		bool hasOptional = !missingIndexes.empty();
+		zend_long position = -1;
+		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+			zv::Ref keyType = entry.value().deref();
+			if (!keyType.instanceOf(pt_ce_constant_integer_type)) continue;
+			zend_long keyValue = integerKeys[(size_t) ++position];
+			if (!hasIndex(indexes, keyValue)) continue;
 			zend_long i = (zend_long) entry.indexKey();
 			if (UNEXPECTED(!unionIntoValue(i, valueType))) return false;
-			if (!hasOptional && !optional) {
+			/* the item gets this key when it is missing, unless there might be a greater one */
+			if (!optional && keyValue == min && minIsAppendedWhenMissing) {
 				if (UNEXPECTED(!removeOptionalKey(i))) return false;
 			}
 			if (keyValue != ZEND_LONG_MAX) {
@@ -607,10 +723,14 @@ private:
 			hasOptional = true;
 		}
 
-		nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
-		if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
-		zend_long min, max;
-		if (UNEXPECTED(!minMax(Z_ARRVAL_P(nextAutoIndexes), min, max))) return false;
+		for (zend_long index : missingIndexes) {
+			zv::Val missingKeyType = pt_type_new_constant_integer(index);
+			if (UNEXPECTED(missingKeyType.isUndef())) return false;
+			if (UNEXPECTED(!pushKeyValue(missingKeyType.raw(), valueType))) return false;
+			if (UNEXPECTED(!pushLastKeyOptional())) return false;
+			newAutoIndexes.push(zv::Val::integer(index + 1));
+		}
+
 		zv::Val keyType = pt_type_new_constant_integer(max);
 		if (UNEXPECTED(keyType.isUndef())) return false;
 		if (UNEXPECTED(!pushKeyValue(keyType.raw(), valueType))) return false;
@@ -1473,6 +1593,17 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 		if (!zp::parse<zp::ObjOrNull, zp::Obj, zp::Opt<zp::Bool>>(execute_data, offsetType, valueType, optional)) RETURN_THROWS();
 		if (UNEXPECTED(!pt_catb_check_type(offsetType, 1) || !pt_catb_check_type(valueType, 2))) RETURN_THROWS();
 		if (UNEXPECTED(!PT_THIS.setOffsetValueType(offsetType, valueType, optional))) RETURN_THROWS();
+	});
+
+	cls.method(sigs::getPossibleNextAutoIndexes, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		std::vector<zend_long> possibleIndexes;
+		if (UNEXPECTED(!PT_THIS.possibleNextAutoIndexes(possibleIndexes))) RETURN_THROWS();
+		zv::Arr indexes = zv::Arr::create((uint32_t) possibleIndexes.size());
+		for (zend_long index : possibleIndexes) {
+			indexes.push(zv::Val::integer(index));
+		}
+		PT_RETURN_VAL(zv::Val(std::move(indexes)));
 	});
 
 	cls.method<&ConstantArrayTypeBuilder::markNonListKey, zp::Bool>(sigs::markNonListKey);

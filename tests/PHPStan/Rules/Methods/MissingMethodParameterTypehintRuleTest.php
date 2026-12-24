@@ -189,4 +189,12 @@ class MissingMethodParameterTypehintRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAnonymousClassInTrait(): void
+	{
+		$this->analyse([
+			__DIR__ . '/data/anonymous-class-in-trait-use.php',
+			__DIR__ . '/data/anonymous-class-in-trait.php',
+		], []);
+	}
+
 }

@@ -13,6 +13,7 @@ use PHPStan\Type\ArrayType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\ClosureType;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
@@ -30,6 +31,7 @@ use function is_int;
 use function max;
 use function min;
 use function usort;
+use const PHP_INT_MAX;
 
 /**
  * @api
@@ -513,9 +515,12 @@ final class ConstantArrayTypeBuilder
 		}
 
 		if ($offsetType === null) {
-			$offsetType = TypeCombinator::union(...array_map(static fn (int $index) => new ConstantIntegerType($index), $this->nextAutoIndexes));
+			$offsetType = $this->appendToGeneralArray($optional);
 		} else {
 			$this->isList = TrinaryLogic::createNo();
+			if ($offsetType instanceof ConstantIntegerType && count($this->nextAutoIndexes) > 0 && $offsetType->getValue() >= max($this->nextAutoIndexes)) {
+				$this->advanceNextAutoIndexes([$offsetType->getValue()], $optional);
+			}
 		}
 
 		$this->keyTypes[] = $offsetType;
@@ -524,6 +529,47 @@ final class ConstantArrayTypeBuilder
 			$this->optionalKeys[] = count($this->keyTypes) - 1;
 		}
 		$this->degradeToGeneralArray = true;
+	}
+
+	/**
+	 * The key an item appended to a general array gets.
+	 */
+	private function appendToGeneralArray(bool $optional): Type
+	{
+		$indexes = $this->nextAutoIndexes;
+		if (count($indexes) === 0) {
+			throw new ShouldNotHappenException();
+		}
+
+		foreach ($this->keyTypes as $keyType) {
+			if ($keyType instanceof ConstantIntegerType || $keyType->isInteger()->no()) {
+				continue;
+			}
+
+			// how many integer keys there already are is not known
+			return IntegerRangeType::fromInterval(min($indexes), null);
+		}
+
+		$this->advanceNextAutoIndexes($indexes, $optional);
+
+		return TypeCombinator::union(...array_map(static fn (int $index) => new ConstantIntegerType($index), $indexes));
+	}
+
+	/**
+	 * @param list<int> $indexes the indexes one of which was just used
+	 */
+	private function advanceNextAutoIndexes(array $indexes, bool $optional): void
+	{
+		$newAutoIndexes = $optional ? $this->nextAutoIndexes : [];
+		foreach ($indexes as $index) {
+			if ($index === PHP_INT_MAX) {
+				continue;
+			}
+
+			$newAutoIndexes[] = $index + 1;
+		}
+
+		$this->nextAutoIndexes = array_values(array_unique($newAutoIndexes));
 	}
 
 	/**

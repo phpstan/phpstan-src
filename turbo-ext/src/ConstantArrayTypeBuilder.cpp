@@ -368,24 +368,25 @@ public:
 		}
 
 		if (offsetIsNull) {
-			/* TypeCombinator::union(...array_map(fn ($index) => new ConstantIntegerType($index), $this->nextAutoIndexes)) */
-			nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
-			if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
-			zv::Arr indexTypes = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(nextAutoIndexes)));
-			for (zv::ArrayEntry entry : zv::ArrRef(nextAutoIndexes)) {
-				zv::Ref index = entry.value().deref();
-				if (UNEXPECTED(!index.isLong())) {
-					zend_type_error("phpstan_turbo: %s::$nextAutoIndexes must hold ints", ZSTR_VAL(self->ce->name));
-					return false;
-				}
-				zv::Val indexType = pt_type_new_constant_integer(index.asLong());
-				if (UNEXPECTED(indexType.isUndef())) return false;
-				indexTypes.push(std::move(indexType));
-			}
-			offsetType = pt_type_combinator_call_spread(PT_LC("union"), indexTypes.table());
+			offsetType = appendToGeneralArray(optional);
 			if (UNEXPECTED(offsetType.isUndef())) return false;
 		} else {
 			setTrinary(slots::isList, PT_TRI_NO);
+			if (instanceof_function(Z_OBJCE_P(offsetType.raw()), pt_ce_constant_integer_type)) {
+				zend_long offsetInteger;
+				if (UNEXPECTED(!pt_constant_integer_get_value(Z_OBJ_P(offsetType.raw()), offsetInteger))) return false;
+				nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
+				if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
+				if (zend_hash_num_elements(Z_ARRVAL_P(nextAutoIndexes)) > 0) {
+					zend_long min, max;
+					if (UNEXPECTED(!minMax(Z_ARRVAL_P(nextAutoIndexes), min, max))) return false;
+					if (offsetInteger >= max) {
+						zv::Arr used = zv::Arr::create(1);
+						used.push(zv::Val::integer(offsetInteger));
+						if (UNEXPECTED(!advanceNextAutoIndexes(used.table(), optional))) return false;
+					}
+				}
+			}
 		}
 
 		if (UNEXPECTED(!pushKeyValue(offsetType.raw(), valueType.raw()))) return false;
@@ -393,6 +394,59 @@ public:
 			if (UNEXPECTED(!pushLastKeyOptional())) return false;
 		}
 		setBool(slots::degradeToGeneralArray, true);
+		return true;
+	}
+
+	/* the key an item appended to a general array gets: the auto indexes,
+	 * advanced, or int<min, max> after a key that is not a constant and might
+	 * be an integer; UNDEF = pending exception */
+	zv::Val appendToGeneralArray(bool optional)
+	{
+		zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
+		if (UNEXPECTED(nextAutoIndexes == NULL)) return zv::Val();
+		zend_long min, max;
+		if (UNEXPECTED(!minMax(Z_ARRVAL_P(nextAutoIndexes), min, max))) return zv::Val();
+		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
+		if (UNEXPECTED(keyTypes == NULL)) return zv::Val();
+		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
+			zv::Ref keyType = entry.value().deref();
+			if (UNEXPECTED(!keyType.isObject())) {
+				zend_type_error("phpstan_turbo: %s::$keyTypes must hold Types", ZSTR_VAL(self->ce->name));
+				return zv::Val();
+			}
+			if (keyType.instanceOf(pt_ce_constant_integer_type)) continue;
+			zend_long isInteger = pt_type_op_trinary(keyType.asObject(), PT_OP_IS_INTEGER, 0, NULL);
+			if (UNEXPECTED(isInteger < 0)) return zv::Val();
+			if (isInteger == PT_TRI_NO) continue;
+
+			/* how many integer keys there already are is not known */
+			return pt_integer_range_from_interval(NullableLong::of(min), NullableLong::null(), 0);
+		}
+
+		zv::Arr indexes = zv::Arr::copyOfTable(Z_ARRVAL_P(nextAutoIndexes));
+		if (UNEXPECTED(!advanceNextAutoIndexes(indexes.table(), optional))) return zv::Val();
+		zv::Arr indexTypes = zv::Arr::create(zend_hash_num_elements(indexes.table()));
+		for (zv::ArrayEntry entry : zv::TableRef(indexes.table())) {
+			zv::Val indexType = pt_type_new_constant_integer(entry.value().deref().asLong());
+			if (UNEXPECTED(indexType.isUndef())) return zv::Val();
+			indexTypes.push(std::move(indexType));
+		}
+		return pt_type_combinator_call_spread(PT_LC("union"), indexTypes.table());
+	}
+
+	/* the private advanceNextAutoIndexes($indexes, $optional), $indexes being
+	 * ints; false = pending exception */
+	bool advanceNextAutoIndexes(HashTable *indexes, bool optional)
+	{
+		zval *nextAutoIndexes = arraySlot(slots::nextAutoIndexes, "nextAutoIndexes");
+		if (UNEXPECTED(nextAutoIndexes == NULL)) return false;
+		zv::Arr newAutoIndexes = optional ? zv::Arr::copyOfTable(Z_ARRVAL_P(nextAutoIndexes)) : zv::Arr::create(0);
+		for (zv::ArrayEntry entry : zv::TableRef(indexes)) {
+			zend_long index = entry.value().deref().asLong();
+			if (index == ZEND_LONG_MAX) continue;
+			newAutoIndexes.push(zv::Val::integer(index + 1));
+		}
+		zv::ObjRef(self).propAtWrite(slots::nextAutoIndexes, zv::Val(uniqueValues(newAutoIndexes.table())));
 		return true;
 	}
 
@@ -1473,6 +1527,15 @@ PT_MINIT_REGISTRATION(pt_register_constant_array_type_builder)
 		if (!zp::parse<zp::ObjOrNull, zp::Obj, zp::Opt<zp::Bool>>(execute_data, offsetType, valueType, optional)) RETURN_THROWS();
 		if (UNEXPECTED(!pt_catb_check_type(offsetType, 1) || !pt_catb_check_type(valueType, 2))) RETURN_THROWS();
 		if (UNEXPECTED(!PT_THIS.setOffsetValueType(offsetType, valueType, optional))) RETURN_THROWS();
+	});
+
+	cls.method<&ConstantArrayTypeBuilder::appendToGeneralArray, zp::Bool>(sigs::appendToGeneralArray);
+
+	cls.method(sigs::advanceNextAutoIndexes, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *indexes;
+		bool optional;
+		if (!zp::parse<zp::Arr, zp::Bool>(execute_data, indexes, optional)) RETURN_THROWS();
+		if (UNEXPECTED(!PT_THIS.advanceNextAutoIndexes(Z_ARRVAL_P(indexes), optional))) RETURN_THROWS();
 	});
 
 	cls.method<&ConstantArrayTypeBuilder::markNonListKey, zp::Bool>(sigs::markNonListKey);

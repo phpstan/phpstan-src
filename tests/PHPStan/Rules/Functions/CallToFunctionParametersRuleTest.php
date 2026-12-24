@@ -69,6 +69,13 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/Generics/data/joint-inference.php'], []);
 	}
 
+	public function testDebugBacktraceArguments(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->checkImplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/debug-backtrace.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testJointTemplateInferenceNamedArguments(): void
 	{

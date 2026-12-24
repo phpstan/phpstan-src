@@ -145,6 +145,12 @@ final class ParametersAcceptorSelector
 			}
 			if ($originalArg->unpack) {
 				$unpack = true;
+				$possibleDefaultValue = null;
+				if ($parameter !== null && !$parameter->isVariadic() && !$type->isIterableAtLeastOnce()->yes()) {
+					// an iterable that may be empty might not pass this argument at all,
+					// in which case the default value applies
+					$possibleDefaultValue = $parameter->getDefaultValue();
+				}
 				$constantArrays = $type->getConstantArrays();
 				if (count($constantArrays) > 0) {
 					foreach ($constantArrays as $constantArray) {
@@ -163,8 +169,15 @@ final class ParametersAcceptorSelector
 								: $valueType;
 						}
 					}
+					if ($possibleDefaultValue !== null && isset($types[$i])) {
+						$types[$i] = TypeCombinator::union($types[$i], $possibleDefaultValue);
+					}
 				} else {
-					$types[$index] = $type->getIterableValueType();
+					$valueType = $type->getIterableValueType();
+					if ($possibleDefaultValue !== null) {
+						$valueType = TypeCombinator::union($valueType, $possibleDefaultValue);
+					}
+					$types[$index] = $valueType;
 				}
 			} else {
 				$types[$index] = $type;

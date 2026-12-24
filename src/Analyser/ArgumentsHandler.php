@@ -702,6 +702,20 @@ final class ArgumentsHandler
 
 				$gatheredArgTypeByIndex[$i] = $exprResult->getType();
 				$this->addGatheredArgType($gatheredTypes, $gatheredUnpack, $gatheredHasName, $originalArg, $i, $gatheredArgTypeByIndex[$i]);
+				if (
+					$originalArg->unpack
+					&& $parameter !== null
+					&& !$parameter->isVariadic()
+					&& !$gatheredArgTypeByIndex[$i]->isIterableAtLeastOnce()->yes()
+					&& isset($gatheredTypes[$i])
+				) {
+					$defaultValue = $parameter->getDefaultValue();
+					if ($defaultValue !== null) {
+						// an iterable that may be empty might not pass this argument at all,
+						// in which case the default value applies
+						$gatheredTypes[$i] = TypeCombinator::union($gatheredTypes[$i], $defaultValue);
+					}
+				}
 				$templateArgumentFrame = $nodeScopeResolver->observingTemplateArgumentFrame($scope);
 				if ($templateArgumentFrame !== null && $parameter !== null) {
 					// the metadata acceptor is resolved against the arguments gathered

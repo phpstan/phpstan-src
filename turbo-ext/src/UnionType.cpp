@@ -60,6 +60,7 @@ static void ZEND_FASTCALL utGetFiniteTypeSet(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utGetSortedTypes(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utAccepts(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utDescribe(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL utIsObject(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utIsEnum(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utIsInteger(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL utGetEnumCases(INTERNAL_FUNCTION_PARAMETERS);
@@ -680,6 +681,14 @@ public:
 		 * which do not matter once one does */
 		if (resultValue == PT_TRI_YES) return acceptsResult(PT_TRI_YES);
 
+		bool callableType;
+		if (UNEXPECTED(!isInstance(type, pt_ce_callable_type, callableType))) return zv::Val();
+		if (callableType && resultValue == PT_TRI_MAYBE) {
+			int covered = isSuperTypeOfCallableForms(type);
+			if (UNEXPECTED(covered < 0)) return zv::Val();
+			if (covered == 1) return acceptsResult(PT_TRI_YES);
+		}
+
 		/* a shape union() merged from shapes differing at one key is accepted
 		 * when each of the shapes it holds is:
 		 * ArrayAlgebra::acceptsSplitConstantArray($this, $constantArrays[0])
@@ -872,7 +881,107 @@ public:
 			return pt_type_call(Z_OBJ_P(result.raw()), PT_LC("or"), 1, subType.raw());
 		}
 
+		bool isCallable;
+		if (UNEXPECTED(!isInstance(otherType, pt_ce_callable_type, isCallable))) return zv::Val();
+		if (isCallable) {
+			zend_long resultValue = pt_type_result_trinary(result.raw());
+			if (UNEXPECTED(resultValue < 0)) return zv::Val();
+			if (resultValue == PT_TRI_MAYBE) {
+				int covered = isSuperTypeOfCallableForms(otherType);
+				if (UNEXPECTED(covered < 0)) return zv::Val();
+				if (covered == 1) return isSuperTypeOfResult(PT_TRI_YES);
+			}
+		}
+
 		return result;
+	}
+
+	/* whether this union covers all four PHP callable forms of $callable:
+	 * object, non-falsy-string, [class-string, non-falsy-string] and
+	 * [object, non-falsy-string], each intersected with $callable;
+	 * -1 = pending exception */
+	[[nodiscard]] int isSuperTypeOfCallableForms(zval *callable) const
+	{
+		zend_long arr = pt_type_op_trinary(self, PT_OP_IS_ARRAY, 0, NULL);
+		if (UNEXPECTED(arr < 0)) return -1;
+		if (arr == PT_TRI_NO) return 0;
+
+		zend_long obj = thisIsObject();
+		if (UNEXPECTED(obj < 0)) return -1;
+		if (obj == PT_TRI_NO) return 0;
+
+		zend_long str = pt_type_op_trinary(self, PT_OP_IS_STRING, 0, NULL);
+		if (UNEXPECTED(str < 0)) return -1;
+		if (str == PT_TRI_NO) return 0;
+
+		auto covers = [&](zv::Arr members) -> int {
+			members.push(zv::Ref(callable));
+			zv::Val form = pt_type_new_intersection(std::move(members));
+			if (UNEXPECTED(form.isUndef())) return -1;
+			zv::Val formResult = pt_type_op(self, PT_OP_IS_SUPER_TYPE_OF, 1, form.raw());
+			if (UNEXPECTED(formResult.isUndef())) return -1;
+			zend_long formValue = pt_type_result_trinary(formResult.raw());
+			if (UNEXPECTED(formValue < 0)) return -1;
+			return formValue == PT_TRI_YES ? 1 : 0;
+		};
+
+		/* object & $callable */
+		{
+			zv::Val objectType = pt_type_new_object_without_class_type();
+			if (UNEXPECTED(objectType.isUndef())) return -1;
+			zv::Arr members = zv::Arr::create(2);
+			members.push(std::move(objectType));
+			int covered = covers(std::move(members));
+			if (covered != 1) return covered;
+		}
+
+		/* non-falsy-string & $callable */
+		{
+			zv::Val stringType = pt_val_of<pt_string_type_new>();
+			if (UNEXPECTED(stringType.isUndef())) return -1;
+			zv::Val nonFalsyAccessory = pt_type_new_shadowed(pt_accessory_non_falsy_string_type_new);
+			if (UNEXPECTED(nonFalsyAccessory.isUndef())) return -1;
+			zv::Arr members = zv::Arr::create(3);
+			members.push(std::move(stringType));
+			members.push(std::move(nonFalsyAccessory));
+			int covered = covers(std::move(members));
+			if (covered != 1) return covered;
+		}
+
+		zv::Val zero = pt_type_new_constant_integer(0);
+		if (UNEXPECTED(zero.isUndef())) return -1;
+		zv::Val one = pt_type_new_constant_integer(1);
+		if (UNEXPECTED(one.isUndef())) return -1;
+		zv::Arr keys = zv::Arr::create(2);
+		keys.push(std::move(zero));
+		keys.push(std::move(one));
+
+		zv::Val nonFalsyString = pt_type_new_string_with_accessory(pt_accessory_non_falsy_string_type_new);
+		if (UNEXPECTED(nonFalsyString.isUndef())) return -1;
+
+		zv::Arr nextAutoIndexes = zv::Arr::create(1);
+		nextAutoIndexes.push(zv::Val::integer(2));
+		zval optionalKeys;
+		ZVAL_EMPTY_ARRAY(&optionalKeys);
+
+		/* array{class-string|object, non-falsy-string} & $callable */
+		auto coversArray = [&](zv::Val classOrObject) -> int {
+			if (UNEXPECTED(classOrObject.isUndef())) return -1;
+			zv::Arr values = zv::Arr::create(2);
+			values.push(std::move(classOrObject));
+			values.push(zv::Ref(nonFalsyString.raw()));
+			zval arrayRaw;
+			if (UNEXPECTED(!pt_constant_array_type_new(&arrayRaw, keys.raw(), values.raw(), nextAutoIndexes.raw(), &optionalKeys, pt_trinary_singleton(PT_TRI_YES)))) {
+				return -1;
+			}
+			zv::Arr members = zv::Arr::create(2);
+			members.push(zv::Val::adopt(arrayRaw));
+			return covers(std::move(members));
+		};
+
+		int covered = coversArray(pt_val_of<pt_class_string_type_new>());
+		if (covered != 1) return covered;
+		return coversArray(pt_type_new_object_without_class_type());
 	}
 
 	/* the finite-set containment when it settles the question, else
@@ -1290,6 +1399,11 @@ public:
 	}
 
 	zend_long isObject() const { return unionResults(UnionMemberOp::call(PT_LC("isobject"))); }
+	[[nodiscard]] zend_long thisIsObject() const
+	{
+		if (EXPECTED(own(PT_LC("isobject"), utIsObject))) return isObject();
+		return pt_type_call_trinary(self, PT_LC("isobject"), 0, NULL);
+	}
 	zv::Val getClassStringType() const { return unionTypes(UnionMemberOp::call(PT_LC("getclassstringtype"))); }
 	zend_long isEnum() const { return unionResults(UnionMemberOp::call(PT_LC("isenum"))); }
 
@@ -3045,6 +3159,11 @@ static void ZEND_FASTCALL utDescribe(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_THIS.describe(level));
 }
 
+static void ZEND_FASTCALL utIsObject(INTERNAL_FUNCTION_PARAMETERS)
+{
+	pt_ut_trinary0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::isObject);
+}
+
 static void ZEND_FASTCALL utIsEnum(INTERNAL_FUNCTION_PARAMETERS)
 {
 	pt_ut_trinary0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::isEnum);
@@ -3318,9 +3437,7 @@ PT_MINIT_REGISTRATION(pt_register_union_type)
 		PT_RETURN_VAL(PT_THIS.getTemplateType(&a, &b));
 	});
 
-	cls.method(sigs::isObject, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_trinary0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::isObject);
-	});
+	cls.method(sigs::isObject, utIsObject);
 	cls.method(sigs::getClassStringType, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ut_value0(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getClassStringType);
 	});

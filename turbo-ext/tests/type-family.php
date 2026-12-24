@@ -2870,6 +2870,8 @@ $callableOthers = static fn (): array => [
 	'genericIterator' => new \PHPStan\Type\Generic\GenericObjectType(\Iterator::class, [new \PHPStan\Type\StringType(), new \PHPStan\Type\IntegerType()]),
 	'objectWithoutClass' => new \PHPStan\Type\ObjectWithoutClassType(),
 	'unionCallableNull' => new \PHPStan\Type\UnionType([new \PHPStan\Type\CallableType(), new \PHPStan\Type\NullType()]),
+	'unionArrayObjectString' => new \PHPStan\Type\UnionType([new \PHPStan\Type\ArrayType(new \PHPStan\Type\MixedType(), new \PHPStan\Type\MixedType()), new \PHPStan\Type\ObjectWithoutClassType(), new \PHPStan\Type\StringType()]),
+	'unionCallableListenerShapes' => new \PHPStan\Type\UnionType([new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantIntegerType(0), new \PHPStan\Type\Constant\ConstantIntegerType(1)], [new \PHPStan\Type\UnionType([new \PHPStan\Type\ClassStringType(), new \PHPStan\Type\ObjectWithoutClassType()]), new \PHPStan\Type\StringType()], [2], [], \PHPStan\TrinaryLogic::createYes()), new \PHPStan\Type\ObjectWithoutClassType(), new \PHPStan\Type\StringType()]),
 	'unionArrayTraversable' => new \PHPStan\Type\UnionType([new \PHPStan\Type\ArrayType(new \PHPStan\Type\IntegerType(), new \PHPStan\Type\StringType()), new \PHPStan\Type\ObjectType(\Traversable::class)]),
 	'unionClosures' => new \PHPStan\Type\UnionType([new \PHPStan\Type\ClosureType([$callableParam('a', new \PHPStan\Type\IntegerType())], new \PHPStan\Type\IntegerType()), new \PHPStan\Type\ClosureType([$callableParam('a', new \PHPStan\Type\StringType())], new \PHPStan\Type\StringType())]),
 	'intersectionCountableTraversable' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\Countable::class), new \PHPStan\Type\ObjectType(\Traversable::class)]),

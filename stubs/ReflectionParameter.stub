@@ -2,6 +2,15 @@
 
 class ReflectionParameter
 {
+	/**
+	 * @param string|array|object $function
+	 * @param int|string $param
+	 * @throws ReflectionException
+	 */
+	public function __construct($function, $param)
+	{
+	}
+
     /**
      * @return list<ReflectionAttribute<object>>
      */

@@ -28,6 +28,9 @@ use PHPStan\Reflection\Type\UnresolvedPropertyPrototypeReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
+use PHPStan\Type\Constant\ConstantArrayType;
+use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\Generic\AbsorbedTemplateArgumentType;
 use PHPStan\Type\Generic\GenericClassStringType;
@@ -331,6 +334,10 @@ class UnionType implements CompoundType
 			return AcceptsResult::createYes();
 		}
 
+		if ($type instanceof CallableType && $result->maybe() && $this->isSuperTypeOfCallableForms($type)) { // @phpstan-ignore phpstanApi.instanceofType
+			return AcceptsResult::createYes();
+		}
+
 		// A shape that union() merged from shapes differing at one key is accepted when
 		// each of the shapes it holds is, even when no single member accepts all of them.
 		$constantArrays = $type->getConstantArrays();
@@ -425,6 +432,10 @@ class UnionType implements CompoundType
 			|| ($otherType instanceof LateResolvableType && $otherType instanceof CompoundType && !$otherType instanceof TemplateType)
 		) {
 			return $result->or($otherType->isSubTypeOf($this));
+		}
+
+		if ($otherType instanceof CallableType && $result->maybe() && $this->isSuperTypeOfCallableForms($otherType)) { // @phpstan-ignore phpstanApi.instanceofType
+			return IsSuperTypeOfResult::createYes();
 		}
 
 		return $result;
@@ -1975,6 +1986,33 @@ class UnionType implements CompoundType
 	public function tryIntersect(Type $otherType): ?Type
 	{
 		return null;
+	}
+
+	private function isSuperTypeOfCallableForms(CallableType $callable): bool
+	{
+		if ($this->isArray()->no() || $this->isObject()->no() || $this->isString()->no()) {
+			return false;
+		}
+
+		if (!$this->isSuperTypeOf(new IntersectionType([new ObjectWithoutClassType(), $callable]))->yes()) {
+			return false;
+		}
+
+		if (!$this->isSuperTypeOf(new IntersectionType([new StringType(), new AccessoryNonFalsyStringType(), $callable]))->yes()) {
+			return false;
+		}
+
+		$keys = [new ConstantIntegerType(0), new ConstantIntegerType(1)];
+		$nonFalsyString = new IntersectionType([new StringType(), new AccessoryNonFalsyStringType()]);
+
+		return $this->isSuperTypeOf(new IntersectionType([
+			new ConstantArrayType($keys, [new ClassStringType(), $nonFalsyString], [2], isList: TrinaryLogic::createYes()),
+			$callable,
+		]))->yes()
+			&& $this->isSuperTypeOf(new IntersectionType([
+				new ConstantArrayType($keys, [new ObjectWithoutClassType(), $nonFalsyString], [2], isList: TrinaryLogic::createYes()),
+				$callable,
+			]))->yes();
 	}
 
 }

@@ -297,7 +297,10 @@ inline constexpr char strings[] =
 	"PHPStan\\Type\\ValueSet\0" /* 4106 */
 	"toValueSet\0" /* 4128 */
 	"tryUnion\0" /* 4139 */
-	"tryIntersect"; /* 4148 */
+	"tryIntersect\0" /* 4148 */
+	"callable\0" /* 4161 */
+	"PHPStan\\Type\\CallableType\0" /* 4170 */
+	"isSuperTypeOfCallableForms"; /* 4196 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* __construct $types */
 	reg::packed(6, MAY_BE_BOOL, reg::NoString, false, false, 17), /* __construct $normalized */
@@ -570,6 +573,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(78, MAY_BE_NULL, 79), /* tryUnion return */
 	reg::packed(376, 0, 79), /* tryIntersect $otherType */
 	reg::packed(78, MAY_BE_NULL, 79), /* tryIntersect return */
+	reg::packed(4161, 0, 4170), /* isSuperTypeOfCallableForms $callable */
+	reg::packed(78, MAY_BE_BOOL), /* isSuperTypeOfCallableForms return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -739,6 +744,7 @@ inline constexpr sigtab::Sig getAlwaysLooselyEqualType = { { 4080 /* getAlwaysLo
 inline constexpr sigtab::Sig toValueSet = { { 4128 /* toValueSet */, 0, 266, 0, 266, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig tryUnion = { { 4139 /* tryUnion */, 1, 267, 1, 268, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig tryIntersect = { { 4148 /* tryIntersect */, 1, 269, 1, 270, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSuperTypeOfCallableForms = { { 4196 /* isSuperTypeOfCallableForms */, 1, 271, 1, 272, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::UnionType

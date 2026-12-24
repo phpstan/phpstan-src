@@ -29,6 +29,20 @@ final class NodeCallbackScope extends MutatingScope
 	/** @var WeakReference<MutatingScope>|null */
 	private ?WeakReference $seededWalkScope = null;
 
+	protected function derive(): self
+	{
+		/** @var self $scope */
+		$scope = parent::derive();
+		$scope->truthyValueExprs = [];
+		$scope->falseyValueExprs = [];
+		$scope->walkScope = null;
+		$scope->seededWalkScope = null;
+		$scope->askedTypes = [];
+		$scope->askedNativeTypes = [];
+
+		return $scope;
+	}
+
 	public function toNodeCallbackScope(): self
 	{
 		return $this;

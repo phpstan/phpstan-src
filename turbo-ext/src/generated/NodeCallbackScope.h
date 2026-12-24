@@ -40,95 +40,98 @@ namespace sigtab {
 inline constexpr char strings[] =
 	"\0" /* 0 */
 	"PHPStan\\Analyser\\NodeCallbackScope\0" /* 1 */
-	"toNodeCallbackScope\0" /* 36 */
-	"scope\0" /* 56 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 62 */
-	"seedWalkScope\0" /* 93 */
-	"toWalkScope\0" /* 107 */
-	"node\0" /* 119 */
-	"PhpParser\\Node\\Expr\0" /* 124 */
-	"PHPStan\\Type\\Type\0" /* 144 */
-	"getType\0" /* 162 */
-	"doGetType\0" /* 170 */
-	"result\0" /* 180 */
-	"PHPStan\\Analyser\\ExpressionResult\0" /* 187 */
-	"useNativeTypes\0" /* 221 */
-	"getStoredResultTypeOnThisScope\0" /* 236 */
-	"expr\0" /* 267 */
-	"getScopeType\0" /* 272 */
-	"getScopeNativeType\0" /* 285 */
-	"getNativeType\0" /* 304 */
-	"doGetNativeType\0" /* 318 */
-	"getKeepVoidType\0" /* 334 */
-	"filterByTruthyValue\0" /* 350 */
-	"filterByFalseyValue\0" /* 370 */
-	"PHPStan\\Analyser\\Scope\0" /* 390 */
-	"preprocessScope\0" /* 413 */
-	"reflection\0" /* 429 */
-	"parameter\0" /* 440 */
-	"PHPStan\\Reflection\\ParameterReflection\0" /* 450 */
-	"rememberTypes\0" /* 489 */
-	"pushInFunctionCall\0" /* 503 */
-	"popInFunctionCall\0" /* 522 */
-	"getParentScope"; /* 540 */
+	"derive\0" /* 36 */
+	"toNodeCallbackScope\0" /* 43 */
+	"scope\0" /* 63 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 69 */
+	"seedWalkScope\0" /* 100 */
+	"toWalkScope\0" /* 114 */
+	"node\0" /* 126 */
+	"PhpParser\\Node\\Expr\0" /* 131 */
+	"PHPStan\\Type\\Type\0" /* 151 */
+	"getType\0" /* 169 */
+	"doGetType\0" /* 177 */
+	"result\0" /* 187 */
+	"PHPStan\\Analyser\\ExpressionResult\0" /* 194 */
+	"useNativeTypes\0" /* 228 */
+	"getStoredResultTypeOnThisScope\0" /* 243 */
+	"expr\0" /* 274 */
+	"getScopeType\0" /* 279 */
+	"getScopeNativeType\0" /* 292 */
+	"getNativeType\0" /* 311 */
+	"doGetNativeType\0" /* 325 */
+	"getKeepVoidType\0" /* 341 */
+	"filterByTruthyValue\0" /* 357 */
+	"filterByFalseyValue\0" /* 377 */
+	"PHPStan\\Analyser\\Scope\0" /* 397 */
+	"preprocessScope\0" /* 420 */
+	"reflection\0" /* 436 */
+	"parameter\0" /* 447 */
+	"PHPStan\\Reflection\\ParameterReflection\0" /* 457 */
+	"rememberTypes\0" /* 496 */
+	"pushInFunctionCall\0" /* 510 */
+	"popInFunctionCall\0" /* 529 */
+	"getParentScope"; /* 547 */
 inline constexpr reg::PackedArg args[] = {
+	reg::packed(0, 0, 1), /* derive return */
 	reg::packed(0, 0, 1), /* toNodeCallbackScope return */
-	reg::packed(56, 0, 62), /* seedWalkScope $scope */
+	reg::packed(63, 0, 69), /* seedWalkScope $scope */
 	reg::packed(0, MAY_BE_VOID), /* seedWalkScope return */
-	reg::packed(0, 0, 62), /* toWalkScope return */
-	reg::packed(119, 0, 124), /* getType $node */
-	reg::packed(0, 0, 144), /* getType return */
-	reg::packed(119, 0, 124), /* doGetType $node */
-	reg::packed(0, 0, 144), /* doGetType return */
-	reg::packed(180, 0, 187), /* getStoredResultTypeOnThisScope $result */
-	reg::packed(119, 0, 124), /* getStoredResultTypeOnThisScope $node */
-	reg::packed(221, MAY_BE_BOOL), /* getStoredResultTypeOnThisScope $useNativeTypes */
-	reg::packed(0, 0, 144), /* getStoredResultTypeOnThisScope return */
-	reg::packed(267, 0, 124), /* getScopeType $expr */
-	reg::packed(0, 0, 144), /* getScopeType return */
-	reg::packed(267, 0, 124), /* getScopeNativeType $expr */
-	reg::packed(0, 0, 144), /* getScopeNativeType return */
-	reg::packed(267, 0, 124), /* getNativeType $expr */
-	reg::packed(0, 0, 144), /* getNativeType return */
-	reg::packed(267, 0, 124), /* doGetNativeType $expr */
-	reg::packed(0, 0, 144), /* doGetNativeType return */
-	reg::packed(119, 0, 124), /* getKeepVoidType $node */
-	reg::packed(0, 0, 144), /* getKeepVoidType return */
-	reg::packed(267, 0, 124), /* filterByTruthyValue $expr */
+	reg::packed(0, 0, 69), /* toWalkScope return */
+	reg::packed(126, 0, 131), /* getType $node */
+	reg::packed(0, 0, 151), /* getType return */
+	reg::packed(126, 0, 131), /* doGetType $node */
+	reg::packed(0, 0, 151), /* doGetType return */
+	reg::packed(187, 0, 194), /* getStoredResultTypeOnThisScope $result */
+	reg::packed(126, 0, 131), /* getStoredResultTypeOnThisScope $node */
+	reg::packed(228, MAY_BE_BOOL), /* getStoredResultTypeOnThisScope $useNativeTypes */
+	reg::packed(0, 0, 151), /* getStoredResultTypeOnThisScope return */
+	reg::packed(274, 0, 131), /* getScopeType $expr */
+	reg::packed(0, 0, 151), /* getScopeType return */
+	reg::packed(274, 0, 131), /* getScopeNativeType $expr */
+	reg::packed(0, 0, 151), /* getScopeNativeType return */
+	reg::packed(274, 0, 131), /* getNativeType $expr */
+	reg::packed(0, 0, 151), /* getNativeType return */
+	reg::packed(274, 0, 131), /* doGetNativeType $expr */
+	reg::packed(0, 0, 151), /* doGetNativeType return */
+	reg::packed(126, 0, 131), /* getKeepVoidType $node */
+	reg::packed(0, 0, 151), /* getKeepVoidType return */
+	reg::packed(274, 0, 131), /* filterByTruthyValue $expr */
 	reg::packed(0, 0, 1), /* filterByTruthyValue return */
-	reg::packed(267, 0, 124), /* filterByFalseyValue $expr */
+	reg::packed(274, 0, 131), /* filterByFalseyValue $expr */
 	reg::packed(0, 0, 1), /* filterByFalseyValue return */
-	reg::packed(56, 0, 62), /* preprocessScope $scope */
-	reg::packed(0, 0, 390), /* preprocessScope return */
-	reg::packed(429, 0), /* pushInFunctionCall $reflection */
-	reg::packed(440, MAY_BE_NULL, 450), /* pushInFunctionCall $parameter */
-	reg::packed(489, MAY_BE_BOOL), /* pushInFunctionCall $rememberTypes */
+	reg::packed(63, 0, 69), /* preprocessScope $scope */
+	reg::packed(0, 0, 397), /* preprocessScope return */
+	reg::packed(436, 0), /* pushInFunctionCall $reflection */
+	reg::packed(447, MAY_BE_NULL, 457), /* pushInFunctionCall $parameter */
+	reg::packed(496, MAY_BE_BOOL), /* pushInFunctionCall $rememberTypes */
 	reg::packed(0, 0, 1), /* pushInFunctionCall return */
 	reg::packed(0, 0, 1), /* popInFunctionCall return */
-	reg::packed(0, MAY_BE_NULL, 62), /* getParentScope return */
+	reg::packed(0, MAY_BE_NULL, 69), /* getParentScope return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig toNodeCallbackScope = { { 36 /* toNodeCallbackScope */, 0, 0, 0, 0, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig seedWalkScope = { { 93 /* seedWalkScope */, 1, 1, 1, 2, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toWalkScope = { { 107 /* toWalkScope */, 0, 3, 0, 3, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getType = { { 162 /* getType */, 1, 4, 1, 5, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig doGetType = { { 170 /* doGetType */, 1, 6, 1, 7, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getStoredResultTypeOnThisScope = { { 236 /* getStoredResultTypeOnThisScope */, 3, 8, 3, 11, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getScopeType = { { 272 /* getScopeType */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getScopeNativeType = { { 285 /* getScopeNativeType */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNativeType = { { 304 /* getNativeType */, 1, 16, 1, 17, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig doGetNativeType = { { 318 /* doGetNativeType */, 1, 18, 1, 19, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getKeepVoidType = { { 334 /* getKeepVoidType */, 1, 20, 1, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig filterByTruthyValue = { { 350 /* filterByTruthyValue */, 1, 22, 1, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig filterByFalseyValue = { { 370 /* filterByFalseyValue */, 1, 24, 1, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig preprocessScope = { { 413 /* preprocessScope */, 1, 26, 1, 27, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig pushInFunctionCall = { { 503 /* pushInFunctionCall */, 3, 28, 3, 31, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig popInFunctionCall = { { 522 /* popInFunctionCall */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getParentScope = { { 540 /* getParentScope */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig derive = { { 36 /* derive */, 0, 0, 0, 0, ZEND_ACC_PROTECTED } };
+inline constexpr sigtab::Sig toNodeCallbackScope = { { 43 /* toNodeCallbackScope */, 0, 1, 0, 1, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig seedWalkScope = { { 100 /* seedWalkScope */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toWalkScope = { { 114 /* toWalkScope */, 0, 4, 0, 4, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getType = { { 169 /* getType */, 1, 5, 1, 6, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig doGetType = { { 177 /* doGetType */, 1, 7, 1, 8, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getStoredResultTypeOnThisScope = { { 243 /* getStoredResultTypeOnThisScope */, 3, 9, 3, 12, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getScopeType = { { 279 /* getScopeType */, 1, 13, 1, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getScopeNativeType = { { 292 /* getScopeNativeType */, 1, 15, 1, 16, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNativeType = { { 311 /* getNativeType */, 1, 17, 1, 18, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig doGetNativeType = { { 325 /* doGetNativeType */, 1, 19, 1, 20, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getKeepVoidType = { { 341 /* getKeepVoidType */, 1, 21, 1, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig filterByTruthyValue = { { 357 /* filterByTruthyValue */, 1, 23, 1, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig filterByFalseyValue = { { 377 /* filterByFalseyValue */, 1, 25, 1, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig preprocessScope = { { 420 /* preprocessScope */, 1, 27, 1, 28, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig pushInFunctionCall = { { 510 /* pushInFunctionCall */, 3, 29, 3, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig popInFunctionCall = { { 529 /* popInFunctionCall */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getParentScope = { { 547 /* getParentScope */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::NodeCallbackScope

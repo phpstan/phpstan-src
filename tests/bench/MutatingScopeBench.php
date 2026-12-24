@@ -83,7 +83,7 @@ final class MutatingScopeBench
 	/**
 	 * Only the cases with a left side that may be set narrow the scope by isset() (#4661).
 	 */
-	#[Expected(instructions: '1.165M', cycles: '2.352M', memory: '94.09KiB')]
+	#[Expected(instructions: '1.099M', cycles: '2.247M', memory: '94.09KiB')]
 	public function benchGetTypeOfCoalesceWithNullLeft(): Type
 	{
 		return $this->scope()->getType(self::coalesce());
@@ -100,7 +100,7 @@ final class MutatingScopeBench
 	}
 
 	#[DataProvider(method: 'keepVoidExprs')]
-	#[ExpectedFor(dataSet: 'func-call', instructions: '377.0K', cycles: '1.247M', memory: '15.49KiB')]
+	#[ExpectedFor(dataSet: 'func-call', instructions: '361.5K', cycles: '1.223M', memory: '15.49KiB')]
 	#[ExpectedFor(dataSet: 'variable', instructions: '7.615K', cycles: '55.59K', memory: '128B')]
 	public function benchGetKeepVoidType(string $expr): Type
 	{
@@ -110,7 +110,7 @@ final class MutatingScopeBench
 	/**
 	 * A function without a dynamic return type extension: the extensions for it are remembered (#4644).
 	 */
-	#[Expected(instructions: '360.9K', cycles: '1.197M', memory: '15.49KiB')]
+	#[Expected(instructions: '345.4K', cycles: '1.173M', memory: '15.49KiB')]
 	public function benchGetTypeOfFuncCall(): Type
 	{
 		return $this->scope()->getType(self::funcCall('ucfirst'));
@@ -119,7 +119,7 @@ final class MutatingScopeBench
 	/**
 	 * Creates a scope, without getting the parser from the container each time (#4672).
 	 */
-	#[Expected(instructions: '11.82K', cycles: '57.24K', memory: '944B')]
+	#[Expected(instructions: '4.283K', cycles: '26.35K', memory: '944B')]
 	public function benchPushInFunctionCall(): MutatingScope
 	{
 		return $this->scope()->pushInFunctionCall(null, null, true);
@@ -128,7 +128,7 @@ final class MutatingScopeBench
 	/**
 	 * An argument's type resolved before is not resolved again (#4648).
 	 */
-	#[Expected(instructions: '52.32K', cycles: '219.8K', memory: '3.086KiB')]
+	#[Expected(instructions: '44.80K', cycles: '190.2K', memory: '3.086KiB')]
 	public function benchPushInFunctionCallGetType(): Type
 	{
 		return $this->scope()->pushInFunctionCall(null, null, true)->getType(self::resolvedExpr());
@@ -156,7 +156,7 @@ final class MutatingScopeBench
 	 * The scope remembers what the properties assigned in `if ($s !== null)` are when it holds,
 	 * but not what they are otherwise, so they are not intersected with anything (#4690).
 	 */
-	#[Expected(instructions: '795.6K', cycles: '1.650M', memory: '26.15KiB')]
+	#[Expected(instructions: '773.6K', cycles: '1.604M', memory: '26.15KiB')]
 	public function benchFilterByConditionOfConditionalExpressions(): MutatingScope
 	{
 		if ($this->conditionalScope === null) {
@@ -169,7 +169,7 @@ final class MutatingScopeBench
 	/**
 	 * Invalidates the method calls on $this without searching each tracked expression (#4692).
 	 */
-	#[Expected(instructions: '502.0K', cycles: '835.7K', memory: '34.66KiB')]
+	#[Expected(instructions: '488.4K', cycles: '801.7K', memory: '34.66KiB')]
 	public function benchAssignPropertyFetch(): MutatingScope
 	{
 		return $this->scope()->assignExpression(self::propertyFetch(0), new IntegerType(), new IntegerType());

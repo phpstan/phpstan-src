@@ -181,7 +181,7 @@ function setGuards(bool $newWorld, array $realExprIds, array $processedExprIds):
 function declareNativeScope(): void
 {
 	eval(
-		"namespace ScopeFamily; final class NativeScope extends \\PHPStanTurbo\\MutatingScope {\n"
+		"namespace ScopeFamily; class NativeScope extends \\PHPStanTurbo\\MutatingScope {\n"
 		. "\tpublic ?\\PHPStan\\Analyser\\MutatingScope \$twin = null;\n"
 		. "\t/** the walk scope the engine collaborators accept (see the file comment); the native method declares the twin's return type */\n"
 		. "\tpublic function toWalkScope(): \\PHPStan\\Analyser\\MutatingScope { return \$this->twin; }\n"
@@ -200,6 +200,14 @@ function declareNativeScope(): void
 		. "\tpublic function nativeGetMethodReflection(\\PHPStan\\Type\\Type \$typeWithMethod, string \$methodName): ?\\PHPStan\\Reflection\\ExtendedMethodReflection { return parent::getMethodReflection(\$typeWithMethod, \$methodName); }\n"
 		. "\tpublic function nativeGetInstancePropertyReflection(\\PHPStan\\Type\\Type \$typeWithProperty, string \$propertyName): ?\\PHPStan\\Reflection\\ExtendedPropertyReflection { return parent::getInstancePropertyReflection(\$typeWithProperty, \$propertyName); }\n"
 		. "\tpublic function nativeGetStaticPropertyReflection(\\PHPStan\\Type\\Type \$typeWithProperty, string \$propertyName): ?\\PHPStan\\Reflection\\ExtendedPropertyReflection { return parent::getStaticPropertyReflection(\$typeWithProperty, \$propertyName); }\n"
+		. "}\n"
+		// the scope of the chaining runs: a derived scope specifies types in
+		// place, and the native body tests the walk's own (PHP) types with
+		// `instanceof` against the native classes - so the chain continues
+		// through PHP scopes, as it does after a create() call
+		. "final class ChainingNativeScope extends NativeScope {\n"
+		. "\tpublic static ?\\Closure \$deriveBuilder = null;\n"
+		. "\tprotected function derive(): \\PHPStan\\Analyser\\MutatingScope { return (self::\$deriveBuilder)(\$this); }\n"
 		. "}"
 	);
 }
@@ -357,6 +365,7 @@ final class Harness
 		}
 		$this->classNorm[\PHPStanTurbo\MutatingScope::class] = MutatingScope::class;
 		$this->classNorm[NativeScope::class] = MutatingScope::class;
+		$this->classNorm[ChainingNativeScope::class] = MutatingScope::class;
 		$this->classNorm[PhpScope::class] = MutatingScope::class;
 		$this->exprPrinter = $container->getByType(\PHPStan\Node\Printer\ExprPrinter::class);
 	}
@@ -475,7 +484,7 @@ final class Harness
 			echo 'THROW: ', get_class($value), ': ', $value->getMessage(), "\n";
 		}
 		if ($value instanceof \TypeError && (
-			preg_match('~must be of type \??PHPStan\\\\[A-Za-z\\\\]+, (PHPStanTurbo\\\\|ScopeFamily\\\\NativeScope)~', $value->getMessage()) === 1
+			preg_match('~must be of type \??PHPStan\\\\[A-Za-z\\\\]+, (PHPStanTurbo\\\\|ScopeFamily\\\\(?:Chaining)?NativeScope)~', $value->getMessage()) === 1
 			|| preg_match('~^phpstan_turbo: .*\\(\\) must return PHPStanTurbo\\\\~', $value->getMessage()) === 1
 		)) {
 			return self::BARRIER;
@@ -545,6 +554,7 @@ final class Harness
 namespace {
 
 use ScopeFamily\Harness;
+use ScopeFamily\ChainingNativeScope;
 use ScopeFamily\NativeScope;
 use ScopeFamily\PhpScope;
 use ScopeFamily\RecordingScopeFactory;
@@ -1192,6 +1202,25 @@ $sfScopeDigest = static function (mixed $result, object $scope, object $dummy) u
 		'resolvedTypes' => array_keys($sfProp($result, 'resolvedTypes')),
 	];
 };
+// the whole state of a scope that was derived by copying: there is no create()
+// call whose argument list could be compared, so every property is. The
+// services and the factory belong to the side.
+$sfScopeState = static function (object $scope) use ($sfHarness): array {
+	$state = ['class' => $sfHarness->className($scope)];
+	for ($class = new \ReflectionClass($scope); $class !== false; $class = $class->getParentClass()) {
+		if (!in_array($class->getName(), [\PHPStan\Analyser\MutatingScope::class, \PHPStanTurbo\MutatingScope::class], true)) {
+			continue;
+		}
+		foreach ($class->getProperties() as $property) {
+			if ($property->isStatic() || in_array($property->getName(), ['services', 'scopeFactory'], true)) {
+				continue;
+			}
+			$state[$property->getName()] = $sfHarness->norm($property->getValue($scope));
+		}
+	}
+
+	return $state;
+};
 $sfProbeNames = [
 	new \PhpParser\Node\Name('self'),
 	new \PhpParser\Node\Name('static'),
@@ -1678,9 +1707,15 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 			}
 			foreach ($producers as $label => $fn) {
 				$before = count($factory->calls);
-				$observe($label, static function () use ($fn, $scope, $dummy) {
+				$observe($label, static function () use ($fn, $scope, $dummy, $sfScopeState) {
 					$result = $fn();
-					return $result === $scope ? 'this' : ($result === $dummy ? 'factory result' : $result);
+					if ($result === $scope) {
+						return 'this';
+					}
+					if ($result === $dummy) {
+						return 'factory result';
+					}
+					return $result instanceof \PHPStan\Analyser\MutatingScope || $result instanceof \PHPStanTurbo\MutatingScope ? $sfScopeState($result) : $result;
 				});
 				// a producer the barrier cut short never reached its create() call:
 				// its argument lists are that same barrier hit, not a difference
@@ -1698,6 +1733,14 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 			// ScopeOps::scopeWith() clone that never reaches the factory, and a
 			// raw scope normalizes to its object id. Every run is undone on
 			// $dummy afterwards - the in-place specification writes into it.
+			if ($side === 'native') {
+				$nativeScope = $scope;
+				$scope = new ChainingNativeScope(...array_values($args));
+				$scope->twin = $sfWalkScope;
+				$sfRestore($scope, $sfSnapshot($nativeScope));
+				$other = $other === $nativeScope ? $scope : $other;
+				$sfHarness->currentScope = $scope;
+			}
 			$scopeClass = $side === 'native' ? \PHPStanTurbo\MutatingScope::class : \PHPStan\Analyser\MutatingScope::class;
 			$type = static fn (string $phpClass, mixed ...$args): \PHPStan\Type\Type => new ($side === 'native' ? 'PHPStanTurbo\\' . substr($phpClass, strrpos($phpClass, '\\') + 1) : $phpClass)(...$args);
 			$yes = \PHPStan\TrinaryLogic::createYes();
@@ -2213,15 +2256,16 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 			// with the twin's class name, which the prefixed native class is not
 			// — so the native side's chain continues through PHP scopes from the
 			// first create() on (the same barrier toWalkScope() crosses)
-			$factory->builder = static function (array $createArgs) use ($args, $factory, $sfWalkScope): \PHPStan\Analyser\MutatingScope {
+			$createArgNames = [
+				'context', 'declareStrictTypes', 'function', 'namespace', 'expressionTypes', 'nativeExpressionTypes',
+				'conditionalExpressions', 'inClosureBindScopeClasses', 'anonymousFunctionReflection', 'inFirstLevelStatement',
+				'currentlyAssignedExpressions', 'currentlyAllowedUndefinedExpressions', 'inFunctionCallsStack',
+				'afterExtractCall', 'parentScope', 'nativeTypesPromoted', 'templateArgumentFrame', 'templateArgumentConstraints',
+			];
+			$factory->builder = static function (array $createArgs) use ($args, $factory, $sfWalkScope, $createArgNames): \PHPStan\Analyser\MutatingScope {
 				$ctor = $args;
 				$ctor['scopeFactory'] = $factory;
-				foreach ([
-					'context', 'declareStrictTypes', 'function', 'namespace', 'expressionTypes', 'nativeExpressionTypes',
-					'conditionalExpressions', 'inClosureBindScopeClasses', 'anonymousFunctionReflection', 'inFirstLevelStatement',
-					'currentlyAssignedExpressions', 'currentlyAllowedUndefinedExpressions', 'inFunctionCallsStack',
-					'afterExtractCall', 'parentScope', 'nativeTypesPromoted', 'templateArgumentFrame', 'templateArgumentConstraints',
-				] as $i => $name) {
+				foreach ($createArgNames as $i => $name) {
 					$ctor[$name] = $createArgs[$i];
 				}
 				// the one native collaborator a chaining body builds itself: the
@@ -2240,6 +2284,9 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 
 				return $built;
 			};
+			if ($side === 'native') {
+				ChainingNativeScope::$deriveBuilder = static fn (object $source): \PHPStan\Analyser\MutatingScope => ($factory->builder)(array_map(static fn (string $name): mixed => $sfProp($source, $name), $createArgNames));
+			}
 			// the scope under test is restored too from the narrowing runs on: the
 			// narrowing batch's conditional bookkeeping writes into it, and
 			// exitFirstLevelStatements() memoizes on it

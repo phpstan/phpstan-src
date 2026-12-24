@@ -59,4 +59,9 @@ class IncompatibleSelfOutTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testInherited(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/inherited-self-out.php'], []);
+	}
+
 }

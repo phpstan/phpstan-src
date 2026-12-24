@@ -14,3 +14,19 @@ class Foo
 	}
 
 }
+
+/**
+ * @template T
+ */
+class Box
+{
+
+	/**
+	 * @phpstan-self-out ($p is true ? static<int> : static<string>)
+	 */
+	public function toggle(bool $p): void
+	{
+
+	}
+
+}

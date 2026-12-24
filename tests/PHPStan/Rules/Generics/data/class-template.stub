@@ -1,0 +1,27 @@
+<?php
+
+namespace ClassTemplateStub;
+
+/**
+ * @template T of string = Slot
+ * @phpstan-type Slot 'select'|'where'
+ */
+class Query
+{
+}
+
+/**
+ * @template T = Node
+ * @phpstan-type Node string|array<Node>
+ */
+class Tree
+{
+}
+
+/**
+ * @template T = Loop
+ * @phpstan-type Loop Loop
+ */
+class Circular
+{
+}

@@ -5,10 +5,12 @@ namespace PHPStan\Analyser;
 use PhpParser\Node\Expr\ArrowFunction;
 use PhpParser\Node\Expr\Exit_;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Stmt;
+use PHPStan\Dependency\Dependencies;
 use PHPStan\Parser\Parser;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\Testing\PHPStanTestCase;
@@ -250,6 +252,17 @@ class ExpressionResultTest extends PHPStanTestCase
 		);
 	}
 
+	public function testScopeAfterCallKeepsTypesRememberedInArgument(): void
+	{
+		/** @var Parser $parser */
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		$stmt = $parser->parseString('<?php strtoupper(strtolower("A"));')[0];
+		$this->assertInstanceOf(Stmt\Expression::class, $stmt);
+
+		// the return type extension of strtolower() asks the scope for the type of "A"
+		$this->assertArrayHasKey('"A"', $this->processExpressionStatement($stmt)->getScope()->resolvedTypes);
+	}
+
 	public function testFinalizePreservesPreliminaryResult(): void
 	{
 		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('test.php'));
@@ -269,19 +282,26 @@ class ExpressionResultTest extends PHPStanTestCase
 		$finalScope = $scope->assignVariable('value', $type, $type, TrinaryLogic::createYes());
 		$throwPoints = [InternalThrowPoint::createImplicit($finalScope, $expr)];
 		$flow = VariableFlow::read('value');
-		$final = $result->finalize($finalScope, true, true, $throwPoints, [], $flow, null);
+		$impurePoints = [new ImpurePoint($finalScope, $expr, 'echo', 'echo', true)];
+		$dependencies = Dependencies::create('test.php', [], ['stdClass']);
+		$this->assertNotNull($dependencies);
+		$final = $result->finalize($finalScope, true, true, $throwPoints, $impurePoints, $flow, $dependencies);
 
 		$this->assertNotSame($result, $final);
 		$this->assertSame($scope, $result->getScope());
 		$this->assertFalse($result->hasYield());
 		$this->assertFalse($result->isAlwaysTerminating());
 		$this->assertSame([], $result->getThrowPoints());
+		$this->assertSame([], $result->getImpurePoints());
 		$this->assertNull($result->getVariableFlow());
+		$this->assertNull($result->getDependencies());
 		$this->assertSame($finalScope, $final->getScope());
 		$this->assertTrue($final->hasYield());
 		$this->assertTrue($final->isAlwaysTerminating());
 		$this->assertSame($throwPoints, $final->getThrowPoints());
+		$this->assertSame($impurePoints, $final->getImpurePoints());
 		$this->assertSame($flow, $final->getVariableFlow());
+		$this->assertSame($dependencies, $final->getDependencies());
 		$this->assertSame($type, $final->getType());
 	}
 
@@ -391,6 +411,60 @@ class ExpressionResultTest extends PHPStanTestCase
 		$this->assertSame($specifiedTypes, $copy->getSpecifiedTypes($context));
 		$this->assertSame(2, $calls->types);
 		$this->assertSame(1, $calls->narrowing);
+	}
+
+	/**
+	 * @return iterable<string, array{string}>
+	 */
+	public static function dataCopiesForgetAnswersOfReplacedScopes(): iterable
+	{
+		foreach (['finalize', 'withScope', 'onNonNullabilityDevicedScopes'] as $method) {
+			yield $method => [$method];
+		}
+	}
+
+	#[DataProvider('dataCopiesForgetAnswersOfReplacedScopes')]
+	public function testCopiesForgetAnswersOfReplacedScopes(string $method): void
+	{
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('test.php'));
+		$expr = new PropertyFetch(new Variable('object'), 'property');
+		$result = self::getContainer()->getByType(ExpressionResultFactory::class)->create(
+			$scope,
+			$scope,
+			$expr,
+			false,
+			false,
+			[],
+			[],
+			static fn (bool $native): Type => $native ? new MixedType() : new IntegerType(),
+			static fn (): SpecifiedTypes => new SpecifiedTypes([], []),
+		);
+		$this->assertInstanceOf(IntegerType::class, $result->getType());
+		$this->assertInstanceOf(MixedType::class, $result->getNativeType());
+		$this->assertFalse($result->getTruthyScope()->hasVariableType('other')->yes());
+		$this->assertFalse($result->getFalseyScope()->hasVariableType('other')->yes());
+
+		$newScope = $scope
+			->assignVariable('other', new IntegerType(), new IntegerType(), TrinaryLogic::createYes())
+			->specifyExpressionType($expr, new StringType(), new NullType(), TrinaryLogic::createYes());
+		switch ($method) {
+			case 'finalize':
+				$copy = $result->finalize($newScope, false, false, [], [], null, null);
+				break;
+			case 'withScope':
+				$copy = $result->withScope($newScope);
+				break;
+			case 'onNonNullabilityDevicedScopes':
+				$copy = $result->onNonNullabilityDevicedScopes($newScope, $newScope);
+				$this->assertInstanceOf(StringType::class, $copy->getType());
+				$this->assertInstanceOf(NullType::class, $copy->getNativeType());
+				break;
+			default:
+				throw new ShouldNotHappenException();
+		}
+
+		$this->assertTrue($copy->getTruthyScope()->hasVariableType('other')->yes());
+		$this->assertTrue($copy->getFalseyScope()->hasVariableType('other')->yes());
 	}
 
 }

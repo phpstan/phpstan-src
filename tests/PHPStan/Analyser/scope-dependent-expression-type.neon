@@ -1,0 +1,5 @@
+services:
+	-
+		class: PHPStan\Analyser\ScopeDependentExpressionTypeResolverExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension

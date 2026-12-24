@@ -122,38 +122,18 @@ final class ExpressionResult
 	 */
 	public function finalize(MutatingScope $scope, bool $hasYield, bool $isAlwaysTerminating, array $throwPoints, array $impurePoints, ?VariableFlow $variableFlow, ?Dependencies $dependencies): self
 	{
-		return new self(
-			expressionTypeResolverExtensions: $this->expressionTypeResolverExtensions,
-			defaultNarrowingHelper: $this->defaultNarrowingHelper,
-			scope: $scope,
-			beforeScope: $this->beforeScope,
-			expr: $this->expr,
-			hasYield: $hasYield,
-			isAlwaysTerminating: $isAlwaysTerminating,
-			throwPoints: $throwPoints,
-			impurePoints: $impurePoints,
-			typeCallback: $this->typeCallback,
-			specifyTypesCallback: $this->specifyTypesCallback,
-			containsNullsafe: $this->containsNullsafe,
-			issetabilityDescriptor: $this->issetabilityDescriptor,
-			truthyScopeOverrideResult: $this->truthyScopeOverrideResult,
-			falseyScopeOverrideResult: $this->falseyScopeOverrideResult,
-			createTypesCallback: $this->createTypesCallback,
-			type: $this->type,
-			nativeType: $this->nativeType,
-			argsResult: $this->argsResult,
-			variableFlow: $variableFlow,
-			specifiedTypes: $this->specifiedTypes,
-			cachedType: $this->cachedType,
-			extensionsDeclined: $this->extensionsDeclined,
-			cachedNativeType: $this->cachedNativeType,
-			resolvedType: $this->resolvedType,
-			resolvedNativeType: $this->resolvedNativeType,
-			projectedType: $this->projectedType,
-			projectedNativeType: $this->projectedNativeType,
-			readVariableNames: $this->readVariableNames,
-			dependencies: $dependencies,
-		);
+		$result = clone $this;
+		$result->scope = $scope;
+		$result->hasYield = $hasYield;
+		$result->isAlwaysTerminating = $isAlwaysTerminating;
+		$result->throwPoints = $throwPoints;
+		$result->impurePoints = $impurePoints;
+		$result->variableFlow = $variableFlow;
+		$result->dependencies = $dependencies;
+		$result->truthyScope = null;
+		$result->falseyScope = null;
+
+		return $result;
 	}
 
 	public function getScope(): MutatingScope
@@ -859,36 +839,15 @@ final class ExpressionResult
 	 */
 	public function onNonNullabilityDevicedScopes(MutatingScope $beforeScope, MutatingScope $scope): self
 	{
-		return new self(
-			expressionTypeResolverExtensions: $this->expressionTypeResolverExtensions,
-			defaultNarrowingHelper: $this->defaultNarrowingHelper,
-			scope: $scope,
-			beforeScope: $beforeScope,
-			expr: $this->expr,
-			hasYield: $this->hasYield,
-			isAlwaysTerminating: $this->isAlwaysTerminating,
-			throwPoints: $this->throwPoints,
-			impurePoints: $this->impurePoints,
-			typeCallback: $this->typeCallback,
-			specifyTypesCallback: $this->specifyTypesCallback,
-			containsNullsafe: $this->containsNullsafe,
-			issetabilityDescriptor: $this->issetabilityDescriptor,
-			truthyScopeOverrideResult: $this->truthyScopeOverrideResult,
-			falseyScopeOverrideResult: $this->falseyScopeOverrideResult,
-			createTypesCallback: $this->createTypesCallback,
-			type: $this->type,
-			nativeType: $this->nativeType,
-			argsResult: $this->argsResult,
-			variableFlow: $this->variableFlow,
-			specifiedTypes: $this->specifiedTypes,
-			extensionsDeclined: $this->extensionsDeclined,
-			resolvedType: $this->resolvedType,
-			resolvedNativeType: $this->resolvedNativeType,
-			projectedType: $this->projectedType,
-			projectedNativeType: $this->projectedNativeType,
-			readVariableNames: $this->readVariableNames,
-			dependencies: $this->dependencies,
-		);
+		$result = clone $this;
+		$result->beforeScope = $beforeScope;
+		$result->scope = $scope;
+		$result->cachedType = null;
+		$result->cachedNativeType = null;
+		$result->truthyScope = null;
+		$result->falseyScope = null;
+
+		return $result;
 	}
 
 	/**

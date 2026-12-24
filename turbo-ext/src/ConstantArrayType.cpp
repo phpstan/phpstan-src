@@ -4464,10 +4464,11 @@ public:
 		return builderGetArray(builder.raw());
 	}
 
-	/* $this for an empty shape; the general array's splice for a
-	 * non-constant offset or length; else, per replacement array, the
+	/* the replacement's values for an empty shape; the general array's
+	 * splice for a non-constant offset or length and for one past the
+	 * required keys of an unsealed shape; else, per replacement array, the
 	 * shape with the replacement's values inserted at the offset (counted
-	 * past the optional keys before it) and the extracted slice's keys
+	 * past the optional keys before it) or at the end, and the extracted slice's keys
 	 * dropped (a possibly-extracted key made optional), integer keys
 	 * renumbered, the unsealed pair carried, a list accessory re-attached
 	 * for integer keys — unioned; UNDEF = pending exception */
@@ -4477,7 +4478,14 @@ public:
 		zval *v = k != NULL ? valueTypes() : NULL;
 		if (UNEXPECTED(v == NULL)) return zv::Val();
 		zend_long keyTypesCount = arrayCount(k);
-		if (keyTypesCount == 0) return zv::Val::copyOf(zv::Ref(thisZv()));
+		zend_long unsealedness = thisIsUnsealed();
+		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
+		if (keyTypesCount == 0 && unsealedness != PT_TRI_YES) {
+			/* nothing can be removed, only the replacement is left */
+			zv::Val replacementArray = callType(Z_OBJ_P(replacementType), PT_LC("toarray"), 0, NULL);
+			if (UNEXPECTED(replacementArray.isUndef())) return zv::Val();
+			return callType(Z_OBJ_P(replacementArray.raw()), PT_LC("getvaluesarray"), 0, NULL);
+		}
 
 		/* which of the keys come at the positions is not known */
 		bool known;
@@ -4514,6 +4522,18 @@ public:
 			if (UNEXPECTED(general.isUndef())) return zv::Val();
 			zv::Args args{offsetTypeArg, lengthType, replacementType};
 			return pt_type_call(Z_OBJ_P(general.raw()), PT_LC("splicearray"), 3, args);
+		}
+
+		if (unsealedness == PT_TRI_YES) {
+			zval *optional = optionalKeys();
+			if (UNEXPECTED(optional == NULL)) return zv::Val();
+			if (offset.value > keyTypesCount - arrayCount(optional)) {
+				/* the replacement might come between the extra items */
+				zv::Val general = degradeToGeneralArray();
+				if (UNEXPECTED(general.isUndef())) return zv::Val();
+				zv::Args args{offsetTypeArg, lengthType, replacementType};
+				return pt_type_call(Z_OBJ_P(general.raw()), PT_LC("splicearray"), 3, args);
+			}
 		}
 
 		zv::Val iterableKeyType = thisGetIterableKeyType();
@@ -4560,6 +4580,7 @@ public:
 			}
 			zend_long removeKeysCount = 0;
 			zend_long optionalKeysBeforeReplacement = 0;
+			bool replacementInserted = false;
 
 			zv::Val builder = builderCreateEmptyKeepingOrder();
 			if (UNEXPECTED(builder.isUndef())) return zv::Val();
@@ -4571,8 +4592,9 @@ public:
 					optionalKeysBeforeReplacement++;
 				}
 
-				if (i == offsetValue + optionalKeysBeforeReplacement) {
-					/* When the offset is reached we have to a) put the replacement array in and b) remove $length elements */
+				if (!replacementInserted && (i == offsetValue + optionalKeysBeforeReplacement || zend_hash_index_find(Z_ARRVAL_P(k), (zend_ulong) i) == NULL)) {
+					/* When the offset or the end of the array is reached we have to a) put the replacement array in and b) remove $length elements */
+					replacementInserted = true;
 					removeKeysCount = lengthValue;
 
 					if (instanceof_function(Z_OBJCE_P(replacementArrayType), pt_ce_constant_array_type)) {
@@ -4643,8 +4665,6 @@ public:
 			 * positions past the explicit keys, so they're unaffected by the
 			 * operation (re-indexing of int keys keeps the `<int, V>` range
 			 * intact). Carry the slot through. */
-			zend_long unsealedness = thisIsUnsealed();
-			if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 			zval *unsealed = unsealedSlot();
 			if (UNEXPECTED(unsealed == NULL)) return zv::Val();
 			if (unsealedness == PT_TRI_YES && Z_TYPE_P(unsealed) != IS_NULL) {

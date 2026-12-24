@@ -26,9 +26,12 @@ inline constexpr uint32_t isCallable = 12;
 inline constexpr uint32_t cachedGetOffsetValueType = 13;
 inline constexpr uint32_t cachedHasOffsetValueType = 14;
 inline constexpr uint32_t cachedDescriptions = 15;
-inline constexpr uint32_t types = 16;
-inline constexpr uint32_t generalizedTypes = 17;
-inline constexpr uint32_t superTypeOfMixedResults = 18;
+inline constexpr uint32_t methodCache = 16;
+inline constexpr uint32_t methodCacheContext = 17;
+inline constexpr uint32_t remembersMethods = 18;
+inline constexpr uint32_t types = 19;
+inline constexpr uint32_t generalizedTypes = 20;
+inline constexpr uint32_t superTypeOfMixedResults = 21;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -55,6 +58,9 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("cachedGetOffsetValueType", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("cachedHasOffsetValueType", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("cachedDescriptions", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("methodCache", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("methodCacheContext", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_LONG);
+	cls.property("remembersMethods", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_BOOL);
 	cls.property("types", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("generalizedTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
 	cls.property("superTypeOfMixedResults", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);

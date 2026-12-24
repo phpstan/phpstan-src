@@ -10,12 +10,12 @@ namespace ptdecl::GenericStaticType {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t staticObjectType = 5;
-inline constexpr uint32_t resolvedClassReflection = 6;
-inline constexpr uint32_t classReflection = 7;
-inline constexpr uint32_t types = 8;
-inline constexpr uint32_t subtractedType = 9;
-inline constexpr uint32_t variances = 10;
+inline constexpr uint32_t staticObjectType = 7;
+inline constexpr uint32_t resolvedClassReflection = 8;
+inline constexpr uint32_t classReflection = 9;
+inline constexpr uint32_t types = 10;
+inline constexpr uint32_t subtractedType = 11;
+inline constexpr uint32_t variances = 12;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)

@@ -7727,12 +7727,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return new PhpVersions($constType);
 		}
 
-		$configuredRange = $this->getConfiguredPhpVersionRange();
-		if ($configuredRange !== null) {
-			return new PhpVersions($configuredRange);
-		}
-
-		return new PhpVersions(new ConstantIntegerType($this->services->phpVersion->getVersionId()));
+		return $this->services->configuredPhpVersions ??= new PhpVersions(
+			$this->getConfiguredPhpVersionRange() ?? new ConstantIntegerType($this->services->phpVersion->getVersionId()),
+		);
 	}
 
 	/**

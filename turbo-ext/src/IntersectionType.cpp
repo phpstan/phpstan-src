@@ -3388,7 +3388,7 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 	});
 	/* mirrors toValueSet() */
 	cls.method(sigs::toValueSet, [](INTERNAL_FUNCTION_PARAMETERS) { pt_value_set_of_members(INTERNAL_FUNCTION_PARAM_PASSTHRU, true); });
-	/* the slots PT_IT_PROP_*: the sixteen explicit properties first, the
+	/* the slots PT_IT_PROP_*: the eighteen explicit properties first, the
 	 * promoted $types after them, then the generalize() memo (unused
 	 * natively: TypeCombinatorCache memoizes the work it saves) and the
 	 * isSuperTypeOf() memo for plain mixed */
@@ -3408,6 +3408,9 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 	cls.privateTypedArrayPropertyDefaultEmpty("cachedGetOffsetValueType");
 	cls.privateTypedArrayPropertyDefaultEmpty("cachedHasOffsetValueType");
 	cls.privateTypedArrayPropertyDefaultEmpty("cachedDescriptions");
+	cls.privateTypedArrayPropertyDefaultEmpty("methodCache");
+	cls.privateTypedPropertyDefaultNull("methodCacheContext", MAY_BE_LONG);
+	cls.privateTypedPropertyDefaultNull("remembersMethods", MAY_BE_BOOL);
 	cls.privateTypedProperty("types", MAY_BE_ARRAY);
 	cls.privateTypedArrayPropertyDefaultEmpty("generalizedTypes");
 	cls.privateTypedArrayPropertyDefaultEmpty("superTypeOfMixedResults");
@@ -3527,7 +3530,12 @@ PT_MINIT_REGISTRATION(pt_register_intersection_type)
 	});
 	cls.op<PT_OP_HAS_METHOD, &IntersectionType::hasMethod>();
 	cls.method(sigs::getMethod, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_it_transformed_member(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getunresolvedmethodprototype"), true);
+		zend_string *methodName;
+		zval *scope;
+		if (!zp::parse<zp::Str, zp::Obj>(execute_data, methodName, scope)) RETURN_THROWS();
+		zval methodNameZv;
+		ZVAL_STR(&methodNameZv, methodName);
+		PT_RETURN_VAL(pt_type_compound_get_method(Z_OBJ_P(ZEND_THIS), slots::types, slots::remembersMethods, slots::methodCache, slots::methodCacheContext, &methodNameZv, scope));
 	});
 	cls.method(sigs::getUnresolvedMethodPrototype, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_it_unresolved_prototype(INTERNAL_FUNCTION_PARAM_PASSTHRU, &IntersectionType::getUnresolvedMethodPrototype);

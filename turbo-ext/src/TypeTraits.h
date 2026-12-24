@@ -572,6 +572,14 @@ zv::Val pt_type_dummy_unresolved_prototype(bool isMethod, zval *name);
  * class entry; UNDEF = pending exception */
 zv::Val pt_type_transformed_member(zend_object *self, const char *prototypeLcname, size_t prototypeLen, bool isMethod, zval *name, zval *scope);
 
+/* UnionType::getMethod() / IntersectionType::getMethod(): the transformed
+ * member, remembered in $methodCache per class of the scope when
+ * $remembersMethods (ScopeClassMethods::compoundDependsOnlyOnClass()) says so,
+ * and forgotten when ValueDependencyCollector::getContext() is not the one in
+ * $methodCacheContext: another file has to record its dependencies itself.
+ * The slots are the type's own; UNDEF = pending exception */
+zv::Val pt_type_compound_get_method(zend_object *self, uint32_t typesSlot, uint32_t remembersSlot, uint32_t cacheSlot, uint32_t contextSlot, zval *methodName, zval *scope);
+
 /* new ClassNameToObjectTypeResult(new UnionType([new ObjectWithoutClassType(),
  * new ClassStringType()]), false) when strings are allowed, of an
  * ObjectWithoutClassType alone otherwise — the toObjectTypeForIsACheck()

@@ -9,6 +9,8 @@
  */
 
 #include "TypeTraits.h"
+#include <algorithm>
+#include <iterator>
 #include "UnionRules.h"
 #include "Engine.h"
 #include "ParameterValues.h"
@@ -2155,6 +2157,73 @@ zv::Val pt_type_transformed_member(zend_object *self, const char *prototypeLcnam
 	}
 	if (isMethod) return pt_type_op(Z_OBJ_P(prototype.raw()), PT_OP_GET_TRANSFORMED_METHOD, 0, NULL);
 	return pt_type_op(Z_OBJ_P(prototype.raw()), PT_OP_GET_TRANSFORMED_PROPERTY, 0, NULL);
+}
+
+/* ScopeClassMethods::compoundDependsOnlyOnClass($compoundType) */
+static bool compoundDependsOnlyOnClass(zend_object *self, zval *types)
+{
+	/* ScopeClassMethods::COMPOUND_TYPES, ::TYPES */
+	zend_class_entry *const compoundTypes[] = {
+		pt_ce_union_type, pt_ce_benevolent_union_type, pt_ce_template_union_type, pt_ce_template_benevolent_union_type,
+		pt_ce_intersection_type, pt_ce_template_intersection_type,
+	};
+	zend_class_entry *const memberTypes[] = {
+		pt_ce_object_type, pt_ce_generic_object_type, pt_ce_enum_case_object_type, pt_ce_template_object_type,
+		pt_ce_template_generic_object_type, pt_ce_static_type, pt_ce_this_type, pt_ce_generic_static_type,
+		pt_ce_has_method_type, pt_ce_null_type,
+	};
+	if (std::find(std::begin(compoundTypes), std::end(compoundTypes), self->ce) == std::end(compoundTypes)) return false;
+	for (zv::ArrayEntry entry : zv::ArrRef(types)) {
+		zv::Ref type = entry.value().deref();
+		if (!type.isObject() || std::find(std::begin(memberTypes), std::end(memberTypes), type.asObject()->ce) == std::end(memberTypes)) return false;
+	}
+	return true;
+}
+
+zv::Val pt_type_compound_get_method(zend_object *self, uint32_t typesSlot, uint32_t remembersSlot, uint32_t cacheSlot, uint32_t contextSlot, zval *methodName, zval *scope)
+{
+	zval *types = OBJ_PROP_NUM(self, typesSlot);
+	zval *remembers = OBJ_PROP_NUM(self, remembersSlot);
+	if (Z_TYPE_P(remembers) == IS_NULL && EXPECTED(Z_TYPE_P(types) == IS_ARRAY)) ZVAL_BOOL(remembers, compoundDependsOnlyOnClass(self, types));
+	/* no context to compare: nothing is answered from the memo, nor added to it */
+	zend_long context;
+	if (Z_TYPE_P(remembers) != IS_TRUE || UNEXPECTED(!pt_value_dependency_context(context))) {
+		return pt_type_transformed_member(self, PT_LC("getunresolvedmethodprototype"), true, methodName, scope);
+	}
+
+	zval *cache = OBJ_PROP_NUM(self, cacheSlot);
+	zval *cacheContext = OBJ_PROP_NUM(self, contextSlot);
+	if (Z_TYPE_P(cacheContext) != IS_LONG || Z_LVAL_P(cacheContext) != context) {
+		ZVAL_LONG(cacheContext, context);
+		/* emptied before the methods are released: a destructor may ask again */
+		zv::Val forgotten = zv::Val::adopt(*cache);
+		ZVAL_EMPTY_ARRAY(cache);
+	}
+
+	zv::Str key = zv::Str::copyOf(Z_STR_P(methodName));
+	bool inClass;
+	if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope), inClass))) return zv::Val();
+	if (inClass) {
+		zv::Val classReflection = pt_scope_get_class_reflection(Z_OBJ_P(scope));
+		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
+		if (UNEXPECTED(!classReflection.ref().isObject())) {
+			zend_type_error("phpstan_turbo: getClassReflection() must return an object");
+			return zv::Val();
+		}
+		zv::Val cacheKey = pt_class_reflection_get_cache_key(Z_OBJ_P(classReflection.raw()));
+		if (UNEXPECTED(cacheKey.isUndef())) return zv::Val();
+		zv::Str cacheKeyStr = zv::Str::adopt(zval_get_string(cacheKey.raw()));
+		/* sprintf('%s-%s', $key, $cacheKey) */
+		key = zv::Str::adopt(zend_string_concat3(ZSTR_VAL(key.get()), ZSTR_LEN(key.get()), "-", 1, ZSTR_VAL(cacheKeyStr.get()), ZSTR_LEN(cacheKeyStr.get())));
+	}
+	zval *cached = zend_symtable_find(Z_ARRVAL_P(cache), key.get());
+	if (cached != NULL) return zv::Val::copyOf(zv::Ref(cached));
+	zv::Val method = pt_type_transformed_member(self, PT_LC("getunresolvedmethodprototype"), true, methodName, scope);
+	if (UNEXPECTED(method.isUndef())) return zv::Val();
+	SEPARATE_ARRAY(cache);
+	Z_TRY_ADDREF_P(method.raw());
+	zend_symtable_update(Z_ARRVAL_P(cache), key.get(), method.raw());
+	return method;
 }
 
 zv::Val pt_type_object_type_for_is_a_check(bool allowString)

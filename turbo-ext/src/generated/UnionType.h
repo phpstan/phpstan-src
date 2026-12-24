@@ -12,17 +12,20 @@ namespace ptdecl::UnionType {
 namespace slot {
 inline constexpr uint32_t sortedTypesCache = 0;
 inline constexpr uint32_t cachedDescriptions = 1;
-inline constexpr uint32_t finiteTypeSet = 2;
-inline constexpr uint32_t finiteTypes = 3;
-inline constexpr uint32_t isNull = 4;
-inline constexpr uint32_t isCallable = 5;
-inline constexpr uint32_t hasTemplateOrLateResolvableType = 6;
-inline constexpr uint32_t possiblyLooselyEqualTypes = 7;
-inline constexpr uint32_t alwaysLooselyEqualTypes = 8;
-inline constexpr uint32_t types = 9;
-inline constexpr uint32_t normalized = 10;
-inline constexpr uint32_t generalizedTypes = 11;
-inline constexpr uint32_t cachedGetOffsetValueType = 12;
+inline constexpr uint32_t methodCache = 2;
+inline constexpr uint32_t methodCacheContext = 3;
+inline constexpr uint32_t remembersMethods = 4;
+inline constexpr uint32_t finiteTypeSet = 5;
+inline constexpr uint32_t finiteTypes = 6;
+inline constexpr uint32_t isNull = 7;
+inline constexpr uint32_t isCallable = 8;
+inline constexpr uint32_t hasTemplateOrLateResolvableType = 9;
+inline constexpr uint32_t possiblyLooselyEqualTypes = 10;
+inline constexpr uint32_t alwaysLooselyEqualTypes = 11;
+inline constexpr uint32_t types = 12;
+inline constexpr uint32_t normalized = 13;
+inline constexpr uint32_t generalizedTypes = 14;
+inline constexpr uint32_t cachedGetOffsetValueType = 15;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -35,6 +38,9 @@ inline void declareProperties(reg::Class &cls)
 {
 	cls.property("sortedTypesCache", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_ARRAY);
 	cls.property("cachedDescriptions", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("methodCache", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("methodCacheContext", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_LONG);
+	cls.property("remembersMethods", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_BOOL);
 	cls.property("finiteTypeSet", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_FALSE, "PHPStan\\Type\\FiniteTypeSet");
 	cls.property("finiteTypes", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_ARRAY);
 	cls.property("isNull", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL, "PHPStan\\TrinaryLogic");

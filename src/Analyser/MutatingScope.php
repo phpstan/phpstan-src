@@ -1048,13 +1048,23 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return false;
 	}
 
-	private function resolveType(string $exprString, Expr $node): Type
+	private function resolveTypeByExtensions(Expr $node, bool $native): ?Type
 	{
 		foreach ($this->services->expressionTypeResolverExtensions->getAll() as $extension) {
-			$type = $extension->getType($node, $this);
+			$type = $extension->getType($node, $native ? $this->doNotTreatPhpDocTypesAsCertain() : $this);
 			if ($type !== null) {
 				return $type;
 			}
+		}
+
+		return null;
+	}
+
+	private function resolveType(string $exprString, Expr $node): Type
+	{
+		$extensionType = $this->resolveTypeByExtensions($node, false);
+		if ($extensionType !== null) {
+			return $extensionType;
 		}
 
 		$expressionType = ScopeOps::expressionTypeByKey($this, $node, $exprString);
@@ -3760,6 +3770,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return $scope->hasVariableType($expr->name)->no() ? new ErrorType() : $scope->getVariableType($expr->name);
 		}
 
+		$extensionType = $this->resolveTypeByExtensions($expr, $native);
+		if ($extensionType !== null) {
+			return TypeUtils::resolveLateResolvableTypes($extensionType);
+		}
+
 		if ($expr instanceof Expr\ArrayDimFetch && $expr->dim !== null) {
 			$varStateType = $this->resolveScopeStateType($expr->var, $native);
 			if ($varStateType instanceof NeverType) {
@@ -4029,6 +4044,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$this->nativeExpressionTypes[$exprString] = array_key_exists($exprString, $this->nativeExpressionTypes)
 			? $this->nativeExpressionTypes[$exprString]->narrow($expr, $nativeType, $certainty)
 			: new ExpressionTypeHolder($expr, $nativeType, $certainty, $nativeNarrowedFrom);
+		// an ExpressionTypeResolverExtension may have asked this scope for a type between two writes
+		$this->resolvedTypes = [];
 
 		if (!($expr instanceof AlwaysRememberedExpr)) {
 			return;

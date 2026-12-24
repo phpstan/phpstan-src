@@ -4,8 +4,6 @@ namespace PHPStan\Reflection\BetterReflection\SourceLocator;
 
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
-use function array_keys;
-use function implode;
 use function in_array;
 use function preg_match;
 use function preg_quote;
@@ -13,6 +11,7 @@ use function strcspn;
 use function strlen;
 use function strspn;
 use function substr;
+use const PREG_OFFSET_CAPTURE;
 
 /**
  * @author Jordi Boggiano <j.boggiano@seld.be>
@@ -23,10 +22,16 @@ use function substr;
 final class PhpFileCleaner
 {
 
+	/**
+	 * The next place clean() does something else than copying the character.
+	 *
+	 * Looking for it with a regular expression skips the many characters which
+	 * only could have been the start of one of the keywords.
+	 */
+	private const NEXT_STOP_REGEX = '~[{}"\']|\?>|<<<|/[/*]|\b(?<![\$:>])(?:class|interface|trait|enum|c(?i:onst)|d(?i:efine))~';
+
 	/** @var array<array{name: string, length: int, pattern: string}> */
 	private array $typeConfig = [];
-
-	private string $rejectChars;
 
 	private string $contents = '';
 
@@ -43,8 +48,6 @@ final class PhpFileCleaner
 				'pattern' => '{.\b(?<![\$:>])' . $type . '\s++[a-zA-Z_\x7f-\xff][a-zA-Z0-9_\x7f-\xff\-]*+}Ais',
 			];
 		}
-
-		$this->rejectChars = '{}?"\'</d' . implode('', array_keys($this->typeConfig));
 	}
 
 	public function clean(string $contents, int $maxMatches): string
@@ -64,6 +67,18 @@ final class PhpFileCleaner
 			$clean .= '<?';
 
 			while ($this->index < $this->len) {
+				if (preg_match(self::NEXT_STOP_REGEX, $this->contents, $stopMatch, PREG_OFFSET_CAPTURE, $this->index) !== 1) {
+					$clean .= substr($this->contents, $this->index);
+					$this->index = $this->len;
+					break;
+				}
+
+				$stop = $stopMatch[0][1];
+				if ($stop > $this->index) {
+					$clean .= substr($this->contents, $this->index, $stop - $this->index);
+					$this->index = $stop;
+				}
+
 				$char = $this->contents[$this->index];
 				if ($char === '?' && $this->peek('>')) {
 					$clean .= '?>';
@@ -159,14 +174,8 @@ final class PhpFileCleaner
 					}
 				}
 
+				$clean .= $char;
 				$this->index += 1;
-				$skip = strcspn($this->contents, $this->rejectChars, $this->index);
-				if ($skip > 0) {
-					$clean .= $char . substr($this->contents, $this->index, $skip);
-					$this->index += $skip;
-				} else {
-					$clean .= $char;
-				}
 			}
 		}
 

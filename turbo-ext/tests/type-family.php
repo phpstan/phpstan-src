@@ -7225,6 +7225,7 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 	$rlhIntOrString = new \PHPStan\Type\UnionType([$rlhInt, $rlhString]);
 	$rlhBenevolent = new \PHPStan\Type\BenevolentUnionType([$rlhInt, $rlhString]);
 	$rlhParameter = new \PHPStan\Reflection\Native\NativeParameterReflection('p', false, $rlhInt, \PHPStan\Reflection\PassedByReference::createNo(), false, null);
+	$rlhNullableParameter = new \PHPStan\Reflection\Native\NativeParameterReflection('p', false, $rlhNullableInt, \PHPStan\Reflection\PassedByReference::createNo(), false, null);
 	$rlhGeneric = static fn (string $class, array $types, ?\PHPStan\Type\Type $subtracted = null, ?array $variances = null): \PHPStan\Type\Generic\GenericObjectType => new \PHPStan\Type\Generic\GenericObjectType($class, $types, $subtracted, variances: $variances ?? []);
 	$rlhTypes = [
 		'int' => $rlhInt,
@@ -7267,6 +7268,7 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 		'Closure(int): int' => new \PHPStan\Type\ClosureType([$rlhParameter], $rlhInt, false),
 		'Closure(int): ArrayObject<int,?int>' => new \PHPStan\Type\ClosureType([$rlhParameter], $rlhGeneric(\ArrayObject::class, [$rlhInt, $rlhNullableInt]), true),
 		'Closure(int): benevolent' => new \PHPStan\Type\ClosureType([$rlhParameter], $rlhBenevolent, false, impurePoints: [], acceptsNamedArguments: \PHPStan\TrinaryLogic::createNo(), mustUseReturnValue: \PHPStan\TrinaryLogic::createYes(), isStatic: \PHPStan\TrinaryLogic::createYes()),
+		'?(Closure(?int): void)' => \PHPStan\Type\TypeCombinator::addNull(new \PHPStan\Type\ClosureType([$rlhNullableParameter], new \PHPStan\Type\VoidType(), false)),
 		'non-empty-array<?int>' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ArrayType($rlhInt, $rlhNullableInt), new \PHPStan\Type\Accessory\NonEmptyArrayType()]),
 		'array shape' => new \PHPStan\Type\Constant\ConstantArrayType([new \PHPStan\Type\Constant\ConstantStringType('a')], [$rlhNullableInt]),
 	];

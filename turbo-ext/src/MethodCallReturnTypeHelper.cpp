@@ -126,15 +126,15 @@ public:
 		// re-expose the already-processed arguments so an extension's
 		// Scope::getType($arg->value) reads the stored result instead of re-walking
 		// the argument on demand (the call's argument storage frame is no longer
-		// current when the return type is asked lazily)
+		// current when the return type is asked lazily) - once there is an
+		// extension to ask, for most calls there is none
 		zval *storagePrimer = slot(slots::storagePrimer);
 		if (UNEXPECTED(Z_TYPE_P(storagePrimer) != IS_OBJECT)) return uninitialized("storagePrimer");
 		pt_primed_storage primed;
-		if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(storagePrimer, scope, argsResult, primed))) return zv::Val();
-
+		bool isPrimed = false;
 		bool returned = false;
-		zv::Val result = dispatchExtensions(scope, typeWithMethod.raw(), &methodNameZv, methodCall, methodReflection.raw(), normalizedMethodCall.raw(), isMethodCall, returned);
-		pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
+		zv::Val result = dispatchExtensions(scope, typeWithMethod.raw(), &methodNameZv, methodCall, methodReflection.raw(), normalizedMethodCall.raw(), isMethodCall, storagePrimer, argsResult, primed, isPrimed, returned);
+		if (isPrimed) pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
 		if (UNEXPECTED(result.isUndef() || EG(exception) != NULL)) return zv::Val();
 		if (returned) return result;
 
@@ -161,8 +161,10 @@ private:
 
 	/* the twin's try block: the union of the extension-resolved types
 	 * ($returned set) or PHP null with $returned clear when no extension
-	 * resolved one; UNDEF = pending exception */
-	zv::Val dispatchExtensions(zval *scope, zval *typeWithMethod, zval *methodName, zval *methodCall, zval *methodReflection, zval *normalizedMethodCall, bool isMethodCall, bool &returned) const
+	 * resolved one; the storage is primed (isPrimed) before the first
+	 * supporting extension, popping it is up to the caller; UNDEF = pending
+	 * exception */
+	zv::Val dispatchExtensions(zval *scope, zval *typeWithMethod, zval *methodName, zval *methodCall, zval *methodReflection, zval *normalizedMethodCall, bool isMethodCall, zval *storagePrimer, zval *argsResult, pt_primed_storage &primed, bool &isPrimed, bool &returned) const
 	{
 		zv::Arr resolvedTypes = zv::Arr::empty();
 		zv::Val allClassNames = pt_type_op(Z_OBJ_P(typeWithMethod), PT_OP_GET_OBJECT_CLASS_NAMES, 0, NULL);
@@ -194,6 +196,10 @@ private:
 				if (UNEXPECTED(supported.isUndef())) return zv::Val();
 				if (!zend_is_true(supported.raw())) continue;
 
+				if (!isPrimed) {
+					if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(storagePrimer, scope, argsResult, primed))) return zv::Val();
+					isPrimed = true;
+				}
 				zv::Args args{methodReflection, normalizedMethodCall, scope};
 				zv::Val resolvedType = isMethodCall
 					? pt_type_call(Z_OBJ_P(extension), PT_LC("gettypefrommethodcall"), 3, args)

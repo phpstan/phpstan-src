@@ -596,13 +596,14 @@ final class NewHandler implements ExprHandler
 			// runs lazily in the typeCallback - prime the storage with the argument
 			// results so the extensions' Scope::getType() asks about the arguments
 			// answer from them instead of re-walking on demand
-			$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
+			$popPrimedStorage = null;
 			try {
 				foreach ($this->dynamicReturnTypeExtensionRegistry->getDynamicStaticMethodReturnTypeExtensionsForClass($classReflection->getName()) as $dynamicStaticMethodReturnTypeExtension) {
 					if (!$dynamicStaticMethodReturnTypeExtension->isStaticMethodSupported($constructorMethod)) {
 						continue;
 					}
 
+					$popPrimedStorage ??= $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
 					$resolvedType = $dynamicStaticMethodReturnTypeExtension->getTypeFromStaticMethodCall(
 						$constructorMethod,
 						$normalizedMethodCall,
@@ -615,7 +616,9 @@ final class NewHandler implements ExprHandler
 					$resolvedTypes[] = $resolvedType;
 				}
 			} finally {
-				$popPrimedStorage();
+				if ($popPrimedStorage !== null) {
+					$popPrimedStorage();
+				}
 			}
 		}
 

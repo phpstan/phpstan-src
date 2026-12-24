@@ -624,19 +624,19 @@ final class StaticCallHandler implements ExprHandler
 				&& $this->reflectionProvider->hasClass($referencedClasses[0])
 			) {
 				$staticMethodClassReflection = $this->reflectionProvider->getClass($referencedClasses[0]);
-				// runs lazily at narrowing-apply time - prime the storage with the
-				// argument results, see MethodCallHandler::specifyTypes()
-				$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
-				try {
-					foreach ($this->typeSpecifier->getStaticMethodTypeSpecifyingExtensionsForClass($staticMethodClassReflection->getName()) as $extension) {
-						if (!$extension->isStaticMethodSupported($staticMethodReflection, $normalizedExpr, $context)) {
-							continue;
-						}
-
-						return $extension->specifyTypes($staticMethodReflection, $normalizedExpr, $scope, $context);
+				foreach ($this->typeSpecifier->getStaticMethodTypeSpecifyingExtensionsForClass($staticMethodClassReflection->getName()) as $extension) {
+					if (!$extension->isStaticMethodSupported($staticMethodReflection, $normalizedExpr, $context)) {
+						continue;
 					}
-				} finally {
-					$popPrimedStorage();
+
+					// runs lazily at narrowing-apply time - prime the storage with the
+					// argument results, see MethodCallHandler::specifyTypes()
+					$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
+					try {
+						return $extension->specifyTypes($staticMethodReflection, $normalizedExpr, $scope, $context);
+					} finally {
+						$popPrimedStorage();
+					}
 				}
 			}
 
@@ -685,7 +685,8 @@ final class StaticCallHandler implements ExprHandler
 	 */
 	private function defaultStaticCallNarrowing(MutatingScope $scope, Expr $expr, ?ExpressionResult $classResult, TypeSpecifierContext $context, ?SideEffects $callSideEffects): SpecifiedTypes
 	{
-		if (!$this->isStaticCallNarrowable($scope, $expr, $classResult, $callSideEffects)) {
+		// in the null context the call itself narrows nothing, narrowable or not
+		if (!$context->null() && !$this->isStaticCallNarrowable($scope, $expr, $classResult, $callSideEffects)) {
 			return (new SpecifiedTypes([], []))->setRootExpr($expr);
 		}
 

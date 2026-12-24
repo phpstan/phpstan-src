@@ -2379,12 +2379,6 @@ private:
 				zv::Val args = callArgs(expr);
 				if (UNEXPECTED(args.isUndef())) return zv::Val();
 
-				// runs lazily at narrowing-apply time - prime the storage with the
-				// argument results, see MethodCallHandler::specifyTypes()
-				zval nullArgsResult;
-				ZVAL_NULL(&nullArgsResult);
-				pt_primed_storage primed;
-				if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(slot(slots::storagePrimer), scope, argsResult != NULL ? argsResult : &nullArgsResult, primed))) return zv::Val();
 				zv::Val specified;
 				zv::Val extensions = pt_type_specifier_get_function_type_specifying_extensions(slot(slots::typeSpecifier));
 				if (EXPECTED(!extensions.isUndef()) && Z_TYPE_P(extensions.raw()) == IS_ARRAY) {
@@ -2395,14 +2389,20 @@ private:
 						if (UNEXPECTED(supported.isUndef())) break;
 						if (!zend_is_true(supported.raw())) continue;
 
+						// runs lazily at narrowing-apply time - prime the storage with the
+						// argument results, see MethodCallHandler::specifyTypes()
+						zval nullArgsResult;
+						ZVAL_NULL(&nullArgsResult);
+						pt_primed_storage primed;
+						if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(slot(slots::storagePrimer), scope, argsResult != NULL ? argsResult : &nullArgsResult, primed))) return zv::Val();
 						zv::Args specifyArgv{functionReflection.raw(), normalizedExpr, scope, context};
 						specified = callPoly(pt_fch_specifying_specify_site, extension, PT_LC("specifytypes"), "specifyTypes", 4, specifyArgv);
+						pt_finally([&]() {
+							(void) pt_dynamic_return_type_storage_primer_pop(primed);
+						});
 						break;
 					}
 				}
-				pt_finally([&]() {
-					(void) pt_dynamic_return_type_storage_primer_pop(primed);
-				});
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				if (!specified.isUndef()) return specified;
 
@@ -2547,8 +2547,10 @@ private:
 	/* Mirrors defaultFuncCallNarrowing(). */
 	zv::Val defaultFuncCallNarrowing(zval *scope, zval *expr, zval *nameResult, zval *context, zval *callSideEffects) const
 	{
+		// in the null context the call itself narrows nothing, narrowable or not
 		bool narrowable;
-		if (UNEXPECTED(!isFuncCallNarrowable(scope, expr, nameResult, callSideEffects, narrowable))) return zv::Val();
+		if (UNEXPECTED(!pt_type_specifier_context_null(Z_OBJ_P(context), narrowable))) return zv::Val();
+		if (!narrowable && UNEXPECTED(!isFuncCallNarrowable(scope, expr, nameResult, callSideEffects, narrowable))) return zv::Val();
 		if (!narrowable) {
 			zv::Val empty = pt_specified_types_new();
 			if (UNEXPECTED(empty.isUndef())) return zv::Val();
@@ -2644,6 +2646,7 @@ private:
 	{
 		zv::Val extensions = getDynamicFunctionReturnTypeExtensions(slot(slots::dynamicReturnTypeExtensionRegistry), functionReflection);
 		if (UNEXPECTED(extensions.isUndef())) return zv::Val();
+		if (Z_TYPE_P(extensions.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(extensions.raw())) == 0) return zv::Val::null();
 
 		// re-expose the already-processed arguments so an extension's
 		// Scope::getType($arg->value) reads the stored result instead of re-walking

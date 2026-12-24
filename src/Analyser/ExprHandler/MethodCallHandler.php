@@ -590,20 +590,20 @@ final class MethodCallHandler implements ExprHandler
 				&& $this->reflectionProvider->hasClass($referencedClasses[0])
 			) {
 				$methodClassReflection = $this->reflectionProvider->getClass($referencedClasses[0]);
-				// runs lazily at narrowing-apply time - prime the storage with the
-				// argument results so the extensions' Scope::getType() asks about
-				// the arguments answer from them instead of re-walking on demand
-				$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
-				try {
-					foreach ($this->typeSpecifier->getMethodTypeSpecifyingExtensionsForClass($methodClassReflection->getName()) as $extension) {
-						if (!$extension->isMethodSupported($methodReflection, $normalizedExpr, $context)) {
-							continue;
-						}
-
-						return $extension->specifyTypes($methodReflection, $normalizedExpr, $scope, $context);
+				foreach ($this->typeSpecifier->getMethodTypeSpecifyingExtensionsForClass($methodClassReflection->getName()) as $extension) {
+					if (!$extension->isMethodSupported($methodReflection, $normalizedExpr, $context)) {
+						continue;
 					}
-				} finally {
-					$popPrimedStorage();
+
+					// runs lazily at narrowing-apply time - prime the storage with the
+					// argument results so the extension's Scope::getType() asks about
+					// the arguments answer from them instead of re-walking on demand
+					$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
+					try {
+						return $extension->specifyTypes($methodReflection, $normalizedExpr, $scope, $context);
+					} finally {
+						$popPrimedStorage();
+					}
 				}
 			}
 
@@ -673,7 +673,8 @@ final class MethodCallHandler implements ExprHandler
 			}
 		}
 
-		if (!$this->isMethodCallNarrowable($scope, $expr, $varResult, $callSideEffects)) {
+		// in the null context the call itself narrows nothing, narrowable or not
+		if (!$context->null() && !$this->isMethodCallNarrowable($scope, $expr, $varResult, $callSideEffects)) {
 			$base = (new SpecifiedTypes([], []))->setRootExpr($expr);
 
 			return $nullsafeFan !== null ? $base->unionWith($nullsafeFan)->setRootExpr($expr) : $base;

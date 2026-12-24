@@ -19,6 +19,7 @@ use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeHelper;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Traits\LateResolvableTypeTrait;
@@ -30,9 +31,10 @@ use function sprintf;
 
 /**
  * Array shape whose keys are not known yet because at least one of them is a
- * template type: `array{TKey: int}`. Once the template types are resolved the
- * shape collapses into a ConstantArrayType (or an ErrorType when the resolved
- * key cannot be used as an array key at all).
+ * template type: `array{TKey: int}`, or a constant of the called class:
+ * `array{static::KEY: int}`. Once the keys are resolved the shape collapses
+ * into a ConstantArrayType (or an ErrorType when the resolved key cannot be
+ * used as an array key at all).
  */
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/LateResolvableArrayShapeType.cpp')]
 final class LateResolvableArrayShapeType implements CompoundType, LateResolvableType
@@ -56,7 +58,7 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 
 	/**
 	 * Builds the array shape type, keeping it late-resolvable only for as long
-	 * as some of its keys still contain template types.
+	 * as some of its keys are not resolvable yet.
 	 *
 	 * @param list<array{Type|null, Type, bool}> $items keyType (null for auto-index), valueType, optional
 	 * @param array{Type|null, Type}|null $unsealed keyType (null when not written down), valueType
@@ -182,7 +184,7 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 				continue;
 			}
 
-			if (TypeUtils::containsTemplateType($keyType)) {
+			if (!self::isKeyResolvable($keyType)) {
 				return false;
 			}
 		}
@@ -190,13 +192,27 @@ final class LateResolvableArrayShapeType implements CompoundType, LateResolvable
 		if (
 			$this->unsealed !== null
 			&& $this->unsealed[0] !== null
-			&& TypeUtils::containsTemplateType($this->unsealed[0])
+			&& !self::isKeyResolvable($this->unsealed[0])
 			&& ArrayKeyTemplateHelper::findTemplate($this->unsealed[0]) === null
 		) {
 			return false;
 		}
 
 		return true;
+	}
+
+	private static function isKeyResolvable(Type $keyType): bool
+	{
+		$isResolvable = true;
+		TypeTraverser::map($keyType, static function (Type $type, callable $traverse) use (&$isResolvable): Type {
+			if ($type instanceof TemplateType || ($type instanceof LateResolvableType && !$type->isResolvable())) {
+				$isResolvable = false;
+			}
+
+			return $isResolvable ? $traverse($type) : $type;
+		});
+
+		return $isResolvable;
 	}
 
 	protected function getResult(): Type

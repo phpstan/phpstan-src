@@ -53,3 +53,27 @@ class Model
 		return 1;
 	}
 }
+
+interface Tagged
+{
+}
+
+class TaggedModel
+{
+	/**
+	 * @return $this&Tagged
+	 */
+	public function setThisAndTagged(string $field, int $value): object
+	{
+		return $this;
+	}
+}
+
+class Bar
+{
+	public function testOutClassThisAndTagged(): void
+	{
+		$m = new TaggedModel();
+		$m->setThisAndTagged('name', 10);
+	}
+}

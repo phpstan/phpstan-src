@@ -25,6 +25,7 @@ use PHPStan\Rules\Methods\FinalPrivateMethodRule;
 use PHPStan\Rules\Methods\MissingImplementedMethodReturnTypehintRule;
 use PHPStan\Rules\MissingReturnTypeFixer;
 use PHPStan\Rules\PhpDoc\FunctionConditionalReturnTypeRule;
+use PHPStan\Rules\Properties\PropertyAttributesRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedFunctionUsageRule;
 use PHPStan\Rules\RestrictedUsage\RestrictedMethodUsageRule;
 use PHPStan\Rules\Rule;
@@ -90,6 +91,9 @@ final class RuleBench
 		yield 'old-php-parser4-class-outside-class' => [OldPhpParser4ClassRule::class, self::functionBody('', '$a = PHP_EOL;'), null, false];
 
 		yield 'node-connecting-visitor-attributes-no-arguments' => [NodeConnectingVisitorAttributesRule::class, self::functionBody('\\SplObjectStorage $s', '$s->getAttribute();'), null, false];
+
+		// the flags of an attribute class are evaluated once for a file
+		yield 'property-attributes' => [PropertyAttributesRule::class, '<?php #[\Attribute(\Attribute::TARGET_PROPERTY)] final class Column { public function __construct(public string $name) {} } class Entity { ' . implode(' ', array_map(static fn (int $i): string => sprintf('#[Column(\'c%1$d\')] private int $p%1$d = 0;', $i), range(1, 16))) . ' }', null, false];
 
 		// the classes and functions of the analysed code are grouped by name once, not searched for each declaration
 		yield 'duplicate-class-declaration' => [DuplicateClassDeclarationRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d {}', $i)), null, false];
@@ -158,6 +162,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
+	#[ExpectedFor(dataSet: 'property-attributes', instructions: '3.722M', cycles: '5.200M', memory: '7.578KiB')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {

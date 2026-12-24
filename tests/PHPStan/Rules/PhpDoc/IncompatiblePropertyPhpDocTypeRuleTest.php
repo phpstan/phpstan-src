@@ -228,4 +228,10 @@ class IncompatiblePropertyPhpDocTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug14927(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14927.php'], []);
+	}
+
 }

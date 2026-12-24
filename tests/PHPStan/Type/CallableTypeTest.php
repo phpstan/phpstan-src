@@ -7,6 +7,7 @@ use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\PassedByReference;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\Accessory\AccessoryNonEmptyStringType;
 use PHPStan\Type\Accessory\HasMethodType;
 use PHPStan\Type\Constant\ConstantArrayType;
@@ -134,6 +135,112 @@ class CallableTypeTest extends PHPStanTestCase
 			[
 				new CallableType(),
 				new HasMethodType('__invoke'),
+				TrinaryLogic::createMaybe(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ArrayType(new MixedType(), new MixedType()),
+					new ObjectWithoutClassType(),
+					new StringType(),
+				]),
+				TrinaryLogic::createYes(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ConstantArrayType(
+						[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+						[
+							new UnionType([new ClassStringType(), new ObjectWithoutClassType()]),
+							new IntersectionType([new StringType(), new AccessoryNonEmptyStringType()]),
+						],
+						[2],
+						isList: TrinaryLogic::createYes(),
+					),
+					new ObjectWithoutClassType(),
+					new IntersectionType([new StringType(), new AccessoryNonEmptyStringType()]),
+				]),
+				TrinaryLogic::createYes(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new IntersectionType([
+						new ArrayType(IntegerRangeType::createAllGreaterThanOrEqualTo(0), new UnionType([new ObjectWithoutClassType(), new StringType()])),
+						new AccessoryArrayListType(),
+					]),
+					new ObjectWithoutClassType(),
+					new StringType(),
+				]),
+				TrinaryLogic::createYes(),
+			],
+			[
+				new CallableType([new NativeParameterReflection('x', false, new StringType(), PassedByReference::createNo(), false, null)], new VoidType(), false),
+				new UnionType([
+					new IntersectionType([
+						new StringType(),
+						new CallableType([new NativeParameterReflection('x', false, new StringType(), PassedByReference::createNo(), false, null)], new VoidType(), false),
+					]),
+					new ObjectWithoutClassType(),
+					new ArrayType(new MixedType(), new MixedType()),
+				]),
+				TrinaryLogic::createYes(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ConstantArrayType(
+						[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+						[new UnionType([new GenericClassStringType(new ObjectType(Closure::class)), new ObjectWithoutClassType()]), new StringType()],
+						[2],
+						isList: TrinaryLogic::createYes(),
+					),
+					new ObjectWithoutClassType(),
+					new StringType(),
+				]),
+				TrinaryLogic::createMaybe(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ConstantArrayType(
+						[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+						[new UnionType([new ClassStringType(), new ObjectType(Closure::class)]), new StringType()],
+						[2],
+						isList: TrinaryLogic::createYes(),
+					),
+					new ObjectWithoutClassType(),
+					new StringType(),
+				]),
+				TrinaryLogic::createMaybe(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ConstantArrayType(
+						[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+						[new UnionType([new ClassStringType(), new ObjectWithoutClassType()]), new StringType()],
+						[2],
+						isList: TrinaryLogic::createYes(),
+					),
+					new ObjectType(Closure::class),
+					new StringType(),
+				]),
+				TrinaryLogic::createMaybe(),
+			],
+			[
+				new CallableType(),
+				new UnionType([
+					new ConstantArrayType(
+						[new ConstantIntegerType(0), new ConstantIntegerType(1)],
+						[new UnionType([new ClassStringType(), new ObjectWithoutClassType()]), new StringType()],
+						[2],
+						isList: TrinaryLogic::createYes(),
+					),
+					new ObjectWithoutClassType(),
+					new ClassStringType(),
+				]),
 				TrinaryLogic::createMaybe(),
 			],
 		];

@@ -833,4 +833,9 @@ class InstantiationRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testReflectionParameterConstructor(): void
+	{
+		$this->analyse([__DIR__ . '/data/reflection-parameter-constructor.php'], []);
+	}
+
 }

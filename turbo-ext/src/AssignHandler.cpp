@@ -5061,12 +5061,27 @@ private:
 	/* (twin 367) */
 	zv::Val createSpecifyTypesCallback(zval *expr, zval *assignedExprResult, zval *beforeScope, zval *storage)
 	{
+		zval *valueExpr = AH_PROP(expr, expr);
+		bool isNullRuledOut = false;
+		if (ahIs(valueExpr, PT_CLASS_COALESCE_EXPR)) {
+			AH_VAL(rightResult, pt_expression_result_storage_find(storage, AH_PROP(valueExpr, right)));
+			if (!rightResult.isNull()) {
+				AH_VAL(rightType, pt_expression_result_get_type(rightResult.raw()));
+				if (ahIsCe(rightType.raw(), pt_ce_never_type)) {
+					// $key = array_key_last($arr) ?? throw new Exception() assigns
+					// what array_key_last() returned, and never its null
+					valueExpr = AH_PROP(valueExpr, left);
+					isNullRuledOut = true;
+				}
+			}
+		}
+
 		// the value expression's call arguments were walked as its children -
 		// capture their results now so the lazy narrowing below reads them
 		// instead of the storage
-		AH_VAL(argResults, captureAssignedCallArgResults(AH_PROP(expr, expr), storage));
+		AH_VAL(argResults, captureAssignedCallArgResults(valueExpr, storage));
 
-		return pt_native_closure(&specifyTypesCallbackBody, self, expr, assignedExprResult, beforeScope, argResults.raw());
+		return pt_native_closure(&specifyTypesCallbackBody, self, expr, valueExpr, isNullRuledOut, assignedExprResult, beforeScope, argResults.raw());
 	}
 
 	/* $argType($e) of the specifyTypesCallback: the captured argument result's
@@ -5095,8 +5110,9 @@ private:
 	}
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use
-	 * ($expr, $assignedExprResult, $beforeScope, $argResults): SpecifiedTypes —
-	 * captures: $this, $expr, $assignedExprResult, $beforeScope, $argResults */
+	 * ($expr, $valueExpr, $isNullRuledOut, $assignedExprResult, $beforeScope,
+	 * $argResults): SpecifiedTypes — captures: $this, $expr, $valueExpr,
+	 * $isNullRuledOut, $assignedExprResult, $beforeScope, $argResults */
 	static void specifyTypesCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(argc < 2)) {
@@ -5116,13 +5132,14 @@ private:
 	{
 		zend_object *handler = Z_OBJ(captures[0]);
 		zval *expr = &captures[1];
-		zval *assignedExprResult = &captures[2];
-		zval *beforeScope = &captures[3];
-		zval *argResults = &captures[4];
+		zval *valueExpr = &captures[2];
+		bool isNullRuledOut = Z_TYPE(captures[3]) == IS_TRUE;
+		zval *assignedExprResult = &captures[4];
+		zval *beforeScope = &captures[5];
+		zval *argResults = &captures[6];
 
 		AH_VAL(s, ahFlavourScope(beforeScope, nativeTypesPromoted));
 		zval *exprVar = AH_PROP(expr, var);
-		zval *exprExpr = AH_PROP(expr, expr);
 		bool contextNull;
 		AH_OK(pt_type_specifier_context_null(Z_OBJ_P(context), contextNull));
 		zv::Val specifiedTypes;
@@ -5138,11 +5155,11 @@ private:
 			AH_SET(specifiedTypes, pt_specified_types_set_root_expr(Z_OBJ_P(defaultTypes.raw()), expr));
 		}
 
-		bool isFuncCall = ahIs(exprExpr, PT_CLASS_FUNC_CALL);
-		zval *funcName = isFuncCall ? AH_PROP(exprExpr, name) : NULL;
+		bool isFuncCall = ahIs(valueExpr, PT_CLASS_FUNC_CALL);
+		zval *funcName = isFuncCall ? AH_PROP(valueExpr, name) : NULL;
 		bool firstClassCallable = false;
 		if (isFuncCall && ahIs(funcName, PT_CLASS_NAME)) {
-			AH_OK(pt_call_like_is_partial_function_application(Z_OBJ_P(exprExpr), firstClassCallable));
+			AH_OK(pt_call_like_is_partial_function_application(Z_OBJ_P(valueExpr), firstClassCallable));
 		}
 
 		// infer $arr[$key] after $key = array_key_first/last($arr)
@@ -5151,9 +5168,9 @@ private:
 			&& ahIs(funcName, PT_CLASS_NAME)
 			&& !firstClassCallable
 			&& (ahNameIs(funcName, PT_LC("array_key_first")) || ahNameIs(funcName, PT_LC("array_key_last")))
-			&& ahArgCount(exprExpr) >= 1
+			&& ahArgCount(valueExpr) >= 1
 		) {
-			zval *arrayArg = ahArgValue(exprExpr, 0);
+			zval *arrayArg = ahArgValue(valueExpr, 0);
 			AH_VAL(arrayType, argType(argResults, s.raw(), arrayArg));
 
 			zend_long isArray = ahTypeOpTri(arrayType.raw(), PT_OP_IS_ARRAY, 0, NULL);
@@ -5162,7 +5179,7 @@ private:
 				bool contextTrue;
 				AH_OK(pt_type_specifier_context_true(Z_OBJ_P(context), contextTrue));
 				bool isNonEmpty;
-				if (contextTrue) {
+				if (isNullRuledOut || contextTrue) {
 					AH_VAL(nonEmptyArray, newNonEmptyArrayType());
 					AH_SET(specifiedTypes, unionWithTrueSubjectTypes(handler, specifiedTypes.raw(), s.raw(), arrayArg, nonEmptyArray.raw()));
 					isNonEmpty = true;
@@ -5193,24 +5210,26 @@ private:
 			isFuncCall
 			&& ahIs(funcName, PT_CLASS_NAME)
 			&& !firstClassCallable
-			&& ahArgCount(exprExpr) >= 2
+			&& ahArgCount(valueExpr) >= 2
 		) {
 			zval *arrayArg = NULL;
 			zv::Val sentinelType;
+			bool isSentinelRuledOut = false;
 			bool isStrictArraySearch = false;
 
 			if (ahNameIs(funcName, PT_LC("array_search"))) {
-				arrayArg = ahArgValue(exprExpr, 1);
+				arrayArg = ahArgValue(valueExpr, 1);
 				AH_SET(sentinelType, newConstantBooleanType(false));
-				if (ahArgCount(exprExpr) >= 3) {
-					AH_VAL(strictType, argType(argResults, s.raw(), ahArgValue(exprExpr, 2)));
+				if (ahArgCount(valueExpr) >= 3) {
+					AH_VAL(strictType, argType(argResults, s.raw(), ahArgValue(valueExpr, 2)));
 					zend_long isTrue = ahCallTri(strictType.raw(), PT_LC("istrue"), 0, NULL);
 					AH_OK(isTrue >= 0);
 					isStrictArraySearch = isTrue == PT_TRI_YES;
 				}
 			} else if (ahNameIs(funcName, PT_LC("array_find_key"))) {
-				arrayArg = ahArgValue(exprExpr, 0);
+				arrayArg = ahArgValue(valueExpr, 0);
 				AH_SET(sentinelType, newNullType());
+				isSentinelRuledOut = isNullRuledOut;
 			}
 
 			if (arrayArg != NULL) {
@@ -5221,7 +5240,7 @@ private:
 				if (isArray == PT_TRI_YES) {
 					bool contextTrue;
 					AH_OK(pt_type_specifier_context_true(Z_OBJ_P(context), contextTrue));
-					if (contextTrue) {
+					if (isSentinelRuledOut || contextTrue) {
 						AH_VAL(nonEmptyArray, newNonEmptyArrayType());
 						AH_SET(specifiedTypes, unionWithTrueSubjectTypes(handler, specifiedTypes.raw(), s.raw(), arrayArg, nonEmptyArray.raw()));
 
@@ -5229,7 +5248,7 @@ private:
 
 						zv::Val dimFetchType;
 						if (isStrictArraySearch) {
-							AH_VAL(needleType, argType(argResults, s.raw(), ahArgValue(exprExpr, 0)));
+							AH_VAL(needleType, argType(argResults, s.raw(), ahArgValue(valueExpr, 0)));
 							AH_VAL(iterableValueType, ahTypeOp(arrayType.raw(), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL));
 							zv::Args intersectArgs{needleType.raw(), iterableValueType.raw()};
 							AH_SET(dimFetchType, pt_type_combinator_intersect(2, intersectArgs));
@@ -5244,7 +5263,7 @@ private:
 						if (!ahIsCe(narrowedKeyType.raw(), pt_ce_never_type)) {
 							zv::Val dimFetchType;
 							if (isStrictArraySearch) {
-								AH_VAL(needleType, argType(argResults, s.raw(), ahArgValue(exprExpr, 0)));
+								AH_VAL(needleType, argType(argResults, s.raw(), ahArgValue(valueExpr, 0)));
 								AH_VAL(iterableValueType, ahTypeOp(arrayType.raw(), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL));
 								zv::Args intersectArgs{needleType.raw(), iterableValueType.raw()};
 								AH_SET(dimFetchType, pt_type_combinator_intersect(2, intersectArgs));
@@ -5266,12 +5285,12 @@ private:
 				&& ahIs(funcName, PT_CLASS_NAME)
 				&& !firstClassCallable
 				&& ahNameIs(funcName, PT_LC("array_rand"))
-				&& ahArgCount(exprExpr) >= 1
+				&& ahArgCount(valueExpr) >= 1
 			) {
 				zval *numArg = NULL;
-				zval *arrayArg = ahArgValue(exprExpr, 0);
-				if (ahArgCount(exprExpr) > 1) {
-					numArg = ahArgValue(exprExpr, 1);
+				zval *arrayArg = ahArgValue(valueExpr, 0);
+				if (ahArgCount(valueExpr) > 1) {
+					numArg = ahArgValue(valueExpr, 1);
 				}
 				AH_VAL(one, newConstantIntegerType(1));
 				AH_VAL(arrayType, argType(argResults, s.raw(), arrayArg));
@@ -5298,9 +5317,9 @@ private:
 			}
 
 			// infer $list[$count] after $count = count($list) - 1
-			if (ahIs(exprExpr, PT_CLASS_BINARY_OP_MINUS)) {
-				zval *left = AH_PROP(exprExpr, left);
-				zval *right = AH_PROP(exprExpr, right);
+			if (ahIs(valueExpr, PT_CLASS_BINARY_OP_MINUS)) {
+				zval *left = AH_PROP(valueExpr, left);
+				zval *right = AH_PROP(valueExpr, right);
 				bool leftFirstClassCallable = false;
 				bool leftIsCall = ahIs(left, PT_CLASS_FUNC_CALL) && ahIs(AH_PROP(left, name), PT_CLASS_NAME);
 				if (leftIsCall) {

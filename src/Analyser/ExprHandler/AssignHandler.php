@@ -413,12 +413,21 @@ final class AssignHandler implements ExprHandler
 	 */
 	private function createSpecifyTypesCallback(Assign $expr, ExpressionResult $assignedExprResult, MutatingScope $beforeScope, ExpressionResultStorage $storage): Closure
 	{
+		$valueExpr = $expr->expr;
+		$isNullRuledOut = false;
+		if ($valueExpr instanceof Expr\BinaryOp\Coalesce && $storage->findExpressionResult($valueExpr->right)?->getType() instanceof NeverType) {
+			// $key = array_key_last($arr) ?? throw new Exception() assigns
+			// what array_key_last() returned, and never its null
+			$valueExpr = $valueExpr->left;
+			$isNullRuledOut = true;
+		}
+
 		// the value expression's call arguments were walked as its children -
 		// capture their results now so the lazy narrowing below reads them
 		// instead of the storage
-		$argResults = $this->captureAssignedCallArgResults($expr->expr, $storage);
+		$argResults = $this->captureAssignedCallArgResults($valueExpr, $storage);
 
-		return function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $assignedExprResult, $beforeScope, $argResults): SpecifiedTypes {
+		return function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $valueExpr, $isNullRuledOut, $assignedExprResult, $beforeScope, $argResults): SpecifiedTypes {
 			$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 			$argType = static function (Expr $e) use ($argResults, $s): Type {
 				$result = $argResults[spl_object_id($e)] ?? null;
@@ -439,17 +448,17 @@ final class AssignHandler implements ExprHandler
 
 			// infer $arr[$key] after $key = array_key_first/last($arr)
 			if (
-				$expr->expr instanceof FuncCall
-				&& $expr->expr->name instanceof Name
-				&& !$expr->expr->isPartialFunctionApplication()
-				&& in_array($expr->expr->name->toLowerString(), ['array_key_first', 'array_key_last'], true)
-				&& count($expr->expr->getArgs()) >= 1
+				$valueExpr instanceof FuncCall
+				&& $valueExpr->name instanceof Name
+				&& !$valueExpr->isPartialFunctionApplication()
+				&& in_array($valueExpr->name->toLowerString(), ['array_key_first', 'array_key_last'], true)
+				&& count($valueExpr->getArgs()) >= 1
 			) {
-				$arrayArg = $expr->expr->getArgs()[0]->value;
+				$arrayArg = $valueExpr->getArgs()[0]->value;
 				$arrayType = $argType($arrayArg);
 
 				if ($arrayType->isArray()->yes()) {
-					if ($context->true()) {
+					if ($isNullRuledOut || $context->true()) {
 						$specifiedTypes = $specifiedTypes->unionWith(
 							$this->defaultNarrowingHelper->createSubjectTypes($s, $arrayArg, null, new NonEmptyArrayType(), TypeSpecifierContext::createTrue()),
 						);
@@ -477,30 +486,32 @@ final class AssignHandler implements ExprHandler
 
 			// infer $arr[$key] after $key = array_search($needle, $arr) or $key = array_find_key($arr, $callback)
 			if (
-				$expr->expr instanceof FuncCall
-				&& $expr->expr->name instanceof Name
-				&& !$expr->expr->isPartialFunctionApplication()
-				&& count($expr->expr->getArgs()) >= 2
+				$valueExpr instanceof FuncCall
+				&& $valueExpr->name instanceof Name
+				&& !$valueExpr->isPartialFunctionApplication()
+				&& count($valueExpr->getArgs()) >= 2
 			) {
-				$funcName = $expr->expr->name->toLowerString();
+				$funcName = $valueExpr->name->toLowerString();
 				$arrayArg = null;
 				$sentinelType = null;
+				$isSentinelRuledOut = false;
 				$isStrictArraySearch = false;
 
 				if ($funcName === 'array_search') {
-					$arrayArg = $expr->expr->getArgs()[1]->value;
+					$arrayArg = $valueExpr->getArgs()[1]->value;
 					$sentinelType = new ConstantBooleanType(false);
-					$isStrictArraySearch = count($expr->expr->getArgs()) >= 3 && $argType($expr->expr->getArgs()[2]->value)->isTrue()->yes();
+					$isStrictArraySearch = count($valueExpr->getArgs()) >= 3 && $argType($valueExpr->getArgs()[2]->value)->isTrue()->yes();
 				} elseif ($funcName === 'array_find_key') {
-					$arrayArg = $expr->expr->getArgs()[0]->value;
+					$arrayArg = $valueExpr->getArgs()[0]->value;
 					$sentinelType = new NullType();
+					$isSentinelRuledOut = $isNullRuledOut;
 				}
 
 				if ($arrayArg !== null) {
 					$arrayType = $argType($arrayArg);
 
 					if ($arrayType->isArray()->yes()) {
-						if ($context->true()) {
+						if ($isSentinelRuledOut || $context->true()) {
 							$specifiedTypes = $specifiedTypes->unionWith(
 								$this->defaultNarrowingHelper->createSubjectTypes($s, $arrayArg, null, new NonEmptyArrayType(), TypeSpecifierContext::createTrue()),
 							);
@@ -508,7 +519,7 @@ final class AssignHandler implements ExprHandler
 							$dimFetch = new ArrayDimFetch($arrayArg, $expr->var);
 
 							if ($isStrictArraySearch) {
-								$needleType = $argType($expr->expr->getArgs()[0]->value);
+								$needleType = $argType($valueExpr->getArgs()[0]->value);
 								$dimFetchType = TypeCombinator::intersect($needleType, $arrayType->getIterableValueType());
 							} else {
 								$dimFetchType = $arrayType->getIterableValueType();
@@ -522,7 +533,7 @@ final class AssignHandler implements ExprHandler
 							$narrowedKeyType = TypeCombinator::remove($keyType, $sentinelType);
 							if (!$narrowedKeyType instanceof NeverType) {
 								if ($isStrictArraySearch) {
-									$needleType = $argType($expr->expr->getArgs()[0]->value);
+									$needleType = $argType($valueExpr->getArgs()[0]->value);
 									$dimFetchType = TypeCombinator::intersect($needleType, $arrayType->getIterableValueType());
 								} else {
 									$dimFetchType = $arrayType->getIterableValueType();
@@ -539,14 +550,14 @@ final class AssignHandler implements ExprHandler
 			if ($context->null()) {
 				// infer $arr[$key] after $key = array_rand($arr)
 				if (
-					$expr->expr instanceof FuncCall
-					&& $expr->expr->name instanceof Name
-					&& !$expr->expr->isPartialFunctionApplication()
-					&& in_array($expr->expr->name->toLowerString(), ['array_rand'], true)
-					&& count($expr->expr->getArgs()) >= 1
+					$valueExpr instanceof FuncCall
+					&& $valueExpr->name instanceof Name
+					&& !$valueExpr->isPartialFunctionApplication()
+					&& in_array($valueExpr->name->toLowerString(), ['array_rand'], true)
+					&& count($valueExpr->getArgs()) >= 1
 				) {
 					$numArg = null;
-					$args = $expr->expr->getArgs();
+					$args = $valueExpr->getArgs();
 					$arrayArg = $args[0]->value;
 					if (count($args) > 1) {
 						$numArg = $args[1]->value;
@@ -569,16 +580,16 @@ final class AssignHandler implements ExprHandler
 
 				// infer $list[$count] after $count = count($list) - 1
 				if (
-					$expr->expr instanceof Expr\BinaryOp\Minus
-					&& $expr->expr->left instanceof FuncCall
-					&& $expr->expr->left->name instanceof Name
-					&& !$expr->expr->left->isPartialFunctionApplication()
-					&& $expr->expr->right instanceof Node\Scalar\Int_
-					&& $expr->expr->right->value === 1
-					&& in_array($expr->expr->left->name->toLowerString(), ['count', 'sizeof'], true)
-					&& count($expr->expr->left->getArgs()) >= 1
+					$valueExpr instanceof Expr\BinaryOp\Minus
+					&& $valueExpr->left instanceof FuncCall
+					&& $valueExpr->left->name instanceof Name
+					&& !$valueExpr->left->isPartialFunctionApplication()
+					&& $valueExpr->right instanceof Node\Scalar\Int_
+					&& $valueExpr->right->value === 1
+					&& in_array($valueExpr->left->name->toLowerString(), ['count', 'sizeof'], true)
+					&& count($valueExpr->left->getArgs()) >= 1
 				) {
-					$arrayArg = $expr->expr->left->getArgs()[0]->value;
+					$arrayArg = $valueExpr->left->getArgs()[0]->value;
 					$arrayType = $argType($arrayArg);
 					if (
 						$arrayType->isList()->yes()

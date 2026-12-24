@@ -570,6 +570,7 @@ final class FunctionCallParametersCheck
 
 				if (
 					$parameter instanceof ExtendedParameterReflection
+					&& ($parameter->getAllowedConstants() !== null || ($isBuiltin && $allowedConstantsType !== null))
 					&& $scope->getPhpVersion()->supportsNamedArguments()->yes()
 				) {
 					$constantReflections = $this->resolveConstantReflections($argumentValue, $scope);

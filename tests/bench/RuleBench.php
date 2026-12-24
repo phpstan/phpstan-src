@@ -107,6 +107,9 @@ final class RuleBench
 		// the original parameter and return types are only searched for unresolvable types when the resolved ones have one
 		yield 'call-to-function-parameters-resolvable-types' => [CallToFunctionParametersRule::class, '<?php ' . self::shapeFunctions() . ' function test(array $a): void { ' . str_repeat('shape0($a, $a, $a, $a); ', 16) . '}', null, false];
 
+		// the parameters allow every constant, so the constants the arguments are written with are not looked up
+		yield 'call-to-function-parameters-constant-arguments' => [CallToFunctionParametersRule::class, '<?php final class Level { public const LOW = 1; public const HIGH = 2; } function setLevel(int $from, int $to, int $limit): void {} function test(): void { ' . str_repeat('setLevel(Level::LOW, Level::HIGH, \PHP_INT_MAX); ', 16) . '}', null, false];
+
 		// a method with a return type gets no fix, so what it returns is not found out
 		yield 'missing-implemented-method-return-typehint-fixable-typed-methods' => [MissingImplementedMethodReturnTypehintRule::class, '<?php class Foo { ' . implode(' ', array_map(static fn (int $i): string => sprintf('/** @return list<int> */ public function m%1$d(int $i): array { if ($i === %1$d) { return [%1$d]; } return [$i, %1$d]; }', $i), range(1, 16))) . ' }', null, true];
 
@@ -150,7 +153,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'final-private-method-constructors', instructions: '141.7K', cycles: '150.3K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'function-conditional-return-type-without-conditional-types', instructions: '189.7K', cycles: '201.2K', memory: '408B')]
 	#[ExpectedFor(dataSet: 'impossible-check-type-function-call', instructions: '6.586M', cycles: '8.645M', memory: '39.55KiB')]
-	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.628M', cycles: '5.050M', memory: '6.742KiB')]
+	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.441M', cycles: '4.802M', memory: '6.742KiB')]
 	#[ExpectedFor(dataSet: 'node-connecting-visitor-attributes-no-arguments', instructions: '42.01K', cycles: '44.26K', memory: '40B')]
 	#[ExpectedFor(dataSet: 'old-php-parser4-class-outside-class', instructions: '20.96K', cycles: '22.23K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'parameter-castable-to-string-diff-assoc', instructions: '5.637M', cycles: '6.488M', memory: '3.031KiB')]
@@ -158,6 +161,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
+	#[ExpectedFor(dataSet: 'call-to-function-parameters-constant-arguments', instructions: '10.40M', cycles: '14.50M', memory: '10.36KiB')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {

@@ -244,25 +244,31 @@ final class ConstantArrayTypeBuilder
 			}
 
 			if ($offsetType === null) {
-				$indexes = $this->getPossibleNextAutoIndexes();
+				$indexes = count($this->optionalKeys) > 0 ? $this->getPossibleNextAutoIndexes() : $this->nextAutoIndexes;
 				$newAutoIndexes = $optional ? $indexes : [];
-				$min = min($indexes);
 				$max = max($indexes);
+				$min = $max;
 
 				// the indexes below the greatest one that are not a key yet, like 0 in `$a[] = 1` on `array{5?: int}`
-				$missingIndexes = array_fill_keys($indexes, true);
-				unset($missingIndexes[$max]);
-				$greatestKey = null;
-				foreach ($this->keyTypes as $keyType) {
-					if (!$keyType instanceof ConstantIntegerType) {
-						continue;
-					}
+				$missingIndexes = [];
+				$greatestKey = $max;
+				$hasOptional = false;
+				if (count($indexes) > 1) {
+					$min = min($indexes);
+					$greatestKey = $min;
+					$missingIndexes = array_fill_keys($indexes, true);
+					unset($missingIndexes[$max]);
+					foreach ($this->keyTypes as $keyType) {
+						if (!$keyType instanceof ConstantIntegerType) {
+							continue;
+						}
 
-					unset($missingIndexes[$keyType->getValue()]);
-					$greatestKey = $greatestKey === null ? $keyType->getValue() : max($greatestKey, $keyType->getValue());
+						unset($missingIndexes[$keyType->getValue()]);
+						$greatestKey = max($greatestKey, $keyType->getValue());
+					}
+					$hasOptional = count($missingIndexes) > 0;
 				}
 
-				$hasOptional = count($missingIndexes) > 0;
 				foreach ($this->keyTypes as $i => $keyType) {
 					if (!$keyType instanceof ConstantIntegerType) {
 						continue;
@@ -561,10 +567,6 @@ final class ConstantArrayTypeBuilder
 		$indexes = $this->nextAutoIndexes;
 		if (count($indexes) === 0) {
 			throw new ShouldNotHappenException();
-		}
-
-		if (count($this->optionalKeys) === 0) {
-			return $indexes;
 		}
 
 		$optionalKeys = array_fill_keys($this->optionalKeys, true);

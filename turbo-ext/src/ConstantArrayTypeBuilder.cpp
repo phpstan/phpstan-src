@@ -681,8 +681,7 @@ private:
 
 		/* the indexes below the greatest one that are not a key yet, like 0 in `$a[] = 1` on `array{5?: int}` */
 		std::vector<zend_long> integerKeys;
-		bool hasGreatestKey = false;
-		zend_long greatestKey = 0;
+		zend_long greatestKey = min;
 		zval *keyTypes = arraySlot(slots::keyTypes, "keyTypes");
 		if (UNEXPECTED(keyTypes == NULL)) return false;
 		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {
@@ -691,10 +690,9 @@ private:
 			zend_long keyValue;
 			if (UNEXPECTED(!pt_constant_integer_get_value(keyType.asObject(), keyValue))) return false;
 			integerKeys.push_back(keyValue);
-			if (!hasGreatestKey || keyValue > greatestKey) {
+			if (min != max && keyValue > greatestKey) {
 				greatestKey = keyValue;
 			}
-			hasGreatestKey = true;
 		}
 		std::vector<zend_long> missingIndexes;
 		for (zend_long index : indexes) {
@@ -703,7 +701,7 @@ private:
 		}
 
 		zval *isList = OBJ_PROP_NUM(self, slots::isList);
-		bool minIsAppendedWhenMissing = pt_type_trinary_value(isList) == PT_TRI_YES || (hasGreatestKey && min == greatestKey);
+		bool minIsAppendedWhenMissing = pt_type_trinary_value(isList) == PT_TRI_YES || min == greatestKey;
 		bool hasOptional = !missingIndexes.empty();
 		zend_long position = -1;
 		for (zv::ArrayEntry entry : zv::ArrRef(keyTypes)) {

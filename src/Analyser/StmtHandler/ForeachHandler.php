@@ -28,6 +28,7 @@ use PHPStan\Analyser\ExpressionTypeHolder;
 use PHPStan\Analyser\ExprHandler\AssignHandler;
 use PHPStan\Analyser\ExprHandler\Helper\ForeachEmptyOrObjectNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\IdenticalNarrowingHelper;
+use PHPStan\Analyser\InternalStatementExitPoint;
 use PHPStan\Analyser\InternalStatementResult;
 use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\LoopWrittenVariableNames;
@@ -569,11 +570,25 @@ final class ForeachHandler implements StmtHandler
 			$bindings[] = $write;
 		}
 		$loopFlow = VariableFlow::loopStatement($stmt, $loopFlow, $bindings, $bindingWrites);
+
+		$exitPoints = $finalScopeResult->getExitPointsForOuterLoop();
+		foreach ([$originalKeyVarExpr, $originalValueExpr] as $originalExpr) {
+			if ($originalExpr === null || $entryScope->hasExpressionType($originalExpr)->no()) {
+				continue;
+			}
+
+			// an outer loop with the same variable must not take what this one left there for its own key or value
+			$finalScope = $finalScope->invalidateExpression($originalExpr);
+			foreach ($exitPoints as $i => $exitPoint) {
+				$exitPoints[$i] = new InternalStatementExitPoint($exitPoint->getStatement(), $exitPoint->getScope()->invalidateExpression($originalExpr));
+			}
+		}
+
 		return new InternalStatementResult(
 			$finalScope->addTemplateArgumentConstraints($finalScopeResult->getScope()->getTemplateArgumentConstraints()),
 			hasYield: $finalScopeResult->hasYield() || $condResult->hasYield(),
 			isAlwaysTerminating: $isIterableAtLeastOnce->yes() && $finalScopeResult->isAlwaysTerminating(),
-			exitPoints: $finalScopeResult->getExitPointsForOuterLoop(),
+			exitPoints: $exitPoints,
 			throwPoints: $throwPoints,
 			impurePoints: $impurePoints,
 			variableFlow: VariableFlow::sequence($condResult->getVariableFlow(), $loopFlow),

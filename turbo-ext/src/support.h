@@ -2446,6 +2446,8 @@ zv::Val pt_default_narrowing_helper_specify_default_types_with_nullsafe_fan(zval
 zv::Val pt_default_narrowing_helper_create_nullsafe_receiver_only_types(zval *helper, zval *s, zval *subject, zval *subjectResult, zval *type, zval *context);
 /* $helper->isSubjectValueRemembered($subjectResult, $subject); false = pending exception */
 [[nodiscard]] bool pt_default_narrowing_helper_is_subject_value_remembered(zval *helper, zval *subjectResult, zval *subject, bool &out);
+/* $helper->areImpurePointsRemembered($result); false = pending exception */
+[[nodiscard]] bool pt_default_narrowing_helper_are_impure_points_remembered(zval *helper, zval *result, bool &out);
 /* $helper->callMayHaveBeenSkipped($receiverResult, $receiverType, $context);
  * $receiverResult NULL (or a null zval) for null; false = pending exception */
 [[nodiscard]] bool pt_default_narrowing_helper_call_may_have_been_skipped(zval *helper, zval *receiverResult, zval *receiverType, zval *context, bool &out);

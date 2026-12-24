@@ -176,7 +176,18 @@ final class DefaultNarrowingHelper
 			return false;
 		}
 
-		foreach ($subjectResult->getImpurePoints() as $impurePoint) {
+		return $this->areImpurePointsRemembered($subjectResult);
+	}
+
+	/**
+	 * The impure points half of isSubjectValueRemembered(): whether no call,
+	 * include, eval, yield or shell execution in the result's subtree makes
+	 * its value differ next time. It does not walk the expression for
+	 * increments, compound assignments, new and clone.
+	 */
+	public function areImpurePointsRemembered(ExpressionResult $result): bool
+	{
+		foreach ($result->getImpurePoints() as $impurePoint) {
 			$node = $impurePoint->getNode();
 			if (
 				!$node instanceof Expr\FuncCall

@@ -37,6 +37,7 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\Dependency\DependencyTypes;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Node\Expr\AlwaysRememberedExpr;
 use PHPStan\Node\InvalidateExprNode;
 use PHPStan\Reflection\Callables\SimpleImpurePoint;
 use PHPStan\Reflection\ExtendedMethodReflection;
@@ -674,10 +675,12 @@ final class MethodCallHandler implements ExprHandler
 		}
 
 		// a call on an impure receiver, like $queue->next()->isDone(), is made
-		// on another object next time
+		// on another object next time - only the receiver's impure points are
+		// read: walking the receiver for increments at every call of a long
+		// chain would cost the square of its length
 		if (
 			!$this->isMethodCallNarrowable($scope, $expr, $varResult, $callSideEffects)
-			|| !$this->defaultNarrowingHelper->isSubjectValueRemembered($varResult, $expr->var)
+			|| (!$expr->var instanceof AlwaysRememberedExpr && !$this->defaultNarrowingHelper->areImpurePointsRemembered($varResult))
 		) {
 			$base = (new SpecifiedTypes([], []))->setRootExpr($expr);
 

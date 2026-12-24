@@ -81,3 +81,26 @@ function rememberedReceiver(Queue $queue): void
 		assertType('false', $poll['ok']);
 	}
 }
+
+final class Flag
+{
+
+	public bool $on = false;
+
+	public function __construct(public Flag $next)
+	{
+	}
+
+}
+
+function nullsafeReceiver(?Flag $flag): void
+{
+	if ($flag?->next->on) {
+		assertType('Bug15960\Flag', $flag);
+	}
+
+	// null !== false, so the chain may have short-circuited
+	if ($flag?->next->on !== false) {
+		assertType('Bug15960\Flag|null', $flag);
+	}
+}

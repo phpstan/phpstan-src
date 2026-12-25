@@ -112,6 +112,7 @@ use function in_array;
 use function is_string;
 use function sprintf;
 use function strtolower;
+use const PHP_VERSION_ID;
 
 #[AutowiredService]
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/InitializerExprTypeResolver.cpp')]

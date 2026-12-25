@@ -4509,6 +4509,8 @@ public:
 	{
 		zv::Val typeMap = getActiveTemplateTypeMap();
 		if (UNEXPECTED(typeMap.isUndef())) return zv::Val();
+		zv::Val variances = getCallSiteVarianceMap();
+		if (UNEXPECTED(variances.isUndef())) return zv::Val();
 		zv::Val incompleteTypeMap = getPossiblyIncompleteActiveTemplateTypeMap();
 		if (UNEXPECTED(incompleteTypeMap.isUndef())) return zv::Val();
 		zv::Val types = pt_template_type_map_get_types(incompleteTypeMap.raw());
@@ -4517,13 +4519,23 @@ public:
 		zv::Arr writtenTypes = zv::Arr::create(countOf(types.ref()));
 		if (types.ref().isArray()) {
 			for (auto entry : zv::ArrRef(types.raw())) {
+				zv::Val name = entryKeyAsValue(entry);
+				zv::Val variance = callOn(variances.ref(), PT_LC("getvariance"), 1, name.raw());
+				if (UNEXPECTED(variance.isUndef())) return zv::Val();
+				bool isStarProjection = false;
+				if (!variance.isNull() && UNEXPECTED(!callBool(variance.ref(), PT_LC("bivariant"), 0, NULL, isStarProjection))) return zv::Val();
+				if (isStarProjection) {
+					zv::Val placeholder = pt_type_new_mixed_type();
+					if (UNEXPECTED(placeholder.isUndef())) return zv::Val();
+					setAtKey(writtenTypes, entry, std::move(placeholder));
+					continue;
+				}
 				if (!instanceOfShadowed(entry.value(), pt_ce_error_type, PT_LC(PT_CR_ERROR_TYPE_NAME))) {
 					setAtKey(writtenTypes, entry, zv::Val::copyOf(entry.value()));
 					continue;
 				}
 
 				// left out, so nobody wrote the mixed it resolves to
-				zv::Val name = entryKeyAsValue(entry);
 				zv::Val type = callOn(typeMap.ref(), PT_LC("gettype"), 1, name.raw());
 				if (UNEXPECTED(type.isUndef())) return zv::Val();
 				if (type.isNull() || instanceOfShadowed(type.ref(), pt_ce_mixed_type, PT_LC(PT_CR_MIXED_TYPE_NAME))) {

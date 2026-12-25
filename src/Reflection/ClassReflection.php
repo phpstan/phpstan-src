@@ -1824,7 +1824,12 @@ final class ClassReflection
 	private function resolveAncestor(Type $ancestorType): ?self
 	{
 		$typeMap = $this->getActiveTemplateTypeMap();
-		$writtenTypeMap = $this->getPossiblyIncompleteActiveTemplateTypeMap()->map(static function (string $name, Type $type) use ($typeMap): Type {
+		$variances = $this->getCallSiteVarianceMap();
+		$writtenTypeMap = $this->getPossiblyIncompleteActiveTemplateTypeMap()->map(static function (string $name, Type $type) use ($typeMap, $variances): Type {
+			$isStarProjection = ($variances->getVariance($name) ?? TemplateTypeVariance::createInvariant())->bivariant();
+			if ($isStarProjection) {
+				return new MixedType();
+			}
 			if (!$type instanceof ErrorType) {
 				return $type;
 			}

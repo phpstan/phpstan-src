@@ -25,6 +25,8 @@ use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\RecursionGuard;
+use PHPStan\Type\StrictMixedType;
+use PHPStan\Type\Traverser\StrictMixedTraverser;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeWithClassName;
 use PHPStan\Type\UnionType;
@@ -52,6 +54,8 @@ class GenericObjectType extends ObjectType
 		?Type $subtractedType = null,
 		private ?ClassReflection $classReflection = null,
 		private array $variances = [],
+		private ?StrictMixedTraverser $strictMixedTraverser = null,
+		private ?self $writtenType = null,
 	)
 	{
 		parent::__construct($mainType, $subtractedType, $classReflection);
@@ -68,6 +72,11 @@ class GenericObjectType extends ObjectType
 				$this->variances,
 			)),
 		);
+	}
+
+	protected function describeAdditionalCacheKey(): string
+	{
+		return $this->strictMixedTraverser !== null ? 'strict-mixed' : '';
 	}
 
 	public function equals(Type $type): bool
@@ -157,7 +166,7 @@ class GenericObjectType extends ObjectType
 			return $nakedSuperTypeOf;
 		}
 
-		$ancestor = $type->getAncestorWithClassName($this->getClassName());
+		$ancestor = ($type instanceof self ? $type->getWrittenType() : $type)->getAncestorWithClassName($this->getClassName());
 		if ($ancestor === null) {
 			return $nakedSuperTypeOf;
 		}
@@ -228,10 +237,18 @@ class GenericObjectType extends ObjectType
 			$thisVariance = $this->variances[$i] ?? TemplateTypeVariance::createInvariant();
 			$ancestorVariance = $ancestor->variances[$i] ?? TemplateTypeVariance::createInvariant();
 			$positionVariance = $thisVariance->invariant() ? $templateType->getVariance() : $thisVariance;
+			$thisType = $this->types[$i];
+			$ancestorType = $ancestor->types[$i];
+			if ($positionVariance->invariant() && !$thisType instanceof StrictMixedType && !$ancestorType instanceof MixedType) {
+				// compared with equals(), to which a nested strict mixed is not mixed
+				$thisType = $this->getWrittenType()->types[$i];
+			} elseif ($this->strictMixedTraverser !== null && !$ancestorVariance->bivariant()) {
+				$ancestorType = $this->strictMixedTraverser->mapTypeArgument($ancestorType, $type, $classReflection->getName(), $templateType->getName());
+			}
 			if (!$thisVariance->invariant()) {
-				$results[] = $thisVariance->isValidVariance($templateType, $this->types[$i], $ancestor->types[$i], $strictVariance);
+				$results[] = $thisVariance->isValidVariance($templateType, $thisType, $ancestorType, $strictVariance);
 			} else {
-				$results[] = $templateType->isValidVariance($this->types[$i], $ancestor->types[$i], $strictVariance);
+				$results[] = $templateType->isValidVariance($thisType, $ancestorType, $strictVariance);
 			}
 
 			$validPosition = $thisVariance->validPosition($ancestorVariance)
@@ -294,6 +311,12 @@ class GenericObjectType extends ObjectType
 		}
 
 		return parent::hasOffsetValueType($offsetType);
+	}
+
+	/** @internal */
+	public function getWrittenType(): self
+	{
+		return $this->writtenType ?? $this;
 	}
 
 	public function getClassReflection(): ?ClassReflection

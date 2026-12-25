@@ -115,6 +115,7 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_INTERSECTION_TYPE_NODE */ {"intersectionTypeNode", "PHPStan\\PhpDocParser\\Ast\\Type\\IntersectionTypeNode"},
 	/* PT_CLASS_TYPE_TRAVERSER_CALLABLE */ {"typeTraverserCallable", "PHPStan\\Type\\TypeTraverserCallable"},
 	/* PT_CLASS_LATE_RESOLVABLE_TRAVERSER */ {"lateResolvableTraverser", "PHPStan\\Type\\Traverser\\LateResolvableTraverser"},
+	/* PT_CLASS_STRICT_MIXED_TRAVERSER */ {"strictMixedTraverser", "PHPStan\\Type\\Traverser\\StrictMixedTraverser"},
 	/* PT_CLASS_REFLECTION_UNION_TYPE */ {"reflectionUnionType", "PHPStan\\BetterReflection\\Reflection\\Adapter\\ReflectionUnionType"},
 	/* PT_CLASS_REFLECTION_INTERSECTION_TYPE */ {"reflectionIntersectionType", "PHPStan\\BetterReflection\\Reflection\\Adapter\\ReflectionIntersectionType"},
 	/* PT_CLASS_REFLECTION_NAMED_TYPE */ {"reflectionNamedType", "PHPStan\\BetterReflection\\Reflection\\Adapter\\ReflectionNamedType"},

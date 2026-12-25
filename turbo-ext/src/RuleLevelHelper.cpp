@@ -120,7 +120,7 @@ public:
 		bool checkForUnion;
 		zv::Val transformedAccepted = transformAcceptedType(acceptingType, acceptedType, checkForUnion);
 		if (UNEXPECTED(transformedAccepted.isUndef())) return zv::Val();
-		zv::Val transformedAccepting = transformCommonType(flags(), acceptingType);
+		zv::Val transformedAccepting = transformCommonType(acceptingType);
 		if (UNEXPECTED(transformedAccepting.isUndef())) return zv::Val();
 
 		zval args[2];
@@ -188,9 +188,7 @@ private:
 	/* transformAcceptedType()'s $checkForUnion: $this->checkUnionTypes
 	 * before the walk, set by its closure for a benevolent union */
 	static constexpr zend_long PT_RLH_CHECK_FOR_UNION = 2;
-	static constexpr zend_long PT_RLH_CHECK_EXPLICIT_MIXED = 4;
-	static constexpr zend_long PT_RLH_CHECK_IMPLICIT_MIXED = 8;
-	static constexpr zend_long PT_RLH_CHECK_BENEVOLENT_UNION_TYPES = 16;
+	static constexpr zend_long PT_RLH_CHECK_BENEVOLENT_UNION_TYPES = 4;
 
 	/* the arguments of `new FoundTypeResult(...)`: the type, and the
 	 * referenced classes, the errors and the tip when they are not `[]`,
@@ -210,8 +208,6 @@ private:
 	{
 		return (flag(slots::checkNullables) ? PT_RLH_CHECK_NULLABLES : zend_long{0})
 			| (flag(slots::checkUnionTypes) ? PT_RLH_CHECK_FOR_UNION : zend_long{0})
-			| (flag(slots::checkExplicitMixed) ? PT_RLH_CHECK_EXPLICIT_MIXED : zend_long{0})
-			| (flag(slots::checkImplicitMixed) ? PT_RLH_CHECK_IMPLICIT_MIXED : zend_long{0})
 			| (flag(slots::checkBenevolentUnionTypes) ? PT_RLH_CHECK_BENEVOLENT_UNION_TYPES : zend_long{0});
 	}
 
@@ -375,166 +371,19 @@ private:
 	}
 
 	/* Mirrors transformCommonType(). */
-	static zv::Val transformCommonType(zend_long flags, zval *type)
+	zv::Val transformCommonType(zval *type) const
 	{
-		if (!(flags & (PT_RLH_CHECK_EXPLICIT_MIXED | PT_RLH_CHECK_IMPLICIT_MIXED))) {
+		zval checks[2];
+		ZVAL_BOOL(&checks[0], flag(slots::checkExplicitMixed));
+		ZVAL_BOOL(&checks[1], flag(slots::checkImplicitMixed));
+		if (Z_TYPE(checks[0]) == IS_FALSE && Z_TYPE(checks[1]) == IS_FALSE) {
 			return zv::Val::copyOf(zv::Ref(type));
 		}
 
-		zval state;
-		ZVAL_LONG(&state, flags);
-		zv::Val callback = pt_type_native_callback(transformCommonTypeCallback, &state, NULL);
-		if (UNEXPECTED(callback.isUndef())) return zv::Val();
-		return pt_type_traverser_map_of(type, callback.raw());
-	}
-
-	/* transformCommonType()'s `function (Type $type, callable $traverse):
-	 * Type` — state: the flags */
-	static void transformCommonTypeCallback(zval *flagsState, zval *, uint32_t argc, zval *argv, zval *return_value)
-	{
-		if (UNEXPECTED(!checkClosureArguments(argc, argv, 1))) return;
-		zend_long flags = Z_LVAL_P(flagsState);
-		zval *type = &argv[0];
-		if (isA(type, pt_ce_generic_object_type)) {
-			bool isTemplateType;
-			if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_TEMPLATE_TYPE, isTemplateType))) return;
-			if (!isTemplateType) {
-				zv::Val transformed = transformGenericObjectTypeArguments(flags, type, &argv[1]);
-				if (UNEXPECTED(transformed.isUndef())) return;
-				transformed.intoReturnValue(return_value);
-				return;
-			}
-		}
-
-		/* return $this->transformMixedType($type) ?? $traverse($type); */
-		zv::Val transformed = transformMixedType(flags, type);
-		if (UNEXPECTED(transformed.isUndef())) return;
-		if (Z_TYPE_P(transformed.raw()) == IS_NULL) {
-			transformed = pt_type_call_callable(&argv[1], 1, type);
-			if (UNEXPECTED(transformed.isUndef())) return;
-		}
-		transformed.intoReturnValue(return_value);
-	}
-
-	/* Mirrors transformMixedType(): null for a type it does not change. */
-	static zv::Val transformMixedType(zend_long flags, zval *type)
-	{
-		if (isA(type, pt_ce_template_mixed_type) && (flags & PT_RLH_CHECK_EXPLICIT_MIXED)) {
-			return call0(type, PT_LC("tostrictmixedtype"));
-		}
-		if (isA(type, pt_ce_mixed_type)) {
-			bool isExplicitMixed;
-			if (UNEXPECTED(!callBool(type, PT_LC("isexplicitmixed"), isExplicitMixed))) return zv::Val();
-			if (flags & (isExplicitMixed ? PT_RLH_CHECK_EXPLICIT_MIXED : PT_RLH_CHECK_IMPLICIT_MIXED)) {
-				return pt_type_new_ce(pt_ce_strict_mixed_type, 0, NULL);
-			}
-		}
-
-		return zv::Val::null();
-	}
-
-	/* $variance->invariant() of a TemplateTypeVariance; false = pending exception */
-	[[nodiscard]] static bool isInvariant(zval *variance, bool &out)
-	{
-		if (UNEXPECTED(Z_TYPE_P(variance) != IS_OBJECT)) {
-			pt_throw_should_not_happen();
-			return false;
-		}
-		return callBool(variance, PT_LC("invariant"), out);
-	}
-
-	/* Mirrors transformGenericObjectTypeArguments(). */
-	static zv::Val transformGenericObjectTypeArguments(zend_long flags, zval *type, zval *traverse)
-	{
-		zv::Val classReflection = call0(type, PT_LC("getclassreflection"));
-		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
-		if (Z_TYPE_P(classReflection.raw()) != IS_OBJECT) {
-			return pt_type_call_callable(traverse, 1, type);
-		}
-
-		zv::Val templateTypeMap = call0(classReflection.raw(), PT_LC("gettemplatetypemap"));
-		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
-		zv::Val templateTypes = call1(classReflection.raw(), PT_LC("typemaptolist"), templateTypeMap.raw());
-		if (UNEXPECTED(templateTypes.isUndef())) return zv::Val();
-		zv::Val variances = call0(type, PT_LC("getvariances"));
-		if (UNEXPECTED(variances.isUndef())) return zv::Val();
-		zv::Val arguments = call0(type, PT_LC("gettypes"));
-		if (UNEXPECTED(arguments.isUndef())) return zv::Val();
-		if (UNEXPECTED(Z_TYPE_P(templateTypes.raw()) != IS_ARRAY || Z_TYPE_P(variances.raw()) != IS_ARRAY || Z_TYPE_P(arguments.raw()) != IS_ARRAY)) {
-			pt_throw_should_not_happen();
-			return zv::Val();
-		}
-
-		bool typesChanged = false;
-		zv::Arr types = zv::Arr::empty();
-		zend_ulong i = 0;
-		for (zv::ArrayEntry entry : zv::ArrRef(arguments.raw())) {
-			zval *argument = entry.value().deref().raw();
-			zval *templateType = zend_hash_index_find(Z_ARRVAL_P(templateTypes.raw()), i);
-			zval *variance = zend_hash_index_find(Z_ARRVAL_P(variances.raw()), i);
-			i++;
-
-			/* ($variances[$i] ?? TemplateTypeVariance::createInvariant())->invariant()
-			 *     && $templateType instanceof TemplateType
-			 *     && $templateType->getVariance()->invariant() */
-			bool invariant = true;
-			if (variance != NULL && Z_TYPE_P(variance) != IS_NULL) {
-				if (UNEXPECTED(!isInvariant(variance, invariant))) return zv::Val();
-			}
-			if (invariant) {
-				invariant = false;
-				if (templateType != NULL) {
-					if (UNEXPECTED(!pt_type_instanceof(templateType, PT_CLASS_TEMPLATE_TYPE, invariant))) return zv::Val();
-				}
-				if (invariant) {
-					zv::Val templateVariance = call0(templateType, PT_LC("getvariance"));
-					if (UNEXPECTED(templateVariance.isUndef())) return zv::Val();
-					if (UNEXPECTED(!isInvariant(templateVariance.raw(), invariant))) return zv::Val();
-				}
-			}
-
-			zv::Val newArgument;
-			if (invariant) {
-				/* $this->transformMixedType($argument) ?? $argument */
-				newArgument = transformMixedType(flags, argument);
-				if (UNEXPECTED(newArgument.isUndef())) return zv::Val();
-				if (Z_TYPE_P(newArgument.raw()) == IS_NULL) {
-					newArgument = zv::Val::copyOf(zv::Ref(argument));
-				}
-			} else {
-				newArgument = pt_type_call_callable(traverse, 1, argument);
-				if (UNEXPECTED(newArgument.isUndef())) return zv::Val();
-			}
-
-			if (Z_TYPE_P(newArgument.raw()) != IS_OBJECT || Z_OBJ_P(newArgument.raw()) != Z_OBJ_P(argument)) {
-				typesChanged = true;
-			}
-			types.push(std::move(newArgument));
-		}
-
-		zv::Val subtractedType = call0(type, PT_LC("getsubtractedtype"));
-		if (UNEXPECTED(subtractedType.isUndef())) return zv::Val();
-		zv::Val newSubtractedType = zv::Val::null();
-		bool subtractedChanged = false;
-		if (Z_TYPE_P(subtractedType.raw()) == IS_OBJECT) {
-			newSubtractedType = pt_type_call_callable(traverse, 1, subtractedType.raw());
-			if (UNEXPECTED(newSubtractedType.isUndef())) return zv::Val();
-			subtractedChanged = Z_TYPE_P(newSubtractedType.raw()) != IS_OBJECT || Z_OBJ_P(newSubtractedType.raw()) != Z_OBJ_P(subtractedType.raw());
-		}
-		if (!typesChanged && !subtractedChanged) {
-			return zv::Val::copyOf(zv::Ref(type));
-		}
-
-		/* new GenericObjectType($type->getClassName(), $types, $newSubtractedType, variances: $variances) */
-		zv::Val className = call0(type, PT_LC("getclassname"));
-		if (UNEXPECTED(className.isUndef())) return zv::Val();
-		if (UNEXPECTED(Z_TYPE_P(className.raw()) != IS_STRING)) {
-			pt_throw_should_not_happen();
-			return zv::Val();
-		}
-		zval result;
-		if (UNEXPECTED(!pt_generic_object_type_new(&result, Z_STR_P(className.raw()), types.raw(), orNull(newSubtractedType), NULL, variances.raw()))) return zv::Val();
-		return zv::Val::adopt(result);
+		/* TypeTraverser::map($type, new StrictMixedTraverser($this->checkExplicitMixed, $this->checkImplicitMixed)) */
+		zv::Val traverser = pt_type_new(PT_CLASS_STRICT_MIXED_TRAVERSER, 2, checks);
+		if (UNEXPECTED(traverser.isUndef())) return zv::Val();
+		return pt_type_traverser_map_of(type, traverser.raw());
 	}
 
 	/* Mirrors transformAcceptedType(): the transformed type, $checkForUnion
@@ -551,7 +400,7 @@ private:
 		if (UNEXPECTED(mapped.isUndef())) return zv::Val();
 		checkForUnion = (Z_LVAL_P(pt_type_native_callback_state(callback.raw(), 0)) & PT_RLH_CHECK_FOR_UNION) != 0;
 
-		return transformCommonType(ownFlags, mapped.raw());
+		return transformCommonType(mapped.raw());
 	}
 
 	/* the CallableType and ClosureType branches of the closure below: the
@@ -752,21 +601,12 @@ private:
 			}
 		}
 
-		bool isMixed = isA(type, pt_ce_mixed_type);
-		bool checkExplicitMixed = flag(slots::checkExplicitMixed);
-		bool checkImplicitMixed = flag(slots::checkImplicitMixed);
-		if ((checkExplicitMixed || checkImplicitMixed) && isMixed) {
-			bool isExplicitMixed;
-			if (UNEXPECTED(!callBool(type, PT_LC("isexplicitmixed"), isExplicitMixed))) return false;
-			if (isExplicitMixed ? checkExplicitMixed : checkImplicitMixed) {
-				found.type = isA(type, pt_ce_template_mixed_type)
-					? call0(type, PT_LC("tostrictmixedtype"))
-					: pt_type_new_ce(pt_ce_strict_mixed_type, 0, NULL);
-				return !found.type.isUndef();
-			}
+		if (isA(type, pt_ce_mixed_type)) {
+			typeHold = transformCommonType(type);
+			if (UNEXPECTED(typeHold.isUndef())) return false;
+			type = typeHold.raw();
 		}
-
-		if (isMixed || isA(type, pt_ce_never_type)) {
+		if (isA(type, pt_ce_mixed_type) || isA(type, pt_ce_never_type)) {
 			return foundError(found, NULL);
 		}
 

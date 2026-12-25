@@ -2,6 +2,7 @@
 
 namespace PHPStan\Rules\Functions;
 
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\NullsafeCheck;
 use PHPStan\Rules\ParameterClosureTypeHelper;
@@ -4217,16 +4218,56 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 
 	public function testCovariantBoundTypeArguments(): void
 	{
+		$this->checkExplicitMixed = true;
+		$this->checkImplicitMixed = true;
 		$this->analyse([__DIR__ . '/data/covariant-bound-type-arguments.php'], [
 			[
 				'Parameter #1 $collection of function CovariantBoundTypeArguments\\invariantCollection expects CovariantBoundTypeArguments\\EntityCollection<CovariantBoundTypeArguments\\Entity>, CovariantBoundTypeArguments\\EntityCollection<*> given.',
-				30,
+				38,
 			],
 			[
 				'Parameter #1 $collection of function CovariantBoundTypeArguments\\subEntityCollection expects CovariantBoundTypeArguments\\EntityCollection<covariant CovariantBoundTypeArguments\\SubEntity>, CovariantBoundTypeArguments\\EntityCollection<*> given.',
-				31,
+				39,
 			],
 		]);
+	}
+
+	/** @return iterable<string, array{bool}> */
+	public static function dataTypeArgumentMixed(): iterable
+	{
+		yield 'level 9' => [false];
+		yield 'level 10' => [true];
+	}
+
+	#[DataProvider('dataTypeArgumentMixed')]
+	public function testTypeArgumentMixed(bool $checkImplicitMixed): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->checkImplicitMixed = $checkImplicitMixed;
+		// with bleeding edge, type arguments that accept each other count as equal
+		BleedingEdgeToggle::withBleedingEdge(false, function (): void {
+			$this->analyse([__DIR__ . '/data/type-argument-mixed.php'], [
+				[
+					'Parameter #1 $promises of function TypeArgumentMixed\enqueue expects TypeArgumentMixed\Queue<contravariant TypeArgumentMixed\Promise<int>>, TypeArgumentMixed\PromiseQueue<mixed> given.',
+					61,
+					'Template type T on class TypeArgumentMixed\Promise is not covariant. Learn more: <fg=cyan>https://phpstan.org/blog/whats-up-with-template-covariant</>',
+				],
+				[
+					'Parameter #1 $numbers of function TypeArgumentMixed\sum expects TypeArgumentMixed\Queue<int>|null, TypeArgumentMixed\MixedQueue given.',
+					62,
+				],
+				[
+					'Parameter #1 $numbers of function TypeArgumentMixed\total expects Traversable<string, int>, Traversable<string, mixed> given.',
+					65,
+				],
+				[
+					'Parameter #1 $worker of function TypeArgumentMixed\work expects callable(TypeArgumentMixed\Queue<int>): void, callable(TQueue): void given.',
+					66,
+					'• Type TypeArgumentMixed\Queue<int> is not always the same as TQueue. It breaks the contract for some argument types, typically subtypes.
+• Type TQueue of TypeArgumentMixed\Queue<int> of parameter #1 of passed callable needs to be same or wider than parameter type TypeArgumentMixed\Queue<int> of accepting callable.',
+				],
+			]);
+		});
 	}
 
 }

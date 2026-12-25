@@ -52,4 +52,19 @@ class PurePropertyHookRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.4.0')]
+	public function testByRefPropertyWrites(): void
+	{
+		$this->analyse([__DIR__ . '/data/pure-property-hook-by-ref.php'], [
+			[
+				'Impure call to function next() in pure get hook for property PurePropertyHookByRef\\Hooked::$moved.',
+				16,
+			],
+			[
+				'Impure property assignment in pure get hook for property PurePropertyHookByRef\\Hooked::$sorted.',
+				25,
+			],
+		]);
+	}
+
 }

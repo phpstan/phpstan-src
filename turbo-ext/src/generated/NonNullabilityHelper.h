@@ -55,14 +55,17 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 323 */
 	"applyPendingEnsure\0" /* 357 */
 	"doEnsureShallowNonNullability\0" /* 376 */
-	"ensureNonNullability\0" /* 406 */
-	"specifiedExpressions\0" /* 427 */
-	"revertNonNullability\0" /* 448 */
-	"callback\0" /* 469 */
-	"Closure\0" /* 478 */
-	"includeExpr\0" /* 486 */
-	"true\0" /* 498 */
-	"lookForExpressionCallback"; /* 503 */
+	"PhpParser\\Node\\Expr\\ArrayDimFetch\0" /* 406 */
+	"PHPStan\\Analyser\\EnsuredNonNullabilityResultExpression\0" /* 440 */
+	"saveParentArray\0" /* 495 */
+	"ensureNonNullability\0" /* 511 */
+	"specifiedExpressions\0" /* 532 */
+	"revertNonNullability\0" /* 553 */
+	"callback\0" /* 574 */
+	"Closure\0" /* 583 */
+	"includeExpr\0" /* 591 */
+	"true\0" /* 603 */
+	"lookForExpressionCallback"; /* 608 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 12), /* __construct $exprPrinter */
 	reg::packed(57, MAY_BE_VOID), /* resetFileAnalysisState return */
@@ -83,16 +86,20 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(197, 0, 166), /* doEnsureShallowNonNullability $originalScope */
 	reg::packed(211, 0, 86), /* doEnsureShallowNonNullability $exprToSpecify */
 	reg::packed(57, 0, 225), /* doEnsureShallowNonNullability return */
+	reg::packed(81, 0, 406), /* saveParentArray $expr */
+	reg::packed(160, 0, 166), /* saveParentArray $scope */
+	reg::packed(197, 0, 166), /* saveParentArray $originalScope */
+	reg::packed(57, 0, 440), /* saveParentArray return */
 	reg::packed(160, 0, 166), /* ensureNonNullability $scope */
 	reg::packed(81, 0, 86), /* ensureNonNullability $expr */
 	reg::packed(57, 0, 225), /* ensureNonNullability return */
 	reg::packed(160, 0, 166), /* revertNonNullability $scope */
-	reg::packed(427, MAY_BE_ARRAY), /* revertNonNullability $specifiedExpressions */
+	reg::packed(532, MAY_BE_ARRAY), /* revertNonNullability $specifiedExpressions */
 	reg::packed(57, 0, 166), /* revertNonNullability return */
 	reg::packed(160, 0, 166), /* lookForExpressionCallback $scope */
 	reg::packed(81, 0, 86), /* lookForExpressionCallback $expr */
-	reg::packed(469, 0, 478), /* lookForExpressionCallback $callback */
-	reg::packed(486, MAY_BE_BOOL, reg::NoString, false, false, 498), /* lookForExpressionCallback $includeExpr */
+	reg::packed(574, 0, 583), /* lookForExpressionCallback $callback */
+	reg::packed(591, MAY_BE_BOOL, reg::NoString, false, false, 603), /* lookForExpressionCallback $includeExpr */
 	reg::packed(57, 0, 166), /* lookForExpressionCallback return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -108,9 +115,10 @@ inline constexpr sigtab::Sig ensureShallowNonNullability = { { 270 /* ensureShal
 inline constexpr sigtab::Sig isPricedFromState = { { 298 /* isPricedFromState */, 2, 9, 2, 11, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig applyPendingEnsure = { { 357 /* applyPendingEnsure */, 2, 12, 2, 14, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig doEnsureShallowNonNullability = { { 376 /* doEnsureShallowNonNullability */, 3, 15, 3, 18, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig ensureNonNullability = { { 406 /* ensureNonNullability */, 2, 19, 2, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig revertNonNullability = { { 448 /* revertNonNullability */, 2, 22, 2, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig lookForExpressionCallback = { { 503 /* lookForExpressionCallback */, 3, 25, 4, 29, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig saveParentArray = { { 495 /* saveParentArray */, 3, 19, 3, 22, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig ensureNonNullability = { { 511 /* ensureNonNullability */, 2, 23, 2, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig revertNonNullability = { { 553 /* revertNonNullability */, 2, 26, 2, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig lookForExpressionCallback = { { 608 /* lookForExpressionCallback */, 3, 29, 4, 33, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::NonNullabilityHelper

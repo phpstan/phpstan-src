@@ -402,13 +402,16 @@ public:
 				zval pairZv = pair.take();
 				zend_symtable_update(Z_ARRVAL_P(activeFrame), Z_STR_P(key.raw()), &pairZv);
 			}
-			{
-				zv::Val late = newResultExpression(expr, type.raw(), nativeType.raw(), trinaryYes());
-				if (UNEXPECTED(late.isUndef())) return zv::Val();
-				zval *lateFrame = writableIndex(OBJ_PROP_NUM(self, slots::lateEnsures), (zend_ulong) i);
-				zval lateZv = late.take();
-				zend_hash_next_index_insert(Z_ARRVAL_P(lateFrame), &lateZv);
+			bool isArrayDimFetch;
+			if (UNEXPECTED(!isInstance(expr, PT_CLASS_ARRAY_DIM_FETCH, isArrayDimFetch))) return zv::Val();
+			if (isArrayDimFetch) {
+				zv::Val parent = saveParentArray(expr, scope.raw(), scope.raw());
+				if (UNEXPECTED(parent.isUndef())) return zv::Val();
+				pushLateEnsure(i, std::move(parent));
 			}
+			zv::Val late = newResultExpression(expr, type.raw(), nativeType.raw(), trinaryYes());
+			if (UNEXPECTED(late.isUndef())) return zv::Val();
+			pushLateEnsure(i, std::move(late));
 
 			zv::Val beforeScopeHold;
 			zval *beforeScope = pt_expression_result_before_scope(result, beforeScopeHold);
@@ -448,12 +451,21 @@ public:
 			lateEnsures = zv::Val(zv::Arr::empty());
 		}
 		if (UNEXPECTED(!lateEnsures.ref().isArray())) {
-			zend_type_error("array_merge(): Argument #2 must be of type array, %s given", zend_zval_value_name(lateEnsures.raw()));
+			zend_type_error("array_reverse(): Argument #1 ($array) must be of type array, %s given", zend_zval_value_name(lateEnsures.raw()));
 			return zv::Val();
+		}
+		uint32_t lateCount = zend_hash_num_elements(Z_ARRVAL_P(lateEnsures.raw()));
+		zv::Arr reversedLateEnsures = zv::Arr::create(lateCount);
+		for (uint32_t i = lateCount; i > 0; i--) {
+			zval *late = zend_hash_index_find(Z_ARRVAL_P(lateEnsures.raw()), i - 1);
+			ZEND_ASSERT(late != NULL);
+			reversedLateEnsures.push(zv::Ref(late));
 		}
 
 		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
-		for (zval *list : { specifiedExpressions, lateEnsures.raw() }) {
+		// restoring a link narrows its parent array again, so the devices are
+		// undone from the last one to the first one
+		for (zval *list : { reversedLateEnsures.raw(), specifiedExpressions }) {
 			zv::Val held = zv::Val::copyOf(zv::Ref(list));
 			for (auto entry : zv::ArrRef(held.raw())) {
 				zval *specifiedExpressionResult = entry.value().deref().raw();
@@ -614,6 +626,31 @@ private:
 		return isInstance(name, PT_CLASS_IDENTIFIER, out);
 	}
 
+	/* $this->lateEnsures[$i][] = $ensure */
+	void pushLateEnsure(zend_long i, zv::Val ensure)
+	{
+		zval *lateFrame = writableIndex(OBJ_PROP_NUM(self, slots::lateEnsures), (zend_ulong) i);
+		zval ensureZv = ensure.take();
+		zend_hash_next_index_insert(Z_ARRVAL_P(lateFrame), &ensureZv);
+	}
+
+	/* the private saveParentArray() */
+	zv::Val saveParentArray(zval *expr, zval *scope, zval *originalScope)
+	{
+		zval *parentExpr = nodeProperty(pt_nnh_var_site, expr, PT_LC("var"));
+		if (UNEXPECTED(parentExpr == NULL)) return zv::Val();
+		zv::Val parentHeld = zv::Val::copyOf(zv::Ref(parentExpr));
+		zv::Val parentType = pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(parentHeld.raw()));
+		if (UNEXPECTED(parentType.isUndef())) return zv::Val();
+		zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope));
+		if (UNEXPECTED(nativeScope.isUndef())) return zv::Val();
+		zv::Val parentNativeType = pt_mutating_scope_get_state_type(Z_OBJ_P(nativeScope.raw()), Z_OBJ_P(parentHeld.raw()));
+		if (UNEXPECTED(parentNativeType.isUndef())) return zv::Val();
+		zend_long parentHas = pt_mutating_scope_has_expression_type(Z_OBJ_P(originalScope), parentHeld.raw());
+		if (UNEXPECTED(parentHas < 0)) return zv::Val();
+		return newResultExpression(parentHeld.raw(), parentType.raw(), parentNativeType.raw(), pt_trinary_singleton(parentHas));
+	}
+
 	/* the private doEnsureShallowNonNullability() */
 	zv::Val doEnsureShallowNonNullability(zval *scope, zval *originalScope, zval *exprToSpecify)
 	{
@@ -657,27 +694,13 @@ private:
 
 		zv::Arr specifiedExpressions = zv::Arr::empty();
 
-		// When narrowing an ArrayDimFetch, specifyExpressionType also recursively
-		// narrows the parent array's offset type via intersection with HasOffsetValueType.
-		// To properly revert this, we must also save and restore the parent expression's type.
 		bool isArrayDimFetch;
 		if (UNEXPECTED(!isInstance(exprToSpecify, PT_CLASS_ARRAY_DIM_FETCH, isArrayDimFetch))) return zv::Val();
 		if (isArrayDimFetch) {
 			zval *dim = nodeProperty(pt_nnh_dim_site, exprToSpecify, PT_LC("dim"));
 			if (UNEXPECTED(dim == NULL)) return zv::Val();
 			if (Z_TYPE_P(dim) != IS_NULL) {
-				zval *parentExpr = nodeProperty(pt_nnh_var_site, exprToSpecify, PT_LC("var"));
-				if (UNEXPECTED(parentExpr == NULL)) return zv::Val();
-				zv::Val parentHeld = zv::Val::copyOf(zv::Ref(parentExpr));
-				zv::Val parentType = pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(parentHeld.raw()));
-				if (UNEXPECTED(parentType.isUndef())) return zv::Val();
-				zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope));
-				if (UNEXPECTED(nativeScope.isUndef())) return zv::Val();
-				zv::Val parentNativeType = pt_mutating_scope_get_state_type(Z_OBJ_P(nativeScope.raw()), Z_OBJ_P(parentHeld.raw()));
-				if (UNEXPECTED(parentNativeType.isUndef())) return zv::Val();
-				zend_long parentHas = pt_mutating_scope_has_expression_type(Z_OBJ_P(originalScope), parentHeld.raw());
-				if (UNEXPECTED(parentHas < 0)) return zv::Val();
-				zv::Val parentExpression = newResultExpression(parentHeld.raw(), parentType.raw(), parentNativeType.raw(), pt_trinary_singleton(parentHas));
+				zv::Val parentExpression = saveParentArray(exprToSpecify, scope, originalScope);
 				if (UNEXPECTED(parentExpression.isUndef())) return zv::Val();
 				specifiedExpressions.push(std::move(parentExpression));
 			}

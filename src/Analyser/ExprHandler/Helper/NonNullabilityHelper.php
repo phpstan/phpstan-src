@@ -23,6 +23,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use function array_merge;
 use function array_pop;
+use function array_reverse;
 use function count;
 use function get_class;
 use function is_string;
@@ -201,6 +202,9 @@ final class NonNullabilityHelper implements PerFileAnalysisResettable
 			$nativeType = $result->getNativeType();
 			$nativeTypeWithoutNull = TypeCombinator::removeNull($nativeType);
 			$this->activeEnsures[$i][$key] = [$type, $nativeType];
+			if ($expr instanceof ArrayDimFetch) {
+				$this->lateEnsures[$i][] = $this->saveParentArray($expr, $scope, $scope);
+			}
 			$this->lateEnsures[$i][] = new EnsuredNonNullabilityResultExpression($expr, $type, $nativeType, TrinaryLogic::createYes());
 
 			return $result->onNonNullabilityDevicedScopes(
@@ -240,17 +244,8 @@ final class NonNullabilityHelper implements PerFileAnalysisResettable
 
 		$specifiedExpressions = [];
 
-		// When narrowing an ArrayDimFetch, specifyExpressionType also recursively
-		// narrows the parent array's offset type via intersection with HasOffsetValueType.
-		// To properly revert this, we must also save and restore the parent expression's type.
-		if ($exprToSpecify instanceof Expr\ArrayDimFetch && $exprToSpecify->dim !== null) {
-			$parentExpr = $exprToSpecify->var;
-			$specifiedExpressions[] = new EnsuredNonNullabilityResultExpression(
-				$parentExpr,
-				$scope->getStateType($parentExpr),
-				$scope->doNotTreatPhpDocTypesAsCertain()->getStateType($parentExpr),
-				$originalScope->hasExpressionType($parentExpr),
-			);
+		if ($exprToSpecify instanceof ArrayDimFetch && $exprToSpecify->dim !== null) {
+			$specifiedExpressions[] = $this->saveParentArray($exprToSpecify, $scope, $originalScope);
 		}
 
 		// Keep the "might not be defined" certainty of variables so that rules
@@ -274,6 +269,21 @@ final class NonNullabilityHelper implements PerFileAnalysisResettable
 		return new EnsuredNonNullabilityResult(
 			$scope,
 			$specifiedExpressions,
+		);
+	}
+
+	/**
+	 * When narrowing an ArrayDimFetch, specifyExpressionType also recursively
+	 * narrows the parent array's offset type via intersection with HasOffsetValueType.
+	 * To properly revert this, we must also save and restore the parent expression's type.
+	 */
+	private function saveParentArray(ArrayDimFetch $expr, MutatingScope $scope, MutatingScope $originalScope): EnsuredNonNullabilityResultExpression
+	{
+		return new EnsuredNonNullabilityResultExpression(
+			$expr->var,
+			$scope->getStateType($expr->var),
+			$scope->doNotTreatPhpDocTypesAsCertain()->getStateType($expr->var),
+			$originalScope->hasExpressionType($expr->var),
 		);
 	}
 
@@ -314,7 +324,9 @@ final class NonNullabilityHelper implements PerFileAnalysisResettable
 		array_pop($this->activeEnsures);
 		array_pop($this->pendingEnsures);
 		$lateEnsures = array_pop($this->lateEnsures) ?? [];
-		foreach (array_merge($specifiedExpressions, $lateEnsures) as $specifiedExpressionResult) {
+		// restoring a link narrows its parent array again, so the devices are
+		// undone from the last one to the first one
+		foreach (array_merge(array_reverse($lateEnsures), $specifiedExpressions) as $specifiedExpressionResult) {
 			if ($specifiedExpressionResult->getCertainty()->no()) {
 				$scope = $scope->invalidateExpression($specifiedExpressionResult->getExpression());
 				continue;

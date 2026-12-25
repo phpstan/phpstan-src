@@ -57,6 +57,16 @@ class HelloWorld
 	}
 
 	/**
+	 * @param positive-int $positiveLimit
+	 */
+	public function constantPatternAndSubject(int $limit, int $positiveLimit, int $flags): void
+	{
+		assertType('non-empty-list<string>|false', preg_split('/-/', '1-2-3', $limit));
+		assertType('non-empty-list<string>|false', preg_split('/-/', '1-2-3', $positiveLimit));
+		assertType('list<array{string, int<0, max>}|string>|false', preg_split('/-/', '', -1, $flags));
+	}
+
+	/**
 	 * @return 1|'17'
 	 */
 	private function generate(): int|string {

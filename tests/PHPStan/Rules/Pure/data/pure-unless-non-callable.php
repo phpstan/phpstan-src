@@ -1,0 +1,47 @@
+<?php declare(strict_types = 1);
+
+namespace PureUnlessNonCallable;
+
+/** @pure-unless-callable-is-impure $n */
+function nativeInt(int $n): int
+{
+	return $n;
+}
+
+/**
+ * @param int|false $n
+ * @pure-unless-callable-is-impure $n
+ */
+function phpDocUnion($n): int
+{
+	return (int) $n;
+}
+
+class Foo
+{
+
+	/** @pure-unless-callable-is-impure $n */
+	public function nativeInt(int $n): int
+	{
+		return $n;
+	}
+
+}
+
+interface Bar
+{
+
+	/** @pure-unless-callable-is-impure $n */
+	public function nativeInt(int $n): int;
+
+}
+
+class Baz implements Bar
+{
+
+	public function nativeInt(int $n): int
+	{
+		return $n;
+	}
+
+}

@@ -135,6 +135,7 @@ inline constexpr Method mHasConstant{"hasConstant"};
 inline constexpr Method mHasEnumCase{"hasEnumCase"};
 inline constexpr Method mGetNativeReflection{"getNativeReflection"};
 inline constexpr Method mGetReflectionConstant{"getReflectionConstant"};
+inline constexpr Method mIsEnumCase{"isEnumCase"};
 inline constexpr Method mGetDeclaringClass{"getDeclaringClass"};
 inline constexpr Method mGetFileName{"getFileName", PT_OP_GET_FILE_NAME};
 inline constexpr Method mGetValueExpression{"getValueExpression"};

@@ -2922,6 +2922,26 @@ public:
 						types.push(zv::Val::adopt(enumCase));
 						continue;
 					}
+				} else if (PHP_VERSION_ID < 80000) {
+					IETR_VAL(nativeClassReflection, callOn(constantClassReflection.raw(), mGetNativeReflection));
+					IETR_VAL(nativeIsEnum, callOn(nativeClassReflection.raw(), mIsEnum));
+					if (zend_is_true(nativeIsEnum.raw())) {
+						IETR_VAL(reflectionConstant, callOn(nativeClassReflection.raw(), mGetReflectionConstant, 1, constantName));
+						if (Z_TYPE_P(reflectionConstant.raw()) != IS_FALSE) {
+							IETR_VAL(isEnumCase, callOn(reflectionConstant.raw(), mIsEnumCase));
+							if (zend_is_true(isEnumCase.raw())) {
+								IETR_VAL(reflectionName, classReflectionName(constantClassReflection.raw()));
+								if (UNEXPECTED(Z_TYPE_P(reflectionName.raw()) != IS_STRING)) {
+									pt_throw_should_not_happen();
+									return zv::Val();
+								}
+								zval enumCase;
+								if (UNEXPECTED(!pt_enum_case_object_type_new(&enumCase, Z_STR_P(reflectionName.raw()), constantNameString))) return zv::Val();
+								types.push(zv::Val::adopt(enumCase));
+								continue;
+							}
+						}
+					}
 				}
 			}
 

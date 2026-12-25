@@ -1587,6 +1587,17 @@ final class InitializerExprTypeResolver
 				continue;
 			}
 
+			if (PHP_VERSION_ID < 80000) {
+				$nativeClassReflection = $constantClassReflection->getNativeReflection();
+				if ($nativeClassReflection->isEnum()) {
+					$reflectionConstant = $nativeClassReflection->getReflectionConstant($constantName);
+					if ($reflectionConstant !== false && $reflectionConstant->isEnumCase()) {
+						$types[] = new EnumCaseObjectType($constantClassReflection->getName(), $constantName);
+						continue;
+					}
+				}
+			}
+
 			$resolvingName = sprintf('%s::%s', $constantClassReflection->getName(), $constantName);
 			if (array_key_exists($resolvingName, $this->currentlyResolvingClassConstant)) {
 				$types[] = new MixedType();

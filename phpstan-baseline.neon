@@ -472,7 +472,7 @@ parameters:
 		-
 			rawMessage: Doing instanceof PHPStan\Type\Generic\GenericObjectType is error-prone and deprecated.
 			identifier: phpstanApi.instanceofType
-			count: 3
+			count: 2
 			path: src/Reflection/ClassReflection.php
 
 		-

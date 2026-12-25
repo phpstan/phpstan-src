@@ -270,25 +270,9 @@ final class ClassReflection
 		$extendsTag = $this->getFirstExtendsTag();
 
 		if ($extendsTag !== null && $this->isValidAncestorType($extendsTag->getType(), [$parentClass->getName()])) {
-			$extendedType = $extendsTag->getType();
-
-			if ($this->isGeneric()) {
-				// `Base<template-type<T, Box, 'T'>>` with T known is the type it names
-				$extendedType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
-					$extendedType,
-					$this->getActiveTemplateTypeMapForAncestorResolution(),
-					$this->getCallSiteVarianceMap(),
-					TemplateTypeVariance::createStatic(),
-				), false);
-			}
-
 			// a generic parent is a new reflection, remembered so that walking up a generic
 			// hierarchy does not resolve each ancestor again from every class below it
-			if (!$extendedType instanceof GenericObjectType) {
-				return $this->cachedParentClass = $this->reflectionProvider->getClass($parentClass->getName());
-			}
-
-			return $this->cachedParentClass = $extendedType->getClassReflection() ?? $this->reflectionProvider->getClass($parentClass->getName());
+			return $this->cachedParentClass = $this->resolveAncestor($extendsTag->getType()) ?? $this->reflectionProvider->getClass($parentClass->getName());
 		}
 
 		$parentReflection = $this->reflectionProvider->getClass($parentClass->getName());
@@ -1263,24 +1247,9 @@ final class ClassReflection
 
 			$immediateInterface = $this->reflectionProvider->getClass($immediateInterfaceName);
 			if (array_key_exists($immediateInterface->getName(), $implementsTags)) {
-				$implementsTag = $implementsTags[$immediateInterface->getName()];
-				$implementedType = $implementsTag->getType();
-				if ($this->isGeneric()) {
-					// `Box<template-type<TBox, Box, 'T'>>` with TBox known is the type it names
-					$implementedType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
-						$implementedType,
-						$this->getActiveTemplateTypeMapForAncestorResolution(),
-						$this->getCallSiteVarianceMap(),
-						TemplateTypeVariance::createStatic(),
-						true,
-					), false);
-				}
-
-				if (
-					$implementedType instanceof GenericObjectType
-					&& $implementedType->getClassReflection() !== null
-				) {
-					$immediateInterfaces[$immediateInterface->getName()] = $implementedType->getClassReflection();
+				$implementedInterface = $this->resolveAncestor($implementsTags[$immediateInterface->getName()]->getType());
+				if ($implementedInterface !== null) {
+					$immediateInterfaces[$immediateInterface->getName()] = $implementedInterface;
 					continue;
 				}
 			}
@@ -1852,35 +1821,41 @@ final class ClassReflection
 		return $this->resolvedTemplateTypeMap ?? $this->getTemplateTypeMap();
 	}
 
-	/**
-	 * Returns a template type map for resolving ancestor type declarations (@extends, @implements).
-	 * Like getPossiblyIncompleteActiveTemplateTypeMap(), but resolves ErrorType entries
-	 * to their template bounds when the bound is not mixed. This ensures that when a child
-	 * class narrows a template bound (e.g. `@template T of SpecificType`), the narrowed bound
-	 * is propagated to ancestor declarations instead of being lost as ErrorType.
-	 */
-	private function getActiveTemplateTypeMapForAncestorResolution(): TemplateTypeMap
+	private function resolveAncestor(Type $ancestorType): ?self
 	{
-		$map = $this->getPossiblyIncompleteActiveTemplateTypeMap();
-		$templateTypeMap = $this->getTemplateTypeMap();
-
-		return $map->map(static function (string $name, Type $type) use ($templateTypeMap): Type {
+		$typeMap = $this->getActiveTemplateTypeMap();
+		$writtenTypeMap = $this->getPossiblyIncompleteActiveTemplateTypeMap()->map(static function (string $name, Type $type) use ($typeMap): Type {
 			if (!$type instanceof ErrorType) {
 				return $type;
 			}
 
-			$templateType = $templateTypeMap->getType($name);
-			if (!$templateType instanceof TemplateType) {
-				return $type;
-			}
+			// left out, so nobody wrote the mixed it resolves to
+			$type = $typeMap->getType($name);
 
-			$bound = $templateType->getBound();
-			if ($bound instanceof MixedType) {
-				return $type;
-			}
-
-			return TemplateTypeHelper::resolveToDefaults($templateType);
+			return $type === null || $type instanceof MixedType ? new MixedType() : $type;
 		});
+
+		$ancestor = $this->resolveAncestorType($ancestorType, $writtenTypeMap);
+		if ($ancestor !== null && $writtenTypeMap->getTypes() !== $typeMap->getTypes()) {
+			$ancestor->activeTemplateTypeMap = $this->resolveAncestorType($ancestorType, $typeMap)?->getActiveTemplateTypeMap();
+		}
+
+		return $ancestor;
+	}
+
+	private function resolveAncestorType(Type $ancestorType, TemplateTypeMap $typeMap): ?self
+	{
+		if ($this->isGeneric()) {
+			// `Base<template-type<T, Box, 'T'>>` with T known is the type it names
+			$ancestorType = TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes(
+				$ancestorType,
+				$typeMap,
+				$this->getCallSiteVarianceMap(),
+				TemplateTypeVariance::createStatic(),
+			), false);
+		}
+
+		return $ancestorType instanceof GenericObjectType ? $ancestorType->getClassReflection() : null;
 	}
 
 	private function getDefaultCallSiteVarianceMap(): TemplateTypeVarianceMap

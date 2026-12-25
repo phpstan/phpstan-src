@@ -134,3 +134,30 @@ function (Bar $bar, Baz $baz) {
 	assertType('string', $bar->get());
 	assertType('bool', $baz->get());
 };
+
+/**
+ * @template T = int
+ * @implements Foo<string, array<T>>
+ */
+abstract class Qux implements Foo
+{
+}
+
+/** @param template-type<Qux, Foo, 'U'> $value */
+function testLeftOut(Qux $qux, $value): void
+{
+	assertType('array<int>', $qux->get());
+	assertType('array<int>', $value);
+}
+
+/**
+ * @template T
+ * @implements Foo<int, T>
+ */
+abstract class Quux implements Foo
+{
+}
+
+function (Quux $quux) {
+	assertType('mixed', $quux->get());
+};

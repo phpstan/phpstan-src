@@ -78,10 +78,9 @@
  * (map() rebuilds the map from getTypes() through the callback, nothing
  * else): the `static fn (): Type => new ErrorType()` of getParentClass() /
  * getImmediateInterfaces() only feeds withTypes() a list of fresh
- * ErrorTypes, and the ancestor-resolution closure becomes the loop in
- * getActiveTemplateTypeMapForAncestorResolution(); getActiveTemplateTypeMap()
- * expands its own. The one closure that must stay a callable is
- * typeMapFromList()'s TypeTraverser::map() callback, a
+ * ErrorTypes, and the closure of resolveAncestor() becomes the loop in it;
+ * getActiveTemplateTypeMap() expands its own. The one closure that must stay
+ * a callable is typeMapFromList()'s TypeTraverser::map() callback, a
  * pt_type_native_callback() holder over the `use ($map, $className)`
  * snapshot.
  */
@@ -466,6 +465,18 @@ public:
 	static zv::Val crGetTypeAliases(zv::Ref cr) { return crCall(cr, PT_LC("gettypealiases"), [](ClassReflection other) { return other.getTypeAliases(); }); }
 	static zv::Val crGetTemplateTypeMap(zv::Ref cr) { return crCall(cr, PT_LC("gettemplatetypemap"), [](ClassReflection other) { return other.getTemplateTypeMap(); }); }
 	static zv::Val crGetActiveTemplateTypeMap(zv::Ref cr) { return crCall(cr, PT_LC("getactivetemplatetypemap"), [](ClassReflection other) { return other.getActiveTemplateTypeMap(); }); }
+	/* $classReflection->activeTemplateTypeMap = $map; false = pending exception */
+	[[nodiscard]] static bool crSetActiveTemplateTypeMap(zv::Ref cr, zv::Val map)
+	{
+		zend_object *object = cr.deref().asObject();
+		if (EXPECTED(isNative(object))) {
+			ClassReflection(object).writeSlot(PT_CR_PROP_ACTIVE_TEMPLATE_TYPE_MAP, std::move(map));
+			return true;
+		}
+		zend_update_property(object->ce, object, PT_LC("activeTemplateTypeMap"), map.raw());
+		return EXPECTED(EG(exception) == NULL);
+	}
+
 	static zv::Val crGetCallSiteVarianceMap(zv::Ref cr) { return crCall(cr, PT_LC("getcallsitevariancemap"), [](ClassReflection other) { return other.getCallSiteVarianceMap(); }); }
 	static zv::Val crGetConstructor(zv::Ref cr) { return crCall(cr, PT_LC("getconstructor"), [](ClassReflection other) { return other.getConstructor(); }); }
 	static bool crIsImmutable(zv::Ref cr, bool &out) { return crCallBool(cr, PT_LC("isimmutable"), out, [](ClassReflection other, bool &o) { return other.isImmutable(o); }); }
@@ -639,23 +650,6 @@ public:
 			if (EXPECTED(entry.fn != NULL)) return entry.fn(v.asObject(), entry.scope, 0, NULL);
 		}
 		return pt_type_call(v.asObject(), PT_LC("getclassreflection"), 0, NULL);
-	}
-
-	/* TypeUtils::resolveLateResolvableTypes(TemplateTypeHelper::resolveTemplateTypes($type,
-	 * $this->getActiveTemplateTypeMapForAncestorResolution(),
-	 * $this->getCallSiteVarianceMap(), TemplateTypeVariance::createStatic(),
-	 * $keepErrorTypes), false) */
-	zv::Val resolveAncestorTemplateTypes(zv::Ref type, bool keepErrorTypes)
-	{
-		zv::Val standins = getActiveTemplateTypeMapForAncestorResolution();
-		if (UNEXPECTED(standins.isUndef())) return zv::Val();
-		zv::Val callSiteVariances = getCallSiteVarianceMap();
-		if (UNEXPECTED(callSiteVariances.isUndef())) return zv::Val();
-		zv::Val staticVariance = templateTypeVarianceStatic();
-		if (UNEXPECTED(staticVariance.isUndef())) return zv::Val();
-		zv::Val resolved = pt_type_template_type_helper_resolve_template_types(type.raw(), standins.raw(), callSiteVariances.raw(), staticVariance.raw(), keepErrorTypes);
-		if (UNEXPECTED(resolved.isUndef())) return zv::Val();
-		return pt_type_utils_resolve_late_resolvable_types_ex(resolved.raw(), false);
 	}
 
 	/* }}} */
@@ -993,23 +987,11 @@ public:
 			bool valid;
 			if (UNEXPECTED(!isValidAncestorType(extendedType.ref(), parentNameStr, valid))) return zv::Val();
 			if (valid) {
-				bool generic;
-				if (UNEXPECTED(!isGeneric(generic))) return zv::Val();
-				if (generic) {
-					extendedType = resolveAncestorTemplateTypes(extendedType.ref(), false);
-					if (UNEXPECTED(extendedType.isUndef())) return zv::Val();
-				}
-
 				// a generic parent is a new reflection, remembered so that walking up a
 				// generic hierarchy does not resolve each ancestor again
-				zv::Val reflection;
-				if (!instanceOfShadowed(extendedType.ref(), pt_ce_generic_object_type, PT_LC(PT_CR_GENERIC_OBJECT_TYPE_NAME))) {
-					reflection = providerGetClass(parentNameStr);
-				} else {
-					reflection = typeGetClassReflection(extendedType.ref());
-					if (UNEXPECTED(reflection.isUndef())) return zv::Val();
-					if (reflection.isNull()) reflection = providerGetClass(parentNameStr);
-				}
+				zv::Val reflection = resolveAncestor(extendedType.raw());
+				if (UNEXPECTED(reflection.isUndef())) return zv::Val();
+				if (reflection.isNull()) reflection = providerGetClass(parentNameStr);
 				if (UNEXPECTED(reflection.isUndef())) return zv::Val();
 				writeSlot(PT_CR_PROP_CACHED_PARENT_CLASS, zv::Val::copyOf(reflection.ref()));
 				return reflection;
@@ -2604,20 +2586,11 @@ public:
 			if (implementsTag != NULL) {
 				zv::Val implementedType = callOn(zv::Ref(implementsTag), PT_LC("gettype"), 0, NULL);
 				if (UNEXPECTED(implementedType.isUndef())) return zv::Val();
-				bool generic;
-				if (UNEXPECTED(!isGeneric(generic))) return zv::Val();
-				if (generic) {
-					implementedType = resolveAncestorTemplateTypes(implementedType.ref(), true);
-					if (UNEXPECTED(implementedType.isUndef())) return zv::Val();
-				}
-
-				if (instanceOfShadowed(implementedType.ref(), pt_ce_generic_object_type, PT_LC(PT_CR_GENERIC_OBJECT_TYPE_NAME))) {
-					zv::Val reflection = typeGetClassReflection(implementedType.ref());
-					if (UNEXPECTED(reflection.isUndef())) return zv::Val();
-					if (!reflection.isNull()) {
-						immediateInterfaces.set(immediateNameStr, std::move(reflection));
-						continue;
-					}
+				zv::Val implementedInterface = resolveAncestor(implementedType.raw());
+				if (UNEXPECTED(implementedInterface.isUndef())) return zv::Val();
+				if (!implementedInterface.isNull()) {
+					immediateInterfaces.set(immediateNameStr, std::move(implementedInterface));
+					continue;
 				}
 			}
 
@@ -4531,54 +4504,75 @@ public:
 		return true;
 	}
 
-	/* private; the possibly incomplete active map with its ErrorType
-	 * entries resolved to the template types' defaults where the bound is
-	 * not mixed — the twin's map() closure, expanded */
-	zv::Val getActiveTemplateTypeMapForAncestorResolution()
+	/* private; UNDEF = pending exception */
+	zv::Val resolveAncestor(zval *ancestorType)
 	{
-		zv::Val map = getPossiblyIncompleteActiveTemplateTypeMap();
-		if (UNEXPECTED(map.isUndef())) return zv::Val();
-		zv::Val templateTypeMap = getTemplateTypeMap();
-		if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
-		zv::Val types = callOn(map.ref(), PT_LC("gettypes"), 0, NULL);
+		zv::Val typeMap = getActiveTemplateTypeMap();
+		if (UNEXPECTED(typeMap.isUndef())) return zv::Val();
+		zv::Val incompleteTypeMap = getPossiblyIncompleteActiveTemplateTypeMap();
+		if (UNEXPECTED(incompleteTypeMap.isUndef())) return zv::Val();
+		zv::Val types = pt_template_type_map_get_types(incompleteTypeMap.raw());
 		if (UNEXPECTED(types.isUndef())) return zv::Val();
 
-		zv::Arr mapped = zv::Arr::create(countOf(types.ref()));
+		zv::Arr writtenTypes = zv::Arr::create(countOf(types.ref()));
 		if (types.ref().isArray()) {
 			for (auto entry : zv::ArrRef(types.raw())) {
-				zv::Val result;
 				if (!instanceOfShadowed(entry.value(), pt_ce_error_type, PT_LC(PT_CR_ERROR_TYPE_NAME))) {
-					result = zv::Val::copyOf(entry.value());
-				} else {
-					zv::Val name = entry.stringKeyOrNull() != NULL ? zv::Val::string(entry.stringKeyOrNull()) : zv::Val::adoptString(zend_long_to_str((zend_long) entry.indexKey()));
-					zv::Val templateType = callOn(templateTypeMap.ref(), PT_LC("gettype"), 1, name.raw());
-					if (UNEXPECTED(templateType.isUndef())) return zv::Val();
-					bool isTemplate;
-					if (UNEXPECTED(!pt_type_instanceof(templateType.raw(), PT_CLASS_TEMPLATE_TYPE, isTemplate))) return zv::Val();
-					if (!isTemplate) {
-						result = zv::Val::copyOf(entry.value());
-					} else {
-						zv::Val bound = callOn(templateType.ref(), PT_LC("getbound"), 0, NULL);
-						if (UNEXPECTED(bound.isUndef())) return zv::Val();
-						if (instanceOfShadowed(bound.ref(), pt_ce_mixed_type, PT_LC(PT_CR_MIXED_TYPE_NAME))) {
-							result = zv::Val::copyOf(entry.value());
-						} else {
-							result = pt_type_template_type_helper_resolve_to_defaults(templateType.raw());
-							if (UNEXPECTED(result.isUndef())) return zv::Val();
-						}
-					}
+					setAtKey(writtenTypes, entry, zv::Val::copyOf(entry.value()));
+					continue;
 				}
-				if (entry.stringKeyOrNull() != NULL) {
-					mapped.set(entry.stringKeyOrNull(), std::move(result));
-				} else {
-					mapped.arrRef().setIndex(entry.indexKey(), result.ref());
+
+				// left out, so nobody wrote the mixed it resolves to
+				zv::Val name = entryKeyAsValue(entry);
+				zv::Val type = callOn(typeMap.ref(), PT_LC("gettype"), 1, name.raw());
+				if (UNEXPECTED(type.isUndef())) return zv::Val();
+				if (type.isNull() || instanceOfShadowed(type.ref(), pt_ce_mixed_type, PT_LC(PT_CR_MIXED_TYPE_NAME))) {
+					type = pt_type_new_mixed_type();
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
 				}
+				setAtKey(writtenTypes, entry, std::move(type));
 			}
 		}
+		zval writtenTypeMapZv;
+		if (UNEXPECTED(!pt_template_type_map_new(&writtenTypeMapZv, writtenTypes.raw(), NULL))) return zv::Val();
+		zv::Val writtenTypeMap = zv::Val::adopt(writtenTypeMapZv);
 
-		zval out;
-		if (UNEXPECTED(!pt_template_type_map_new(&out, mapped.raw(), NULL))) return zv::Val();
-		return zv::Val::adopt(out);
+		zv::Val ancestor = resolveAncestorType(ancestorType, writtenTypeMap.raw());
+		if (UNEXPECTED(ancestor.isUndef()) || ancestor.isNull()) return ancestor;
+
+		zv::Val activeTypes = pt_template_type_map_get_types(typeMap.raw());
+		if (UNEXPECTED(activeTypes.isUndef())) return zv::Val();
+		if (!zend_is_identical(writtenTypes.raw(), activeTypes.raw())) {
+			zv::Val activeAncestor = resolveAncestorType(ancestorType, typeMap.raw());
+			if (UNEXPECTED(activeAncestor.isUndef())) return zv::Val();
+			zv::Val activeTypeMap = activeAncestor.isNull() ? zv::Val::null() : crGetActiveTemplateTypeMap(activeAncestor.ref());
+			if (UNEXPECTED(activeTypeMap.isUndef())) return zv::Val();
+			if (UNEXPECTED(!crSetActiveTemplateTypeMap(ancestor.ref(), std::move(activeTypeMap)))) return zv::Val();
+		}
+
+		return ancestor;
+	}
+
+	/* private; null unless the resolved type is generic, UNDEF = pending exception */
+	zv::Val resolveAncestorType(zval *ancestorType, zval *typeMap)
+	{
+		bool generic;
+		if (UNEXPECTED(!isGeneric(generic))) return zv::Val();
+		zv::Val resolvedType = zv::Val::copyOf(zv::Ref(ancestorType));
+		if (generic) {
+			// `Base<template-type<T, Box, 'T'>>` with T known is the type it names
+			zv::Val callSiteVariances = getCallSiteVarianceMap();
+			if (UNEXPECTED(callSiteVariances.isUndef())) return zv::Val();
+			zv::Val staticVariance = templateTypeVarianceStatic();
+			if (UNEXPECTED(staticVariance.isUndef())) return zv::Val();
+			zv::Val resolved = pt_type_template_type_helper_resolve_template_types(ancestorType, typeMap, callSiteVariances.raw(), staticVariance.raw(), false);
+			if (UNEXPECTED(resolved.isUndef())) return zv::Val();
+			resolvedType = pt_type_utils_resolve_late_resolvable_types_ex(resolved.raw(), false);
+			if (UNEXPECTED(resolvedType.isUndef())) return zv::Val();
+		}
+
+		if (!instanceOfShadowed(resolvedType.ref(), pt_ce_generic_object_type, PT_LC(PT_CR_GENERIC_OBJECT_TYPE_NAME))) return zv::Val::null();
+		return typeGetClassReflection(resolvedType.ref());
 	}
 
 	/* }}} */
@@ -5355,7 +5349,8 @@ PT_MINIT_REGISTRATION(pt_register_class_reflection)
 		RETURN_FALSE;
 	});
 
-	cls.method<&ClassReflection::getActiveTemplateTypeMapForAncestorResolution>(sigs::getActiveTemplateTypeMapForAncestorResolution);
+	cls.method<&ClassReflection::resolveAncestor, zp::Obj>(sigs::resolveAncestor);
+	cls.method<&ClassReflection::resolveAncestorType, zp::Obj, zp::Obj>(sigs::resolveAncestorType);
 
 	cls.shadow(&pt_ce_class_reflection);
 }

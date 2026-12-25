@@ -2743,6 +2743,7 @@ $objectOthers = static fn (string $object, string $generic, string $case): array
 	$r['anonymous case isSuperTypeOf'] = [$view($anonymousCase->isSuperTypeOf($subjects['caseFoo'])), $view($anonymousCase->isSuperTypeOf($subjects['enum'])), $view($subjects['caseFoo']->isSuperTypeOf($anonymousCase)), $view($subjects['enum']->isSuperTypeOf($anonymousCase))];
 	$r['anonymous case equals'] = [$anonymousCase->equals($subjects['caseFoo']), $subjects['caseFoo']->equals($anonymousCase)];
 	$r['anonymous case getEnumCases'] = $view($anonymousCase->getEnumCases());
+	$r['left-out type argument read from the parent'] = (new $objectClass(\RecursiveArrayIterator::class))->getMethod('current', $outOfClassScope)->getOnlyVariant()->getReturnType()->describe(\PHPStan\Type\VerbosityLevel::cache());
 	// the static caches reset: the answers must not change
 	$objectClass::resetCaches();
 	$r['after reset isSuperTypeOf'] = $view($subjects['throwable']->isSuperTypeOf($others['exception']));

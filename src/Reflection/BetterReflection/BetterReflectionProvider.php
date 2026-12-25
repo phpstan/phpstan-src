@@ -160,7 +160,7 @@ final class BetterReflectionProvider implements ReflectionProvider
 
 		$this->recordMissingAncestors($reflectionClass);
 
-		if ($reflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80000) {
+		if ($reflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80100) {
 			$adaptedClass = new \PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum($reflectionClass);
 		} else {
 			$adaptedClass = new ReflectionClass($reflectionClass);

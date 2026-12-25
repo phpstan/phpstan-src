@@ -1475,4 +1475,11 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-16002.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug13106(): void
+	{
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/bug-13106.php'], []);
+	}
+
 }

@@ -22,6 +22,7 @@ use PHPStan\Type\Traits\NonGeneralizableTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
 use PHPStan\Type\Traits\UndecidedBooleanTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonCompoundTypeTrait;
+use PHPStan\Type\Traverser\StrictMixedTraverser;
 use Traversable;
 use function array_merge;
 use function get_class;
@@ -46,6 +47,7 @@ class IterableType implements CompoundType
 	public function __construct(
 		private Type $keyType,
 		private Type $itemType,
+		private ?StrictMixedTraverser $strictMixedTraverser = null,
 	)
 	{
 	}
@@ -89,8 +91,15 @@ class IterableType implements CompoundType
 			return AcceptsResult::createYes();
 		}
 		if ($type->isIterable()->yes()) {
-			return $this->getIterableValueType()->accepts($type->getIterableValueType(), $strictTypes)
-				->and($this->getIterableKeyType()->accepts($type->getIterableKeyType(), $strictTypes));
+			$valueType = $type->getIterableValueType();
+			$keyType = $type->getIterableKeyType();
+			if ($this->strictMixedTraverser !== null) {
+				$valueType = $this->strictMixedTraverser->mapTypeArgument($valueType, $type, Traversable::class, 'TValue');
+				$keyType = $this->strictMixedTraverser->mapTypeArgument($keyType, $type, Traversable::class, 'TKey');
+			}
+
+			return $this->getIterableValueType()->accepts($valueType, $strictTypes)
+				->and($this->getIterableKeyType()->accepts($keyType, $strictTypes));
 		}
 
 		if ($type instanceof CompoundType) {
@@ -179,6 +188,10 @@ class IterableType implements CompoundType
 
 	public function describe(VerbosityLevel $level): string
 	{
+		if ($level->isCache() && $this->strictMixedTraverser !== null) {
+			return sprintf('strict-mixed-iterable<%s, %s>', $this->keyType->describe($level), $this->itemType->describe($level));
+		}
+
 		$isMixedKeyType = MixedType::isBareMixed($this->keyType, $level);
 		$isMixedItemType = MixedType::isBareMixed($this->itemType, $level);
 		if ($isMixedKeyType) {

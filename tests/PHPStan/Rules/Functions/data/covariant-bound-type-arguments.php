@@ -9,6 +9,12 @@ class SubEntity extends Entity {}
 /** @template TElement of Entity */
 class EntityCollection {}
 
+/**
+ * @template TElement of Entity
+ * @extends EntityCollection<TElement>
+ */
+class EntitySearchResult extends EntityCollection {}
+
 /** @template-covariant TElement of Entity */
 class CovariantCollection {}
 
@@ -17,13 +23,15 @@ class EntityRepository {}
 
 /**
  * @param EntityCollection<*> $star
+ * @param EntitySearchResult<*> $searchResult
  * @param CovariantCollection<*> $covariantStar
  */
-function doFoo(object $repository, EntityCollection $star, CovariantCollection $covariantStar, EntityCollection $raw): void
+function doFoo(object $repository, EntityCollection $star, EntitySearchResult $searchResult, CovariantCollection $covariantStar, EntityCollection $raw): void
 {
 	assert($repository instanceof EntityRepository);
 	anyRepository($repository);
 	anyCollection($star);
+	anyCollection($searchResult);
 	anyCovariantCollection($covariantStar);
 	anyCollection($raw);
 

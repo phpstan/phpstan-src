@@ -5,11 +5,12 @@
  * Declared as PHPStan\Type\Generic\GenericObjectType itself at activation,
  * extending the native ObjectType: not final (the PHP
  * TemplateGenericObjectType extends it, calling parent::__construct() and
- * overriding recreate()). State is the twin's three promoted constructor
+ * overriding recreate()). State is the twin's five promoted constructor
  * properties — `private array $types`, `private ?ClassReflection
  * $classReflection` (its own, distinct from ObjectType's private slot of
- * the same name) and `private array $variances` — declared typed property
- * slots following the parent's ten. Every parent:: call goes to the C++
+ * the same name), `private array $variances`, `private ?StrictMixedTraverser
+ * $strictMixedTraverser` and `private ?self $writtenType` — declared typed
+ * property slots following the parent's ten. Every parent:: call goes to the C++
  * bodies ObjectType.cpp exports; every `$this->method()` through the
  * object's class entry with a direct C++ call when the object's method is
  * the native one.
@@ -46,10 +47,13 @@ zend_class_entry *pt_ce_generic_object_type = nullptr;
 #define PT_GOT_PROP_TYPES ptdecl::GenericObjectType::slot::types
 #define PT_GOT_PROP_CLASS_REFLECTION ptdecl::GenericObjectType::slot::classReflection
 #define PT_GOT_PROP_VARIANCES ptdecl::GenericObjectType::slot::variances
+#define PT_GOT_PROP_STRICT_MIXED_TRAVERSER ptdecl::GenericObjectType::slot::strictMixedTraverser
+#define PT_GOT_PROP_WRITTEN_TYPE ptdecl::GenericObjectType::slot::writtenType
 
 /* the handlers the $this-dispatch fast paths identify */
 static void ZEND_FASTCALL gotGetClassReflection(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotGetTypes(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL gotGetWrittenType(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotRecreate(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotGetUnresolvedPropertyPrototype(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL gotGetUnresolvedInstancePropertyPrototype(INTERNAL_FUNCTION_PARAMETERS);
@@ -95,14 +99,18 @@ public:
 
 	/* __construct(string $mainType, private array $types, ?Type
 	 * $subtractedType = null, private ?ClassReflection $classReflection =
-	 * null, private array $variances = []): the promoted properties first
-	 * (as the engine assigns them), then parent::__construct(); every
-	 * argument borrowed, NULL for null / a default */
-	void construct(zend_string *mainType, zval *types, zval *subtractedType, zval *classReflection, zval *variances)
+	 * null, private array $variances = [], private ?StrictMixedTraverser
+	 * $strictMixedTraverser = null, private ?self $writtenType = null): the
+	 * promoted properties first (as the engine assigns them), then
+	 * parent::__construct(); every argument borrowed, NULL for null / a
+	 * default */
+	void construct(zend_string *mainType, zval *types, zval *subtractedType, zval *classReflection, zval *variances, zval *strictMixedTraverser = NULL, zval *writtenType = NULL)
 	{
 		writeSlot(PT_GOT_PROP_TYPES, zv::Val::copyOf(zv::Ref(types)));
 		writeSlot(PT_GOT_PROP_CLASS_REFLECTION, classReflection == NULL || Z_TYPE_P(classReflection) != IS_OBJECT ? zv::Val::null() : zv::Val::copyOf(zv::Ref(classReflection)));
 		writeSlot(PT_GOT_PROP_VARIANCES, variances == NULL ? zv::Val(zv::Arr::empty()) : zv::Val::copyOf(zv::Ref(variances)));
+		writeSlot(PT_GOT_PROP_STRICT_MIXED_TRAVERSER, strictMixedTraverser == NULL ? zv::Val::null() : zv::Val::copyOf(zv::Ref(strictMixedTraverser)));
+		writeSlot(PT_GOT_PROP_WRITTEN_TYPE, writtenType == NULL ? zv::Val::null() : zv::Val::copyOf(zv::Ref(writtenType)));
 		pt_object_type_construct(self, mainType, subtractedType, classReflection);
 	}
 
@@ -157,6 +165,11 @@ public:
 		return slot;
 	}
 
+	/* $this->strictMixedTraverser / $this->writtenType (borrowed, IS_NULL or
+	 * IS_OBJECT); NULL with an Error pending when uninitialized */
+	[[nodiscard]] zval *strictMixedTraverser() const { return pt_typed_slot(self, PT_GOT_PROP_STRICT_MIXED_TRAVERSER, pt_ce_generic_object_type, "strictMixedTraverser"); }
+	[[nodiscard]] zval *writtenType() const { return pt_typed_slot(self, PT_GOT_PROP_WRITTEN_TYPE, pt_ce_generic_object_type, "writtenType"); }
+
 	/* }}} */
 
 	/* parent::describe($level) . '<' . the projected type arguments . '>';
@@ -209,6 +222,14 @@ public:
 		smart_str_0(&description);
 		return zv::Val::adoptString(description.s);
 	}
+	/* protected; UNDEF = pending exception */
+	zv::Val describeAdditionalCacheKey() const
+	{
+		zval *strictMixedTraverser = this->strictMixedTraverser();
+		if (UNEXPECTED(strictMixedTraverser == NULL)) return zv::Val();
+		return Z_TYPE_P(strictMixedTraverser) == IS_OBJECT ? zv::Val::string("strict-mixed", sizeof("strict-mixed") - 1) : zv::Val::string("", 0);
+	}
+
 
 	/* a GenericObjectType equal as an ObjectType with pairwise equal type
 	 * arguments and variances; false with an exception pending */
@@ -390,7 +411,9 @@ public:
 
 		zv::Val className = thisGetClassName();
 		if (UNEXPECTED(className.isUndef())) return zv::Val();
-		zv::Val ancestor = pt_type_call(Z_OBJ_P(type), PT_LC("getancestorwithclassname"), 1, className.raw());
+		zv::Val written = zv::Ref(type).instanceOf(pt_ce_generic_object_type) ? GenericObjectType(Z_OBJ_P(type)).thisGetWrittenType() : zv::Val::copyOf(zv::Ref(type));
+		if (UNEXPECTED(written.isUndef())) return zv::Val();
+		zv::Val ancestor = pt_type_call(Z_OBJ_P(written.raw()), PT_LC("getancestorwithclassname"), 1, className.raw());
 		if (UNEXPECTED(ancestor.isUndef())) return zv::Val();
 		if (ancestor.isNull()) return nakedSuperTypeOf;
 		if (!zv::Ref(ancestor.raw()).instanceOf(pt_ce_generic_object_type)) {
@@ -456,6 +479,8 @@ public:
 		if (UNEXPECTED(variances == NULL)) return zv::Val();
 		zval *ancestorVariances = variancesOf(ancestorObject);
 		if (UNEXPECTED(ancestorVariances == NULL)) return zv::Val();
+		zval *strictMixedTraverser = this->strictMixedTraverser();
+		if (UNEXPECTED(strictMixedTraverser == NULL)) return zv::Val();
 
 		zv::Arr results = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(typeList.raw())) * 2);
 		for (zv::ArrayEntry entry : zv::ArrRef(typeList.raw())) {
@@ -480,12 +505,31 @@ public:
 			if (UNEXPECTED(ancestorVariance.isUndef())) return zv::Val();
 			bool invariant;
 			if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(thisVariance.raw()), PT_LC("invariant"), 0, NULL, invariant))) return zv::Val();
+			zv::Val positionVariance = invariant ? pt_type_call(templateType.asObject(), PT_LC("getvariance"), 0, NULL) : zv::Val::copyOf(zv::Ref(thisVariance.raw()));
+			if (UNEXPECTED(positionVariance.isUndef())) return zv::Val();
+			bool positionInvariant;
+			if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("invariant"), 0, NULL, positionInvariant))) return zv::Val();
+			zv::Val comparedThisType = zv::Val::copyOf(zv::Ref(thisType));
+			zv::Val comparedAncestorType = zv::Val::copyOf(zv::Ref(ancestorType));
+			if (positionInvariant && !zv::Ref(thisType).instanceOf(pt_ce_strict_mixed_type) && !zv::Ref(ancestorType).instanceOf(pt_ce_mixed_type)) {
+				// compared with equals(), to which a nested strict mixed is not mixed
+				zv::Val thisWritten = thisGetWrittenType();
+				if (UNEXPECTED(thisWritten.isUndef())) return zv::Val();
+				zval *writtenTypes = typesOf(Z_OBJ_P(thisWritten.raw()));
+				if (UNEXPECTED(writtenTypes == NULL)) return zv::Val();
+				comparedThisType = readKey(Z_ARRVAL_P(writtenTypes), entry);
+			} else if (Z_TYPE_P(strictMixedTraverser) == IS_OBJECT) {
+				bool isStarProjection;
+				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(ancestorVariance.raw()), PT_LC("bivariant"), 0, NULL, isStarProjection))) return zv::Val();
+				if (!isStarProjection) comparedAncestorType = mapTypeArgument(strictMixedTraverser, ancestorType, type, classReflection.raw(), templateType);
+			}
+			if (UNEXPECTED(comparedThisType.isUndef() || comparedAncestorType.isUndef())) return zv::Val();
 			zv::Val validVariance;
 			if (!invariant) {
-				zv::Args args{templateType.raw(), thisType, ancestorType, strictVariance};
+				zv::Args args{templateType.raw(), comparedThisType.raw(), comparedAncestorType.raw(), strictVariance};
 				validVariance = pt_type_call(Z_OBJ_P(thisVariance.raw()), PT_LC("isvalidvariance"), 4, args);
 			} else {
-				zv::Args args{thisType, ancestorType, strictVariance};
+				zv::Args args{comparedThisType.raw(), comparedAncestorType.raw(), strictVariance};
 				validVariance = pt_type_call(templateType.asObject(), PT_LC("isvalidvariance"), 3, args);
 			}
 			if (UNEXPECTED(validVariance.isUndef())) return zv::Val();
@@ -501,15 +545,9 @@ public:
 				bool ancestorBivariant;
 				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(ancestorVariance.raw()), PT_LC("bivariant"), 0, NULL, ancestorBivariant))) return zv::Val();
 				if (ancestorBivariant) {
-					zv::Val positionVariance = zv::Val::copyOf(zv::Ref(thisVariance.raw()));
-					if (invariant) {
-						positionVariance = pt_type_call(templateType.asObject(), PT_LC("getvariance"), 0, NULL);
-						if (UNEXPECTED(positionVariance.isUndef())) return zv::Val();
-					}
-					bool positionCovariant, positionContravariant, positionInvariant;
+					bool positionCovariant, positionContravariant;
 					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("covariant"), 0, NULL, positionCovariant))) return zv::Val();
 					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("contravariant"), 0, NULL, positionContravariant))) return zv::Val();
-					if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(positionVariance.raw()), PT_LC("invariant"), 0, NULL, positionInvariant))) return zv::Val();
 					if (positionCovariant) {
 						zv::Val boundResult = pt_type_op(Z_OBJ_P(thisType), PT_OP_IS_SUPER_TYPE_OF, 1, ancestorType);
 						if (UNEXPECTED(boundResult.isUndef())) return zv::Val();
@@ -555,6 +593,26 @@ public:
 		}
 
 		return result;
+	}
+
+	/* $strictMixedTraverser->mapTypeArgument($ancestorType, $type,
+	 * $classReflection->getName(), $templateType->getName()); UNDEF = pending
+	 * exception */
+	static zv::Val mapTypeArgument(zval *strictMixedTraverser, zval *ancestorType, zval *type, zval *classReflection, zv::Ref templateType)
+	{
+		zv::Val className = pt_type_call(Z_OBJ_P(classReflection), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(className.isUndef())) return zv::Val();
+		zv::Val templateTypeName = pt_type_call(templateType.asObject(), PT_LC("getname"), 0, NULL);
+		if (UNEXPECTED(templateTypeName.isUndef())) return zv::Val();
+		zv::Args args{ancestorType, type, className.raw(), templateTypeName.raw()};
+		return pt_type_call(Z_OBJ_P(strictMixedTraverser), PT_LC("maptypeargument"), 4, args);
+	}
+
+	zv::Val getWrittenType() const
+	{
+		zval *writtenType = this->writtenType();
+		if (UNEXPECTED(writtenType == NULL)) return zv::Val();
+		return Z_TYPE_P(writtenType) == IS_OBJECT ? zv::Val::copyOf(zv::Ref(writtenType)) : thisValue();
 	}
 
 	/* the constructor's reflection, else the provider's parameterized with
@@ -1044,6 +1102,7 @@ private:
 	}
 
 	zv::Val thisGetClassReflection() const { return thisCall(PT_LC("getclassreflection"), gotGetClassReflection, 0, NULL, [&]() { return getClassReflection(); }); }
+	zv::Val thisGetWrittenType() const { return thisCall(PT_LC("getwrittentype"), gotGetWrittenType, 0, NULL, [&]() { return getWrittenType(); }); }
 	zv::Val thisGetTypes() const { return thisCall(PT_LC("gettypes"), gotGetTypes, 0, NULL, [&]() { return getTypes(); }); }
 
 	/* $this->recreate($this->getClassName(), $types, $subtractedType, $variances)
@@ -1197,6 +1256,7 @@ static void pt_got_value_of(INTERNAL_FUNCTION_PARAMETERS, zv::Val (GenericObject
 
 static void ZEND_FASTCALL gotGetClassReflection(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getClassReflection); }
 static void ZEND_FASTCALL gotGetTypes(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getTypes); }
+static void ZEND_FASTCALL gotGetWrittenType(INTERNAL_FUNCTION_PARAMETERS) { pt_got_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::getWrittenType); }
 
 static void ZEND_FASTCALL gotRecreate(INTERNAL_FUNCTION_PARAMETERS)
 {
@@ -1227,17 +1287,28 @@ PT_MINIT_REGISTRATION(pt_register_generic_object_type)
 	/* promoted parameters' defaults never reach the properties without
 	 * the constructor: uninitialized, like the twin's */
 
+	/* seven parameters: zp::parse stops at six */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_string *mainType;
-		zval *types, *subtractedType = NULL, *classReflection = NULL, *variances = NULL;
-		if (!zp::parse<zp::Str, zp::Arr, zp::Opt<zp::TypeObjOrNull>, zp::Opt<zp::ObjOrNull>, zp::Opt<zp::Arr>>(execute_data, mainType, types, subtractedType, classReflection, variances)) RETURN_THROWS();
-		PT_THIS.construct(mainType, types, subtractedType, classReflection, variances);
+		zval *types, *subtractedType = NULL, *classReflection = NULL, *variances = NULL, *strictMixedTraverser = NULL, *writtenType = NULL;
+		ZEND_PARSE_PARAMETERS_START(2, 7)
+			Z_PARAM_STR(mainType)
+			Z_PARAM_ARRAY(types)
+			Z_PARAM_OPTIONAL
+			Z_PARAM_OBJECT_OF_CLASS_OR_NULL(subtractedType, pt_ce_type_interface())
+			Z_PARAM_OBJECT_OR_NULL(classReflection)
+			Z_PARAM_ARRAY(variances)
+			Z_PARAM_OBJECT_OR_NULL(strictMixedTraverser)
+			Z_PARAM_OBJECT_OF_CLASS_OR_NULL(writtenType, pt_ce_generic_object_type)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_THIS.construct(mainType, types, subtractedType, classReflection, variances, strictMixedTraverser, writtenType);
 	});
 
 	cls.method(sigs::describe, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_got_value_of(INTERNAL_FUNCTION_PARAM_PASSTHRU, &GenericObjectType::describe);
 	});
 	cls.op<PT_OP_DESCRIBE, &GenericObjectType::describe>();
+	cls.method<&GenericObjectType::describeAdditionalCacheKey>(sigs::describeAdditionalCacheKey);
 
 	cls.method<&GenericObjectType::equals, zp::TypeObj>(sigs::equals);
 	cls.op<PT_OP_EQUALS, &GenericObjectType::equals>();
@@ -1267,6 +1338,7 @@ PT_MINIT_REGISTRATION(pt_register_generic_object_type)
 	});
 	cls.op<PT_OP_HAS_OFFSET_VALUE_TYPE, &GenericObjectType::hasOffsetValueType>();
 
+	cls.method(sigs::getWrittenType, gotGetWrittenType);
 	cls.method(sigs::getClassReflection, gotGetClassReflection);
 	cls.op<PT_OP_GET_CLASS_REFLECTION, &GenericObjectType::getClassReflection>();
 

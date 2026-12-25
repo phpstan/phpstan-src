@@ -2743,6 +2743,7 @@ $objectOthers = static fn (string $object, string $generic, string $case): array
 	$r['anonymous case isSuperTypeOf'] = [$view($anonymousCase->isSuperTypeOf($subjects['caseFoo'])), $view($anonymousCase->isSuperTypeOf($subjects['enum'])), $view($subjects['caseFoo']->isSuperTypeOf($anonymousCase)), $view($subjects['enum']->isSuperTypeOf($anonymousCase))];
 	$r['anonymous case equals'] = [$anonymousCase->equals($subjects['caseFoo']), $subjects['caseFoo']->equals($anonymousCase)];
 	$r['anonymous case getEnumCases'] = $view($anonymousCase->getEnumCases());
+	$r['left-out type argument read from the parent'] = (new $objectClass(\RecursiveArrayIterator::class))->getMethod('current', $outOfClassScope)->getOnlyVariant()->getReturnType()->describe(\PHPStan\Type\VerbosityLevel::cache());
 	// the static caches reset: the answers must not change
 	$objectClass::resetCaches();
 	$r['after reset isSuperTypeOf'] = $view($subjects['throwable']->isSuperTypeOf($others['exception']));
@@ -7206,7 +7207,8 @@ $observations['native ' . \PHPStan\Rules\PhpDoc\UnresolvableTypeHelper::class] =
 // findTypeToCheck() over types handed in as TypeExprs, for the check*
 // combinations of the rule levels: the nullable and benevolent-union
 // leniency, the strict mixed mapping (top-level, in variant and invariant
-// generic arguments, behind a subtracted type), callables and closures whose
+// generic arguments, in iterables, left-out type arguments, star
+// projections, behind a subtracted type), callables and closures whose
 // return types are traversed, unknown classes, traits, class_exists()
 // scopes, filtered unions and the template-mixed intersection. The Types are
 // one implementation per process; the helper is the twin on one side and
@@ -7248,7 +7250,12 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 		'ArrayObject<int,mixed>' => $rlhGeneric(\ArrayObject::class, [$rlhInt, $rlhExplicitMixed]),
 		'ArrayObject<int,implicit>' => $rlhGeneric(\ArrayObject::class, [$rlhInt, $rlhImplicitMixed]),
 		'ArrayObject<int,T>' => $rlhGeneric(\ArrayObject::class, [$rlhInt, $rlhTemplateMixed]),
+		'ArrayObject<int,array<mixed>>' => $rlhGeneric(\ArrayObject::class, [$rlhInt, new \PHPStan\Type\ArrayType($rlhInt, $rlhExplicitMixed)]),
 		'ArrayObject<int,benevolent>' => $rlhGeneric(\ArrayObject::class, [$rlhInt, $rlhBenevolent]),
+		'ArrayObject without type arguments' => new \PHPStan\Type\ObjectType(\ArrayObject::class),
+		'ArrayIterator<covariant array-key,*>' => $rlhGeneric(\ArrayIterator::class, [$rlhBenevolent, $rlhExplicitMixed], null, [\PHPStan\Type\Generic\TemplateTypeVariance::createCovariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createBivariant()]),
+		'RecursiveArrayIterator<*,int>' => $rlhGeneric(\RecursiveArrayIterator::class, [$rlhExplicitMixed, $rlhInt], null, [\PHPStan\Type\Generic\TemplateTypeVariance::createBivariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()]),
+		'iterable<int,int>' => new \PHPStan\Type\IterableType($rlhInt, $rlhInt),
 		'Traversable<int,mixed>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhExplicitMixed]),
 		'Traversable<int,?int>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhNullableInt]),
 		'Traversable<int,int>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhInt]),
@@ -7365,6 +7372,9 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 		return $type->isInteger()->yes();
 	});
 	$r['criteria asked'] = $rlhAsked;
+	foreach (['ArrayObject<int,int>', 'iterable<int,int>'] as $typeName) {
+		$r["strict $typeName in caches"] = \PHPStan\Type\TypeTraverser::map($rlhTypes[$typeName], new \PHPStan\Type\Traverser\StrictMixedTraverser(true, true))->describe(\PHPStan\Type\VerbosityLevel::cache());
+	}
 	foreach ($r as $key => $value) {
 		$observations["rule level helper $key"] = $value;
 	}

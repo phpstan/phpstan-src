@@ -1,0 +1,9 @@
+{
+	"name": "test/dev",
+	"version": "1.0.0",
+	"autoload": {
+		"psr-4": {
+			"Test\\Dev\\": "src/"
+		}
+	}
+}

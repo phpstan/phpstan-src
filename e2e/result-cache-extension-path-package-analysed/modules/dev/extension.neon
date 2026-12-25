@@ -1,0 +1,5 @@
+services:
+	-
+		class: Test\Dev\MyRule
+		tags:
+			- phpstan.rules.rule

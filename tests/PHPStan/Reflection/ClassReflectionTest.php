@@ -335,15 +335,17 @@ class ClassReflectionTest extends PHPStanTestCase
 		];
 	}
 
-	#[RequiresPhp('>= 8.1.0')]
 	public function testEnumIsFinal(): void
 	{
 		$reflectionProvider = self::createReflectionProvider();
 		$enum = $reflectionProvider->getClass('PHPStan\Fixture\TestEnum');
 		$this->assertTrue($enum->isEnum());
 
-		// @phpstan-ignore-next-line Exact error differs on PHP 7.4 and others
-		$this->assertInstanceOf('ReflectionEnum', $enum->getNativeReflection());
+		if (PHP_VERSION_ID >= 80100) {
+			$this->assertInstanceOf('PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum', $enum->getNativeReflection());
+		} else {
+			$this->assertInstanceOf('PHPStan\BetterReflection\Reflection\Adapter\ReflectionClass', $enum->getNativeReflection());
+		}
 		$this->assertTrue($enum->isFinal());
 		$this->assertTrue($enum->isFinalByKeyword());
 	}

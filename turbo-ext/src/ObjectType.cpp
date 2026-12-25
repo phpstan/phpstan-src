@@ -1062,7 +1062,17 @@ public:
 		if (thisInterface) {
 			bool thatFinalByKeyword;
 			if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isfinalbykeyword"), 0, NULL, thatFinalByKeyword))) return zv::Val();
-			if (!thatFinalByKeyword) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
+			if (!thatFinalByKeyword) {
+				bool thatInterface;
+				if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isinterface"), 0, NULL, thatInterface))) return zv::Val();
+				if (!thatInterface) {
+					/* only enums can implement UnitEnum */
+					bool thisUnitEnum;
+					if (UNEXPECTED(!reflectionIs(thisReflection, PT_LC("UnitEnum"), thisUnitEnum))) return zv::Val();
+					if (thisUnitEnum) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
+				}
+				return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
+			}
 		}
 
 		bool thatInterface;
@@ -1070,7 +1080,12 @@ public:
 		if (thatInterface) {
 			bool thisFinalByKeyword;
 			if (UNEXPECTED(!pt_type_call_bool(thisReflection, PT_LC("isfinalbykeyword"), 0, NULL, thisFinalByKeyword))) return zv::Val();
-			if (!thisFinalByKeyword) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
+			if (!thisFinalByKeyword) {
+				bool thatUnitEnum;
+				if (UNEXPECTED(!reflectionIs(thatReflection, PT_LC("UnitEnum"), thatUnitEnum))) return zv::Val();
+				if (thatUnitEnum) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
+				return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
+			}
 		}
 
 		return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));

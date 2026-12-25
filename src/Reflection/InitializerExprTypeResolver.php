@@ -1587,7 +1587,7 @@ final class InitializerExprTypeResolver
 				continue;
 			}
 
-			if (PHP_VERSION_ID < 80000) {
+			if (PHP_VERSION_ID < 80100) {
 				$nativeClassReflection = $constantClassReflection->getNativeReflection();
 				if ($nativeClassReflection->isEnum()) {
 					$reflectionConstant = $nativeClassReflection->getReflectionConstant($constantName);

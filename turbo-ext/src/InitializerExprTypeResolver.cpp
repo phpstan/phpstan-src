@@ -2922,7 +2922,7 @@ public:
 						types.push(zv::Val::adopt(enumCase));
 						continue;
 					}
-				} else if (PHP_VERSION_ID < 80000) {
+				} else if (PHP_VERSION_ID < 80100) {
 					IETR_VAL(nativeClassReflection, callOn(constantClassReflection.raw(), mGetNativeReflection));
 					IETR_VAL(nativeIsEnum, callOn(nativeClassReflection.raw(), mIsEnum));
 					if (zend_is_true(nativeIsEnum.raw())) {

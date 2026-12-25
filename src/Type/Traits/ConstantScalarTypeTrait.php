@@ -85,6 +85,10 @@ trait ConstantScalarTypeTrait
 			return $otherType->isGreaterThan($this, $phpVersion);
 		}
 
+		if ($this->isBoolean()->yes() && $otherType->getEnumCaseObject() !== null) {
+			return TrinaryLogic::createFromBoolean($phpVersion->getVersionId() >= 80500 && $this->isFalse()->yes());
+		}
+
 		return TrinaryLogic::createMaybe();
 	}
 
@@ -97,6 +101,10 @@ trait ConstantScalarTypeTrait
 
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isGreaterThanOrEqual($this, $phpVersion);
+		}
+
+		if ($this->isBoolean()->yes() && $otherType->getEnumCaseObject() !== null) {
+			return TrinaryLogic::createFromBoolean($phpVersion->getVersionId() >= 80500);
 		}
 
 		return TrinaryLogic::createMaybe();

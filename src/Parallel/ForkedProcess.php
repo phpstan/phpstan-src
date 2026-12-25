@@ -21,13 +21,13 @@ use function pcntl_wexitstatus;
 use function pcntl_wifexited;
 use function pcntl_wifsignaled;
 use function pcntl_wtermsig;
+use function posix_kill;
 use function rewind;
 use function stream_get_contents;
 use function tmpfile;
-use function posix_kill;
-use const WNOHANG;
-use const SIGTERM;
 use const SIGKILL;
+use const SIGTERM;
+use const WNOHANG;
 
 /**
  * Parallel worker backed by pcntl_fork(): the worker is forked from the
@@ -49,7 +49,9 @@ final class ForkedProcess extends ProcessBase
 	private $stdErr = null;
 
 	private ?TimerInterface $waitTimer = null;
+
 	private ?TimerInterface $terminateTimer = null;
+
 	private ?int $pid = null;
 
 	/**
@@ -209,6 +211,10 @@ final class ForkedProcess extends ProcessBase
 	public function quit(): void
 	{
 		$this->endConnection();
+	}
+
+	protected function terminateProcess(): void
+	{
 		if ($this->pid === null) {
 			return;
 		}
@@ -226,10 +232,12 @@ final class ForkedProcess extends ProcessBase
 
 	private function cancelShutdownTimers(): void
 	{
-		if ($this->terminateTimer !== null) {
-			$this->loop->cancelTimer($this->terminateTimer);
-			$this->terminateTimer = null;
+		if ($this->terminateTimer === null) {
+			return;
 		}
+
+		$this->loop->cancelTimer($this->terminateTimer);
+		$this->terminateTimer = null;
 	}
 
 	private function cancelWaitTimer(): void

@@ -5,11 +5,14 @@ namespace PHPStan\Parallel;
 use PHPStan\ShouldNotHappenException;
 use React\ChildProcess\Process;
 use React\EventLoop\LoopInterface;
+use React\EventLoop\TimerInterface;
 use Throwable;
+use function defined;
 use function fclose;
 use function rewind;
 use function stream_get_contents;
 use function tmpfile;
+use const SIGKILL;
 
 /**
  * Parallel worker backed by a freshly spawned PHP process (react/child-process).
@@ -21,6 +24,8 @@ final class SpawnedProcess extends ProcessBase
 {
 
 	private Process $process;
+
+	private ?TimerInterface $terminateTimer = null;
 
 	/** @var resource */
 	private $stdOut;
@@ -44,6 +49,7 @@ final class SpawnedProcess extends ProcessBase
 	 */
 	public function start(callable $onData, callable $onError, callable $onExit): void
 	{
+		$this->setCallbacks($onData, $onError);
 		$tmpStdOut = tmpfile();
 		if ($tmpStdOut === false) {
 			throw new ShouldNotHappenException('Failed creating temp file for stdout.');
@@ -58,10 +64,11 @@ final class SpawnedProcess extends ProcessBase
 			1 => $this->stdOut,
 			2 => $this->stdErr,
 		]);
+		$this->startTimeout();
 		$this->process->start($this->loop);
-		$this->setCallbacks($onData, $onError);
 		$this->process->on('exit', function ($exitCode, $termSignal) use ($onExit): void {
 			$this->cancelTimer();
+			$this->cancelShutdownTimers();
 
 			$output = '';
 			rewind($this->stdOut);
@@ -88,6 +95,32 @@ final class SpawnedProcess extends ProcessBase
 		}
 
 		$this->endConnection();
+	}
+
+	protected function terminateProcess(): void
+	{
+		if (!$this->process->isRunning()) {
+			return;
+		}
+
+		$this->process->terminate();
+		$this->terminateTimer = $this->loop->addTimer(1.0, function (): void {
+			if (!$this->process->isRunning() || !defined('SIGKILL')) {
+				return;
+			}
+
+			$this->process->terminate(SIGKILL);
+		});
+	}
+
+	private function cancelShutdownTimers(): void
+	{
+		if ($this->terminateTimer === null) {
+			return;
+		}
+
+		$this->loop->cancelTimer($this->terminateTimer);
+		$this->terminateTimer = null;
 	}
 
 }

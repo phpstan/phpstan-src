@@ -27,9 +27,9 @@ PT_MINIT_REGISTRATION(pt_register_php_file_cleaner)
 {
 	reg::Class cls("PHPStan\\Reflection\\BetterReflection\\SourceLocator\\PhpFileCleaner");
 	ptdecl::PhpFileCleaner::declareClass(cls);
+	cls.privateClassConstantString("NEXT_STOP_REGEX", R"re(~[{}"']|\?>|<<<|/[/*]|\b(?<![\$:>])(?:class|interface|trait|enum|c(?i:onst)|d(?i:efine))~)re");
 	/* the twin's scanner state; the native clean() keeps its own in the C++
-	 * scanner, so the properties stay at their defaults ($rejectChars,
-	 * which the twin's constructor computes, uninitialized) */
+	 * scanner, so the properties stay at their defaults */
 	ptdecl::PhpFileCleaner::declareProperties(cls);
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {

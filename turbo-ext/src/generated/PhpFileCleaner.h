@@ -11,10 +11,9 @@ namespace ptdecl::PhpFileCleaner {
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
 inline constexpr uint32_t typeConfig = 0;
-inline constexpr uint32_t rejectChars = 1;
-inline constexpr uint32_t contents = 2;
-inline constexpr uint32_t len = 3;
-inline constexpr uint32_t index = 4;
+inline constexpr uint32_t contents = 1;
+inline constexpr uint32_t len = 2;
+inline constexpr uint32_t index = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -26,7 +25,6 @@ inline void declareClass(reg::Class &cls)
 inline void declareProperties(reg::Class &cls)
 {
 	cls.property("typeConfig", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
-	cls.property("rejectChars", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_STRING);
 	cls.typedStringProperty("contents", ZEND_ACC_PRIVATE, "");
 	cls.property("len", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedLong, 0);
 	cls.property("index", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedLong, 0);

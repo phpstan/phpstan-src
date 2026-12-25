@@ -21,5 +21,7 @@ is_writeable = "is_writeable"
 [default.extend-words]
 # override false-positives
 Excluder = "Excluder"
+# in-regex false-positives
+efine = "efine"
 # English ordinal suffix ("2nd"), from the "S" date format
 nd = "nd"

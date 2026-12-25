@@ -23,8 +23,9 @@
 #include <string>
 #include <vector>
 
-/* The twin's $rejectChars: '{}?"\'</d' plus the first byte of each type
- * keyword. Built once at static-init time so the scan loop is a table read. */
+/* The first bytes of what the twin's NEXT_STOP_REGEX looks for. The scan stops
+ * at some bytes the twin skips; it only copies them then. Built once at
+ * static-init time so the scan loop is a table read. */
 static const struct RejectTable {
 	bool bytes[256];
 

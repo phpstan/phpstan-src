@@ -15,6 +15,7 @@ use Symfony\Component\Console\Output\OutputInterface;
 use function is_array;
 use function is_bool;
 use function is_string;
+use const DIRECTORY_SEPARATOR;
 
 final class WorkerCommand extends Command
 {
@@ -151,6 +152,7 @@ final class WorkerCommand extends Command
 				$identifier,
 				$tmpFile,
 				$insteadOfFile,
+				DIRECTORY_SEPARATOR !== '\\',
 			);
 		} catch (InceptionNotSuccessfulException) {
 			// a deferred bootstrap file failed - its error is already printed

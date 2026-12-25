@@ -223,7 +223,7 @@ final class ClassLikeHandler implements StmtHandler
 
 		return $this->classReflectionFactory->create(
 			$betterReflectionClass->getName(),
-			$betterReflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80000
+			$betterReflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80100
 				? new \PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum($betterReflectionClass)
 				: new ReflectionClass($betterReflectionClass),
 			null,

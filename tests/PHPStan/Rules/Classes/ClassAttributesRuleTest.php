@@ -18,6 +18,8 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\RequiresPhp;
+use function sprintf;
+use const PHP_VERSION_ID;
 
 /**
  * @extends RuleTestCase<ClassAttributesRule>
@@ -215,7 +217,10 @@ class ClassAttributesRuleTest extends RuleTestCase
 				13,
 			],
 			[
-				'Attribute class Deprecated cannot be used with enum DeprecatedAttrOnClass\Baz.',
+				sprintf(
+					'Attribute class Deprecated cannot be used with %s DeprecatedAttrOnClass\Baz.',
+					PHP_VERSION_ID >= 80100 ? 'enum' : 'class',
+				),
 				19,
 			],
 		]);

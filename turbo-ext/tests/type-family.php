@@ -7207,8 +7207,8 @@ $observations['native ' . \PHPStan\Rules\PhpDoc\UnresolvableTypeHelper::class] =
 // findTypeToCheck() over types handed in as TypeExprs, for the check*
 // combinations of the rule levels: the nullable and benevolent-union
 // leniency, the strict mixed mapping (top-level, in variant and invariant
-// generic arguments, left-out type arguments, star projections, behind a
-// subtracted type), callables and closures whose
+// generic arguments, in iterables, left-out type arguments, star
+// projections, behind a subtracted type), callables and closures whose
 // return types are traversed, unknown classes, traits, class_exists()
 // scopes, filtered unions and the template-mixed intersection. The Types are
 // one implementation per process; the helper is the twin on one side and
@@ -7255,6 +7255,7 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 		'ArrayObject without type arguments' => new \PHPStan\Type\ObjectType(\ArrayObject::class),
 		'ArrayIterator<covariant array-key,*>' => $rlhGeneric(\ArrayIterator::class, [$rlhBenevolent, $rlhExplicitMixed], null, [\PHPStan\Type\Generic\TemplateTypeVariance::createCovariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createBivariant()]),
 		'RecursiveArrayIterator<*,int>' => $rlhGeneric(\RecursiveArrayIterator::class, [$rlhExplicitMixed, $rlhInt], null, [\PHPStan\Type\Generic\TemplateTypeVariance::createBivariant(), \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant()]),
+		'iterable<int,int>' => new \PHPStan\Type\IterableType($rlhInt, $rlhInt),
 		'Traversable<int,mixed>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhExplicitMixed]),
 		'Traversable<int,?int>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhNullableInt]),
 		'Traversable<int,int>' => $rlhGeneric(\Traversable::class, [$rlhInt, $rlhInt]),
@@ -7371,7 +7372,7 @@ $observations['native ' . \PHPStan\Rules\RuleLevelHelper::class] = (new Reflecti
 		return $type->isInteger()->yes();
 	});
 	$r['criteria asked'] = $rlhAsked;
-	foreach (['ArrayObject<int,int>'] as $typeName) {
+	foreach (['ArrayObject<int,int>', 'iterable<int,int>'] as $typeName) {
 		$r["strict $typeName in caches"] = \PHPStan\Type\TypeTraverser::map($rlhTypes[$typeName], new \PHPStan\Type\Traverser\StrictMixedTraverser(true, true))->describe(\PHPStan\Type\VerbosityLevel::cache());
 	}
 	foreach ($r as $key => $value) {

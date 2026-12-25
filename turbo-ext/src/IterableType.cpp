@@ -4,10 +4,11 @@
  * Declared as PHPStan\Type\IterableType itself at activation: not final
  * (the PHP TemplateIterableType extends it — its constructor calls
  * parent::__construct(), so the constructor is a proper method),
- * implementing PHPStan\Type\CompoundType. State is the twin's two promoted
- * `private Type $keyType` / `private Type $itemType`, declared typed
- * property slots in the twin's declaration order, so the std object
- * handlers do GC/clone and a subclass's own properties follow them.
+ * implementing PHPStan\Type\CompoundType. State is the twin's three promoted
+ * `private Type $keyType` / `private Type $itemType` / `private
+ * ?StrictMixedTraverser $strictMixedTraverser`, declared typed property slots
+ * in the twin's declaration order, so the std object handlers do GC/clone and
+ * a subclass's own properties follow them.
  *
  * Every `$this->method()` the twin makes goes through the object's class
  * entry — a subclass may have overridden it (TemplateIterableType's
@@ -42,12 +43,16 @@ class IterableType
 public:
 	explicit IterableType(zend_object *self) : self(self) {}
 
-	/* __construct(private Type $keyType, private Type $itemType); both
-	 * borrowed */
-	void construct(zval *keyType, zval *itemType)
+	/* __construct(private Type $keyType, private Type $itemType, private
+	 * ?StrictMixedTraverser $strictMixedTraverser = null); borrowed, NULL for
+	 * null */
+	void construct(zval *keyType, zval *itemType, zval *strictMixedTraverser)
 	{
 		writeSlot(slots::keyType, keyType);
 		writeSlot(slots::itemType, itemType);
+		zval null;
+		ZVAL_NULL(&null);
+		writeSlot(slots::strictMixedTraverser, strictMixedTraverser == NULL ? &null : strictMixedTraverser);
 	}
 
 	/* new self($keyType, $itemType) — exactly the class, as the twin's
@@ -56,7 +61,7 @@ public:
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_iterable_type) != SUCCESS)) return zv::Val();
-		IterableType(Z_OBJ(object)).construct(keyType, itemType);
+		IterableType(Z_OBJ(object)).construct(keyType, itemType, NULL);
 		if (UNEXPECTED(EG(exception))) {
 			zval_ptr_dtor(&object);
 			return zv::Val();
@@ -111,17 +116,18 @@ public:
 		zend_long iterable = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isiterable"), 0, NULL);
 		if (UNEXPECTED(iterable < 0)) return zv::Val();
 		if (iterable == PT_TRI_YES) {
+			zv::Val theirValue = mapTypeArgument(pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL), type, PT_LC("TValue"));
+			if (UNEXPECTED(theirValue.isUndef())) return zv::Val();
+			zv::Val theirKey = mapTypeArgument(pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL), type, PT_LC("TKey"));
+			if (UNEXPECTED(theirKey.isUndef())) return zv::Val();
+
 			zv::Val ownValue = thisIterableValueType();
 			if (UNEXPECTED(ownValue.isUndef())) return zv::Val();
-			zv::Val theirValue = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
-			if (UNEXPECTED(theirValue.isUndef())) return zv::Val();
 			zv::Args args{theirValue.raw(), strictTypes};
 			zv::Val result = callObject(ownValue.raw(), PT_LC("accepts"), 2, args);
 			if (UNEXPECTED(result.isUndef())) return zv::Val();
 			zv::Val ownKey = thisIterableKeyType();
 			if (UNEXPECTED(ownKey.isUndef())) return zv::Val();
-			zv::Val theirKey = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL);
-			if (UNEXPECTED(theirKey.isUndef())) return zv::Val();
 			ZVAL_COPY_VALUE(&args[0], theirKey.raw());
 			zv::Val keyResult = callObject(ownKey.raw(), PT_LC("accepts"), 2, args);
 			if (UNEXPECTED(keyResult.isUndef())) return zv::Val();
@@ -134,6 +140,23 @@ public:
 			return pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
 		}
 		return pt_type_accepts_result(PT_TRI_NO);
+	}
+
+	/* $this->strictMixedTraverser->mapTypeArgument($typeArgument, $type,
+	 * Traversable::class, $templateTypeName) when there is a traverser, the
+	 * type argument otherwise; UNDEF = pending exception (also for an UNDEF
+	 * $typeArgument) */
+	zv::Val mapTypeArgument(zv::Val typeArgument, zval *type, const char *templateTypeName, size_t len) const
+	{
+		if (UNEXPECTED(typeArgument.isUndef())) return zv::Val();
+		zval *strictMixedTraverser = slot(self, slots::strictMixedTraverser, "strictMixedTraverser");
+		if (UNEXPECTED(strictMixedTraverser == NULL)) return zv::Val();
+		if (Z_TYPE_P(strictMixedTraverser) != IS_OBJECT) return typeArgument;
+
+		zv::Val ancestorClassName = zv::Val::string(PT_LC("Traversable"));
+		zv::Val templateTypeNameZv = zv::Val::string(templateTypeName, len);
+		zv::Args args{typeArgument.raw(), type, ancestorClassName.raw(), templateTypeNameZv.raw()};
+		return pt_type_call(Z_OBJ_P(strictMixedTraverser), PT_LC("maptypeargument"), 4, args);
 	}
 
 	/* the CompoundType callback; else the type's iterability combined with
@@ -290,6 +313,21 @@ public:
 	{
 		zval *k = keyType();
 		if (UNEXPECTED(k == NULL)) return zv::Val();
+		pt_verbosity_case which;
+		if (UNEXPECTED(!pt_type_verbosity_case(level, which))) return zv::Val();
+		if (which == PT_VERBOSITY_CACHE) {
+			zval *strictMixedTraverser = slot(self, slots::strictMixedTraverser, "strictMixedTraverser");
+			if (UNEXPECTED(strictMixedTraverser == NULL)) return zv::Val();
+			if (Z_TYPE_P(strictMixedTraverser) == IS_OBJECT) {
+				zv::Val strictKey = callString(k, PT_LC("describe"), 1, level);
+				if (UNEXPECTED(strictKey.isUndef())) return zv::Val();
+				zval *strictItemType = itemType();
+				if (UNEXPECTED(strictItemType == NULL)) return zv::Val();
+				zv::Val strictItem = callString(strictItemType, PT_LC("describe"), 1, level);
+				if (UNEXPECTED(strictItem.isUndef())) return zv::Val();
+				return zv::Val::adoptString(zend_strpprintf(0, "strict-mixed-iterable<%s, %s>", ZSTR_VAL(Z_STR_P(strictKey.raw())), ZSTR_VAL(Z_STR_P(strictItem.raw()))));
+			}
+		}
 		bool isMixedKeyType;
 		if (UNEXPECTED(!isPlainMixed(k, level, isMixedKeyType))) return zv::Val();
 		zval *i = itemType();
@@ -850,7 +888,11 @@ PT_MINIT_REGISTRATION(pt_register_iterable_type)
 	/* mirrors getStringRefinement() */
 	cls.method(sigs::getStringRefinement, pt_type_null_handler);
 
-	cls.method<&IterableType::construct, zp::TypeObj, zp::TypeObj>(sigs::__construct);
+	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *keyType, *itemType, *strictMixedTraverser = NULL;
+		if (!zp::parse<zp::TypeObj, zp::TypeObj, zp::Opt<zp::ObjOrNull>>(execute_data, keyType, itemType, strictMixedTraverser)) RETURN_THROWS();
+		PT_THIS.construct(keyType, itemType, strictMixedTraverser);
+	});
 
 	cls.method(sigs::getKeyType, itGetKeyType);
 	cls.method(sigs::getItemType, itGetItemType);

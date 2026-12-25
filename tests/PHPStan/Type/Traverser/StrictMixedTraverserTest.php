@@ -5,6 +5,7 @@ namespace PHPStan\Type\Traverser;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\IntegerType;
+use PHPStan\Type\IterableType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
@@ -18,6 +19,7 @@ class StrictMixedTraverserTest extends PHPStanTestCase
 	public static function dataNotCachedAsOriginalType(): iterable
 	{
 		yield [new GenericObjectType(Traversable::class, [new IntegerType(), new IntegerType()])];
+		yield [new IterableType(new IntegerType(), new IntegerType())];
 	}
 
 	#[DataProvider('dataNotCachedAsOriginalType')]

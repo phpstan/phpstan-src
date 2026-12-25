@@ -4266,6 +4266,18 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 					'• Type TypeArgumentMixed\Queue<int> is not always the same as TQueue. It breaks the contract for some argument types, typically subtypes.
 • Type TQueue of TypeArgumentMixed\Queue<int> of parameter #1 of passed callable needs to be same or wider than parameter type TypeArgumentMixed\Queue<int> of accepting callable.',
 				],
+				[
+					'Parameter #1 $numbers of function TypeArgumentMixed\average expects iterable<int>, TypeArgumentMixed\MixedCollection given.',
+					106,
+				],
+				[
+					'Parameter #1 $list of function TypeArgumentMixed\index expects iterable<int, mixed>, TypeArgumentMixed\MixedCollection given.',
+					107,
+				],
+				[
+					'Parameter #1 $numbers of function TypeArgumentMixed\average expects iterable<int>, array<int, mixed> given.',
+					111,
+				],
 			]);
 		});
 	}

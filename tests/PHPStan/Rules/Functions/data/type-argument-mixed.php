@@ -65,3 +65,50 @@ function testGenerics($promises, PromiseQueue $untypedPromises, $queueOfPromises
 	total($traversable);
 	work($worker);
 }
+
+/** @implements \IteratorAggregate<mixed, mixed> */
+abstract class MixedCollection implements \IteratorAggregate {}
+
+/** @implements \IteratorAggregate<int, int> */
+abstract class NumberGenerator implements \IteratorAggregate
+{
+	abstract function getIterator(): \Generator;
+}
+
+/** @implements \IteratorAggregate<int, mixed> */
+abstract class NumberIterator implements \IteratorAggregate
+{
+	/** @return \ArrayIterator<int, int> */
+	abstract function getIterator(): \ArrayIterator;
+}
+
+/**
+ * @template T
+ * @implements \IteratorAggregate<int, array<T>>
+ */
+abstract class BatchCollection implements \IteratorAggregate {}
+
+/** @param iterable<int> $numbers */
+function average($numbers) {}
+
+/** @param iterable<array<int>> $batches */
+function averageAll($batches) {}
+
+/** @param iterable<int, mixed> $list */
+function index($list) {}
+
+/** @param iterable<Queue<Promise<mixed>>> $queues */
+function settleAll($queues) {}
+
+/** @param array<PromiseQueue<mixed>> $queues */
+function testIterables(MixedCollection $mixed, NumberGenerator $generator, NumberIterator $iterator, \SplFixedArray $untypedArray, \SplStack $untypedStack, BatchCollection $untypedBatches, $queues)
+{
+	average($mixed);
+	index($mixed);
+	average($generator);
+	average($iterator);
+	average($untypedArray);
+	average([$untypedStack->pop()]);
+	averageAll($untypedBatches);
+	settleAll($queues);
+}

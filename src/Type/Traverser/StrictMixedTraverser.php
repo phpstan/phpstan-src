@@ -6,6 +6,7 @@ use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\TemplateMixedType;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\IterableType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\StrictMixedType;
 use PHPStan\Type\Type;
@@ -56,6 +57,10 @@ final class StrictMixedTraverser implements TypeTraverserCallable
 			);
 		}
 
+		if ($strictType instanceof IterableType) {
+			return new IterableType($strictType->getKeyType(), $strictType->getItemType(), $this);
+		}
+
 		return $strictType;
 	}
 
@@ -64,7 +69,10 @@ final class StrictMixedTraverser implements TypeTraverserCallable
 	 */
 	public function mapTypeArgument(Type $typeArgument, Type $type, string $ancestorClassName, string $templateTypeName): Type
 	{
-		$writtenType = $typeArgument instanceof MixedType ? $type->getTemplateType($ancestorClassName, $templateTypeName) : $typeArgument;
+		$writtenType = $type->getTemplateType($ancestorClassName, $templateTypeName);
+		if (!$typeArgument instanceof MixedType && !$typeArgument->equals($writtenType)) {
+			$writtenType = $typeArgument;
+		}
 
 		// an implicit mixed marks a type argument nobody wrote
 		return TypeTraverser::map($writtenType, new self($this->checkExplicitMixed, false));

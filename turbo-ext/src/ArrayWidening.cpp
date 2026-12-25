@@ -90,6 +90,25 @@ public:
 		return values <= PT_CONSTANT_ARRAY_TYPE_BUILDER_ARRAY_COUNT_LIMIT ? 1 : 0;
 	}
 
+	/* 1 / 0, -1 = pending exception */
+	static int isAsBigAs(zval *type, zval *join)
+	{
+		zv::Val typeArrays = getArrays(type);
+		if (UNEXPECTED(typeArrays.isUndef())) return -1;
+		zv::Val joinArrays = getArrays(join);
+		if (UNEXPECTED(joinArrays.isUndef())) return -1;
+		if (countOf(typeArrays) < countOf(joinArrays)) return 0;
+
+		TypeList types, joins;
+		types.push_back(copyOf(type));
+		joins.push_back(copyOf(join));
+		zend_long typeValues = combinatorCountConstantArrayValueTypes(types);
+		if (UNEXPECTED(typeValues < 0)) return -1;
+		zend_long joinValues = combinatorCountConstantArrayValueTypes(joins);
+		if (UNEXPECTED(joinValues < 0)) return -1;
+		return typeValues >= joinValues ? 1 : 0;
+	}
+
 	/* -1 = pending exception */
 	static zend_long countShapes(TypeList &types)
 	{
@@ -190,6 +209,11 @@ int isWithinLimit(TypeList &types)
 	return ArrayWidening::isWithinLimit(types);
 }
 
+int isAsBigAs(zval *type, zval *join)
+{
+	return ArrayWidening::isAsBigAs(type, join);
+}
+
 zv::Val widenValueTypes(zval *array)
 {
 	return ArrayWidening::widenValueTypes(array);
@@ -239,6 +263,14 @@ PT_MINIT_REGISTRATION(pt_register_array_widening)
 		int within = ArrayWidening::isWithinLimit(types);
 		if (UNEXPECTED(within < 0)) RETURN_THROWS();
 		RETURN_BOOL(within == 1);
+	});
+
+	cls.method(sigs::isAsBigAs, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type, *join;
+		if (!zp::parse<zp::TypeObj, zp::TypeObj>(execute_data, type, join)) RETURN_THROWS();
+		int asBig = ArrayWidening::isAsBigAs(type, join);
+		if (UNEXPECTED(asBig < 0)) RETURN_THROWS();
+		RETURN_BOOL(asBig == 1);
 	});
 
 	cls.method(sigs::widenValueTypes, [](INTERNAL_FUNCTION_PARAMETERS) {

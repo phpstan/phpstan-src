@@ -496,13 +496,15 @@ class ConstantArrayType implements Type
 			return $this->iterableValueType;
 		}
 
-		$valueType = count($this->valueTypes) > 0 ? TypeCombinator::union(...$this->valueTypes) : new NeverType(true);
+		$valueTypes = $this->valueTypes;
+		$valueType = count($valueTypes) > 0 ? TypeCombinator::union(...$valueTypes) : new NeverType(true);
 		if ($this->isUnsealed()->yes() && $this->unsealed !== null) {
+			$valueTypes[] = $this->unsealed[1];
 			$valueType = TypeCombinator::union($valueType, $this->unsealed[1]);
 		}
 
 		// a join of every value, which a big shape makes too big to compute with
-		return $this->iterableValueType = TypeCombinator::widen($valueType);
+		return $this->iterableValueType = TypeCombinator::widenJoin($valueType, $valueTypes);
 	}
 
 	private function getKeyTypesUnion(): Type
@@ -1696,7 +1698,7 @@ class ConstantArrayType implements Type
 		}
 
 		if (count($matchingValueTypes) > 0) {
-			$type = TypeCombinator::widen(TypeCombinator::union(...$matchingValueTypes));
+			$type = TypeCombinator::widenJoin(TypeCombinator::union(...$matchingValueTypes), $matchingValueTypes);
 			if ($type instanceof ErrorType) {
 				return new MixedType();
 			}

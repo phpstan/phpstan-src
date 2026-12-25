@@ -89,6 +89,8 @@ static int singleValueIsSingleValue(zval *type)
 	return out ? 1 : 0;
 }
 
+static bool requireObjects(uint32_t argc, zval *argv);
+
 /* ArrayWidening::isWithinLimit($arrayTypes); -1 = pending exception */
 static int arrayWideningIsWithinLimit(TypeList &arrayTypes)
 {
@@ -638,6 +640,29 @@ public:
 		PT_FAIL_IF_UNDEF(widened);
 		if (isInstance(type, pt_ce_benevolent_union_type)) {
 			return pt_union_to_benevolent(widened.raw());
+		}
+
+		return widened;
+	}
+
+	/* the twin's early return for a join without arrays is the one widen()
+	 * starts with: it saves a userland call there */
+	static zv::Val widenJoin(zval *join, HashTable *types)
+	{
+		zv::Val widened = widen(join);
+		PT_FAIL_IF_UNDEF(widened);
+		if (Z_OBJ_P(widened.raw()) == Z_OBJ_P(join)) {
+			return widened;
+		}
+
+		for (zv::ArrayEntry entry : zv::TableRef(types)) {
+			zval *type = entry.value().deref().raw();
+			if (UNEXPECTED(!requireObjects(1, type))) return zv::Val();
+			int asBig = phpstanturbo::arrays::isAsBigAs(type, join);
+			PT_FAIL_IF_NEG(asBig);
+			if (asBig) {
+				return copy(join);
+			}
 		}
 
 		return widened;
@@ -2075,6 +2100,12 @@ zv::Val pt_type_combinator_widen(zval *type)
 	return TypeCombinator::widen(type);
 }
 
+zv::Val pt_type_combinator_widen_join(zval *join, HashTable *types)
+{
+	if (UNEXPECTED(!requireObjects(1, join))) return zv::Val();
+	return TypeCombinator::widenJoin(join, types);
+}
+
 zend_long pt_type_combinator_count_constant_array_value_types(uint32_t argc, zval *argv)
 {
 	return TypeCombinator::countConstantArrayValueTypes(argc, argv);
@@ -2229,6 +2260,11 @@ PT_MINIT_REGISTRATION(pt_register_type_combinator)
 		uint32_t count;
 		PT_TC_VARIADIC_TYPES(types, count);
 		PT_RETURN_VAL(TypeCombinator::union_(count, types));
+	});
+	cls.method(sigs::widenJoin, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *join, *types;
+		if (!zp::parse<zp::TypeObj, zp::Arr>(execute_data, join, types)) RETURN_THROWS();
+		PT_RETURN_VAL(TypeCombinator::widenJoin(join, Z_ARRVAL_P(types)));
 	});
 	cls.method(sigs::joinValues, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *types;

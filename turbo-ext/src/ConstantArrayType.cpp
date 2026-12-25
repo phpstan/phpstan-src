@@ -1296,6 +1296,7 @@ public:
 		if (Z_TYPE_P(memo) == IS_OBJECT) return zv::Val::copyOf(zv::Ref(memo));
 		zval *v = valueTypes();
 		if (UNEXPECTED(v == NULL)) return zv::Val();
+		zv::Arr valueTypes = zv::Arr::copyOfTable(Z_ARRVAL_P(v));
 		zv::Val valueType = arrayCount(v) > 0 ? combinatorSpread(PT_LC("union"), Z_ARRVAL_P(v)) : neverType(true);
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		zend_long unsealedness = thisIsUnsealed();
@@ -1305,6 +1306,7 @@ public:
 		if (unsealedness == PT_TRI_YES && Z_TYPE_P(unsealed) != IS_NULL) {
 			zval *unsealedKey, *unsealedValue;
 			if (UNEXPECTED(!unsealedPair(unsealed, unsealedKey, unsealedValue))) return zv::Val();
+			valueTypes.push(zv::Ref(unsealedValue));
 			valueType = combinator2(PT_LC("union"), valueType.raw(), unsealedValue);
 			if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		}
@@ -1312,13 +1314,9 @@ public:
 			zend_type_error("phpstan_turbo: TypeCombinator::union() must return %s", ptcls::type);
 			return zv::Val();
 		}
-		/* TypeCombinator::widen($valueType): a join of every value */
-		{
-			zval valueTypeZv;
-			ZVAL_COPY_VALUE(&valueTypeZv, valueType.raw());
-			valueType = pt_type_combinator_call(PT_LC("widen"), 1, &valueTypeZv);
-			if (UNEXPECTED(valueType.isUndef())) return zv::Val();
-		}
+		/* TypeCombinator::widenJoin($valueType, $valueTypes): a join of every value */
+		valueType = pt_type_combinator_widen_join(valueType.raw(), valueTypes.table());
+		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 		zv::ObjRef(self).propAtWrite(slots::iterableValueType, zv::Val::copyOf(zv::Ref(valueType.raw())));
 		return valueType;
 	}
@@ -3353,8 +3351,8 @@ public:
 		if (matchingValueTypes.arrRef().size() > 0) {
 			zv::Val unionType = combinatorSpread(PT_LC("union"), matchingValueTypes.table());
 			if (UNEXPECTED(unionType.isUndef())) return zv::Val();
-			/* TypeCombinator::widen(TypeCombinator::union(...$matchingValueTypes)) */
-			zv::Val type = pt_type_combinator_call(PT_LC("widen"), 1, unionType.raw());
+			/* TypeCombinator::widenJoin(TypeCombinator::union(...$matchingValueTypes), $matchingValueTypes) */
+			zv::Val type = pt_type_combinator_widen_join(unionType.raw(), matchingValueTypes.table());
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			bool isError;
 			if (UNEXPECTED(!isInstance(type.raw(), pt_ce_error_type, isError))) return zv::Val();

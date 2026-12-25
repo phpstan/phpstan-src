@@ -1300,6 +1300,8 @@ zv::Val pt_type_combinator_do_remove(zval *fromType, zval *typeToRemove);
  * ::countConstantArrayValueTypes($types) over argc types (-1 = pending
  * exception) */
 zv::Val pt_type_combinator_widen(zval *type);
+/* TypeCombinator::widenJoin($join, $types); UNDEF = pending exception */
+zv::Val pt_type_combinator_widen_join(zval *join, HashTable *types);
 zend_long pt_type_combinator_count_constant_array_value_types(uint32_t argc, zval *argv);
 /* TypeCombinatorCache::union(...$types) / intersect(...$types) /
  * remove($fromType, $typeToRemove) / clearCache() (TypeCombinatorCache.cpp):

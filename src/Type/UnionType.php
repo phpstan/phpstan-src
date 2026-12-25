@@ -1858,7 +1858,7 @@ class UnionType implements CompoundType
 		}
 
 		// a join of what the members answer, such as the values of all their arrays
-		return TypeCombinator::widen(TypeCombinator::union(...$newTypes));
+		return TypeCombinator::widenJoin(TypeCombinator::union(...$newTypes), $newTypes);
 	}
 
 	/**

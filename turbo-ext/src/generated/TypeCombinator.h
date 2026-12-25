@@ -41,46 +41,48 @@ inline constexpr char strings[] =
 	"removeNull\0" /* 122 */
 	"containsNull\0" /* 133 */
 	"widen\0" /* 146 */
-	"bleedingEdge\0" /* 152 */
-	"createUnionRules\0" /* 165 */
-	"createWidenRules\0" /* 182 */
-	"types\0" /* 199 */
-	"union\0" /* 205 */
-	"joinValues\0" /* 211 */
-	"narrowedFromTypes\0" /* 222 */
-	"joinNarrowedValues\0" /* 240 */
-	"holdsWitnessType\0" /* 259 */
-	"PHPStan\\Type\\MixedType\0" /* 276 */
-	"witnessAbsorbedTypes\0" /* 299 */
-	"doUnion\0" /* 320 */
-	"a\0" /* 328 */
-	"b\0" /* 330 */
-	"findAbsorbingOperand\0" /* 332 */
-	"other\0" /* 353 */
-	"otherFirst\0" /* 359 */
-	"unionWithNormalizedUnion\0" /* 370 */
-	"operand\0" /* 395 */
-	"unionHeldByOperand\0" /* 403 */
-	"isValueApartFromSingleValues\0" /* 422 */
-	"markers\0" /* 451 */
-	"marker\0" /* 459 */
-	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 466 */
-	"addMarker\0" /* 518 */
-	"rest\0" /* 528 */
-	"unionWithMarkers\0" /* 533 */
-	"countConstantArrayValueTypes\0" /* 550 */
-	"count\0" /* 579 */
-	"countsByType\0" /* 585 */
-	"countConstantArrayValues\0" /* 598 */
-	"isPlainOrBenevolentUnion\0" /* 623 */
-	"PHPStan\\Type\\UnionType\0" /* 648 */
-	"intersectFiniteUnions\0" /* 671 */
-	"finiteUnionMembers\0" /* 693 */
-	"createIntersectRules\0" /* 712 */
-	"intersect\0" /* 733 */
-	"doIntersect\0" /* 743 */
-	"removeFalsey\0" /* 755 */
-	"removeTruthy"; /* 768 */
+	"join\0" /* 152 */
+	"types\0" /* 157 */
+	"widenJoin\0" /* 163 */
+	"bleedingEdge\0" /* 173 */
+	"createUnionRules\0" /* 186 */
+	"createWidenRules\0" /* 203 */
+	"union\0" /* 220 */
+	"joinValues\0" /* 226 */
+	"narrowedFromTypes\0" /* 237 */
+	"joinNarrowedValues\0" /* 255 */
+	"holdsWitnessType\0" /* 274 */
+	"PHPStan\\Type\\MixedType\0" /* 291 */
+	"witnessAbsorbedTypes\0" /* 314 */
+	"doUnion\0" /* 335 */
+	"a\0" /* 343 */
+	"b\0" /* 345 */
+	"findAbsorbingOperand\0" /* 347 */
+	"other\0" /* 368 */
+	"otherFirst\0" /* 374 */
+	"unionWithNormalizedUnion\0" /* 385 */
+	"operand\0" /* 410 */
+	"unionHeldByOperand\0" /* 418 */
+	"isValueApartFromSingleValues\0" /* 437 */
+	"markers\0" /* 466 */
+	"marker\0" /* 474 */
+	"PHPStan\\Type\\Generic\\UnresolvedTemplateArgumentType\0" /* 481 */
+	"addMarker\0" /* 533 */
+	"rest\0" /* 543 */
+	"unionWithMarkers\0" /* 548 */
+	"countConstantArrayValueTypes\0" /* 565 */
+	"count\0" /* 594 */
+	"countsByType\0" /* 600 */
+	"countConstantArrayValues\0" /* 613 */
+	"isPlainOrBenevolentUnion\0" /* 638 */
+	"PHPStan\\Type\\UnionType\0" /* 663 */
+	"intersectFiniteUnions\0" /* 686 */
+	"finiteUnionMembers\0" /* 708 */
+	"createIntersectRules\0" /* 727 */
+	"intersect\0" /* 748 */
+	"doIntersect\0" /* 758 */
+	"removeFalsey\0" /* 770 */
+	"removeTruthy"; /* 783 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_VOID), /* clearCache return */
 	reg::packed(12, 0, 17), /* addNull $type */
@@ -99,59 +101,62 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_BOOL), /* containsNull return */
 	reg::packed(12, 0, 17), /* widen $type */
 	reg::packed(0, 0, 17), /* widen return */
-	reg::packed(152, MAY_BE_BOOL), /* createUnionRules $bleedingEdge */
+	reg::packed(152, 0, 17), /* widenJoin $join */
+	reg::packed(157, MAY_BE_ARRAY), /* widenJoin $types */
+	reg::packed(0, 0, 17), /* widenJoin return */
+	reg::packed(173, MAY_BE_BOOL), /* createUnionRules $bleedingEdge */
 	reg::packed(0, MAY_BE_ARRAY), /* createUnionRules return */
-	reg::packed(152, MAY_BE_BOOL), /* createWidenRules $bleedingEdge */
+	reg::packed(173, MAY_BE_BOOL), /* createWidenRules $bleedingEdge */
 	reg::packed(0, MAY_BE_ARRAY), /* createWidenRules return */
-	reg::packed(199, 0, 17, false, true), /* union $types */
+	reg::packed(157, 0, 17, false, true), /* union $types */
 	reg::packed(0, 0, 17), /* union return */
-	reg::packed(199, 0, 17, false, true), /* joinValues $types */
+	reg::packed(157, 0, 17, false, true), /* joinValues $types */
 	reg::packed(0, 0, 17), /* joinValues return */
-	reg::packed(199, MAY_BE_ARRAY), /* joinNarrowedValues $types */
-	reg::packed(222, MAY_BE_ARRAY), /* joinNarrowedValues $narrowedFromTypes */
+	reg::packed(157, MAY_BE_ARRAY), /* joinNarrowedValues $types */
+	reg::packed(237, MAY_BE_ARRAY), /* joinNarrowedValues $narrowedFromTypes */
 	reg::packed(0, 0, 17), /* joinNarrowedValues return */
 	reg::packed(12, 0, 17), /* holdsWitnessType $type */
 	reg::packed(0, MAY_BE_BOOL), /* holdsWitnessType return */
-	reg::packed(205, 0, 276), /* witnessAbsorbedTypes $union */
-	reg::packed(199, 0, 17, false, true), /* witnessAbsorbedTypes $types */
-	reg::packed(0, 0, 276), /* witnessAbsorbedTypes return */
-	reg::packed(199, 0, 17, false, true), /* doUnion $types */
+	reg::packed(220, 0, 291), /* witnessAbsorbedTypes $union */
+	reg::packed(157, 0, 17, false, true), /* witnessAbsorbedTypes $types */
+	reg::packed(0, 0, 291), /* witnessAbsorbedTypes return */
+	reg::packed(157, 0, 17, false, true), /* doUnion $types */
 	reg::packed(0, 0, 17), /* doUnion return */
-	reg::packed(328, 0, 17), /* findAbsorbingOperand $a */
-	reg::packed(330, 0, 17), /* findAbsorbingOperand $b */
+	reg::packed(343, 0, 17), /* findAbsorbingOperand $a */
+	reg::packed(345, 0, 17), /* findAbsorbingOperand $b */
 	reg::packed(0, MAY_BE_NULL, 17), /* findAbsorbingOperand return */
-	reg::packed(205, 0, 17), /* unionWithNormalizedUnion $union */
-	reg::packed(353, 0, 17), /* unionWithNormalizedUnion $other */
-	reg::packed(359, MAY_BE_BOOL), /* unionWithNormalizedUnion $otherFirst */
+	reg::packed(220, 0, 17), /* unionWithNormalizedUnion $union */
+	reg::packed(368, 0, 17), /* unionWithNormalizedUnion $other */
+	reg::packed(374, MAY_BE_BOOL), /* unionWithNormalizedUnion $otherFirst */
 	reg::packed(0, MAY_BE_NULL, 17), /* unionWithNormalizedUnion return */
-	reg::packed(395, 0, 17), /* unionHeldByOperand $operand */
-	reg::packed(205, 0, 17), /* unionHeldByOperand $union */
+	reg::packed(410, 0, 17), /* unionHeldByOperand $operand */
+	reg::packed(220, 0, 17), /* unionHeldByOperand $union */
 	reg::packed(0, MAY_BE_NULL, 17), /* unionHeldByOperand return */
 	reg::packed(12, 0, 17), /* isValueApartFromSingleValues $type */
 	reg::packed(0, MAY_BE_BOOL), /* isValueApartFromSingleValues return */
-	reg::packed(451, MAY_BE_ARRAY), /* addMarker $markers */
-	reg::packed(459, 0, 466), /* addMarker $marker */
+	reg::packed(466, MAY_BE_ARRAY), /* addMarker $markers */
+	reg::packed(474, 0, 481), /* addMarker $marker */
 	reg::packed(0, MAY_BE_ARRAY), /* addMarker return */
-	reg::packed(528, 0, 17), /* unionWithMarkers $rest */
-	reg::packed(451, MAY_BE_ARRAY), /* unionWithMarkers $markers */
+	reg::packed(543, 0, 17), /* unionWithMarkers $rest */
+	reg::packed(466, MAY_BE_ARRAY), /* unionWithMarkers $markers */
 	reg::packed(0, 0, 17), /* unionWithMarkers return */
-	reg::packed(199, MAY_BE_ARRAY), /* countConstantArrayValueTypes $types */
+	reg::packed(157, MAY_BE_ARRAY), /* countConstantArrayValueTypes $types */
 	reg::packed(0, MAY_BE_LONG), /* countConstantArrayValueTypes return */
 	reg::packed(12, 0, 17), /* countConstantArrayValues $type */
-	reg::packed(579, MAY_BE_LONG, reg::NoString, true, false), /* countConstantArrayValues $count */
-	reg::packed(585, MAY_BE_ARRAY, reg::NoString, true, false), /* countConstantArrayValues $countsByType */
+	reg::packed(594, MAY_BE_LONG, reg::NoString, true, false), /* countConstantArrayValues $count */
+	reg::packed(600, MAY_BE_ARRAY, reg::NoString, true, false), /* countConstantArrayValues $countsByType */
 	reg::packed(0, MAY_BE_VOID), /* countConstantArrayValues return */
 	reg::packed(12, 0, 17), /* isPlainOrBenevolentUnion $type */
 	reg::packed(0, MAY_BE_BOOL), /* isPlainOrBenevolentUnion return */
-	reg::packed(328, 0, 648), /* intersectFiniteUnions $a */
-	reg::packed(330, 0, 648), /* intersectFiniteUnions $b */
+	reg::packed(343, 0, 663), /* intersectFiniteUnions $a */
+	reg::packed(345, 0, 663), /* intersectFiniteUnions $b */
 	reg::packed(0, MAY_BE_NULL, 17), /* intersectFiniteUnions return */
-	reg::packed(205, 0, 648), /* finiteUnionMembers $union */
+	reg::packed(220, 0, 663), /* finiteUnionMembers $union */
 	reg::packed(0, MAY_BE_NULL | MAY_BE_ARRAY), /* finiteUnionMembers return */
 	reg::packed(0, MAY_BE_ARRAY), /* createIntersectRules return */
-	reg::packed(199, 0, 17, false, true), /* intersect $types */
+	reg::packed(157, 0, 17, false, true), /* intersect $types */
 	reg::packed(0, 0, 17), /* intersect return */
-	reg::packed(199, 0, 17, false, true), /* doIntersect $types */
+	reg::packed(157, 0, 17, false, true), /* doIntersect $types */
 	reg::packed(0, 0, 17), /* doIntersect return */
 	reg::packed(12, 0, 17), /* removeFalsey $type */
 	reg::packed(0, 0, 17), /* removeFalsey return */
@@ -172,30 +177,31 @@ inline constexpr sigtab::Sig doRemove = { { 113 /* doRemove */, 2, 8, 2, 10, ZEN
 inline constexpr sigtab::Sig removeNull = { { 122 /* removeNull */, 1, 11, 1, 12, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig containsNull = { { 133 /* containsNull */, 1, 13, 1, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig widen = { { 146 /* widen */, 1, 15, 1, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createUnionRules = { { 165 /* createUnionRules */, 1, 17, 1, 18, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createWidenRules = { { 182 /* createWidenRules */, 1, 19, 1, 20, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig union_ = { { 205 /* union */, 0, 21, 1, 22, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig joinValues = { { 211 /* joinValues */, 0, 23, 1, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig joinNarrowedValues = { { 240 /* joinNarrowedValues */, 2, 25, 2, 27, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig holdsWitnessType = { { 259 /* holdsWitnessType */, 1, 28, 1, 29, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig witnessAbsorbedTypes = { { 299 /* witnessAbsorbedTypes */, 1, 30, 2, 32, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig doUnion = { { 320 /* doUnion */, 0, 33, 1, 34, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig findAbsorbingOperand = { { 332 /* findAbsorbingOperand */, 2, 35, 2, 37, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig unionWithNormalizedUnion = { { 370 /* unionWithNormalizedUnion */, 3, 38, 3, 41, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig unionHeldByOperand = { { 403 /* unionHeldByOperand */, 2, 42, 2, 44, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isValueApartFromSingleValues = { { 422 /* isValueApartFromSingleValues */, 1, 45, 1, 46, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig addMarker = { { 518 /* addMarker */, 2, 47, 2, 49, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig unionWithMarkers = { { 533 /* unionWithMarkers */, 2, 50, 2, 52, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig countConstantArrayValueTypes = { { 550 /* countConstantArrayValueTypes */, 1, 53, 1, 54, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig countConstantArrayValues = { { 598 /* countConstantArrayValues */, 3, 55, 3, 58, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isPlainOrBenevolentUnion = { { 623 /* isPlainOrBenevolentUnion */, 1, 59, 1, 60, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig intersectFiniteUnions = { { 671 /* intersectFiniteUnions */, 2, 61, 2, 63, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig finiteUnionMembers = { { 693 /* finiteUnionMembers */, 1, 64, 1, 65, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createIntersectRules = { { 712 /* createIntersectRules */, 0, 66, 0, 66, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig intersect = { { 733 /* intersect */, 0, 67, 1, 68, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig doIntersect = { { 743 /* doIntersect */, 0, 69, 1, 70, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig removeFalsey = { { 755 /* removeFalsey */, 1, 71, 1, 72, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig removeTruthy = { { 768 /* removeTruthy */, 1, 73, 1, 74, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig widenJoin = { { 163 /* widenJoin */, 2, 17, 2, 19, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createUnionRules = { { 186 /* createUnionRules */, 1, 20, 1, 21, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createWidenRules = { { 203 /* createWidenRules */, 1, 22, 1, 23, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig union_ = { { 220 /* union */, 0, 24, 1, 25, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig joinValues = { { 226 /* joinValues */, 0, 26, 1, 27, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig joinNarrowedValues = { { 255 /* joinNarrowedValues */, 2, 28, 2, 30, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig holdsWitnessType = { { 274 /* holdsWitnessType */, 1, 31, 1, 32, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig witnessAbsorbedTypes = { { 314 /* witnessAbsorbedTypes */, 1, 33, 2, 35, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig doUnion = { { 335 /* doUnion */, 0, 36, 1, 37, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig findAbsorbingOperand = { { 347 /* findAbsorbingOperand */, 2, 38, 2, 40, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig unionWithNormalizedUnion = { { 385 /* unionWithNormalizedUnion */, 3, 41, 3, 44, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig unionHeldByOperand = { { 418 /* unionHeldByOperand */, 2, 45, 2, 47, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isValueApartFromSingleValues = { { 437 /* isValueApartFromSingleValues */, 1, 48, 1, 49, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig addMarker = { { 533 /* addMarker */, 2, 50, 2, 52, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig unionWithMarkers = { { 548 /* unionWithMarkers */, 2, 53, 2, 55, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig countConstantArrayValueTypes = { { 565 /* countConstantArrayValueTypes */, 1, 56, 1, 57, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig countConstantArrayValues = { { 613 /* countConstantArrayValues */, 3, 58, 3, 61, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isPlainOrBenevolentUnion = { { 638 /* isPlainOrBenevolentUnion */, 1, 62, 1, 63, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig intersectFiniteUnions = { { 686 /* intersectFiniteUnions */, 2, 64, 2, 66, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig finiteUnionMembers = { { 708 /* finiteUnionMembers */, 1, 67, 1, 68, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createIntersectRules = { { 727 /* createIntersectRules */, 0, 69, 0, 69, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig intersect = { { 748 /* intersect */, 0, 70, 1, 71, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig doIntersect = { { 758 /* doIntersect */, 0, 72, 1, 73, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig removeFalsey = { { 770 /* removeFalsey */, 1, 74, 1, 75, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig removeTruthy = { { 783 /* removeTruthy */, 1, 76, 1, 77, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::TypeCombinator

@@ -112,6 +112,7 @@ use function in_array;
 use function is_string;
 use function sprintf;
 use function strtolower;
+use const PHP_VERSION_ID;
 
 #[AutowiredService]
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/InitializerExprTypeResolver.cpp')]
@@ -1585,6 +1586,17 @@ final class InitializerExprTypeResolver
 			if ($constantClassReflection->isEnum() && $constantClassReflection->hasEnumCase($constantName)) {
 				$types[] = new EnumCaseObjectType($constantClassReflection->getName(), $constantName);
 				continue;
+			}
+
+			if (PHP_VERSION_ID < 80100) {
+				$nativeClassReflection = $constantClassReflection->getNativeReflection();
+				if ($nativeClassReflection->isEnum()) {
+					$reflectionConstant = $nativeClassReflection->getReflectionConstant($constantName);
+					if ($reflectionConstant !== false && $reflectionConstant->isEnumCase()) {
+						$types[] = new EnumCaseObjectType($constantClassReflection->getName(), $constantName);
+						continue;
+					}
+				}
 			}
 
 			$resolvingName = sprintf('%s::%s', $constantClassReflection->getName(), $constantName);

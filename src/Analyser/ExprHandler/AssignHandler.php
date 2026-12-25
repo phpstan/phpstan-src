@@ -1659,7 +1659,7 @@ final class AssignHandler implements ExprHandler
 						}
 
 						if ($assignedTypeIsCompatible) {
-							$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+							$scope = $scope->assignExpression($var, $this->narrowToAcceptingPropertyType($assignedExprType, $propertyReflection->getWritableType(), $scope->isDeclareStrictTypes()), $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
 						} else {
 							$scope = $scope->assignExpression(
 								$var,
@@ -1668,7 +1668,7 @@ final class AssignHandler implements ExprHandler
 							);
 						}
 					} else {
-						$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+						$scope = $scope->assignExpression($var, $this->narrowToAcceptingPropertyType($assignedExprType, $propertyReflection->getWritableType(), $scope->isDeclareStrictTypes()), $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
 					}
 				}
 				$declaringClass = $propertyReflection->getDeclaringClass();
@@ -1757,7 +1757,7 @@ final class AssignHandler implements ExprHandler
 						}
 
 						if ($assignedTypeIsCompatible) {
-							$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+							$scope = $scope->assignExpression($var, $this->narrowToAcceptingPropertyType($assignedExprType, $propertyReflection->getWritableType(), $scope->isDeclareStrictTypes()), $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
 						} else {
 							$scope = $scope->assignExpression(
 								$var,
@@ -1766,7 +1766,7 @@ final class AssignHandler implements ExprHandler
 							);
 						}
 					} else {
-						$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+						$scope = $scope->assignExpression($var, $this->narrowToAcceptingPropertyType($assignedExprType, $propertyReflection->getWritableType(), $scope->isDeclareStrictTypes()), $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
 					}
 				}
 			} else {
@@ -3658,6 +3658,34 @@ final class AssignHandler implements ExprHandler
 		}
 		$nativeValues = $nativeType->getFiniteTypes();
 		return count($nativeValues) === 1 && $nativeValues[0]->equals($rhs->getNativeType()) ? $rhs->getType() : null;
+	}
+
+	/**
+	 * The declared type of a property can say more than the assigned object, for example
+	 * Box<int> against a raw Box. When the property accepts the object, both types hold.
+	 */
+	private function narrowToAcceptingPropertyType(Type $assignedType, Type $propertyType, bool $strictTypes): Type
+	{
+		if (!$assignedType->isObject()->yes()) {
+			return $assignedType;
+		}
+		if ($assignedType->isCallable()->yes()) {
+			// a call of a callable with a known signature invalidates the property it is read from
+			return $assignedType;
+		}
+		if ($propertyType->isSuperTypeOf($assignedType)->yes()) {
+			return $assignedType;
+		}
+		if (!$propertyType->accepts($assignedType, $strictTypes)->yes()) {
+			return $assignedType;
+		}
+
+		$narrowedType = TypeCombinator::intersect($assignedType, $propertyType);
+		if ($narrowedType instanceof NeverType) {
+			return $assignedType;
+		}
+
+		return $narrowedType;
 	}
 
 }

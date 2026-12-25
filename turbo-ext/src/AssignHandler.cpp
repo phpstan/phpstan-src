@@ -4519,6 +4519,31 @@ private:
 
 	/* {{{ applyWrite() — the property branches (twin 1510, 1610) */
 
+	/* (twin narrowToAcceptingPropertyType) */
+	[[nodiscard]] static bool narrowToAcceptingPropertyType(zval *assignedType, zval *propertyType, bool strictTypes, zv::Val &out)
+	{
+		out = zv::Val::copyOf(zv::Ref(assignedType));
+		zend_long isObject = ahCallTri(assignedType, PT_LC("isobject"), 0, NULL);
+		AH_OKB(isObject >= 0);
+		if (isObject != PT_TRI_YES) return true;
+		zend_long isCallable = ahTypeOpTri(assignedType, PT_OP_IS_CALLABLE, 0, NULL);
+		AH_OKB(isCallable >= 0);
+		/* a call of a callable with a known signature invalidates the property it is read from */
+		if (isCallable == PT_TRI_YES) return true;
+		zend_long isSuper = ahTypeOpTri(propertyType, PT_OP_IS_SUPER_TYPE_OF, 1, assignedType);
+		AH_OKB(isSuper >= 0);
+		if (isSuper == PT_TRI_YES) return true;
+		zv::Args acceptsArgs{assignedType, strictTypes};
+		zend_long accepts = ahTypeOpTri(propertyType, PT_OP_ACCEPTS, 2, acceptsArgs);
+		AH_OKB(accepts >= 0);
+		if (accepts != PT_TRI_YES) return true;
+		zv::Args intersectArgs{assignedType, propertyType};
+		AH_VALB(narrowedType, pt_type_combinator_intersect(2, intersectArgs));
+		if (ahIsCe(narrowedType.raw(), pt_ce_never_type)) return true;
+		out = std::move(narrowedType);
+		return true;
+	}
+
 	/* the writable-type send, the node callback and the type change of a
 	 * resolved property write (the part both property branches share) */
 	[[nodiscard]] bool assignResolvedProperty(zval *nsr, zval *nodeCallback, zval *storage, zval *var, zval *assignedExpr, zval *assignedValueResult, bool isAssignOp, zval *scopeBeforeAssignEval, zval *propertyReflection, zval *assignedExprType, zv::Val &scope, bool sendsWhenReflected)
@@ -4559,9 +4584,14 @@ private:
 			}
 
 			if (assignedTypeIsCompatible) {
+				AH_VALB(narrowWritableType, ahCall(propertyReflection, PT_LC("getwritabletype"), 0, NULL));
+				bool narrowStrictTypes;
+				AH_OKB(pt_mutating_scope_is_declare_strict_types(Z_OBJ_P(scope.raw()), narrowStrictTypes));
+				zv::Val narrowedExprType;
+				AH_OKB(narrowToAcceptingPropertyType(assignedExprType, narrowWritableType.raw(), narrowStrictTypes, narrowedExprType));
 				AH_VALB(nativeScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
 				AH_VALB(nativeType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, nativeScope.raw()));
-				AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), assignedExprType, nativeType.raw()));
+				AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), narrowedExprType.raw(), nativeType.raw()));
 			} else {
 				bool strictTypes;
 				AH_OKB(pt_mutating_scope_is_declare_strict_types(Z_OBJ_P(scope.raw()), strictTypes));
@@ -4577,9 +4607,14 @@ private:
 				AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), type.raw(), nativeType.raw()));
 			}
 		} else {
+			AH_VALB(narrowWritableType, ahCall(propertyReflection, PT_LC("getwritabletype"), 0, NULL));
+			bool narrowStrictTypes;
+			AH_OKB(pt_mutating_scope_is_declare_strict_types(Z_OBJ_P(scope.raw()), narrowStrictTypes));
+			zv::Val narrowedExprType;
+			AH_OKB(narrowToAcceptingPropertyType(assignedExprType, narrowWritableType.raw(), narrowStrictTypes, narrowedExprType));
 			AH_VALB(nativeScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
 			AH_VALB(nativeType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, nativeScope.raw()));
-			AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), assignedExprType, nativeType.raw()));
+			AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), narrowedExprType.raw(), nativeType.raw()));
 		}
 
 		return true;

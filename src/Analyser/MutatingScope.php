@@ -3852,15 +3852,22 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return;
 		}
 
+		$dim = $expr instanceof Expr\ArrayDimFetch ? $expr->dim : null;
+		if ($dim instanceof Expr\Assign || $dim instanceof Expr\AssignRef || $dim instanceof Expr\AssignOp) {
+			// the assignment has already run, evaluating it here would repeat it
+			$dim = $dim->var;
+		}
+
 		if (
 			$expr instanceof Expr\ArrayDimFetch
-			&& $expr->dim !== null
-			&& !$expr->dim instanceof Expr\PreInc
-			&& !$expr->dim instanceof Expr\PreDec
-			&& !$expr->dim instanceof Expr\PostDec
-			&& !$expr->dim instanceof Expr\PostInc
+			&& $dim !== null
+			&& !$dim instanceof Expr\List_
+			&& !$dim instanceof Expr\PreInc
+			&& !$dim instanceof Expr\PreDec
+			&& !$dim instanceof Expr\PostDec
+			&& !$dim instanceof Expr\PostInc
 		) {
-			$dimType = $this->getScopeStateType($expr->dim)->toArrayKey();
+			$dimType = $this->getScopeStateType($dim)->toArrayKey();
 			if ($dimType->isInteger()->yes() || $dimType->isString()->yes()) {
 				$exprVarType = $this->getScopeStateType($expr->var);
 				$isArray = $exprVarType->isArray();
@@ -3883,7 +3890,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						}
 					} elseif ($certainty->yes() && $type->isNull()->no()) {
 						$varType = self::removeArraysWithoutOffsetValueType($varType, $dimType, $type);
-						$this->narrowKeyToOffsetsWithValueType($expr->dim, $exprVarType, $type);
+						$this->narrowKeyToOffsetsWithValueType($dim, $exprVarType, $type);
 					}
 
 					$this->specifyExpressionTypeInPlace(

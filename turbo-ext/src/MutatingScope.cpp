@@ -7181,18 +7181,27 @@ public:
 			zv::Ref dim = nodeProp(expr, PT_LC("dim"));
 			zv::Ref var = nodeProp(expr, PT_LC("var"));
 			if (UNEXPECTED(dim.raw() == NULL || var.raw() == NULL)) return false;
-			bool incDec = false;
+			bool skipped = false;
 			if (!dim.deref().isNull()) {
-				for (int classIdx : { PT_CLASS_PRE_INC, PT_CLASS_PRE_DEC, PT_CLASS_POST_DEC, PT_CLASS_POST_INC }) {
+				for (int classIdx : { PT_CLASS_ASSIGN_EXPR, PT_CLASS_ASSIGN_REF_EXPR, PT_CLASS_ASSIGN_OP_EXPR }) {
+					bool is;
+					if (UNEXPECTED(!isInstance(dim.deref(), classIdx, is))) return false;
+					if (!is) continue;
+					// the assignment has already run, evaluating it here would repeat it
+					dim = nodeProp(dim.deref().asObject(), PT_LC("var"));
+					if (UNEXPECTED(dim.raw() == NULL)) return false;
+					break;
+				}
+				for (int classIdx : { PT_CLASS_LIST_EXPR, PT_CLASS_PRE_INC, PT_CLASS_PRE_DEC, PT_CLASS_POST_DEC, PT_CLASS_POST_INC }) {
 					bool is;
 					if (UNEXPECTED(!isInstance(dim.deref(), classIdx, is))) return false;
 					if (is) {
-						incDec = true;
+						skipped = true;
 						break;
 					}
 				}
 			}
-			if (!dim.deref().isNull() && !incDec) {
+			if (!dim.deref().isNull() && !skipped) {
 				if (UNEXPECTED(!dim.deref().isObject() || !var.deref().isObject())) {
 					pt_throw_should_not_happen();
 					return false;

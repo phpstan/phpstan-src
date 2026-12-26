@@ -49,6 +49,7 @@ use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\TypeUtils;
 use PHPStan\Type\VerbosityLevel;
 use function array_fill;
+use function array_filter;
 use function array_key_exists;
 use function array_keys;
 use function array_last;
@@ -390,7 +391,7 @@ final class FunctionCallParametersCheck
 			!$funcCall instanceof Node\Expr\New_
 			&& !$isPartialApplication
 			&& !$scope->isInFirstLevelStatement()
-			&& $scope->getKeepVoidType($funcCall)->isVoid()->yes()
+			&& self::isVoidResult($scope, $funcCall)
 		) {
 			$errors[] = RuleErrorBuilder::message($voidReturnTypeUsed)
 				->identifier(sprintf('%s.void', $nodeType))
@@ -441,17 +442,7 @@ final class FunctionCallParametersCheck
 				continue;
 			}
 
-			if ($argumentValueType === null) {
-				if ($scope instanceof MutatingScope) {
-					$rememberTypes = !$argumentValue instanceof Expr\Closure && !$argumentValue instanceof Expr\ArrowFunction;
-					$scope = $scope->pushInFunctionCall(null, $parameter, $rememberTypes);
-				}
-				$argumentValueType = $scope->getType($argumentValue);
-
-				if ($scope instanceof MutatingScope) {
-					$scope = $scope->popInFunctionCall();
-				}
-			}
+			$argumentValueType ??= $this->getArgumentType($scope, $argumentValue, $parameter);
 
 			if (!$acceptsNamedArguments->yes()) {
 				if ($argumentName !== null) {
@@ -708,7 +699,14 @@ final class FunctionCallParametersCheck
 		if ($this->checkMissingTypehints && !$isPartialApplication && $parametersAcceptor instanceof ResolvedFunctionVariant) {
 			$originalParametersAcceptor = $parametersAcceptor->getOriginalParametersAcceptor();
 			$resolvedTypes = $parametersAcceptor->getResolvedTemplateTypeMap()->getTypes();
-			if (!$isBuiltin && count($resolvedTypes) > 0) {
+			$unresolvedTemplateTypes = $isBuiltin ? [] : array_filter(
+				$resolvedTypes,
+				static fn (Type $type): bool => ($type instanceof ErrorType || ($type instanceof NeverType && !$type->isExplicit()))
+					// The parameter type declares the template next to a member that accepts
+					// the given argument on its own, so the caller has nothing to fix.
+					&& !$type instanceof AbsorbedTemplateArgumentType,
+			);
+			if ($unresolvedTemplateTypes !== []) {
 				$returnTemplateTypes = [];
 				TypeTraverser::map(
 					$parametersAcceptor->getReturnTypeWithUnresolvableTemplateTypes(),
@@ -738,23 +736,7 @@ final class FunctionCallParametersCheck
 					});
 				}
 
-				foreach ($resolvedTypes as $name => $type) {
-					if (
-						!($type instanceof ErrorType)
-						&& (
-							!$type instanceof NeverType
-							|| $type->isExplicit()
-						)
-					) {
-						continue;
-					}
-
-					// The parameter type declares the template next to a member that accepts
-					// the given argument on its own, so the caller has nothing to fix.
-					if ($type instanceof AbsorbedTemplateArgumentType) {
-						continue;
-					}
-
+				foreach (array_keys($unresolvedTemplateTypes) as $name) {
 					if (!array_key_exists($name, $returnTemplateTypes)) {
 						continue;
 					}
@@ -787,6 +769,45 @@ final class FunctionCallParametersCheck
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * void is read as null, so the call has to be read again to see void in it. A call
+	 * of a callable value stays void.
+	 */
+	private static function isVoidResult(Scope $scope, Expr $funcCall): bool
+	{
+		$resultType = $scope->getType($funcCall);
+		if (TypeCombinator::containsNull($resultType)) {
+			$resultType = $scope->getKeepVoidType($funcCall);
+		}
+
+		return $resultType->isVoid()->yes();
+	}
+
+	private function getArgumentType(Scope $scope, Expr $argumentValue, ParameterReflection $parameter): Type
+	{
+		if (!$scope instanceof MutatingScope) {
+			return $scope->getType($argumentValue);
+		}
+
+		if ($argumentValue instanceof Expr\Closure || $argumentValue instanceof Expr\ArrowFunction) {
+			return $scope->pushInFunctionCall(null, $parameter, false)->getType($argumentValue);
+		}
+
+		// The function call stack matters only when the argument is walked again. An argument that
+		// was already processed on the same variables answers with its own type, so the scopes
+		// with the stack, which would not remember it either, do not have to be created.
+		$argumentResult = $scope->getCurrentExpressionResultStorage()?->findExpressionResult($argumentValue);
+		if (
+			$argumentResult !== null
+			&& $argumentResult->canResolveOwnType()
+			&& $argumentResult->askScopeVariableStateMatches($scope->toWalkScope(), false, true)
+		) {
+			return $scope->getType($argumentValue);
+		}
+
+		return $scope->pushInFunctionCall(null, $parameter, true)->getType($argumentValue);
 	}
 
 	/**

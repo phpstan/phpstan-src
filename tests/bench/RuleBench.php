@@ -18,6 +18,7 @@ use PHPStan\Rules\Debug\FileAssertRule;
 use PHPStan\Rules\Functions\CallToFunctionParametersRule;
 use PHPStan\Rules\Functions\DuplicateFunctionDeclarationRule;
 use PHPStan\Rules\Functions\ParameterCastableToStringRule;
+use PHPStan\Rules\Methods\CallMethodsRule;
 use PHPStan\Rules\Methods\CallPrivateMethodThroughStaticRule;
 use PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule;
 use PHPStan\Rules\Methods\CallToStaticMethodStatementWithNoDiscardRule;
@@ -110,6 +111,9 @@ final class RuleBench
 		// a method with a return type gets no fix, so what it returns is not found out
 		yield 'missing-implemented-method-return-typehint-fixable-typed-methods' => [MissingImplementedMethodReturnTypehintRule::class, '<?php class Foo { ' . implode(' ', array_map(static fn (int $i): string => sprintf('/** @return list<int> */ public function m%1$d(int $i): array { if ($i === %1$d) { return [%1$d]; } return [$i, %1$d]; }', $i), range(1, 16))) . ' }', null, true];
 
+		// a used result that cannot be void is not read again to see void in it, and the arguments keep the types they were given
+		yield 'call-to-methods-used-results' => [CallMethodsRule::class, '<?php class Row { public function set(string $name, int $value, bool $strict, ?string $comment = null): int { return 1; } } function test(Row $row, int $i, string $s): void { ' . str_repeat('$row->set($s, $i, true, $s); $j = $row->set(\'a\', 1, false); ', 8) . '}', null, false];
+
 		// a function without a parameter passed by reference has no out type, so the scopes it ends in are not merged
 		yield 'too-wide-function-parameter-out-type-without-references' => [TooWideFunctionParameterOutTypeRule::class, '<?php function test(int $i): int { ' . implode(' ', array_map(static fn (int $j): string => sprintf('$v%1$d = %1$d; if ($i === %1$d) { return $v%1$d; }', $j), range(1, 16))) . ' return 0; }', null, false];
 	}
@@ -150,7 +154,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'final-private-method-constructors', instructions: '141.7K', cycles: '150.3K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'function-conditional-return-type-without-conditional-types', instructions: '189.7K', cycles: '201.2K', memory: '408B')]
 	#[ExpectedFor(dataSet: 'impossible-check-type-function-call', instructions: '6.586M', cycles: '8.645M', memory: '39.55KiB')]
-	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.628M', cycles: '5.050M', memory: '6.742KiB')]
+	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.352M', cycles: '4.694M', memory: '6.531KiB')]
 	#[ExpectedFor(dataSet: 'node-connecting-visitor-attributes-no-arguments', instructions: '42.01K', cycles: '44.26K', memory: '40B')]
 	#[ExpectedFor(dataSet: 'old-php-parser4-class-outside-class', instructions: '20.96K', cycles: '22.23K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'parameter-castable-to-string-diff-assoc', instructions: '5.637M', cycles: '6.488M', memory: '3.031KiB')]
@@ -158,6 +162,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
+	#[ExpectedFor(dataSet: 'call-to-methods-used-results', instructions: '9.153M', cycles: '12.72M', memory: '10.53KiB')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {

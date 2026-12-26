@@ -18,6 +18,7 @@ use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
+use function array_fill_keys;
 use function array_filter;
 use function array_keys;
 use function array_map;
@@ -243,20 +244,44 @@ final class ConstantArrayTypeBuilder
 			}
 
 			if ($offsetType === null) {
-				$newAutoIndexes = $optional ? $this->nextAutoIndexes : [];
+				$indexes = count($this->optionalKeys) > 0 ? $this->getPossibleNextAutoIndexes() : $this->nextAutoIndexes;
+				$newAutoIndexes = $optional ? $indexes : [];
+				$max = max($indexes);
+				$min = $max;
+
+				// the indexes below the greatest one that are not a key yet, like 0 in `$a[] = 1` on `array{5?: int}`
+				$missingIndexes = [];
+				$greatestKey = $max;
 				$hasOptional = false;
+				if (count($indexes) > 1) {
+					$min = min($indexes);
+					$greatestKey = $min;
+					$missingIndexes = array_fill_keys($indexes, true);
+					unset($missingIndexes[$max]);
+					foreach ($this->keyTypes as $keyType) {
+						if (!$keyType instanceof ConstantIntegerType) {
+							continue;
+						}
+
+						unset($missingIndexes[$keyType->getValue()]);
+						$greatestKey = max($greatestKey, $keyType->getValue());
+					}
+					$hasOptional = count($missingIndexes) > 0;
+				}
+
 				foreach ($this->keyTypes as $i => $keyType) {
 					if (!$keyType instanceof ConstantIntegerType) {
 						continue;
 					}
 
-					if (!in_array($keyType->getValue(), $this->nextAutoIndexes, true)) {
+					if (!in_array($keyType->getValue(), $indexes, true)) {
 						continue;
 					}
 
 					$this->valueTypes[$i] = TypeCombinator::union($this->valueTypes[$i], $valueType);
 
-					if (!$hasOptional && !$optional) {
+					// the item gets this key when it is missing, unless there might be a greater one
+					if (!$optional && $keyType->getValue() === $min && ($this->isList->yes() || $min === $greatestKey)) {
 						$this->optionalKeys = array_values(array_filter($this->optionalKeys, static fn (int $index): bool => $index !== $i));
 					}
 
@@ -269,7 +294,12 @@ final class ConstantArrayTypeBuilder
 					$hasOptional = true;
 				}
 
-				$max = max($this->nextAutoIndexes);
+				foreach (array_keys($missingIndexes) as $index) {
+					$this->keyTypes[] = new ConstantIntegerType($index);
+					$this->valueTypes[] = $valueType;
+					$this->optionalKeys[] = count($this->keyTypes) - 1;
+					$newAutoIndexes[] = $index + 1;
+				}
 
 				$this->keyTypes[] = new ConstantIntegerType($max);
 				$this->valueTypes[] = $valueType;
@@ -524,6 +554,54 @@ final class ConstantArrayTypeBuilder
 			$this->optionalKeys[] = count($this->keyTypes) - 1;
 		}
 		$this->degradeToGeneralArray = true;
+	}
+
+	/**
+	 * A union of shapes keeps only one of them when it covers the others, and with it only its
+	 * next indexes. So the ones that follow from leaving out the greatest optional keys are added.
+	 *
+	 * @return non-empty-list<int>
+	 */
+	private function getPossibleNextAutoIndexes(): array
+	{
+		$indexes = $this->nextAutoIndexes;
+		if (count($indexes) === 0) {
+			throw new ShouldNotHappenException();
+		}
+
+		$optionalKeys = array_fill_keys($this->optionalKeys, true);
+		$integerKeys = [];
+		$greatestRequired = -1;
+		foreach ($this->keyTypes as $i => $keyType) {
+			if (!$keyType instanceof ConstantIntegerType || $keyType->getValue() < 0) {
+				continue;
+			}
+
+			$integerKeys[] = $keyType->getValue();
+			if (isset($optionalKeys[$i])) {
+				continue;
+			}
+
+			$greatestRequired = max($greatestRequired, $keyType->getValue());
+		}
+
+		if (count($integerKeys) === 0) {
+			return $indexes;
+		}
+
+		$greatest = max($integerKeys);
+		if ($greatestRequired === -1) {
+			$indexes[] = 0;
+		}
+		foreach ($integerKeys as $key) {
+			if ($key < $greatestRequired || $key === $greatest) {
+				continue;
+			}
+
+			$indexes[] = $key + 1;
+		}
+
+		return array_values(array_unique($indexes));
 	}
 
 	/**

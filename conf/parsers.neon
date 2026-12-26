@@ -37,10 +37,34 @@ services:
 			parser: @currentPhpVersionPhpParser
 		autowired: no
 
+	# leaves out most of the function bodies CleaningParser would empty,
+	# must not be used for anything else
+	bodySkippingLexer:
+		class: PHPStan\Parser\BodySkippingLexer
+		arguments:
+			lexer: @currentPhpVersionLexer
+		autowired: false
+
+	bodySkippingPhpParserFactory:
+		class: PHPStan\Parser\PhpParserFactory
+		arguments:
+			lexer: @bodySkippingLexer
+		autowired: false
+
+	bodySkippingPhpParser:
+		factory: @bodySkippingPhpParserFactory::create()
+		autowired: false
+
+	bodySkippingSimpleParser:
+		class: PHPStan\Parser\SimpleParser
+		arguments:
+			parser: @bodySkippingPhpParser
+		autowired: no
+
 	currentPhpVersionSimpleParser:
 		class: PHPStan\Parser\CleaningParser
 		arguments:
-			wrappedParser: @currentPhpVersionSimpleDirectParser
+			wrappedParser: @bodySkippingSimpleParser
 		autowired: no
 
 	currentPhpVersionRichParser:

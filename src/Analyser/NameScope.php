@@ -35,6 +35,7 @@ final class NameScope
 	 * @param array<string, TemplateTag> $templateTags
 	 * @param array<string, true> $typeAliasesMap
 	 * @param array<string, array{TypeAlias|TypeAliasImportTag, string}> $functionTypeAliases aliases declared or imported above the enclosing functions and methods, with the key they are cached under
+	 * @param array<string, string> $functionUses alias(string) => fullName(string)
 	 */
 	public function __construct(
 		private ?string $namespace,
@@ -49,6 +50,7 @@ final class NameScope
 		private ?string $typeAliasClassName = null,
 		private ?string $fileName = null,
 		private array $functionTypeAliases = [],
+		private array $functionUses = [],
 	)
 	{
 		$this->templateTypeMap = $templateTypeMap ?? TemplateTypeMap::createEmpty();
@@ -86,6 +88,20 @@ final class NameScope
 	public function getConstUses(): array
 	{
 		return $this->constUses;
+	}
+
+	/**
+	 * @return array<string, string>
+	 */
+	public function getFunctionUses(): array
+	{
+		return $this->functionUses;
+	}
+
+	/** Resolves an unqualified function name imported with `use function`; null when it is not imported. */
+	public function resolveImportedFunctionName(string $name): ?string
+	{
+		return $this->functionUses[strtolower($name)] ?? null;
 	}
 
 	public function getClassName(): ?string

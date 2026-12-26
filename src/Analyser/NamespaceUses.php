@@ -23,11 +23,13 @@ final class NamespaceUses
 	 * @param non-empty-string|null $namespace
 	 * @param array<string, string> $uses alias(string) => fullName(string)
 	 * @param array<string, string> $constUses alias(string) => fullName(string)
+	 * @param array<string, string> $functionUses alias(string) => fullName(string)
 	 */
 	public function __construct(
 		private ?string $namespace,
 		private array $uses,
 		private array $constUses,
+		private array $functionUses = [],
 	)
 	{
 	}
@@ -56,6 +58,14 @@ final class NamespaceUses
 		return $this->constUses;
 	}
 
+	/**
+	 * @return array<string, string>
+	 */
+	public function getFunctionUses(): array
+	{
+		return $this->functionUses;
+	}
+
 	public function equals(self $other): bool
 	{
 		return $this === $other
@@ -63,6 +73,7 @@ final class NamespaceUses
 				$this->namespace === $other->namespace
 				&& $this->uses === $other->uses
 				&& $this->constUses === $other->constUses
+				&& $this->functionUses === $other->functionUses
 			);
 	}
 

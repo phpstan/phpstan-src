@@ -202,7 +202,7 @@ class ArrayType implements Type
 
 	/**
 	 * Build a same-kind array with new key/item types. Subclasses
-	 * (e.g. {@see TemplateArrayType}) override this to preserve their
+	 * (e.g. {@see Generic\TemplateArrayType}) override this to preserve their
 	 * extra metadata across array-mutating operations such as offset
 	 * writes and unsets.
 	 */

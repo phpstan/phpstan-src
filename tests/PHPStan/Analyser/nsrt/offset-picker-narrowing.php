@@ -104,3 +104,12 @@ function maybeDefinedArrayPickedByKey(bool $defined, string $type): void
 		assertType("'OffsetPickerNarrowing\\\\SolrData'", $class);
 	}
 }
+
+/** @param array<int, string> $values */
+function offsetOfCallInLoop(array $values): void
+{
+	foreach ([1, 3] as $key) {
+		$value = array_values($values)[$key] ?? null;
+		assertType('string|null', $value);
+	}
+}

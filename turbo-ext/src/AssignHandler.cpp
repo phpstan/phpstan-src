@@ -1518,13 +1518,11 @@ public:
 			zval *var = AH_PROP(fetch, var);
 			zend_string *dimName = ahIs(dim, PT_CLASS_VARIABLE) ? ahVariableName(dim) : NULL;
 			if (dimName != NULL) {
-				zend_long hasVar = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), var);
-				if (UNEXPECTED(hasVar < 0)) return zv::Val();
-				if (hasVar != PT_TRI_NO) {
+				AH_VAL(containerType, nsrFindScopeStateType(nsr, var, scope));
+				if (!containerType.isNull()) {
 					AH_VAL(dimType, pt_node_scope_resolver_require_scope_state_type(nsr, dim, scope));
 					AH_VAL(keys, ahCall(dimType.raw(), PT_LC("getfinitetypes"), 0, NULL));
 					if (zend_hash_num_elements(Z_ARRVAL_P(keys.raw())) >= 2) {
-						AH_VAL(containerType, pt_node_scope_resolver_require_scope_state_type(nsr, var, scope));
 						AH_VAL(containerArrays, ahTypeOp(containerType.raw(), PT_OP_GET_CONSTANT_ARRAYS, 0, NULL));
 						zv::Str dimKey = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(dimName), ZSTR_LEN(dimName)));
 						if (zend_hash_num_elements(Z_ARRVAL_P(containerArrays.raw())) > 0 && zend_symtable_find(Z_ARRVAL_P(pickers.raw()), dimKey.get()) == NULL) {

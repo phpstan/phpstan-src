@@ -28,7 +28,7 @@ function walkPath(array $tree, array $path): void
 	}
 	$node = 5;
 	unset($node);
-	assertType('array<string, mixed>', $tree);
+	assertType('5|array', $tree);
 }
 
 function rebind(): void
@@ -202,7 +202,7 @@ function descendInLoop(iterable $rows): void
 		$cursor = $value;
 		unset($cursor);
 	}
-	assertType('array<string, mixed>', $data);
+	assertType('array', $data);
 }
 
 /** @param array{l: array{m: array{v: int}, k: string}, r: int} $tree */
@@ -233,4 +233,67 @@ function descendIntoArrayAccess(\ArrayObject $object): void
 	$node = &$object;
 	$node = &$node['x'];
 	assertType('ArrayObject<string, int>', $object);
+}
+
+function reboundInOneBranch(bool $rebind): void
+{
+	$a = 1;
+	$b = 2;
+	$node = &$a;
+	if ($rebind) {
+		$node = &$b;
+	}
+	$node = 'written';
+	assertType("1|'written'", $a);
+	assertType("2|'written'", $b);
+	assertType("'written'", $node);
+	$a = 3;
+	assertType("3|'written'", $node);
+}
+
+function unsetInOneBranch(bool $unset): void
+{
+	$a = 1;
+	$b = &$a;
+	$c = &$b;
+	if ($unset) {
+		unset($b);
+	}
+	$b = 'written';
+	assertType("1|'written'", $a);
+	assertType("1|'written'", $c);
+}
+
+function connectedInOneBranch(bool $connect): void
+{
+	$a = 1;
+	$b = 2;
+	if ($connect) {
+		$b = &$a;
+	}
+	$a = 'written';
+	assertType("1|2|'written'", $b);
+}
+
+function brokenInBothBranches(bool $x): void
+{
+	$a = 1;
+	$b = &$a;
+	if ($x) {
+		unset($b);
+	} else {
+		$other = 2;
+		$b = &$other;
+	}
+	$b = 'written';
+	assertType('1', $a);
+}
+
+/** @param list<int> $list */
+function writeAfterForeachByReference(array $list): void
+{
+	foreach ($list as &$value) {
+	}
+	$value = 'written';
+	assertType("list<'written'|int>", $list);
 }

@@ -1450,4 +1450,9 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testReferenceToOneOfTwoArrays(): void
+	{
+		$this->analyse([__DIR__ . '/data/reference-to-one-of-two-arrays.php'], []);
+	}
+
 }

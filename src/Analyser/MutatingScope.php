@@ -6065,40 +6065,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	public function processAlwaysIterableForeachScopeWithoutPollute(self $finalScope): self
 	{
-		$expressionTypes = $this->expressionTypes;
-		foreach ($finalScope->expressionTypes as $variableExprString => $variableTypeHolder) {
-			if (!isset($expressionTypes[$variableExprString])) {
-				$expressionTypes[$variableExprString] = ExpressionTypeHolder::createMaybe($variableTypeHolder->getExpr(), $variableTypeHolder->getType());
-				continue;
-			}
-
-			$expressionTypes[$variableExprString] = new ExpressionTypeHolder(
-				$variableTypeHolder->getExpr(),
-				$variableTypeHolder->getType(),
-				$variableTypeHolder->getCertainty()->and($expressionTypes[$variableExprString]->getCertainty()),
-			);
-		}
-		$nativeTypes = $this->nativeExpressionTypes;
-		foreach ($finalScope->nativeExpressionTypes as $variableExprString => $variableTypeHolder) {
-			if (!isset($nativeTypes[$variableExprString])) {
-				$nativeTypes[$variableExprString] = ExpressionTypeHolder::createMaybe($variableTypeHolder->getExpr(), $variableTypeHolder->getType());
-				continue;
-			}
-
-			$nativeTypes[$variableExprString] = new ExpressionTypeHolder(
-				$variableTypeHolder->getExpr(),
-				$variableTypeHolder->getType(),
-				$variableTypeHolder->getCertainty()->and($nativeTypes[$variableExprString]->getCertainty()),
-			);
-		}
-
 		return $this->scopeFactory->create(
 			$this->context,
 			$this->isDeclareStrictTypes(),
 			$this->getFunction(),
 			$this->getNamespace(),
-			$expressionTypes,
-			$nativeTypes,
+			self::lowerCertaintyOfNewVariables($finalScope->expressionTypes, $this->expressionTypes),
+			self::lowerCertaintyOfNewVariables($finalScope->nativeExpressionTypes, $this->nativeExpressionTypes),
 			ScopeOps::intersectConditionalExpressions($this->conditionalExpressions, $finalScope->conditionalExpressions),
 			$this->inClosureBindScopeClasses,
 			$this->anonymousFunctionReflection,
@@ -6112,6 +6085,30 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$this->templateArgumentFrame,
 			$this->templateArgumentConstraints,
 		);
+	}
+
+	/**
+	 * @param array<string, ExpressionTypeHolder> $finalExpressionTypes
+	 * @param array<string, ExpressionTypeHolder> $originalExpressionTypes
+	 * @return array<string, ExpressionTypeHolder>
+	 */
+	private static function lowerCertaintyOfNewVariables(array $finalExpressionTypes, array $originalExpressionTypes): array
+	{
+		$expressionTypes = [];
+		foreach ($finalExpressionTypes as $exprString => $holder) {
+			$expr = $holder->getExpr();
+			if (array_key_exists($exprString, $originalExpressionTypes)) {
+				$certainty = $holder->getCertainty()->and($originalExpressionTypes[$exprString]->getCertainty());
+			} elseif ($expr instanceof Variable || $expr instanceof VirtualNode) {
+				$certainty = TrinaryLogic::createMaybe();
+			} else {
+				continue;
+			}
+
+			$expressionTypes[$exprString] = new ExpressionTypeHolder($expr, $holder->getType(), $certainty);
+		}
+
+		return $expressionTypes;
 	}
 
 	/**

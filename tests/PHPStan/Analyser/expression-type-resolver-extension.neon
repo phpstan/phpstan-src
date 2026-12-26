@@ -4,4 +4,7 @@ services:
 		class: ExpressionTypeResolverExtension\MethodCallReturnsBoolExpressionTypeResolverExtension
 		tags:
 			- phpstan.broker.expressionTypeResolverExtension
-
+	-
+		class: ExpressionTypeResolverExtension\Bug15931ExpressionTypeResolverExtension
+		tags:
+			- phpstan.broker.expressionTypeResolverExtension

@@ -16,6 +16,7 @@ use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ObjectType;
+use function array_map;
 use function count;
 use function sprintf;
 use function strtolower;
@@ -84,16 +85,8 @@ final class UnusedPrivateMethodRule implements Rule
 			$methods[strtolower($methodName)] = $method;
 		}
 
-		if (count($methods) === 0) {
-			return [];
-		}
-
 		$arrayCalls = [];
 		foreach ($node->getMethodCalls() as $methodCall) {
-			if (count($methods) === 0) {
-				break;
-			}
-
 			$methodCallNode = $methodCall->getNode();
 			if ($methodCallNode instanceof Node\Expr\Array_) {
 				$arrayCalls[] = $methodCall;
@@ -101,12 +94,7 @@ final class UnusedPrivateMethodRule implements Rule
 			}
 			$callScope = $methodCall->getScope();
 			if ($methodCallNode->name instanceof Identifier) {
-				$methodName = $methodCallNode->name->toString();
-				if (!isset($methods[strtolower($methodName)])) {
-					continue;
-				}
-
-				$relevantMethodNames = [$methodName];
+				$methodNames = [$methodCallNode->name->toString()];
 			} else {
 				$methodNameType = $callScope->getType($methodCallNode->name);
 				$strings = $methodNameType->getConstantStrings();
@@ -123,18 +111,7 @@ final class UnusedPrivateMethodRule implements Rule
 					continue;
 				}
 
-				$relevantMethodNames = [];
-				foreach ($strings as $string) {
-					$methodName = $string->getValue();
-					if (!isset($methods[strtolower($methodName)])) {
-						continue;
-					}
-
-					$relevantMethodNames[] = $methodName;
-				}
-				if (count($relevantMethodNames) === 0) {
-					continue;
-				}
+				$methodNames = array_map(static fn (ConstantStringType $type): string => $type->getValue(), $strings);
 			}
 
 			if ($methodCallNode instanceof Node\Expr\MethodCall) {
@@ -149,7 +126,7 @@ final class UnusedPrivateMethodRule implements Rule
 
 			$inMethod = $callScope->getFunction();
 
-			foreach ($relevantMethodNames as $methodName) {
+			foreach ($methodNames as $methodName) {
 				$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
 				if ($methodReflection === null) {
 					if (!$classType->isSuperTypeOf($calledOnType)->no()) {
@@ -189,10 +166,6 @@ final class UnusedPrivateMethodRule implements Rule
 						}
 
 						$methodName = $typeAndMethod->getMethod();
-						if (!isset($methods[strtolower($methodName)])) {
-							continue;
-						}
-
 						$inMethod = $arrayScope->getFunction();
 						if ($inMethod instanceof MethodReflection && $inMethod->getName() === $methodName) {
 							continue;

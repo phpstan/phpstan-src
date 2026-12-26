@@ -524,6 +524,14 @@ class UnreachableStatementRuleTest extends RuleTestCase
 				'Unreachable statement - code above always terminates.',
 				48,
 			],
+			[
+				'Unreachable statement - code above always terminates.',
+				57,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				66,
+			],
 		]);
 	}
 

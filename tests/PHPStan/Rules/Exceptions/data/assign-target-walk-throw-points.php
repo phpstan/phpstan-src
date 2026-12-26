@@ -109,3 +109,38 @@ function propertyName(Foo $foo): void
 	} catch (FooException $e) {
 	}
 }
+
+/** @param list<int> $list */
+function foreachTarget(array $list): void
+{
+	$a = [];
+	try {
+		foreach ($list as $a[throwingName()]) {
+		}
+	} catch (FooException $e) {
+	}
+
+	try {
+		foreach ($list as $a[throwingName()] => $v) {
+		}
+	} catch (FooException $e) {
+	}
+
+	try {
+		foreach ($list as throwingObject()::$p) {
+		}
+	} catch (FooException $e) {
+	}
+
+	try {
+		foreach ($list as [${throwingName()}]) {
+		}
+	} catch (FooException $e) {
+	}
+
+	try {
+		foreach ([] as $a[throwingName()]) {
+		}
+	} catch (FooException $e) {
+	}
+}

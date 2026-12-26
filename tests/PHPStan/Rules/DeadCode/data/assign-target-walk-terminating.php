@@ -47,3 +47,31 @@ function arrayDimensionAssignOp(): void
 	$a[neverReturns()] += 1;
 	echo 'unreachable';
 }
+
+function foreachValue(): void
+{
+	$a = [];
+	foreach ([1, 2] as $a[neverReturns()]) {
+		echo 'x';
+	}
+	echo 'unreachable';
+}
+
+function foreachKey(): void
+{
+	$a = [];
+	foreach ([1, 2] as $a[neverReturns()] => $v) {
+		echo $v;
+	}
+	echo 'unreachable';
+}
+
+/** @param list<int> $list */
+function foreachThatMayNotIterate(array $list): void
+{
+	$a = [];
+	foreach ($list as $a[neverReturns()]) {
+		echo 'x';
+	}
+	echo 'reachable';
+}

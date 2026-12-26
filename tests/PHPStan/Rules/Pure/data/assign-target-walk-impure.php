@@ -39,3 +39,15 @@ function arrayDimensionAssignOp(array $a): int
 
 	return 1;
 }
+
+/**
+ * @phpstan-pure
+ * @param array<string, int> $a
+ */
+function foreachTarget(array $a): int
+{
+	foreach ([1, 2] as $a[impureName()]) {
+	}
+
+	return 1;
+}

@@ -696,7 +696,8 @@ public:
 		if (UNEXPECTED(finalContext.isUndef())) return zv::Val();
 		zval *lastPass = lastRecordedPass(previousPass);
 		zval *storage = originalStorage;
-		bodyScope = enterForeach(nodeScopeResolver, bodyScope.raw(), storage, originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback);
+		TargetResults targetResults;
+		bodyScope = enterForeach(nodeScopeResolver, bodyScope.raw(), storage, originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback, &targetResults);
 		if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 		bool replay = !replayBodyRecording.isNull() && !replayPassStorage.isNull() && !replayPassResult.isNull() && !replayEntryScope.isNull();
 		if (replay) {
@@ -868,6 +869,24 @@ public:
 		if (UNEXPECTED(hasExpr < 0)) return zv::Val();
 		if (UNEXPECTED(!rewriteIterateeAfterLoop(nodeScopeResolver, parts, keyVarExpr, originalValueExpr, breakExitPoints.raw(), scopesWithIterableValueType, continueExitPointHasUnoriginalKeyType, hasExpr, exprType.raw(), exprNativeType.raw(), finalScope))) return zv::Val();
 
+		bool hasYield;
+		if (UNEXPECTED(!pt_expression_result_has_yield(condResult.raw(), hasYield))) return zv::Val();
+		if (!hasYield && UNEXPECTED(!pt_internal_statement_result_has_yield(result, hasYield))) return zv::Val();
+		bool isIterationAlwaysTerminating;
+		if (UNEXPECTED(!pt_internal_statement_result_is_always_terminating(result, isIterationAlwaysTerminating))) return zv::Val();
+		zv::Arr iterationThrowPoints = zv::Arr::empty();
+		zv::Arr iterationImpurePoints = zv::Arr::empty();
+		for (zv::Val *targetResult : { &targetResults.value, &targetResults.key }) {
+			if (targetResult->isUndef()) continue;
+			if (!hasYield && UNEXPECTED(!pt_expression_result_has_yield(targetResult->raw(), hasYield))) return zv::Val();
+			if (!isIterationAlwaysTerminating && UNEXPECTED(!pt_expression_result_is_always_terminating(targetResult->raw(), isIterationAlwaysTerminating))) return zv::Val();
+			zv::Val pointsHold;
+			zval *more = pt_expression_result_throw_points(targetResult->raw(), pointsHold);
+			if (UNEXPECTED(more == NULL || !ptlh::mergeInto(iterationThrowPoints, more))) return zv::Val();
+			more = pt_expression_result_impure_points(targetResult->raw(), pointsHold);
+			if (UNEXPECTED(more == NULL || !ptlh::mergeInto(iterationImpurePoints, more))) return zv::Val();
+		}
+
 		zend_long isIterableAtLeastOnce = typeTrinary(exprType.raw(), PT_OP_IS_ITERABLE_AT_LEAST_ONCE, "isIterableAtLeastOnce");
 		if (UNEXPECTED(isIterableAtLeastOnce < 0)) return zv::Val();
 		bool narrowToEmpty = isIterableAtLeastOnce == PT_TRI_MAYBE;
@@ -876,15 +895,13 @@ public:
 			if (UNEXPECTED(isIterable < 0)) return zv::Val();
 			narrowToEmpty = isIterable == PT_TRI_NO;
 		}
-		bool resultAlwaysTerminating;
-		if (UNEXPECTED(!pt_internal_statement_result_is_always_terminating(result, resultAlwaysTerminating))) return zv::Val();
 		if (narrowToEmpty) {
 			zv::Val emptyScope = narrowToEmptyOrObject(nodeScopeResolver, scope.raw(), iteratee, condResult.raw(), originalStorage);
 			if (UNEXPECTED(emptyScope.isUndef())) return zv::Val();
 			zv::Val merged = pt_mutating_scope_merge_with(Z_OBJ_P(finalScope.raw()), emptyScope.raw(), true, false, entryScope);
 			if (UNEXPECTED(merged.isUndef())) return zv::Val();
 			finalScope = std::move(merged);
-		} else if (isIterableAtLeastOnce == PT_TRI_NO || resultAlwaysTerminating) {
+		} else if (isIterableAtLeastOnce == PT_TRI_NO || isIterationAlwaysTerminating) {
 			finalScope = zv::Val::copyOf(scope.ref());
 		} else if (!polluteScopeWithAlwaysIterableForeach) {
 			zv::Val processed = pt_mutating_scope_process_always_iterable_foreach_scope_without_pollute(Z_OBJ_P(scope.raw()), Z_OBJ_P(finalScope.raw()));
@@ -894,6 +911,7 @@ public:
 		}
 
 		if (isIterableAtLeastOnce != PT_TRI_NO) {
+			if (UNEXPECTED(!ptlh::mergeInto(throwPoints, iterationThrowPoints.raw()) || !ptlh::mergeInto(impurePoints, iterationImpurePoints.raw()))) return zv::Val();
 			{
 				zv::Val hold;
 				zval *more = pt_internal_statement_result_throw_points(result, hold);
@@ -1004,11 +1022,6 @@ public:
 			resultScope = pt_mutating_scope_add_template_argument_constraints(Z_OBJ_P(finalScope.raw()), constraints.raw());
 			if (UNEXPECTED(resultScope.isUndef())) return zv::Val();
 		}
-		bool hasYield;
-		if (UNEXPECTED(!pt_internal_statement_result_has_yield(result, hasYield))) return zv::Val();
-		if (!hasYield) {
-			if (UNEXPECTED(!pt_expression_result_has_yield(condResult.raw(), hasYield))) return zv::Val();
-		}
 		zv::Val exitPoints = pt_internal_statement_result_exit_points_for_outer_loop(result);
 		if (UNEXPECTED(exitPoints.isUndef())) return zv::Val();
 		zv::Val variableFlow;
@@ -1044,7 +1057,7 @@ public:
 			dependencies = pt_dependencies_merge({condDependencies, bodyDependencies, iterated.raw()});
 			if (UNEXPECTED(dependencies.isUndef())) return zv::Val();
 		}
-		return pt_internal_statement_result_new(resultScope.raw(), hasYield, isIterableAtLeastOnce == PT_TRI_YES && resultAlwaysTerminating, exitPoints.raw(), throwPoints.raw(), impurePoints.raw(), NULL, variableFlow.raw(), -1, dependencies.raw());
+		return pt_internal_statement_result_new(resultScope.raw(), hasYield, isIterableAtLeastOnce == PT_TRI_YES && isIterationAlwaysTerminating, exitPoints.raw(), throwPoints.raw(), impurePoints.raw(), NULL, variableFlow.raw(), -1, dependencies.raw());
 	}
 
 	/* the statement-handler entry (Engine.h) */
@@ -1357,8 +1370,17 @@ private:
 		return pt_type_call(Z_OBJ_P(helper.raw()), PT_LC("narrowtoemptyorobject"), 5, argv);
 	}
 
-	/* Mirrors the private enterForeach(). */
-	zv::Val enterForeach(zval *nodeScopeResolver, zval *scopeArg, zval *storage, zval *originalScope, zval *stmt, StmtParts &parts, zval *iterateeType, zval *nativeIterateeType, zval *nodeCallback) const
+	/* the walks of the value and key targets of enterForeach(), UNDEF for a
+	 * target entered without a walk */
+	struct TargetResults
+	{
+		zv::Val value;
+		zv::Val key;
+	};
+
+	/* Mirrors the private enterForeach(): the scope, and the target walks in
+	 * $targetResults when the caller reads them. */
+	zv::Val enterForeach(zval *nodeScopeResolver, zval *scopeArg, zval *storage, zval *originalScope, zval *stmt, StmtParts &parts, zval *iterateeType, zval *nativeIterateeType, zval *nodeCallback, TargetResults *targetResults = NULL) const
 	{
 		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
 		zval *iteratee = parts.expr.raw();
@@ -1399,6 +1421,7 @@ private:
 				if (UNEXPECTED(resultScope == NULL)) return zv::Val();
 				scope = zv::Val::copyOf(zv::Ref(resultScope));
 			}
+			if (targetResults != NULL) targetResults->value = std::move(assignResult);
 			zv::Val assigned = pt_node_scope_resolver_get_assigned_variables(nodeScopeResolver, parts.valueVar.raw());
 			if (UNEXPECTED(assigned.isUndef())) return zv::Val();
 			if (UNEXPECTED(!ptlh::arrayOf(assigned.raw(), vars))) return zv::Val();
@@ -1417,6 +1440,7 @@ private:
 					if (UNEXPECTED(resultScope == NULL)) return zv::Val();
 					scope = zv::Val::copyOf(zv::Ref(resultScope));
 				}
+				if (targetResults != NULL) targetResults->key = std::move(keyAssignResult);
 				zv::Val keyAssigned = pt_node_scope_resolver_get_assigned_variables(nodeScopeResolver, parts.keyVar.raw());
 				if (UNEXPECTED(keyAssigned.isUndef())) return zv::Val();
 				if (UNEXPECTED(!ptlh::mergeInto(vars, keyAssigned.raw()))) return zv::Val();

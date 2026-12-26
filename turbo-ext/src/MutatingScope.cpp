@@ -1254,6 +1254,14 @@ public:
 		bool hasCustomSerialization;
 		if (UNEXPECTED(!classHasCustomSerialization(hasCustomSerialization))) return zv::Val();
 		bool rememberPropertyState = !hasCustomSerialization;
+		/* __clone() can reinitialize readonly properties with a different value,
+		 * they stay initialized though */
+		bool rememberPropertyTypes = rememberPropertyState;
+		if (rememberPropertyTypes) {
+			bool canReinitialize;
+			if (UNEXPECTED(!cloneCanReinitializeReadonlyProperties(canReinitialize))) return zv::Val();
+			rememberPropertyTypes = !canReinitialize;
+		}
 		zv::Arr expressionTypes = zv::Arr::create(0);
 		for (auto entry : zv::ArrRef(currentExpressionTypes.raw())) {
 			zv::Val expr = holderExpr(entry.value());
@@ -1275,7 +1283,7 @@ public:
 				if (UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_PROPERTY_FETCH, is))) return zv::Val();
 				if (is) {
 					bool isReadonly = false;
-					if (!rememberPropertyState || !thisIsReadonlyPropertyFetch(expr.raw(), true, isReadonly)) {
+					if (!rememberPropertyTypes || !thisIsReadonlyPropertyFetch(expr.raw(), true, isReadonly)) {
 						if (UNEXPECTED(EG(exception))) return zv::Val();
 						continue;
 					}
@@ -1304,6 +1312,32 @@ public:
 		}
 
 		return zv::Val(std::move(expressionTypes));
+	}
+
+	/* $this->isInClass() && $this->getClassReflection()->hasNativeMethod('__clone') &&
+	 * !$this->getPhpVersion()->supportsReadonlyPropertyReinitializationOnClone()->no();
+	 * false = pending exception */
+	[[nodiscard]] bool cloneCanReinitializeReadonlyProperties(bool &out)
+	{
+		out = false;
+		bool inClass;
+		if (UNEXPECTED(!thisIsInClass(inClass))) return false;
+		if (!inClass) return true;
+
+		zv::Val classReflection = thisGetClassReflection();
+		if (UNEXPECTED(classReflection.isUndef())) return false;
+		if (UNEXPECTED(Z_TYPE_P(classReflection.raw()) != IS_OBJECT)) {
+			zend_throw_error(NULL, "Call to a member function hasNativeMethod() on %s", zend_zval_value_name(classReflection.raw()));
+			return false;
+		}
+		bool hasClone;
+		if (UNEXPECTED(!hasNativeMethod(Z_OBJ_P(classReflection.raw()), "__clone", hasClone))) return false;
+		if (!hasClone) return true;
+
+		zend_long supports = phpVersionsTrinary(PT_LC("supportsreadonlypropertyreinitializationonclone"));
+		if (UNEXPECTED(supports < 0)) return false;
+		out = supports != PT_TRI_NO;
+		return true;
 	}
 
 	/* private; false = pending exception */

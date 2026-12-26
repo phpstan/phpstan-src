@@ -13,6 +13,7 @@ use PHPStan\Analyser\ExpressionResultStorage;
 use PHPStan\Analyser\ExprHandler;
 use PHPStan\Analyser\ExprHandler\Helper\BooleanNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\DefaultNarrowingHelper;
+use PHPStan\Analyser\ExprHandler\Helper\TernaryArmNarrowingHelper;
 use PHPStan\Analyser\Generics\ClosureSignatureInference;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
@@ -245,9 +246,12 @@ final class TernaryHandler implements ExprHandler, PerFileAnalysisResettable
 				// the fabricated nodes are only printed into holder keys
 				$notCondNode = new Expr\BooleanNot($expr->cond);
 
-				$condTypes = static fn (MutatingScope $scope, TypeSpecifierContext $ctx): SpecifiedTypes => $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx);
+				// an arm runs after the condition and can write what it narrowed
+				$condTypes = static fn (MutatingScope $scope, TypeSpecifierContext $ctx): SpecifiedTypes => $ifResult === null
+					? $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx)
+					: TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver, $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx), $ifProcessingScope, $ifResult->getScope());
 				$condType = static fn (bool $nativeTypesPromoted): Type => $nativeTypesPromoted ? $ternaryCondResult->getNativeType() : $ternaryCondResult->getType();
-				$notCondTypes = static fn (MutatingScope $scope, TypeSpecifierContext $ctx): SpecifiedTypes => $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx->negate());
+				$notCondTypes = static fn (MutatingScope $scope, TypeSpecifierContext $ctx): SpecifiedTypes => TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver, $ternaryCondResult->getSpecifiedTypesForScope($scope, $ctx->negate()), $elseProcessingScope, $elseResult->getScope());
 				$notCondType = static function (bool $nativeTypesPromoted) use ($ternaryCondResult): Type {
 					$bool = ($nativeTypesPromoted ? $ternaryCondResult->getNativeType() : $ternaryCondResult->getType())->toBoolean();
 					if ($bool->isTrue()->yes()) {

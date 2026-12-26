@@ -2502,6 +2502,15 @@ private:
 			// the same pair to re-price the arms
 			AH_SETB(truthyScope, pt_mutating_scope_apply_specified_types(Z_OBJ_P(condScope.raw()), truthySpecifiedTypes.raw()));
 			AH_SETB(falsyScope, pt_mutating_scope_apply_specified_types(Z_OBJ_P(condScope.raw()), falseySpecifiedTypes.raw()));
+			// an arm can write what the condition narrowed
+			{
+				AH_VALB(ifEndScope, ahResultScope(ternaryIfResult));
+				AH_VALB(elseEndScope, ahResultScope(ternaryElseResult));
+				AH_SETB(truthySpecifiedTypes, pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(nsr, truthySpecifiedTypes.raw(), truthyScope.raw(), ifEndScope.raw()));
+				AH_SETB(falseySpecifiedTypes, pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(nsr, falseySpecifiedTypes.raw(), falsyScope.raw(), elseEndScope.raw()));
+			}
+			AH_SETB(truthyScope, pt_mutating_scope_apply_specified_types(Z_OBJ_P(condScope.raw()), truthySpecifiedTypes.raw()));
+			AH_SETB(falsyScope, pt_mutating_scope_apply_specified_types(Z_OBJ_P(condScope.raw()), falseySpecifiedTypes.raw()));
 		} else {
 			zval *cond = AH_PROP(assignedExpr, cond);
 			{

@@ -553,6 +553,7 @@ enum {
 	PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION,
 	PT_CLASS_UNION_TYPE_METHOD_REFLECTION,
 	PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION,
+	PT_CLASS_TERNARY_ARM_NARROWING_HELPER,
 	PT_CLASS_COUNT
 };
 
@@ -3640,6 +3641,10 @@ extern zend_class_entry *pt_ce_ternary_handler;
  * $elseResult] or null — the native body for the native class, the method
  * otherwise (borrowed); UNDEF = pending exception */
 zv::Val pt_ternary_handler_get_captured_results(zval *handler, zval *expr);
+/* TernaryArmNarrowingHelper::removeTypesInvalidatedByArm($nodeScopeResolver,
+ * $specifiedTypes, $armStartScope, $armEndScope) (TernaryHandler.cpp, the PHP
+ * helper); UNDEF = pending exception */
+zv::Val pt_ternary_arm_narrowing_helper_remove_types_invalidated_by_arm(zval *nodeScopeResolver, zval *specifiedTypes, zval *armStartScope, zval *armEndScope);
 
 /* ExpressionResult.cpp — $result->getSpecifiedTypes($context,
  * $nativeTypesPromoted) / ->answersOnScope($scope, $useNativeTypes) (next to

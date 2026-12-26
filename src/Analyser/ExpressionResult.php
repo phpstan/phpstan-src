@@ -235,6 +235,12 @@ final class ExpressionResult
 		return $this->containsNullsafe;
 	}
 
+	/** Null for an expression that is not a link of an isset/empty/?? chain. */
+	public function getIssetabilityDescriptor(): ?IssetabilityDescriptor
+	{
+		return $this->issetabilityDescriptor;
+	}
+
 	/**
 	 * The fully-resolved isset/empty/?? view of this expression on the asking
 	 * scope: folds the chain descriptor, or builds a leaf resolution from the

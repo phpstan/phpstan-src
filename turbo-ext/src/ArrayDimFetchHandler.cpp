@@ -41,6 +41,10 @@ constexpr const char *pt_adfh_closure_name = "PHPStan\\Analyser\\ExprHandler\\Ar
 pt_property_site pt_adfh_var_site;
 pt_property_site pt_adfh_dim_site;
 pt_property_site pt_adfh_variable_name_site;
+pt_property_site pt_adfh_property_var_site;
+pt_property_site pt_adfh_property_name_site;
+pt_property_site pt_adfh_static_property_class_site;
+pt_property_site pt_adfh_static_property_name_site;
 
 zval *exprVar(zval *expr) { return nodeProperty(pt_adfh_var_site, expr, PT_LC("var")); }
 zval *exprDim(zval *expr) { return nodeProperty(pt_adfh_dim_site, expr, PT_LC("dim")); }
@@ -133,7 +137,36 @@ public:
 			zv::Val varResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, var, scope, storage, nodeCallback, varContext.raw());
 			if (UNEXPECTED(varResult.isUndef())) return zv::Val();
 
-			return composeResult(nodeScopeResolver, stmt, expr, NULL, varResult.raw(), storage, context, beforeScope);
+			zv::Val scopeHold;
+			zval *varScope = pt_expression_result_scope(varResult.raw(), scopeHold);
+			if (UNEXPECTED(varScope == NULL)) return zv::Val();
+
+			return composeResult(nodeScopeResolver, stmt, expr, NULL, varResult.raw(), storage, context, beforeScope, varScope, beforeScope);
+		}
+
+		zval *receiver = exprVar(expr);
+		if (UNEXPECTED(receiver == NULL)) return zv::Val();
+		bool readAfterOffset;
+		if (UNEXPECTED(!isReadAfterOffset(receiver, readAfterOffset))) return zv::Val();
+		if (!readAfterOffset) {
+			zv::Val varContext = rootContext(context);
+			if (UNEXPECTED(varContext.isUndef())) return zv::Val();
+			zv::Val varResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, receiver, scope, storage, nodeCallback, varContext.raw());
+			if (UNEXPECTED(varResult.isUndef())) return zv::Val();
+			dim = exprDim(expr);
+			if (UNEXPECTED(dim == NULL)) return zv::Val();
+			zv::Val varHold;
+			zval *varScope = pt_expression_result_scope(varResult.raw(), varHold);
+			if (UNEXPECTED(varScope == NULL)) return zv::Val();
+			zv::Val dimContext = pt_expression_context_enter_deep_keeping_value_flow(context);
+			if (UNEXPECTED(dimContext.isUndef())) return zv::Val();
+			zv::Val dimResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, dim, varScope, storage, nodeCallback, dimContext.raw());
+			if (UNEXPECTED(dimResult.isUndef())) return zv::Val();
+			zv::Val dimHold;
+			zval *dimScope = pt_expression_result_scope(dimResult.raw(), dimHold);
+			if (UNEXPECTED(dimScope == NULL)) return zv::Val();
+
+			return composeResult(nodeScopeResolver, stmt, expr, dimResult.raw(), varResult.raw(), storage, context, beforeScope, dimScope, varScope);
 		}
 
 		zv::Val dimContext = pt_expression_context_enter_deep_keeping_value_flow(context);
@@ -150,11 +183,15 @@ public:
 		zv::Val varResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, var, dimScope, storage, nodeCallback, varContext.raw());
 		if (UNEXPECTED(varResult.isUndef())) return zv::Val();
 
-		return composeResult(nodeScopeResolver, stmt, expr, dimResult.raw(), varResult.raw(), storage, context, beforeScope);
+		zv::Val varHold;
+		zval *varScope = pt_expression_result_scope(varResult.raw(), varHold);
+		if (UNEXPECTED(varScope == NULL)) return zv::Val();
+
+		return composeResult(nodeScopeResolver, stmt, expr, dimResult.raw(), varResult.raw(), storage, context, beforeScope, varScope, beforeScope);
 	}
 
 	/* Mirrors composeResult(); $dimResult NULL (or IS_NULL) for null */
-	zv::Val composeResult(zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope) const
+	zv::Val composeResult(zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope, zval *scopeArg, zval *shortCircuitScope) const
 	{
 		(void) nodeScopeResolver;
 		(void) stmt;
@@ -162,9 +199,7 @@ public:
 		if (dimResult != NULL && Z_TYPE_P(dimResult) == IS_NULL) dimResult = NULL;
 
 		zv::Val hold;
-		zval *borrowed = pt_expression_result_scope(varResult, hold);
-		if (UNEXPECTED(borrowed == NULL)) return zv::Val();
-		zv::Val scope = zv::Val::copyOf(zv::Ref(borrowed));
+		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
 		zval *dim = exprDim(expr);
 		if (UNEXPECTED(dim == NULL)) return zv::Val();
 		if (Z_TYPE_P(dim) == IS_NULL || dimResult == NULL) {
@@ -225,12 +260,11 @@ public:
 		zv::Val varType = pt_expression_result_get_type(varResult);
 		if (UNEXPECTED(varType.isUndef())) return zv::Val();
 		// an offset read that is a link in a nullsafe chain may never run - see
-		// MethodCallHandler::processExpr(). The dimension is walked BEFORE the
-		// receiver here, so the short-circuited world is the pre-dimension scope.
+		// MethodCallHandler::processExpr().
 		bool mayShortCircuit;
 		if (UNEXPECTED(!pt_expression_result_may_short_circuit(varResult, varType.raw(), mayShortCircuit))) return zv::Val();
 		if (mayShortCircuit) {
-			scope = pt_mutating_scope_merge_with(Z_OBJ_P(scope.raw()), beforeScope);
+			scope = pt_mutating_scope_merge_with(Z_OBJ_P(scope.raw()), shortCircuitScope);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 		zv::Val offsetGetCall = zv::Val::null();
@@ -331,6 +365,77 @@ private:
 		zv::Val deep = pt_expression_context_enter_deep_keeping_value_flow(context);
 		if (UNEXPECTED(deep.isUndef())) return zv::Val();
 		return pt_expression_context_enter_array_dim_fetch_root(deep.raw());
+	}
+
+	/* Mirrors the private static isReadAfterOffset(); false = pending exception */
+	[[nodiscard]] static bool isReadAfterOffset(zval *expr, bool &out)
+	{
+		out = false;
+		for (;;) {
+			int is = isInstanceOf(expr, PT_CLASS_VARIABLE);
+			if (UNEXPECTED(is < 0)) return false;
+			if (is) return isNamedVariable(expr, out);
+
+			is = isInstanceOf(expr, PT_CLASS_ARRAY_DIM_FETCH);
+			if (UNEXPECTED(is < 0)) return false;
+			if (is) {
+				zval *dim = exprDim(expr);
+				if (UNEXPECTED(dim == NULL)) return false;
+				if (Z_TYPE_P(dim) != IS_NULL) {
+					int isScalar = isInstanceOf(dim, PT_CLASS_SCALAR);
+					if (UNEXPECTED(isScalar < 0)) return false;
+					if (!isScalar) {
+						int isVariable = isInstanceOf(dim, PT_CLASS_VARIABLE);
+						if (UNEXPECTED(isVariable < 0)) return false;
+						if (!isVariable) return true;
+						bool named;
+						if (UNEXPECTED(!isNamedVariable(dim, named))) return false;
+						if (!named) return true;
+					}
+				}
+				expr = exprVar(expr);
+				if (UNEXPECTED(expr == NULL)) return false;
+				continue;
+			}
+
+			is = isInstanceOf(expr, PT_CLASS_PROPERTY_FETCH);
+			if (is == 0) is = isInstanceOf(expr, PT_CLASS_NULLSAFE_PROPERTY_FETCH);
+			if (UNEXPECTED(is < 0)) return false;
+			if (is) {
+				zval *name = nodeProperty(pt_adfh_property_name_site, expr, PT_LC("name"));
+				if (UNEXPECTED(name == NULL)) return false;
+				int isIdentifier = isInstanceOf(name, PT_CLASS_IDENTIFIER);
+				if (UNEXPECTED(isIdentifier < 0)) return false;
+				if (!isIdentifier) return true;
+				expr = nodeProperty(pt_adfh_property_var_site, expr, PT_LC("var"));
+				if (UNEXPECTED(expr == NULL)) return false;
+				continue;
+			}
+
+			is = isInstanceOf(expr, PT_CLASS_STATIC_PROPERTY_FETCH);
+			if (UNEXPECTED(is < 0)) return false;
+			if (!is) return true;
+			zval *className = nodeProperty(pt_adfh_static_property_class_site, expr, PT_LC("class"));
+			if (UNEXPECTED(className == NULL)) return false;
+			is = isInstanceOf(className, PT_CLASS_NAME);
+			if (UNEXPECTED(is < 0)) return false;
+			if (!is) return true;
+			zval *name = nodeProperty(pt_adfh_static_property_name_site, expr, PT_LC("name"));
+			if (UNEXPECTED(name == NULL)) return false;
+			is = isInstanceOf(name, PT_CLASS_VAR_LIKE_IDENTIFIER);
+			if (UNEXPECTED(is < 0)) return false;
+			out = is == 1;
+			return true;
+		}
+	}
+
+	/* is_string($variable->name); false = pending exception */
+	[[nodiscard]] static bool isNamedVariable(zval *variable, bool &out)
+	{
+		zval *name = variableName(variable);
+		if (UNEXPECTED(name == NULL)) return false;
+		out = Z_TYPE_P(name) == IS_STRING;
+		return true;
 	}
 
 	/* new MethodCall($expr->var, new Identifier('offsetGet'), [new
@@ -505,13 +610,13 @@ private:
 
 using phpstanturbo::ArrayDimFetchHandler;
 
-zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope)
+zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope, zval *scope, zval *shortCircuitScope)
 {
-	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_array_dim_fetch_handler)) return ArrayDimFetchHandler(Z_OBJ_P(handler)).composeResult(nodeScopeResolver, stmt, expr, dimResult, varResult, storage, context, beforeScope);
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_array_dim_fetch_handler)) return ArrayDimFetchHandler(Z_OBJ_P(handler)).composeResult(nodeScopeResolver, stmt, expr, dimResult, varResult, storage, context, beforeScope, scope, shortCircuitScope);
 	zval null;
 	ZVAL_NULL(&null);
-	zv::Args argv{nodeScopeResolver, stmt, expr, dimResult != NULL ? dimResult : &null, varResult, storage, context, beforeScope};
-	return pt_type_call(Z_OBJ_P(handler), PT_LC("composeresult"), 8, argv);
+	zv::Args argv{nodeScopeResolver, stmt, expr, dimResult != NULL ? dimResult : &null, varResult, storage, context, beforeScope, scope, shortCircuitScope};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("composeresult"), 10, argv);
 }
 
 /* {{{ engine ABI glue: parameter parsing + registration */
@@ -553,8 +658,8 @@ PT_MINIT_REGISTRATION(pt_register_array_dim_fetch_handler)
 	});
 
 	cls.method(sigs::composeResult, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *stmt, *expr, *dimResult, *varResult, *storage, *context, *beforeScope;
-		ZEND_PARSE_PARAMETERS_START(8, 8)
+		zval *nodeScopeResolver, *stmt, *expr, *dimResult, *varResult, *storage, *context, *beforeScope, *scope, *shortCircuitScope;
+		ZEND_PARSE_PARAMETERS_START(10, 10)
 			Z_PARAM_OBJECT(nodeScopeResolver)
 			Z_PARAM_OBJECT(stmt)
 			Z_PARAM_OBJECT(expr)
@@ -563,8 +668,10 @@ PT_MINIT_REGISTRATION(pt_register_array_dim_fetch_handler)
 			Z_PARAM_OBJECT(storage)
 			Z_PARAM_OBJECT(context)
 			Z_PARAM_OBJECT(beforeScope)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(shortCircuitScope)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(ArrayDimFetchHandler(Z_OBJ_P(ZEND_THIS)).composeResult(nodeScopeResolver, stmt, expr, dimResult, varResult, storage, context, beforeScope));
+		PT_RETURN_VAL(ArrayDimFetchHandler(Z_OBJ_P(ZEND_THIS)).composeResult(nodeScopeResolver, stmt, expr, dimResult, varResult, storage, context, beforeScope, scope, shortCircuitScope));
 	});
 
 	cls.shadow(&pt_ce_array_dim_fetch_handler);

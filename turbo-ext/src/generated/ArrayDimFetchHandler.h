@@ -60,13 +60,15 @@ inline constexpr char strings[] =
 	"PHPStan\\Analyser\\ExpressionContext\0" /* 551 */
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 586 */
 	"processExpr\0" /* 620 */
-	"PhpParser\\Node\\Expr\\ArrayDimFetch\0" /* 632 */
-	"dimResult\0" /* 666 */
-	"varResult\0" /* 676 */
-	"beforeScope\0" /* 686 */
-	"composeResult\0" /* 698 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 712 */
-	"offsetRead"; /* 742 */
+	"isReadAfterOffset\0" /* 632 */
+	"PhpParser\\Node\\Expr\\ArrayDimFetch\0" /* 650 */
+	"dimResult\0" /* 684 */
+	"varResult\0" /* 694 */
+	"beforeScope\0" /* 704 */
+	"shortCircuitScope\0" /* 716 */
+	"composeResult\0" /* 734 */
+	"PHPStan\\Analyser\\VariableFlow\0" /* 748 */
+	"offsetRead"; /* 778 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 24), /* __construct $expressionResultFactory */
 	reg::packed(65, 0, 88), /* __construct $defaultNarrowingHelper */
@@ -82,19 +84,23 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(530, MAY_BE_CALLABLE), /* processExpr $nodeCallback */
 	reg::packed(543, 0, 551), /* processExpr $context */
 	reg::packed(356, 0, 586), /* processExpr return */
+	reg::packed(331, 0, 336), /* isReadAfterOffset $expr */
+	reg::packed(356, MAY_BE_BOOL), /* isReadAfterOffset return */
 	reg::packed(366, 0, 384), /* composeResult $nodeScopeResolver */
 	reg::packed(419, 0, 424), /* composeResult $stmt */
-	reg::packed(331, 0, 632), /* composeResult $expr */
-	reg::packed(666, MAY_BE_NULL, 586), /* composeResult $dimResult */
-	reg::packed(676, 0, 586), /* composeResult $varResult */
+	reg::packed(331, 0, 650), /* composeResult $expr */
+	reg::packed(684, MAY_BE_NULL, 586), /* composeResult $dimResult */
+	reg::packed(694, 0, 586), /* composeResult $varResult */
 	reg::packed(481, 0, 489), /* composeResult $storage */
 	reg::packed(543, 0, 551), /* composeResult $context */
-	reg::packed(686, 0, 450), /* composeResult $beforeScope */
+	reg::packed(704, 0, 450), /* composeResult $beforeScope */
+	reg::packed(444, 0, 450), /* composeResult $scope */
+	reg::packed(716, 0, 450), /* composeResult $shortCircuitScope */
 	reg::packed(356, 0, 586), /* composeResult return */
-	reg::packed(331, 0, 632), /* offsetRead $expr */
-	reg::packed(666, MAY_BE_NULL, 586), /* offsetRead $dimResult */
+	reg::packed(331, 0, 650), /* offsetRead $expr */
+	reg::packed(684, MAY_BE_NULL, 586), /* offsetRead $dimResult */
 	reg::packed(543, 0, 551), /* offsetRead $context */
-	reg::packed(356, MAY_BE_NULL, 712), /* offsetRead return */
+	reg::packed(356, MAY_BE_NULL, 748), /* offsetRead return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -104,8 +110,9 @@ namespace sig {
 inline constexpr sigtab::Sig __construct = { { 319 /* __construct */, 4, 0, 4, reg::NoArg, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig supports = { { 357 /* supports */, 1, 4, 1, 5, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig processExpr = { { 620 /* processExpr */, 7, 6, 7, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig composeResult = { { 698 /* composeResult */, 8, 14, 8, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig offsetRead = { { 742 /* offsetRead */, 3, 23, 3, 26, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isReadAfterOffset = { { 632 /* isReadAfterOffset */, 1, 14, 1, 15, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig composeResult = { { 734 /* composeResult */, 10, 16, 10, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig offsetRead = { { 778 /* offsetRead */, 3, 27, 3, 30, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ArrayDimFetchHandler

@@ -3398,7 +3398,7 @@ zv::Val pt_variable_write_offset_from_type(zval *dimType);
  * $dimResult, $varResult, $storage, $context, $beforeScope) — the native body
  * for the shadowing class, the method otherwise ($dimResult NULL or IS_NULL
  * for null); UNDEF = pending exception */
-zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope);
+zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope, zval *scope, zval *shortCircuitScope);
 
 /* }}} */
 

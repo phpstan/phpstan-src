@@ -150,6 +150,44 @@ public:
 		return resolveProperty(scope, useNativeTypes, reprocessUntrackedLinks);
 	}
 
+	/* Mirrors the private static getStateTypeOfLink(); the recursion down the
+	 * chain continues like innerResolution()'s */
+	static zv::Val getStateTypeOfLink(zval *scope, zval *result)
+	{
+		zv::Val exprHold;
+		zval *expr = pt_expression_result_expr(result, exprHold);
+		if (UNEXPECTED(expr == NULL)) return zv::Val();
+		zv::Val descriptorHold;
+		zval *descriptor = pt_expression_result_issetability_descriptor(result, descriptorHold);
+		if (UNEXPECTED(descriptor == NULL)) return zv::Val();
+		zval *varResult = NULL;
+		zval *dimResult = NULL;
+		if (Z_TYPE_P(descriptor) != IS_NULL) {
+			IssetabilityDescriptor link(Z_OBJ_P(descriptor));
+			varResult = link.slot(slots::varResult, "varResult");
+			dimResult = varResult != NULL ? link.slot(slots::dimResult, "dimResult") : NULL;
+			if (UNEXPECTED(dimResult == NULL)) return zv::Val();
+		}
+		bool isOffset = varResult != NULL && Z_TYPE_P(varResult) != IS_NULL && Z_TYPE_P(dimResult) != IS_NULL;
+		if (isOffset) {
+			zend_long isTracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), expr);
+			if (UNEXPECTED(isTracked < 0)) return zv::Val();
+			isOffset = isTracked != PT_TRI_YES;
+		}
+		if (!isOffset) return pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(expr));
+
+		zv::Val varType;
+		pt_engine_with_stack([&]() { varType = getStateTypeOfLink(scope, varResult); });
+		if (UNEXPECTED(varType.isUndef())) return zv::Val();
+		if (zv::Ref(varType.raw()).instanceOf(pt_ce_never_type)) return pt_type_new_error_type();
+
+		bool nativeTypesPromoted;
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), nativeTypesPromoted))) return zv::Val();
+		zv::Val dimType = pt_expression_result_get_type_on_scope(dimResult, scope, nativeTypesPromoted);
+		if (UNEXPECTED(dimType.isUndef())) return zv::Val();
+		return pt_type_op(Z_OBJ_P(varType.raw()), PT_OP_GET_OFFSET_VALUE_TYPE, 1, dimType.raw());
+	}
+
 private:
 	zend_object *self;
 
@@ -254,12 +292,12 @@ private:
 				zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope));
 				if (UNEXPECTED(nativeScope.isUndef())) return zv::Val();
 				if (UNEXPECTED(Z_TYPE_P(nativeScope.raw()) != IS_OBJECT)) {
-					zend_throw_error(NULL, "Call to a member function getStateType() on %s", zend_zval_value_name(nativeScope.raw()));
+					zend_type_error("PHPStan\\Analyser\\IssetabilityDescriptor::getStateTypeOfLink(): Argument #1 ($scope) must be of type PHPStan\\Analyser\\MutatingScope, %s given", zend_zval_value_name(nativeScope.raw()));
 					return zv::Val();
 				}
-				varType = pt_mutating_scope_get_state_type(Z_OBJ_P(nativeScope.raw()), Z_OBJ_P(varExpr));
+				varType = getStateTypeOfLink(nativeScope.raw(), varResult);
 			} else {
-				varType = pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(varExpr));
+				varType = getStateTypeOfLink(scope, varResult);
 			}
 		} else if (reprocessUntrackedLinks && isVarTracked != PT_TRI_YES) {
 			if (useNativeTypes) {
@@ -501,6 +539,8 @@ PT_MINIT_REGISTRATION(pt_register_issetability_descriptor)
 		if (!zp::parse<zp::Obj, zp::Bool, zp::Obj, zp::Opt<zp::Bool>>(execute_data, scope, useNativeTypes, expr, reprocessUntrackedLinks)) RETURN_THROWS();
 		PT_RETURN_VAL(IssetabilityDescriptor(Z_OBJ_P(ZEND_THIS)).resolve(scope, useNativeTypes, expr, reprocessUntrackedLinks));
 	});
+
+	cls.method<&IssetabilityDescriptor::getStateTypeOfLink, zp::Obj, zp::Obj>(sigs::getStateTypeOfLink);
 
 	cls.shadow(&pt_ce_issetability_descriptor);
 }

@@ -922,10 +922,41 @@ using phpstanturbo::RuleLevelHelper;
 
 #include "reg.h"
 
+/* RuleLevelHelper::LEAF_TYPES: a persistent immutable array, as the engine
+ * references a class constant for the process lifetime */
+static void pt_rlh_leaf_types_constant(zval *out)
+{
+	static const char *const names[] = {
+		"PHPStan\\Type\\BooleanType",
+		"PHPStan\\Type\\Constant\\ConstantBooleanType",
+		"PHPStan\\Type\\Constant\\ConstantFloatType",
+		"PHPStan\\Type\\Constant\\ConstantIntegerType",
+		"PHPStan\\Type\\Constant\\ConstantStringType",
+		"PHPStan\\Type\\FloatType",
+		"PHPStan\\Type\\IntegerRangeType",
+		"PHPStan\\Type\\IntegerType",
+		"PHPStan\\Type\\NullType",
+		"PHPStan\\Type\\StringType",
+		"PHPStan\\Type\\VoidType",
+	};
+	HashTable *table = (HashTable *) pemalloc(sizeof(HashTable), 1);
+	zend_hash_init(table, sizeof(names) / sizeof(names[0]), NULL, NULL, 1);
+	zval value;
+	ZVAL_TRUE(&value);
+	for (const char *name : names) {
+		zend_hash_add_new(table, zend_string_init_interned(name, strlen(name), 1), &value);
+	}
+	GC_ADD_FLAGS(table, IS_ARRAY_IMMUTABLE);
+	GC_SET_REFCOUNT(table, 2);
+	ZVAL_ARR(out, table);
+	Z_TYPE_INFO_P(out) = IS_ARRAY;
+}
+
 PT_MINIT_REGISTRATION(pt_register_rule_level_helper)
 {
 	reg::Class cls("PHPStan\\Rules\\RuleLevelHelper");
 	ptdecl::RuleLevelHelper::declareClass(cls);
+	cls.privateClassConstantValue("LEAF_TYPES", pt_rlh_leaf_types_constant);
 	ptdecl::RuleLevelHelper::declareProperties(cls);
 
 	/* eight parameters: zp::parse stops at six */

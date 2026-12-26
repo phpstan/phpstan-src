@@ -18,6 +18,7 @@ use PHPStan\Rules\Debug\FileAssertRule;
 use PHPStan\Rules\Functions\CallToFunctionParametersRule;
 use PHPStan\Rules\Functions\DuplicateFunctionDeclarationRule;
 use PHPStan\Rules\Functions\ParameterCastableToStringRule;
+use PHPStan\Rules\Methods\CallMethodsRule;
 use PHPStan\Rules\Methods\CallPrivateMethodThroughStaticRule;
 use PHPStan\Rules\Methods\CallToMethodStatementWithNoDiscardRule;
 use PHPStan\Rules\Methods\CallToStaticMethodStatementWithNoDiscardRule;
@@ -95,6 +96,9 @@ final class RuleBench
 		yield 'duplicate-class-declaration' => [DuplicateClassDeclarationRule::class, self::classes(static fn (int $i): string => sprintf('class Foo%d {}', $i)), null, false];
 		yield 'duplicate-function-declaration' => [DuplicateFunctionDeclarationRule::class, '<?php ' . implode(' ', array_map(static fn (int $i): string => sprintf('function foo%d(): void {}', $i), range(1, 64))), null, false];
 
+		// scalar types have no inner types to go through before they are compared
+		yield 'call-to-methods-scalar-arguments' => [CallMethodsRule::class, '<?php class Row { public function set(string $name, int $value, bool $strict, ?string $comment = null): int { return 1; } } function test(Row $row, int $i, string $s): void { ' . str_repeat('$row->set($s, $i, true, $s); $j = $row->set(\'a\', 1, false); ', 8) . '}', null, false];
+
 		// the return type of the type-checking function is not resolved again
 		yield 'impossible-check-type-function-call' => [ImpossibleCheckTypeFunctionCallRule::class, self::functionBody('int|string $v', 'if (is_int($v)) {}'), null, false];
 
@@ -150,7 +154,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'final-private-method-constructors', instructions: '141.7K', cycles: '150.3K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'function-conditional-return-type-without-conditional-types', instructions: '189.7K', cycles: '201.2K', memory: '408B')]
 	#[ExpectedFor(dataSet: 'impossible-check-type-function-call', instructions: '6.586M', cycles: '8.645M', memory: '39.55KiB')]
-	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.628M', cycles: '5.050M', memory: '6.742KiB')]
+	#[ExpectedFor(dataSet: 'instantiation-restricted-constructor', instructions: '3.520M', cycles: '4.903M', memory: '6.742KiB')]
 	#[ExpectedFor(dataSet: 'node-connecting-visitor-attributes-no-arguments', instructions: '42.01K', cycles: '44.26K', memory: '40B')]
 	#[ExpectedFor(dataSet: 'old-php-parser4-class-outside-class', instructions: '20.96K', cycles: '22.23K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'parameter-castable-to-string-diff-assoc', instructions: '5.637M', cycles: '6.488M', memory: '3.031KiB')]
@@ -158,6 +162,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
+	#[ExpectedFor(dataSet: 'call-to-methods-scalar-arguments', instructions: '9.830M', cycles: '13.62M', memory: '10.53KiB')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {

@@ -1174,8 +1174,15 @@ public:
 	{
 		zval *exprVar = AH_PROP(expr, var);
 		zval *exprExpr = AH_PROP(expr, expr);
+		bool isAssignRef = ahIs(expr, PT_CLASS_ASSIGN_REF_EXPR);
+		zv::Val targetScope = zv::Val::copyOf(zv::Ref(scopeArg));
+		if (isAssignRef) {
+			// `=&` writes nothing into the array element the variable is bound to
+			AH_VALB(byRefExpr, pt_type_new(PT_CLASS_FOREACH_VALUE_BY_REF_EXPR, 1, exprVar));
+			AH_SETB(targetScope, pt_mutating_scope_invalidate_expression(Z_OBJ_P(scopeArg), byRefExpr.raw()));
+		}
 		AH_VALB(mode, walkModeAssign());
-		AH_SETB(walk.target, prepareTarget(nsr, scopeArg, storage, stmt, exprVar, exprExpr, nodeCallback, context, mode.raw()));
+		AH_SETB(walk.target, prepareTarget(nsr, targetScope.raw(), storage, stmt, exprVar, exprExpr, nodeCallback, context, mode.raw()));
 
 		zv::Val &valueBeforeScope = walk.valueBeforeScope;
 		zv::Val &valueScope = walk.valueScope;
@@ -1183,7 +1190,6 @@ public:
 		valueBeforeScope = zv::Val::copyOf(zv::Ref(AH_TARGET(walk.target.raw(), scope)));
 		valueScope = zv::Val::copyOf(valueBeforeScope.ref());
 		valueImpurePoints = ahEmptyArray();
-		bool isAssignRef = ahIs(expr, PT_CLASS_ASSIGN_REF_EXPR);
 		bool isAssign = ahIs(expr, PT_CLASS_ASSIGN_EXPR);
 		if (isAssignRef) {
 			zval *referencedExpr = exprExpr;
@@ -1244,6 +1250,7 @@ public:
 
 		if (isAssignRef) {
 			AH_SET(valueScope, pt_mutating_scope_exit_expression_assign(Z_OBJ_P(valueScope.raw()), Z_OBJ_P(exprExpr)));
+			AH_SET(valueScope, pt_mutating_scope_break_reference(Z_OBJ_P(valueScope.raw()), exprVar));
 		}
 
 		zv::Val result;
@@ -1260,11 +1267,6 @@ public:
 			AH_SET(result, applyWrite(nsr, target.raw(), valueResult.raw(), assignedExprResult.raw(), stmt, storage, nodeCallback, context));
 		}
 		AH_VAL(scope, ahResultScope(result.raw()));
-
-		if (isAssignRef && varName != NULL) {
-			// bound to another reference, the variable no longer is the one a closure's by-ref use writes to
-			AH_SET(scope, pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), varName));
-		}
 
 		zend_string *refName = isAssignRef && varName != NULL ? ahStringVariableName(exprExpr) : NULL;
 		if (refName != NULL) {
@@ -4823,6 +4825,9 @@ private:
 			// compose from it instead of falling back to on-demand pricing
 			AH_VALB(itemValueResult, vehCreateTypeExprResult(prop(slots::virtualExprResultHelper), scope.raw(), getOffsetValueTypeExpr.raw()));
 			AH_OKB(nsrStoreExpressionResult(nsr, storage, getOffsetValueTypeExpr.raw(), itemValueResult.raw()));
+			if (zend_is_true(AH_PROP(arrayItem, byRef))) {
+				AH_SETB(scope, pt_mutating_scope_break_reference(Z_OBJ_P(scope.raw()), itemValue));
+			}
 			AH_VALB(mode, enterExpressionAssign ? walkModeAssign() : walkModeVirtualAssign());
 			AH_VALB(itemTarget, prepareTarget(nsr, scope.raw(), storage, stmt, itemValue, getOffsetValueTypeExpr.raw(), nodeCallback, context, mode.raw()));
 			zval *itemTargetScope = AH_TARGET(itemTarget.raw(), scope);

@@ -230,13 +230,6 @@ zv::Val pt_closure_by_ref_use_expr_new(zend_string *variableName)
 	return pt_type_new(PT_CLASS_CLOSURE_BY_REF_USE_EXPR, 1, argv);
 }
 
-zv::Val pt_mutating_scope_invalidate_closure_by_ref_use(zend_object *scope, zend_string *variableName)
-{
-	zv::Val marker = pt_closure_by_ref_use_expr_new(variableName);
-	if (UNEXPECTED(marker.isUndef())) return zv::Val();
-	return pt_mutating_scope_invalidate_expression(scope, marker.raw());
-}
-
 /* {{{ engine ABI glue: parameter parsing + registration */
 
 #include "reg.h"

@@ -5651,7 +5651,8 @@ public:
 		zv::Val nonStaticExpressions = invalidateStaticExpressions(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()));
 		if (UNEXPECTED(nonStaticExpressions.isUndef())) return zv::Val();
 		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-		if (UNEXPECTED(variableCe == NULL)) return zv::Val();
+		zend_class_entry *intertwinedCe = pt_class(PT_CLASS_INTERTWINED_VAR);
+		if (UNEXPECTED(variableCe == NULL || intertwinedCe == NULL)) return zv::Val();
 		for (auto entry : zv::ArrRef(nonStaticExpressions.raw())) {
 			zend_string *exprString = entry.stringKeyOrNull();
 			zv::Val expr = holderExpr(entry.value());
@@ -5660,7 +5661,8 @@ public:
 				zend_throw_error(NULL, "phpstan_turbo: ExpressionTypeHolder::getExpr() must return an object");
 				return zv::Val();
 			}
-			if (instanceof_function(expr.ref().asObject()->ce, variableCe)) continue;
+			// variables used by value are copies, without the references between the originals
+			if (instanceof_function(expr.ref().asObject()->ce, variableCe) || instanceof_function(expr.ref().asObject()->ce, intertwinedCe)) continue;
 			zv::Arr variables = zv::Arr::create(0);
 			if (UNEXPECTED(!findInstancesOf(expr.ref().asObject(), PT_CLASS_VARIABLE, variables))) return zv::Val();
 			if (zend_hash_num_elements(variables.table()) == 0) {
@@ -6015,7 +6017,8 @@ public:
 	/* (twin 2823) */
 	zv::Val enterArrowFunctionWithoutReflection(zend_object *arrowFunction, zval *callableParameters, zval *nativeCallableParameters)
 	{
-		zv::Val arrowFunctionScope = self_();
+		zv::Val arrowFunctionScope = withoutVariableReferences();
+		if (UNEXPECTED(arrowFunctionScope.isUndef())) return zv::Val();
 		zv::Ref params = nodeProp(arrowFunction, PT_LC("params"));
 		if (UNEXPECTED(params.raw() == NULL)) return zv::Val();
 		for (auto entry : zv::ArrRef(params.deref().raw())) {
@@ -6619,6 +6622,195 @@ public:
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		out = zend_symtable_exists(allowed, key.get());
 		return true;
+	}
+
+	/* Mirrors breakReference(). */
+	zv::Val breakReference(zval *expr)
+	{
+		zv::Val scope;
+		{
+			zv::Val marker = pt_type_new(PT_CLASS_FOREACH_VALUE_BY_REF_EXPR, 1, expr);
+			if (UNEXPECTED(marker.isUndef())) return zv::Val();
+			scope = thisInvalidateExpression(marker.raw(), false, NULL, false);
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		}
+		bool isVariable;
+		if (UNEXPECTED(!isInstance(zv::Ref(expr), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+		if (isVariable) {
+			zv::Ref name = nodeProp(Z_OBJ_P(expr), PT_LC("name"));
+			if (UNEXPECTED(name.raw() == NULL)) return zv::Val();
+			if (name.deref().isString()) {
+				zv::Val marker = pt_closure_by_ref_use_expr_new(name.deref().asString());
+				if (UNEXPECTED(marker.isUndef())) return zv::Val();
+				zend_object *scopeObject = requireObject(scope, "invalidateExpression");
+				if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+				scope = pt_mutating_scope_invalidate_expression(scopeObject, marker.raw());
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			}
+		}
+
+		zv::Val exprKey = thisGetNodeKey(expr);
+		if (UNEXPECTED(exprKey.isUndef())) return zv::Val();
+		zend_string *exprString = keyString(exprKey);
+		if (UNEXPECTED(exprString == NULL)) return zv::Val();
+
+		zend_object *scopeObject = requireObject(scope, "openSpecificationScope");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		zval *table = otherProp(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		zval *nativeTable = otherProp(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+		if (UNEXPECTED(table == NULL || nativeTable == NULL)) return zv::Val();
+		zv::Val expressionTypes = zv::Val::copyOf(zv::Ref(table).deref());
+		zv::Val nativeExpressionTypes = zv::Val::copyOf(zv::Ref(nativeTable).deref());
+
+		struct Incoming
+		{
+			zv::Val variableName;
+			zv::Val source;
+			zend_long certainty;
+		};
+		struct Outgoing
+		{
+			zv::Val writtenExpr;
+			zv::Val type;
+			zv::Val nativeType;
+			zend_long certainty;
+		};
+		std::vector<zend_string *> brokenReferences; /* borrowed from expressionTypes */
+		std::vector<Incoming> incoming;
+		std::vector<Outgoing> outgoing;
+		for (auto entry : zv::ArrRef(expressionTypes.raw())) {
+			zend_string *referenceString = entry.stringKeyOrNull();
+			zv::Val reference = holderExpr(entry.value());
+			if (UNEXPECTED(reference.isUndef())) return zv::Val();
+			bool isIntertwined;
+			if (UNEXPECTED(!isInstance(reference.ref(), PT_CLASS_INTERTWINED_VAR, isIntertwined))) return zv::Val();
+			if (!isIntertwined || referenceString == NULL) continue;
+
+			zv::Val source = pt_type_call(reference.ref().asObject(), PT_LC("getassignedexpr"), 0, NULL);
+			if (UNEXPECTED(source.isUndef())) return zv::Val();
+			bool isSetExisting;
+			if (UNEXPECTED(!isInstance(source.ref(), PT_CLASS_SET_EXISTING_OFFSET_VALUE_TYPE_EXPR, isSetExisting))) return zv::Val();
+			bool writesFrom;
+			if (isSetExisting) {
+				zv::Val value = pt_type_call(source.ref().asObject(), PT_LC("getvalue"), 0, NULL);
+				if (UNEXPECTED(value.isUndef() || !isExpressionOrItsOffset(value.raw(), exprString, writesFrom))) return zv::Val();
+			} else if (UNEXPECTED(!isExpressionOrItsOffset(source.raw(), exprString, writesFrom))) {
+				return zv::Val();
+			}
+			zv::Val target = pt_type_call(reference.ref().asObject(), PT_LC("getexpr"), 0, NULL);
+			if (UNEXPECTED(target.isUndef())) return zv::Val();
+			bool writesTo;
+			if (UNEXPECTED(!isExpressionOrItsOffset(target.raw(), exprString, writesTo))) return zv::Val();
+			if (!writesFrom && !writesTo) continue;
+
+			brokenReferences.push_back(referenceString);
+			if (writesFrom && writesTo) continue;
+			zv::Val sideKey = thisGetNodeKey(writesFrom ? source.raw() : target.raw());
+			if (UNEXPECTED(sideKey.isUndef())) return zv::Val();
+			zend_string *sideString = keyString(sideKey);
+			if (UNEXPECTED(sideString == NULL)) return zv::Val();
+			if (!zend_string_equals(sideString, exprString)) continue;
+			zend_long certainty = holderCertainty(entry.value());
+			if (UNEXPECTED(certainty < 0)) return zv::Val();
+			if (!writesFrom) {
+				zv::Val variableName = pt_type_call(reference.ref().asObject(), PT_LC("getvariablename"), 0, NULL);
+				if (UNEXPECTED(variableName.isUndef())) return zv::Val();
+				incoming.push_back(Incoming{std::move(variableName), std::move(source), certainty});
+				continue;
+			}
+			zv::Val type = holderType(entry.value());
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
+			zval *nativeHolder = zend_symtable_find(Z_ARRVAL_P(nativeExpressionTypes.raw()), referenceString);
+			if (UNEXPECTED(nativeHolder == NULL)) {
+				pt_throw_should_not_happen();
+				return zv::Val();
+			}
+			zv::Val nativeType = holderType(zv::Ref(nativeHolder));
+			if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+			outgoing.push_back(Outgoing{std::move(target), std::move(type), std::move(nativeType), certainty});
+		}
+		if (brokenReferences.empty()) return scope;
+
+		scope = otherPrivate(scopeObject, PT_LC("openspecificationscope"), 0, NULL, [&](MutatingScope &other) { return other.openSpecificationScope(); });
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		scopeObject = requireObject(scope, "specifyExpressionTypeInPlace");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		for (zend_string *referenceString : brokenReferences) {
+			if (UNEXPECTED(!unsetScopeExpression(scopeObject, referenceString))) return zv::Val();
+		}
+
+		for (Incoming &in : incoming) {
+			for (Outgoing &out : outgoing) {
+				zv::Args argv{in.variableName.raw(), out.writtenExpr.raw(), in.source.raw()};
+				zv::Val connected = pt_type_new(PT_CLASS_INTERTWINED_VAR, 3, argv);
+				if (UNEXPECTED(connected.isUndef())) return zv::Val();
+				if (UNEXPECTED(!otherSpecifyInPlace(scopeObject, Z_OBJ_P(connected.raw()), out.type.raw(), out.nativeType.raw(), pt_trinary_singleton(pt_trinary_and(in.certainty, out.certainty))))) return zv::Val();
+			}
+		}
+
+		return scope;
+	}
+
+	/* Mirrors the private withoutVariableReferences(). */
+	zv::Val withoutVariableReferences()
+	{
+		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
+		zv::Val scope;
+		for (auto entry : zv::ArrRef(slot(PT_MS_PROP_EXPRESSION_TYPES).raw())) {
+			zv::Val expr = holderExpr(entry.value());
+			if (UNEXPECTED(expr.isUndef())) return zv::Val();
+			bool isReference;
+			if (UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_INTERTWINED_VAR, isReference))) return zv::Val();
+			if (!isReference && UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_CLOSURE_BY_REF_USE_EXPR, isReference))) return zv::Val();
+			if (!isReference) {
+				bool isForeachValue;
+				if (UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_FOREACH_VALUE_BY_REF_EXPR, isForeachValue))) return zv::Val();
+				if (!isForeachValue) continue;
+				zv::Val value = pt_type_call(expr.ref().asObject(), PT_LC("getexpr"), 0, NULL);
+				if (UNEXPECTED(value.isUndef() || !isInstance(value.ref(), PT_CLASS_VARIABLE, isReference))) return zv::Val();
+			}
+			zend_string *exprString = entry.stringKeyOrNull();
+			if (!isReference || exprString == NULL) continue;
+
+			if (scope.isUndef()) {
+				scope = openSpecificationScope();
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			}
+			zend_object *scopeObject = requireObject(scope, "openSpecificationScope");
+			if (UNEXPECTED(scopeObject == NULL || !unsetScopeExpression(scopeObject, exprString))) return zv::Val();
+		}
+
+		return scope.isUndef() ? self_() : std::move(scope);
+	}
+
+	/* Mirrors the private isExpressionOrItsOffset(); false = pending exception */
+	[[nodiscard]] bool isExpressionOrItsOffset(zval *exprArg, zend_string *exprString, bool &out)
+	{
+		out = false;
+		zval *expr = exprArg;
+		while (true) {
+			zv::Val key = thisGetNodeKey(expr);
+			if (UNEXPECTED(key.isUndef())) return false;
+			zend_string *string = keyString(key);
+			if (UNEXPECTED(string == NULL)) return false;
+			if (zend_string_equals(string, exprString)) {
+				out = true;
+				return true;
+			}
+			bool isDimFetch;
+			if (UNEXPECTED(!isInstance(zv::Ref(expr), PT_CLASS_ARRAY_DIM_FETCH, isDimFetch))) return false;
+			if (!isDimFetch) return true;
+			zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
+			if (UNEXPECTED(var.raw() == NULL)) return false;
+			expr = var.deref().raw();
+		}
+	}
+
+	/* unset($scope->expressionTypes[$key], $scope->nativeExpressionTypes[$key]); false = pending exception */
+	[[nodiscard]] static bool unsetScopeExpression(zend_object *scopeObject, zend_string *key)
+	{
+		return writeScopeTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), key, NULL)
+			&& writeScopeTable(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), key, NULL);
 	}
 
 	/* $scope-><table>[$key] = $holder, or unset(...) for a NULL holder — on
@@ -15122,6 +15314,12 @@ zv::Val pt_mutating_scope_unset_allowed_undefined_expression(zend_object *scope,
 	return pt_type_call(scope, PT_LC("unsetallowedundefinedexpression"), 1, argv);
 }
 
+zv::Val pt_mutating_scope_break_reference(zend_object *scope, zval *expr)
+{
+	if (PT_MS_INHERITS(scope, "breakreference")) return MutatingScope(scope).breakReference(expr);
+	return pt_type_call(scope, PT_LC("breakreference"), 1, expr);
+}
+
 zv::Val pt_mutating_scope_get_anonymous_function_return_type(zend_object *scope)
 {
 	if (PT_MS_INHERITS(scope, "getanonymousfunctionreturntype")) return MutatingScope(scope).getAnonymousFunctionReturnType();
@@ -16142,6 +16340,11 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 	cls.method(sigs::isUndefinedExpressionAllowed, [](INTERNAL_FUNCTION_PARAMETERS) {
 		PT_MS_PARSE_EXPR(expr);
 		PT_MS_RETURN_BOOL(PT_THIS.isUndefinedExpressionAllowed(Z_OBJ_P(expr), out_));
+	});
+
+	cls.method(sigs::breakReference, [](INTERNAL_FUNCTION_PARAMETERS) {
+		PT_MS_PARSE_EXPR(expr);
+		PT_RETURN_VAL(PT_THIS.breakReference(expr));
 	});
 
 	cls.method("assignVariable", reg::Public, 4, {

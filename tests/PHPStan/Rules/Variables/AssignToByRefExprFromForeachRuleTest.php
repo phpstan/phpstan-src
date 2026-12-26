@@ -42,6 +42,11 @@ class AssignToByRefExprFromForeachRuleTest extends RuleTestCase
 				62,
 				'Unset it right after foreach to avoid this problem.',
 			],
+			[
+				'Assign to $item overwrites the last element from array.',
+				91,
+				'Unset it right after foreach to avoid this problem.',
+			],
 		]);
 	}
 

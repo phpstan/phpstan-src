@@ -179,12 +179,17 @@ inline constexpr char strings[] =
 	"isScopeAuthoritative\0" /* 1620 */
 	"ruleFacingAsk\0" /* 1641 */
 	"askScopeVariableStateMatches\0" /* 1655 */
-	"atAskPosition\0" /* 1684 */
-	"onNonNullabilityDevicedScopes\0" /* 1698 */
-	"getReadVariableNames\0" /* 1728 */
-	"node\0" /* 1749 */
-	"PhpParser\\Node\0" /* 1754 */
-	"collectReadVariableNames"; /* 1769 */
+	"changedReadVariables\0" /* 1684 */
+	"replacesWalkOnScope\0" /* 1705 */
+	"names\0" /* 1725 */
+	"positionScope\0" /* 1731 */
+	"variableStatesMatch\0" /* 1745 */
+	"atAskPosition\0" /* 1765 */
+	"onNonNullabilityDevicedScopes\0" /* 1779 */
+	"getReadVariableNames\0" /* 1809 */
+	"node\0" /* 1830 */
+	"PhpParser\\Node\0" /* 1835 */
+	"collectReadVariableNames"; /* 1850 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 33), /* __construct $expressionTypeResolverExtensions */
 	reg::packed(82, 0, 105), /* __construct $defaultNarrowingHelper */
@@ -294,13 +299,22 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(960, MAY_BE_BOOL), /* askScopeVariableStateMatches $useNativeTypes */
 	reg::packed(1641, MAY_BE_BOOL, reg::NoString, false, false, 343), /* askScopeVariableStateMatches $ruleFacingAsk */
 	reg::packed(845, MAY_BE_BOOL), /* askScopeVariableStateMatches return */
+	reg::packed(845, MAY_BE_BOOL), /* changedReadVariables return */
+	reg::packed(164, 0, 170), /* replacesWalkOnScope $scope */
+	reg::packed(845, MAY_BE_BOOL), /* replacesWalkOnScope return */
+	reg::packed(1725, MAY_BE_ARRAY), /* variableStatesMatch $names */
+	reg::packed(164, 0, 170), /* variableStatesMatch $scope */
+	reg::packed(1731, 0, 170), /* variableStatesMatch $positionScope */
+	reg::packed(960, MAY_BE_BOOL), /* variableStatesMatch $useNativeTypes */
+	reg::packed(1641, MAY_BE_BOOL), /* variableStatesMatch $ruleFacingAsk */
+	reg::packed(845, MAY_BE_BOOL), /* variableStatesMatch return */
 	reg::packed(164, 0, 170), /* atAskPosition $scope */
 	reg::packed(845, 0, 443), /* atAskPosition return */
 	reg::packed(201, 0, 170), /* onNonNullabilityDevicedScopes $beforeScope */
 	reg::packed(164, 0, 170), /* onNonNullabilityDevicedScopes $scope */
 	reg::packed(845, 0, 443), /* onNonNullabilityDevicedScopes return */
 	reg::packed(845, MAY_BE_ARRAY), /* getReadVariableNames return */
-	reg::packed(1749, 0, 1754), /* collectReadVariableNames $node */
+	reg::packed(1830, 0, 1835), /* collectReadVariableNames $node */
 	reg::packed(845, MAY_BE_ARRAY), /* collectReadVariableNames return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -347,10 +361,13 @@ inline constexpr sigtab::Sig getTypeOnScope = { { 1590 /* getTypeOnScope */, 2, 
 inline constexpr sigtab::Sig answersOnScope = { { 1605 /* answersOnScope */, 2, 99, 2, 101, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isScopeAuthoritative = { { 1620 /* isScopeAuthoritative */, 1, 102, 1, 103, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig askScopeVariableStateMatches = { { 1655 /* askScopeVariableStateMatches */, 2, 104, 3, 107, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig atAskPosition = { { 1684 /* atAskPosition */, 1, 108, 1, 109, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig onNonNullabilityDevicedScopes = { { 1698 /* onNonNullabilityDevicedScopes */, 2, 110, 2, 112, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReadVariableNames = { { 1728 /* getReadVariableNames */, 0, 113, 0, 113, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectReadVariableNames = { { 1769 /* collectReadVariableNames */, 1, 114, 1, 115, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig changedReadVariables = { { 1684 /* changedReadVariables */, 0, 108, 0, 108, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig replacesWalkOnScope = { { 1705 /* replacesWalkOnScope */, 1, 109, 1, 110, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig variableStatesMatch = { { 1745 /* variableStatesMatch */, 5, 111, 5, 116, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig atAskPosition = { { 1765 /* atAskPosition */, 1, 117, 1, 118, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig onNonNullabilityDevicedScopes = { { 1779 /* onNonNullabilityDevicedScopes */, 2, 119, 2, 121, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReadVariableNames = { { 1809 /* getReadVariableNames */, 0, 122, 0, 122, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectReadVariableNames = { { 1850 /* collectReadVariableNames */, 1, 123, 1, 124, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ExpressionResult

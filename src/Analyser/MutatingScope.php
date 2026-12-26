@@ -7188,6 +7188,46 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $this->compareConditionalExpressions($this->conditionalExpressions, $otherScope->conditionalExpressions);
 	}
 
+	/** Whether this scope already has everything that changed between the two given scopes. */
+	public function containsChangesBetween(self $before, self $after): bool
+	{
+		if ($before === $after) {
+			return true;
+		}
+
+		if ($this->nativeTypesPromoted) {
+			$before = $before->doNotTreatPhpDocTypesAsCertain();
+			$after = $after->doNotTreatPhpDocTypesAsCertain();
+		}
+
+		return $this->containsTypeHolderChanges($this->expressionTypes, $before->expressionTypes, $after->expressionTypes)
+			&& $this->containsTypeHolderChanges($this->nativeExpressionTypes, $before->nativeExpressionTypes, $after->nativeExpressionTypes);
+	}
+
+	/**
+	 * @param array<string, ExpressionTypeHolder> $typeHolders
+	 * @param array<string, ExpressionTypeHolder> $typeHoldersBefore
+	 * @param array<string, ExpressionTypeHolder> $typeHoldersAfter
+	 */
+	private function containsTypeHolderChanges(array $typeHolders, array $typeHoldersBefore, array $typeHoldersAfter): bool
+	{
+		if ($typeHoldersBefore === $typeHoldersAfter) {
+			return true;
+		}
+
+		foreach ($typeHoldersAfter as $exprString => $typeHolder) {
+			$typeHolderBefore = $typeHoldersBefore[$exprString] ?? null;
+			if ($typeHolderBefore !== null && ($typeHolderBefore === $typeHolder || $typeHolderBefore->equals($typeHolder))) {
+				continue;
+			}
+			if (!isset($typeHolders[$exprString]) || !$typeHolders[$exprString]->equals($typeHolder)) {
+				return false;
+			}
+		}
+
+		return array_intersect_key(array_diff_key($typeHoldersBefore, $typeHoldersAfter), $typeHolders) === [];
+	}
+
 	/**
 	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
 	 * @param array<string, ConditionalExpressionHolder[]> $otherConditionalExpressions

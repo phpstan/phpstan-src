@@ -110,6 +110,16 @@ class SwitchConditionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testSubjectWithSideEffects(): void
+	{
+		$this->analyse([__DIR__ . '/data/switch-condition-subject-side-effects.php'], [
+			[
+				"Switch condition comparison between 'add' and 'update' is always false.",
+				39,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testRuleEnum(): void
 	{

@@ -1979,11 +1979,7 @@ private:
 			if (UNEXPECTED(storedResult.isUndef())) return zv::Val();
 			if (!storedResult.isNull()) {
 				bool answers = consume;
-				if (!answers) {
-					bool promoted;
-					if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), promoted))) return zv::Val();
-					if (UNEXPECTED(!pt_expression_result_ask_scope_variable_state_matches(storedResult.raw(), scope, promoted, answers))) return zv::Val();
-				}
+				if (!answers && UNEXPECTED(!pt_expression_result_replaces_walk_on_scope(storedResult.raw(), scope, answers))) return zv::Val();
 				if (answers) {
 					zv::Val beforeScope = expressionResultBeforeScope(storedResult.raw());
 					if (UNEXPECTED(beforeScope.isUndef())) return zv::Val();

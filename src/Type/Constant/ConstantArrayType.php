@@ -2391,8 +2391,9 @@ class ConstantArrayType implements Type
 	public function spliceArray(Type $offsetType, Type $lengthType, Type $replacementType): Type
 	{
 		$keyTypesCount = count($this->keyTypes);
-		if ($keyTypesCount === 0) {
-			return $this;
+		if ($keyTypesCount === 0 && !$this->isUnsealed()->yes()) {
+			// nothing can be removed, only the replacement is left
+			return $replacementType->toArray()->getValuesArray();
 		}
 
 		if (!$this->isKeyOrderKnown()) {
@@ -2411,6 +2412,12 @@ class ConstantArrayType implements Type
 		}
 
 		if ($offset === null || $length === null) {
+			return $this->degradeToGeneralArray()
+				->spliceArray($offsetType, $lengthType, $replacementType);
+		}
+
+		if ($this->isUnsealed()->yes() && $offset > $keyTypesCount - count($this->optionalKeys)) {
+			// the replacement might come between the extra items
 			return $this->degradeToGeneralArray()
 				->spliceArray($offsetType, $lengthType, $replacementType);
 		}
@@ -2443,6 +2450,7 @@ class ConstantArrayType implements Type
 		foreach ($replacementType->toArray()->getArrays() as $replacementArrayType) {
 			$removeKeysCount = 0;
 			$optionalKeysBeforeReplacement = 0;
+			$replacementInserted = false;
 
 			$builder = ConstantArrayTypeBuilder::createEmpty();
 			if ($this->keyOrderKnown) {
@@ -2455,8 +2463,9 @@ class ConstantArrayType implements Type
 					$optionalKeysBeforeReplacement++;
 				}
 
-				if ($i === $offset + $optionalKeysBeforeReplacement) {
-					// When the offset is reached we have to a) put the replacement array in and b) remove $length elements
+				if (!$replacementInserted && ($i === $offset + $optionalKeysBeforeReplacement || !isset($this->keyTypes[$i]))) {
+					// When the offset or the end of the array is reached we have to a) put the replacement array in and b) remove $length elements
+					$replacementInserted = true;
 					$removeKeysCount = $length;
 
 					if ($replacementArrayType instanceof self) {

@@ -22,6 +22,7 @@ use PHPStan\Rules\FunctionCallParametersCheck;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\NonStringableDynamicAccessCheck;
 use PHPStan\Rules\Rule;
+use PHPStan\Rules\TraitScope;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\UnionType;
@@ -83,7 +84,11 @@ final class CallStaticMethodsRule implements Rule
 			));
 		}
 
-		return $errors;
+		if ($errors === [] || !$scope->isInTrait()) {
+			return $errors;
+		}
+
+		return TraitScope::filterParentCallErrors($scope, $node->class, $errors);
 	}
 
 	/**

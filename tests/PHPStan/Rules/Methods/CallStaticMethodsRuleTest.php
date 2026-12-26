@@ -1172,6 +1172,41 @@ class CallStaticMethodsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15235.php'], []);
 	}
 
+	public function testBug16068(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-16068.php'], [
+			[
+				'Call to an undefined static method Bug16068\\Base::missing().',
+				14,
+			],
+			[
+				'Bug16068\\Standalone::run() calls parent::run() but Bug16068\\Standalone does not extend any class.',
+				17,
+			],
+			[
+				'Call to an undefined static method Bug16068\\Other::run().',
+				17,
+			],
+			[
+				'Bug16068\\Standalone::outsideTrait() calls parent::run() but Bug16068\\Standalone does not extend any class.',
+				30,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug16068Calls(): void
+	{
+		$this->checkThisOnly = false;
+		$this->analyse([__DIR__ . '/data/bug-16068-calls.php'], [
+			[
+				'Named argument cannot be followed by a positional argument.',
+				14,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug15700(): void
 	{

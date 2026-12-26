@@ -869,7 +869,7 @@ final class ArgumentsHandler
 							}
 						}
 
-						$scope = $this->assignHandler->processVirtualAssign(
+						$scope = $this->assignHandler->processByRefArgumentWrite(
 							$nodeScopeResolver,
 							$scope,
 							$storage,
@@ -877,7 +877,7 @@ final class ArgumentsHandler
 							$argValue,
 							new NativeTypeExpr($byRefType, $byRefNativeType),
 							$nodeCallback,
-						)->getScope();
+						);
 						$scope = $nodeScopeResolver->lookForUnsetAllowedUndefinedExpressions($scope, $argValue);
 					}
 				} elseif ($calleeReflection !== null && self::writesArgument($calleeReflection, $currentParameter)->yes()) {

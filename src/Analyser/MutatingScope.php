@@ -7292,6 +7292,23 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $this->compareConditionalExpressions($this->conditionalExpressions, $otherScope->conditionalExpressions);
 	}
 
+	/** Whether an expression both scopes track has a different type in this one. */
+	public function changesTypesTrackedBy(self $before): bool
+	{
+		if ($this === $before) {
+			return false;
+		}
+
+		foreach ($before->expressionTypes as $exprString => $typeHolder) {
+			$currentTypeHolder = $this->expressionTypes[$exprString] ?? null;
+			if ($currentTypeHolder !== null && $currentTypeHolder !== $typeHolder && !$currentTypeHolder->equals($typeHolder)) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
 	/** Whether this scope already has everything that changed between the two given scopes. */
 	public function containsChangesBetween(self $before, self $after): bool
 	{

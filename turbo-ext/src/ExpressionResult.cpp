@@ -684,6 +684,21 @@ public:
 		return containsChanges ? 1 : 0;
 	}
 
+	/* Mirrors isRepeatableOnScope(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long isRepeatableOnScope(zval *scope)
+	{
+		zval *beforeScope = slot(slots::beforeScope);
+		zv::Val names = getReadVariableNames();
+		if (UNEXPECTED(names.isUndef())) return -1;
+		bool promoted;
+		if (UNEXPECTED(!scopeNativeTypesPromoted(scope, promoted))) return -1;
+		zend_long matches = variableStatesMatch(names.raw(), scope, beforeScope, promoted, false);
+		if (matches != 1) return matches;
+		bool changesTypes;
+		if (UNEXPECTED(!pt_mutating_scope_changes_types_tracked_by(Z_OBJ_P(slot(slots::scope)), Z_OBJ_P(beforeScope), changesTypes))) return -1;
+		return changesTypes ? 0 : 1;
+	}
+
 	/* Mirrors variableStatesMatch(); -1 = pending exception, else 0/1. */
 	[[nodiscard]] static zend_long variableStatesMatch(zval *names, zval *scope, zval *positionScope, bool useNativeTypes, bool ruleFacingAsk)
 	{
@@ -1361,6 +1376,20 @@ bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool
 	return true;
 }
 
+bool pt_expression_result_is_repeatable_on_scope(zval *result, zval *scope, bool &out)
+{
+	if (isNativeResult(result)) {
+		zend_long repeatable = ExpressionResult(Z_OBJ_P(result)).isRepeatableOnScope(scope);
+		if (UNEXPECTED(repeatable < 0)) return false;
+		out = repeatable == 1;
+		return true;
+	}
+	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("isrepeatableonscope"), 1, scope);
+	if (UNEXPECTED(value.isUndef())) return false;
+	out = Z_TYPE_P(value.raw()) == IS_TRUE;
+	return true;
+}
+
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope)
 {
 	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).atAskPosition(scope);
@@ -1926,6 +1955,12 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		zval *scope;
 		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
 		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).replacesWalkOnScope(scope));
+	});
+
+	cls.method(sigs::isRepeatableOnScope, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).isRepeatableOnScope(scope));
 	});
 
 	cls.method(sigs::atAskPosition, [](INTERNAL_FUNCTION_PARAMETERS) {

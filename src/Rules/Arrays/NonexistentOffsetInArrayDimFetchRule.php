@@ -76,7 +76,7 @@ final class NonexistentOffsetInArrayDimFetchRule implements Rule
 
 		$isOffsetAccessible = $isOffsetAccessibleType->isOffsetAccessible();
 
-		if ($scope->isInExpressionAssign($node) && $isOffsetAccessible->yes()) {
+		if ($scope->isInExpressionAssign($node) && ($isOffsetAccessible->yes() || $this->isWriteToNewNestedKey($node, $scope))) {
 			return [];
 		}
 
@@ -194,6 +194,21 @@ final class NonexistentOffsetInArrayDimFetchRule implements Rule
 			$unknownClassPattern,
 			$dimType,
 		);
+	}
+
+	private function isWriteToNewNestedKey(Node\Expr\ArrayDimFetch $node, Scope $scope): bool
+	{
+		$var = $node->var;
+		if (!$var instanceof ArrayDimFetch || $var->dim === null) {
+			return false;
+		}
+
+		$arrayType = $scope->getType($var->var);
+		if ($arrayType->isArray()->yes()) {
+			return $arrayType->hasOffsetValueType($scope->getType($var->dim))->no();
+		}
+
+		return $this->isWriteToNewNestedKey($var, $scope);
 	}
 
 	private function isImplicitArrayCreation(Node\Expr\ArrayDimFetch $node, Scope $scope): TrinaryLogic

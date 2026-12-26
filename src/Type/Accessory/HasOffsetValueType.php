@@ -7,7 +7,6 @@ use PhpParser\Node\Identifier;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
-use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\AcceptsResult;
@@ -204,24 +203,21 @@ class HasOffsetValueType implements CompoundType, AccessoryType
 			return $this;
 		}
 
-		if (!$offsetType->equals($this->offsetType)) {
-			return $this;
-		}
-
-		if (!$offsetType instanceof ConstantIntegerType && !$offsetType instanceof ConstantStringType) {
-			throw new ShouldNotHappenException();
-		}
-
-		return new self($offsetType, $valueType);
+		return $this->setExistingOffsetValueType($offsetType, $valueType);
 	}
 
 	public function setExistingOffsetValueType(Type $offsetType, Type $valueType): Type
 	{
-		if (!$offsetType->equals($this->offsetType)) {
+		if ($offsetType->equals($this->offsetType)) {
+			return new self($this->offsetType, $valueType);
+		}
+
+		if ($offsetType->toArrayKey()->isSuperTypeOf($this->offsetType)->no()) {
 			return $this;
 		}
 
-		return new self($this->offsetType, $valueType);
+		// the write might have hit this offset
+		return new self($this->offsetType, TypeCombinator::union($this->valueType, $valueType));
 	}
 
 	public function unsetOffset(Type $offsetType): Type

@@ -104,6 +104,9 @@ final class RuleBench
 		// a parameter or return type without late-resolvable types cannot contain a conditional type
 		yield 'function-conditional-return-type-without-conditional-types' => [FunctionConditionalReturnTypeRule::class, '<?php ' . self::shapeFunctions(), null, false];
 
+		// only the types the call resolved anew are searched for unresolvable types
+		yield 'call-to-function-parameters-generic-function' => [CallToFunctionParametersRule::class, '<?php ' . self::genericFunction() . ' function test(array $a): void { ' . str_repeat('create(\stdClass::class, $a, $a); ', 16) . '}', null, false];
+
 		// the original parameter and return types are only searched for unresolvable types when the resolved ones have one
 		yield 'call-to-function-parameters-resolvable-types' => [CallToFunctionParametersRule::class, '<?php ' . self::shapeFunctions() . ' function test(array $a): void { ' . str_repeat('shape0($a, $a, $a, $a); ', 16) . '}', null, false];
 
@@ -158,6 +161,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
+	#[ExpectedFor(dataSet: 'call-to-function-parameters-generic-function', instructions: '86.44M', cycles: '105.1M', memory: '52.54KiB')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int
 	{
 		if ($this->rule === null) {
@@ -178,6 +182,16 @@ final class RuleBench
 	private static function classes(callable $class): string
 	{
 		return '<?php ' . implode(' ', array_map($class, range(1, 64)));
+	}
+
+	/**
+	 * A function creating an object of the given class with options, whose types do not depend on the class.
+	 */
+	private static function genericFunction(): string
+	{
+		$shape = 'array{' . implode(', ', array_map(static fn (int $i): string => sprintf('k%d: int|string', $i), range(1, 16))) . '}';
+
+		return sprintf("/**\n * @template T of object\n * @param class-string<T> \$class\n * @param %1\$s \$options\n * @param %1\$s \$defaults\n * @return T\n */\nfunction create(string \$class, array \$options, array \$defaults): object { return new \$class(); }", $shape);
 	}
 
 	private static function functionBody(string $parameters, string $statement): string

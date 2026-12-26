@@ -536,7 +536,7 @@ final class FunctionCallParametersCheck
 
 				// only the parameter of a resolved generic acceptor has an original
 				// type to tell an unresolvable type this call made from a declared one
-				$unresolvableParameterType = $originalParameter !== null && !$isPartialApplication ? $this->unresolvableTypeHelper->getUnresolvableType($parameterType) : null;
+				$unresolvableParameterType = $originalParameter !== null && !$isPartialApplication && $parameterType !== $originalParameter->getType() ? $this->unresolvableTypeHelper->getUnresolvableType($parameterType) : null;
 				if (
 					$unresolvableParameterType !== null
 					&& $this->unresolvableTypeHelper->getUnresolvableType($originalParameter->getType()) === null
@@ -771,10 +771,12 @@ final class FunctionCallParametersCheck
 				}
 			}
 
-			$unresolvableReturnType = $this->unresolvableTypeHelper->getUnresolvableType($parametersAcceptor->getReturnType());
+			$returnType = $parametersAcceptor->getReturnType();
+			$originalReturnType = $originalParametersAcceptor->getReturnType();
+			$unresolvableReturnType = $returnType !== $originalReturnType ? $this->unresolvableTypeHelper->getUnresolvableType($returnType) : null;
 			if (
 				$unresolvableReturnType !== null
-				&& $this->unresolvableTypeHelper->getUnresolvableType($originalParametersAcceptor->getReturnType()) === null
+				&& $this->unresolvableTypeHelper->getUnresolvableType($originalReturnType) === null
 			) {
 				$errorBuilder = RuleErrorBuilder::message($unresolvableReturnTypeMessage)
 					->identifier(sprintf('%s.unresolvableReturnType', $nodeType))

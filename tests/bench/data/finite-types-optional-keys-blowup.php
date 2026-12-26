@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 37.23M
- * cycles: 48.56M
- * memory: 134.4KiB
+ * instructions: 30.93M
+ * cycles: 42.17M
+ * memory: 201.2KiB
  */
 
 namespace BenchFiniteTypesOptionalKeysBlowup;

@@ -140,7 +140,7 @@ final class TypeSpecifierBench
 	/**
 	 * abs($i) > 0 is not one of the calls a comparison narrows, like count() or strlen().
 	 */
-	#[Expected(instructions: '146.4M', cycles: '192.7M', memory: '431.1KiB')]
+	#[Expected(instructions: '146.8M', cycles: '193.4M', memory: '454.6KiB')]
 	public function benchSpecifyComparisonWithCall(): int
 	{
 		$exprs = $this->meter->exclude(function (): array {

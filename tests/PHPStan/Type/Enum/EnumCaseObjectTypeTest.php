@@ -227,6 +227,15 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 		$case = new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'ONE');
 		foreach ([80400, 80500] as $versionId) {
 			$version = new PhpVersion($versionId);
+			$general = new BooleanType();
+			$this->assertSame(TrinaryLogic::createMaybe(), $general->isSmallerThan(new MixedType(), $version));
+			$this->assertSame(TrinaryLogic::createNo(), $general->isSmallerThan(new NullType(), $version));
+			$maybeSince85 = $versionId >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
+			$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($general, $version));
+			$this->assertSame($maybeSince85, $case->isSmallerThanOrEqual($general, $version));
+			$this->assertSame($maybeSince85, $general->isSmallerThan($case, $version));
+			$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $general->isSmallerThanOrEqual($case, $version));
+
 			foreach ([false, true] as $value) {
 				$bool = new ConstantBooleanType($value);
 				$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($bool, $version));
@@ -300,6 +309,12 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			new NullType(),
 			80500,
 			TrinaryLogic::createNo(),
+		];
+		yield 'mixed before PHP 8.5' => [
+			$enumCase,
+			new MixedType(),
+			80400,
+			TrinaryLogic::createMaybe(),
 		];
 		yield 'mixed' => [
 			$enumCase,

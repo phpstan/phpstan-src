@@ -308,17 +308,6 @@ public:
 	 * they cast to true; UNDEF = pending exception */
 	zv::Val isSmallerThanOrEqual(zval *otherType, zval *phpVersion) const
 	{
-		bool compound;
-		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
-		if (compound) {
-			zv::Args args{self, phpVersion};
-			return pt_type_call(Z_OBJ_P(otherType), PT_LC("isgreaterthanorequal"), 2, args);
-		}
-
-		zend_long isNull = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isnull"), 0, NULL);
-		if (UNEXPECTED(isNull < 0)) return zv::Val();
-		if (isNull == PT_TRI_YES) return pt_type_trinary(PT_TRI_NO);
-
 		zend_long isBoolean = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isboolean"), 0, NULL);
 		if (UNEXPECTED(isBoolean < 0)) return zv::Val();
 		if (isBoolean == PT_TRI_YES) {
@@ -330,14 +319,16 @@ public:
 			}
 			if (Z_LVAL_P(versionId.raw()) < 80500) return pt_type_trinary(PT_TRI_NO);
 
-			zend_long isTrue = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("istrue"), 0, NULL);
-			if (UNEXPECTED(isTrue < 0)) return zv::Val();
-			if (isTrue == PT_TRI_YES) return pt_type_trinary(PT_TRI_YES);
-			zend_long isFalse = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isfalse"), 0, NULL);
-			if (UNEXPECTED(isFalse < 0)) return zv::Val();
-			if (isFalse == PT_TRI_YES) return pt_type_trinary(PT_TRI_NO);
+			zv::Val boolean = pt_type_call(Z_OBJ_P(otherType), PT_LC("toboolean"), 0, NULL);
+			if (UNEXPECTED(boolean.isUndef())) return zv::Val();
+			return pt_type_call(zv::Ref(boolean.raw()).asObject(), PT_LC("totrinarylogic"), 0, NULL);
+		}
 
-			return pt_type_trinary(PT_TRI_MAYBE);
+		bool compound;
+		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
+		if (compound) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("isgreaterthanorequal"), 2, args);
 		}
 
 		zv::Val isSameEnumCase = thisCall(PT_LC("issupertypeof"), ecotIsSuperTypeOf, 1, otherType, [&]() { return isSuperTypeOf(otherType); });

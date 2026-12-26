@@ -53,6 +53,13 @@ final class NodeScopeResolverBench
 			take($i, $i, $s, $a, $j, $j, $s, $a);
 			take($j, $j, $s, $a, $i, $i, $s, $a);
 			PHP];
+		// calls without a type-specifying or a dynamic return type extension
+		yield 'method-calls' => [<<<'PHP'
+			$row = new Row();
+			$row->set($i, $s); $row->set($j, $s); $row->set($i, $s); $row->set($j, $s);
+			$row->set($i, $s); $row->set($j, $s); $row->set($i, $s); $row->set($j, $s);
+			$row->set($i, $s); $row->set($j, $s); $row->set($i, $s); $row->set($j, $s);
+			PHP];
 		// a loop in a loop is not at the top level until the outer one converged (#4706)
 		yield 'nested-while' => [<<<'PHP'
 			while ($i > 0) {
@@ -117,6 +124,7 @@ final class NodeScopeResolverBench
 	#[ExpectedFor(dataSet: 'match-with-default', instructions: '124.5M', cycles: '165.6M', memory: '456.1KiB')]
 	#[ExpectedFor(dataSet: 'nested-foreach', instructions: '27.42M', cycles: '38.08M', memory: '209.6KiB')]
 	#[ExpectedFor(dataSet: 'nested-while', instructions: '46.23M', cycles: '63.18M', memory: '339.0KiB')]
+	#[ExpectedFor(dataSet: 'method-calls', instructions: '8.109M', cycles: '12.62M', memory: '302.2KiB')]
 	public function benchProcessStmtNodes(string $statements): StatementResult
 	{
 		if ($this->resolver === null || $this->scope === null || $this->function === null) {
@@ -136,6 +144,20 @@ final class NodeScopeResolverBench
 
 			function take(int $a, int $b, string $c, array $d, int $e, int $f, string $g, array $h): void
 			{
+			}
+
+			final class Row
+			{
+
+				public function set(int $key, string $value): void
+				{
+				}
+
+				public function get(int $key): string
+				{
+					return '';
+				}
+
 			}
 
 			/**

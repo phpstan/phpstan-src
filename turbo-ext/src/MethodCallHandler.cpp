@@ -870,13 +870,7 @@ public:
 				if (hasClass) {
 					zv::Val methodClassReflection = pt_reflection_provider_get_class(Z_OBJ_P(reflectionProvider), className);
 					if (UNEXPECTED(methodClassReflection.isUndef())) return zv::Val();
-					// runs lazily at narrowing-apply time - prime the storage with the
-					// argument results so the extensions' Scope::getType() asks about
-					// the arguments answer from them instead of re-walking on demand
-					pt_primed_storage primed;
-					if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(OBJ_PROP_NUM(self, slots::storagePrimer), scope, argsResult != NULL ? argsResult : &null, primed))) return zv::Val();
-					zv::Val extensionResult = specifyTypesByExtensions(methodClassReflection.raw(), methodReflection.raw(), normalizedExpr, scope, context);
-					pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
+					zv::Val extensionResult = specifyTypesByExtensions(methodClassReflection.raw(), methodReflection.raw(), normalizedExpr, scope, context, argsResult != NULL ? argsResult : &null);
 					if (UNEXPECTED(extensionResult.isUndef() || EG(exception) != NULL)) return zv::Val();
 					if (!extensionResult.isNull()) return extensionResult;
 				}
@@ -962,8 +956,10 @@ public:
 			}
 		}
 
+		// in the null context the call itself narrows nothing, narrowable or not
 		bool narrowable;
-		if (UNEXPECTED(!isMethodCallNarrowable(scope, expr, varResult, callSideEffects, narrowable))) return zv::Val();
+		if (UNEXPECTED(!pt_type_specifier_context_null(Z_OBJ_P(context), narrowable))) return zv::Val();
+		if (!narrowable && UNEXPECTED(!isMethodCallNarrowable(scope, expr, varResult, callSideEffects, narrowable))) return zv::Val();
 		if (!narrowable) {
 			zv::Val empty = pt_specified_types_new();
 			if (UNEXPECTED(empty.isUndef())) return zv::Val();
@@ -1115,9 +1111,9 @@ private:
 		return type;
 	}
 
-	/* the extensions loop of specifyTypes() inside its try: the first
-	 * supporting extension's answer, null when none supports the call */
-	zv::Val specifyTypesByExtensions(zval *methodClassReflection, zval *methodReflection, zval *normalizedExpr, zval *scope, zval *context) const
+	/* the extensions loop of specifyTypes(): the first supporting
+	 * extension's answer, null when none supports the call */
+	zv::Val specifyTypesByExtensions(zval *methodClassReflection, zval *methodReflection, zval *normalizedExpr, zval *scope, zval *context, zval *argsResult) const
 	{
 		zv::Val className = pt_class_reflection_get_name(Z_OBJ_P(methodClassReflection));
 		if (UNEXPECTED(className.isUndef())) return zv::Val();
@@ -1138,7 +1134,14 @@ private:
 			if (UNEXPECTED(!extensionIsMethodSupported(extension, methodReflection, normalizedExpr, context, supported))) return zv::Val();
 			if (!supported) continue;
 
-			return extensionSpecifyTypes(extension, methodReflection, normalizedExpr, scope, context);
+			// runs lazily at narrowing-apply time - prime the storage with the
+			// argument results so the extension's Scope::getType() asks about
+			// the arguments answer from them instead of re-walking on demand
+			pt_primed_storage primed;
+			if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(OBJ_PROP_NUM(self, slots::storagePrimer), scope, argsResult, primed))) return zv::Val();
+			zv::Val specified = extensionSpecifyTypes(extension, methodReflection, normalizedExpr, scope, context);
+			pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
+			return specified;
 		}
 		return zv::Val::null();
 	}

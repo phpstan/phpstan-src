@@ -1156,9 +1156,9 @@ public:
 			// results so the extensions' Scope::getType() asks about the arguments
 			// answer from them instead of re-walking on demand
 			pt_primed_storage primed;
-			if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(OBJ_PROP_NUM(self, slots::storagePrimer), scope, argsResult != NULL ? argsResult : &null, primed))) return zv::Val();
-			bool resolved = resolveTypesByExtensions(classReflection.raw(), constructorMethod.raw(), normalizedMethodCall.raw(), scope, resolvedTypes);
-			pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
+			bool isPrimed = false;
+			bool resolved = resolveTypesByExtensions(classReflection.raw(), constructorMethod.raw(), normalizedMethodCall.raw(), scope, argsResult != NULL ? argsResult : &null, primed, isPrimed, resolvedTypes);
+			if (isPrimed) pt_finally([&]() { (void) pt_dynamic_return_type_storage_primer_pop(primed); });
 			if (UNEXPECTED(!resolved || EG(exception) != NULL)) return zv::Val();
 		}
 
@@ -1450,8 +1450,10 @@ private:
 	}
 
 	/* the extensions loop of exactInstantiation() inside its try, appending
-	 * to $resolvedTypes; false = pending exception */
-	[[nodiscard]] bool resolveTypesByExtensions(zval *classReflection, zval *constructorMethod, zval *normalizedMethodCall, zval *scope, zv::Arr &resolvedTypes) const
+	 * to $resolvedTypes; the storage is primed (isPrimed) before the first
+	 * supporting extension, popping it is up to the caller; false = pending
+	 * exception */
+	[[nodiscard]] bool resolveTypesByExtensions(zval *classReflection, zval *constructorMethod, zval *normalizedMethodCall, zval *scope, zval *argsResult, pt_primed_storage &primed, bool &isPrimed, zv::Arr &resolvedTypes) const
 	{
 		zv::Val instantiatedClassName = pt_class_reflection_get_name(Z_OBJ_P(classReflection));
 		if (UNEXPECTED(instantiatedClassName.isUndef())) return false;
@@ -1471,6 +1473,10 @@ private:
 			if (UNEXPECTED(!isStaticMethodSupported(pt_nh_return_type_is_static_method_supported_site, extension, constructorMethod, supported))) return false;
 			if (!supported) continue;
 
+			if (!isPrimed) {
+				if (UNEXPECTED(!pt_dynamic_return_type_storage_primer_push(OBJ_PROP_NUM(self, slots::storagePrimer), scope, argsResult, primed))) return false;
+				isPrimed = true;
+			}
 			zv::Val resolvedType = getTypeFromStaticMethodCall(extension, constructorMethod, normalizedMethodCall, scope);
 			if (UNEXPECTED(resolvedType.isUndef())) return false;
 			if (resolvedType.isNull()) continue;

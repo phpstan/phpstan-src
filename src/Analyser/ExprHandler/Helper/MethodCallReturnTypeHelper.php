@@ -63,8 +63,9 @@ final class MethodCallReturnTypeHelper
 		// re-expose the already-processed arguments so an extension's
 		// Scope::getType($arg->value) reads the stored result instead of re-walking
 		// the argument on demand (the call's argument storage frame is no longer
-		// current when the return type is asked lazily)
-		$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
+		// current when the return type is asked lazily) - once there is an
+		// extension to ask, for most calls there is none
+		$popPrimedStorage = null;
 		try {
 			$resolvedTypes = [];
 			$allClassNames = $typeWithMethod->getObjectClassNames();
@@ -76,6 +77,7 @@ final class MethodCallReturnTypeHelper
 							continue;
 						}
 
+						$popPrimedStorage ??= $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
 						$resolvedType = $dynamicMethodReturnTypeExtension->getTypeFromMethodCall($methodReflection, $normalizedMethodCall, $scope);
 						if ($resolvedType === null) {
 							continue;
@@ -90,6 +92,7 @@ final class MethodCallReturnTypeHelper
 							continue;
 						}
 
+						$popPrimedStorage ??= $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
 						$resolvedType = $dynamicStaticMethodReturnTypeExtension->getTypeFromStaticMethodCall(
 							$methodReflection,
 							$normalizedMethodCall,
@@ -126,7 +129,9 @@ final class MethodCallReturnTypeHelper
 				return TypeCombinator::union(...$resolvedTypes);
 			}
 		} finally {
-			$popPrimedStorage();
+			if ($popPrimedStorage !== null) {
+				$popPrimedStorage();
+			}
 		}
 
 		return TemplateArgumentFrame::returnTypeOfCall($parametersAcceptor, $scope, $methodCall);

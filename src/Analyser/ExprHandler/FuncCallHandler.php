@@ -1094,19 +1094,19 @@ final class FuncCallHandler implements ExprHandler
 				$functionReflection = $this->reflectionProvider->getFunction($expr->name, $scope);
 				$args = $expr->getArgs();
 
-				// runs lazily at narrowing-apply time - prime the storage with the
-				// argument results, see MethodCallHandler::specifyTypes()
-				$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
-				try {
-					foreach ($this->typeSpecifier->getFunctionTypeSpecifyingExtensions() as $extension) {
-						if (!$extension->isFunctionSupported($functionReflection, $normalizedExpr, $context)) {
-							continue;
-						}
-
-						return $extension->specifyTypes($functionReflection, $normalizedExpr, $scope, $context);
+				foreach ($this->typeSpecifier->getFunctionTypeSpecifyingExtensions() as $extension) {
+					if (!$extension->isFunctionSupported($functionReflection, $normalizedExpr, $context)) {
+						continue;
 					}
-				} finally {
-					$popPrimedStorage();
+
+					// runs lazily at narrowing-apply time - prime the storage with the
+					// argument results, see MethodCallHandler::specifyTypes()
+					$popPrimedStorage = $this->storagePrimer->pushPrimedStorage($scope, $argsResult);
+					try {
+						return $extension->specifyTypes($functionReflection, $normalizedExpr, $scope, $context);
+					} finally {
+						$popPrimedStorage();
+					}
 				}
 
 				if (count($args) > 0 && $resolvedParametersAcceptor !== null) {
@@ -1204,7 +1204,8 @@ final class FuncCallHandler implements ExprHandler
 	 */
 	private function defaultFuncCallNarrowing(MutatingScope $scope, FuncCall $expr, ?ExpressionResult $nameResult, TypeSpecifierContext $context, ?SideEffects $callSideEffects): SpecifiedTypes
 	{
-		if (!$this->isFuncCallNarrowable($scope, $expr, $nameResult, $callSideEffects)) {
+		// in the null context the call itself narrows nothing, narrowable or not
+		if (!$context->null() && !$this->isFuncCallNarrowable($scope, $expr, $nameResult, $callSideEffects)) {
 			return (new SpecifiedTypes([], []))->setRootExpr($expr);
 		}
 
@@ -1256,6 +1257,9 @@ final class FuncCallHandler implements ExprHandler
 	private function getDynamicFunctionReturnType(MutatingScope $scope, FuncCall $normalizedNode, FunctionReflection $functionReflection, ArgsResult $argsResult): ?Type
 	{
 		$extensions = $this->dynamicReturnTypeExtensionRegistry->getDynamicFunctionReturnTypeExtensions($functionReflection);
+		if ($extensions === []) {
+			return null;
+		}
 
 		// re-expose the already-processed arguments so an extension's
 		// Scope::getType($arg->value) reads the stored result instead of re-walking

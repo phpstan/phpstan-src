@@ -6741,6 +6741,13 @@ public:
 
 		for (Incoming &in : incoming) {
 			for (Outgoing &out : outgoing) {
+				bool writtenIsVariable;
+				if (UNEXPECTED(!isInstance(out.writtenExpr.ref(), PT_CLASS_VARIABLE, writtenIsVariable))) return zv::Val();
+				if (writtenIsVariable) {
+					zv::Ref writtenName = nodeProp(out.writtenExpr.ref().asObject(), PT_LC("name"));
+					if (UNEXPECTED(writtenName.raw() == NULL)) return zv::Val();
+					if (writtenName.deref().isString() && in.variableName.ref().isString() && zend_string_equals(writtenName.deref().asString(), in.variableName.ref().asString())) continue;
+				}
 				zv::Args argv{in.variableName.raw(), out.writtenExpr.raw(), in.source.raw()};
 				zv::Val connected = pt_type_new(PT_CLASS_INTERTWINED_VAR, 3, argv);
 				if (UNEXPECTED(connected.isUndef())) return zv::Val();
@@ -6989,7 +6996,6 @@ public:
 			if (!isIntertwined) continue;
 			zend_long holderCertaintyValue = holderCertainty(entry.value());
 			if (UNEXPECTED(holderCertaintyValue < 0)) return zv::Val();
-			if (holderCertaintyValue != PT_TRI_YES) continue;
 			zend_object *intertwined = holderExprVal.ref().asObject();
 			zv::Val intertwinedVariableName = pt_type_call(intertwined, PT_LC("getvariablename"), 0, NULL);
 			if (UNEXPECTED(intertwinedVariableName.isUndef())) return zv::Val();
@@ -7055,6 +7061,13 @@ public:
 				pt_throw_should_not_happen();
 				return zv::Val();
 			}
+			if (holderCertaintyValue != PT_TRI_YES) {
+				if (UNEXPECTED(!unionWithTypeOf(assignedType, scopeObject, target.raw(), false)
+					|| !unionWithTypeOf(assignedNativeType, scopeObject, target.raw(), true))) {
+					return zv::Val();
+				}
+			}
+
 			zv::Val has = pt_type_call(scopeObject, PT_LC("hasexpressiontype"), 1, target.raw());
 			if (UNEXPECTED(has.isUndef())) return zv::Val();
 			zend_long hasValue = pt_type_trinary_value(has.raw());
@@ -7098,6 +7111,18 @@ public:
 		}
 
 		return scope;
+	}
+
+	/* $assigned = TypeCombinator::union($assigned, $scope-><read>($expr)); false = pending exception */
+	[[nodiscard]] bool unionWithTypeOf(zv::Val &assigned, zend_object *scopeObject, zval *expr, bool native)
+	{
+		zv::Val exprType = otherGetType(scopeObject, expr, native);
+		if (UNEXPECTED(exprType.isUndef())) return false;
+		zv::Args args{assigned.raw(), exprType.raw()};
+		zv::Val united = pt_type_combinator_union(2, args);
+		if (UNEXPECTED(united.isUndef())) return false;
+		assigned = std::move(united);
+		return true;
 	}
 
 	/* TypeCombinator::union($assigned, $this->resolveIntertwinedAssignedType($this, <root type>, ...), $scope-><read>($targetVarNode));

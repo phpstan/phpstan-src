@@ -3424,6 +3424,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		foreach ($incoming as [$reference, $certainty]) {
 			foreach ($outgoing as [$writtenExpr, $holder]) {
+				if ($writtenExpr instanceof Variable && $writtenExpr->name === $reference->getVariableName()) {
+					continue;
+				}
 				$scope->specifyExpressionTypeInPlace(
 					new IntertwinedVariableByReferenceWithExpr($reference->getVariableName(), $writtenExpr, $reference->getAssignedExpr()),
 					$holder->getType(),
@@ -3496,9 +3499,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if (!$expressionType->getExpr() instanceof IntertwinedVariableByReferenceWithExpr) {
 				continue;
 			}
-			if (!$expressionType->getCertainty()->yes()) {
-				continue;
-			}
 			if ($expressionType->getExpr()->getVariableName() !== $variableName) {
 				continue;
 			}
@@ -3537,6 +3537,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			// through the asking scope. We already hold the authoritative value here.
 			$assignedType = $this->resolveIntertwinedAssignedType($scope, $type, $assignedExpr, $variableName, false);
 			$assignedNativeType = $this->resolveIntertwinedAssignedType($scope, $nativeType, $assignedExpr, $variableName, true);
+
+			if (!$expressionType->getCertainty()->yes()) {
+				$assignedType = TypeCombinator::union($assignedType, $scope->getType($expressionType->getExpr()->getExpr()));
+				$assignedNativeType = TypeCombinator::union($assignedNativeType, $scope->getNativeType($expressionType->getExpr()->getExpr()));
+			}
 
 			$has = $scope->hasExpressionType($expressionType->getExpr()->getExpr());
 			if (

@@ -8,6 +8,7 @@ use PhpParser\Node\Expr\New_;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\NodeCallbackInvoker;
 use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Internal\SprintfHelper;
@@ -15,6 +16,7 @@ use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Api\ApiRuleHelper;
+use PHPStan\ShouldNotHappenException;
 use function array_key_exists;
 use function count;
 use function sprintf;
@@ -25,6 +27,11 @@ final class AttributesCheck
 {
 
 	public const IS_ATTRIBUTE = 'isAttribute';
+
+	private ?int $flagsContext = null;
+
+	/** @var array<string, int|null> class name => flags, in $flagsContext */
+	private array $flags = [];
 
 	public function __construct(
 		private ReflectionProvider $reflectionProvider,
@@ -63,7 +70,8 @@ final class AttributesCheck
 				}
 
 				$attributeClass = $this->reflectionProvider->getClass($name);
-				if (!$attributeClass->isAttributeClass()) {
+				$flags = $this->findFlags($attributeClass);
+				if ($flags === null) {
 					$errors[] = RuleErrorBuilder::message(sprintf('%s %s is not an Attribute class.', $attributeClass->getClassTypeDescription(), $attributeClass->getDisplayName()))
 						->identifier('attribute.notAttribute')
 						->line($attribute->getStartLine())
@@ -95,7 +103,6 @@ final class AttributesCheck
 					$errors[] = $caseSensitivityError;
 				}
 
-				$flags = $attributeClass->getAttributeClassFlags();
 				if (($flags & $requiredTarget) === 0) {
 					$errors[] = RuleErrorBuilder::message(sprintf('Attribute class %s does not have the %s target.', $name, $targetName))
 						->identifier('attribute.target')
@@ -191,6 +198,37 @@ final class AttributesCheck
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * Null when the class is not an attribute. The flags come from evaluating a constant expression,
+	 * so they are remembered - within a context only, for the files of the constants to be recorded
+	 * as dependencies of every file which uses the attribute.
+	 */
+	private function findFlags(ClassReflection $attributeClass): ?int
+	{
+		$context = ValueDependencyCollector::getContext();
+		if ($this->flagsContext !== $context) {
+			$this->flagsContext = $context;
+			$this->flags = [];
+		}
+
+		$className = $attributeClass->getName();
+		if (array_key_exists($className, $this->flags)) {
+			return $this->flags[$className];
+		}
+
+		try {
+			$flags = $attributeClass->getAttributeClassFlags();
+		} catch (ShouldNotHappenException $e) {
+			if ($attributeClass->isAttributeClass()) {
+				throw $e;
+			}
+
+			$flags = null;
+		}
+
+		return $this->flags[$className] = $flags;
 	}
 
 	private function isInDeprecatedScope(Scope $scope): bool

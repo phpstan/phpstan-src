@@ -2,7 +2,24 @@
 
 namespace PHPStan\Rules\Classes;
 
+use Attribute;
+use PhpParser\Node\Attribute as NodeAttribute;
+use PhpParser\Node\AttributeGroup;
+use PhpParser\Node\Name\FullyQualified;
+use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Classes\ForbiddenClassNameExtension;
+use PHPStan\DependencyInjection\Reflection\ClassReflectionExtensionRegistryProvider;
+use PHPStan\Php\PhpVersion;
+use PHPStan\PhpDoc\PhpDocInheritanceResolver;
+use PHPStan\PhpDoc\StubPhpDocProvider;
+use PHPStan\Reflection\AttributeReflectionFactory;
+use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\ClassReflectionFactory;
+use PHPStan\Reflection\Deprecation\DeprecationProvider;
+use PHPStan\Reflection\InitializerExprTypeResolver;
+use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Reflection\SignatureMap\SignatureMapProvider;
 use PHPStan\Rules\Api\ApiRuleHelper;
 use PHPStan\Rules\AttributesCheck;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
@@ -16,7 +33,9 @@ use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleLevelHelper;
+use PHPStan\ShouldNotHappenException;
 use PHPStan\Testing\RuleTestCase;
+use PHPStan\Type\FileTypeMapper;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 
 /**
@@ -66,6 +85,57 @@ class ClassAttributesRuleTest extends RuleTestCase
 				new ApiRuleHelper(),
 				deprecationRulesInstalled: true,
 			),
+		);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testFailedEvaluationOfFlagsIsNotReportedAsNotAttribute(): void
+	{
+		$container = self::getContainer();
+		$attribute = self::createReflectionProvider()->getClass(Attribute::class);
+
+		$brokenReflectionProvider = $this->createStub(ReflectionProvider::class);
+		$brokenReflectionProvider->method('hasClass')->willReturn(true);
+		$brokenReflectionProvider->method('getClass')->willThrowException(new ShouldNotHappenException('Broken reflection.'));
+
+		$brokenAttribute = new ClassReflection(
+			$container->getByType(ClassReflectionFactory::class),
+			$brokenReflectionProvider,
+			$container->getByType(InitializerExprTypeResolver::class),
+			$container->getByType(FileTypeMapper::class),
+			$container->getByType(StubPhpDocProvider::class),
+			$container->getByType(PhpDocInheritanceResolver::class),
+			$container->getByType(PhpVersion::class),
+			$container->getByType(SignatureMapProvider::class),
+			$container->getByType(DeprecationProvider::class),
+			$container->getByType(AttributeReflectionFactory::class),
+			$container->getByType(ClassReflectionExtensionRegistryProvider::class),
+			displayName: $attribute->getDisplayName(),
+			reflection: $attribute->getNativeReflection(),
+			anonymousFilename: null,
+			resolvedTemplateTypeMap: null,
+			stubPhpDocBlockCallback: null,
+		);
+
+		$reflectionProvider = $this->createStub(ReflectionProvider::class);
+		$reflectionProvider->method('hasClass')->willReturn(true);
+		$reflectionProvider->method('getClass')->willReturn($brokenAttribute);
+
+		$check = new AttributesCheck(
+			$reflectionProvider,
+			$container->getByType(FunctionCallParametersCheck::class),
+			$container->getByType(ClassNameCheck::class),
+			$container->getByType(ApiRuleHelper::class),
+			deprecationRulesInstalled: true,
+		);
+
+		$this->expectException(ShouldNotHappenException::class);
+		$this->expectExceptionMessage('Broken reflection.');
+		$check->check(
+			$container->getByType(ScopeFactory::class)->create(ScopeContext::create(__FILE__)),
+			[new AttributeGroup([new NodeAttribute(new FullyQualified(Attribute::class))])],
+			Attribute::TARGET_CLASS,
+			'class',
 		);
 	}
 

@@ -280,4 +280,16 @@ class CallToNonExistentFunctionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFixFunctionNameCase(): void
+	{
+		require_once __DIR__ . '/data/fix-function-name-case-definition.php';
+		$this->fix(__DIR__ . '/data/fix-function-name-case.php', __DIR__ . '/data/fix-function-name-case.php.fixed');
+	}
+
+	public function testFixFunctionNameCaseInGlobalNamespace(): void
+	{
+		require_once __DIR__ . '/data/fix-function-name-case-definition.php';
+		$this->fix(__DIR__ . '/data/fix-function-name-case-global.php', __DIR__ . '/data/fix-function-name-case-global.php.fixed');
+	}
+
 }

@@ -354,4 +354,10 @@ class FunctionCallableRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testFixFunctionNameCase(): void
+	{
+		$this->fix(__DIR__ . '/data/fix-function-callable-name-case.php', __DIR__ . '/data/fix-function-callable-name-case.php.fixed');
+	}
+
 }

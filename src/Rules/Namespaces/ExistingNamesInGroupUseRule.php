@@ -10,6 +10,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
+use PHPStan\Rules\Functions\FunctionNameCaseHelper;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -56,7 +57,7 @@ final class ExistingNamesInGroupUseRule implements Rule
 				$node->type === Use_::TYPE_FUNCTION
 				|| $use->type === Use_::TYPE_FUNCTION
 			) {
-				$error = $this->checkFunction($name);
+				$error = $this->checkFunction($name, $use->name);
 			} elseif ($use->type === Use_::TYPE_NORMAL) {
 				$error = $this->checkClass($scope, $name);
 			} else {
@@ -90,7 +91,7 @@ final class ExistingNamesInGroupUseRule implements Rule
 		return null;
 	}
 
-	private function checkFunction(Node\Name $name): ?IdentifierRuleError
+	private function checkFunction(Node\Name $name, Node\Name $nameInGroup): ?IdentifierRuleError
 	{
 		if (!$this->reflectionProvider->hasFunction($name, null)) {
 			$errorBuilder = RuleErrorBuilder::message(sprintf('Used function %s not found.', (string) $name))
@@ -112,14 +113,20 @@ final class ExistingNamesInGroupUseRule implements Rule
 				strtolower($realName) === strtolower($usedName)
 				&& $realName !== $usedName
 			) {
-				return RuleErrorBuilder::message(sprintf(
+				$errorBuilder = RuleErrorBuilder::message(sprintf(
 					'Function %s used with incorrect case: %s.',
 					$realName,
 					$usedName,
 				))
 					->line($name->getStartLine())
-					->identifier('function.nameCase')
-					->build();
+					->identifier('function.nameCase');
+
+				$correctName = FunctionNameCaseHelper::correctCase($nameInGroup, $usedName, $realName);
+				if ($correctName !== null) {
+					$errorBuilder->fixNode($nameInGroup, static fn () => $correctName);
+				}
+
+				return $errorBuilder->build();
 			}
 		}
 

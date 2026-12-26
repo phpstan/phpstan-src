@@ -505,14 +505,14 @@ inline zv::Val closureHandlerGetVariableFlow(zval *expr)
 	return pt_closure_handler_get_variable_flow(expr);
 }
 
-/* $assignHandler->processVirtualAssign($nodeScopeResolver, $scope, $storage, $stmt, $var, $assignedExpr, $nodeCallback) */
-zv::Val assignHandlerProcessVirtualAssign(zval *assignHandler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback)
+/* $assignHandler->processByRefArgumentWrite($nodeScopeResolver, $scope, $storage, $stmt, $argValue, $writtenType, $nodeCallback) */
+zv::Val assignHandlerProcessByRefArgumentWrite(zval *assignHandler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback)
 {
 	if (UNEXPECTED(Z_TYPE_P(assignHandler) != IS_OBJECT)) {
-		zend_throw_error(NULL, "Call to a member function processVirtualAssign() on %s", zend_zval_value_name(assignHandler));
+		zend_throw_error(NULL, "Call to a member function processByRefArgumentWrite() on %s", zend_zval_value_name(assignHandler));
 		return zv::Val();
 	}
-	return pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL);
+	return pt_assign_handler_process_by_ref_argument_write(assignHandler, nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback);
 }
 
 /* TemplateArgumentObserver */
@@ -3157,12 +3157,9 @@ private:
 
 			zv::Val typeExpr = newNativeTypeExpr(byRefType.raw(), byRefNativeType.raw());
 			if (UNEXPECTED(typeExpr.isUndef())) return false;
-			zv::Val assignResult = assignHandlerProcessVirtualAssign(slot(slots::assignHandler), w.nodeScopeResolver, w.scope.raw(), w.storage, w.stmt, argValueZv, typeExpr.raw(), w.nodeCallback);
-			if (UNEXPECTED(assignResult.isUndef())) return false;
-			zv::Val assignScopeHold;
-			zval *assignScope = pt_expression_result_scope(assignResult.raw(), assignScopeHold);
-			if (UNEXPECTED(assignScope == NULL)) return false;
-			w.scope = zv::Val::copyOf(zv::Ref(assignScope));
+			zv::Val writtenScope = assignHandlerProcessByRefArgumentWrite(slot(slots::assignHandler), w.nodeScopeResolver, w.scope.raw(), w.storage, w.stmt, argValueZv, typeExpr.raw(), w.nodeCallback);
+			if (UNEXPECTED(writtenScope.isUndef())) return false;
+			w.scope = std::move(writtenScope);
 			zv::Val scope = nsrLookForUnsetAllowedUndefinedExpressions(w.nodeScopeResolver, w.scope.raw(), argValueZv);
 			if (UNEXPECTED(scope.isUndef())) return false;
 			w.scope = std::move(scope);

@@ -916,6 +916,28 @@ zv::Val newArrayDimFetch(zval *var, zval *dim)
 	return pt_type_new(PT_CLASS_ARRAY_DIM_FETCH, 2, argv);
 }
 
+pt_method_site pt_ash_start_line_site;
+pt_method_site pt_ash_end_line_site;
+
+/* (twin getPositionAttributes) */
+zv::Val positionAttributes(zval *expr)
+{
+	AH_VAL(startLine, pt_call_method_cached(pt_ash_start_line_site, Z_OBJ_P(expr), PT_LC("getstartline"), 0, NULL));
+	AH_VAL(endLine, pt_call_method_cached(pt_ash_end_line_site, Z_OBJ_P(expr), PT_LC("getendline"), 0, NULL));
+	zv::Arr attributes = zv::Arr::create(2);
+	attributes.set("startLine", std::move(startLine));
+	attributes.set("endLine", std::move(endLine));
+	return zv::Val(std::move(attributes));
+}
+
+/* new <fetch class>($first, $second, self::getPositionAttributes($target)) */
+zv::Val newFetchAt(int classIdx, zval *first, zval *second, zval *target)
+{
+	AH_VAL(attributes, positionAttributes(target));
+	zv::Args argv{first, second, attributes.raw()};
+	return pt_type_new(classIdx, 3, argv);
+}
+
 /* new TypeExpr($type) */
 zv::Val newTypeExpr(zval *type)
 {
@@ -1433,6 +1455,82 @@ public:
 			AH_SET(evaluatedDim, newTypeExpr(dimType.raw()));
 		}
 		return newArrayDimFetch(evaluatedVar.raw(), evaluatedDim.raw());
+	}
+
+	/* (twin processByRefArgumentWrite) */
+	zv::Val processByRefArgumentWrite(zval *nsr, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback)
+	{
+		AH_VAL(target, createEvaluatedTarget(nsr, argValue, scope, storage));
+		AH_VAL(result, processVirtualAssign(nsr, scope, storage, stmt, target.raw(), writtenType, nodeCallback, NULL));
+		return ahResultScope(result.raw());
+	}
+
+	/* (twin createEvaluatedTarget) */
+	zv::Val createEvaluatedTarget(zval *nsr, zval *target, zval *scope, zval *storage)
+	{
+		if (ahIs(target, PT_CLASS_VARIABLE)) {
+			zval *name = AH_PROP(target, name);
+			if (Z_TYPE_P(name) == IS_STRING) return zv::Val::copyOf(zv::Ref(target));
+			AH_VAL(evaluatedName, createEvaluatedPart(nsr, name, scope, storage));
+			if (isSameNode(evaluatedName.raw(), name)) return zv::Val::copyOf(zv::Ref(target));
+			AH_VAL(attributes, positionAttributes(target));
+			zv::Args argv{evaluatedName.raw(), attributes.raw()};
+			return pt_type_new(PT_CLASS_VARIABLE, 2, argv);
+		}
+
+		if (ahIs(target, PT_CLASS_ARRAY_DIM_FETCH)) {
+			zval *var = AH_PROP(target, var);
+			zval *dim = AH_PROP(target, dim);
+			AH_VAL(evaluatedVar, createEvaluatedTarget(nsr, var, scope, storage));
+			AH_VAL(evaluatedDim, createEvaluatedPartOrKeep(nsr, dim, scope, storage));
+			if (isSameNode(evaluatedVar.raw(), var) && isSameNode(evaluatedDim.raw(), dim)) return zv::Val::copyOf(zv::Ref(target));
+			return newFetchAt(PT_CLASS_ARRAY_DIM_FETCH, evaluatedVar.raw(), evaluatedDim.raw(), target);
+		}
+
+		if (ahIs(target, PT_CLASS_PROPERTY_FETCH)) {
+			zval *var = AH_PROP(target, var);
+			zval *name = AH_PROP(target, name);
+			AH_VAL(evaluatedVar, createEvaluatedTarget(nsr, var, scope, storage));
+			AH_VAL(evaluatedName, createEvaluatedPartOrKeep(nsr, name, scope, storage));
+			if (isSameNode(evaluatedVar.raw(), var) && isSameNode(evaluatedName.raw(), name)) return zv::Val::copyOf(zv::Ref(target));
+			return newFetchAt(PT_CLASS_PROPERTY_FETCH, evaluatedVar.raw(), evaluatedName.raw(), target);
+		}
+
+		if (ahIs(target, PT_CLASS_STATIC_PROPERTY_FETCH)) {
+			zval *classNode = AH_PROP(target, class);
+			zval *name = AH_PROP(target, name);
+			AH_VAL(evaluatedClass, createEvaluatedPartOrKeep(nsr, classNode, scope, storage));
+			AH_VAL(evaluatedName, createEvaluatedPartOrKeep(nsr, name, scope, storage));
+			if (isSameNode(evaluatedClass.raw(), classNode) && isSameNode(evaluatedName.raw(), name)) return zv::Val::copyOf(zv::Ref(target));
+			return newFetchAt(PT_CLASS_STATIC_PROPERTY_FETCH, evaluatedClass.raw(), evaluatedName.raw(), target);
+		}
+
+		return createEvaluatedPart(nsr, target, scope, storage);
+	}
+
+	static bool isSameNode(zval *evaluated, zval *original)
+	{
+		if (Z_TYPE_P(original) != IS_OBJECT) return Z_TYPE_P(evaluated) != IS_OBJECT;
+		return Z_TYPE_P(evaluated) == IS_OBJECT && Z_OBJ_P(evaluated) == Z_OBJ_P(original);
+	}
+
+	/* the null offset, Identifier or Name itself, otherwise createEvaluatedPart() */
+	zv::Val createEvaluatedPartOrKeep(zval *nsr, zval *part, zval *scope, zval *storage)
+	{
+		if (!ahIs(part, PT_CLASS_EXPR)) return zv::Val::copyOf(zv::Ref(part));
+		return createEvaluatedPart(nsr, part, scope, storage);
+	}
+
+	/* (twin createEvaluatedPart) */
+	zv::Val createEvaluatedPart(zval *nsr, zval *expr, zval *scope, zval *storage)
+	{
+		AH_VAL(result, nsrReadStoredResult(nsr, expr, storage));
+		bool repeatable;
+		AH_OK(pt_expression_result_is_repeatable_on_scope(result.raw(), scope, repeatable));
+		if (repeatable) return zv::Val::copyOf(zv::Ref(expr));
+		AH_VAL(type, pt_expression_result_get_type(result.raw()));
+		AH_VAL(nativeType, pt_expression_result_get_native_type(result.raw()));
+		return newNativeTypeExpr(type.raw(), nativeType.raw());
 	}
 
 	/* (twin 556) $assignedExprResult NULL for null */
@@ -5669,6 +5767,13 @@ zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeR
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 8, argv);
 }
 
+zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback)
+{
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).processByRefArgumentWrite(nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback);
+	zv::Args argv{nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("processbyrefargumentwrite"), 7, argv);
+}
+
 zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
 {
 	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readType, readsIterableValue);
@@ -5736,6 +5841,20 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 			Z_PARAM_OBJECT(context)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processExpr(nodeScopeResolver, stmt, expr, scope, storage, nodeCallback, context));
+	});
+
+	cls.method(sigs::processByRefArgumentWrite, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *nodeScopeResolver, *scope, *storage, *stmt, *argValue, *writtenType, *nodeCallback;
+		ZEND_PARSE_PARAMETERS_START(7, 7)
+			Z_PARAM_OBJECT(nodeScopeResolver)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(storage)
+			Z_PARAM_OBJECT(stmt)
+			Z_PARAM_OBJECT(argValue)
+			Z_PARAM_OBJECT(writtenType)
+			Z_PARAM_ZVAL(nodeCallback)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processByRefArgumentWrite(nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback));
 	});
 
 	cls.method(sigs::processVirtualAssign, [](INTERNAL_FUNCTION_PARAMETERS) {

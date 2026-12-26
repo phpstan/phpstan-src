@@ -1455,4 +1455,14 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/reference-to-one-of-two-arrays.php'], []);
 	}
 
+	public function testByRefArgumentEvaluatedOnce(): void
+	{
+		$this->analyse([__DIR__ . '/data/by-ref-argument-evaluated-once.php'], [
+			[
+				'Strict comparison using === between 1 and 1 will always evaluate to true.',
+				10,
+			],
+		]);
+	}
+
 }

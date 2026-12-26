@@ -798,6 +798,17 @@ final class ExpressionResult
 	}
 
 	/**
+	 * Whether another walk of the expression on the given scope evaluates to the
+	 * same and changes nothing: neither the expression itself, like `$i++`, nor
+	 * anything after it changed what it reads.
+	 */
+	public function isRepeatableOnScope(MutatingScope $scope): bool
+	{
+		return self::variableStatesMatch($this->getReadVariableNames(), $scope, $this->beforeScope, $scope->nativeTypesPromoted, false)
+			&& !$this->scope->changesTypesTrackedBy($this->beforeScope);
+	}
+
+	/**
 	 * @param list<string> $names
 	 */
 	private static function variableStatesMatch(array $names, MutatingScope $scope, MutatingScope $positionScope, bool $useNativeTypes, bool $ruleFacingAsk): bool

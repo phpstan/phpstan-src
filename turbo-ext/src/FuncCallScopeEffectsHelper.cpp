@@ -41,18 +41,15 @@ namespace {
 
 pt_method_site pt_fcse_less_specific_site;
 
-/* $this->assignHandler->processVirtualAssign($nodeScopeResolver, $scope,
- * $storage, $stmt, $var, $assignedExpr, $nodeCallback)->getScope() */
-zv::Val processVirtualAssignScope(zval *assignHandler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback)
+/* $this->assignHandler->processByRefArgumentWrite($nodeScopeResolver, $scope,
+ * $storage, $stmt, $argValue, $writtenType, $nodeCallback) */
+zv::Val processByRefArgumentWrite(zval *assignHandler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback)
 {
-	if (UNEXPECTED(Z_TYPE_P(var) != IS_OBJECT)) {
-		zend_type_error("PHPStan\\Analyser\\ExprHandler\\AssignHandler::processVirtualAssign(): Argument #5 ($var) must be of type PhpParser\\Node\\Expr, %s given", zend_zval_value_name(var));
+	if (UNEXPECTED(Z_TYPE_P(argValue) != IS_OBJECT)) {
+		zend_type_error("PHPStan\\Analyser\\ExprHandler\\AssignHandler::processByRefArgumentWrite(): Argument #5 ($argValue) must be of type PhpParser\\Node\\Expr, %s given", zend_zval_value_name(argValue));
 		return zv::Val();
 	}
-	zv::Val result = pt_assign_handler_process_virtual_assign(assignHandler, nodeScopeResolver, scope, storage, stmt, var, assignedExpr, nodeCallback, NULL);
-	if (UNEXPECTED(result.isUndef())) return zv::Val();
-	zv::Val hold;
-	return ptav::own(pt_expression_result_scope(result.raw(), hold));
+	return pt_assign_handler_process_by_ref_argument_write(assignHandler, nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback);
 }
 
 /* GeneralizePrecision::lessSpecific() */
@@ -287,7 +284,7 @@ public:
 
 		zv::Val assignedExpr = newNativeTypeExpr(newArrayType.raw(), newArrayNativeType.raw());
 		if (UNEXPECTED(assignedExpr.isUndef())) return zv::Val();
-		return processVirtualAssignScope(assignHandler(), nodeScopeResolver, scope, storage, stmt, arrayWalkArrayArg, assignedExpr.raw(), nodeCallback);
+		return processByRefArgumentWrite(assignHandler(), nodeScopeResolver, scope, storage, stmt, arrayWalkArrayArg, assignedExpr.raw(), nodeCallback);
 	}
 
 	/* Mirrors applyCallScopeEffects(); $functionReflection /
@@ -593,21 +590,22 @@ private:
 		return found;
 	}
 
-	/* $scope = $this->assignHandler->processVirtualAssign($nodeScopeResolver,
-	 * $scope, $storage, $stmt, $arrayArg, new NativeTypeExpr($type,
-	 * $nativeType), $nodeCallback)->getScope(); false = pending exception */
+	/* $scope = $this->assignHandler->processByRefArgumentWrite(
+	 * $nodeScopeResolver, $scope, $storage, $stmt, $arrayArg,
+	 * new NativeTypeExpr($type, $nativeType), $nodeCallback);
+	 * false = pending exception */
 	[[nodiscard]] bool assignVirtually(zv::Val &scope, zval *nodeScopeResolver, zval *storage, zval *stmt, zval *arrayArg, zval *type, zval *nativeType, zval *nodeCallback) const
 	{
 		zv::Val assignedExpr = newNativeTypeExpr(type, nativeType);
 		if (UNEXPECTED(assignedExpr.isUndef())) return false;
-		zv::Val next = processVirtualAssignScope(assignHandler(), nodeScopeResolver, scope.raw(), storage, stmt, arrayArg, assignedExpr.raw(), nodeCallback);
+		zv::Val next = processByRefArgumentWrite(assignHandler(), nodeScopeResolver, scope.raw(), storage, stmt, arrayArg, assignedExpr.raw(), nodeCallback);
 		if (UNEXPECTED(next.isUndef())) return false;
 		scope = std::move(next);
 		return true;
 	}
 
 	/* the shuffle / sort / key-sort branches: $arrayArg =
-	 * $normalizedExpr->getArgs()[0]->value, then the virtual assign of
+	 * $normalizedExpr->getArgs()[0]->value, then the write of
 	 * $argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope,
 	 * false|true)->method(); false = pending exception */
 	[[nodiscard]] bool applyArrayTransform(zv::Val &scope, zval *nodeScopeResolver, zval *stmt, zval *normalizedExpr, zval *argsResult, zval *storage, zval *nodeCallback, const char *lcname, size_t len, const char *name) const

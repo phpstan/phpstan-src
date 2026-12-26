@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 28.22M
- * cycles: 40.93M
- * memory: 190.6KiB
+ * instructions: 29.51M
+ * cycles: 42.73M
+ * memory: 258.4KiB
  */
 
 namespace BenchImplodeOptionalKeysBlowup;

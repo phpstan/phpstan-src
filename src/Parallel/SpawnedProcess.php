@@ -12,6 +12,7 @@ use function fclose;
 use function rewind;
 use function stream_get_contents;
 use function tmpfile;
+use const DIRECTORY_SEPARATOR;
 use const SIGKILL;
 
 /**
@@ -60,10 +61,17 @@ final class SpawnedProcess extends ProcessBase
 		}
 		$this->stdOut = $tmpStdOut;
 		$this->stdErr = $tmpStdErr;
-		$this->process = new Process($this->command, fds: [
+		$fds = [
 			1 => $this->stdOut,
 			2 => $this->stdErr,
-		]);
+		];
+		if (DIRECTORY_SEPARATOR !== '\\') {
+			// Nothing is written to it. The system closes it when this process
+			// ends in any way, and the worker stops then - see WorkerRunner.
+			// React does not support process pipes on Windows.
+			$fds[0] = ['pipe', 'r'];
+		}
+		$this->process = new Process($this->command, fds: $fds);
 		$this->startTimeout();
 		$this->process->start($this->loop);
 		$this->process->on('exit', function ($exitCode, $termSignal) use ($onExit): void {

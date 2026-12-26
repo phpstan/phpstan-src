@@ -190,4 +190,10 @@ class MethodAssertRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug14613(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-14613.php'], []);
+	}
+
 }

@@ -622,6 +622,81 @@ final class AssignHandler implements ExprHandler
 	}
 
 	/**
+	 * Writes what a call assigns to an argument passed by reference. The
+	 * reference is bound when the argument is evaluated, so the write goes to
+	 * the offsets the argument had then: `f($a[$i++], $i = 5)`.
+	 *
+	 * @param callable(Node $node, Scope $scope): void $nodeCallback
+	 */
+	public function processByRefArgumentWrite(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, Node\Stmt $stmt, Expr $argValue, NativeTypeExpr $writtenType, callable $nodeCallback): MutatingScope
+	{
+		return $this->processVirtualAssign(
+			$nodeScopeResolver,
+			$scope,
+			$storage,
+			$stmt,
+			$this->createEvaluatedTarget($nodeScopeResolver, $argValue, $scope, $storage),
+			$writtenType,
+			$nodeCallback,
+		)->getScope();
+	}
+
+	/**
+	 * The already walked target, with the parts that another walk on the given
+	 * scope would evaluate differently replaced by the types they had.
+	 */
+	public function createEvaluatedTarget(NodeScopeResolver $nodeScopeResolver, Expr $target, MutatingScope $scope, ExpressionResultStorage $storage): Expr
+	{
+		if ($target instanceof Variable) {
+			if (is_string($target->name)) {
+				return $target;
+			}
+
+			$name = $this->createEvaluatedPart($nodeScopeResolver, $target->name, $scope, $storage);
+
+			return $name === $target->name ? $target : new Variable($name, self::getPositionAttributes($target));
+		}
+
+		if ($target instanceof ArrayDimFetch) {
+			$var = $this->createEvaluatedTarget($nodeScopeResolver, $target->var, $scope, $storage);
+			$dim = $target->dim !== null ? $this->createEvaluatedPart($nodeScopeResolver, $target->dim, $scope, $storage) : null;
+
+			return $var === $target->var && $dim === $target->dim ? $target : new ArrayDimFetch($var, $dim, self::getPositionAttributes($target));
+		}
+
+		if ($target instanceof PropertyFetch) {
+			$var = $this->createEvaluatedTarget($nodeScopeResolver, $target->var, $scope, $storage);
+			$name = $target->name instanceof Expr ? $this->createEvaluatedPart($nodeScopeResolver, $target->name, $scope, $storage) : $target->name;
+
+			return $var === $target->var && $name === $target->name ? $target : new PropertyFetch($var, $name, self::getPositionAttributes($target));
+		}
+
+		if ($target instanceof StaticPropertyFetch) {
+			$class = $target->class instanceof Expr ? $this->createEvaluatedPart($nodeScopeResolver, $target->class, $scope, $storage) : $target->class;
+			$name = $target->name instanceof Expr ? $this->createEvaluatedPart($nodeScopeResolver, $target->name, $scope, $storage) : $target->name;
+
+			return $class === $target->class && $name === $target->name ? $target : new StaticPropertyFetch($class, $name, self::getPositionAttributes($target));
+		}
+
+		return $this->createEvaluatedPart($nodeScopeResolver, $target, $scope, $storage);
+	}
+
+	private function createEvaluatedPart(NodeScopeResolver $nodeScopeResolver, Expr $expr, MutatingScope $scope, ExpressionResultStorage $storage): Expr
+	{
+		$result = $nodeScopeResolver->readStoredResult($expr, $storage);
+
+		return $result->isRepeatableOnScope($scope) ? $expr : new NativeTypeExpr($result->getType(), $result->getNativeType());
+	}
+
+	/**
+	 * @return array{startLine: int, endLine: int}
+	 */
+	private static function getPositionAttributes(Expr $expr): array
+	{
+		return ['startLine' => $expr->getStartLine(), 'endLine' => $expr->getEndLine()];
+	}
+
+	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
 	public function processVirtualAssign(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, Node\Stmt $stmt, Expr $var, Expr $assignedExpr, callable $nodeCallback, ?ExpressionResult $assignedExprResult = null): ExpressionResult
@@ -877,6 +952,8 @@ final class AssignHandler implements ExprHandler
 					$offsetNativeTypes[] = [$result->getNativeType(), $dimFetch];
 					$hasYield = $hasYield || $result->hasYield();
 					$throwPoints = array_merge($throwPoints, $result->getThrowPoints());
+					$impurePoints = array_merge($impurePoints, $result->getImpurePoints());
+					$isAlwaysTerminating = $isAlwaysTerminating || $result->isAlwaysTerminating();
 
 					$dimNodeResult = $result;
 					$fabricatedResult = $this->expressionResultFactory->create(
@@ -926,7 +1003,7 @@ final class AssignHandler implements ExprHandler
 				$readScope = $nodeScopeResolver->lookForSetAllowedUndefinedExpressions($nonNullabilityResult->getScope(), $originalVar);
 				$levelReadResult = $varResult;
 				foreach ($dimFetchStack as $key => $dimFetch) {
-					$levelReadResult = $this->arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $dimFetch, $dimResults[$key], $levelReadResult, $storage, $context, $readScope);
+					$levelReadResult = $this->arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $dimFetch, $dimResults[$key], $levelReadResult, $storage, $context, $readScope, $levelReadResult->getScope(), $readScope);
 					$nodeScopeResolver->storeExpressionResult($storage, $dimFetch, $levelReadResult);
 					$targetChainResults[spl_object_id($dimFetch)] = $levelReadResult;
 					if ($dimFetch->dim === null || $dimResults[$key] === null) {
@@ -1071,6 +1148,11 @@ final class AssignHandler implements ExprHandler
 			} else {
 				$classResult = $nodeScopeResolver->processExprNode($stmt, $var->class, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
 				$propertyHolderType = $classResult->getType();
+				$hasYield = $classResult->hasYield();
+				$throwPoints = $classResult->getThrowPoints();
+				$impurePoints = $classResult->getImpurePoints();
+				$isAlwaysTerminating = $classResult->isAlwaysTerminating();
+				$scope = $classResult->getScope();
 			}
 
 			$propertyName = null;
@@ -1079,10 +1161,10 @@ final class AssignHandler implements ExprHandler
 				$propertyName = $var->name->name;
 			} else {
 				$propertyNameResult = $nodeScopeResolver->processExprNode($stmt, $var->name, $scope, $storage, $nodeCallback, $context->withoutValueFlow());
-				$hasYield = $propertyNameResult->hasYield();
-				$throwPoints = $propertyNameResult->getThrowPoints();
-				$impurePoints = $propertyNameResult->getImpurePoints();
-				$isAlwaysTerminating = $propertyNameResult->isAlwaysTerminating();
+				$hasYield = $hasYield || $propertyNameResult->hasYield();
+				$throwPoints = array_merge($throwPoints, $propertyNameResult->getThrowPoints());
+				$impurePoints = array_merge($impurePoints, $propertyNameResult->getImpurePoints());
+				$isAlwaysTerminating = $isAlwaysTerminating || $propertyNameResult->isAlwaysTerminating();
 				$scope = $propertyNameResult->getScope();
 			}
 
@@ -1265,10 +1347,11 @@ final class AssignHandler implements ExprHandler
 				throw new ShouldNotHappenException();
 			}
 			$result = $valueResult;
-			$hasYield = $result->hasYield();
-			$throwPoints = $result->getThrowPoints();
-			$impurePoints = $result->getImpurePoints();
-			$isAlwaysTerminating = $result->isAlwaysTerminating();
+			// a read-modify-write target walked its dynamic name in prepareTarget()
+			$hasYield = $hasYield || $result->hasYield();
+			$throwPoints = array_merge($throwPoints, $result->getThrowPoints());
+			$impurePoints = array_merge($impurePoints, $result->getImpurePoints());
+			$isAlwaysTerminating = $isAlwaysTerminating || $result->isAlwaysTerminating();
 			$scopeBeforeAssignEval = $scope;
 			$scope = $result->getScope();
 			if (is_string($var->name)) {

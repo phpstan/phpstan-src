@@ -94,7 +94,9 @@ public:
 		// rule-side asks about it answer from the storage
 		if (UNEXPECTED(!pt_node_scope_resolver_store_expression_result(nodeScopeResolver, storage, virtualExpr.raw(), virtualExprResult.raw()))) return zv::Val();
 
-		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, child.scope, storage, stmt, var, virtualExpr.raw(), nodeCallback, virtualExprResult.raw());
+		zv::Val evaluatedVar = pt_assign_handler_create_evaluated_target(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, var, child.scope, storage);
+		if (UNEXPECTED(evaluatedVar.isUndef())) return zv::Val();
+		zv::Val assignResult = pt_assign_handler_process_virtual_assign(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, child.scope, storage, stmt, evaluatedVar.raw(), virtualExpr.raw(), nodeCallback, virtualExprResult.raw());
 		if (UNEXPECTED(assignResult.isUndef())) return zv::Val();
 		zv::Val assignedScope = ptse::scopeOf(assignResult.raw());
 		if (UNEXPECTED(assignedScope.isUndef())) return zv::Val();

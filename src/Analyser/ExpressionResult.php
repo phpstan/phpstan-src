@@ -235,6 +235,12 @@ final class ExpressionResult
 		return $this->containsNullsafe;
 	}
 
+	/** Null for an expression that is not a link of an isset/empty/?? chain. */
+	public function getIssetabilityDescriptor(): ?IssetabilityDescriptor
+	{
+		return $this->issetabilityDescriptor;
+	}
+
 	/**
 	 * The fully-resolved isset/empty/?? view of this expression on the asking
 	 * scope: folds the chain descriptor, or builds a leaf resolution from the
@@ -715,7 +721,7 @@ final class ExpressionResult
 	 * those from that position's state - the memoized walk-position type
 	 * predates whatever narrowing or invalidation the scope carries.
 	 */
-	private function isScopeAuthoritative(MutatingScope $scope): bool
+	public function isScopeAuthoritative(MutatingScope $scope): bool
 	{
 		if ($this->expr instanceof Expr\Variable) {
 			return is_string($this->expr->name) && !$scope->hasVariableType($this->expr->name)->no();
@@ -795,6 +801,17 @@ final class ExpressionResult
 				$this->askScopeVariableStateMatches($scope, $scope->nativeTypesPromoted)
 				&& $scope->containsChangesBetween($this->beforeScope, $this->scope)
 			);
+	}
+
+	/**
+	 * Whether another walk of the expression on the given scope evaluates to the
+	 * same and changes nothing: neither the expression itself, like `$i++`, nor
+	 * anything after it changed what it reads.
+	 */
+	public function isRepeatableOnScope(MutatingScope $scope): bool
+	{
+		return self::variableStatesMatch($this->getReadVariableNames(), $scope, $this->beforeScope, $scope->nativeTypesPromoted, false)
+			&& !$this->scope->changesTypesTrackedBy($this->beforeScope);
 	}
 
 	/**
@@ -928,6 +945,39 @@ final class ExpressionResult
 			resolvedNativeType: $this->resolvedNativeType,
 			projectedType: $this->projectedType,
 			projectedNativeType: $this->projectedNativeType,
+			readVariableNames: $this->readVariableNames,
+			dependencies: $this->dependencies,
+		);
+	}
+
+	/**
+	 * This result with the types it has now for an ask on the given scope, on
+	 * which another walk would evaluate the expression differently: the right
+	 * side of `$i++ + $i` for an ask on the scope before the left side.
+	 */
+	public function asEvaluatedFrom(MutatingScope $beforeScope): self
+	{
+		return new self(
+			expressionTypeResolverExtensions: $this->expressionTypeResolverExtensions,
+			defaultNarrowingHelper: $this->defaultNarrowingHelper,
+			scope: $this->scope,
+			beforeScope: $beforeScope,
+			expr: $this->expr,
+			hasYield: $this->hasYield,
+			isAlwaysTerminating: $this->isAlwaysTerminating,
+			throwPoints: $this->throwPoints,
+			impurePoints: $this->impurePoints,
+			typeCallback: null,
+			specifyTypesCallback: $this->specifyTypesCallback,
+			containsNullsafe: $this->containsNullsafe,
+			issetabilityDescriptor: $this->issetabilityDescriptor,
+			createTypesCallback: $this->createTypesCallback,
+			type: $this->getType(),
+			nativeType: $this->getNativeType(),
+			argsResult: $this->argsResult,
+			variableFlow: $this->variableFlow,
+			specifiedTypes: $this->specifiedTypes,
+			extensionsDeclined: $this->extensionsDeclined,
 			readVariableNames: $this->readVariableNames,
 			dependencies: $this->dependencies,
 		);

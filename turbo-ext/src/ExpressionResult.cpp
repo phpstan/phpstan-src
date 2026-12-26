@@ -337,6 +337,7 @@ public:
 	zv::Val getArgsResult() const { return copySlot(slots::argsResult); }
 	bool hasYield() const { return boolSlot(slots::hasYield); }
 	bool containsNullsafe() const { return boolSlot(slots::containsNullsafe); }
+	zv::Val getIssetabilityDescriptor() const { return zv::Val::copyOf(zv::Ref(slot(slots::issetabilityDescriptor))); }
 
 	/* Mirrors getIssetabilityResolution(). */
 	zv::Val getIssetabilityResolution(zval *scope, bool useNativeTypes, bool reprocessUntrackedLinks)
@@ -626,6 +627,28 @@ public:
 		return matches.ref().isTrue() ? 1 : 0;
 	}
 
+	/* Mirrors isScopeAuthoritative(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long isScopeAuthoritative(zval *scope) const
+	{
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		zend_class_entry *closureCe = pt_class(PT_CLASS_CLOSURE_EXPR);
+		zend_class_entry *arrowFunctionCe = pt_class(PT_CLASS_ARROW_FUNCTION);
+		if (UNEXPECTED(variableCe == NULL || closureCe == NULL || arrowFunctionCe == NULL)) return -1;
+		zend_object *expr = Z_OBJ_P(slot(slots::expr));
+		if (instanceof_function(expr->ce, variableCe)) {
+			zv::Ref name = zv::ObjRef(expr).prop(PT_LC("name"));
+			if (name.raw() == NULL || !name.deref().isString()) return 0;
+			zend_long has = scopeHasVariableType(scope, name.deref().raw());
+			if (UNEXPECTED(has < 0)) return -1;
+			return has != PT_TRI_NO ? 1 : 0;
+		}
+
+		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
+		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
+		if (UNEXPECTED(has < 0)) return -1;
+		return has == PT_TRI_YES ? 1 : 0;
+	}
+
 	/* Mirrors askScopeVariableStateMatches(); -1 = pending exception, else 0/1. */
 	[[nodiscard]] zend_long askScopeVariableStateMatches(zval *scope, bool useNativeTypes, bool ruleFacingAsk)
 	{
@@ -682,6 +705,21 @@ public:
 		bool containsChanges;
 		if (UNEXPECTED(!pt_mutating_scope_contains_changes_between(Z_OBJ_P(scope), Z_OBJ_P(beforeScope), Z_OBJ_P(slot(slots::scope)), containsChanges))) return -1;
 		return containsChanges ? 1 : 0;
+	}
+
+	/* Mirrors isRepeatableOnScope(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long isRepeatableOnScope(zval *scope)
+	{
+		zval *beforeScope = slot(slots::beforeScope);
+		zv::Val names = getReadVariableNames();
+		if (UNEXPECTED(names.isUndef())) return -1;
+		bool promoted;
+		if (UNEXPECTED(!scopeNativeTypesPromoted(scope, promoted))) return -1;
+		zend_long matches = variableStatesMatch(names.raw(), scope, beforeScope, promoted, false);
+		if (matches != 1) return matches;
+		bool changesTypes;
+		if (UNEXPECTED(!pt_mutating_scope_changes_types_tracked_by(Z_OBJ_P(slot(slots::scope)), Z_OBJ_P(beforeScope), changesTypes))) return -1;
+		return changesTypes ? 0 : 1;
 	}
 
 	/* Mirrors variableStatesMatch(); -1 = pending exception, else 0/1. */
@@ -784,6 +822,40 @@ public:
 		a.resolvedNativeType = fromScope ? NULL : argOf(slot(slots::resolvedNativeType));
 		a.projectedType = fromScope ? NULL : argOf(slot(slots::projectedType));
 		a.projectedNativeType = fromScope ? NULL : argOf(slot(slots::projectedNativeType));
+		a.readVariableNames = argOf(slot(slots::readVariableNames));
+		a.dependencies = argOf(slot(slots::dependencies));
+		return newSelf(a);
+	}
+
+	/* Mirrors asEvaluatedFrom(). */
+	zv::Val asEvaluatedFrom(zval *beforeScope)
+	{
+		zv::Val type = getType();
+		if (UNEXPECTED(type.isUndef())) return zv::Val();
+		zv::Val nativeType = getNativeType();
+		if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+
+		ConstructorArgs a;
+		a.expressionTypeResolverExtensions = slot(slots::expressionTypeResolverExtensions);
+		a.defaultNarrowingHelper = slot(slots::defaultNarrowingHelper);
+		a.scope = slot(slots::scope);
+		a.beforeScope = beforeScope;
+		a.expr = slot(slots::expr);
+		a.hasYield = boolSlot(slots::hasYield);
+		a.isAlwaysTerminating = boolSlot(slots::isAlwaysTerminating);
+		a.throwPoints = slot(slots::throwPoints);
+		a.impurePoints = slot(slots::impurePoints);
+		a.typeCallback = NULL;
+		a.specifyTypesCallback = slot(slots::specifyTypesCallback);
+		a.containsNullsafe = boolSlot(slots::containsNullsafe);
+		a.issetabilityDescriptor = argOf(slot(slots::issetabilityDescriptor));
+		a.createTypesCallback = argOf(slot(slots::createTypesCallback));
+		a.type = type.raw();
+		a.nativeType = nativeType.raw();
+		a.argsResult = argOf(slot(slots::argsResult));
+		a.variableFlow = argOf(slot(slots::variableFlow));
+		a.specifiedTypes = slot(slots::specifiedTypes);
+		a.extensionsDeclined = boolSlot(slots::extensionsDeclined);
 		a.readVariableNames = argOf(slot(slots::readVariableNames));
 		a.dependencies = argOf(slot(slots::dependencies));
 		return newSelf(a);
@@ -1063,28 +1135,6 @@ private:
 		return Z_TYPE_P(slot(slots::typeCallback)) != IS_NULL || Z_TYPE_P(slot(slots::resolvedType)) == IS_OBJECT;
 	}
 
-	/* Mirrors isScopeAuthoritative(); -1 = pending exception, else 0/1. */
-	[[nodiscard]] zend_long isScopeAuthoritative(zval *scope) const
-	{
-		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-		zend_class_entry *closureCe = pt_class(PT_CLASS_CLOSURE_EXPR);
-		zend_class_entry *arrowFunctionCe = pt_class(PT_CLASS_ARROW_FUNCTION);
-		if (UNEXPECTED(variableCe == NULL || closureCe == NULL || arrowFunctionCe == NULL)) return -1;
-		zend_object *expr = Z_OBJ_P(slot(slots::expr));
-		if (instanceof_function(expr->ce, variableCe)) {
-			zv::Ref name = zv::ObjRef(expr).prop(PT_LC("name"));
-			if (name.raw() == NULL || !name.deref().isString()) return 0;
-			zend_long has = scopeHasVariableType(scope, name.deref().raw());
-			if (UNEXPECTED(has < 0)) return -1;
-			return has != PT_TRI_NO ? 1 : 0;
-		}
-
-		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
-		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
-		if (UNEXPECTED(has < 0)) return -1;
-		return has == PT_TRI_YES ? 1 : 0;
-	}
-
 	/* Mirrors getReadVariableNames(): the list (an owned array). */
 	zv::Val getReadVariableNames()
 	{
@@ -1361,10 +1411,44 @@ bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool
 	return true;
 }
 
+bool pt_expression_result_is_repeatable_on_scope(zval *result, zval *scope, bool &out)
+{
+	if (isNativeResult(result)) {
+		zend_long repeatable = ExpressionResult(Z_OBJ_P(result)).isRepeatableOnScope(scope);
+		if (UNEXPECTED(repeatable < 0)) return false;
+		out = repeatable == 1;
+		return true;
+	}
+	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("isrepeatableonscope"), 1, scope);
+	if (UNEXPECTED(value.isUndef())) return false;
+	out = Z_TYPE_P(value.raw()) == IS_TRUE;
+	return true;
+}
+
+bool pt_expression_result_is_scope_authoritative(zval *result, zval *scope, bool &out)
+{
+	if (isNativeResult(result)) {
+		zend_long authoritative = ExpressionResult(Z_OBJ_P(result)).isScopeAuthoritative(scope);
+		if (UNEXPECTED(authoritative < 0)) return false;
+		out = authoritative == 1;
+		return true;
+	}
+	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("isscopeauthoritative"), 1, scope);
+	if (UNEXPECTED(value.isUndef())) return false;
+	out = Z_TYPE_P(value.raw()) == IS_TRUE;
+	return true;
+}
+
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope)
 {
 	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).atAskPosition(scope);
 	return pt_type_call(Z_OBJ_P(result), PT_LC("ataskposition"), 1, scope);
+}
+
+zv::Val pt_expression_result_as_evaluated_from(zval *result, zval *beforeScope)
+{
+	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).asEvaluatedFrom(beforeScope);
+	return pt_type_call(Z_OBJ_P(result), PT_LC("asevaluatedfrom"), 1, beforeScope);
 }
 
 zv::Val pt_expression_result_on_non_nullability_deviced_scopes(zval *result, zval *beforeScope, zval *scope)
@@ -1822,6 +1906,11 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		RETURN_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).containsNullsafe());
 	});
 
+	cls.method(sigs::getIssetabilityDescriptor, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).getIssetabilityDescriptor());
+	});
+
 	cls.method(sigs::getIssetabilityResolution, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *scope;
 		bool useNativeTypes, reprocessUntrackedLinks = false;
@@ -1928,10 +2017,28 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).replacesWalkOnScope(scope));
 	});
 
+	cls.method(sigs::isRepeatableOnScope, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).isRepeatableOnScope(scope));
+	});
+
+	cls.method(sigs::isScopeAuthoritative, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).isScopeAuthoritative(scope));
+	});
+
 	cls.method(sigs::atAskPosition, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *scope;
 		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
 		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).atAskPosition(scope));
+	});
+
+	cls.method(sigs::asEvaluatedFrom, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *beforeScope;
+		if (!zp::parse<zp::Obj>(execute_data, beforeScope)) RETURN_THROWS();
+		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).asEvaluatedFrom(beforeScope));
 	});
 
 	cls.method(sigs::onNonNullabilityDevicedScopes, [](INTERNAL_FUNCTION_PARAMETERS) {

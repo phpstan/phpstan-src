@@ -499,4 +499,40 @@ class UnreachableStatementRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testAssignTargetWalkTerminating(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/assign-target-walk-terminating.php'], [
+			[
+				'Unreachable statement - code above always terminates.',
+				22,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				28,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				34,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				41,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				48,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				57,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				66,
+			],
+		]);
+	}
+
 }

@@ -81,7 +81,7 @@ final class FuncCallScopeEffectsHelper
 		$newArrayType = $arrayWalkOriginalArrayType->mapValueType(static fn (Type $type): Type => $arrayWalkValueType);
 		$newArrayNativeType = $arrayWalkOriginalArrayNativeType->mapValueType(static fn (Type $type): Type => $arrayWalkValueNativeType);
 
-		$scope = $this->assignHandler->processVirtualAssign(
+		$scope = $this->assignHandler->processByRefArgumentWrite(
 			$nodeScopeResolver,
 			$scope,
 			$storage,
@@ -89,7 +89,7 @@ final class FuncCallScopeEffectsHelper
 			$arrayWalkArrayArg,
 			new NativeTypeExpr($newArrayType, $newArrayNativeType),
 			$nodeCallback,
-		)->getScope();
+		);
 
 		return $scope;
 	}
@@ -145,7 +145,7 @@ final class FuncCallScopeEffectsHelper
 			$arrayArgNativeType = $arrayArgResult->getTypeOnScope($scope, true);
 			$isArrayPop = $functionReflection->getName() === 'array_pop';
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -156,7 +156,7 @@ final class FuncCallScopeEffectsHelper
 					$isArrayPop ? $arrayArgNativeType->popArray() : $arrayArgNativeType->shiftArray(),
 				),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (
@@ -166,7 +166,7 @@ final class FuncCallScopeEffectsHelper
 		) {
 			$arrayArg = $normalizedExpr->getArgs()[0]->value;
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -177,7 +177,7 @@ final class FuncCallScopeEffectsHelper
 					$this->getArrayFunctionAppendingType($functionReflection, $scopeBeforeArgs->doNotTreatPhpDocTypesAsCertain(), $normalizedExpr, $argsResult),
 				),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (
@@ -193,7 +193,7 @@ final class FuncCallScopeEffectsHelper
 		) {
 			$arrayArg = $normalizedExpr->getArgs()[0]->value;
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -201,7 +201,7 @@ final class FuncCallScopeEffectsHelper
 				$arrayArg,
 				new NativeTypeExpr($argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, false)->shuffleArray(), $argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, true)->shuffleArray()),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (
@@ -234,7 +234,7 @@ final class FuncCallScopeEffectsHelper
 				$replacementNativeType = new ConstantArrayType([], []);
 			}
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -245,7 +245,7 @@ final class FuncCallScopeEffectsHelper
 					$arrayArgNativeType->spliceArray($offsetType, $lengthType, $replacementNativeType),
 				),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (
@@ -255,7 +255,7 @@ final class FuncCallScopeEffectsHelper
 		) {
 			$arrayArg = $normalizedExpr->getArgs()[0]->value;
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -263,7 +263,7 @@ final class FuncCallScopeEffectsHelper
 				$arrayArg,
 				new NativeTypeExpr($argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, false)->shuffleArray(), $argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, true)->shuffleArray()),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (
@@ -273,7 +273,7 @@ final class FuncCallScopeEffectsHelper
 		) {
 			$arrayArg = $normalizedExpr->getArgs()[0]->value;
 
-			$scope = $this->assignHandler->processVirtualAssign(
+			$scope = $this->assignHandler->processByRefArgumentWrite(
 				$nodeScopeResolver,
 				$scope,
 				$storage,
@@ -281,7 +281,7 @@ final class FuncCallScopeEffectsHelper
 				$arrayArg,
 				new NativeTypeExpr($argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, false)->makeListMaybe(), $argsResult->requireArgResult($arrayArg)->getTypeOnScope($scope, true)->makeListMaybe()),
 				$nodeCallback,
-			)->getScope();
+			);
 		}
 
 		if (

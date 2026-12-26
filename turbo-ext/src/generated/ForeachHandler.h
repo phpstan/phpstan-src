@@ -109,7 +109,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(558, 0, 571), /* enterForeach $iterateeType */
 	reg::packed(589, 0, 571), /* enterForeach $nativeIterateeType */
 	reg::packed(407, MAY_BE_CALLABLE), /* enterForeach $nodeCallback */
-	reg::packed(258, 0, 327), /* enterForeach return */
+	reg::packed(258, MAY_BE_ARRAY), /* enterForeach return */
 	reg::packed(321, 0, 327), /* addIterateeConditionalValueHolders $scope */
 	reg::packed(515, 0, 327), /* addIterateeConditionalValueHolders $originalScope */
 	reg::packed(233, 0, 529), /* addIterateeConditionalValueHolders $stmt */

@@ -12947,6 +12947,29 @@ public:
 		return compareConditionalExpressions(Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()), otherConditional, out);
 	}
 
+	/* Mirrors changesTypesTrackedBy(); false = pending exception */
+	[[nodiscard]] bool changesTypesTrackedBy(zend_object *before, bool &out)
+	{
+		out = false;
+		if (self == before) return true;
+
+		HashTable *typesBefore = otherTable(before, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		if (UNEXPECTED(typesBefore == NULL || !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		HashTable *types = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw());
+		if (types == typesBefore) return true;
+		for (auto entry : zv::TableRef(typesBefore)) {
+			zval *typeHolder = pt_ht_find(types, entry.stringKeyOrNull(), entry.indexKey());
+			if (typeHolder == NULL) continue;
+			bool unchanged;
+			if (UNEXPECTED(!holderEquals(zv::Ref(typeHolder), entry.value(), unchanged))) return false;
+			if (unchanged) continue;
+			out = true;
+			return true;
+		}
+
+		return true;
+	}
+
 	/* Mirrors containsChangesBetween(); false = pending exception */
 	[[nodiscard]] bool containsChangesBetween(zend_object *before, zend_object *after, bool &out)
 	{
@@ -14845,6 +14868,11 @@ zv::Val pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(zend_object *scop
 	return pt_type_call(scope, PT_LC("donottreatphpdoctypesascertain"), 0, NULL);
 }
 
+bool pt_mutating_scope_changes_types_tracked_by(zend_object *scope, zend_object *before, bool &out)
+{
+	return MutatingScope(scope).changesTypesTrackedBy(before, out);
+}
+
 bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out)
 {
 	return MutatingScope(scope).containsChangesBetween(before, after, out);
@@ -16552,6 +16580,14 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 			Z_PARAM_OBJECT_OF_CLASS(otherScope, pt_ce_mutating_scope)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_MS_RETURN_BOOL(PT_THIS.equals(Z_OBJ_P(otherScope), out_));
+	});
+
+	cls.method(sigs::changesTypesTrackedBy, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *before;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_OBJECT_OF_CLASS(before, pt_ce_mutating_scope)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_MS_RETURN_BOOL(PT_THIS.changesTypesTrackedBy(Z_OBJ_P(before), out_));
 	});
 
 	cls.method(sigs::containsChangesBetween, [](INTERNAL_FUNCTION_PARAMETERS) {

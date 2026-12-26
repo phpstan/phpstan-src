@@ -2056,6 +2056,7 @@ zv::Val pt_stmt_handler_registry_resolve(zend_object *stmt, zval *container);
  * engine ports: the native body for a MutatingScope (or a subclass
  * inheriting the method), the method otherwise; UNDEF = pending exception */
 zv::Val pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(zend_object *scope);
+[[nodiscard]] bool pt_mutating_scope_changes_types_tracked_by(zend_object *scope, zend_object *before, bool &out);
 [[nodiscard]] bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out);
 zv::Val pt_mutating_scope_has_variable_type(zend_object *scope, zend_string *variableName);
 zv::Val pt_mutating_scope_get_variable_type(zend_object *scope, zend_string *variableName);
@@ -2581,14 +2582,19 @@ zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expres
 /* ExpressionResult.cpp — $result->withScope($scope) / getArgsResult() /
  * getTypeOnScope($scope, $useNativeTypes) /
  * askScopeVariableStateMatches($scope, $useNativeTypes) /
- * replacesWalkOnScope($scope) / atAskPosition($scope)
- * / onNonNullabilityDevicedScopes($beforeScope, $scope); UNDEF / false =
+ * replacesWalkOnScope($scope) / isRepeatableOnScope($scope) /
+ * isScopeAuthoritative($scope) / atAskPosition($scope)
+ * / asEvaluatedFrom($beforeScope) /
+ * onNonNullabilityDevicedScopes($beforeScope, $scope); UNDEF / false =
  * pending exception */
 zv::Val pt_expression_result_with_scope(zval *result, zval *scope);
 zv::Val pt_expression_result_get_args_result(zval *result);
 [[nodiscard]] bool pt_expression_result_ask_scope_variable_state_matches(zval *result, zval *scope, bool useNativeTypes, bool &out, bool ruleFacingAsk = false);
 [[nodiscard]] bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool &out);
+[[nodiscard]] bool pt_expression_result_is_repeatable_on_scope(zval *result, zval *scope, bool &out);
+[[nodiscard]] bool pt_expression_result_is_scope_authoritative(zval *result, zval *scope, bool &out);
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope);
+zv::Val pt_expression_result_as_evaluated_from(zval *result, zval *beforeScope);
 zv::Val pt_expression_result_on_non_nullability_deviced_scopes(zval *result, zval *beforeScope, zval *scope);
 
 /* ExpressionResultStorage.cpp / ExpressionResultStorageStack.cpp —
@@ -2860,7 +2866,7 @@ zv::Val pt_variable_flow_choice(uint32_t argc, zval *argv);
 
 /* AssignHandler.cpp — the shadowing class entry, its registrar and
  * $assignHandler->prepareTarget(...) / ->applyWrite(...) /
- * ->processVirtualAssign(...) for native callers: the native body for the
+ * ->processVirtualAssign(...) / ->processByRefArgumentWrite(...) for native callers: the native body for the
  * shadowing class, the method otherwise (everything borrowed,
  * $assignedValueResult / $assignedExprResult NULL for null); UNDEF = pending
  * exception */
@@ -2868,6 +2874,9 @@ extern zend_class_entry *pt_ce_assign_handler;
 zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *context, zval *mode);
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
+zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback);
+/* $assignHandler->createEvaluatedTarget($nodeScopeResolver, $target, $scope, $storage) */
+zv::Val pt_assign_handler_create_evaluated_target(zval *handler, zval *nodeScopeResolver, zval *target, zval *scope, zval *storage);
 /* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
 zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */
@@ -3391,7 +3400,7 @@ zv::Val pt_variable_write_offset_from_type(zval *dimType);
  * $dimResult, $varResult, $storage, $context, $beforeScope) — the native body
  * for the shadowing class, the method otherwise ($dimResult NULL or IS_NULL
  * for null); UNDEF = pending exception */
-zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope);
+zv::Val pt_array_dim_fetch_handler_compose_result(zval *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope, zval *scope, zval *shortCircuitScope);
 
 /* }}} */
 

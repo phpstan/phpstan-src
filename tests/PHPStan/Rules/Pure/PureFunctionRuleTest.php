@@ -787,4 +787,26 @@ class PureFunctionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAssignTargetWalkImpure(): void
+	{
+		$this->analyse([__DIR__ . '/data/assign-target-walk-impure.php'], [
+			[
+				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\variableName().',
+				16,
+			],
+			[
+				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\arrayDimension().',
+				27,
+			],
+			[
+				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\arrayDimensionAssignOp().',
+				38,
+			],
+			[
+				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\foreachTarget().',
+				49,
+			],
+		]);
+	}
+
 }

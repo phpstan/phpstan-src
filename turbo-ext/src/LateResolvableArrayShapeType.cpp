@@ -202,8 +202,8 @@ public:
 		return pt_callable_print_php_doc_node(&selfZv);
 	}
 
-	/* false as soon as an explicit key or the unsealed key contains a
-	 * template type, true otherwise; false = pending exception */
+	/* false as soon as an explicit key or the unsealed key is not
+	 * resolvable, true otherwise; false = pending exception */
 	[[nodiscard]] bool isResolvable(bool &out) const
 	{
 		zval *its = items();
@@ -213,9 +213,9 @@ public:
 			bool optional;
 			if (UNEXPECTED(!itemParts(entry.value().deref().raw(), keyType, valueType, optional))) return false;
 			if (keyType == NULL) continue;
-			bool contains;
-			if (UNEXPECTED(!pt_type_utils_contains_template_type(keyType, contains))) return false;
-			if (contains) {
+			bool resolvable;
+			if (UNEXPECTED(!isKeyResolvable(keyType, resolvable))) return false;
+			if (!resolvable) {
 				out = false;
 				return true;
 			}
@@ -226,9 +226,9 @@ public:
 			zval *unsealedKeyType, *unsealedValueType;
 			if (UNEXPECTED(!unsealedParts(u, unsealedKeyType, unsealedValueType))) return false;
 			if (unsealedKeyType != NULL) {
-				bool contains;
-				if (UNEXPECTED(!pt_type_utils_contains_template_type(unsealedKeyType, contains))) return false;
-				if (contains) {
+				bool resolvable;
+				if (UNEXPECTED(!isKeyResolvable(unsealedKeyType, resolvable))) return false;
+				if (!resolvable) {
 					/* && ArrayKeyTemplateHelper::findTemplate($this->unsealed[0]) === null */
 					zv::Val keyTemplate = pt_array_key_template_helper_find_template(unsealedKeyType);
 					if (UNEXPECTED(keyTemplate.isUndef())) return false;
@@ -240,6 +240,21 @@ public:
 			}
 		}
 		out = true;
+		return true;
+	}
+
+	/* whether TypeTraverser::map() meets neither a TemplateType nor a
+	 * LateResolvableType that is not resolvable in the key (the traversal
+	 * stops descending once one is found); false = pending exception */
+	[[nodiscard]] static bool isKeyResolvable(zval *keyType, bool &out)
+	{
+		zval isResolvable;
+		ZVAL_TRUE(&isResolvable);
+		zv::Val callback = pt_type_native_callback(isKeyResolvableCallback, &isResolvable, NULL);
+		if (UNEXPECTED(callback.isUndef())) return false;
+		zv::Val mapped;
+		if (UNEXPECTED(!pt_type_traverser_map(mapped.raw(), keyType, callback.raw()))) return false;
+		out = Z_TYPE_P(pt_type_native_callback_state(callback.raw(), 0)) == IS_TRUE;
 		return true;
 	}
 
@@ -631,6 +646,40 @@ public:
 	}
 
 private:
+	/* isKeyResolvable()'s `static function (Type $type, callable $traverse)
+	 * use (&$isResolvable)`: a TemplateType or a LateResolvableType that is
+	 * not resolvable clears the flag; once cleared the type is returned as
+	 * is, else the traversal descends */
+	static void isKeyResolvableCallback(zval *isResolvable, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+	{
+		(void) state1;
+		if (UNEXPECTED(argc != 2 || Z_TYPE_P(&argv[0]) != IS_OBJECT)) {
+			zend_throw_error(NULL, "phpstan_turbo: TypeTraverser::map() must call back with a Type and the traverse callable");
+			return;
+		}
+		bool unresolvable;
+		if (UNEXPECTED(!pt_type_instanceof(&argv[0], PT_CLASS_TEMPLATE_TYPE, unresolvable))) return;
+		if (!unresolvable) {
+			bool lateResolvable;
+			if (UNEXPECTED(!pt_type_instanceof(&argv[0], PT_CLASS_LATE_RESOLVABLE_TYPE, lateResolvable))) return;
+			if (lateResolvable) {
+				bool resolvable;
+				if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(&argv[0]), PT_LC("isresolvable"), 0, NULL, resolvable))) return;
+				unresolvable = !resolvable;
+			}
+		}
+		if (unresolvable) {
+			ZVAL_FALSE(isResolvable);
+		}
+		if (Z_TYPE_P(isResolvable) == IS_FALSE) {
+			ZVAL_COPY(return_value, &argv[0]);
+			return;
+		}
+		zv::Val traversed = pt_type_call_callable(&argv[1], 1, &argv[0]);
+		if (UNEXPECTED(traversed.isUndef())) return;
+		traversed.intoReturnValue(return_value);
+	}
+
 	zend_object *self;
 
 	zv::Val thisValue() const { return pt_this_value(self); }
@@ -956,6 +1005,8 @@ PT_MINIT_REGISTRATION(pt_register_late_resolvable_array_shape_type)
 	});
 
 	cls.method<&LateResolvableArrayShapeType::isResolvable>(sigs::isResolvable);
+
+	cls.method<&LateResolvableArrayShapeType::isKeyResolvable, zp::Obj>(sigs::isKeyResolvable);
 
 	cls.method<&LateResolvableArrayShapeType::getResult>(sigs::getResult);
 

@@ -787,4 +787,20 @@ class MethodSignatureRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-9620.php'], $errors);
 	}
 
+	public function testBug16088(): void
+	{
+		$this->reportMaybes = false;
+		$this->reportStatic = true;
+		$this->analyse([__DIR__ . '/data/bug-16088.php'], [
+			[
+				'Return type (array{base: int}) of method Bug16088Signature\\Wrong::doFoo() should be compatible with return type (array{static::KEY: int}) of method Bug16088Signature\\Base::doFoo()',
+				46,
+			],
+			[
+				'Parameter #1 $a (array{base: int}) of method Bug16088Signature\\Wrong::doFoo() should be compatible with parameter $a (array{static::KEY: int}) of method Bug16088Signature\\Base::doFoo()',
+				46,
+			],
+		]);
+	}
+
 }

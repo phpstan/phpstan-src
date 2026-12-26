@@ -992,6 +992,34 @@ public:
 		loopFlow = pt_variable_flow_loop_statement(stmt, loopFlow.raw(), bindings.raw(), bindingWrites.raw());
 		if (UNEXPECTED(loopFlow.isUndef())) return zv::Val();
 
+		zv::Val exitPoints = pt_internal_statement_result_exit_points_for_outer_loop(result);
+		if (UNEXPECTED(exitPoints.isUndef())) return zv::Val();
+		for (zval *originalExpr : {originalKeyVarExpr.raw(), originalValueExpr.raw()}) {
+			if (Z_TYPE_P(originalExpr) != IS_OBJECT) continue;
+			zend_long has = pt_mutating_scope_has_expression_type(Z_OBJ_P(entryScope), originalExpr);
+			if (UNEXPECTED(has < 0)) return zv::Val();
+			if (has == PT_TRI_NO) continue;
+
+			// an outer loop with the same variable must not take what this one left there for its own key or value
+			finalScope = pt_mutating_scope_invalidate_expression(Z_OBJ_P(finalScope.raw()), originalExpr);
+			if (UNEXPECTED(finalScope.isUndef())) return zv::Val();
+			zv::Arr invalidatedExitPoints = zv::Arr::create(zend_hash_num_elements(Z_ARRVAL_P(exitPoints.raw())));
+			for (auto entry : zv::ArrRef(exitPoints.raw())) {
+				zval *exitPoint = entry.value().deref().raw();
+				zv::Val statementHold, scopeHold;
+				zval *exitStatement = pt_internal_statement_exit_point_statement(exitPoint, statementHold);
+				if (UNEXPECTED(exitStatement == NULL)) return zv::Val();
+				zval *exitScope = pt_internal_statement_exit_point_scope(exitPoint, scopeHold);
+				if (UNEXPECTED(exitScope == NULL)) return zv::Val();
+				zv::Val invalidatedScope = pt_mutating_scope_invalidate_expression(Z_OBJ_P(exitScope), originalExpr);
+				if (UNEXPECTED(invalidatedScope.isUndef())) return zv::Val();
+				zv::Val invalidatedExitPoint = pt_internal_statement_exit_point_new(exitStatement, invalidatedScope.raw());
+				if (UNEXPECTED(invalidatedExitPoint.isUndef())) return zv::Val();
+				invalidatedExitPoints.push(std::move(invalidatedExitPoint));
+			}
+			exitPoints = std::move(invalidatedExitPoints);
+		}
+
 		zv::Val resultScope;
 		{
 			zv::Val hold;
@@ -1007,8 +1035,6 @@ public:
 		if (!hasYield) {
 			if (UNEXPECTED(!pt_expression_result_has_yield(condResult.raw(), hasYield))) return zv::Val();
 		}
-		zv::Val exitPoints = pt_internal_statement_result_exit_points_for_outer_loop(result);
-		if (UNEXPECTED(exitPoints.isUndef())) return zv::Val();
 		zv::Val variableFlow;
 		{
 			zv::Val condFlow = pt_expression_result_variable_flow(condResult.raw());

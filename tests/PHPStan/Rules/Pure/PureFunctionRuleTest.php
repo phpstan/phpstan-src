@@ -802,6 +802,10 @@ class PureFunctionRuleTest extends RuleTestCase
 				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\arrayDimensionAssignOp().',
 				38,
 			],
+			[
+				'Impure call to function AssignTargetWalkImpure\\impureName() in pure function AssignTargetWalkImpure\\foreachTarget().',
+				49,
+			],
 		]);
 	}
 

@@ -29,6 +29,7 @@ use function array_diff_key;
 use function array_key_exists;
 use function array_keys;
 use function in_array;
+use function sprintf;
 use function strtolower;
 
 /**
@@ -102,8 +103,30 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 	}
 
 	/**
+	 * The file a property is declared in, in the format of Scope::getFileDescription().
+	 */
+	public function getPropertyFileDescription(ClassPropertyNode $property, Scope $scope): string
+	{
+		if (!$property->isDeclaredInTrait() || !$this->classReflection->hasNativeProperty($property->getName())) {
+			return $scope->getFile();
+		}
+
+		$traitFileName = $this->classReflection->getNativeProperty($property->getName())->getDeclaringTrait()?->getFileName();
+		if ($traitFileName === null) {
+			return $scope->getFile();
+		}
+
+		$className = $this->classReflection->getDisplayName();
+		if (!$this->classReflection->isAnonymous()) {
+			$className = sprintf('class %s', $className);
+		}
+
+		return sprintf('%s (in context of %s)', $traitFileName, $className);
+	}
+
+	/**
 	 * @param string[] $constructors
-	 * @return array{array<string, ClassPropertyNode>, array<array{string, int, ClassPropertyNode, string, string}>, array<array{string, int, ClassPropertyNode}>}
+	 * @return array{array<string, ClassPropertyNode>, array<array{string, int, ClassPropertyNode, string, string}>, array<array{string, int, ClassPropertyNode, string, string}>}
 	 */
 	public function getUninitializedProperties(
 		Scope $scope,
@@ -232,6 +255,8 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 							$propertyName,
 							$fetch->getStartLine(),
 							$originalProperties[$propertyName],
+							$usageScope->getFile(),
+							$usageScope->getFileDescription(),
 						];
 					}
 				}

@@ -146,6 +146,12 @@ inline bool pt_expression_result_contains_nullsafe(zval *result, bool &out)
 	return ptav::readBool(result, pt_ce_expression_result, ptdecl::ExpressionResult::slot::containsNullsafe, PT_LC("containsnullsafe"), out);
 }
 
+/* $result->getIssetabilityDescriptor(): the descriptor or a borrowed null */
+inline zval *pt_expression_result_issetability_descriptor(zval *result, zv::Val &hold)
+{
+	return ptav::read(result, pt_ce_expression_result, ptdecl::ExpressionResult::slot::issetabilityDescriptor, PT_LC("getissetabilitydescriptor"), hold);
+}
+
 /* $result->getDependencies(): the Dependencies or a borrowed null */
 inline zval *pt_expression_result_dependencies(zval *result, zv::Val &hold)
 {

@@ -14,7 +14,9 @@ use PHPStan\Rules\Properties\FoundPropertyReflection;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\ErrorType;
 use PHPStan\Type\NeverType;
+use PHPStan\Type\Type;
 
 /**
  * The inside-out carrier for isset/empty/?? chains. Each chain-link
@@ -115,7 +117,7 @@ final class IssetabilityDescriptor
 				&& !$varResult->containsNullsafe()
 				&& ($varExpr instanceof ArrayDimFetch || $varExpr instanceof PropertyFetch || $varExpr instanceof StaticPropertyFetch)
 			) {
-				$varType = ($useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope)->getStateType($varExpr);
+				$varType = self::getStateTypeOfLink($useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope, $varResult);
 			} elseif ($reprocessUntrackedLinks && !$isVarTracked) {
 				$varType = $useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain()->getNativeType($varExpr) : $scope->getType($varExpr);
 			} else {
@@ -181,6 +183,30 @@ final class IssetabilityDescriptor
 			),
 			$inner,
 		);
+	}
+
+	/**
+	 * MutatingScope::getStateType() of a chain link, with the offsets the walk
+	 * evaluated: `$i++` in `isset($a[$i++][$j])` is not evaluated again.
+	 */
+	private static function getStateTypeOfLink(MutatingScope $scope, ExpressionResult $result): Type
+	{
+		$descriptor = $result->getIssetabilityDescriptor();
+		if (
+			$descriptor === null
+			|| $descriptor->varResult === null
+			|| $descriptor->dimResult === null
+			|| $scope->hasExpressionType($result->getExpr())->yes()
+		) {
+			return $scope->getStateType($result->getExpr());
+		}
+
+		$varType = self::getStateTypeOfLink($scope, $descriptor->varResult);
+		if ($varType instanceof NeverType) {
+			return new ErrorType();
+		}
+
+		return $varType->getOffsetValueType($descriptor->dimResult->getTypeOnScope($scope, $scope->nativeTypesPromoted));
 	}
 
 }

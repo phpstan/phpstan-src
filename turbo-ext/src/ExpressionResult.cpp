@@ -337,6 +337,7 @@ public:
 	zv::Val getArgsResult() const { return copySlot(slots::argsResult); }
 	bool hasYield() const { return boolSlot(slots::hasYield); }
 	bool containsNullsafe() const { return boolSlot(slots::containsNullsafe); }
+	zv::Val getIssetabilityDescriptor() const { return zv::Val::copyOf(zv::Ref(slot(slots::issetabilityDescriptor))); }
 
 	/* Mirrors getIssetabilityResolution(). */
 	zv::Val getIssetabilityResolution(zval *scope, bool useNativeTypes, bool reprocessUntrackedLinks)
@@ -1889,6 +1890,11 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 	cls.method(sigs::containsNullsafe, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		RETURN_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).containsNullsafe());
+	});
+
+	cls.method(sigs::getIssetabilityDescriptor, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).getIssetabilityDescriptor());
 	});
 
 	cls.method(sigs::getIssetabilityResolution, [](INTERNAL_FUNCTION_PARAMETERS) {

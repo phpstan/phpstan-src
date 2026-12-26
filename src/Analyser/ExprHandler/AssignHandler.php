@@ -1003,7 +1003,7 @@ final class AssignHandler implements ExprHandler
 				$readScope = $nodeScopeResolver->lookForSetAllowedUndefinedExpressions($nonNullabilityResult->getScope(), $originalVar);
 				$levelReadResult = $varResult;
 				foreach ($dimFetchStack as $key => $dimFetch) {
-					$levelReadResult = $this->arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $dimFetch, $dimResults[$key], $levelReadResult, $storage, $context, $readScope);
+					$levelReadResult = $this->arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $dimFetch, $dimResults[$key], $levelReadResult, $storage, $context, $readScope, $levelReadResult->getScope(), $readScope);
 					$nodeScopeResolver->storeExpressionResult($storage, $dimFetch, $levelReadResult);
 					$targetChainResults[spl_object_id($dimFetch)] = $levelReadResult;
 					if ($dimFetch->dim === null || $dimResults[$key] === null) {

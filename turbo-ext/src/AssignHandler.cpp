@@ -552,10 +552,13 @@ zv::Val nnhEnsureNonNullabilityScope(zval *helper, zval *scope, zval *expr)
 	return pt_call_method_cached(scopeSite, Z_OBJ_P(result.raw()), PT_LC("getscope"), 0, NULL);
 }
 
-/* $arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope) */
+/* $arrayDimFetchHandler->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope, $varResult->getScope(), $beforeScope) */
 zv::Val adfhComposeResult(zval *handler, zval *nsr, zval *stmt, zval *expr, zval *dimResult, zval *varResult, zval *storage, zval *context, zval *beforeScope)
 {
-	return pt_array_dim_fetch_handler_compose_result(handler, nsr, stmt, expr, dimResult, varResult, storage, context, beforeScope);
+	zv::Val hold;
+	zval *scope = pt_expression_result_scope(varResult, hold);
+	if (UNEXPECTED(scope == NULL)) return zv::Val();
+	return pt_array_dim_fetch_handler_compose_result(handler, nsr, stmt, expr, dimResult, varResult, storage, context, beforeScope, scope, beforeScope);
 }
 
 /* $propertyFetchHandler->composeResult($nodeScopeResolver, $expr, $varResult, $nameResult, $scopeBeforeVar, $beforeScope) */

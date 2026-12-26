@@ -8,7 +8,10 @@ use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
+use PhpParser\Node\Scalar;
 use PhpParser\Node\Stmt;
+use PhpParser\Node\VarLikeIdentifier;
 use PHPStan\Analyser\ExpressionContext;
 use PHPStan\Analyser\ExpressionResult;
 use PHPStan\Analyser\ExpressionResultFactory;
@@ -67,13 +70,43 @@ final class ArrayDimFetchHandler implements ExprHandler
 		if ($expr->dim === null) {
 			$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $scope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
 
-			return $this->composeResult($nodeScopeResolver, $stmt, $expr, null, $varResult, $storage, $context, $beforeScope);
+			return $this->composeResult($nodeScopeResolver, $stmt, $expr, null, $varResult, $storage, $context, $beforeScope, $varResult->getScope(), $beforeScope);
 		}
 
-		$dimResult = $nodeScopeResolver->processExprNode($stmt, $expr->dim, $scope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow());
-		$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $dimResult->getScope(), $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
+		if (self::isReadAfterOffset($expr->var)) {
+			$dimResult = $nodeScopeResolver->processExprNode($stmt, $expr->dim, $scope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow());
+			$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $dimResult->getScope(), $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
 
-		return $this->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope);
+			return $this->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope, $varResult->getScope(), $beforeScope);
+		}
+
+		$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $scope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
+		$dimResult = $nodeScopeResolver->processExprNode($stmt, $expr->dim, $varResult->getScope(), $storage, $nodeCallback, $context->enterDeepKeepingValueFlow());
+
+		return $this->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope, $dimResult->getScope(), $varResult->getScope());
+	}
+
+	/**
+	 * PHP evaluates the calls and the offsets of a chain from the inside out and
+	 * reads the variables and the properties in it only after the last of them:
+	 * in `$a[$i++][$i++]` the inner offset runs first, but `$a[array_shift($a)]`
+	 * reads the shifted array.
+	 */
+	private static function isReadAfterOffset(Expr $expr): bool
+	{
+		if ($expr instanceof Expr\Variable) {
+			return is_string($expr->name);
+		}
+		if ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch) {
+			return $expr->name instanceof Identifier && self::isReadAfterOffset($expr->var);
+		}
+		if ($expr instanceof Expr\StaticPropertyFetch) {
+			return $expr->class instanceof Name && $expr->name instanceof VarLikeIdentifier;
+		}
+
+		return $expr instanceof ArrayDimFetch
+			&& ($expr->dim === null || $expr->dim instanceof Scalar || ($expr->dim instanceof Expr\Variable && is_string($expr->dim->name)))
+			&& self::isReadAfterOffset($expr->var);
 	}
 
 	/**
@@ -82,10 +115,11 @@ final class ArrayDimFetchHandler implements ExprHandler
 	 * ArrayAccess offsetGet simulation runs, over synthetic nodes).
 	 * processExpr() routes through this; AssignHandler::prepareTarget() calls it
 	 * to price a read-modify-write target from the write walk's child results.
+	 * $scope is the one after both of them, $shortCircuitScope the one a nullsafe
+	 * receiver that is null leaves without evaluating the dimension.
 	 */
-	public function composeResult(NodeScopeResolver $nodeScopeResolver, Stmt $stmt, ArrayDimFetch $expr, ?ExpressionResult $dimResult, ExpressionResult $varResult, ExpressionResultStorage $storage, ExpressionContext $context, MutatingScope $beforeScope): ExpressionResult
+	public function composeResult(NodeScopeResolver $nodeScopeResolver, Stmt $stmt, ArrayDimFetch $expr, ?ExpressionResult $dimResult, ExpressionResult $varResult, ExpressionResultStorage $storage, ExpressionContext $context, MutatingScope $beforeScope, MutatingScope $scope, MutatingScope $shortCircuitScope): ExpressionResult
 	{
-		$scope = $varResult->getScope();
 		if ($expr->dim === null || $dimResult === null) {
 			return $this->expressionResultFactory->create(
 				$scope,
@@ -109,11 +143,10 @@ final class ArrayDimFetchHandler implements ExprHandler
 
 		$varType = $varResult->getType();
 		// an offset read that is a link in a nullsafe chain may never run - see
-		// MethodCallHandler::processExpr(). The dimension is walked BEFORE the
-		// receiver here, so the short-circuited world is the pre-dimension scope.
+		// MethodCallHandler::processExpr().
 		$mayShortCircuit = $varResult->containsNullsafe() && TypeCombinator::containsNull($varType);
 		if ($mayShortCircuit) {
-			$scope = $scope->mergeWith($beforeScope);
+			$scope = $scope->mergeWith($shortCircuitScope);
 		}
 		$offsetGetCall = null;
 		if (!$varType->isArray()->yes() && !(new ObjectType(ArrayAccess::class))->isSuperTypeOf($varType)->no()) {

@@ -2056,6 +2056,7 @@ zv::Val pt_stmt_handler_registry_resolve(zend_object *stmt, zval *container);
  * engine ports: the native body for a MutatingScope (or a subclass
  * inheriting the method), the method otherwise; UNDEF = pending exception */
 zv::Val pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(zend_object *scope);
+[[nodiscard]] bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out);
 zv::Val pt_mutating_scope_has_variable_type(zend_object *scope, zend_string *variableName);
 zv::Val pt_mutating_scope_get_variable_type(zend_object *scope, zend_string *variableName);
 zv::Val pt_mutating_scope_apply_specified_types(zend_object *scope, zval *specifiedTypes);
@@ -2578,12 +2579,14 @@ zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expres
 
 /* ExpressionResult.cpp — $result->withScope($scope) / getArgsResult() /
  * getTypeOnScope($scope, $useNativeTypes) /
- * askScopeVariableStateMatches($scope, $useNativeTypes) / atAskPosition($scope)
+ * askScopeVariableStateMatches($scope, $useNativeTypes) /
+ * replacesWalkOnScope($scope) / atAskPosition($scope)
  * / onNonNullabilityDevicedScopes($beforeScope, $scope); UNDEF / false =
  * pending exception */
 zv::Val pt_expression_result_with_scope(zval *result, zval *scope);
 zv::Val pt_expression_result_get_args_result(zval *result);
 [[nodiscard]] bool pt_expression_result_ask_scope_variable_state_matches(zval *result, zval *scope, bool useNativeTypes, bool &out, bool ruleFacingAsk = false);
+[[nodiscard]] bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool &out);
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope);
 zv::Val pt_expression_result_on_non_nullability_deviced_scopes(zval *result, zval *beforeScope, zval *scope);
 

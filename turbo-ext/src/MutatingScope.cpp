@@ -12730,6 +12730,70 @@ public:
 		return compareConditionalExpressions(Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()), otherConditional, out);
 	}
 
+	/* Mirrors containsChangesBetween(); false = pending exception */
+	[[nodiscard]] bool containsChangesBetween(zend_object *before, zend_object *after, bool &out)
+	{
+		out = true;
+		if (before == after) return true;
+
+		bool promoted;
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(self, promoted))) return false;
+		zv::Val beforeHolder, afterHolder;
+		if (promoted) {
+			beforeHolder = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(before);
+			if (UNEXPECTED(beforeHolder.isUndef())) return false;
+			afterHolder = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(after);
+			if (UNEXPECTED(afterHolder.isUndef())) return false;
+			before = Z_OBJ_P(beforeHolder.raw());
+			after = Z_OBJ_P(afterHolder.raw());
+		}
+
+		HashTable *typesBefore = otherTable(before, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		if (UNEXPECTED(typesBefore == NULL)) return false;
+		HashTable *typesAfter = otherTable(after, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		if (UNEXPECTED(typesAfter == NULL || !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		if (UNEXPECTED(!containsTypeHolderChanges(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), typesBefore, typesAfter, out))) return false;
+		if (!out) return true;
+
+		HashTable *nativeTypesBefore = otherTable(before, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+		if (UNEXPECTED(nativeTypesBefore == NULL)) return false;
+		HashTable *nativeTypesAfter = otherTable(after, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+		if (UNEXPECTED(nativeTypesAfter == NULL || !requireSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, "nativeExpressionTypes"))) return false;
+		return containsTypeHolderChanges(Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()), nativeTypesBefore, nativeTypesAfter, out);
+	}
+
+	/* Mirrors containsTypeHolderChanges(); false = pending exception */
+	[[nodiscard]] static bool containsTypeHolderChanges(HashTable *typeHolders, HashTable *typeHoldersBefore, HashTable *typeHoldersAfter, bool &out)
+	{
+		out = true;
+		if (typeHoldersBefore == typeHoldersAfter) return true;
+
+		for (auto entry : zv::TableRef(typeHoldersAfter)) {
+			zval *typeHolderBefore = pt_ht_find(typeHoldersBefore, entry.stringKeyOrNull(), entry.indexKey());
+			if (typeHolderBefore != NULL) {
+				bool unchanged;
+				if (UNEXPECTED(!holderEquals(zv::Ref(typeHolderBefore), entry.value(), unchanged))) return false;
+				if (unchanged) continue;
+			}
+			zval *typeHolder = pt_ht_find(typeHolders, entry.stringKeyOrNull(), entry.indexKey());
+			if (typeHolder == NULL) {
+				out = false;
+				return true;
+			}
+			if (UNEXPECTED(!holderEquals(zv::Ref(typeHolder), entry.value(), out))) return false;
+			if (!out) return true;
+		}
+
+		for (auto entry : zv::TableRef(typeHoldersBefore)) {
+			if (pt_ht_find(typeHoldersAfter, entry.stringKeyOrNull(), entry.indexKey()) != NULL) continue;
+			if (pt_ht_find(typeHolders, entry.stringKeyOrNull(), entry.indexKey()) == NULL) continue;
+			out = false;
+			return true;
+		}
+
+		return true;
+	}
+
 	/* private (twin 5427) */
 	static bool compareConditionalExpressions(HashTable *conditionalExpressions, HashTable *otherConditionalExpressions, bool &out)
 	{
@@ -14564,6 +14628,11 @@ zv::Val pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(zend_object *scop
 	return pt_type_call(scope, PT_LC("donottreatphpdoctypesascertain"), 0, NULL);
 }
 
+bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out)
+{
+	return MutatingScope(scope).containsChangesBetween(before, after, out);
+}
+
 zv::Val pt_mutating_scope_has_variable_type(zend_object *scope, zend_string *variableName)
 {
 	if (EXPECTED(scope->ce == pt_ce_mutating_scope || PT_TYPE_METHOD_IS(scope, PT_LC("hasvariabletype"), msHasVariableType))) return MutatingScope(scope).hasVariableType(variableName);
@@ -16255,6 +16324,15 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 			Z_PARAM_OBJECT_OF_CLASS(otherScope, pt_ce_mutating_scope)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_MS_RETURN_BOOL(PT_THIS.equals(Z_OBJ_P(otherScope), out_));
+	});
+
+	cls.method(sigs::containsChangesBetween, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *before, *after;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(before, pt_ce_mutating_scope)
+			Z_PARAM_OBJECT_OF_CLASS(after, pt_ce_mutating_scope)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_MS_RETURN_BOOL(PT_THIS.containsChangesBetween(Z_OBJ_P(before), Z_OBJ_P(after), out_));
 	});
 
 	cls.method(sigs::canAccessProperty, [](INTERNAL_FUNCTION_PARAMETERS) {

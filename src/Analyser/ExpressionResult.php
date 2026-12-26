@@ -686,7 +686,9 @@ final class ExpressionResult
 	 * position without re-pricing the expression there: the answer is
 	 * position-independent (eager type), the scope owns it (tracked variable or
 	 * expression - including narrowing and invalidation of this very
-	 * expression), or nothing the expression reads changed since the walk.
+	 * expression), the walk itself changed what the expression reads, so
+	 * repricing it would apply its side effects again, or nothing the
+	 * expression reads changed since the walk.
 	 * When this is false, the caller must reprocess the expression on the
 	 * asking scope.
 	 */
@@ -699,7 +701,9 @@ final class ExpressionResult
 		$useNativeTypes = $useNativeTypes || $scope->nativeTypesPromoted;
 		$readScope = $useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope;
 
-		return $this->isScopeAuthoritative($readScope) || $this->askScopeVariableStateMatches($scope, $useNativeTypes);
+		return $this->isScopeAuthoritative($readScope)
+			|| $this->changedReadVariables()
+			|| $this->askScopeVariableStateMatches($scope, $useNativeTypes);
 	}
 
 	/**
@@ -723,8 +727,9 @@ final class ExpressionResult
 	}
 
 	/**
-	 * Whether the asking scope agrees with this result's evaluation position on
-	 * every variable the expression reads. A counterfactual ask - an extension
+	 * Whether the asking scope agrees with this result's evaluation position - the
+	 * scope before or after the walk, which differ for `$i++` - on every variable
+	 * the expression reads. A counterfactual ask - an extension
 	 * re-binding a variable (e.g. array_filter evaluating its callback body per
 	 * constant element) and pricing a real node - must not be answered from the
 	 * memoized walk-position type; the caller re-prices the node on the asking
@@ -760,8 +765,45 @@ final class ExpressionResult
 			return true;
 		}
 
+		if (self::variableStatesMatch($names, $scope, $this->beforeScope, $useNativeTypes, $ruleFacingAsk)) {
+			return true;
+		}
+
+		return !$ruleFacingAsk && $this->scope !== $this->beforeScope && self::variableStatesMatch($names, $scope, $this->scope, $useNativeTypes, false);
+	}
+
+	/**
+	 * Whether the walk itself changed a variable the expression reads, like
+	 * `$i++`, `array_shift($a)` and `$a = $a + 1` do.
+	 */
+	private function changedReadVariables(): bool
+	{
+		return $this->scope !== $this->beforeScope
+			&& !self::variableStatesMatch($this->getReadVariableNames(), $this->scope, $this->beforeScope, false, false);
+	}
+
+	/**
+	 * Whether a walk of the expression on the given scope can be answered by this
+	 * result: the scope agrees on what the expression reads and already contains
+	 * what the walk changed. atAskPosition() hands the given scope on as the scope
+	 * after the expression, so any other change would be lost.
+	 */
+	public function replacesWalkOnScope(MutatingScope $scope): bool
+	{
+		return $scope === $this->beforeScope
+			|| (
+				$this->askScopeVariableStateMatches($scope, $scope->nativeTypesPromoted)
+				&& $scope->containsChangesBetween($this->beforeScope, $this->scope)
+			);
+	}
+
+	/**
+	 * @param list<string> $names
+	 */
+	private static function variableStatesMatch(array $names, MutatingScope $scope, MutatingScope $positionScope, bool $useNativeTypes, bool $ruleFacingAsk): bool
+	{
 		$readScope = $useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope;
-		$positionScope = $useNativeTypes ? $this->beforeScope->doNotTreatPhpDocTypesAsCertain() : $this->beforeScope;
+		$positionScope = $useNativeTypes ? $positionScope->doNotTreatPhpDocTypesAsCertain() : $positionScope;
 		if ($readScope === $positionScope) {
 			return true;
 		}

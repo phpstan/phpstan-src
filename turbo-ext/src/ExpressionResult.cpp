@@ -600,6 +600,8 @@ public:
 
 		zend_long authoritative = isScopeAuthoritative(readScope);
 		if (authoritative != 0) return authoritative;
+		zend_long changed = changedReadVariables();
+		if (changed != 0) return changed;
 		return askScopeVariableStateMatches(scope, useNativeTypes, false);
 	}
 
@@ -647,20 +649,57 @@ public:
 		if (UNEXPECTED(names.isUndef())) return -1;
 		if (zend_hash_num_elements(Z_ARRVAL_P(names.raw())) == 0) return 1;
 
+		zend_long matches = variableStatesMatch(names.raw(), scope, beforeScope, useNativeTypes, ruleFacingAsk);
+		if (matches != 0) return matches;
+
+		zval *afterScope = slot(slots::scope);
+		if (ruleFacingAsk || Z_OBJ_P(afterScope) == Z_OBJ_P(beforeScope)) return 0;
+		return variableStatesMatch(names.raw(), scope, afterScope, useNativeTypes, false);
+	}
+
+	/* Mirrors changedReadVariables(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long changedReadVariables()
+	{
+		zval *beforeScope = slot(slots::beforeScope);
+		zval *afterScope = slot(slots::scope);
+		if (Z_OBJ_P(afterScope) == Z_OBJ_P(beforeScope)) return 0;
+		zv::Val names = getReadVariableNames();
+		if (UNEXPECTED(names.isUndef())) return -1;
+		zend_long matches = variableStatesMatch(names.raw(), afterScope, beforeScope, false, false);
+		if (UNEXPECTED(matches < 0)) return -1;
+		return matches == 0 ? 1 : 0;
+	}
+
+	/* Mirrors replacesWalkOnScope(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long replacesWalkOnScope(zval *scope)
+	{
+		zval *beforeScope = slot(slots::beforeScope);
+		if (Z_OBJ_P(scope) == Z_OBJ_P(beforeScope)) return 1;
+		bool promoted;
+		if (UNEXPECTED(!scopeNativeTypesPromoted(scope, promoted))) return -1;
+		zend_long matches = askScopeVariableStateMatches(scope, promoted, false);
+		if (matches != 1) return matches;
+		bool containsChanges;
+		if (UNEXPECTED(!pt_mutating_scope_contains_changes_between(Z_OBJ_P(scope), Z_OBJ_P(beforeScope), Z_OBJ_P(slot(slots::scope)), containsChanges))) return -1;
+		return containsChanges ? 1 : 0;
+	}
+
+	/* Mirrors variableStatesMatch(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] static zend_long variableStatesMatch(zval *names, zval *scope, zval *positionScope, bool useNativeTypes, bool ruleFacingAsk)
+	{
 		zv::Val readScopeHolder, positionScopeHolder;
 		zval *readScope = scope;
-		zval *positionScope = beforeScope;
 		if (useNativeTypes) {
 			readScopeHolder = scopeNativeView(scope);
 			if (UNEXPECTED(readScopeHolder.isUndef())) return -1;
 			readScope = readScopeHolder.raw();
-			positionScopeHolder = scopeNativeView(beforeScope);
+			positionScopeHolder = scopeNativeView(positionScope);
 			if (UNEXPECTED(positionScopeHolder.isUndef())) return -1;
 			positionScope = positionScopeHolder.raw();
 		}
 		if (Z_OBJ_P(readScope) == Z_OBJ_P(positionScope)) return 1;
 
-		for (auto entry : zv::TableRef(Z_ARRVAL_P(names.raw()))) {
+		for (auto entry : zv::TableRef(Z_ARRVAL_P(names))) {
 			zval *name = entry.value().raw();
 			zend_long askKnows = scopeHasVariableType(readScope, name);
 			if (UNEXPECTED(askKnows < 0)) return -1;
@@ -1308,6 +1347,20 @@ bool pt_expression_result_ask_scope_variable_state_matches(zval *result, zval *s
 	return true;
 }
 
+bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool &out)
+{
+	if (isNativeResult(result)) {
+		zend_long replaces = ExpressionResult(Z_OBJ_P(result)).replacesWalkOnScope(scope);
+		if (UNEXPECTED(replaces < 0)) return false;
+		out = replaces == 1;
+		return true;
+	}
+	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("replaceswalkonscope"), 1, scope);
+	if (UNEXPECTED(value.isUndef())) return false;
+	out = Z_TYPE_P(value.raw()) == IS_TRUE;
+	return true;
+}
+
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope)
 {
 	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).atAskPosition(scope);
@@ -1867,6 +1920,12 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		bool useNativeTypes, ruleFacingAsk = false;
 		if (!zp::parse<zp::Obj, zp::Bool, zp::Opt<zp::Bool>>(execute_data, scope, useNativeTypes, ruleFacingAsk)) RETURN_THROWS();
 		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).askScopeVariableStateMatches(scope, useNativeTypes, ruleFacingAsk));
+	});
+
+	cls.method(sigs::replacesWalkOnScope, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).replacesWalkOnScope(scope));
 	});
 
 	cls.method(sigs::atAskPosition, [](INTERNAL_FUNCTION_PARAMETERS) {

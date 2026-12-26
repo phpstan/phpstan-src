@@ -155,7 +155,7 @@ final class RuleBench
 	#[ExpectedFor(dataSet: 'old-php-parser4-class-outside-class', instructions: '20.96K', cycles: '22.23K', memory: '0B')]
 	#[ExpectedFor(dataSet: 'parameter-castable-to-string-diff-assoc', instructions: '5.637M', cycles: '6.488M', memory: '3.031KiB')]
 	#[ExpectedFor(dataSet: 'restricted-function-usage', instructions: '116.1K', cycles: '123.0K', memory: '48B')]
-	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '384.3K', cycles: '487.7K', memory: '256B')]
+	#[ExpectedFor(dataSet: 'restricted-method-usage', instructions: '212.5K', cycles: '270.9K', memory: '968B')]
 	#[ExpectedFor(dataSet: 'missing-implemented-method-return-typehint-fixable-typed-methods', instructions: '1.726M', cycles: '2.368M', memory: '3.625KiB')]
 	#[ExpectedFor(dataSet: 'too-wide-function-parameter-out-type-without-references', instructions: '15.47K', cycles: '23.57K', memory: '752B')]
 	public function benchProcessNode(string $rule, string $code, ?int $phpVersion, bool $fixMissingReturnTypes): int

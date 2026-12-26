@@ -4,12 +4,15 @@ namespace PHPStan\Rules\Api;
 
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Rules\RestrictedUsage\RestrictedMethodUsageExtension;
 use PHPStan\Rules\RestrictedUsage\RestrictedUsage;
+use function array_keys;
 use function count;
 use function sprintf;
 use function str_contains;
+use function stripos;
 use function strtolower;
 
 #[AutowiredService]
@@ -32,6 +35,9 @@ final class ApiMethodUsageExtension implements RestrictedMethodUsageExtension
 
 		// resolves the real declaring class when called again with the declaring class rewritten to the called subclass
 		$declaringClass = $methodReflection->getDeclaringClass();
+		if (!self::hasPhpStanAncestor($declaringClass)) {
+			return null;
+		}
 		if ($declaringClass->hasNativeMethod($methodReflection->getName())) {
 			$methodReflection = $declaringClass->getNativeMethod($methodReflection->getName());
 			$declaringClass = $methodReflection->getDeclaringClass();
@@ -57,6 +63,18 @@ final class ApiMethodUsageExtension implements RestrictedMethodUsageExtension
 				'https://github.com/phpstan/phpstan/discussions',
 			),
 		);
+	}
+
+	/** The real declaring class of a method is one of these, so it does not have to be resolved when none is from PHPStan. */
+	private static function hasPhpStanAncestor(ClassReflection $classReflection): bool
+	{
+		foreach (array_keys($classReflection->getAncestors()) as $ancestorName) {
+			if (stripos($ancestorName, 'PHPStan') === 0) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	private function isCovered(ExtendedMethodReflection $methodReflection): bool

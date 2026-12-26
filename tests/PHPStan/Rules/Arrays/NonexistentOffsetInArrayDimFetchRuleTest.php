@@ -44,6 +44,7 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 				reportPossiblyNonexistentGeneralArrayOffset: $this->reportPossiblyNonexistentGeneralArrayOffset,
 				reportPossiblyNonexistentConstantArrayOffset: $this->reportPossiblyNonexistentConstantArrayOffset,
 			),
+			self::createReflectionProvider(),
 			true,
 		);
 	}
@@ -1445,6 +1446,29 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 	public function testBug15906(): void
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15906.php'], []);
+	}
+
+	public function testBug15956(): void
+	{
+		$this->reportPossiblyNonexistentGeneralArrayOffset = true;
+		$this->analyse([__DIR__ . '/data/bug-15956.php'], [
+			[
+				'Offset 1 might not exist on non-empty-list<1>.',
+				21,
+			],
+			[
+				'Offset 2 might not exist on non-empty-list<1>.',
+				26,
+			],
+			[
+				'Offset 1 might not exist on list<1>.',
+				27,
+			],
+			[
+				'Offset 1 might not exist on list<1>.',
+				28,
+			],
+		]);
 	}
 
 	public function testBug15870(): void

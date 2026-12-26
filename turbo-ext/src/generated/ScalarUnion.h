@@ -81,8 +81,8 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(219, MAY_BE_ARRAY), /* intersectIntervals $left */
 	reg::packed(224, MAY_BE_ARRAY), /* intersectIntervals $right */
 	reg::packed(8, MAY_BE_ARRAY), /* intersectIntervals return */
-	reg::packed(249, MAY_BE_NULL | MAY_BE_LONG), /* compareBound $a */
-	reg::packed(251, MAY_BE_NULL | MAY_BE_LONG), /* compareBound $b */
+	reg::packed(249, MAY_BE_NULL | MAY_BE_LONG | MAY_BE_DOUBLE), /* compareBound $a */
+	reg::packed(251, MAY_BE_NULL | MAY_BE_LONG | MAY_BE_DOUBLE), /* compareBound $b */
 	reg::packed(8, MAY_BE_LONG), /* compareBound return */
 	reg::packed(266, MAY_BE_ARRAY), /* unionStrings $refinements */
 	reg::packed(278, MAY_BE_ARRAY), /* unionStrings $constantStrings */

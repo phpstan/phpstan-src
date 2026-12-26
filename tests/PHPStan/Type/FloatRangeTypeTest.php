@@ -12,6 +12,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use function sprintf;
 use const INF;
 use const NAN;
+use const PHP_FLOAT_MAX;
 
 class FloatRangeTypeTest extends PHPStanTestCase
 {
@@ -94,6 +95,33 @@ class FloatRangeTypeTest extends PHPStanTestCase
 	public function testAcceptsReasons(Type $type, Type $otherType, array $expectedReasons): void
 	{
 		$this->assertSame($expectedReasons, $type->accepts($otherType, true)->reasons);
+	}
+
+	public static function dataNeighbours(): iterable
+	{
+		yield [0.0, 4.9406564584124654E-324];
+		yield [-4.9406564584124654E-324, 0.0];
+		yield [1.0, 1.0000000000000002];
+		yield [-1.0000000000000002, -1.0];
+		yield [0.99999999999999989, 1.0];
+
+		// from the biggest subnormal to the smallest normal float
+		yield [2.2250738585072009E-308, 2.2250738585072014E-308];
+
+		// the lowest 16, 32 and 48 bits wrap
+		yield [1.0000000000145517, 1.0000000000145519];
+		yield [1.0000009536743162, 1.0000009536743164];
+		yield [1.0624999999999998, 1.0625];
+
+		yield [PHP_FLOAT_MAX, INF];
+		yield [-INF, -PHP_FLOAT_MAX];
+	}
+
+	#[DataProvider('dataNeighbours')]
+	public function testNeighbours(float $smaller, float $bigger): void
+	{
+		$this->assertSame($bigger, FloatRangeType::next($smaller));
+		$this->assertSame($smaller, FloatRangeType::previous($bigger));
 	}
 
 	public static function dataIsSuperTypeOf(): iterable

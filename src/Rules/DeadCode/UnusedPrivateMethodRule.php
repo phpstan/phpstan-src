@@ -125,9 +125,6 @@ final class UnusedPrivateMethodRule implements Rule
 			}
 
 			$inMethod = $callScope->getFunction();
-			if (!$inMethod instanceof MethodReflection) {
-				continue;
-			}
 
 			foreach ($methodNames as $methodName) {
 				$methodReflection = $callScope->getMethodReflection($calledOnType, $methodName);
@@ -143,7 +140,7 @@ final class UnusedPrivateMethodRule implements Rule
 					}
 					continue;
 				}
-				if ($inMethod->getName() === $methodName) {
+				if ($inMethod instanceof MethodReflection && $inMethod->getName() === $methodName) {
 					continue;
 				}
 				unset($methods[strtolower($methodName)]);
@@ -168,16 +165,14 @@ final class UnusedPrivateMethodRule implements Rule
 							return [];
 						}
 
+						$methodName = $typeAndMethod->getMethod();
 						$inMethod = $arrayScope->getFunction();
-						if (!$inMethod instanceof MethodReflection) {
-							continue;
-						}
-						if ($inMethod->getName() === $typeAndMethod->getMethod()) {
+						if ($inMethod instanceof MethodReflection && $inMethod->getName() === $methodName) {
 							continue;
 						}
 
 						$calledOnType = $typeAndMethod->getType();
-						$methodReflection = $arrayScope->getMethodReflection($calledOnType, $typeAndMethod->getMethod());
+						$methodReflection = $arrayScope->getMethodReflection($calledOnType, $methodName);
 						if ($methodReflection === null) {
 							continue;
 						}
@@ -186,7 +181,7 @@ final class UnusedPrivateMethodRule implements Rule
 							continue;
 						}
 
-						unset($methods[strtolower($typeAndMethod->getMethod())]);
+						unset($methods[strtolower($methodName)]);
 					}
 				}
 			}

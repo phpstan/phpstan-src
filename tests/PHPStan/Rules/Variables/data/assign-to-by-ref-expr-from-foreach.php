@@ -74,4 +74,75 @@ class Foo
 		}
 	}
 
+	/**
+	 * @param list<int> $first
+	 * @param list<int> $second
+	 */
+	public function twoLoops(array $first, array $second): void
+	{
+		foreach ($first as &$item) {
+			$item++;
+		}
+
+		foreach ($second as &$item) {
+			$item--;
+		}
+
+		$item = 1;
+	}
+
+	/** @param list<int> $input */
+	public function rebound(array $input, int $other): void
+	{
+		foreach ($input as &$item) {
+			$item++;
+		}
+
+		$item = &$other;
+		$item = 1;
+	}
+
+	/** @param list<int> $input */
+	public function reboundByDestructuring(array $input, array $other): void
+	{
+		foreach ($input as &$item) {
+			$item++;
+		}
+
+		[&$item] = $other;
+		$item = 1;
+	}
+
+	/** @param list<int> $input */
+	public function reboundToGlobal(array $input): void
+	{
+		foreach ($input as &$item) {
+			$item++;
+		}
+
+		global $item;
+		$item = 1;
+	}
+
+	/** @param list<int> $input */
+	public function reboundToStatic(array $input): void
+	{
+		foreach ($input as &$item) {
+			$item++;
+		}
+
+		static $item;
+		$item = 1;
+	}
+
+	/** @param list<int> $input */
+	public function copiedToArrowFunction(array $input): void
+	{
+		foreach ($input as &$item) {
+			$item++;
+		}
+
+		$f = static fn (): int => $item = 1;
+	}
+
 }

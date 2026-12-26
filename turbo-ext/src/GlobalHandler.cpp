@@ -139,10 +139,9 @@ public:
 				zv::Val nameHold = zv::Val::copyOf(zv::Ref(name));
 				zv::Val varType = globalVariableType(Z_STR_P(nameHold.raw()));
 				if (UNEXPECTED(varType.isUndef())) return zv::Val();
-				zv::Val assigned = pt_mutating_scope_assign_variable(Z_OBJ_P(scopeHold.raw()), Z_STR_P(nameHold.raw()), varType.raw(), varType.raw(), pt_trinary_singleton(PT_TRI_YES));
-				if (UNEXPECTED(assigned.isUndef())) return zv::Val();
-				// bound to the global, the variable no longer is the one a closure's by-ref use writes to
-				scopeHold = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(assigned.raw()), Z_STR_P(nameHold.raw()));
+				zv::Val unbound = pt_mutating_scope_break_reference(Z_OBJ_P(scopeHold.raw()), var);
+				if (UNEXPECTED(unbound.isUndef())) return zv::Val();
+				scopeHold = pt_mutating_scope_assign_variable(Z_OBJ_P(unbound.raw()), Z_STR_P(nameHold.raw()), varType.raw(), varType.raw(), pt_trinary_singleton(PT_TRI_YES));
 				if (UNEXPECTED(scopeHold.isUndef())) return zv::Val();
 				vars.push(std::move(nameHold));
 			}

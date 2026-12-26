@@ -34,6 +34,8 @@ use PHPStan\Collectors\Collector;
 use PHPStan\Node\EmitCollectedDataNode;
 use PHPStan\Node\Expr\AlwaysRememberedExpr;
 use PHPStan\Node\Expr\CloneReinitializationExpr;
+use PHPStan\Node\Expr\ClosureByRefUseExpr;
+use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\ObjectAliasExpr;
@@ -2665,7 +2667,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		foreach ($nonStaticExpressions as $exprString => $typeHolder) {
 			$expr = $typeHolder->getExpr();
 
-			if ($expr instanceof Variable) {
+			// variables used by value are copies, without the references between the originals
+			if ($expr instanceof Variable || $expr instanceof IntertwinedVariableByReferenceWithExpr) {
 				continue;
 			}
 
@@ -2922,7 +2925,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function enterArrowFunctionWithoutReflection(Expr\ArrowFunction $arrowFunction, ?array $callableParameters, ?array $nativeCallableParameters): self
 	{
-		$arrowFunctionScope = $this;
+		$arrowFunctionScope = $this->withoutVariableReferences();
 		foreach ($arrowFunction->params as $i => $parameter) {
 			$isNullable = $this->isParameterValueNullable($parameter);
 			$nativeParameterType = $parameterType = $this->getFunctionType($parameter->type, $isNullable, $parameter->variadic);
@@ -3371,6 +3374,102 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 		$exprString = $this->getNodeKey($expr);
 		return array_key_exists($exprString, $this->currentlyAllowedUndefinedExpressions);
+	}
+
+	/**
+	 * Ends the reference the expression is part of, because unset(), `=&`, global,
+	 * static or a by-reference foreach binds it to something else. The other
+	 * members of the reference stay connected to each other.
+	 */
+	public function breakReference(Expr $expr): self
+	{
+		$scope = $this->invalidateExpression(new ForeachValueByRefExpr($expr));
+		if ($expr instanceof Variable && is_string($expr->name)) {
+			$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($expr->name));
+		}
+
+		$exprString = $this->getNodeKey($expr);
+		$brokenReferences = [];
+		$incoming = [];
+		$outgoing = [];
+		foreach ($scope->expressionTypes as $referenceString => $holder) {
+			$reference = $holder->getExpr();
+			if (!$reference instanceof IntertwinedVariableByReferenceWithExpr) {
+				continue;
+			}
+
+			$source = $reference->getAssignedExpr();
+			$writesFrom = $this->isExpressionOrItsOffset($source instanceof SetExistingOffsetValueTypeExpr ? $source->getValue() : $source, $exprString);
+			$writesTo = $this->isExpressionOrItsOffset($reference->getExpr(), $exprString);
+			if (!$writesFrom && !$writesTo) {
+				continue;
+			}
+
+			$brokenReferences[] = $referenceString;
+			if (!$writesFrom && $this->getNodeKey($reference->getExpr()) === $exprString) {
+				$incoming[] = [$reference, $holder->getCertainty()];
+			} elseif (!$writesTo && $this->getNodeKey($source) === $exprString) {
+				$outgoing[] = [$reference->getExpr(), $holder];
+			}
+		}
+		if ($brokenReferences === []) {
+			return $scope;
+		}
+
+		$brokenScope = $scope;
+		$scope = $scope->openSpecificationScope();
+		foreach ($brokenReferences as $referenceString) {
+			unset($scope->expressionTypes[$referenceString], $scope->nativeExpressionTypes[$referenceString]);
+		}
+
+		foreach ($incoming as [$reference, $certainty]) {
+			foreach ($outgoing as [$writtenExpr, $holder]) {
+				$scope->specifyExpressionTypeInPlace(
+					new IntertwinedVariableByReferenceWithExpr($reference->getVariableName(), $writtenExpr, $reference->getAssignedExpr()),
+					$holder->getType(),
+					$brokenScope->nativeExpressionTypes[$this->getNodeKey($holder->getExpr())]->getType(),
+					$certainty->and($holder->getCertainty()),
+				);
+			}
+		}
+
+		return $scope;
+	}
+
+	/**
+	 * An arrow function gets a copy of every variable, without the references
+	 * between the originals.
+	 */
+	private function withoutVariableReferences(): self
+	{
+		$scope = null;
+		foreach ($this->expressionTypes as $exprString => $holder) {
+			$expr = $holder->getExpr();
+			if (
+				!$expr instanceof IntertwinedVariableByReferenceWithExpr
+				&& !$expr instanceof ClosureByRefUseExpr
+				&& !($expr instanceof ForeachValueByRefExpr && $expr->getExpr() instanceof Variable)
+			) {
+				continue;
+			}
+
+			$scope ??= $this->openSpecificationScope();
+			unset($scope->expressionTypes[$exprString], $scope->nativeExpressionTypes[$exprString]);
+		}
+
+		return $scope ?? $this;
+	}
+
+	private function isExpressionOrItsOffset(Expr $expr, string $exprString): bool
+	{
+		while ($this->getNodeKey($expr) !== $exprString) {
+			if (!$expr instanceof Expr\ArrayDimFetch) {
+				return false;
+			}
+			$expr = $expr->var;
+		}
+
+		return true;
 	}
 
 	/**

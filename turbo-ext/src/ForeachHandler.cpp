@@ -468,7 +468,9 @@ public:
 			zv::Args argv{parts.valueVar.raw(), valueTypeExpr.raw()};
 			zv::Val assignNode = pt_type_new(PT_CLASS_VARIABLE_ASSIGN_NODE, 2, argv);
 			if (UNEXPECTED(assignNode.isUndef())) return zv::Val();
-			if (UNEXPECTED(!pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, assignNode.raw(), originalScope.raw(), originalStorage))) return zv::Val();
+			zv::Val assignScope = parts.byRef ? pt_mutating_scope_break_reference(Z_OBJ_P(originalScope.raw()), parts.valueVar.raw()) : zv::Val::copyOf(originalScope.ref());
+			if (UNEXPECTED(assignScope.isUndef())) return zv::Val();
+			if (UNEXPECTED(!pt_node_scope_resolver_call_node_callback(nodeScopeResolver, nodeCallback, assignNode.raw(), assignScope.raw(), originalStorage))) return zv::Val();
 		} else if (parts.valueVarIsList) {
 			zv::Val valueTypeExpr = newIterableTypeExpr(originalScope.raw(), foreachIterateeType.raw(), foreachNativeIterateeType.raw(), false);
 			if (UNEXPECTED(valueTypeExpr.isUndef())) return zv::Val();
@@ -1365,15 +1367,15 @@ private:
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 
+		if (parts.byRef) {
+			scope = pt_mutating_scope_break_reference(Z_OBJ_P(scope.raw()), parts.valueVar.raw());
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		}
+
 		zv::Arr vars = zv::Arr::empty();
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			if (parts.byRef) {
-				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
-				scope = pt_mutating_scope_invalidate_closure_by_ref_use(Z_OBJ_P(scope.raw()), parts.valueVarName);
-				if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			}
 			vars = zv::Arr::create(2);
 			vars.push(zv::Val::string(parts.valueVarName));
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {

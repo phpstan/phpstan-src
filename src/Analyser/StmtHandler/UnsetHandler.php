@@ -26,9 +26,7 @@ use PHPStan\Analyser\VariableWriteOffset;
 use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
-use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ExistingArrayDimFetch;
-use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\Expr\UnsetOffsetExpr;
 use PHPStan\Node\Variable\VariableWrite;
@@ -89,7 +87,7 @@ final class UnsetHandler implements StmtHandler
 				$variableFlows[] = VariableFlow::discard(new VariableWrite($root->name, $var, spl_object_id($var), VariableWrite::KIND_ASSIGN, $var instanceof ArrayDimFetch, $dimResult !== null ? VariableWriteOffset::fromType($dimResult->getType()) : null, replacesOffset: !($var instanceof ArrayDimFetch) || $var->var === $root));
 			}
 			$scope = $exprResult->getScope();
-			$scope = $nodeScopeResolver->lookForUnsetAllowedUndefinedExpressions($scope, $var);
+			$scope = $nodeScopeResolver->lookForUnsetAllowedUndefinedExpressions($scope, $var)->breakReference($var);
 			$hasYield = $hasYield || $exprResult->hasYield();
 			$throwPoints = array_merge($throwPoints, $exprResult->getThrowPoints());
 			$impurePoints = array_merge($impurePoints, $exprResult->getImpurePoints());
@@ -146,13 +144,7 @@ final class UnsetHandler implements StmtHandler
 				);
 			} else {
 				$scope = $scope->invalidateExpression($var);
-				if ($var instanceof Expr\Variable && is_string($var->name)) {
-					// the reference is broken: a closure's by-ref use no longer writes to the variable
-					$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($var->name));
-				}
 			}
-
-			$scope = $scope->invalidateExpression(new ForeachValueByRefExpr($var));
 		}
 
 		// the Unset_ callback is deferred from processStmtNode(): it fires after

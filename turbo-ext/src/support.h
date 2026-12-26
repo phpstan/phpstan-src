@@ -2565,6 +2565,7 @@ zv::Val pt_mutating_scope_get_differing_conditional_guard_roots(zend_object *sco
 zv::Val pt_mutating_scope_with_recorded_statement_delta(zend_object *scope, zend_object *recordedEntry, zend_object *recordedExit);
 zv::Val pt_mutating_scope_set_allowed_undefined_expression(zend_object *scope, zend_object *expr);
 zv::Val pt_mutating_scope_unset_allowed_undefined_expression(zend_object *scope, zend_object *expr);
+zv::Val pt_mutating_scope_break_reference(zend_object *scope, zval *expr);
 zv::Val pt_mutating_scope_get_anonymous_function_return_type(zend_object *scope);
 [[nodiscard]] bool pt_mutating_scope_is_in_class(zend_object *scope, bool &out);
 zv::Val pt_mutating_scope_get_class_reflection(zend_object *scope);
@@ -3600,11 +3601,8 @@ zv::Val pt_closure_processor_process_deferred_by_ref_closure_body(zval *processo
 /* ClosureHandler::getVariableFlow($closure) / ArrowFunctionHandler::getVariableFlow($arrowFunction,
  * $bodyResult) (the flow or null); UNDEF = pending exception */
 zv::Val pt_closure_handler_get_variable_flow(zval *expr);
-/* new ClosureByRefUseExpr($variableName) / $scope->invalidateExpression(new
- * ClosureByRefUseExpr($variableName)) - the variable no longer is the one a
- * closure's by-ref use writes to; UNDEF = pending exception */
+/* new ClosureByRefUseExpr($variableName); UNDEF = pending exception */
 zv::Val pt_closure_by_ref_use_expr_new(zend_string *variableName);
-zv::Val pt_mutating_scope_invalidate_closure_by_ref_use(zend_object *scope, zend_string *variableName);
 zv::Val pt_arrow_function_handler_get_variable_flow(zval *expr, zval *bodyResult);
 /* MutatingScope.cpp — ->enterAnonymousFunction(...) / ->enterArrowFunction(...)
  * / ->processClosureScope($closureScope, $prevScope, $byRefUses) /

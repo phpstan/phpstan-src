@@ -46,7 +46,6 @@ use PHPStan\Dependency\Dependencies;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
-use PHPStan\Node\Expr\ClosureByRefUseExpr;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OriginalForeachKeyExpr;
@@ -152,7 +151,7 @@ final class ForeachHandler implements StmtHandler
 				$originalScope->getIterableValueType($foreachIterateeType),
 				$originalScope->getIterableValueType($foreachNativeIterateeType),
 			);
-			$nodeScopeResolver->callNodeCallback($nodeCallback, new VariableAssignNode($stmt->valueVar, $valueTypeExpr), $originalScope, $storage);
+			$nodeScopeResolver->callNodeCallback($nodeCallback, new VariableAssignNode($stmt->valueVar, $valueTypeExpr), $stmt->byRef ? $originalScope->breakReference($stmt->valueVar) : $originalScope, $storage);
 		} elseif ($stmt->valueVar instanceof List_) {
 			$virtualAssign = new Assign($stmt->valueVar, new NativeTypeExpr(
 				$originalScope->getIterableValueType($foreachIterateeType),
@@ -595,6 +594,10 @@ final class ForeachHandler implements StmtHandler
 			$scope = $this->varAnnotationProcessor->processVarAnnotation($scope, [$stmt->expr->name], $stmt);
 		}
 
+		if ($stmt->byRef) {
+			$scope = $scope->breakReference($stmt->valueVar);
+		}
+
 		if (
 			($stmt->valueVar instanceof Variable && is_string($stmt->valueVar->name))
 			&& ($stmt->keyVar === null || ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)))
@@ -609,10 +612,6 @@ final class ForeachHandler implements StmtHandler
 				$keyVarName,
 				$stmt->byRef,
 			);
-			if ($stmt->byRef) {
-				// bound to the element, the variable no longer is the one a closure's by-ref use writes to
-				$scope = $scope->invalidateExpression(new ClosureByRefUseExpr($stmt->valueVar->name));
-			}
 			$vars = [$stmt->valueVar->name];
 			if ($keyVarName !== null) {
 				$vars[] = $keyVarName;

@@ -1655,12 +1655,10 @@ private:
 			return true;
 		}
 		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-		zend_class_entry *funcCallCe = pt_class(PT_CLASS_FUNC_CALL);
 		zend_class_entry *virtualNodeCe = pt_class(PT_CLASS_VIRTUAL_NODE);
-		if (UNEXPECTED(variableCe == NULL || funcCallCe == NULL || virtualNodeCe == NULL)) return false;
+		if (UNEXPECTED(variableCe == NULL || virtualNodeCe == NULL)) return false;
 		zend_class_entry *exprCe = zv::ObjRef(holder).propAt(PT_ETH_PROP_EXPR).asObject()->ce;
 		*keep = instanceof_function(exprCe, variableCe)
-			|| instanceof_function(exprCe, funcCallCe)
 			|| instanceof_function(exprCe, virtualNodeCe);
 		return true;
 	}

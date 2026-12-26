@@ -1362,7 +1362,9 @@ final class AssignHandler implements ExprHandler
 					$conditionalExpressions = $this->processSureNotTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $scope, $storage, $var->name, $conditionalExpressions, $falseySpecifiedTypes, $falseyType, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 				}
 
-				foreach ([null, false, 0, 0.0, '', '0', []] as $falseyScalar) {
+				// removing all falsey values at once handed the type back untouched -
+				// then removing any single one of them does too
+				foreach ($truthyType === $type ? [] : [null, false, 0, 0.0, '', '0', []] as $falseyScalar) {
 					$falseyType = ConstantTypeHelper::getTypeFromValue($falseyScalar);
 					$withoutFalseyType = TypeCombinator::remove($type, $falseyType);
 					if (

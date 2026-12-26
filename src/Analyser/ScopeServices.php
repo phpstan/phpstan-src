@@ -9,6 +9,7 @@ use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Parser\Parser;
 use PHPStan\Php\ConfiguredPhpVersionRangeHelper;
 use PHPStan\Php\PhpVersion;
+use PHPStan\Php\PhpVersions;
 use PHPStan\Reflection\AttributeReflectionFactory;
 use PHPStan\Reflection\InitializerExprTypeResolver;
 use PHPStan\Reflection\ReflectionProvider;
@@ -24,6 +25,9 @@ use PHPStan\Type\ExpressionTypeResolverExtension;
  */
 final class ScopeServices
 {
+
+	/** What MutatingScope::getPhpVersion() answers in a scope that knows nothing about PHP_VERSION_ID. */
+	public ?PhpVersions $configuredPhpVersions = null;
 
 	/**
 	 * @param ExtensionsCollection<ExpressionTypeResolverExtension> $expressionTypeResolverExtensions

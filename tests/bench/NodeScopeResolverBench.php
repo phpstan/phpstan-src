@@ -111,8 +111,8 @@ final class NodeScopeResolverBench
 	}
 
 	#[DataProvider(method: 'statements')]
-	#[ExpectedFor(dataSet: 'assign-non-falsy', instructions: '10.98M', cycles: '16.12M', memory: '369.6KiB')]
-	#[ExpectedFor(dataSet: 'for-without-condition', instructions: '3.343M', cycles: '5.561M', memory: '70.70KiB')]
+	#[ExpectedFor(dataSet: 'assign-non-falsy', instructions: '10.21M', cycles: '15.22M', memory: '369.6KiB')]
+	#[ExpectedFor(dataSet: 'for-without-condition', instructions: '3.110M', cycles: '5.271M', memory: '70.70KiB')]
 	#[ExpectedFor(dataSet: 'func-call-args', instructions: '4.080M', cycles: '6.597M', memory: '172.9KiB')]
 	#[ExpectedFor(dataSet: 'match-with-default', instructions: '124.5M', cycles: '165.6M', memory: '456.1KiB')]
 	#[ExpectedFor(dataSet: 'nested-foreach', instructions: '27.42M', cycles: '38.08M', memory: '209.6KiB')]

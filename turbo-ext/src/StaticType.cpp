@@ -998,6 +998,8 @@ PT_MINIT_REGISTRATION(pt_register_static_type)
 	cls.privateTypedClassPropertyDefaultNull("staticObjectType", "PHPStan\\Type\\ObjectType");
 	cls.privateTypedProperty("baseClass", MAY_BE_STRING);
 	cls.privateTypedArrayPropertyDefaultEmpty("methodCache");
+	cls.privateTypedArrayPropertyDefaultEmpty("instancePropertyCache");
+	cls.privateTypedPropertyDefaultNull("instancePropertyCacheContext", MAY_BE_LONG);
 	cls.privateTypedClassProperty("classReflection", "PHPStan\\Reflection\\ClassReflection", false);
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {

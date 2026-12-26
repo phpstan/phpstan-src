@@ -27,6 +27,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BooleanType;
+use PHPStan\Type\CompoundType;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
@@ -410,7 +411,13 @@ final class PhpMethodReflection implements ExtendedMethodReflection
 			return TrinaryLogic::createFromBoolean(!$this->isPure);
 		}
 
-		if ((new ThisType($this->declaringClass->withoutFinalByKeywordOverride()))->isSuperTypeOf($this->getReturnType())->yes()) {
+		// $this is a certain supertype only of another $this or of a compound type
+		// saying so itself; any other return type would load its class for nothing
+		$returnType = $this->getReturnType();
+		if (
+			($returnType instanceof ThisType || $returnType instanceof CompoundType)
+			&& (new ThisType($this->declaringClass->withoutFinalByKeywordOverride()))->isSuperTypeOf($returnType)->yes()
+		) {
 			return TrinaryLogic::createYes();
 		}
 

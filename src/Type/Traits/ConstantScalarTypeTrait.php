@@ -13,6 +13,7 @@ use PHPStan\Type\ConstantScalarType;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\Type;
 use PHPStan\Type\ValueSet;
+use function is_bool;
 
 trait ConstantScalarTypeTrait
 {
@@ -85,6 +86,10 @@ trait ConstantScalarTypeTrait
 			return $otherType->isGreaterThan($this, $phpVersion);
 		}
 
+		if (is_bool($this->value) && $otherType->getEnumCaseObject() !== null) {
+			return TrinaryLogic::createFromBoolean($phpVersion->getVersionId() >= 80500 && $this->value === false);
+		}
+
 		return TrinaryLogic::createMaybe();
 	}
 
@@ -97,6 +102,10 @@ trait ConstantScalarTypeTrait
 
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isGreaterThanOrEqual($this, $phpVersion);
+		}
+
+		if (is_bool($this->value) && $otherType->getEnumCaseObject() !== null) {
+			return TrinaryLogic::createFromBoolean($phpVersion->getVersionId() >= 80500);
 		}
 
 		return TrinaryLogic::createMaybe();

@@ -239,4 +239,22 @@ class BooleanType implements Type
 		return null;
 	}
 
+	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
+	{
+		if ($otherType->isNull()->yes() || ($phpVersion->getVersionId() < 80500 && $otherType->getEnumCaseObject() !== null)) {
+			return TrinaryLogic::createNo();
+		}
+
+		return TrinaryLogic::createMaybe();
+	}
+
+	public function isSmallerThanOrEqual(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
+	{
+		if ($otherType->getEnumCaseObject() !== null) {
+			return TrinaryLogic::createFromBoolean($phpVersion->getVersionId() >= 80500);
+		}
+
+		return TrinaryLogic::createMaybe();
+	}
+
 }

@@ -116,6 +116,13 @@ $boolOthers = static fn (string $bool, string $constBool): array => [
 		foreach (['typeOnly' => \PHPStan\Type\VerbosityLevel::typeOnly(), 'value' => \PHPStan\Type\VerbosityLevel::value(), 'precise' => \PHPStan\Type\VerbosityLevel::precise(), 'cache' => \PHPStan\Type\VerbosityLevel::cache()] as $levelName => $level) {
 			$r["$name describe $levelName"] = $subject->describe($level);
 		}
+		$case = new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'ClosedOpen');
+		foreach ([80400, 80500] as $versionId) {
+			$version = new \PHPStan\Php\PhpVersion($versionId);
+			$r["$name < case $versionId"] = $view($subject->isSmallerThan($case, $version));
+			$r["$name <= case $versionId"] = $view($subject->isSmallerThanOrEqual($case, $version));
+			$r["case <= $name $versionId"] = $view($case->isSmallerThanOrEqual($subject, $version));
+		}
 		foreach ($others as $otherName => $other) {
 			$r["$name isSuperTypeOf $otherName"] = $view($subject->isSuperTypeOf($other));
 			$r["$name accepts $otherName"] = $view($subject->accepts($other, true));

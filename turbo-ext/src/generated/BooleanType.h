@@ -87,7 +87,9 @@ inline constexpr char strings[] =
 	"toValueSet\0" /* 713 */
 	"otherType\0" /* 724 */
 	"tryUnion\0" /* 734 */
-	"tryIntersect"; /* 743 */
+	"tryIntersect\0" /* 743 */
+	"isSmallerThan\0" /* 756 */
+	"isSmallerThanOrEqual"; /* 770 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(12, MAY_BE_ARRAY), /* getConstantStrings return */
 	reg::packed(12, MAY_BE_ARRAY), /* getConstantScalarTypes return */
@@ -130,6 +132,12 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(12, MAY_BE_NULL, 122), /* tryUnion return */
 	reg::packed(724, 0, 122), /* tryIntersect $otherType */
 	reg::packed(12, MAY_BE_NULL, 122), /* tryIntersect return */
+	reg::packed(724, 0, 122), /* isSmallerThan $otherType */
+	reg::packed(362, 0, 373), /* isSmallerThan $phpVersion */
+	reg::packed(12, 0, 263), /* isSmallerThan return */
+	reg::packed(724, 0, 122), /* isSmallerThanOrEqual $otherType */
+	reg::packed(362, 0, 373), /* isSmallerThanOrEqual $phpVersion */
+	reg::packed(12, 0, 263), /* isSmallerThanOrEqual return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -169,6 +177,8 @@ inline constexpr sigtab::Sig hasUnresolvedTemplateArgumentType = { { 657 /* hasU
 inline constexpr sigtab::Sig toValueSet = { { 713 /* toValueSet */, 0, 36, 0, 36, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig tryUnion = { { 734 /* tryUnion */, 1, 37, 1, 38, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig tryIntersect = { { 743 /* tryIntersect */, 1, 39, 1, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSmallerThan = { { 756 /* isSmallerThan */, 2, 41, 2, 43, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSmallerThanOrEqual = { { 770 /* isSmallerThanOrEqual */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::BooleanType

@@ -22,6 +22,26 @@ class BooleanType
 public:
 	explicit BooleanType(zend_object *self) : self(self) {}
 
+	static zv::Val compareEnum(zval *otherType, zval *phpVersion, bool orEqual)
+	{
+		if (!orEqual) {
+			zend_long isNull = pt_type_op_trinary(Z_OBJ_P(otherType), PT_OP_IS_NULL, 0, NULL);
+			if (UNEXPECTED(isNull < 0)) return zv::Val();
+			if (isNull == PT_TRI_YES) return pt_type_trinary(PT_TRI_NO);
+		}
+		zv::Val enumCase = pt_type_call(Z_OBJ_P(otherType), PT_LC("getenumcaseobject"), 0, NULL);
+		if (UNEXPECTED(enumCase.isUndef())) return zv::Val();
+		if (!zv::Ref(enumCase.raw()).isObject()) return pt_type_trinary(PT_TRI_MAYBE);
+		zv::Val version = pt_php_version_get_version_id(phpVersion);
+		if (UNEXPECTED(version.isUndef())) return zv::Val();
+		if (UNEXPECTED(!zv::Ref(version.raw()).isLong())) {
+			zend_type_error("phpstan_turbo: getVersionId() must return int");
+			return zv::Val();
+		}
+		if (Z_LVAL_P(version.raw()) < 80500) return pt_type_trinary(PT_TRI_NO);
+		return pt_type_trinary(orEqual ? PT_TRI_YES : PT_TRI_MAYBE);
+	}
+
 	/* new BooleanType(): the constructor is empty, so instantiating the
 	 * class is all `new` does; UNDEF = pending exception */
 	static zv::Val create() { return pt_new_instance(pt_ce_boolean_type); }
@@ -249,6 +269,17 @@ PT_MINIT_REGISTRATION(pt_register_boolean_type)
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
+	});
+
+	cls.method(sigs::isSmallerThan, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *otherType, *phpVersion;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+		PT_RETURN_VAL(BooleanType::compareEnum(otherType, phpVersion, false));
+	});
+	cls.method(sigs::isSmallerThanOrEqual, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *otherType, *phpVersion;
+		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+		PT_RETURN_VAL(BooleanType::compareEnum(otherType, phpVersion, true));
 	});
 
 	cls.method<&BooleanType::getConstantStrings>(sigs::getConstantStrings);

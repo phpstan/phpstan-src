@@ -1336,6 +1336,23 @@ static void constantScalarSmaller(INTERNAL_FUNCTION_PARAMETERS, bool orEqual)
 		PT_RETURN_VAL(pt_type_call(Z_OBJ_P(otherType), PT_LC("isgreaterthan"), 2, args));
 	}
 
+	if (PT_SCOPE == pt_ce_constant_boolean_type) {
+		zv::Val enumCase = pt_type_call(Z_OBJ_P(otherType), PT_LC("getenumcaseobject"), 0, NULL);
+		if (UNEXPECTED(enumCase.isUndef())) RETURN_THROWS();
+		if (zv::Ref(enumCase.raw()).isObject()) {
+			zv::Val version = pt_php_version_get_version_id(phpVersion);
+			if (UNEXPECTED(version.isUndef())) RETURN_THROWS();
+			if (UNEXPECTED(!zv::Ref(version.raw()).isLong())) {
+				zend_type_error("phpstan_turbo: getVersionId() must return int");
+				RETURN_THROWS();
+			}
+			zval *value = pt_type_constant_scalar_value(PT_THIS_OBJ, PT_SCOPE);
+			if (UNEXPECTED(value == NULL)) RETURN_THROWS();
+			bool holds = Z_LVAL_P(version.raw()) >= 80500 && (orEqual || Z_TYPE_P(value) == IS_FALSE);
+			PT_RETURN_TRINARY(holds ? PT_TRI_YES : PT_TRI_NO);
+		}
+	}
+
 	PT_RETURN_TRINARY(PT_TRI_MAYBE);
 }
 

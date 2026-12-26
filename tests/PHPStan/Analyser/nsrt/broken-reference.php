@@ -185,3 +185,52 @@ function closure(int $x): void
 		assertType('int', $y);
 	};
 }
+
+/** @param iterable<string, mixed> $rows */
+function descendInLoop(iterable $rows): void
+{
+	$data = [];
+	foreach ($rows as $path => $value) {
+		$cursor = &$data;
+		foreach (explode('.', $path) as $segment) {
+			if (!is_array($cursor)) {
+				$cursor = [];
+			}
+			$cursor[$segment] ??= [];
+			$cursor = &$cursor[$segment];
+		}
+		$cursor = $value;
+		unset($cursor);
+	}
+	assertType('array<string, mixed>', $data);
+}
+
+/** @param array{l: array{m: array{v: int}, k: string}, r: int} $tree */
+function descend(array $tree): void
+{
+	$node = &$tree;
+	$node = &$node['l']['m'];
+	assertType('array{v: int}', $node);
+	$node = 'written';
+	assertType("'written'", $node);
+	assertType('array{l: array{m: mixed, k: string}, r: int}', $tree);
+}
+
+function descendWithSideEffect(): void
+{
+	$data = [1 => ['a'], 2 => ['b']];
+	$i = 1;
+	$node = &$data;
+	$node = &$node[$i++];
+	assertType("array{'a'}", $node);
+	assertType('2', $i);
+	assertType("array{1: mixed, 2: array{'b'}}", $data);
+}
+
+/** @param \ArrayObject<string, int> $object */
+function descendIntoArrayAccess(\ArrayObject $object): void
+{
+	$node = &$object;
+	$node = &$node['x'];
+	assertType('ArrayObject<string, int>', $object);
+}

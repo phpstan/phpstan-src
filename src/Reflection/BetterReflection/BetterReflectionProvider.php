@@ -444,7 +444,7 @@ final class BetterReflectionProvider implements ReflectionProvider
 				// pass
 			}
 
-			if ($this->nativeFunctionReflectionProvider->findFunctionReflection($name) !== null) {
+			if ($this->signatureMapProvider->hasFunctionSignature($name)) {
 				return $this->phpstormStubsSourceStubber->isPresentFunction($name) !== false;
 			}
 			return false;

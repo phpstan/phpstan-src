@@ -206,7 +206,7 @@ function descendInLoop(iterable $rows): void
 }
 
 /** @param array{l: array{m: array{v: int}, k: string}, r: int} $tree */
-function descend(array $tree): void
+function descendTwoLevels(array $tree): void
 {
 	$node = &$tree;
 	$node = &$node['l']['m'];

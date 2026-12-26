@@ -5235,6 +5235,7 @@ require_once __DIR__ . '/type-family-typehint-fixture.php';
 				$r["{$label}union reversed $name"] = $auAttempt(static fn () => $tc::union(...array_reverse($list)));
 				$r["{$label}widen $name"] = $auAttempt(static fn () => $tc::widen(new \PHPStan\Type\UnionType($list)));
 				$r["{$label}widen union $name"] = $auAttempt(static fn () => $tc::widen($tc::union(...$list)));
+				$r["{$label}widenJoin union $name"] = $auAttempt(static fn () => $tc::widenJoin($tc::union(...$list), $list));
 			});
 		}
 	}
@@ -5358,6 +5359,16 @@ foreach ([
 		$r["widen $name"] = $view($tc::widen($unioned));
 		$r["widen $name with scalars"] = $view($tc::widen($tc::union($unioned, new \PHPStan\Type\IntegerType(), new \PHPStan\Type\NullType())));
 		$r["widen $name benevolent"] = $view($tc::widen(new \PHPStan\Type\BenevolentUnionType([...$shapes, new \PHPStan\Type\IntegerType()])));
+		$withInteger = $tc::union($unioned, new \PHPStan\Type\IntegerType());
+		$r["widenJoin $name"] = $view($tc::widenJoin($unioned, $shapes));
+		$r["widenJoin $name of itself"] = $view($tc::widenJoin($unioned, [$unioned]));
+		$r["widenJoin $name with integer"] = $view($tc::widenJoin($withInteger, [$unioned, new \PHPStan\Type\IntegerType()]));
+		$r["widenJoin $name of nothing"] = $view($tc::widenJoin($unioned, []));
+		$r["isAsBigAs $name"] = [
+			\PHPStan\Type\Combinator\ArrayWidening::isAsBigAs($unioned, $withInteger),
+			\PHPStan\Type\Combinator\ArrayWidening::isAsBigAs($shapes[0], $unioned),
+			\PHPStan\Type\Combinator\ArrayWidening::isAsBigAs(new \PHPStan\Type\IntegerType(), $unioned),
+		];
 	}
 	foreach ($ruleNames as $name) {
 		$r["widen $name"] = $view($tc::widen($subjects[$name]));

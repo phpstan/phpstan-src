@@ -84,6 +84,13 @@ final class ArrayWidening
 			&& TypeCombinator::countConstantArrayValueTypes($types) <= ConstantArrayTypeBuilder::ARRAY_COUNT_LIMIT;
 	}
 
+	/** Whether $type holds as many arrays and constant array values as $join does. */
+	public static function isAsBigAs(Type $type, Type $join): bool
+	{
+		return count($type->getArrays()) >= count($join->getArrays())
+			&& TypeCombinator::countConstantArrayValueTypes([$type]) >= TypeCombinator::countConstantArrayValueTypes([$join]);
+	}
+
 	/**
 	 * A list with optional keys counts once per length it can have: appending
 	 * to it gives a shape of each length, so folding the lists of a union into

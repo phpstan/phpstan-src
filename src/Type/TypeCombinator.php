@@ -256,6 +256,37 @@ final class TypeCombinator
 	}
 
 	/**
+	 * widen() of $join, the union of $types, unless one of $types is as big as
+	 * the union. A single value, equal values or a value and null join into
+	 * nothing bigger than what the analysis already computed with.
+	 *
+	 * Not for merged scopes: a branch that wrote a variable into itself holds
+	 * the other one, and widening the merge is what stops it from growing.
+	 *
+	 * @param array<Type> $types
+	 */
+	public static function widenJoin(Type $join, array $types): Type
+	{
+		// no member is an array
+		if (($join->getKindMask() & TypeKind::ARRAY) === 0) {
+			return $join;
+		}
+
+		$widened = self::widen($join);
+		if ($widened === $join) {
+			return $join;
+		}
+
+		foreach ($types as $type) {
+			if (ArrayWidening::isAsBigAs($type, $join)) {
+				return $join;
+			}
+		}
+
+		return $widened;
+	}
+
+	/**
 	 * The rules union() runs, in this order: the scalars merge kind by kind,
 	 * the arrays merge with each other, and then any member holding another
 	 * takes its place. Without bleeding edge, every general array merges with

@@ -266,6 +266,8 @@ zv::Val mergeIntoGeneralArray(TypeList &arrayTypes, bool widen);
  * widened) */
 [[nodiscard]] bool widen(TypeList &types, TypeList &out);
 [[nodiscard]] int isWithinLimit(TypeList &types);
+/* 1 / 0, -1 = pending exception */
+[[nodiscard]] int isAsBigAs(zval *type, zval *join);
 zv::Val widenValueTypes(zval *array);
 /* asShape(): the bare shape, a null Val when the type is not one */
 zv::Val asShape(zval *type);

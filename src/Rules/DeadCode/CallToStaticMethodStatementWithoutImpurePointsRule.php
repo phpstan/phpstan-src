@@ -6,6 +6,7 @@ use PhpParser\Node;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\CollectedDataNode;
+use PHPStan\Rules\ReusableCollectedDataRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use function array_key_exists;
@@ -16,7 +17,7 @@ use function strtolower;
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 4)]
-final class CallToStaticMethodStatementWithoutImpurePointsRule implements Rule
+final class CallToStaticMethodStatementWithoutImpurePointsRule implements Rule, ReusableCollectedDataRule
 {
 
 	public function __construct(private PossiblyPureCallTransitivePurityResolver $purityResolver)

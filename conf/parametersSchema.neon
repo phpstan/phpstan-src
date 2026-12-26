@@ -62,7 +62,7 @@ parametersSchema:
 		backedEnumFromParameterType: bool()
 		unusedVariable: bool()
 		unusedParameters: bool()
-		reuseCollectedDataRuleErrors: bool()
+		reuseCollectedDataRuleErrors: schema(bool(), nullable())
 		checkWholePhpVersionRange: bool()
 		replaceCountMismatch: bool()
 		checkMoreParameterCastableToStringFunctions: bool()

@@ -7,6 +7,7 @@ use PHPStan\Analyser\Error;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\CollectedDataNode;
+use PHPStan\Rules\ReusableCollectedDataRule;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrors\TransformedRuleError;
 use function array_values;
@@ -19,7 +20,7 @@ use function var_export;
  * @implements Rule<CollectedDataNode>
  */
 #[RegisteredRule(level: 0)]
-final class ConstantConditionInTraitRule implements Rule
+final class ConstantConditionInTraitRule implements Rule, ReusableCollectedDataRule
 {
 
 	public function getNodeType(): string

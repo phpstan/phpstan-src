@@ -1305,6 +1305,11 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../Arrays/data/bug-15147.php'], []);
 	}
 
+	public function testReferenceDescendingIntoArray(): void
+	{
+		$this->analyse([__DIR__ . '/data/reference-descending-into-array.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug12725(): void
 	{

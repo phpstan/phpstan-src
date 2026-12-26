@@ -240,7 +240,26 @@ final class AssignHandler implements ExprHandler
 		$valueScope = $assignedExprResult->getScope();
 
 		if ($expr instanceof AssignRef) {
-			$valueScope = $valueScope->exitExpressionAssign($expr->expr)->breakReference($expr->var);
+			$valueScope = $valueScope->exitExpressionAssign($expr->expr);
+			if (
+				$expr->expr instanceof ArrayDimFetch
+				&& $expr->var instanceof Variable
+				&& is_string($expr->var->name)
+				&& $referencedExpr instanceof Variable
+				&& $referencedExpr->name === $expr->var->name
+			) {
+				// writes to $node after `$node = &$node['key']` change this offset of what $node was a reference to
+				$valueScope = $this->processVirtualAssign(
+					$nodeScopeResolver,
+					$valueScope,
+					$storage,
+					$stmt,
+					$this->createDimFetchWithEvaluatedOffsets($nodeScopeResolver, $expr->expr, new Variable($expr->var->name), $storage),
+					new TypeExpr(new MixedType()),
+					new NoopNodeCallback(),
+				)->getScope();
+			}
+			$valueScope = $valueScope->breakReference($expr->var);
 		}
 
 		$result = $this->applyWrite(
@@ -591,6 +610,15 @@ final class AssignHandler implements ExprHandler
 
 			return $specifiedTypes;
 		};
+	}
+
+	/** The offsets are replaced by their types, so that walking the result does not repeat their side effects. */
+	private function createDimFetchWithEvaluatedOffsets(NodeScopeResolver $nodeScopeResolver, ArrayDimFetch $dimFetch, Variable $root, ExpressionResultStorage $storage): ArrayDimFetch
+	{
+		return new ArrayDimFetch(
+			$dimFetch->var instanceof ArrayDimFetch ? $this->createDimFetchWithEvaluatedOffsets($nodeScopeResolver, $dimFetch->var, $root, $storage) : $root,
+			$dimFetch->dim !== null ? new TypeExpr($nodeScopeResolver->readStoredResult($dimFetch->dim, $storage)->getType()) : null,
+		);
 	}
 
 	/**

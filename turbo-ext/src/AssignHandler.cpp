@@ -1250,6 +1250,17 @@ public:
 
 		if (isAssignRef) {
 			AH_SET(valueScope, pt_mutating_scope_exit_expression_assign(Z_OBJ_P(valueScope.raw()), Z_OBJ_P(exprExpr)));
+			if (varName != NULL && ahIs(exprExpr, PT_CLASS_ARRAY_DIM_FETCH)) {
+				zval *referencedExpr = exprExpr;
+				while (ahIs(referencedExpr, PT_CLASS_ARRAY_DIM_FETCH)) {
+					referencedExpr = AH_PROP(referencedExpr, var);
+				}
+				zend_string *referencedName = ahStringVariableName(referencedExpr);
+				if (referencedName != NULL && zend_string_equals(referencedName, varName)) {
+					// writes to $node after `$node = &$node['key']` change this offset of what $node was a reference to
+					AH_SET(valueScope, assignUnknownOffset(nsr, stmt, exprExpr, varName, valueScope.raw(), storage));
+				}
+			}
 			AH_SET(valueScope, pt_mutating_scope_break_reference(Z_OBJ_P(valueScope.raw()), exprVar));
 		}
 
@@ -1391,6 +1402,37 @@ public:
 	static zv::Val processExprEntry(zend_object *handler, zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scope, zval *storage, zval *nodeCallback, zval *context)
 	{
 		return AssignHandler(handler).processExpr(nodeScopeResolver, stmt, expr, scope, storage, nodeCallback, context);
+	}
+
+	/* the scope after processVirtualAssign() of mixed into the evaluated $dimFetch,
+	 * in its own frame off processExpr()'s */
+	zend_never_inline zv::Val assignUnknownOffset(zval *nsr, zval *stmt, zval *dimFetch, zend_string *rootName, zval *scope, zval *storage)
+	{
+		AH_VAL(root, newVariable(rootName));
+		AH_VAL(target, createDimFetchWithEvaluatedOffsets(nsr, dimFetch, root.raw(), storage));
+		AH_VAL(mixedType, pt_type_new_mixed_type());
+		AH_VAL(typeExpr, newTypeExpr(mixedType.raw()));
+		AH_VAL(noop, newNoopNodeCallback());
+		AH_VAL(result, processVirtualAssign(nsr, scope, storage, stmt, target.raw(), typeExpr.raw(), noop.raw(), NULL));
+		return ahResultScope(result.raw());
+	}
+
+	/* (twin createDimFetchWithEvaluatedOffsets) */
+	zv::Val createDimFetchWithEvaluatedOffsets(zval *nsr, zval *dimFetch, zval *root, zval *storage)
+	{
+		zval *var = AH_PROP(dimFetch, var);
+		zv::Val evaluatedVar = zv::Val::copyOf(zv::Ref(root));
+		if (ahIs(var, PT_CLASS_ARRAY_DIM_FETCH)) {
+			AH_SET(evaluatedVar, createDimFetchWithEvaluatedOffsets(nsr, var, root, storage));
+		}
+		zval *dim = AH_PROP(dimFetch, dim);
+		zv::Val evaluatedDim = ahNull();
+		if (Z_TYPE_P(dim) != IS_NULL) {
+			AH_VAL(dimResult, nsrReadStoredResult(nsr, dim, storage));
+			AH_VAL(dimType, pt_expression_result_get_type(dimResult.raw()));
+			AH_SET(evaluatedDim, newTypeExpr(dimType.raw()));
+		}
+		return newArrayDimFetch(evaluatedVar.raw(), evaluatedDim.raw());
 	}
 
 	/* (twin 556) $assignedExprResult NULL for null */

@@ -11,12 +11,14 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Internal\SprintfHelper;
+use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Rules\RuleLevelHelper;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
 use function count;
@@ -34,6 +36,7 @@ final class NonexistentOffsetInArrayDimFetchRule implements Rule
 	public function __construct(
 		private RuleLevelHelper $ruleLevelHelper,
 		private NonexistentOffsetInArrayDimFetchCheck $nonexistentOffsetInArrayDimFetchCheck,
+		private ReflectionProvider $reflectionProvider,
 		#[AutowiredParameter]
 		private bool $reportMaybes,
 	)
@@ -188,12 +191,46 @@ final class NonexistentOffsetInArrayDimFetchRule implements Rule
 			}
 		}
 
-		return $this->nonexistentOffsetInArrayDimFetchCheck->check(
+		$errors = $this->nonexistentOffsetInArrayDimFetchCheck->check(
 			$scope,
 			$node->var,
 			$unknownClassPattern,
 			$dimType,
 		);
+		if (
+			$errors !== []
+			&& $node->var instanceof Variable
+			&& is_string($node->var->name)
+			&& $node->dim instanceof Node\Scalar\Int_
+			&& $node->dim->value >= 0
+			&& $isOffsetAccessibleType->isList()->yes()
+			&& $isOffsetAccessibleType->hasOffsetValueType($dimType)->maybe()
+			&& $this->isWithinListCount($scope, $node->var, $node->dim->value)
+		) {
+			return [];
+		}
+
+		return $errors;
+	}
+
+	private function isWithinListCount(Scope $scope, Variable $list, int $offset): bool
+	{
+		// Oversized lists lose per-offset types, but the scope can still know the lower bound of count().
+		$minimumCount = IntegerRangeType::createAllGreaterThan($offset);
+		foreach (['count', 'sizeof'] as $function) {
+			foreach ([new Node\Name($function), new Node\Name\FullyQualified($function)] as $name) {
+				$count = new Node\Expr\FuncCall($name, [new Node\Arg($list)]);
+				if (
+					$scope->hasExpressionType($count)->yes()
+					&& $this->reflectionProvider->resolveFunctionName($name, $scope) === $function
+					&& $minimumCount->isSuperTypeOf($scope->getType($count))->yes()
+				) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private function isImplicitArrayCreation(Node\Expr\ArrayDimFetch $node, Scope $scope): TrinaryLogic

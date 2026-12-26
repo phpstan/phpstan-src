@@ -1,8 +1,8 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 4.849B
- * cycles: 6.733B
+ * instructions: 3.542B
+ * cycles: 5.001B
  * memory: 34.30MiB
  */
 

@@ -9,9 +9,12 @@ use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PHPStan\File\FileReader;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\Turbo\TurboExtensionEnabler;
 
 final class SimpleParser implements Parser
 {
+
+	private ?RichParserNodeTraverser $nodeTraverser = null;
 
 	public function __construct(
 		private \PhpParser\Parser $parser,
@@ -47,8 +50,9 @@ final class SimpleParser implements Parser
 			throw new ShouldNotHappenException();
 		}
 
-		$nodeTraverser = new NodeTraverser();
-		$nodeTraverser->addVisitor($this->nameResolver);
+		$nodeTraverser = TurboExtensionEnabler::isActive()
+			? new NodeTraverser($this->nameResolver)
+			: $this->nodeTraverser ??= new RichParserNodeTraverser([$this->nameResolver]);
 
 		try {
 			/** @var array<Node\Stmt> */

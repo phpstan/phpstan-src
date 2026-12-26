@@ -5508,9 +5508,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/**
 	 * Whether the call has an argument that later narrowing can change - only then
 	 * can its remembered entry go stale. Any other call keeps its entry even when
-	 * it is uninformative: merging with a branch that lacks the entry would leave a
-	 * Maybe holder instead, which derives no conditional guards and is intersected
-	 * as if it held the call's type when a conditional expression narrows the call.
+	 * it is uninformative: merging with a branch that lacks the entry would drop it,
+	 * and no conditional guards could be derived from it.
 	 */
 	private static function hasNarrowableArgument(FuncCall|MethodCall|Expr\StaticCall $call): bool
 	{

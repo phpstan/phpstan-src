@@ -5,7 +5,6 @@ namespace PHPStan\Analyser;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrayDimFetch;
-use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\NullsafePropertyFetch;
 use PhpParser\Node\Expr\PropertyFetch;
@@ -289,7 +288,6 @@ final class ScopeOps
 			$expr = $expressionTypeHolder->getExpr();
 
 			return $expr instanceof Variable
-				|| $expr instanceof FuncCall
 				|| $expr instanceof VirtualNode;
 		};
 

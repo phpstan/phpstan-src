@@ -168,10 +168,10 @@ final class RangeFunctionReturnTypeExtension implements DynamicFunctionReturnTyp
 		}
 
 		// the general type covers the combinations that could not be decided, the rest keep their own types
-		return TypeCombinator::union(self::getGeneralType($startType, $endType, $stepType), ...$constantReturnTypes);
+		return TypeCombinator::union(self::getGeneralType($hasStricterRange, $startType, $endType, $stepType), ...$constantReturnTypes);
 	}
 
-	private static function getGeneralType(Type $startType, Type $endType, Type $stepType): Type
+	private static function getGeneralType(TrinaryLogic $hasStricterRange, Type $startType, Type $endType, Type $stepType): Type
 	{
 		$argType = TypeCombinator::union($startType, $endType);
 		$isInteger = $argType->isInteger()->yes();
@@ -193,12 +193,14 @@ final class RangeFunctionReturnTypeExtension implements DynamicFunctionReturnTyp
 
 		$numberType = new UnionType([new IntegerType(), new FloatType()]);
 		$isNumber = $numberType->isSuperTypeOf($argType)->yes();
-		$isNumericString = $argType->isNumericString()->yes();
-		if ($isNumber || $isNumericString) {
+		$isNumericString = $argType->isNumericString();
+		// since PHP 8.3 the range between two one-digit strings consists of strings
+		if ($isNumber || ($isNumericString->yes() && $hasStricterRange->no())) {
 			return self::getNonEmptyListOfType($numberType);
 		}
 
-		if ($argType->isString()->yes()) {
+		// range() creates numbers for a numeric string, and 0 for an empty one
+		if ($argType->isNonEmptyString()->yes() && $isNumericString->no()) {
 			return self::getNonEmptyListOfType(new StringType());
 		}
 

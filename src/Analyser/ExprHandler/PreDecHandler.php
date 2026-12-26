@@ -78,7 +78,7 @@ final class PreDecHandler implements ExprHandler
 			$varResult->getScope(),
 			$storage,
 			$stmt,
-			$expr->var,
+			$this->assignHandler->createEvaluatedTarget($nodeScopeResolver, $expr->var, $varResult->getScope(), $storage),
 			$expr,
 			$nodeCallback,
 			$incDecValueResult,

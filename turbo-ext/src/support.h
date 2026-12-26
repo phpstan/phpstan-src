@@ -2871,6 +2871,8 @@ zv::Val pt_assign_handler_prepare_target(zval *handler, zval *nodeScopeResolver,
 zv::Val pt_assign_handler_apply_write(zval *handler, zval *nodeScopeResolver, zval *target, zval *valueResult, zval *assignedValueResult, zval *stmt, zval *storage, zval *nodeCallback, zval *context);
 zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *var, zval *assignedExpr, zval *nodeCallback, zval *assignedExprResult);
 zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback);
+/* $assignHandler->createEvaluatedTarget($nodeScopeResolver, $target, $scope, $storage) */
+zv::Val pt_assign_handler_create_evaluated_target(zval *handler, zval *nodeScopeResolver, zval *target, zval *scope, zval *storage);
 /* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
 zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */

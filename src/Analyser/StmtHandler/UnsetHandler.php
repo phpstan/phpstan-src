@@ -105,17 +105,7 @@ final class UnsetHandler implements StmtHandler
 				// wrap the already-processed chain in ExistingArrayDimFetch nodes
 				// referencing the original sub-expressions, so the virtual assign
 				// reads their stored results instead of re-walking a clone
-				$buildExistingChain = static function (Expr $node) use (&$buildExistingChain): Expr {
-					if (!$node instanceof ArrayDimFetch || $node->dim === null) {
-						return $node;
-					}
-
-					return new ExistingArrayDimFetch(
-						$buildExistingChain($node->var),
-						$node->dim,
-					);
-				};
-				$clonedVar = $buildExistingChain($var->var);
+				$clonedVar = $this->buildExistingChain($nodeScopeResolver, $var->var, $scope, $storage);
 				$unsetOffsetExpr = new UnsetOffsetExpr($var->var, $var->dim);
 				$scope = $this->assignHandler->processVirtualAssign(
 					$nodeScopeResolver,
@@ -176,6 +166,18 @@ final class UnsetHandler implements StmtHandler
 		$outerArrays[] = $type;
 
 		return $this->hasDestructionSideEffects($type->getIterableValueType(), $outerArrays);
+	}
+
+	private function buildExistingChain(NodeScopeResolver $nodeScopeResolver, Expr $node, MutatingScope $scope, ExpressionResultStorage $storage): Expr
+	{
+		if (!$node instanceof ArrayDimFetch || $node->dim === null) {
+			return $this->assignHandler->createEvaluatedTarget($nodeScopeResolver, $node, $scope, $storage);
+		}
+
+		return new ExistingArrayDimFetch(
+			$this->buildExistingChain($nodeScopeResolver, $node->var, $scope, $storage),
+			$node->dim,
+		);
 	}
 
 }

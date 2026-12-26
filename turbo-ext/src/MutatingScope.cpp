@@ -36,8 +36,8 @@
  * pt_type_call() by name otherwise — NodeCallbackScope overrides
  * toNodeCallbackScope/toWalkScope/getType/getNativeType/getParentScope/
  * getScopeType/getScopeNativeType/getKeepVoidType/
- * filterByTruthyValue/filterByFalseyValue/pushInFunctionCall/popInFunctionCall
- * (its native bodies are called directly for that class: the
+ * filterByTruthyValue/filterByFalseyValue/pushInFunctionCall/popInFunctionCall/
+ * derive (its native bodies are called directly for that class: the
  * pt_node_callback_scope_* entries), and a subclass may override anything
  * else). Private methods are direct C++ calls, as PHP never dispatches
  * them.
@@ -159,8 +159,8 @@
  * registered, so the engine cannot find one on the native class — as the
  * native body for a native object and the object's own method otherwise.
  * The same split drives the in-place specification: specifyExpressionType()
- * opens an unpublished working copy through the factory and writes into it,
- * and assignVariable() writes holders straight into the scope the factory
+ * opens an unpublished working copy through derive() and writes into it, and
+ * assignVariable() writes holders straight into the scope the assignment
  * answered (writeScopeTable(), the engine's SEPARATE_ARRAY path, never the
  * slot index of a foreign class).
  *
@@ -198,9 +198,8 @@
  * unsetExpression(), getCurrentTypesOfSpecifiedExpr(), isComplexUnionType(),
  * openSpecificationScope(), specifyExpressionTypeInPlace() and
  * processConditionalExpressionsAfterSpecifying(); otherProp()/otherTable()
- * for the holder maps; the public getters by name. The final create() is
- * built from that scope (fillCreateArgsFromOther()) and goes to ITS
- * factory. The holders the batch records are built with pt_holder_create()
+ * for the holder maps; the public getters by name. The result is that
+ * scope's derive() with the merged conditional expressions. The holders the batch records are built with pt_holder_create()
  * — the native ExpressionTypeHolder, which is the twin's class in
  * production.
  *
@@ -449,6 +448,7 @@ static void ZEND_FASTCALL msIsInAnonymousFunction(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msGetNodeKey(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msHasExpressionType(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msIsInFirstLevelStatement(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL msDerive(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msToWalkScope(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msGetVariableType(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msGetType(INTERNAL_FUNCTION_PARAMETERS);
@@ -743,8 +743,13 @@ public:
 		return thisCallBool(PT_LC("isreadonlypropertyfetch"), msIsReadonlyPropertyFetch, 2, args, out, [&](bool &o) { return isReadonlyPropertyFetch(Z_OBJ_P(expr), allowOnlyOnThis, o); });
 	}
 
-	/* NodeCallbackScope overrides the next three: its native bodies for that
+	/* NodeCallbackScope overrides the next four: its native bodies for that
 	 * (final) class */
+	zv::Val thisDerive()
+	{
+		if (self->ce == pt_ce_node_callback_scope) return pt_node_callback_scope_derive(self);
+		return thisCall(PT_LC("derive"), msDerive, 0, NULL, [&]() { return derive(); });
+	}
 	zv::Val thisToWalkScope()
 	{
 		if (self->ce == pt_ce_node_callback_scope) return pt_node_callback_scope_to_walk_scope(self);
@@ -1111,6 +1116,25 @@ public:
 	static zv::Val optionalArray(zval *value) { return value == NULL ? zv::Val(zv::Arr::empty()) : zv::Val::copyOf(zv::Ref(value)); }
 
 	/* }}} */
+
+	/* protected: a copy of this scope with nothing remembered yet, for the
+	 * caller to change before publishing it; UNDEF = pending exception */
+	zv::Val derive()
+	{
+		zend_object *clone = zend_objects_clone_obj(self);
+		zval cloneZv;
+		ZVAL_OBJ(&cloneZv, clone);
+		zv::Val derived = zv::Val::adopt(cloneZv);
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		MutatingScope scope(clone);
+		scope.writeSlot(PT_MS_PROP_RESOLVED_TYPES, zv::Val(zv::Arr::empty()));
+		scope.writeSlot(PT_MS_PROP_NODE_CALLBACK_SCOPE, zv::Val::null());
+		scope.writeSlot(PT_MS_PROP_SCOPE_OUT_OF_FIRST_LEVEL_STATEMENT, zv::Val::null());
+		scope.writeSlot(PT_MS_PROP_SCOPE_WITH_PROMOTED_NATIVE_TYPES, zv::Val::null());
+		scope.writeSlot(PT_MS_PROP_PHP_VERSION, zv::Val::null());
+		scope.writeSlot(PT_MS_PROP_PHP_VERSION_EXPRESSION_TYPES, zv::Val(zv::Arr::empty()));
+		return derived;
+	}
 
 	zv::Val toNodeCallbackScope()
 	{
@@ -1641,7 +1665,12 @@ public:
 		}
 
 		if (!changed) return self_();
-		return createWithTables(tables);
+		zv::Val derived = thisDerive();
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		MutatingScope scope(Z_OBJ_P(derived.raw()));
+		scope.writeSlot(PT_MS_PROP_EXPRESSION_TYPES, zv::Val(std::move(tables.expressionTypes)));
+		scope.writeSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, zv::Val(std::move(tables.nativeExpressionTypes)));
+		return derived;
 	}
 
 	zv::Val invalidateGlobalStateWrittenBy(zval *sideEffects)
@@ -2304,37 +2333,18 @@ public:
 	/** @internal called by ScopeOps */
 	zv::Val duplicateWith(zval *expressionTypes, zval *nativeExpressionTypes, zval *conditionalExpressions, zval *currentlyAssignedExpressions, zval *currentlyAllowedUndefinedExpressions, zval *inFunctionCallsStack, bool inFirstLevelStatement, bool afterExtractCall)
 	{
-		CreateArgs a;
-		if (UNEXPECTED(!requireSlot(PT_MS_PROP_CONTEXT, "context"))) return zv::Val();
-		a.set(CreateArgs::CONTEXT, slot(PT_MS_PROP_CONTEXT));
-		if (UNEXPECTED(!fillDispatched(a, true, false))) return zv::Val();
-		a.set(CreateArgs::EXPRESSION_TYPES, zv::Ref(expressionTypes));
-		a.set(CreateArgs::NATIVE_EXPRESSION_TYPES, zv::Ref(nativeExpressionTypes));
-		a.set(CreateArgs::CONDITIONAL_EXPRESSIONS, zv::Ref(conditionalExpressions));
-		static const struct { uint32_t slot; uint32_t arg; const char *name; } fromSlots[] = {
-			{ PT_MS_PROP_IN_CLOSURE_BIND_SCOPE_CLASSES, CreateArgs::IN_CLOSURE_BIND_SCOPE_CLASSES, "inClosureBindScopeClasses" },
-			{ PT_MS_PROP_ANONYMOUS_FUNCTION_REFLECTION, CreateArgs::ANONYMOUS_FUNCTION_REFLECTION, "anonymousFunctionReflection" },
-		};
-		for (const auto &entry : fromSlots) {
-			if (UNEXPECTED(!requireSlot(entry.slot, entry.name))) return zv::Val();
-			a.set(entry.arg, slot(entry.slot));
-		}
-		a.setBool(CreateArgs::IN_FIRST_LEVEL_STATEMENT, inFirstLevelStatement);
-		a.set(CreateArgs::CURRENTLY_ASSIGNED_EXPRESSIONS, zv::Ref(currentlyAssignedExpressions));
-		a.set(CreateArgs::CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, zv::Ref(currentlyAllowedUndefinedExpressions));
-		a.set(CreateArgs::IN_FUNCTION_CALLS_STACK, zv::Ref(inFunctionCallsStack));
-		a.setBool(CreateArgs::AFTER_EXTRACT_CALL, afterExtractCall);
-		static const struct { uint32_t slot; uint32_t arg; const char *name; } tailFromSlots[] = {
-			{ PT_MS_PROP_PARENT_SCOPE, CreateArgs::PARENT_SCOPE, "parentScope" },
-			{ PT_MS_PROP_NATIVE_TYPES_PROMOTED, CreateArgs::NATIVE_TYPES_PROMOTED, "nativeTypesPromoted" },
-			{ PT_MS_PROP_TEMPLATE_ARGUMENT_FRAME, CreateArgs::TEMPLATE_ARGUMENT_FRAME, "templateArgumentFrame" },
-			{ PT_MS_PROP_TEMPLATE_ARGUMENT_CONSTRAINTS, CreateArgs::TEMPLATE_ARGUMENT_CONSTRAINTS, "templateArgumentConstraints" },
-		};
-		for (const auto &entry : tailFromSlots) {
-			if (UNEXPECTED(!requireSlot(entry.slot, entry.name))) return zv::Val();
-			a.set(entry.arg, slot(entry.slot));
-		}
-		return scopeFactoryCreate(a);
+		zv::Val derived = thisDerive();
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		MutatingScope scope(Z_OBJ_P(derived.raw()));
+		scope.writeSlot(PT_MS_PROP_EXPRESSION_TYPES, zv::Val::copyOf(zv::Ref(expressionTypes)));
+		scope.writeSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, zv::Val::copyOf(zv::Ref(nativeExpressionTypes)));
+		scope.writeSlot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS, zv::Val::copyOf(zv::Ref(conditionalExpressions)));
+		scope.writeSlot(PT_MS_PROP_IN_FIRST_LEVEL_STATEMENT, zv::Val::boolean(inFirstLevelStatement));
+		scope.writeSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS, zv::Val::copyOf(zv::Ref(currentlyAssignedExpressions)));
+		scope.writeSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, zv::Val::copyOf(zv::Ref(currentlyAllowedUndefinedExpressions)));
+		scope.writeSlot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK, zv::Val::copyOf(zv::Ref(inFunctionCallsStack)));
+		scope.writeSlot(PT_MS_PROP_AFTER_EXTRACT_CALL, zv::Val::boolean(afterExtractCall));
+		return derived;
 	}
 
 	/* $relevantRoots: NULL for null */
@@ -3301,38 +3311,15 @@ public:
 		zv::Ref memo = slot(PT_MS_PROP_SCOPE_WITH_PROMOTED_NATIVE_TYPES);
 		if (!memo.isNull()) return zv::Val::copyOf(memo);
 
-		/* create($this->context, $this->declareStrictTypes, $this->function,
-		 * $this->namespace, $this->nativeExpressionTypes, [], [], ...,
-		 * nativeTypesPromoted: true) — the slots, not the dispatched getters */
-		CreateArgs a;
-		static const struct { uint32_t slot; uint32_t arg; const char *name; } fromSlots[] = {
-			{ PT_MS_PROP_CONTEXT, CreateArgs::CONTEXT, "context" },
-			{ PT_MS_PROP_DECLARE_STRICT_TYPES, CreateArgs::DECLARE_STRICT_TYPES, "declareStrictTypes" },
-			{ PT_MS_PROP_FUNCTION, CreateArgs::FUNCTION, "function" },
-			{ PT_MS_PROP_NAMESPACE, CreateArgs::NAMESPACE_, "namespace" },
-			{ PT_MS_PROP_NATIVE_EXPRESSION_TYPES, CreateArgs::EXPRESSION_TYPES, "nativeExpressionTypes" },
-			{ PT_MS_PROP_IN_CLOSURE_BIND_SCOPE_CLASSES, CreateArgs::IN_CLOSURE_BIND_SCOPE_CLASSES, "inClosureBindScopeClasses" },
-			{ PT_MS_PROP_ANONYMOUS_FUNCTION_REFLECTION, CreateArgs::ANONYMOUS_FUNCTION_REFLECTION, "anonymousFunctionReflection" },
-			{ PT_MS_PROP_IN_FIRST_LEVEL_STATEMENT, CreateArgs::IN_FIRST_LEVEL_STATEMENT, "inFirstLevelStatement" },
-			{ PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS, CreateArgs::CURRENTLY_ASSIGNED_EXPRESSIONS, "currentlyAssignedExpressions" },
-			{ PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, CreateArgs::CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, "currentlyAllowedUndefinedExpressions" },
-			{ PT_MS_PROP_IN_FUNCTION_CALLS_STACK, CreateArgs::IN_FUNCTION_CALLS_STACK, "inFunctionCallsStack" },
-			{ PT_MS_PROP_AFTER_EXTRACT_CALL, CreateArgs::AFTER_EXTRACT_CALL, "afterExtractCall" },
-			{ PT_MS_PROP_PARENT_SCOPE, CreateArgs::PARENT_SCOPE, "parentScope" },
-			{ PT_MS_PROP_TEMPLATE_ARGUMENT_FRAME, CreateArgs::TEMPLATE_ARGUMENT_FRAME, "templateArgumentFrame" },
-			{ PT_MS_PROP_TEMPLATE_ARGUMENT_CONSTRAINTS, CreateArgs::TEMPLATE_ARGUMENT_CONSTRAINTS, "templateArgumentConstraints" },
-		};
-		for (const auto &entry : fromSlots) {
-			if (UNEXPECTED(!requireSlot(entry.slot, entry.name))) return zv::Val();
-			a.set(entry.arg, slot(entry.slot));
-		}
-		a.setEmptyArray(CreateArgs::NATIVE_EXPRESSION_TYPES);
-		a.setEmptyArray(CreateArgs::CONDITIONAL_EXPRESSIONS);
-		a.setBool(CreateArgs::NATIVE_TYPES_PROMOTED, true);
-		zv::Val created = scopeFactoryCreate(a);
-		if (UNEXPECTED(created.isUndef())) return zv::Val();
-		writeSlot(PT_MS_PROP_SCOPE_WITH_PROMOTED_NATIVE_TYPES, zv::Val::copyOf(created.ref()));
-		return created;
+		zv::Val derived = thisDerive();
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		MutatingScope scope(Z_OBJ_P(derived.raw()));
+		scope.writeSlot(PT_MS_PROP_EXPRESSION_TYPES, copyOfSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES));
+		scope.writeSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, zv::Val(zv::Arr::empty()));
+		scope.writeSlot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS, zv::Val(zv::Arr::empty()));
+		scope.writeSlot(PT_MS_PROP_NATIVE_TYPES_PROMOTED, zv::Val::boolean(true));
+		writeSlot(PT_MS_PROP_SCOPE_WITH_PROMOTED_NATIVE_TYPES, zv::Val::copyOf(derived.ref()));
+		return derived;
 	}
 
 	/** @api */
@@ -3528,14 +3515,14 @@ public:
 		return EXPECTED(EG(exception) == NULL);
 	}
 
-	/* create(...) with everything from $this and the given call stack */
-	zv::Val createWithFunctionCallStack(zv::Arr stack)
+	/* $this->derive() with the given call stack */
+	zv::Val deriveWithFunctionCallStack(zv::Arr stack)
 	{
-		CreateArgs a;
-		if (UNEXPECTED(!fillFromSlots(a))) return zv::Val();
-		if (UNEXPECTED(!fillDispatched(a, true, true))) return zv::Val();
-		a.setOwned(CreateArgs::IN_FUNCTION_CALLS_STACK, zv::Val(std::move(stack)));
-		return scopeFactoryCreate(a);
+		zv::Val derived = thisDerive();
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		MutatingScope scope(Z_OBJ_P(derived.raw()));
+		scope.writeSlot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK, zv::Val(std::move(stack)));
+		return derived;
 	}
 
 	/* $reflection: MethodReflection|FunctionReflection|null (untyped in the
@@ -3549,7 +3536,7 @@ public:
 		pair.push(zv::Ref(parameter));
 		stack.push(zv::Val(std::move(pair)));
 
-		zv::Val functionScope = createWithFunctionCallStack(std::move(stack));
+		zv::Val functionScope = deriveWithFunctionCallStack(std::move(stack));
 		if (UNEXPECTED(functionScope.isUndef())) return zv::Val();
 		if (rememberTypes) {
 			if (UNEXPECTED(!assignResolvedTypes(functionScope))) return zv::Val();
@@ -3563,7 +3550,7 @@ public:
 		zv::Arr stack = zv::Arr::copyOfTable(Z_ARRVAL_P(slot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK).raw()));
 		arrayPop(stack);
 
-		zv::Val parentScope = createWithFunctionCallStack(std::move(stack));
+		zv::Val parentScope = deriveWithFunctionCallStack(std::move(stack));
 		if (UNEXPECTED(parentScope.isUndef())) return zv::Val();
 		if (UNEXPECTED(!assignResolvedTypes(parentScope))) return zv::Val();
 		return parentScope;
@@ -6482,21 +6469,19 @@ public:
 		return thisAssignVariable(assignArgs);
 	}
 
-	/* create(...) with the twin's expression-assign argument list: the two
+	/* $this->derive() with the twin's expression-assign changes: the two
 	 * currently-* tables as given, an empty call stack, everything else
 	 * from $this — and $this->resolvedTypes carried onto the result */
-	zv::Val createWithCurrentlyTables(zv::Val currentlyAssignedExpressions, zv::Val currentlyAllowedUndefinedExpressions)
+	zv::Val deriveWithCurrentlyTables(zv::Val currentlyAssignedExpressions, zv::Val currentlyAllowedUndefinedExpressions)
 	{
-		CreateArgs a;
-		if (UNEXPECTED(!fillFromSlots(a))) return zv::Val();
-		if (UNEXPECTED(!fillDispatched(a, true, true))) return zv::Val();
-		a.setOwned(CreateArgs::CURRENTLY_ASSIGNED_EXPRESSIONS, std::move(currentlyAssignedExpressions));
-		a.setOwned(CreateArgs::CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, std::move(currentlyAllowedUndefinedExpressions));
-		a.setEmptyArray(CreateArgs::IN_FUNCTION_CALLS_STACK);
-		zv::Val scope = scopeFactoryCreate(a);
-		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		if (UNEXPECTED(!assignResolvedTypes(scope))) return zv::Val();
-		return scope;
+		zv::Val derived = thisDerive();
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		MutatingScope scope(Z_OBJ_P(derived.raw()));
+		scope.writeSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS, std::move(currentlyAssignedExpressions));
+		scope.writeSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, std::move(currentlyAllowedUndefinedExpressions));
+		scope.writeSlot(PT_MS_PROP_IN_FUNCTION_CALLS_STACK, zv::Val(zv::Arr::empty()));
+		scope.writeSlot(PT_MS_PROP_RESOLVED_TYPES, copyOfSlot(PT_MS_PROP_RESOLVED_TYPES));
+		return derived;
 	}
 
 	/* (twin 3100) */
@@ -6513,7 +6498,7 @@ public:
 		zv::Arr currentlyAssignedExpressions = zv::Arr::copyOfTable(Z_ARRVAL_P(slot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS).raw()));
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		currentlyAssignedExpressions.set(key.get(), zv::Val::boolean(isPlainWrite));
-		return createWithCurrentlyTables(zv::Val(std::move(currentlyAssignedExpressions)), copyOfSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS));
+		return deriveWithCurrentlyTables(zv::Val(std::move(currentlyAssignedExpressions)), copyOfSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS));
 	}
 
 	/* (twin 3131) */
@@ -6531,7 +6516,7 @@ public:
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		currentlyAssignedExpressions.separate();
 		zend_symtable_del(currentlyAssignedExpressions.table(), key.get());
-		return createWithCurrentlyTables(zv::Val(std::move(currentlyAssignedExpressions)), copyOfSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS));
+		return deriveWithCurrentlyTables(zv::Val(std::move(currentlyAssignedExpressions)), copyOfSlot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS));
 	}
 
 	/** @api (twin 3163) */
@@ -6584,7 +6569,7 @@ public:
 		zv::Arr allowed = zv::Arr::copyOfTable(Z_ARRVAL_P(slot(PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS).raw()));
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		allowed.set(key.get(), zv::Val::boolean(true));
-		return createWithCurrentlyTables(copyOfSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS), zv::Val(std::move(allowed)));
+		return deriveWithCurrentlyTables(copyOfSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS), zv::Val(std::move(allowed)));
 	}
 
 	/* (twin 3223) */
@@ -6602,7 +6587,7 @@ public:
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		allowed.separate();
 		zend_symtable_del(allowed.table(), key.get());
-		return createWithCurrentlyTables(copyOfSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS), zv::Val(std::move(allowed)));
+		return deriveWithCurrentlyTables(copyOfSlot(PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS), zv::Val(std::move(allowed)));
 	}
 
 	/** @api (twin 3255) */
@@ -7082,15 +7067,7 @@ public:
 
 	/* private (twin 3637) — an unpublished copy of this scope that in-place
 	 * specification may mutate */
-	zv::Val openSpecificationScope()
-	{
-		CreateArgs a;
-		if (UNEXPECTED(!fillFromSlots(a))) return zv::Val();
-		/* the twin passes $this->inFirstLevelStatement, not the getter */
-		if (UNEXPECTED(!fillDispatched(a, true, false))) return zv::Val();
-		a.setBool(CreateArgs::IN_FIRST_LEVEL_STATEMENT, slotBool(PT_MS_PROP_IN_FIRST_LEVEL_STATEMENT));
-		return scopeFactoryCreate(a);
-	}
+	zv::Val openSpecificationScope() { return thisDerive(); }
 
 	/* private (twin 3660); false = pending exception */
 	[[nodiscard]] bool isSpecifyExpressionTypeNoop(zend_object *expr, zval *type, bool &out)
@@ -8606,19 +8583,6 @@ public:
 		return true;
 	}
 
-	/* $scope->scopeFactory->create(...) on any scope object */
-	static zv::Val otherScopeFactoryCreate(zend_object *scopeObject, CreateArgs &args)
-	{
-		zval *factory = otherProp(scopeObject, PT_MS_PROP_SCOPE_FACTORY, PT_LC("scopeFactory"));
-		if (UNEXPECTED(factory == NULL)) return zv::Val();
-		ZVAL_DEREF(factory);
-		if (UNEXPECTED(Z_TYPE_P(factory) != IS_OBJECT)) {
-			zend_throw_error(NULL, "Call to a member function create() on %s", zend_zval_value_name(factory));
-			return zv::Val();
-		}
-		return factoryCreate(Z_OBJ_P(factory), args);
-	}
-
 	/* $a->isSuperTypeOf($b)->no(); false = pending exception */
 	[[nodiscard]] static bool isSuperTypeOfNo(zend_object *a, zval *b, bool &out)
 	{
@@ -9570,13 +9534,15 @@ public:
 			}
 		}
 
-		CreateArgs a;
-		if (UNEXPECTED(!fillCreateArgsFromOther(a, scopeObject))) return zv::Val();
 		HashTable *scopeConditionalExpressions = otherTable(scopeObject, PT_MS_PROP_CONDITIONAL_EXPRESSIONS, PT_LC("conditionalExpressions"));
 		if (UNEXPECTED(scopeConditionalExpressions == NULL)) return zv::Val();
-		PT_MS_ARG_CREATE(a, CreateArgs::CONDITIONAL_EXPRESSIONS, mergeConditionalExpressions(newConditionalExpressionHolders.table(), scopeConditionalExpressions));
-		zv::Val result = otherScopeFactoryCreate(scopeObject, a);
+		zv::Val result = otherPrivate(scopeObject, PT_LC("derive"), 0, NULL, [](MutatingScope &other) { return other.thisDerive(); });
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		zv::Val mergedConditionalExpressions = mergeConditionalExpressions(newConditionalExpressionHolders.table(), scopeConditionalExpressions);
+		if (UNEXPECTED(mergedConditionalExpressions.isUndef())) return zv::Val();
+		zval *resultConditionalExpressions = otherProp(Z_OBJ_P(result.raw()), PT_MS_PROP_CONDITIONAL_EXPRESSIONS, PT_LC("conditionalExpressions"));
+		if (UNEXPECTED(resultConditionalExpressions == NULL)) return zv::Val();
+		zv::Ref(resultConditionalExpressions).assign(std::move(mergedConditionalExpressions));
 
 		/* the expressions whose tracked type the batch changed */
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
@@ -9636,56 +9602,6 @@ public:
 		pair.push(std::move(result));
 		pair.push(zv::Val(std::move(changedExpressions)));
 		return zv::Val(std::move(pair));
-	}
-
-	/* the create() argument list every narrowing-application site builds
-	 * out of another scope: its properties as the twin spells them, its dispatched
-	 * isDeclareStrictTypes() / getFunction() / getNamespace() */
-	static bool fillCreateArgsFromOther(CreateArgs &a, zend_object *scopeObject)
-	{
-		struct
-		{
-			uint32_t arg;
-			uint32_t slot;
-			const char *name;
-			size_t len;
-		} properties[] = {
-			{ CreateArgs::CONTEXT, PT_MS_PROP_CONTEXT, PT_LC("context") },
-			{ CreateArgs::EXPRESSION_TYPES, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes") },
-			{ CreateArgs::NATIVE_EXPRESSION_TYPES, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes") },
-			{ CreateArgs::CONDITIONAL_EXPRESSIONS, PT_MS_PROP_CONDITIONAL_EXPRESSIONS, PT_LC("conditionalExpressions") },
-			{ CreateArgs::IN_CLOSURE_BIND_SCOPE_CLASSES, PT_MS_PROP_IN_CLOSURE_BIND_SCOPE_CLASSES, PT_LC("inClosureBindScopeClasses") },
-			{ CreateArgs::ANONYMOUS_FUNCTION_REFLECTION, PT_MS_PROP_ANONYMOUS_FUNCTION_REFLECTION, PT_LC("anonymousFunctionReflection") },
-			{ CreateArgs::IN_FIRST_LEVEL_STATEMENT, PT_MS_PROP_IN_FIRST_LEVEL_STATEMENT, PT_LC("inFirstLevelStatement") },
-			{ CreateArgs::CURRENTLY_ASSIGNED_EXPRESSIONS, PT_MS_PROP_CURRENTLY_ASSIGNED_EXPRESSIONS, PT_LC("currentlyAssignedExpressions") },
-			{ CreateArgs::CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, PT_MS_PROP_CURRENTLY_ALLOWED_UNDEFINED_EXPRESSIONS, PT_LC("currentlyAllowedUndefinedExpressions") },
-			{ CreateArgs::IN_FUNCTION_CALLS_STACK, PT_MS_PROP_IN_FUNCTION_CALLS_STACK, PT_LC("inFunctionCallsStack") },
-			{ CreateArgs::AFTER_EXTRACT_CALL, PT_MS_PROP_AFTER_EXTRACT_CALL, PT_LC("afterExtractCall") },
-			{ CreateArgs::PARENT_SCOPE, PT_MS_PROP_PARENT_SCOPE, PT_LC("parentScope") },
-			{ CreateArgs::NATIVE_TYPES_PROMOTED, PT_MS_PROP_NATIVE_TYPES_PROMOTED, PT_LC("nativeTypesPromoted") },
-			{ CreateArgs::TEMPLATE_ARGUMENT_FRAME, PT_MS_PROP_TEMPLATE_ARGUMENT_FRAME, PT_LC("templateArgumentFrame") },
-			{ CreateArgs::TEMPLATE_ARGUMENT_CONSTRAINTS, PT_MS_PROP_TEMPLATE_ARGUMENT_CONSTRAINTS, PT_LC("templateArgumentConstraints") },
-		};
-		for (auto &property : properties) {
-			zval *value = otherProp(scopeObject, property.slot, property.name, property.len);
-			if (UNEXPECTED(value == NULL)) return false;
-			ZVAL_DEREF(value);
-			if (UNEXPECTED(Z_TYPE_P(value) == IS_UNDEF)) {
-				zend_throw_error(NULL, "Typed property %s::$%s must not be accessed before initialization", ZSTR_VAL(scopeObject->ce->name), property.name);
-				return false;
-			}
-			a.set(property.arg, zv::Ref(value));
-		}
-		bool declareStrictTypes;
-		if (UNEXPECTED(!pt_mutating_scope_is_declare_strict_types(scopeObject, declareStrictTypes))) return false;
-		a.setBool(CreateArgs::DECLARE_STRICT_TYPES, declareStrictTypes);
-		zv::Val function = pt_mutating_scope_get_function(scopeObject);
-		if (UNEXPECTED(function.isUndef())) return false;
-		a.setOwned(CreateArgs::FUNCTION, std::move(function));
-		zv::Val namespace_ = pt_mutating_scope_get_namespace(scopeObject);
-		if (UNEXPECTED(namespace_.isUndef())) return false;
-		a.setOwned(CreateArgs::NAMESPACE_, std::move(namespace_));
-		return true;
 	}
 
 	/* $a->equalTypes($b): the native holders' body when both are native, the
@@ -14132,6 +14048,12 @@ static void ZEND_FASTCALL msIsInFirstLevelStatement(INTERNAL_FUNCTION_PARAMETERS
 	RETURN_BOOL(PT_THIS.isInFirstLevelStatement());
 }
 
+static void ZEND_FASTCALL msDerive(INTERNAL_FUNCTION_PARAMETERS)
+{
+	ZEND_PARSE_PARAMETERS_NONE();
+	PT_RETURN_VAL(PT_THIS.derive());
+}
+
 static void ZEND_FASTCALL msToWalkScope(INTERNAL_FUNCTION_PARAMETERS)
 {
 	ZEND_PARSE_PARAMETERS_NONE();
@@ -15408,6 +15330,8 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_THIS.construct(a);
 	});
+
+	cls.method(sigs::derive, msDerive);
 
 	cls.method<&MutatingScope::toNodeCallbackScope>(sigs::toNodeCallbackScope);
 
@@ -16805,6 +16729,11 @@ zv::Val pt_mutating_scope_parent_pop_in_function_call(zend_object *scope)
 zv::Val pt_mutating_scope_parent_get_parent_scope(zend_object *scope)
 {
 	return MutatingScope(scope).getParentScope();
+}
+
+zv::Val pt_mutating_scope_parent_derive(zend_object *scope)
+{
+	return MutatingScope(scope).derive();
 }
 
 zv::Val pt_mutating_scope_create_walk_scope(zend_object *scope)

@@ -111,12 +111,12 @@ final class NodeScopeResolverBench
 	}
 
 	#[DataProvider(method: 'statements')]
-	#[ExpectedFor(dataSet: 'assign-non-falsy', instructions: '10.98M', cycles: '16.12M', memory: '369.6KiB')]
-	#[ExpectedFor(dataSet: 'for-without-condition', instructions: '3.343M', cycles: '5.561M', memory: '70.70KiB')]
+	#[ExpectedFor(dataSet: 'assign-non-falsy', instructions: '10.41M', cycles: '15.41M', memory: '369.6KiB')]
+	#[ExpectedFor(dataSet: 'for-without-condition', instructions: '3.149M', cycles: '5.316M', memory: '70.70KiB')]
 	#[ExpectedFor(dataSet: 'func-call-args', instructions: '4.080M', cycles: '6.597M', memory: '172.9KiB')]
-	#[ExpectedFor(dataSet: 'match-with-default', instructions: '124.5M', cycles: '165.6M', memory: '456.1KiB')]
-	#[ExpectedFor(dataSet: 'nested-foreach', instructions: '27.42M', cycles: '38.08M', memory: '209.6KiB')]
-	#[ExpectedFor(dataSet: 'nested-while', instructions: '46.23M', cycles: '63.18M', memory: '339.0KiB')]
+	#[ExpectedFor(dataSet: 'match-with-default', instructions: '120.8M', cycles: '160.9M', memory: '456.1KiB')]
+	#[ExpectedFor(dataSet: 'nested-foreach', instructions: '26.12M', cycles: '36.38M', memory: '209.6KiB')]
+	#[ExpectedFor(dataSet: 'nested-while', instructions: '44.99M', cycles: '61.68M', memory: '339.0KiB')]
 	public function benchProcessStmtNodes(string $statements): StatementResult
 	{
 		if ($this->resolver === null || $this->scope === null || $this->function === null) {

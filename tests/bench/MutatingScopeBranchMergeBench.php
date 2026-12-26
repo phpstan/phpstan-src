@@ -73,7 +73,7 @@ final class MutatingScopeBranchMergeBench
 	#[ExpectedFor(dataSet: 'differing-unions-16', instructions: '17.30M', cycles: '20.58M', memory: '627.2KiB')]
 	#[ExpectedFor(dataSet: 'maybe-defined-64', instructions: '782.4K', cycles: '1.106M', memory: '18.70KiB')]
 	#[ExpectedFor(dataSet: 'one-sided-64', instructions: '1.470M', cycles: '2.102M', memory: '52.34KiB')]
-	#[ExpectedFor(dataSet: 'shared-holders-16', instructions: '160.5K', cycles: '405.6K', memory: '9.586KiB')]
+	#[ExpectedFor(dataSet: 'shared-holders-16', instructions: '154.4K', cycles: '386.7K', memory: '9.586KiB')]
 	#[ExpectedFor(dataSet: 'shared-holders-256', instructions: '1.404M', cycles: '2.122M', memory: '121.9KiB')]
 	public function benchMergeWith(string $shape, int $variables): MutatingScope
 	{

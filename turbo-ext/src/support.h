@@ -4246,7 +4246,7 @@ extern zend_class_entry *pt_ce_node_callback_scope;
  * here): seedWalkScope() (false = pending exception), getType() /
  * getNativeType() / getKeepVoidType() ($node an Expr), toWalkScope(),
  * filterByTruthyValue() / filterByFalseyValue(), pushInFunctionCall() /
- * popInFunctionCall(), getParentScope(); UNDEF = pending exception */
+ * popInFunctionCall(), getParentScope(), derive(); UNDEF = pending exception */
 [[nodiscard]] bool pt_node_callback_scope_seed_walk_scope(zend_object *scope, zval *walkScope);
 zv::Val pt_node_callback_scope_get_type(zend_object *scope, zend_object *node);
 zv::Val pt_node_callback_scope_get_native_type(zend_object *scope, zend_object *node);
@@ -4256,6 +4256,8 @@ zv::Val pt_node_callback_scope_filter_by_value(zend_object *scope, zend_object *
 zv::Val pt_node_callback_scope_push_in_function_call(zend_object *scope, zval *reflection, zval *parameter, bool rememberTypes);
 zv::Val pt_node_callback_scope_pop_in_function_call(zend_object *scope);
 zv::Val pt_node_callback_scope_get_parent_scope(zend_object *scope);
+zv::Val pt_node_callback_scope_derive(zend_object *scope);
+zv::Val pt_mutating_scope_parent_derive(zend_object *scope);
 
 /* WeakReference::create($referent) / $weakReference->get() through the
  * engine's own methods, resolved once; UNDEF = pending exception */

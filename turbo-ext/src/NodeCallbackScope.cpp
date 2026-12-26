@@ -122,6 +122,21 @@ class NodeCallbackScope
 public:
 	explicit NodeCallbackScope(zend_object *self) : self(self) {}
 
+	/* protected: parent::derive() without this class's own memos and filters */
+	zv::Val derive() const
+	{
+		zv::Val derived = pt_mutating_scope_parent_derive(self);
+		if (UNEXPECTED(derived.isUndef())) return zv::Val();
+		NodeCallbackScope scope(Z_OBJ_P(derived.raw()));
+		scope.write(slots::truthyValueExprs, zv::Val(zv::Arr::empty()));
+		scope.write(slots::falseyValueExprs, zv::Val(zv::Arr::empty()));
+		scope.write(slots::walkScope, zv::Val::null());
+		scope.write(slots::seededWalkScope, zv::Val::null());
+		scope.write(slots::askedTypes, zv::Val(zv::Arr::empty()));
+		scope.write(slots::askedNativeTypes, zv::Val(zv::Arr::empty()));
+		return derived;
+	}
+
 	zv::Val toNodeCallbackScope() const { return selfValue(); }
 
 	/* $this->seededWalkScope = WeakReference::create($scope); false = pending
@@ -499,6 +514,11 @@ zv::Val pt_node_callback_scope_get_parent_scope(zend_object *scope)
 	return NodeCallbackScope(scope).getParentScope();
 }
 
+zv::Val pt_node_callback_scope_derive(zend_object *scope)
+{
+	return NodeCallbackScope(scope).derive();
+}
+
 /* }}} */
 
 /* {{{ engine ABI glue: parameter parsing + registration */
@@ -528,6 +548,11 @@ PT_MINIT_REGISTRATION(pt_register_node_callback_scope)
 	reg::Class cls("PHPStan\\Analyser\\NodeCallbackScope");
 	ptdecl::NodeCallbackScope::declareClass(cls);
 	ptdecl::NodeCallbackScope::declareProperties(cls);
+
+	cls.method(sigs::derive, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		PT_RETURN_VAL(PT_NCS_THIS.derive());
+	});
 
 	cls.method(sigs::toNodeCallbackScope, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();

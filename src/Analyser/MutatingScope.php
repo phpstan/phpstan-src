@@ -269,6 +269,24 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$this->namespace = $namespace;
 	}
 
+	/**
+	 * A copy of this scope with nothing remembered yet, for the caller to change
+	 * before publishing it. Copying the object costs a fraction of passing every
+	 * constructor argument through the scope factory again.
+	 */
+	protected function derive(): self
+	{
+		$scope = clone $this;
+		$scope->resolvedTypes = [];
+		$scope->nodeCallbackScope = null;
+		$scope->scopeOutOfFirstLevelStatement = null;
+		$scope->scopeWithPromotedNativeTypes = null;
+		$scope->phpVersion = null;
+		$scope->phpVersionExpressionTypes = [];
+
+		return $scope;
+	}
+
 	public function toNodeCallbackScope(): self
 	{
 		if ($this->nodeCallbackScope !== null) {
@@ -657,26 +675,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return $this;
 		}
 
-		return $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$expressionTypes,
-			$nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$this->currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			$this->inFunctionCallsStack,
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->expressionTypes = $expressionTypes;
+		$scope->nativeExpressionTypes = $nativeExpressionTypes;
+
+		return $scope;
 	}
 
 	/**
@@ -968,26 +971,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		bool $afterExtractCall,
 	): self
 	{
-		return $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$expressionTypes,
-			$nativeExpressionTypes,
-			$conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$inFirstLevelStatement,
-			$currentlyAssignedExpressions,
-			$currentlyAllowedUndefinedExpressions,
-			$inFunctionCallsStack,
-			$afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->expressionTypes = $expressionTypes;
+		$scope->nativeExpressionTypes = $nativeExpressionTypes;
+		$scope->conditionalExpressions = $conditionalExpressions;
+		$scope->inFirstLevelStatement = $inFirstLevelStatement;
+		$scope->currentlyAssignedExpressions = $currentlyAssignedExpressions;
+		$scope->currentlyAllowedUndefinedExpressions = $currentlyAllowedUndefinedExpressions;
+		$scope->inFunctionCallsStack = $inFunctionCallsStack;
+		$scope->afterExtractCall = $afterExtractCall;
+
+		return $scope;
 	}
 
 	/**
@@ -1639,26 +1633,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return $this->scopeWithPromotedNativeTypes;
 		}
 
-		return $this->scopeWithPromotedNativeTypes = $this->scopeFactory->create(
-			$this->context,
-			$this->declareStrictTypes,
-			$this->function,
-			$this->namespace,
-			$this->nativeExpressionTypes,
-			[],
-			[],
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->inFirstLevelStatement,
-			$this->currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			$this->inFunctionCallsStack,
-			$this->afterExtractCall,
-			$this->parentScope,
-			true,
-			templateArgumentFrame: $this->templateArgumentFrame,
-			templateArgumentConstraints: $this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->expressionTypes = $this->nativeExpressionTypes;
+		$scope->nativeExpressionTypes = [];
+		$scope->conditionalExpressions = [];
+		$scope->nativeTypesPromoted = true;
+
+		return $this->scopeWithPromotedNativeTypes = $scope;
 	}
 
 	/** @api */
@@ -1770,26 +1751,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$stack = $this->inFunctionCallsStack;
 		$stack[] = [$reflection, $parameter];
 
-		$functionScope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$this->currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			$stack,
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$functionScope = $this->derive();
+		$functionScope->inFunctionCallsStack = $stack;
 
 		if ($rememberTypes) {
 			$functionScope->resolvedTypes = $this->resolvedTypes;
@@ -1803,26 +1766,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$stack = $this->inFunctionCallsStack;
 		array_pop($stack);
 
-		$parentScope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$this->currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			$stack,
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$parentScope = $this->derive();
+		$parentScope->inFunctionCallsStack = $stack;
 
 		$parentScope->resolvedTypes = $this->resolvedTypes;
 
@@ -3215,26 +3160,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$currentlyAssignedExpressions = $this->currentlyAssignedExpressions;
 		$currentlyAssignedExpressions[$exprString] = $isPlainWrite;
 
-		$scope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			[],
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->currentlyAssignedExpressions = $currentlyAssignedExpressions;
+		$scope->inFunctionCallsStack = [];
 		$scope->resolvedTypes = $this->resolvedTypes;
 
 		return $scope;
@@ -3246,26 +3174,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$currentlyAssignedExpressions = $this->currentlyAssignedExpressions;
 		unset($currentlyAssignedExpressions[$exprString]);
 
-		$scope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			[],
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->currentlyAssignedExpressions = $currentlyAssignedExpressions;
+		$scope->inFunctionCallsStack = [];
 		$scope->resolvedTypes = $this->resolvedTypes;
 
 		return $scope;
@@ -3307,26 +3218,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$currentlyAllowedUndefinedExpressions = $this->currentlyAllowedUndefinedExpressions;
 		$currentlyAllowedUndefinedExpressions[$exprString] = true;
 
-		$scope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$this->currentlyAssignedExpressions,
-			$currentlyAllowedUndefinedExpressions,
-			[],
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->currentlyAllowedUndefinedExpressions = $currentlyAllowedUndefinedExpressions;
+		$scope->inFunctionCallsStack = [];
 		$scope->resolvedTypes = $this->resolvedTypes;
 
 		return $scope;
@@ -3338,26 +3232,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$currentlyAllowedUndefinedExpressions = $this->currentlyAllowedUndefinedExpressions;
 		unset($currentlyAllowedUndefinedExpressions[$exprString]);
 
-		$scope = $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->isInFirstLevelStatement(),
-			$this->currentlyAssignedExpressions,
-			$currentlyAllowedUndefinedExpressions,
-			[],
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		$scope = $this->derive();
+		$scope->currentlyAllowedUndefinedExpressions = $currentlyAllowedUndefinedExpressions;
+		$scope->inFunctionCallsStack = [];
 		$scope->resolvedTypes = $this->resolvedTypes;
 
 		return $scope;
@@ -3787,26 +3664,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** An unpublished copy of this scope that in-place specification may mutate. */
 	private function openSpecificationScope(): self
 	{
-		return $this->scopeFactory->create(
-			$this->context,
-			$this->isDeclareStrictTypes(),
-			$this->getFunction(),
-			$this->getNamespace(),
-			$this->expressionTypes,
-			$this->nativeExpressionTypes,
-			$this->conditionalExpressions,
-			$this->inClosureBindScopeClasses,
-			$this->anonymousFunctionReflection,
-			$this->inFirstLevelStatement,
-			$this->currentlyAssignedExpressions,
-			$this->currentlyAllowedUndefinedExpressions,
-			$this->inFunctionCallsStack,
-			$this->afterExtractCall,
-			$this->parentScope,
-			$this->nativeTypesPromoted,
-			$this->templateArgumentFrame,
-			$this->templateArgumentConstraints,
-		);
+		return $this->derive();
 	}
 
 	private function isSpecifyExpressionTypeNoop(Expr $expr, Type $type): bool
@@ -5071,26 +4929,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 		}
 
-		$result = $scope->scopeFactory->create(
-			$scope->context,
-			$scope->isDeclareStrictTypes(),
-			$scope->getFunction(),
-			$scope->getNamespace(),
-			$scope->expressionTypes,
-			$scope->nativeExpressionTypes,
-			$this->mergeConditionalExpressions($newConditionalExpressionHolders, $scope->conditionalExpressions),
-			$scope->inClosureBindScopeClasses,
-			$scope->anonymousFunctionReflection,
-			$scope->inFirstLevelStatement,
-			$scope->currentlyAssignedExpressions,
-			$scope->currentlyAllowedUndefinedExpressions,
-			$scope->inFunctionCallsStack,
-			$scope->afterExtractCall,
-			$scope->parentScope,
-			$scope->nativeTypesPromoted,
-			$scope->templateArgumentFrame,
-			$scope->templateArgumentConstraints,
-		);
+		$result = $scope->derive();
+		$result->conditionalExpressions = $this->mergeConditionalExpressions($newConditionalExpressionHolders, $scope->conditionalExpressions);
 
 		$changedExpressions = [];
 		foreach ($specifiedExpressions as $exprString => $holder) {

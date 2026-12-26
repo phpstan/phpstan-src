@@ -89,9 +89,9 @@ final class TypeSpecifierBench
 	 * 'a' === $t || 'b' === $t || ..., which PHP parses to a chain as deep as it is long.
 	 */
 	#[DataProvider(method: 'chains')]
-	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.84M', cycles: '17.43M', memory: '475.7KiB')]
-	#[ExpectedFor(dataSet: 'falsey-64', instructions: '51.91M', cycles: '72.50M', memory: '1.888MiB')]
-	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.79M', cycles: '23.79M', memory: '493.1KiB')]
+	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.44M', cycles: '16.93M', memory: '475.7KiB')]
+	#[ExpectedFor(dataSet: 'falsey-64', instructions: '50.22M', cycles: '70.48M', memory: '1.888MiB')]
+	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.39M', cycles: '23.29M', memory: '493.1KiB')]
 	#[ExpectedFor(dataSet: 'truthy-64', instructions: '96.62M', cycles: '125.1M', memory: '2.012MiB')]
 	public function benchSpecifyBooleanOrChain(string $context, int $arms): SpecifiedTypes
 	{
@@ -140,7 +140,7 @@ final class TypeSpecifierBench
 	/**
 	 * abs($i) > 0 is not one of the calls a comparison narrows, like count() or strlen().
 	 */
-	#[Expected(instructions: '146.4M', cycles: '192.7M', memory: '431.1KiB')]
+	#[Expected(instructions: '143.4M', cycles: '188.9M', memory: '431.1KiB')]
 	public function benchSpecifyComparisonWithCall(): int
 	{
 		$exprs = $this->meter->exclude(function (): array {

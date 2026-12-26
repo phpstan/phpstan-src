@@ -777,6 +777,28 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testEnumCaseArrayShapeKey(): void
+	{
+		$this->analyse([__DIR__ . '/data/enum-case-array-shape-key.php'], [
+			[
+				'PHPDoc tag @param for parameter $a contains unresolvable type.',
+				24,
+				'Type EnumCaseArrayShapeKey\Suit::Hearts cannot be used as an array shape key.',
+			],
+			[
+				'PHPDoc tag @param for parameter $a contains unresolvable type.',
+				29,
+				'Type EnumCaseArrayShapeKey\BackedSuit::Hearts cannot be used as an array shape key.',
+			],
+			[
+				'PHPDoc tag @param for parameter $a contains unresolvable type.',
+				34,
+				'Type EnumCaseArrayShapeKey\Suit::Hearts cannot be used as an array shape key.',
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return array_merge(parent::getAdditionalConfigFiles(), [

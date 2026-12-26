@@ -119,23 +119,24 @@ zend_never_inline ZEND_COLD void memberCallOnNonObject(const char *method, zval 
 	return ok;
 }
 
-/* $buildExistingChain($node): ArrayDimFetches with a dim wrapped in
- * ExistingArrayDimFetch nodes over the original sub-expressions */
-zv::Val buildExistingChain(zval *node)
+/* (twin buildExistingChain) ArrayDimFetches with a dim wrapped in
+ * ExistingArrayDimFetch nodes over the original sub-expressions, the root as
+ * the evaluated target */
+zv::Val buildExistingChain(zval *assignHandler, zval *nodeScopeResolver, zval *node, zval *scope, zval *storage)
 {
 	bool error = false;
 	if (!ptsh::isInstanceOf(node, PT_CLASS_ARRAY_DIM_FETCH, error)) {
 		if (UNEXPECTED(error)) return zv::Val();
-		return zv::Val::copyOf(zv::Ref(node));
+		return pt_assign_handler_create_evaluated_target(assignHandler, nodeScopeResolver, node, scope, storage);
 	}
 	zval *dim = ptsh::readNodeProperty(pt_uh_array_dim_fetch_dim_site, node, PT_LC("dim"));
 	if (UNEXPECTED(dim == NULL)) return zv::Val();
-	if (Z_TYPE_P(dim) == IS_NULL) return zv::Val::copyOf(zv::Ref(node));
+	if (Z_TYPE_P(dim) == IS_NULL) return pt_assign_handler_create_evaluated_target(assignHandler, nodeScopeResolver, node, scope, storage);
 	zval *var = ptsh::readNodeProperty(pt_uh_array_dim_fetch_var_site, node, PT_LC("var"));
 	if (UNEXPECTED(var == NULL)) return zv::Val();
 	zv::Val varHold = zv::Val::copyOf(zv::Ref(var));
 	zv::Val chain;
-	pt_engine_with_stack([&]() { chain = buildExistingChain(varHold.raw()); });
+	pt_engine_with_stack([&]() { chain = buildExistingChain(assignHandler, nodeScopeResolver, varHold.raw(), scope, storage); });
 	if (UNEXPECTED(chain.isUndef())) return zv::Val();
 	dim = ptsh::readNodeProperty(pt_uh_array_dim_fetch_dim_site, node, PT_LC("dim"));
 	if (UNEXPECTED(dim == NULL)) return zv::Val();
@@ -436,7 +437,7 @@ private:
 		varVar = ptsh::readNodeProperty(pt_uh_array_dim_fetch_var_site, var, PT_LC("var"));
 		if (UNEXPECTED(varVar == NULL)) return false;
 		zv::Val chainRoot = zv::Val::copyOf(zv::Ref(varVar));
-		zv::Val clonedVar = buildExistingChain(chainRoot.raw());
+		zv::Val clonedVar = buildExistingChain(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, chainRoot.raw(), state.scope.raw(), storage);
 		if (UNEXPECTED(clonedVar.isUndef())) return false;
 		zval *dim = ptsh::readNodeProperty(pt_uh_array_dim_fetch_dim_site, var, PT_LC("dim"));
 		if (UNEXPECTED(dim == NULL)) return false;

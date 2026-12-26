@@ -645,7 +645,7 @@ final class AssignHandler implements ExprHandler
 	 * The already walked target, with the parts that another walk on the given
 	 * scope would evaluate differently replaced by the types they had.
 	 */
-	private function createEvaluatedTarget(NodeScopeResolver $nodeScopeResolver, Expr $target, MutatingScope $scope, ExpressionResultStorage $storage): Expr
+	public function createEvaluatedTarget(NodeScopeResolver $nodeScopeResolver, Expr $target, MutatingScope $scope, ExpressionResultStorage $storage): Expr
 	{
 		if ($target instanceof Variable) {
 			if (is_string($target->name)) {

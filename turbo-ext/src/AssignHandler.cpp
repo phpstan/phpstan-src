@@ -5767,6 +5767,13 @@ zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeR
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("processvirtualassign"), 8, argv);
 }
 
+zv::Val pt_assign_handler_create_evaluated_target(zval *handler, zval *nodeScopeResolver, zval *target, zval *scope, zval *storage)
+{
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).createEvaluatedTarget(nodeScopeResolver, target, scope, storage);
+	zv::Args argv{nodeScopeResolver, target, scope, storage};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("createevaluatedtarget"), 4, argv);
+}
+
 zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback)
 {
 	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler(Z_OBJ_P(handler)).processByRefArgumentWrite(nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback);
@@ -5855,6 +5862,17 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 			Z_PARAM_ZVAL(nodeCallback)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).processByRefArgumentWrite(nodeScopeResolver, scope, storage, stmt, argValue, writtenType, nodeCallback));
+	});
+
+	cls.method(sigs::createEvaluatedTarget, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *nodeScopeResolver, *target, *scope, *storage;
+		ZEND_PARSE_PARAMETERS_START(4, 4)
+			Z_PARAM_OBJECT(nodeScopeResolver)
+			Z_PARAM_OBJECT(target)
+			Z_PARAM_OBJECT(scope)
+			Z_PARAM_OBJECT(storage)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(AssignHandler(Z_OBJ_P(ZEND_THIS)).createEvaluatedTarget(nodeScopeResolver, target, scope, storage));
 	});
 
 	cls.method(sigs::processVirtualAssign, [](INTERNAL_FUNCTION_PARAMETERS) {

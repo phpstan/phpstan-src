@@ -32,4 +32,12 @@ class Foo
 		}
 	}
 
+	public function changedInBody(): void
+	{
+		$continue = false;
+		while ($continue) {
+			$continue = rand(0, 1) === 1;
+		}
+	}
+
 }

@@ -117,6 +117,19 @@ final class BinaryOpHandler implements ExprHandler
 		}
 		$scope = $rightResult->getScope();
 
+		// PHP reads a variable operand when the operator runs, after the right side
+		// changed it, and evaluates any other operand where it is written
+		$operandScope = $leftResult->getScope();
+		$leftOperandResult = $leftResult;
+		// the rules of the operator ask for its operands on the scope before it
+		if ($expr->left instanceof Variable && is_string($expr->left->name) && $scope !== $operandScope) {
+			$leftOperandResult = $leftResult->atAskPosition($scope);
+			$nodeScopeResolver->storeExpressionResult($storage, $expr->left, $leftOperandResult->asEvaluatedFrom($beforeScope));
+		}
+		if (!$rightResult->askScopeVariableStateMatches($beforeScope, false, true)) {
+			$nodeScopeResolver->storeExpressionResult($storage, $expr->right, $rightResult->asEvaluatedFrom($beforeScope));
+		}
+
 		$leftArgResult = $this->identicalNarrowingHelper->captureFirstArgResult($expr->left, $storage);
 		$rightArgResult = $this->identicalNarrowingHelper->captureFirstArgResult($expr->right, $storage);
 		// the comparison specify logic reads these operand subexpressions (count()
@@ -143,38 +156,33 @@ final class BinaryOpHandler implements ExprHandler
 			$specifySubResults[spl_object_id($specifySubExpr)] = $specifySubResult;
 		}
 
-		$typeCallback = function (bool $nativeTypesPromoted) use ($expr, $leftResult, $rightResult, $nodeScopeResolver, $beforeScope): Type {
+		$typeCallback = function (bool $nativeTypesPromoted) use ($expr, $leftOperandResult, $rightResult, $nodeScopeResolver, $beforeScope, $operandScope): Type {
 			// the comparison helpers (resolveEqualType / RicherScopeGetTypeHelper)
 			// read the operand types off the evaluation scope - native-promote it
 			// here so the native flavour is honoured.
-			$scope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
+			$scope = $nativeTypesPromoted ? $operandScope->doNotTreatPhpDocTypesAsCertain() : $operandScope;
 			// the operands were processed during processExpr; read their already
 			// computed results instead of re-walking via Scope::getType().
 			// Synthetic nodes the resolver builds (e.g. getDivType's Mod) are
 			// priced on demand by the same helper.
-			$getType = static function (Expr $e) use ($expr, $leftResult, $rightResult, $nativeTypesPromoted, $beforeScope, $nodeScopeResolver): Type {
-				// getTypeOnScope re-prices narrowable operands against this
-				// result's OWN beforeScope: for the main walk that is the walk
-				// position (identical to getType()), but for an on-demand walk
-				// of a synthetic (a rule asking about Identical($x, ...) on an
-				// arm-narrowed scope) it is the asking scope, whose tracked
-				// narrowing the stored operand results predate
-				$flavouredScope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
-				// operands are re-priced from this result's own beforeScope:
+			$getType = static function (Expr $e) use ($expr, $leftOperandResult, $rightResult, $nativeTypesPromoted, $scope, $beforeScope, $nodeScopeResolver): Type {
+				// operands are re-priced on the scope they were evaluated on:
 				// for the main walk that is the walk position, but for an
 				// on-demand walk of a synthetic (a rule asking about
 				// Identical($x, ...) on an arm-narrowed scope) it carries
 				// narrowing the stored operand results predate
 				if ($e === $expr->left) {
-					return $leftResult->getTypeOnScope($flavouredScope, $nativeTypesPromoted);
+					return $leftOperandResult->getTypeOnScope($scope, $nativeTypesPromoted);
 				}
 				if ($e === $expr->right) {
-					return $rightResult->getTypeOnScope($flavouredScope, $nativeTypesPromoted);
+					return $rightResult->getTypeOnScope($scope, $nativeTypesPromoted);
 				}
 
 				// InitializerExprTypeResolver also asks about synthetic composed
 				// nodes (e.g. Mod($left, $right) for the int-division check) -
-				// price those
+				// price those, evaluating the operands again
+				$flavouredScope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
+
 				return $nodeScopeResolver->processSyntheticOnDemand($e, $flavouredScope)->getTypeOnScope($flavouredScope, $flavouredScope->nativeTypesPromoted);
 			};
 
@@ -200,14 +208,14 @@ final class BinaryOpHandler implements ExprHandler
 			}
 
 			if ($expr instanceof BinaryOp\Equal) {
-				return $this->resolveEqualType($scope, $expr, $leftResult, $rightResult);
+				return $this->resolveEqualType($scope, $expr, $leftOperandResult, $rightResult);
 			}
 
 			if ($expr instanceof BinaryOp\NotEqual) {
 				// negation of the Equal result - direct computation avoids
 				// synthesizing a BooleanNot node (which would route through
 				// on-demand re-processing once BooleanNot is migrated)
-				$equalType = $this->resolveEqualType($scope, new BinaryOp\Equal($expr->left, $expr->right), $leftResult, $rightResult)->toBoolean();
+				$equalType = $this->resolveEqualType($scope, new BinaryOp\Equal($expr->left, $expr->right), $leftOperandResult, $rightResult)->toBoolean();
 				if ($equalType->isTrue()->yes()) {
 					return new ConstantBooleanType(false);
 				}
@@ -296,8 +304,10 @@ final class BinaryOpHandler implements ExprHandler
 
 			throw new ShouldNotHappenException(sprintf('Unhandled %s', get_class($expr)));
 		};
-		$specifyTypesCallback = function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $leftResult, $rightResult, $nodeScopeResolver, $beforeScope, $specifySubResults, $leftArgResult, $rightArgResult, $typeCallback): SpecifiedTypes {
-			$scope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
+		$specifyTypesCallback = function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($expr, $leftOperandResult, $rightResult, $nodeScopeResolver, $beforeScope, $operandScope, $specifySubResults, $leftArgResult, $rightArgResult, $typeCallback): SpecifiedTypes {
+			$scope = $nativeTypesPromoted ? $operandScope->doNotTreatPhpDocTypesAsCertain() : $operandScope;
+			// another comparison of the same operands evaluates them again
+			$comparisonScope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 			if ($expr instanceof BinaryOp\Identical || $expr instanceof BinaryOp\NotIdentical) {
 				// `!==` narrowing is the `===` narrowing in the negated context -
 				// no synthetic Identical node. A null context never negates.
@@ -309,7 +319,7 @@ final class BinaryOpHandler implements ExprHandler
 					$nodeScopeResolver,
 					$expr->left,
 					$expr->right,
-					$leftResult,
+					$leftOperandResult,
 					$rightResult,
 					$expr instanceof BinaryOp\NotIdentical ? $context->negate() : $context,
 					// the narrowing composes on the evaluation scope; only the
@@ -350,7 +360,7 @@ final class BinaryOpHandler implements ExprHandler
 					$nodeScopeResolver,
 					$expr->left,
 					$expr->right,
-					$leftResult,
+					$leftOperandResult,
 					$rightResult,
 					$expr instanceof BinaryOp\NotEqual ? $context->negate() : $context,
 					$scope,
@@ -392,7 +402,7 @@ final class BinaryOpHandler implements ExprHandler
 					}
 
 					return $this->defaultNarrowingHelper->specifyTypesForNode(
-						$scope,
+						$comparisonScope,
 						$inverseOperator,
 						$context->negate(),
 					)->setRootExpr($expr);
@@ -404,9 +414,9 @@ final class BinaryOpHandler implements ExprHandler
 				// already computed results instead of re-walking via
 				// Scope::getType(). Their subexpressions (e.g. count() arguments)
 				// were also processed and are read from the stored result.
-				$getType = static function (Expr $e) use ($expr, $leftResult, $rightResult, $scope, $specifySubResults, $nativeTypesPromoted): Type {
+				$getType = static function (Expr $e) use ($expr, $leftOperandResult, $rightResult, $scope, $specifySubResults, $nativeTypesPromoted): Type {
 					if ($e === $expr->left) {
-						return $nativeTypesPromoted ? $leftResult->getNativeType() : $leftResult->getType();
+						return $nativeTypesPromoted ? $leftOperandResult->getNativeType() : $leftOperandResult->getType();
 					}
 					if ($e === $expr->right) {
 						return $nativeTypesPromoted ? $rightResult->getNativeType() : $rightResult->getType();
@@ -696,11 +706,11 @@ final class BinaryOpHandler implements ExprHandler
 			}
 
 			if ($expr instanceof BinaryOp\Greater) {
-				return $this->defaultNarrowingHelper->specifyTypesForNode($scope, new BinaryOp\Smaller($expr->right, $expr->left), $context)->setRootExpr($expr);
+				return $this->defaultNarrowingHelper->specifyTypesForNode($comparisonScope, new BinaryOp\Smaller($expr->right, $expr->left), $context)->setRootExpr($expr);
 			}
 
 			if ($expr instanceof BinaryOp\GreaterOrEqual) {
-				return $this->defaultNarrowingHelper->specifyTypesForNode($scope, new BinaryOp\SmallerOrEqual($expr->right, $expr->left), $context)->setRootExpr($expr);
+				return $this->defaultNarrowingHelper->specifyTypesForNode($comparisonScope, new BinaryOp\SmallerOrEqual($expr->right, $expr->left), $context)->setRootExpr($expr);
 			}
 
 			return $this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context);
@@ -716,13 +726,13 @@ final class BinaryOpHandler implements ExprHandler
 			throwPoints: $throwPoints,
 			impurePoints: $impurePoints,
 			typeCallback: $typeCallback,
-			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($specifyTypesCallback, $expr, $leftResult, $rightResult, $beforeScope): SpecifiedTypes {
+			specifyTypesCallback: function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use ($specifyTypesCallback, $expr, $leftOperandResult, $rightResult, $operandScope): SpecifiedTypes {
 				$specifiedTypes = $specifyTypesCallback($context, $nativeTypesPromoted);
-				$scope = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
+				$scope = $nativeTypesPromoted ? $operandScope->doNotTreatPhpDocTypesAsCertain() : $operandScope;
 
-				$specifiedTypes = $this->specifyRememberedComparisonForms($specifiedTypes, $scope, $expr, $leftResult, $rightResult, $context);
+				$specifiedTypes = $this->specifyRememberedComparisonForms($specifiedTypes, $scope, $expr, $leftOperandResult, $rightResult, $context);
 
-				return $this->rememberRelationalFact($specifiedTypes, $expr, $leftResult, $rightResult, $context, $nativeTypesPromoted);
+				return $this->rememberRelationalFact($specifiedTypes, $expr, $leftOperandResult, $rightResult, $context, $nativeTypesPromoted);
 			},
 			dependencies: Dependencies::merge($leftResult->getDependencies(), $rightResult->getDependencies()),
 		);

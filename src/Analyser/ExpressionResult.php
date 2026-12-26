@@ -945,6 +945,39 @@ final class ExpressionResult
 	}
 
 	/**
+	 * This result with the types it has now for an ask on the given scope, on
+	 * which another walk would evaluate the expression differently: the right
+	 * side of `$i++ + $i` for an ask on the scope before the left side.
+	 */
+	public function asEvaluatedFrom(MutatingScope $beforeScope): self
+	{
+		return new self(
+			expressionTypeResolverExtensions: $this->expressionTypeResolverExtensions,
+			defaultNarrowingHelper: $this->defaultNarrowingHelper,
+			scope: $this->scope,
+			beforeScope: $beforeScope,
+			expr: $this->expr,
+			hasYield: $this->hasYield,
+			isAlwaysTerminating: $this->isAlwaysTerminating,
+			throwPoints: $this->throwPoints,
+			impurePoints: $this->impurePoints,
+			typeCallback: null,
+			specifyTypesCallback: $this->specifyTypesCallback,
+			containsNullsafe: $this->containsNullsafe,
+			issetabilityDescriptor: $this->issetabilityDescriptor,
+			createTypesCallback: $this->createTypesCallback,
+			type: $this->getType(),
+			nativeType: $this->getNativeType(),
+			argsResult: $this->argsResult,
+			variableFlow: $this->variableFlow,
+			specifiedTypes: $this->specifiedTypes,
+			extensionsDeclined: $this->extensionsDeclined,
+			readVariableNames: $this->readVariableNames,
+			dependencies: $this->dependencies,
+		);
+	}
+
+	/**
 	 * @return list<string>
 	 */
 	private function getReadVariableNames(): array

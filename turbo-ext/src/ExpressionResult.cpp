@@ -804,6 +804,40 @@ public:
 		return newSelf(a);
 	}
 
+	/* Mirrors asEvaluatedFrom(). */
+	zv::Val asEvaluatedFrom(zval *beforeScope)
+	{
+		zv::Val type = getType();
+		if (UNEXPECTED(type.isUndef())) return zv::Val();
+		zv::Val nativeType = getNativeType();
+		if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+
+		ConstructorArgs a;
+		a.expressionTypeResolverExtensions = slot(slots::expressionTypeResolverExtensions);
+		a.defaultNarrowingHelper = slot(slots::defaultNarrowingHelper);
+		a.scope = slot(slots::scope);
+		a.beforeScope = beforeScope;
+		a.expr = slot(slots::expr);
+		a.hasYield = boolSlot(slots::hasYield);
+		a.isAlwaysTerminating = boolSlot(slots::isAlwaysTerminating);
+		a.throwPoints = slot(slots::throwPoints);
+		a.impurePoints = slot(slots::impurePoints);
+		a.typeCallback = NULL;
+		a.specifyTypesCallback = slot(slots::specifyTypesCallback);
+		a.containsNullsafe = boolSlot(slots::containsNullsafe);
+		a.issetabilityDescriptor = argOf(slot(slots::issetabilityDescriptor));
+		a.createTypesCallback = argOf(slot(slots::createTypesCallback));
+		a.type = type.raw();
+		a.nativeType = nativeType.raw();
+		a.argsResult = argOf(slot(slots::argsResult));
+		a.variableFlow = argOf(slot(slots::variableFlow));
+		a.specifiedTypes = slot(slots::specifiedTypes);
+		a.extensionsDeclined = boolSlot(slots::extensionsDeclined);
+		a.readVariableNames = argOf(slot(slots::readVariableNames));
+		a.dependencies = argOf(slot(slots::dependencies));
+		return newSelf(a);
+	}
+
 	/* Mirrors onNonNullabilityDevicedScopes(). */
 	zv::Val onNonNullabilityDevicedScopes(zval *beforeScope, zval *scope) const
 	{
@@ -1396,6 +1430,12 @@ zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope)
 	return pt_type_call(Z_OBJ_P(result), PT_LC("ataskposition"), 1, scope);
 }
 
+zv::Val pt_expression_result_as_evaluated_from(zval *result, zval *beforeScope)
+{
+	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).asEvaluatedFrom(beforeScope);
+	return pt_type_call(Z_OBJ_P(result), PT_LC("asevaluatedfrom"), 1, beforeScope);
+}
+
 zv::Val pt_expression_result_on_non_nullability_deviced_scopes(zval *result, zval *beforeScope, zval *scope)
 {
 	if (isNativeResult(result)) return ExpressionResult(Z_OBJ_P(result)).onNonNullabilityDevicedScopes(beforeScope, scope);
@@ -1967,6 +2007,12 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		zval *scope;
 		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
 		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).atAskPosition(scope));
+	});
+
+	cls.method(sigs::asEvaluatedFrom, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *beforeScope;
+		if (!zp::parse<zp::Obj>(execute_data, beforeScope)) RETURN_THROWS();
+		PT_ER_RETURN(ExpressionResult(Z_OBJ_P(ZEND_THIS)).asEvaluatedFrom(beforeScope));
 	});
 
 	cls.method(sigs::onNonNullabilityDevicedScopes, [](INTERNAL_FUNCTION_PARAMETERS) {

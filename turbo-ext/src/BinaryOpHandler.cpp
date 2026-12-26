@@ -571,6 +571,40 @@ public:
 		zval *resultScope = pt_expression_result_scope(rightResult.raw(), resultScopeHold);
 		if (UNEXPECTED(resultScope == NULL)) return zv::Val();
 
+		// PHP reads a variable operand when the operator runs, after the right side
+		// changed it, and evaluates any other operand where it is written
+		zv::Val operandScopeHold;
+		zval *operandScope = pt_expression_result_scope(leftResult.raw(), operandScopeHold);
+		if (UNEXPECTED(operandScope == NULL)) return zv::Val();
+		zv::Val leftOperandResult = zv::Val::copyOf(leftResult.ref());
+		// the rules of the operator ask for its operands on the scope before it
+		if (Z_OBJ_P(resultScope) != Z_OBJ_P(operandScope)) {
+			left = ptoh::binaryOpLeft(expr);
+			if (UNEXPECTED(left == NULL)) return zv::Val();
+			int leftIsVariable = ptoh::isInstance(left, PT_CLASS_VARIABLE);
+			if (UNEXPECTED(leftIsVariable < 0)) return zv::Val();
+			if (leftIsVariable) {
+				zval *leftName = ptoh::operand(pt_boh_variable_name, left);
+				if (UNEXPECTED(leftName == NULL)) return zv::Val();
+				if (Z_TYPE_P(leftName) == IS_STRING) {
+					leftOperandResult = pt_expression_result_at_ask_position(leftResult.raw(), resultScope);
+					if (UNEXPECTED(leftOperandResult.isUndef())) return zv::Val();
+					zv::Val storedLeftResult = pt_expression_result_as_evaluated_from(leftOperandResult.raw(), beforeScope);
+					if (UNEXPECTED(storedLeftResult.isUndef())) return zv::Val();
+					if (UNEXPECTED(!pt_node_scope_resolver_store_expression_result(nodeScopeResolver, storage, left, storedLeftResult.raw()))) return zv::Val();
+				}
+			}
+		}
+		bool rightStateMatches;
+		if (UNEXPECTED(!pt_expression_result_ask_scope_variable_state_matches(rightResult.raw(), beforeScope, false, rightStateMatches, true))) return zv::Val();
+		if (!rightStateMatches) {
+			zv::Val storedRightResult = pt_expression_result_as_evaluated_from(rightResult.raw(), beforeScope);
+			if (UNEXPECTED(storedRightResult.isUndef())) return zv::Val();
+			right = ptoh::binaryOpRight(expr);
+			if (UNEXPECTED(right == NULL)) return zv::Val();
+			if (UNEXPECTED(!pt_node_scope_resolver_store_expression_result(nodeScopeResolver, storage, right, storedRightResult.raw()))) return zv::Val();
+		}
+
 		zval *identicalNarrowingHelper = OBJ_PROP_NUM(self, slots::identicalNarrowingHelper);
 		left = ptoh::binaryOpLeft(expr);
 		if (UNEXPECTED(left == NULL)) return zv::Val();
@@ -588,7 +622,7 @@ public:
 		zv::Val specifySubResults = zv::Val(zv::Arr::empty());
 		if (UNEXPECTED(!captureSpecifySubResults(expr, storage, specifySubResults))) return zv::Val();
 
-		zv::Val typeCallback = pt_native_closure(&typeCallbackBody, self, expr, leftResult.raw(), rightResult.raw(), nodeScopeResolver, beforeScope);
+		zv::Val typeCallback = pt_native_closure(&typeCallbackBody, self, expr, leftOperandResult.raw(), rightResult.raw(), nodeScopeResolver, beforeScope, operandScope);
 
 		zv::Val variableFlow;
 		{
@@ -608,7 +642,7 @@ public:
 		if (UNEXPECTED(!pt_expression_result_is_always_terminating(leftResult.raw(), isAlwaysTerminating))) return zv::Val();
 		if (!isAlwaysTerminating && UNEXPECTED(!pt_expression_result_is_always_terminating(rightResult.raw(), isAlwaysTerminating))) return zv::Val();
 
-		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, leftResult.raw(), rightResult.raw(), nodeScopeResolver, beforeScope, specifySubResults.raw(), leftArgResult.raw(), rightArgResult.raw(), typeCallback.raw());
+		zv::Val specifyTypesCallback = pt_native_closure(&specifyTypesCallbackBody, self, expr, leftOperandResult.raw(), rightResult.raw(), nodeScopeResolver, beforeScope, specifySubResults.raw(), leftArgResult.raw(), rightArgResult.raw(), typeCallback.raw(), operandScope);
 		zv::Val leftDependenciesHold, rightDependenciesHold;
 		zval *leftDependencies = pt_expression_result_dependencies(leftResult.raw(), leftDependenciesHold);
 		if (UNEXPECTED(leftDependencies == NULL)) return zv::Val();
@@ -1143,27 +1177,23 @@ private:
 	/* {{{ the typeCallback */
 
 	/* the $getType closure's body: $e's type — the left / right operand's
-	 * result re-priced on the result's own (flavoured) beforeScope, a
+	 * result re-priced on the (flavoured) scope they were evaluated on, a
 	 * synthetic node priced on demand */
-	static zv::Val operandType(zval *expr, zval *leftResult, zval *rightResult, bool nativeTypesPromoted, zval *beforeScope, zval *nodeScopeResolver, zval *e)
+	static zv::Val operandType(zval *expr, zval *leftResult, zval *rightResult, bool nativeTypesPromoted, zval *scope, zval *beforeScope, zval *nodeScopeResolver, zval *e)
 	{
-		zv::Val flavouredHold;
-		zval *flavouredScope = beforeScope;
-		if (nativeTypesPromoted) {
-			flavouredHold = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(beforeScope));
-			if (UNEXPECTED(flavouredHold.isUndef())) return zv::Val();
-			flavouredScope = flavouredHold.raw();
-		}
 		zval *left = ptoh::binaryOpLeft(expr);
 		if (UNEXPECTED(left == NULL)) return zv::Val();
-		if (Z_OBJ_P(e) == Z_OBJ_P(left)) return pt_expression_result_get_type_on_scope(leftResult, flavouredScope, nativeTypesPromoted);
+		if (Z_OBJ_P(e) == Z_OBJ_P(left)) return pt_expression_result_get_type_on_scope(leftResult, scope, nativeTypesPromoted);
 		zval *right = ptoh::binaryOpRight(expr);
 		if (UNEXPECTED(right == NULL)) return zv::Val();
-		if (Z_OBJ_P(e) == Z_OBJ_P(right)) return pt_expression_result_get_type_on_scope(rightResult, flavouredScope, nativeTypesPromoted);
+		if (Z_OBJ_P(e) == Z_OBJ_P(right)) return pt_expression_result_get_type_on_scope(rightResult, scope, nativeTypesPromoted);
 
 		// InitializerExprTypeResolver also asks about synthetic composed
 		// nodes (e.g. Mod($left, $right) for the int-division check) -
-		// price those
+		// price those, evaluating the operands again
+		zv::Val flavouredHold;
+		zval *flavouredScope = flavoured(beforeScope, nativeTypesPromoted, flavouredHold);
+		if (UNEXPECTED(flavouredScope == NULL)) return zv::Val();
 		zv::Val synthetic = pt_node_scope_resolver_process_synthetic_on_demand(nodeScopeResolver, e, flavouredScope);
 		if (UNEXPECTED(synthetic.isUndef())) return zv::Val();
 		bool flavouredPromoted;
@@ -1175,8 +1205,17 @@ private:
 		return pt_expression_result_get_type_on_scope(synthetic.raw(), flavouredScope, flavouredPromoted);
 	}
 
-	/* static function (Expr $e) use ($expr, $leftResult, $rightResult,
-	 * $nativeTypesPromoted, $beforeScope, $nodeScopeResolver): Type — the
+	/* $nativeTypesPromoted ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope;
+	 * NULL = pending exception */
+	static zval *flavoured(zval *scope, bool nativeTypesPromoted, zv::Val &hold)
+	{
+		if (!nativeTypesPromoted) return scope;
+		hold = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope));
+		return UNEXPECTED(hold.isUndef()) ? NULL : hold.raw();
+	}
+
+	/* static function (Expr $e) use ($expr, $leftOperandResult, $rightResult,
+	 * $nativeTypesPromoted, $scope, $beforeScope, $nodeScopeResolver): Type — the
 	 * $getType InitializerExprTypeResolver calls synchronously, over the
 	 * typeCallback's frame */
 	struct OperandTypeFrame
@@ -1185,6 +1224,7 @@ private:
 		zval *leftResult;
 		zval *rightResult;
 		bool nativeTypesPromoted;
+		zval *scope;
 		zval *beforeScope;
 		zval *nodeScopeResolver;
 	};
@@ -1198,7 +1238,7 @@ private:
 			zend_type_error("%s(): Argument #1 ($e) must be of type PhpParser\\Node\\Expr, %s given", closureName, zend_zval_value_name(e));
 			return zv::Val();
 		}
-		return operandType(frame->expr, frame->leftResult, frame->rightResult, frame->nativeTypesPromoted, frame->beforeScope, frame->nodeScopeResolver, e);
+		return operandType(frame->expr, frame->leftResult, frame->rightResult, frame->nativeTypesPromoted, frame->scope, frame->beforeScope, frame->nodeScopeResolver, e);
 	}
 
 	/* the $getType as a PHP callable that outlives the call (the resolver
@@ -1207,23 +1247,24 @@ private:
 	static zv::Val operandTypeCallable(void *data)
 	{
 		OperandTypeFrame *frame = static_cast<OperandTypeFrame *>(data);
-		zval getTypeCaptures[6];
+		zval getTypeCaptures[7];
 		ZVAL_COPY_VALUE(&getTypeCaptures[0], frame->expr);
 		ZVAL_COPY_VALUE(&getTypeCaptures[1], frame->leftResult);
 		ZVAL_COPY_VALUE(&getTypeCaptures[2], frame->rightResult);
 		ZVAL_BOOL(&getTypeCaptures[3], frame->nativeTypesPromoted);
-		ZVAL_COPY_VALUE(&getTypeCaptures[4], frame->beforeScope);
-		ZVAL_COPY_VALUE(&getTypeCaptures[5], frame->nodeScopeResolver);
-		return pt_native_closure_new(&getTypeBody, 6, getTypeCaptures);
+		ZVAL_COPY_VALUE(&getTypeCaptures[4], frame->scope);
+		ZVAL_COPY_VALUE(&getTypeCaptures[5], frame->beforeScope);
+		ZVAL_COPY_VALUE(&getTypeCaptures[6], frame->nodeScopeResolver);
+		return pt_native_closure_new(&getTypeBody, 7, getTypeCaptures);
 	}
 
-	/* static function (Expr $e) use ($expr, $leftResult, $rightResult,
-	 * $nativeTypesPromoted, $beforeScope, $nodeScopeResolver): Type —
+	/* static function (Expr $e) use ($expr, $leftOperandResult, $rightResult,
+	 * $nativeTypesPromoted, $scope, $beforeScope, $nodeScopeResolver): Type —
 	 * captures in that order */
 	static void getTypeBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(!ptoh::requireArgs(argc, 1, closureName))) return;
-		OperandTypeFrame frame{&captures[0], &captures[1], &captures[2], Z_TYPE(captures[3]) == IS_TRUE, &captures[4], &captures[5]};
+		OperandTypeFrame frame{&captures[0], &captures[1], &captures[2], Z_TYPE(captures[3]) == IS_TRUE, &captures[4], &captures[5], &captures[6]};
 		zval *e = &argv[0];
 		ZVAL_DEREF(e);
 		zv::Val type = operandTypeCallback(&frame, e);
@@ -1231,10 +1272,9 @@ private:
 		type.intoReturnValue(return_value);
 	}
 
-	/* function (bool $nativeTypesPromoted) use ($expr, $leftResult,
-	 * $rightResult, $nodeScopeResolver, $beforeScope): Type — captures:
-	 * $this, $expr, $leftResult, $rightResult, $nodeScopeResolver,
-	 * $beforeScope */
+	/* function (bool $nativeTypesPromoted) use ($expr, $leftOperandResult,
+	 * $rightResult, $nodeScopeResolver, $beforeScope, $operandScope): Type —
+	 * captures: $this and those, in that order */
 	static void typeCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(!ptoh::requireArgs(argc, 1, closureName))) return;
@@ -1252,18 +1292,15 @@ private:
 		zval *rightResult = &captures[3];
 		zval *nodeScopeResolver = &captures[4];
 		zval *beforeScope = &captures[5];
+		zval *operandScope = &captures[6];
 
 		// the comparison helpers (resolveEqualType / RicherScopeGetTypeHelper)
 		// read the operand types off the evaluation scope - native-promote it
 		// here so the native flavour is honoured.
 		zv::Val scopeHold;
-		zval *scope = beforeScope;
-		if (nativeTypesPromoted) {
-			scopeHold = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(beforeScope));
-			if (UNEXPECTED(scopeHold.isUndef())) return zv::Val();
-			scope = scopeHold.raw();
-		}
-		auto getType = [&](zval *e) { return operandType(expr, leftResult, rightResult, nativeTypesPromoted, beforeScope, nodeScopeResolver, e); };
+		zval *scope = flavoured(operandScope, nativeTypesPromoted, scopeHold);
+		if (UNEXPECTED(scope == NULL)) return zv::Val();
+		auto getType = [&](zval *e) { return operandType(expr, leftResult, rightResult, nativeTypesPromoted, scope, beforeScope, nodeScopeResolver, e); };
 
 		int kind = kindOf(expr);
 		if (UNEXPECTED(kind < 0)) return zv::Val();
@@ -1369,7 +1406,7 @@ private:
 				return zv::Val();
 			}
 			default: {
-				OperandTypeFrame frame{expr, leftResult, rightResult, nativeTypesPromoted, beforeScope, nodeScopeResolver};
+				OperandTypeFrame frame{expr, leftResult, rightResult, nativeTypesPromoted, scope, beforeScope, nodeScopeResolver};
 				pt_ietr_get_type getTypeCallback{&operandTypeCallback, &frame, &operandTypeCallable};
 				return operatorType(OBJ_PROP_NUM(self, slots::initializerExprTypeResolver), (uint8_t) kind, left, right, getTypeCallback);
 			}
@@ -1408,9 +1445,9 @@ private:
 	/* {{{ the specifyTypesCallback */
 
 	/* function (TypeSpecifierContext $context, bool $nativeTypesPromoted) use
-	 * ($expr, $leftResult, $rightResult, $nodeScopeResolver, $beforeScope,
-	 * $specifySubResults, $leftArgResult, $rightArgResult, $typeCallback):
-	 * SpecifiedTypes — captures: $this and those, in that order */
+	 * ($expr, $leftOperandResult, $rightResult, $nodeScopeResolver, $beforeScope,
+	 * $specifySubResults, $leftArgResult, $rightArgResult, $typeCallback,
+	 * $operandScope): SpecifiedTypes — captures: $this and those, in that order */
 	static void specifyTypesCallbackBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
 	{
 		if (UNEXPECTED(!ptoh::requireArgs(argc, 2, closureName))) return;
@@ -1419,12 +1456,8 @@ private:
 		zv::Val specifiedTypes = handler.specifyTypes(captures, &argv[0], nativeTypesPromoted);
 		if (UNEXPECTED(specifiedTypes.isUndef())) return;
 		zv::Val scopeHold;
-		zval *scope = &captures[5];
-		if (nativeTypesPromoted) {
-			scopeHold = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope));
-			if (UNEXPECTED(scopeHold.isUndef())) return;
-			scope = scopeHold.raw();
-		}
+		zval *scope = flavoured(&captures[10], nativeTypesPromoted, scopeHold);
+		if (UNEXPECTED(scope == NULL)) return;
 		specifiedTypes = handler.specifyRememberedComparisonForms(std::move(specifiedTypes), scope, &captures[1], &captures[2], &captures[3], &argv[0]);
 		if (UNEXPECTED(specifiedTypes.isUndef())) return;
 		specifiedTypes = handler.rememberRelationalFact(std::move(specifiedTypes), &captures[1], &captures[2], &captures[3], &argv[0], nativeTypesPromoted);
@@ -1445,12 +1478,8 @@ private:
 		zval *defaultNarrowingHelper = OBJ_PROP_NUM(self, slots::defaultNarrowingHelper);
 
 		zv::Val scopeHold;
-		zval *scope = beforeScope;
-		if (nativeTypesPromoted) {
-			scopeHold = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(beforeScope));
-			if (UNEXPECTED(scopeHold.isUndef())) return zv::Val();
-			scope = scopeHold.raw();
-		}
+		zval *scope = flavoured(&captures[10], nativeTypesPromoted, scopeHold);
+		if (UNEXPECTED(scope == NULL)) return zv::Val();
 		int kind = kindOf(expr);
 		if (UNEXPECTED(kind < 0)) return zv::Val();
 		switch (kind) {
@@ -1508,7 +1537,11 @@ private:
 				zv::Args nodeArgv{right, left};
 				zv::Val swapped = pt_type_new(kind == KIND_GREATER ? PT_CLASS_SMALLER_EXPR : PT_CLASS_SMALLER_OR_EQUAL_EXPR, 2, nodeArgv);
 				if (UNEXPECTED(swapped.isUndef())) return zv::Val();
-				return setRootExpr(pt_default_narrowing_helper_specify_types_for_node(defaultNarrowingHelper, scope, swapped.raw(), context), expr);
+				// another comparison of the same operands evaluates them again
+				zv::Val comparisonHold;
+				zval *comparisonScope = flavoured(beforeScope, nativeTypesPromoted, comparisonHold);
+				if (UNEXPECTED(comparisonScope == NULL)) return zv::Val();
+				return setRootExpr(pt_default_narrowing_helper_specify_types_for_node(defaultNarrowingHelper, comparisonScope, swapped.raw(), context), expr);
 			}
 			default:
 				return pt_default_narrowing_helper_specify_default_types(defaultNarrowingHelper, expr, context);
@@ -1690,7 +1723,11 @@ private:
 
 					zv::Val negated = pt_type_specifier_context_negate(Z_OBJ_P(context));
 					if (UNEXPECTED(negated.isUndef())) return zv::Val();
-					return setRootExpr(pt_default_narrowing_helper_specify_types_for_node(defaultNarrowingHelper, scope, inverseOperator.raw(), negated.raw()), expr);
+					// another comparison of the same operands evaluates them again
+					zv::Val comparisonHold;
+					zval *comparisonScope = flavoured(&captures[5], nativeTypesPromoted, comparisonHold);
+					if (UNEXPECTED(comparisonScope == NULL)) return zv::Val();
+					return setRootExpr(pt_default_narrowing_helper_specify_types_for_node(defaultNarrowingHelper, comparisonScope, inverseOperator.raw(), negated.raw()), expr);
 				}
 			}
 		}

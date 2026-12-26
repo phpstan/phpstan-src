@@ -253,7 +253,10 @@ inline constexpr char strings[] =
 	"array\0" /* 4320 */
 	"hasArrayReference\0" /* 4326 */
 	"rhs\0" /* 4344 */
-	"redundant"; /* 4348 */
+	"redundant\0" /* 4348 */
+	"propertyType\0" /* 4358 */
+	"strictTypes\0" /* 4371 */
+	"narrowToAcceptingPropertyType"; /* 4383 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $templateArgumentObserver */
 	reg::packed(76, 0, 99), /* __construct $varAnnotationProcessor */
@@ -548,6 +551,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1967, 0, 1368), /* redundant $target */
 	reg::packed(1513, 0, 1521), /* redundant $storage */
 	reg::packed(1388, MAY_BE_NULL, 2030), /* redundant return */
+	reg::packed(2142, 0, 2030), /* narrowToAcceptingPropertyType $assignedType */
+	reg::packed(4358, 0, 2030), /* narrowToAcceptingPropertyType $propertyType */
+	reg::packed(4371, MAY_BE_BOOL), /* narrowToAcceptingPropertyType $strictTypes */
+	reg::packed(1388, 0, 2030), /* narrowToAcceptingPropertyType return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -605,6 +612,7 @@ inline constexpr sigtab::Sig isSameOffset = { { 4195 /* isSameOffset */, 2, 280,
 inline constexpr sigtab::Sig getOriginalPropertyType = { { 4296 /* getOriginalPropertyType */, 3, 283, 3, 286, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig hasArrayReference = { { 4326 /* hasArrayReference */, 1, 287, 1, 288, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig redundant = { { 4348 /* redundant */, 3, 289, 3, 292, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig narrowToAcceptingPropertyType = { { 4383 /* narrowToAcceptingPropertyType */, 3, 293, 3, 296, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::AssignHandler

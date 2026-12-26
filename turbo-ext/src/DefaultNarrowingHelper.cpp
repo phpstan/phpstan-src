@@ -505,6 +505,14 @@ public:
 			return true;
 		}
 
+		return areImpurePointsRemembered(subjectResult, out);
+	}
+
+	/* Mirrors areImpurePointsRemembered(): the impure points half of
+	 * isSubjectValueRemembered(), without the walk for increments,
+	 * compound assignments, new and clone. false = pending exception */
+	[[nodiscard]] bool areImpurePointsRemembered(zval *subjectResult, bool &out) const
+	{
 		zv::Val impurePointsHold;
 		zval *impurePoints = pt_expression_result_impure_points(subjectResult, impurePointsHold);
 		if (UNEXPECTED(impurePoints == NULL)) return false;
@@ -736,13 +744,6 @@ public:
 	{
 		zv::Val defaultTypes = specifyDefaultTypes(expr, context);
 		if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
-		bool truthy;
-		if (UNEXPECTED(!ctxTruthy(context, truthy))) return zv::Val();
-		if (!truthy) return defaultTypes;
-		bool falsey;
-		if (UNEXPECTED(!ctxFalsey(context, falsey))) return zv::Val();
-		if (falsey) return defaultTypes;
-
 		zv::Val promotedScope;
 		zval *s = beforeScope;
 		if (nativeTypesPromoted) {
@@ -752,6 +753,28 @@ public:
 		}
 		zv::Val result = findStoredResult(s, expr);
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		// a property or an offset of an impure call's value, like
+		// $queue->next()->done, may differ next time - asked of the fetched
+		// value, so that an increment in the offset, like $list[++$i], does not count
+		zval *subject = expr;
+		if (isA(expr, PT_CLASS_PROPERTY_FETCH) || isA(expr, PT_CLASS_ARRAY_DIM_FETCH)) {
+			subject = varOf(expr);
+		}
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		if (!result.isNull()) {
+			bool remembered;
+			if (UNEXPECTED(!isSubjectValueRemembered(result.raw(), subject, remembered))) return zv::Val();
+			if (!remembered) {
+				defaultTypes = emptyTypesRooted(expr);
+				if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
+			}
+		}
+		bool truthy;
+		if (UNEXPECTED(!ctxTruthy(context, truthy))) return zv::Val();
+		if (!truthy) return defaultTypes;
+		bool falsey;
+		if (UNEXPECTED(!ctxFalsey(context, falsey))) return zv::Val();
+		if (falsey) return defaultTypes;
 		if (result.isNull()) return defaultTypes;
 
 		zv::Val falseyType = pt_static_type_factory_falsey();
@@ -2222,6 +2245,16 @@ bool pt_default_narrowing_helper_is_subject_value_remembered(zval *helper, zval 
 	return true;
 }
 
+bool pt_default_narrowing_helper_are_impure_points_remembered(zval *helper, zval *result, bool &out)
+{
+	if (isNativeHelper(helper)) return DefaultNarrowingHelper(Z_OBJ_P(helper)).areImpurePointsRemembered(result, out);
+	zv::Args argv{result};
+	zv::Val returned = pt_type_call(Z_OBJ_P(helper), PT_LC("areimpurepointsremembered"), 1, argv);
+	if (UNEXPECTED(returned.isUndef())) return false;
+	out = zend_is_true(returned.raw());
+	return true;
+}
+
 bool pt_default_narrowing_helper_call_may_have_been_skipped(zval *helper, zval *receiverResult, zval *receiverType, zval *context, bool &out)
 {
 	if (receiverResult != NULL && Z_TYPE_P(receiverResult) == IS_NULL) receiverResult = NULL;
@@ -2367,6 +2400,14 @@ PT_MINIT_REGISTRATION(pt_register_default_narrowing_helper)
 		if (!zp::parse<zp::Obj, zp::Obj>(execute_data, subjectResult, subject)) RETURN_THROWS();
 		bool out;
 		if (UNEXPECTED(!PT_DNH_THIS.isSubjectValueRemembered(subjectResult, subject, out))) RETURN_THROWS();
+		RETURN_BOOL(out);
+	});
+
+	cls.method(sigs::areImpurePointsRemembered, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *result;
+		if (!zp::parse<zp::Obj>(execute_data, result)) RETURN_THROWS();
+		bool out;
+		if (UNEXPECTED(!PT_DNH_THIS.areImpurePointsRemembered(result, out))) RETURN_THROWS();
 		RETURN_BOOL(out);
 	});
 

@@ -231,7 +231,7 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			$this->assertSame(TrinaryLogic::createMaybe(), $general->isSmallerThan(new MixedType(), $version));
 			$this->assertSame(TrinaryLogic::createNo(), $general->isSmallerThan(new NullType(), $version));
 			$maybeSince85 = $versionId >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
-			$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($general, $version));
+			$this->assertSame($maybeSince85, $case->isSmallerThan($general, $version));
 			$this->assertSame($maybeSince85, $case->isSmallerThanOrEqual($general, $version));
 			$this->assertSame($maybeSince85, $general->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $general->isSmallerThanOrEqual($case, $version));

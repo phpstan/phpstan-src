@@ -2582,7 +2582,8 @@ zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expres
 /* ExpressionResult.cpp — $result->withScope($scope) / getArgsResult() /
  * getTypeOnScope($scope, $useNativeTypes) /
  * askScopeVariableStateMatches($scope, $useNativeTypes) /
- * replacesWalkOnScope($scope) / isRepeatableOnScope($scope) / atAskPosition($scope)
+ * replacesWalkOnScope($scope) / isRepeatableOnScope($scope) /
+ * isScopeAuthoritative($scope) / atAskPosition($scope)
  * / asEvaluatedFrom($beforeScope) /
  * onNonNullabilityDevicedScopes($beforeScope, $scope); UNDEF / false =
  * pending exception */
@@ -2591,6 +2592,7 @@ zv::Val pt_expression_result_get_args_result(zval *result);
 [[nodiscard]] bool pt_expression_result_ask_scope_variable_state_matches(zval *result, zval *scope, bool useNativeTypes, bool &out, bool ruleFacingAsk = false);
 [[nodiscard]] bool pt_expression_result_replaces_walk_on_scope(zval *result, zval *scope, bool &out);
 [[nodiscard]] bool pt_expression_result_is_repeatable_on_scope(zval *result, zval *scope, bool &out);
+[[nodiscard]] bool pt_expression_result_is_scope_authoritative(zval *result, zval *scope, bool &out);
 zv::Val pt_expression_result_at_ask_position(zval *result, zval *scope);
 zv::Val pt_expression_result_as_evaluated_from(zval *result, zval *beforeScope);
 zv::Val pt_expression_result_on_non_nullability_deviced_scopes(zval *result, zval *beforeScope, zval *scope);

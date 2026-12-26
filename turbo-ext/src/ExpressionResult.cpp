@@ -627,6 +627,28 @@ public:
 		return matches.ref().isTrue() ? 1 : 0;
 	}
 
+	/* Mirrors isScopeAuthoritative(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long isScopeAuthoritative(zval *scope) const
+	{
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		zend_class_entry *closureCe = pt_class(PT_CLASS_CLOSURE_EXPR);
+		zend_class_entry *arrowFunctionCe = pt_class(PT_CLASS_ARROW_FUNCTION);
+		if (UNEXPECTED(variableCe == NULL || closureCe == NULL || arrowFunctionCe == NULL)) return -1;
+		zend_object *expr = Z_OBJ_P(slot(slots::expr));
+		if (instanceof_function(expr->ce, variableCe)) {
+			zv::Ref name = zv::ObjRef(expr).prop(PT_LC("name"));
+			if (name.raw() == NULL || !name.deref().isString()) return 0;
+			zend_long has = scopeHasVariableType(scope, name.deref().raw());
+			if (UNEXPECTED(has < 0)) return -1;
+			return has != PT_TRI_NO ? 1 : 0;
+		}
+
+		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
+		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
+		if (UNEXPECTED(has < 0)) return -1;
+		return has == PT_TRI_YES ? 1 : 0;
+	}
+
 	/* Mirrors askScopeVariableStateMatches(); -1 = pending exception, else 0/1. */
 	[[nodiscard]] zend_long askScopeVariableStateMatches(zval *scope, bool useNativeTypes, bool ruleFacingAsk)
 	{
@@ -1113,28 +1135,6 @@ private:
 		return Z_TYPE_P(slot(slots::typeCallback)) != IS_NULL || Z_TYPE_P(slot(slots::resolvedType)) == IS_OBJECT;
 	}
 
-	/* Mirrors isScopeAuthoritative(); -1 = pending exception, else 0/1. */
-	[[nodiscard]] zend_long isScopeAuthoritative(zval *scope) const
-	{
-		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
-		zend_class_entry *closureCe = pt_class(PT_CLASS_CLOSURE_EXPR);
-		zend_class_entry *arrowFunctionCe = pt_class(PT_CLASS_ARROW_FUNCTION);
-		if (UNEXPECTED(variableCe == NULL || closureCe == NULL || arrowFunctionCe == NULL)) return -1;
-		zend_object *expr = Z_OBJ_P(slot(slots::expr));
-		if (instanceof_function(expr->ce, variableCe)) {
-			zv::Ref name = zv::ObjRef(expr).prop(PT_LC("name"));
-			if (name.raw() == NULL || !name.deref().isString()) return 0;
-			zend_long has = scopeHasVariableType(scope, name.deref().raw());
-			if (UNEXPECTED(has < 0)) return -1;
-			return has != PT_TRI_NO ? 1 : 0;
-		}
-
-		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
-		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
-		if (UNEXPECTED(has < 0)) return -1;
-		return has == PT_TRI_YES ? 1 : 0;
-	}
-
 	/* Mirrors getReadVariableNames(): the list (an owned array). */
 	zv::Val getReadVariableNames()
 	{
@@ -1420,6 +1420,20 @@ bool pt_expression_result_is_repeatable_on_scope(zval *result, zval *scope, bool
 		return true;
 	}
 	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("isrepeatableonscope"), 1, scope);
+	if (UNEXPECTED(value.isUndef())) return false;
+	out = Z_TYPE_P(value.raw()) == IS_TRUE;
+	return true;
+}
+
+bool pt_expression_result_is_scope_authoritative(zval *result, zval *scope, bool &out)
+{
+	if (isNativeResult(result)) {
+		zend_long authoritative = ExpressionResult(Z_OBJ_P(result)).isScopeAuthoritative(scope);
+		if (UNEXPECTED(authoritative < 0)) return false;
+		out = authoritative == 1;
+		return true;
+	}
+	zv::Val value = pt_type_call(Z_OBJ_P(result), PT_LC("isscopeauthoritative"), 1, scope);
 	if (UNEXPECTED(value.isUndef())) return false;
 	out = Z_TYPE_P(value.raw()) == IS_TRUE;
 	return true;
@@ -2007,6 +2021,12 @@ PT_MINIT_REGISTRATION(pt_register_expression_result)
 		zval *scope;
 		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
 		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).isRepeatableOnScope(scope));
+	});
+
+	cls.method(sigs::isScopeAuthoritative, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *scope;
+		if (!zp::parse<zp::Obj>(execute_data, scope)) RETURN_THROWS();
+		PT_ER_RETURN_TRINARY_BOOL(ExpressionResult(Z_OBJ_P(ZEND_THIS)).isScopeAuthoritative(scope));
 	});
 
 	cls.method(sigs::atAskPosition, [](INTERNAL_FUNCTION_PARAMETERS) {

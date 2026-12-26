@@ -54,12 +54,16 @@ final class SubstrDynamicReturnTypeExtension implements DynamicFunctionReturnTyp
 		$zeroOffset = (new ConstantIntegerType(0))->isSuperTypeOf($offset)->yes();
 		$length = null;
 		$positiveLength = false;
-		$maybeOneLength = false;
+		// an omitted or null length reaches to the end of the string
+		$negativeOffsetIsNotEmpty = true;
+		// substr('10', -1) is '0'
+		$maybeOneLength = $negativeOffset && !(new ConstantIntegerType(-1))->isSuperTypeOf($offset)->no();
 
 		if (count($args) === 3) {
 			$length = $scope->getType($args[2]->value);
 			$positiveLength = IntegerRangeType::fromInterval(1, null)->isSuperTypeOf($length)->yes();
-			$maybeOneLength = !(new ConstantIntegerType(1))->isSuperTypeOf($length)->no();
+			$negativeOffsetIsNotEmpty = IntegerRangeType::fromInterval(1, null)->isSuperTypeOf(TypeCombinator::removeNull($length))->yes();
+			$maybeOneLength = $maybeOneLength || !(new ConstantIntegerType(1))->isSuperTypeOf($length)->no();
 		}
 
 		$constantStrings = $string->getConstantStrings();
@@ -108,7 +112,7 @@ final class SubstrDynamicReturnTypeExtension implements DynamicFunctionReturnTyp
 		if ($string->isUppercaseString()->yes()) {
 			$accessoryTypes[] = new AccessoryUppercaseStringType();
 		}
-		if ($string->isNonEmptyString()->yes() && ($negativeOffset || $zeroOffset && $positiveLength)) {
+		if ($string->isNonEmptyString()->yes() && ($negativeOffset && $negativeOffsetIsNotEmpty || $zeroOffset && $positiveLength)) {
 			$isNotEmpty = true;
 			if ($string->isNonFalsyString()->yes() && !$maybeOneLength) {
 				$accessoryTypes[] = new AccessoryNonFalsyStringType();

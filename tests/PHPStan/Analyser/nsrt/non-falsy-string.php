@@ -146,7 +146,9 @@ class Foo {
 	public function doSubstr($nonFalsey, $positiveInt, $postiveRange, $negativeRange): void
 	{
 		assertType('non-falsy-string', substr($nonFalsey, -5));
-		assertType('non-falsy-string', substr($nonFalsey, $negativeRange));
+		assertType('non-empty-string', substr($nonFalsey, -1)); // substr('10', -1) is '0'
+		assertType('non-falsy-string', substr($nonFalsey, -2));
+		assertType('non-empty-string', substr($nonFalsey, $negativeRange));
 
 		assertType('non-falsy-string', substr($nonFalsey, 0, 5));
 		assertType('non-empty-string', substr($nonFalsey, 0, $postiveRange));

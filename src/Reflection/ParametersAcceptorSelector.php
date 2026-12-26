@@ -48,6 +48,7 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
+use function array_intersect_key;
 use function array_key_exists;
 use function array_key_last;
 use function array_last;
@@ -74,6 +75,17 @@ use const CURLOPT_SSL_VERIFYHOST;
 final class ParametersAcceptorSelector
 {
 
+	private const INTRINSIC_ARG_ATTRIBUTES = [
+		CurlSetOptArgVisitor::ATTRIBUTE_NAME => true,
+		CurlSetOptArrayArgVisitor::ATTRIBUTE_NAME => true,
+		ArrayFilterArgVisitor::ATTRIBUTE_NAME => true,
+		ImplodeArgVisitor::ATTRIBUTE_NAME => true,
+		ArrayWalkArgVisitor::ATTRIBUTE_NAME => true,
+		ArrayFindArgVisitor::ATTRIBUTE_NAME => true,
+		ClosureBindToVarVisitor::ATTRIBUTE_NAME => true,
+		ClosureBindArgVisitor::ATTRIBUTE_NAME => true,
+	];
+
 	/**
 	 * @param Node\Arg[] $args
 	 * @param ParametersAcceptor[] $parametersAcceptors
@@ -88,16 +100,18 @@ final class ParametersAcceptorSelector
 	{
 		$types = [];
 		$unpack = false;
-		$parametersAcceptors = self::applyIntrinsicArgOverrides(
-			$args,
-			$parametersAcceptors,
-			$namedArgumentsVariants,
-			$scope,
-			static fn (Expr $e): Type => $scope->getType($e),
-			static fn (Expr $e): Type => $scope->getNativeType($e),
-			static fn (Type $t): Type => $scope->getIterableValueType($t),
-			static fn (Type $t): Type => $scope->getIterableKeyType($t),
-		);
+		if (self::hasIntrinsicArg($args)) {
+			$parametersAcceptors = self::applyIntrinsicArgOverrides(
+				$args,
+				$parametersAcceptors,
+				$namedArgumentsVariants,
+				$scope,
+				static fn (Expr $e): Type => $scope->getType($e),
+				static fn (Expr $e): Type => $scope->getNativeType($e),
+				static fn (Type $t): Type => $scope->getIterableValueType($t),
+				static fn (Type $t): Type => $scope->getIterableKeyType($t),
+			);
+		}
 
 		if (count($parametersAcceptors) === 1) {
 			$acceptor = $parametersAcceptors[0];
@@ -298,6 +312,27 @@ final class ParametersAcceptorSelector
 	}
 
 	/**
+	 * Whether a visitor marked one of the arguments as belonging to a function
+	 * applyIntrinsicArgOverrides() knows. Reordering and default values do not
+	 * add the marks, so the arguments are asked in the order they are written.
+	 *
+	 * @param Node\Arg[] $args
+	 */
+	private static function hasIntrinsicArg(array $args): bool
+	{
+		foreach ($args as $arg) {
+			if (
+				array_intersect_key($arg->getAttributes(), self::INTRINSIC_ARG_ATTRIBUTES) !== []
+				|| $arg->value->hasAttribute(ArrayMapArgVisitor::ATTRIBUTE_NAME)
+			) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * @internal
 	 * @param Node\Arg[] $args
 	 * @param ParametersAcceptor[] $parametersAcceptors
@@ -320,8 +355,8 @@ final class ParametersAcceptorSelector
 	): array
 	{
 		if (
-			count($args) > 0
-			&& count($parametersAcceptors) > 0
+			count($parametersAcceptors) > 0
+			&& self::hasIntrinsicArg($args)
 		) {
 			$positionalArgs = self::reorderIntrinsicArgs($args, $namedArgumentsVariants[0] ?? $parametersAcceptors[0]);
 			$arrayMapArgs = $positionalArgs[0]->value->getAttribute(ArrayMapArgVisitor::ATTRIBUTE_NAME);

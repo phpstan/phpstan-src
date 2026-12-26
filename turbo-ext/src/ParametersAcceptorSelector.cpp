@@ -2971,6 +2971,33 @@ zv::Val pt_parameters_acceptor_selector_combine_acceptors(zval *acceptors)
 
 #include "reg.h"
 
+/* ParametersAcceptorSelector::INTRINSIC_ARG_ATTRIBUTES: a persistent immutable array, as the engine
+ * references a class constant for the process lifetime */
+static void pt_pas_intrinsic_arg_attributes_constant(zval *out)
+{
+	static const char *const names[] = {
+		"isCurlSetOptArg",
+		"isCurlSetOptArrayArg",
+		"isArrayFilterArg",
+		"isImplodeArg",
+		"isArrayWalkArg",
+		"isArrayFindArg",
+		"closureBindToVar",
+		"closureBindArg",
+	};
+	HashTable *table = (HashTable *) pemalloc(sizeof(HashTable), 1);
+	zend_hash_init(table, sizeof(names) / sizeof(names[0]), NULL, NULL, 1);
+	zval value;
+	ZVAL_TRUE(&value);
+	for (const char *name : names) {
+		zend_hash_add_new(table, zend_string_init_interned(name, strlen(name), 1), &value);
+	}
+	GC_ADD_FLAGS(table, IS_ARRAY_IMMUTABLE);
+	GC_SET_REFCOUNT(table, 2);
+	ZVAL_ARR(out, table);
+	Z_TYPE_INFO_P(out) = IS_ARRAY;
+}
+
 PT_MINIT_REGISTRATION(pt_register_parameters_acceptor_selector)
 {
 	pt_pas_original_arg = zend_string_init_interned(PT_LC("originalArg"), 1);
@@ -2996,6 +3023,7 @@ PT_MINIT_REGISTRATION(pt_register_parameters_acceptor_selector)
 
 	reg::Class cls("PHPStan\\Reflection\\ParametersAcceptorSelector");
 	ptdecl::ParametersAcceptorSelector::declareClass(cls);
+	cls.privateClassConstantValue("INTRINSIC_ARG_ATTRIBUTES", pt_pas_intrinsic_arg_attributes_constant);
 
 	cls.method(sigs::selectFromArgs, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *scope, *args, *parametersAcceptors, *namedArgumentsVariants = NULL;

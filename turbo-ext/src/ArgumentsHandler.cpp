@@ -31,6 +31,7 @@
 
 #include "support.h"
 #include "generated/ArgumentsHandler.h"
+#include "generated/MutatingScope.h"
 #include "generated/SimpleImpurePoint.h"
 
 namespace slots = ptdecl::ArgumentsHandler::slot;
@@ -1608,6 +1609,7 @@ private:
 		zv::Val parameterNativeType; /* UNDEF = null */
 		zv::Val scopeToPass;
 		zv::Val originalScope;
+		zv::Val scopeOutsideCall;
 		zv::Val valueHold;
 		zv::Val argContext;
 		zv::Val exprResult;
@@ -1627,6 +1629,7 @@ private:
 			parameterNativeType.release();
 			scopeToPass.release();
 			originalScope.release();
+			scopeOutsideCall.release();
 			valueHold.release();
 			argContext.release();
 			exprResult.release();
@@ -2974,6 +2977,7 @@ private:
 		zval *originalArg = originalArgOf(arg);
 		zval null;
 		ZVAL_NULL(&null);
+		a.scopeOutsideCall = zv::Val::copyOf(zv::Ref(w.scope.raw()));
 		if (Z_TYPE_P(w.calleeReflection) != IS_NULL) {
 			zv::Val originalValueHold;
 			zval *originalValue = argValue(originalArg, originalValueHold);
@@ -2996,6 +3000,17 @@ private:
 		return true;
 	}
 
+	/* $a->resolvedTypes === $b->resolvedTypes; false for a scope that is not
+	 * the native class, which then is asked by popInFunctionCall() */
+	static bool haveSameResolvedTypes(zval *a, zval *b)
+	{
+		if (UNEXPECTED(!instanceof_function(Z_OBJCE_P(a), pt_ce_mutating_scope) || !instanceof_function(Z_OBJCE_P(b), pt_ce_mutating_scope))) return false;
+		zval *aTypes = OBJ_PROP_NUM(Z_OBJ_P(a), ptdecl::MutatingScope::slot::resolvedTypes);
+		zval *bTypes = OBJ_PROP_NUM(Z_OBJ_P(b), ptdecl::MutatingScope::slot::resolvedTypes);
+		if (UNEXPECTED(Z_TYPE_P(aTypes) != IS_ARRAY || Z_TYPE_P(bTypes) != IS_ARRAY)) return false;
+		return Z_ARR_P(aTypes) == Z_ARR_P(bTypes) || zend_is_identical(aTypes, bTypes);
+	}
+
 	/* everything of one iteration after the branches; false = pending exception */
 	zend_never_inline bool finishArg(Walk &w, ArgRecord &record, zval *value, ArgLocals &a, zval *originalScope) const
 	{
@@ -3006,9 +3021,15 @@ private:
 		}
 
 		if (Z_TYPE_P(w.calleeReflection) != IS_NULL) {
-			zv::Val popped = pt_mutating_scope_pop_in_function_call(Z_OBJ_P(w.scope.raw()));
-			if (UNEXPECTED(popped.isUndef())) return false;
-			w.scope = std::move(popped);
+			// an argument that changed nothing leaves the very scope it entered
+			// with, and leaving the call then only gives back the scope outside
+			if (Z_OBJ_P(w.scope.raw()) == Z_OBJ_P(originalScope) && haveSameResolvedTypes(w.scope.raw(), a.scopeOutsideCall.raw())) {
+				w.scope = zv::Val::copyOf(zv::Ref(a.scopeOutsideCall.raw()));
+			} else {
+				zv::Val popped = pt_mutating_scope_pop_in_function_call(Z_OBJ_P(w.scope.raw()));
+				if (UNEXPECTED(popped.isUndef())) return false;
+				w.scope = std::move(popped);
+			}
 		}
 
 		if (record.key != 0 || w.closureBindScopeFactory == NULL) return true;

@@ -352,6 +352,7 @@ final class ArgumentsHandler
 			}
 
 			$originalArg = $arg->getAttribute(ArgumentsNormalizer::ORIGINAL_ARG_ATTRIBUTE) ?? $arg;
+			$scopeOutsideCall = $scope;
 			if ($calleeReflection !== null) {
 				$rememberTypes = !$originalArg->value instanceof Expr\Closure && !$originalArg->value instanceof Expr\ArrowFunction;
 				$scope = $scope->pushInFunctionCall($calleeReflection, $parameter, $rememberTypes);
@@ -744,7 +745,11 @@ final class ArgumentsHandler
 			}
 
 			if ($calleeReflection !== null) {
-				$scope = $scope->popInFunctionCall();
+				// an argument that changed nothing leaves the very scope it entered
+				// with, and leaving the call then only gives back the scope outside
+				$scope = $scope === $originalScope && $scope->resolvedTypes === $scopeOutsideCall->resolvedTypes
+					? $scopeOutsideCall
+					: $scope->popInFunctionCall();
 			}
 
 			if ($i !== 0 || $closureBindScopeFactory === null) {

@@ -203,7 +203,7 @@ final class ArrayAlgebra
 	/**
 	 * Two arrays or iterables neither holding the other are the one of the
 	 * keys and the values both allow, and a general array is a list of the
-	 * keys a list allows.
+	 * keys a list allows, or the empty array when it cannot have the key 0.
 	 *
 	 * @see Type::tryIntersect()
 	 */
@@ -212,9 +212,15 @@ final class ArrayAlgebra
 		if ($otherType instanceof ArrayType || $otherType instanceof IterableType) {
 			return self::tryIntersectIterables($array, $otherType);
 		}
+		if (!$otherType instanceof AccessoryArrayListType) {
+			return null;
+		}
+		if ($array->isList()->no()) {
+			// only the empty array is a list without the key 0
+			return new ConstantArrayType([], []);
+		}
 		if (
-			!$otherType instanceof AccessoryArrayListType
-			|| get_class($array) !== ArrayType::class
+			get_class($array) !== ArrayType::class
 			|| !self::overlapsNeitherContaining($array, $otherType)
 			|| $otherType->getIterableKeyType()->isSuperTypeOf($array->getIterableKeyType())->yes()
 		) {

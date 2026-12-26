@@ -170,9 +170,9 @@ public:
 		}
 		bool isOffset = varResult != NULL && Z_TYPE_P(varResult) != IS_NULL && Z_TYPE_P(dimResult) != IS_NULL;
 		if (isOffset) {
-			zend_long isTracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), expr);
-			if (UNEXPECTED(isTracked < 0)) return zv::Val();
-			isOffset = isTracked != PT_TRI_YES;
+			bool isScopeAuthoritative;
+			if (UNEXPECTED(!pt_expression_result_is_scope_authoritative(result, scope, isScopeAuthoritative))) return zv::Val();
+			isOffset = !isScopeAuthoritative;
 		}
 		if (!isOffset) return pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(expr));
 

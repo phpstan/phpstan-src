@@ -196,7 +196,7 @@ final class IssetabilityDescriptor
 			$descriptor === null
 			|| $descriptor->varResult === null
 			|| $descriptor->dimResult === null
-			|| $scope->hasExpressionType($result->getExpr())->yes()
+			|| $result->isScopeAuthoritative($scope)
 		) {
 			return $scope->getStateType($result->getExpr());
 		}

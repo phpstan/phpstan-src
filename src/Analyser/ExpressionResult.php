@@ -721,7 +721,7 @@ final class ExpressionResult
 	 * those from that position's state - the memoized walk-position type
 	 * predates whatever narrowing or invalidation the scope carries.
 	 */
-	private function isScopeAuthoritative(MutatingScope $scope): bool
+	public function isScopeAuthoritative(MutatingScope $scope): bool
 	{
 		if ($this->expr instanceof Expr\Variable) {
 			return is_string($this->expr->name) && !$scope->hasVariableType($this->expr->name)->no();

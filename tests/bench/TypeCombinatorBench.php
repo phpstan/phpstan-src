@@ -343,7 +343,7 @@ final class TypeCombinatorBench
 	 * Lists of one to eight elements of their own values, as a list is appended to in a loop.
 	 */
 	#[DataProvider(method: 'types')]
-	#[ExpectedFor(dataSet: 'types-16', instructions: '2.337M', cycles: '3.956M', memory: '239.4KiB')]
+	#[ExpectedFor(dataSet: 'types-16', instructions: '2.337M', cycles: '3.947M', memory: '175.4KiB')]
 	#[ExpectedFor(dataSet: 'types-64', instructions: '11.77M', cycles: '16.22M', memory: '575.6KiB')]
 	#[ExpectedFor(dataSet: 'types-256', instructions: '75.01M', cycles: '100.1M', memory: '2.220MiB')]
 	public function benchUnionListsOfGrowingLength(int $types): Type

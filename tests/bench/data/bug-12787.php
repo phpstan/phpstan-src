@@ -3,7 +3,7 @@
 /*
  * instructions: 46.27M
  * cycles: 68.48M
- * memory: 723.9KiB
+ * memory: 808.5KiB
  */
 
 namespace Bug12787;

@@ -11118,22 +11118,22 @@ public:
 	zv::Val processAlwaysIterableForeachScopeWithoutPollute(zend_object *finalScope)
 	{
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
-		zv::Arr expressionTypes = zv::Arr::copyOfTable(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()));
 		HashTable *finalExpressionTypes = otherTable(finalScope, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
 		if (UNEXPECTED(finalExpressionTypes == NULL)) return zv::Val();
-		if (UNEXPECTED(!mergeForeachHolders(expressionTypes, finalExpressionTypes))) return zv::Val();
+		zv::Val expressionTypes = lowerCertaintyOfNewVariables(finalExpressionTypes, Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()));
+		if (UNEXPECTED(expressionTypes.isUndef())) return zv::Val();
 
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, "nativeExpressionTypes"))) return zv::Val();
-		zv::Arr nativeTypes = zv::Arr::copyOfTable(Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()));
 		HashTable *finalNativeTypes = otherTable(finalScope, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
 		if (UNEXPECTED(finalNativeTypes == NULL)) return zv::Val();
-		if (UNEXPECTED(!mergeForeachHolders(nativeTypes, finalNativeTypes))) return zv::Val();
+		zv::Val nativeTypes = lowerCertaintyOfNewVariables(finalNativeTypes, Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()));
+		if (UNEXPECTED(nativeTypes.isUndef())) return zv::Val();
 
 		CreateArgs a;
 		if (UNEXPECTED(!fillFromSlots(a))) return zv::Val();
 		if (UNEXPECTED(!fillDispatched(a, true, false))) return zv::Val();
-		a.setOwned(CreateArgs::EXPRESSION_TYPES, zv::Val(std::move(expressionTypes)));
-		a.setOwned(CreateArgs::NATIVE_EXPRESSION_TYPES, zv::Val(std::move(nativeTypes)));
+		a.setOwned(CreateArgs::EXPRESSION_TYPES, std::move(expressionTypes));
+		a.setOwned(CreateArgs::NATIVE_EXPRESSION_TYPES, std::move(nativeTypes));
 		HashTable *finalConditional = otherTable(finalScope, PT_MS_PROP_CONDITIONAL_EXPRESSIONS, PT_LC("conditionalExpressions"));
 		if (UNEXPECTED(finalConditional == NULL || !requireSlot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS, "conditionalExpressions"))) return zv::Val();
 		PT_MS_ARG_CREATE(a, CreateArgs::CONDITIONAL_EXPRESSIONS, pt_scope_ops_intersect_conditional_expressions(Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()), finalConditional));
@@ -11144,35 +11144,39 @@ public:
 		return scopeFactoryCreate(a);
 	}
 
-	/* one of the two identical loops of
-	 * processAlwaysIterableForeachScopeWithoutPollute(); false = pending
-	 * exception */
-	[[nodiscard]] static bool mergeForeachHolders(zv::Arr &ours, HashTable *theirs)
+	/* (twin lowerCertaintyOfNewVariables()) */
+	static zv::Val lowerCertaintyOfNewVariables(HashTable *finalExpressionTypes, HashTable *originalExpressionTypes)
 	{
-		for (auto entry : zv::TableRef(theirs)) {
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		zend_class_entry *virtualNodeCe = pt_class(PT_CLASS_VIRTUAL_NODE);
+		if (UNEXPECTED(variableCe == NULL || virtualNodeCe == NULL)) return zv::Val();
+		zv::Arr expressionTypes = zv::Arr::create(zend_hash_num_elements(finalExpressionTypes));
+		for (auto entry : zv::TableRef(finalExpressionTypes)) {
 			zend_string *key = entry.stringKeyOrNull();
 			zend_ulong index = entry.indexKey();
 			zv::Val expr = holderExpr(entry.value());
-			zv::Val type = holderType(entry.value());
-			if (UNEXPECTED(expr.isUndef() || type.isUndef())) return false;
-			zval *existing = pt_ht_find(ours.table(), key, index);
+			if (UNEXPECTED(expr.isUndef())) return zv::Val();
+			zval *original = pt_ht_find(originalExpressionTypes, key, index);
 			zend_long certainty;
-			if (existing == NULL || Z_TYPE_P(existing) == IS_NULL) {
+			if (original != NULL) {
+				zend_long finalCertainty = holderCertainty(entry.value());
+				zend_long originalCertainty = holderCertainty(zv::Ref(original));
+				if (UNEXPECTED(finalCertainty < 0 || originalCertainty < 0)) return zv::Val();
+				/* TrinaryLogic::and(): YES = 3, MAYBE = 1, NO = 0 */
+				certainty = finalCertainty & originalCertainty;
+			} else if (instanceof_function(expr.ref().asObject()->ce, variableCe) || instanceof_function(expr.ref().asObject()->ce, virtualNodeCe)) {
 				certainty = PT_TRI_MAYBE;
 			} else {
-				zend_long theirCertainty = holderCertainty(entry.value());
-				zend_long ourCertainty = holderCertainty(zv::Ref(existing));
-				if (UNEXPECTED(theirCertainty < 0 || ourCertainty < 0)) return false;
-				/* TrinaryLogic::and(): YES = 3, MAYBE = 1, NO = 0 */
-				certainty = theirCertainty & ourCertainty;
+				continue;
 			}
+			zv::Val type = holderType(entry.value());
+			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			zval holderZv;
 			pt_holder_create(&holderZv, expr.raw(), type.raw(), certainty);
-			ours.separate();
-			pt_ht_update(ours.table(), key, index, &holderZv);
+			pt_ht_update(expressionTypes.table(), key, index, &holderZv);
 		}
 
-		return true;
+		return zv::Val(std::move(expressionTypes));
 	}
 
 	/* (twin 4893) */

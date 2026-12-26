@@ -17,6 +17,8 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use function array_chunk;
+use function array_column;
+use function array_intersect;
 use function array_key_exists;
 use function array_keys;
 use function array_merge;
@@ -32,6 +34,8 @@ use function unserialize;
 
 class DownloadCommand extends Command
 {
+
+	private const LABELS = ['feature-request', 'bug'];
 
 	public function __construct(
 		private Client $githubClient,
@@ -159,30 +163,27 @@ class DownloadCommand extends Command
 		$newDate = new DateTimeImmutable();
 
 		$issues = [];
-		foreach (['feature-request', 'bug'] as $label) {
-			$page = 1;
-			while (true) {
-				$parameters = [
-					'labels' => $label,
-					'page' => $page,
-					'per_page' => 100,
-					'sort' => 'created',
-					'direction' => 'desc',
-				];
-				if ($cache !== null) {
-					$parameters['state'] = 'all';
-					$parameters['since'] = $cache->getDate()->format(DateTimeImmutable::ATOM);
-				} else {
-					$parameters['state'] = 'open';
-				}
-				$newIssues = $api->all('phpstan', 'phpstan', $parameters);
-				$issues = array_merge($issues, $newIssues);
-				if (count($newIssues) < 100) {
-					break;
-				}
-
-				$page++;
+		$page = 1;
+		while (true) {
+			$parameters = [
+				'page' => $page,
+				'per_page' => 100,
+				'sort' => 'created',
+				'direction' => 'desc',
+			];
+			if ($cache !== null) {
+				$parameters['state'] = 'all';
+				$parameters['since'] = $cache->getDate()->format(DateTimeImmutable::ATOM);
+			} else {
+				$parameters['state'] = 'open';
 			}
+			$newIssues = $api->all('phpstan', 'phpstan', $parameters);
+			$issues = array_merge($issues, $newIssues);
+			if (count($newIssues) < 100) {
+				break;
+			}
+
+			$page++;
 		}
 
 		$issueObjects = [];
@@ -190,14 +191,15 @@ class DownloadCommand extends Command
 			$issueObjects = $cache->getIssues();
 		}
 		foreach ($issues as $issue) {
-			if ($issue['state'] === 'closed') {
+			if (!$this->isRelevant($issue)) {
 				unset($issueObjects[$issue['number']]);
 				continue;
 			}
 			$comments = [];
-			$issueExamples = $this->issueCommentDownloader->searchBody($issue['body']);
+			$issueBody = $issue['body'] ?? '';
+			$issueExamples = $this->issueCommentDownloader->searchBody($issueBody);
 			if (count($issueExamples) > 0) {
-				$comments[] = new Comment($issue['user']['login'], $issue['body'], $issueExamples);
+				$comments[] = new Comment($issue['user']['login'], $issueBody, $issueExamples);
 			}
 
 			foreach ($this->issueCommentDownloader->getComments($issue['number']) as $issueComment) {
@@ -213,6 +215,22 @@ class DownloadCommand extends Command
 		$this->saveIssueCache(new IssueCache($newDate, $issueObjects));
 
 		return $issueObjects;
+	}
+
+	/**
+	 * An issue without any label has not been triaged yet. GitHub lists pull requests as issues too.
+	 *
+	 * @param array{state: string, labels: list<array{name: string}>, pull_request?: mixed[]} $issue
+	 */
+	private function isRelevant(array $issue): bool
+	{
+		if ($issue['state'] === 'closed' || array_key_exists('pull_request', $issue)) {
+			return false;
+		}
+
+		$labels = array_column($issue['labels'], 'name');
+
+		return $labels === [] || array_intersect($labels, self::LABELS) !== [];
 	}
 
 	private function loadIssueCache(): ?IssueCache

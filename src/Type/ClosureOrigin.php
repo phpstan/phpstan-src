@@ -333,7 +333,7 @@ final class ClosureOrigin
 		if ($this->calledOnType === null || $this->methodName === null || $this->methodName === '') {
 			return null;
 		}
-		$thisType = $this->findCalledOnThis($scope);
+		$thisType = $this->findCalledOnThis($this->calledOnType, $scope);
 		if ($this->isStaticCall) {
 			// parent::method(...) and self::method(...) of an instance method are called on $this
 			$class = $thisType !== null && !$this->calledOnType->getMethod($this->methodName, $scope)->isStatic()
@@ -350,20 +350,15 @@ final class ClosureOrigin
 	 * The type of `$this` the closure was created on, null when it was created on something
 	 * else than what `$this` is in the scope.
 	 */
-	private function findCalledOnThis(Scope $scope): ?ThisType
+	private function findCalledOnThis(Type $calledOnType, Scope $scope): ?ThisType
 	{
-		if ($this->calledOnType === null || !$scope->hasVariableType('this')->yes()) {
+		$calledOnThis = TypeUtils::findThisType($calledOnType);
+		if ($calledOnThis === null || !$calledOnThis->isSuperTypeOf($calledOnType)->yes()) {
 			return null;
 		}
 
-		$calledOnThis = TypeUtils::findThisType($this->calledOnType);
-		$scopeThis = TypeUtils::findThisType($scope->getVariableType('this'));
-		if (
-			$calledOnThis === null
-			|| $scopeThis === null
-			|| !$calledOnThis->isSuperTypeOf($this->calledOnType)->yes()
-			|| !$scopeThis->getClassReflection()->is($calledOnThis->getClassName())
-		) {
+		$scopeThis = TypeUtils::findThisType($scope->getType(new Variable('this')));
+		if ($scopeThis === null || !$scopeThis->getClassReflection()->is($calledOnThis->getClassName())) {
 			return null;
 		}
 

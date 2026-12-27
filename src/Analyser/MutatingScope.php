@@ -3998,8 +3998,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					}
 
 					if (!$type->isNull()->no() && TypeCombinator::containsNull($exprVarType)) {
-						// an offset of null is null
-						$varType = TypeCombinator::addNull($varType);
+						// an offset of null is null, and so is one that the array does not have
+						$varType = $varType instanceof NeverType && !TypeCombinator::removeNull($exprVarType)->hasOffsetValueType($dimType)->yes()
+							? $exprVarType
+							: TypeCombinator::addNull($varType);
 					}
 
 					$this->specifyExpressionTypeInPlace(

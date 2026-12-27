@@ -7678,8 +7678,16 @@ public:
 			bool varMightBeNull;
 			if (UNEXPECTED(!pt_type_combinator_contains_null(exprVarType.raw(), varMightBeNull))) return false;
 			if (varMightBeNull) {
-				// an offset of null is null
-				varType = pt_type_combinator_add_null(varType.raw());
+				// an offset of null is null, and so is one that the array does not have
+				bool offsetMightBeMissing = false;
+				if (varType.ref().instanceOf(pt_ce_never_type)) {
+					zv::Val withoutNull = pt_type_combinator_remove_null(exprVarType.raw());
+					if (UNEXPECTED(withoutNull.isUndef())) return false;
+					zend_long hasOffset = pt_type_op_trinary(withoutNull.ref().asObject(), PT_OP_HAS_OFFSET_VALUE_TYPE, 1, dimType.raw());
+					if (UNEXPECTED(hasOffset < 0)) return false;
+					offsetMightBeMissing = hasOffset != PT_TRI_YES;
+				}
+				varType = offsetMightBeMissing ? zv::Val::copyOf(exprVarType.ref()) : pt_type_combinator_add_null(varType.raw());
 				if (UNEXPECTED(varType.isUndef())) return false;
 			}
 		}

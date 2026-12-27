@@ -696,16 +696,20 @@ class ObjectType implements TypeWithClassName, SubtractableType
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 
-		$thisIsInterface = $thisClassReflection->isInterface();
-		$thatIsInterface = $thatClassReflection->isInterface();
-		if (
-			($thisIsInterface && !$thatClassReflection->isFinalByKeyword())
-			|| ($thatIsInterface && !$thisClassReflection->isFinalByKeyword())
-		) {
+		if ($thisClassReflection->isInterface() && !$thatClassReflection->isFinalByKeyword()) {
+			// only enums can implement UnitEnum
 			if (
-				($thisIsInterface && $thisClassReflection->is('UnitEnum') && $type->isEnum()->no())
-				|| ($thatIsInterface && $thatClassReflection->is('UnitEnum') && $this->isEnum()->no())
+				($thisClassReflection->is('UnitEnum') && $type->isEnum()->no())
+				|| ($thatClassReflection->isInterface() && $thatClassReflection->is('UnitEnum') && $this->isEnum()->no())
 			) {
+				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
+			}
+
+			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
+		}
+
+		if ($thatClassReflection->isInterface() && !$thisClassReflection->isFinalByKeyword()) {
+			if ($thatClassReflection->is('UnitEnum') && $this->isEnum()->no()) {
 				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
 			}
 

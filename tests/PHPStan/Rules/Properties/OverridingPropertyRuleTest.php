@@ -489,6 +489,13 @@ class OverridingPropertyRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.4.0')]
+	public function testBug16067(): void
+	{
+		$this->reportMaybes = true;
+		$this->analyse([__DIR__ . '/data/bug-16067.php'], []);
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
 	public function testHookDeclarationErrorsAreNotRepeated(): void
 	{
 		$this->reportMaybes = true;

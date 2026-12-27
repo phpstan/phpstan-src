@@ -18,9 +18,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\AcceptsResult;
 use PHPStan\Type\Accessory\AccessoryLiteralStringType;
-use PHPStan\Type\BooleanType;
 use PHPStan\Type\CompoundType;
-use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\GeneralizePrecision;
 use PHPStan\Type\Generic\GenericClassStringType;
@@ -214,7 +212,7 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType instanceof BooleanType && !($otherType instanceof ConstantBooleanType)) {
+		if ($otherType->isBoolean()->yes() && !$otherType->isTrue()->yes() && !$otherType->isFalse()->yes()) {
 			return $phpVersion->getVersionId() >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
 		}
 
@@ -227,7 +225,7 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isGreaterThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType instanceof BooleanType) {
+		if ($otherType->isBoolean()->yes()) {
 			return $otherType->isSmallerThan($this, $phpVersion);
 		}
 
@@ -253,7 +251,7 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isGreaterThanOrEqual(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType instanceof BooleanType) {
+		if ($otherType->isBoolean()->yes()) {
 			return $otherType->isSmallerThanOrEqual($this, $phpVersion);
 		}
 

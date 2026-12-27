@@ -587,7 +587,9 @@ public:
 				zval *leftName = ptoh::operand(pt_boh_variable_name, left);
 				if (UNEXPECTED(leftName == NULL)) return zv::Val();
 				if (Z_TYPE_P(leftName) == IS_STRING) {
-					leftOperandResult = pt_expression_result_at_ask_position(leftResult.raw(), resultScope);
+					zv::Val leftResultAfterRight = pt_expression_result_at_ask_position(leftResult.raw(), resultScope);
+					if (UNEXPECTED(leftResultAfterRight.isUndef())) return zv::Val();
+					leftOperandResult = pt_expression_result_as_evaluated_from(leftResultAfterRight.raw(), resultScope);
 					if (UNEXPECTED(leftOperandResult.isUndef())) return zv::Val();
 					zv::Val storedLeftResult = pt_expression_result_as_evaluated_from(leftOperandResult.raw(), beforeScope);
 					if (UNEXPECTED(storedLeftResult.isUndef())) return zv::Val();

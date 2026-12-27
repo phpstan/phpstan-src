@@ -2676,7 +2676,13 @@ public:
 			}
 		}
 
-		if (exprResult.isNull()) {
+		bool answers = !exprResult.isNull();
+		if (answers) {
+			if (UNEXPECTED(!requireSlot(PT_MS_PROP_NATIVE_TYPES_PROMOTED, "nativeTypesPromoted"))) return zv::Val();
+			if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), slotBool(PT_MS_PROP_NATIVE_TYPES_PROMOTED), answers))) return zv::Val();
+			if (answers && UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), true, answers))) return zv::Val();
+		}
+		if (!answers) {
 			/* a call subject (or a synthetic plain-chain variant) is priced
 			 * on demand: one walk answers both flavours */
 			zv::Val scope = thisToWalkScope();
@@ -13016,6 +13022,59 @@ public:
 		return true;
 	}
 
+	/* Mirrors tracksSameTypesIn(); false = pending exception */
+	[[nodiscard]] bool tracksSameTypesIn(zval *expr, zend_object *other, bool &out)
+	{
+		out = true;
+		HashTable *otherTypes = otherTable(other, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		if (UNEXPECTED(otherTypes == NULL || !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		HashTable *types = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw());
+		if (types == otherTypes) return true;
+		zv::Val key = thisGetNodeKey(expr);
+		if (UNEXPECTED(key.isUndef())) return false;
+		zend_string *keyStr = keyString(key);
+		if (UNEXPECTED(keyStr == NULL)) return false;
+
+		if (UNEXPECTED(!tracksTypesIn(keyStr, types, otherTypes, out))) return false;
+		if (!out) return true;
+		return tracksTypesIn(keyStr, otherTypes, types, out);
+	}
+
+	/* Mirrors tracksTypesIn(); false = pending exception */
+	[[nodiscard]] static bool tracksTypesIn(zend_string *key, HashTable *types, HashTable *otherTypes, bool &out)
+	{
+		out = true;
+		for (auto entry : zv::TableRef(otherTypes)) {
+			zend_string *exprString = entry.stringKeyOrNull();
+			zval *currentTypeHolder = pt_ht_find(types, exprString, entry.indexKey());
+			zv::Ref typeHolder = entry.value().deref();
+			if (currentTypeHolder != NULL) {
+				ZVAL_DEREF(currentTypeHolder);
+				if (Z_TYPE_P(currentTypeHolder) == IS_OBJECT && typeHolder.isObject() && Z_OBJ_P(currentTypeHolder) == typeHolder.asObject()) continue;
+			}
+			zv::Val expr = holderExpr(typeHolder);
+			if (UNEXPECTED(expr.isUndef())) return false;
+			bool isVariable;
+			if (UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_VARIABLE, isVariable))) return false;
+			if (isVariable) continue;
+			zv::Str partKey = zv::Str::adopt(exprString != NULL ? zend_string_copy(exprString) : zend_long_to_str((zend_long) entry.indexKey()));
+			if (
+				ZSTR_LEN(partKey.get()) > ZSTR_LEN(key)
+				|| zend_memnstr(ZSTR_VAL(key), ZSTR_VAL(partKey.get()), ZSTR_LEN(partKey.get()), ZSTR_VAL(key) + ZSTR_LEN(key)) == NULL
+			) {
+				continue;
+			}
+			if (currentTypeHolder == NULL) {
+				out = false;
+				return true;
+			}
+			if (UNEXPECTED(!holderEquals(zv::Ref(currentTypeHolder), typeHolder, out))) return false;
+			if (!out) return true;
+		}
+
+		return true;
+	}
+
 	/* Mirrors containsChangesBetween(); false = pending exception */
 	[[nodiscard]] bool containsChangesBetween(zend_object *before, zend_object *after, bool &out)
 	{
@@ -14919,6 +14978,11 @@ bool pt_mutating_scope_changes_types_tracked_by(zend_object *scope, zend_object 
 	return MutatingScope(scope).changesTypesTrackedBy(before, out);
 }
 
+bool pt_mutating_scope_tracks_same_types_in(zend_object *scope, zval *expr, zend_object *other, bool &out)
+{
+	return MutatingScope(scope).tracksSameTypesIn(expr, other, out);
+}
+
 bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out)
 {
 	return MutatingScope(scope).containsChangesBetween(before, after, out);
@@ -16634,6 +16698,15 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 			Z_PARAM_OBJECT_OF_CLASS(before, pt_ce_mutating_scope)
 		ZEND_PARSE_PARAMETERS_END();
 		PT_MS_RETURN_BOOL(PT_THIS.changesTypesTrackedBy(Z_OBJ_P(before), out_));
+	});
+
+	cls.method(sigs::tracksSameTypesIn, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *other;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(expr, pt_class(PT_CLASS_EXPR))
+			Z_PARAM_OBJECT_OF_CLASS(other, pt_ce_mutating_scope)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_MS_RETURN_BOOL(PT_THIS.tracksSameTypesIn(expr, Z_OBJ_P(other), out_));
 	});
 
 	cls.method(sigs::containsChangesBetween, [](INTERNAL_FUNCTION_PARAMETERS) {

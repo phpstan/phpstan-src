@@ -605,7 +605,7 @@ public:
 
 		zend_long authoritative = isScopeAuthoritative(readScope);
 		if (authoritative != 0) return authoritative;
-		zend_long changed = changedReadVariables();
+		zend_long changed = changedReadState();
 		if (changed != 0) return changed;
 		return askScopeVariableStateMatches(scope, useNativeTypes, false);
 	}
@@ -672,29 +672,55 @@ public:
 		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) {
 			return closureCallContextMatches(scope, beforeScope);
 		}
-		zv::Val names = getReadVariableNames();
-		if (UNEXPECTED(names.isUndef())) return -1;
-		if (zend_hash_num_elements(Z_ARRVAL_P(names.raw())) == 0) return 1;
+		if (ruleFacingAsk) {
+			zv::Val names = getReadVariableNames();
+			if (UNEXPECTED(names.isUndef())) return -1;
+			return variableStatesMatch(names.raw(), scope, beforeScope, useNativeTypes, true);
+		}
 
-		zend_long matches = variableStatesMatch(names.raw(), scope, beforeScope, useNativeTypes, ruleFacingAsk);
+		zend_long matches = readStateMatches(scope, beforeScope, useNativeTypes);
 		if (matches != 0) return matches;
 
 		zval *afterScope = slot(slots::scope);
-		if (ruleFacingAsk || Z_OBJ_P(afterScope) == Z_OBJ_P(beforeScope)) return 0;
-		return variableStatesMatch(names.raw(), scope, afterScope, useNativeTypes, false);
+		if (Z_OBJ_P(afterScope) == Z_OBJ_P(beforeScope)) return 0;
+		return readStateMatches(scope, afterScope, useNativeTypes);
 	}
 
-	/* Mirrors changedReadVariables(); -1 = pending exception, else 0/1. */
-	[[nodiscard]] zend_long changedReadVariables()
+	/* Mirrors changedReadState(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long changedReadState()
 	{
 		zval *beforeScope = slot(slots::beforeScope);
 		zval *afterScope = slot(slots::scope);
 		if (Z_OBJ_P(afterScope) == Z_OBJ_P(beforeScope)) return 0;
-		zv::Val names = getReadVariableNames();
-		if (UNEXPECTED(names.isUndef())) return -1;
-		zend_long matches = variableStatesMatch(names.raw(), afterScope, beforeScope, false, false);
+		zend_long matches = readStateMatches(afterScope, beforeScope, false);
 		if (UNEXPECTED(matches < 0)) return -1;
 		return matches == 0 ? 1 : 0;
+	}
+
+	/* Mirrors readStateMatches(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long readStateMatches(zval *scope, zval *positionScope, bool useNativeTypes)
+	{
+		zv::Val names = getReadVariableNames();
+		if (UNEXPECTED(names.isUndef())) return -1;
+		zend_long matches = variableStatesMatch(names.raw(), scope, positionScope, useNativeTypes, false);
+		if (matches != 1) return matches;
+
+		zv::Val readScopeHolder, positionScopeHolder;
+		if (useNativeTypes) {
+			readScopeHolder = scopeNativeView(scope);
+			if (UNEXPECTED(readScopeHolder.isUndef())) return -1;
+			scope = readScopeHolder.raw();
+			positionScopeHolder = scopeNativeView(positionScope);
+			if (UNEXPECTED(positionScopeHolder.isUndef())) return -1;
+			positionScope = positionScopeHolder.raw();
+		}
+
+		zend_long authoritative = isScopeAuthoritative(scope);
+		if (authoritative != 0) return authoritative;
+
+		bool tracksSame;
+		if (UNEXPECTED(!pt_mutating_scope_tracks_same_types_in(Z_OBJ_P(scope), slot(slots::expr), Z_OBJ_P(positionScope), tracksSame))) return -1;
+		return tracksSame ? 1 : 0;
 	}
 
 	/* Mirrors replacesWalkOnScope(); -1 = pending exception, else 0/1. */
@@ -715,11 +741,9 @@ public:
 	[[nodiscard]] zend_long isRepeatableOnScope(zval *scope)
 	{
 		zval *beforeScope = slot(slots::beforeScope);
-		zv::Val names = getReadVariableNames();
-		if (UNEXPECTED(names.isUndef())) return -1;
 		bool promoted;
 		if (UNEXPECTED(!scopeNativeTypesPromoted(scope, promoted))) return -1;
-		zend_long matches = variableStatesMatch(names.raw(), scope, beforeScope, promoted, false);
+		zend_long matches = readStateMatches(scope, beforeScope, promoted);
 		if (matches != 1) return matches;
 		bool changesTypes;
 		if (UNEXPECTED(!pt_mutating_scope_changes_types_tracked_by(Z_OBJ_P(slot(slots::scope)), Z_OBJ_P(beforeScope), changesTypes))) return -1;
@@ -816,14 +840,14 @@ public:
 		a.containsNullsafe = boolSlot(slots::containsNullsafe);
 		a.issetabilityDescriptor = argOf(slot(slots::issetabilityDescriptor));
 		a.createTypesCallback = argOf(slot(slots::createTypesCallback));
-		a.type = fromScope ? stateType.raw() : argOf(slot(slots::type));
-		a.nativeType = fromScope ? nativeStateType.raw() : argOf(slot(slots::nativeType));
+		a.type = argOf(slot(slots::type));
+		a.nativeType = argOf(slot(slots::nativeType));
 		a.argsResult = argOf(slot(slots::argsResult));
 		a.variableFlow = argOf(slot(slots::variableFlow));
 		a.specifiedTypes = slot(slots::specifiedTypes);
 		a.extensionsDeclined = boolSlot(slots::extensionsDeclined);
-		a.resolvedType = fromScope ? NULL : argOf(slot(slots::resolvedType));
-		a.resolvedNativeType = fromScope ? NULL : argOf(slot(slots::resolvedNativeType));
+		a.resolvedType = fromScope ? stateType.raw() : argOf(slot(slots::resolvedType));
+		a.resolvedNativeType = fromScope ? nativeStateType.raw() : argOf(slot(slots::resolvedNativeType));
 		a.projectedType = fromScope ? NULL : argOf(slot(slots::projectedType));
 		a.projectedNativeType = fromScope ? NULL : argOf(slot(slots::projectedNativeType));
 		a.readVariableNames = argOf(slot(slots::readVariableNames));

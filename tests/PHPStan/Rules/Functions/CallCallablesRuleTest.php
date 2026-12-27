@@ -220,6 +220,18 @@ class CallCallablesRuleTest extends RuleTestCase
 				'Callable (Closure<TV of mixed, TK of mixed>(array<(int&TK)|(string&TK), TV>, array<(int&TK)|(string&TK), TV>, array, array|callable(mixed, mixed): int, array|callable(mixed, mixed): int ...): array<(int&TK)|(string&TK), TV>)|(Closure<TV of mixed, TK of mixed>(array<(int&TK)|(string&TK), TV>, array<(int&TK)|(string&TK), TV>, callable(TV, TV): int): array<(int&TK)|(string&TK), TV>) invoked with 1 parameter, at least 3 required.',
 				14,
 			],
+			[
+				'Callable (Closure(string): (PDOStatement|false))|(Closure(string, int, int): (PDOStatement|false))|(Closure(string, int, object): (PDOStatement|false))|(Closure(string, int, string, array): (PDOStatement|false)) invoked with 2 parameters, 3 required.',
+				23,
+			],
+			[
+				'Callable (Closure(string): (PDOStatement|false))|(Closure(string, int, int): (PDOStatement|false))|(Closure(string, int, object): (PDOStatement|false))|(Closure(string, int, string, array): (PDOStatement|false)) invoked with 2 parameters, 3 required.',
+				26,
+			],
+			[
+				'Callable (Closure(string): (PDOStatement|false))|(Closure(string, int, int): (PDOStatement|false))|(Closure(string, int, object): (PDOStatement|false))|(Closure(string, int, string, array): (PDOStatement|false)) invoked with 2 parameters, 3 required.',
+				29,
+			],
 		]);
 	}
 

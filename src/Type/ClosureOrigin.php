@@ -9,9 +9,11 @@ use PhpParser\Node\Expr\CallLike;
 use PhpParser\Node\Expr\FuncCall;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name\FullyQualified;
 use PhpParser\Node\VariadicPlaceholder;
+use PHPStan\Analyser\Scope;
 use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Turbo\ReferencedByTurboExtension;
@@ -316,7 +318,7 @@ final class ClosureOrigin
 	 * arguments do not map onto the callee - the call is then analysed on the closure's
 	 * signature alone.
 	 */
-	public function createCall(FuncCall $call, ClosureType $closure): ?CallLike
+	public function createCall(FuncCall $call, ClosureType $closure, Scope $scope): ?CallLike
 	{
 		$args = $this->createArgs($call, $closure);
 		if ($args === null) {
@@ -331,11 +333,41 @@ final class ClosureOrigin
 		if ($this->calledOnType === null || $this->methodName === null || $this->methodName === '') {
 			return null;
 		}
+		$thisType = $this->findCalledOnThis($scope);
 		if ($this->isStaticCall) {
-			return new StaticCall(new TypeExpr($this->calledOnType), new Identifier($this->methodName), $args, $attributes);
+			// parent::method(...) and self::method(...) of an instance method are called on $this
+			$class = $thisType !== null && !$this->calledOnType->getMethod($this->methodName, $scope)->isStatic()
+				? new FullyQualified($thisType->getClassReflection()->getName())
+				: new TypeExpr($this->calledOnType);
+
+			return new StaticCall($class, new Identifier($this->methodName), $args, $attributes);
 		}
 
-		return new MethodCall(new TypeExpr($this->calledOnType), new Identifier($this->methodName), $args, $attributes);
+		return new MethodCall($thisType !== null ? new Variable('this') : new TypeExpr($this->calledOnType), new Identifier($this->methodName), $args, $attributes);
+	}
+
+	/**
+	 * The type of `$this` the closure was created on, null when it was created on something
+	 * else than what `$this` is in the scope.
+	 */
+	private function findCalledOnThis(Scope $scope): ?ThisType
+	{
+		if ($this->calledOnType === null || !$scope->hasVariableType('this')->yes()) {
+			return null;
+		}
+
+		$calledOnThis = TypeUtils::findThisType($this->calledOnType);
+		$scopeThis = TypeUtils::findThisType($scope->getVariableType('this'));
+		if (
+			$calledOnThis === null
+			|| $scopeThis === null
+			|| !$calledOnThis->isSuperTypeOf($this->calledOnType)->yes()
+			|| !$scopeThis->getClassReflection()->is($calledOnThis->getClassName())
+		) {
+			return null;
+		}
+
+		return $calledOnThis;
 	}
 
 	/**

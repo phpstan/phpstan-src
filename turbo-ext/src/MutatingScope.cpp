@@ -7672,6 +7672,18 @@ public:
 			}
 		}
 
+		zend_long typeIsNull = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_NULL, 0, NULL);
+		if (UNEXPECTED(typeIsNull < 0)) return false;
+		if (typeIsNull != PT_TRI_NO) {
+			bool varMightBeNull;
+			if (UNEXPECTED(!pt_type_combinator_contains_null(exprVarType.raw(), varMightBeNull))) return false;
+			if (varMightBeNull) {
+				// an offset of null is null
+				varType = pt_type_combinator_add_null(varType.raw());
+				if (UNEXPECTED(varType.isUndef())) return false;
+			}
+		}
+
 		zv::Val varNativeType = getScopeStateNativeType(var);
 		if (UNEXPECTED(varNativeType.isUndef())) return false;
 		return specifyExpressionTypeInPlace(var, varType.raw(), varNativeType.raw(), certainty);

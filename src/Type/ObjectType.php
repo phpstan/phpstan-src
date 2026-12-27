@@ -183,22 +183,6 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		$this->subtractedType = $subtractedType;
 	}
 
-	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
-	{
-		if (
-			$otherType instanceof EnumCaseObjectType
-			&& $this->className === $otherType->getClassName()
-		) {
-			return TrinaryLogic::createNo();
-		}
-
-		if ($otherType->isNull()->yes()) {
-			return TrinaryLogic::createNo();
-		}
-
-		return TrinaryLogic::createMaybe();
-	}
-
 	public static function resetCaches(): void
 	{
 		self::$superTypes = [];

@@ -329,6 +329,13 @@ public:
 
 	zv::Val isGreaterThan(zval *otherType, zval *phpVersion) const
 	{
+		zend_long isBoolean = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isboolean"), 0, NULL);
+		if (UNEXPECTED(isBoolean < 0)) return zv::Val();
+		if (isBoolean == PT_TRI_YES) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("issmallerthan"), 2, args);
+		}
+
 		bool compound;
 		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
 		if (compound) {
@@ -376,6 +383,13 @@ public:
 
 	zv::Val isGreaterThanOrEqual(zval *otherType, zval *phpVersion) const
 	{
+		zend_long isBoolean = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isboolean"), 0, NULL);
+		if (UNEXPECTED(isBoolean < 0)) return zv::Val();
+		if (isBoolean == PT_TRI_YES) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("issmallerthanorequal"), 2, args);
+		}
+
 		bool compound;
 		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
 		if (compound) {

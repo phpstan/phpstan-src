@@ -12,6 +12,11 @@ enum Foo: int
 	case B = 2;
 }
 
+enum Bar: int
+{
+	case A = 1;
+}
+
 /**
  * @property Foo $foo
  */
@@ -32,4 +37,12 @@ function compareAssignedProperty(TestImpl $test): void
 
 	assertType('false', Foo::A > $test->foo);
 	assertType('false', Foo::A < $test->foo);
+}
+
+function compareCrossEnums(Bar $bar, \stdClass $object): void
+{
+	assertType('false', Foo::A > $bar);
+	assertType('false', Foo::A < $bar);
+	assertType('false', Foo::A > $object);
+	assertType('false', Foo::A < $object);
 }

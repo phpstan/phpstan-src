@@ -72,16 +72,18 @@ inline constexpr char strings[] =
 	"phpVersion\0" /* 810 */
 	"PHPStan\\Php\\PhpVersion\0" /* 821 */
 	"isSmallerThan\0" /* 844 */
-	"isSmallerThanOrEqual\0" /* 858 */
-	"getEnumCases\0" /* 879 */
-	"PHPStan\\Type\\Enum\\EnumCaseObjectType\0" /* 892 */
-	"getEnumCaseObject\0" /* 929 */
-	"getClassStringType\0" /* 947 */
-	"reflectionProvider\0" /* 966 */
-	"PHPStan\\Reflection\\ReflectionProvider\0" /* 985 */
-	"toClassConstantType\0" /* 1023 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1043 */
-	"toPhpDocNode"; /* 1082 */
+	"isGreaterThan\0" /* 858 */
+	"isSmallerThanOrEqual\0" /* 872 */
+	"isGreaterThanOrEqual\0" /* 893 */
+	"getEnumCases\0" /* 914 */
+	"PHPStan\\Type\\Enum\\EnumCaseObjectType\0" /* 927 */
+	"getEnumCaseObject\0" /* 964 */
+	"getClassStringType\0" /* 982 */
+	"reflectionProvider\0" /* 1001 */
+	"PHPStan\\Reflection\\ReflectionProvider\0" /* 1020 */
+	"toClassConstantType\0" /* 1058 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 1078 */
+	"toPhpDocNode"; /* 1117 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $className */
 	reg::packed(10, MAY_BE_STRING), /* __construct $enumCaseName */
@@ -124,15 +126,21 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(800, 0, 156), /* isSmallerThan $otherType */
 	reg::packed(810, 0, 821), /* isSmallerThan $phpVersion */
 	reg::packed(91, 0, 586), /* isSmallerThan return */
+	reg::packed(800, 0, 156), /* isGreaterThan $otherType */
+	reg::packed(810, 0, 821), /* isGreaterThan $phpVersion */
+	reg::packed(91, 0, 586), /* isGreaterThan return */
 	reg::packed(800, 0, 156), /* isSmallerThanOrEqual $otherType */
 	reg::packed(810, 0, 821), /* isSmallerThanOrEqual $phpVersion */
 	reg::packed(91, 0, 586), /* isSmallerThanOrEqual return */
+	reg::packed(800, 0, 156), /* isGreaterThanOrEqual $otherType */
+	reg::packed(810, 0, 821), /* isGreaterThanOrEqual $phpVersion */
+	reg::packed(91, 0, 586), /* isGreaterThanOrEqual return */
 	reg::packed(91, MAY_BE_ARRAY), /* getEnumCases return */
-	reg::packed(91, MAY_BE_NULL, 892), /* getEnumCaseObject return */
+	reg::packed(91, MAY_BE_NULL, 927), /* getEnumCaseObject return */
 	reg::packed(91, 0, 156), /* getClassStringType return */
-	reg::packed(966, 0, 985), /* toClassConstantType $reflectionProvider */
+	reg::packed(1001, 0, 1020), /* toClassConstantType $reflectionProvider */
 	reg::packed(91, 0, 156), /* toClassConstantType return */
-	reg::packed(91, 0, 1043), /* toPhpDocNode return */
+	reg::packed(91, 0, 1078), /* toPhpDocNode return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -158,12 +166,14 @@ inline constexpr sigtab::Sig getUnresolvedStaticPropertyPrototype = { { 689 /* g
 inline constexpr sigtab::Sig getBackingValueType = { { 726 /* getBackingValueType */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig generalize = { { 789 /* generalize */, 1, 36, 1, 37, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isSmallerThan = { { 844 /* isSmallerThan */, 2, 38, 2, 40, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isSmallerThanOrEqual = { { 858 /* isSmallerThanOrEqual */, 2, 41, 2, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getEnumCases = { { 879 /* getEnumCases */, 0, 44, 0, 44, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getEnumCaseObject = { { 929 /* getEnumCaseObject */, 0, 45, 0, 45, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClassStringType = { { 947 /* getClassStringType */, 0, 46, 0, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toClassConstantType = { { 1023 /* toClassConstantType */, 1, 47, 1, 48, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 1082 /* toPhpDocNode */, 0, 49, 0, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isGreaterThan = { { 858 /* isGreaterThan */, 2, 41, 2, 43, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isSmallerThanOrEqual = { { 872 /* isSmallerThanOrEqual */, 2, 44, 2, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isGreaterThanOrEqual = { { 893 /* isGreaterThanOrEqual */, 2, 47, 2, 49, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getEnumCases = { { 914 /* getEnumCases */, 0, 50, 0, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getEnumCaseObject = { { 964 /* getEnumCaseObject */, 0, 51, 0, 51, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClassStringType = { { 982 /* getClassStringType */, 0, 52, 0, 52, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toClassConstantType = { { 1058 /* toClassConstantType */, 1, 53, 1, 54, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 1117 /* toPhpDocNode */, 0, 55, 0, 55, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::EnumCaseObjectType

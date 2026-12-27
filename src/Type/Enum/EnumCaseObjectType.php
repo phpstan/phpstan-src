@@ -227,6 +227,10 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isGreaterThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
+		if ($otherType instanceof BooleanType) {
+			return $otherType->isSmallerThan($this, $phpVersion);
+		}
+
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isSmallerThan($this, $phpVersion);
 		}
@@ -249,6 +253,10 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isGreaterThanOrEqual(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
+		if ($otherType instanceof BooleanType) {
+			return $otherType->isSmallerThanOrEqual($this, $phpVersion);
+		}
+
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isSmallerThanOrEqual($this, $phpVersion);
 		}

@@ -4,6 +4,7 @@ namespace PHPStan\Type\Traits;
 
 use PHPStan\Php\PhpVersion;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
@@ -13,6 +14,10 @@ trait UndecidedComparisonTypeTrait
 
 	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
+		if ($otherType instanceof EnumCaseObjectType) {
+			return TrinaryLogic::createNo();
+		}
+
 		if ($otherType->isNull()->yes()) {
 			return TrinaryLogic::createNo();
 		}

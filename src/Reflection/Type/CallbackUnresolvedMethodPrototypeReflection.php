@@ -99,9 +99,13 @@ final class CallbackUnresolvedMethodPrototypeReflection implements UnresolvedMet
 
 			$phpDocReturnType = $acceptor->getPhpDocReturnType();
 			$nativeReturnType = $acceptor->getNativeReturnType();
+			$templateTypeMap = $acceptor->getTemplateTypeMap();
+			if (!$templateTypeMap->isEmpty()) {
+				$templateTypeMap = $templateTypeMap->map(fn (string $name, Type $type): Type => $this->transformStaticType($type));
+			}
 
 			return new ExtendedFunctionVariant(
-				$acceptor->getTemplateTypeMap(),
+				$templateTypeMap,
 				$acceptor->getResolvedTemplateTypeMap(),
 				array_map(
 					function (ExtendedParameterReflection $parameter): ExtendedParameterReflection {

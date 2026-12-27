@@ -31,6 +31,8 @@ class CallMethodsRuleTest extends RuleTestCase
 
 	private bool $checkImplicitMixed = false;
 
+	private bool $checkTemplateTypeBounds = false;
+
 	protected function getRule(): Rule
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -63,6 +65,7 @@ class CallMethodsRuleTest extends RuleTestCase
 				checkArgumentsPassedByReference: true,
 				checkExtraArguments: true,
 				checkMissingTypehints: true,
+				checkTemplateTypeBounds: $this->checkTemplateTypeBounds,
 			),
 			new NonStringableDynamicAccessCheck($ruleLevelHelper, true),
 			checkUnionReceiverMembers: true,
@@ -5180,6 +5183,24 @@ class CallMethodsRuleTest extends RuleTestCase
 			[
 				'Parameter #1 $element of method Bug16073\\Collection<Bug16073\\Movie>::removeElement() expects Bug16073\\Movie, Bug16073\\Book|Bug16073\\Movie given.',
 				104,
+			],
+		]);
+	}
+
+	public function testInheritedTemplateTypeWithinBound(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkNullables = true;
+		$this->checkUnionTypes = true;
+		$this->checkTemplateTypeBounds = true;
+		$this->analyse([__DIR__ . '/data/template-type-within-bound-inherited.php'], [
+			[
+				'Parameter #1 $link of method TemplateTypeWithinBoundInherited\\Owner::follow() expects TemplateTypeWithinBoundInherited\\Link<int, $this(TemplateTypeWithinBoundInherited\\Team)>, TemplateTypeWithinBoundInherited\\Link<int, TemplateTypeWithinBoundInherited\\Other> given.',
+				34,
+			],
+			[
+				'Parameter #1 $link of method TemplateTypeWithinBoundInherited\\Owner::follow() expects TemplateTypeWithinBoundInherited\\Link<int, TemplateTypeWithinBoundInherited\\Team>, TemplateTypeWithinBoundInherited\\Link<int, TemplateTypeWithinBoundInherited\\Other> given.',
+				50,
 			],
 		]);
 	}

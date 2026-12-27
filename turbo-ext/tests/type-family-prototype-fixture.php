@@ -52,6 +52,16 @@ class PrototypeFixture
 	}
 
 	/**
+	 * @template U of array<int, static> = array<int, $this>
+	 * @param U $items
+	 * @return U
+	 */
+	public function withStaticBound(array $items): array
+	{
+		return $items;
+	}
+
+	/**
 	 * @phpstan-assert static $subject
 	 * @phpstan-assert-if-true static $other
 	 */

@@ -5538,6 +5538,22 @@ zv::Val protoMap(zval *array, const char *what, F fn)
 	return zv::Val(std::move(result));
 }
 
+/* !$templateTypeMap->isEmpty() ? $templateTypeMap->map(fn ($name, $type) =>
+ * transform($type)) : $templateTypeMap; UNDEF = pending exception */
+zv::Val protoTransformTemplateTypeMap(const PrototypeTransformer &transformer, zval *templateTypeMap)
+{
+	zv::Val types = protoChecked(Z_OBJ_P(templateTypeMap), "gettypes", pt_template_type_map_get_types(templateTypeMap), PROTO_ARRAY);
+	if (UNEXPECTED(types.isUndef())) return zv::Val();
+	if (zend_hash_num_elements(Z_ARRVAL_P(types.raw())) == 0) return zv::Val::copyOf(zv::Ref(templateTypeMap));
+	zv::Val mapped = protoMap(types.raw(), "getTypes()", [&](zend_object *type) {
+		zval typeZv;
+		ZVAL_OBJ(&typeZv, type);
+		return transformer.transform(&typeZv);
+	});
+	if (UNEXPECTED(mapped.isUndef())) return zv::Val();
+	return pt_type_template_type_map_new(mapped.raw());
+}
+
 /* the parameter callback of the twins' array_map(): new
  * ExtendedDummyParameter($parameter->getName(), transform($parameter->getType()),
  * ...) — each getter called once (the twins call getOutType() and
@@ -5637,8 +5653,10 @@ zv::Val protoVariant(PrototypeKind kind, const PrototypeTransformer &transformer
 	if (UNEXPECTED(phpDocReturnType.isUndef())) return zv::Val();
 	zv::Val nativeReturnType = protoAcceptorCall(acceptor, PT_PA_GET_NATIVE_RETURN_TYPE, "getnativereturntype", PROTO_OBJECT);
 	if (UNEXPECTED(nativeReturnType.isUndef())) return zv::Val();
-	zv::Val templateTypeMap = protoAcceptorCall(acceptor, PT_PA_GET_TEMPLATE_TYPE_MAP, "gettemplatetypemap", PROTO_ANY);
+	zv::Val templateTypeMap = protoAcceptorCall(acceptor, PT_PA_GET_TEMPLATE_TYPE_MAP, "gettemplatetypemap", PROTO_OBJECT);
 	if (UNEXPECTED(templateTypeMap.isUndef())) return zv::Val();
+	zv::Val transformedTemplateTypeMap = protoTransformTemplateTypeMap(transformer, templateTypeMap.raw());
+	if (UNEXPECTED(transformedTemplateTypeMap.isUndef())) return zv::Val();
 	zv::Val resolvedTemplateTypeMap = protoAcceptorCall(acceptor, PT_PA_GET_RESOLVED_TEMPLATE_TYPE_MAP, "getresolvedtemplatetypemap", PROTO_ANY);
 	if (UNEXPECTED(resolvedTemplateTypeMap.isUndef())) return zv::Val();
 	zv::Val parameters = protoAcceptorCall(acceptor, PT_PA_GET_PARAMETERS, "getparameters", PROTO_ARRAY);
@@ -5657,7 +5675,7 @@ zv::Val protoVariant(PrototypeKind kind, const PrototypeTransformer &transformer
 	zv::Val callSiteVarianceMap = protoAcceptorCall(acceptor, PT_PA_GET_CALL_SITE_VARIANCE_MAP, "getcallsitevariancemap", PROTO_ANY);
 	if (UNEXPECTED(callSiteVarianceMap.isUndef())) return zv::Val();
 	zval args[8];
-	ZVAL_COPY_VALUE(&args[0], templateTypeMap.raw());
+	ZVAL_COPY_VALUE(&args[0], transformedTemplateTypeMap.raw());
 	ZVAL_COPY_VALUE(&args[1], resolvedTemplateTypeMap.raw());
 	ZVAL_COPY_VALUE(&args[2], mappedParameters.raw());
 	ZVAL_COPY_VALUE(&args[3], variadic.raw());

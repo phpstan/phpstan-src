@@ -7470,7 +7470,7 @@ require_once __DIR__ . '/type-family-prototype-fixture.php';
 		'union' => new \PHPStan\Type\UnionType([new \PHPStan\Type\ObjectType(\PHPStanTurboTests\PrototypeFixture::class), new \PHPStan\Type\ObjectType(\PHPStanTurboTests\PrototypeSubFixture::class)]),
 	];
 	$viewVariant = static function (\PHPStan\Reflection\ParametersAcceptor $v) use ($view, $viewParameter): array {
-		$r = ['class' => get_class($v), 'return' => $view($v->getReturnType()), 'variadic' => $v->isVariadic(), 'templateTypeMap' => $view($v->getTemplateTypeMap()), 'resolvedTemplateTypeMap' => $view($v->getResolvedTemplateTypeMap()), 'parameters' => array_map($viewParameter, $v->getParameters())];
+		$r = ['class' => get_class($v), 'return' => $view($v->getReturnType()), 'variadic' => $v->isVariadic(), 'templateTypeMap' => $view($v->getTemplateTypeMap()->getTypes()), 'resolvedTemplateTypeMap' => $view($v->getResolvedTemplateTypeMap()), 'parameters' => array_map($viewParameter, $v->getParameters())];
 		if ($v instanceof \PHPStan\Reflection\ExtendedParametersAcceptor) {
 			$r['phpDocReturn'] = $view($v->getPhpDocReturnType());
 			$r['nativeReturn'] = $view($v->getNativeReturnType());
@@ -7506,7 +7506,7 @@ require_once __DIR__ . '/type-family-prototype-fixture.php';
 			return [get_class($e), preg_replace('~, called in .+ on line \d+$~', '', $e->getMessage())];
 		}
 	};
-	foreach (['returnsStatic', 'returnsThis', 'takesStatic', 'withValue', 'assertStatic', 'get', 'each', 'fails'] as $methodName) {
+	foreach (['returnsStatic', 'returnsThis', 'takesStatic', 'withValue', 'withStaticBound', 'assertStatic', 'get', 'each', 'fails'] as $methodName) {
 		$method = $fixture->getNativeMethod($methodName);
 		$genericMethod = $genericFixture->getNativeMethod($methodName);
 		foreach ($calledOnTypes as $calledOnName => $calledOnType) {

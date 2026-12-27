@@ -12,6 +12,9 @@ class Foo
 	/** @var array{a: int}|null */
 	public ?array $shape = null;
 
+	/** @var array<string, string> */
+	public array $strings = [];
+
 	/** @param array{a: int|null}|null $a */
 	public function shape(?array $a): void
 	{
@@ -63,6 +66,24 @@ class Foo
 		}
 	}
 
+	/** @param array<string, mixed>|null $a */
+	public function offsetOfAnotherKeyType(?array $a): void
+	{
+		if ($a[7] >= 0.9) {
+			echo 'never';
+		}
+		assertType('array<string, mixed>|null', $a);
+	}
+
+	/** @param array{a: int}|null $a */
+	public function offsetThatDoesNotExist(?array $a): void
+	{
+		if ($a['b'] === null) {
+			assertType('array{a: int}|null', $a);
+		}
+		assertType('array{a: int}|null', $a);
+	}
+
 	public function nullsafe(?self $foo): void
 	{
 		if ($foo?->shape['a'] === null) {
@@ -71,6 +92,16 @@ class Foo
 			assertType('array{a: int}', $foo->shape);
 		}
 		assertType('array{a: int}|null', $foo?->shape);
+	}
+
+	public function nullsafeOffsetThatMightBeMissing(?self $foo): void
+	{
+		if ($foo?->strings['a'] === null) {
+			assertType('array<string, string>|null', $foo?->strings);
+		} else {
+			assertType("non-empty-array<string, string>&hasOffsetValue('a', string)", $foo->strings);
+		}
+		assertType('array<string, string>|null', $foo?->strings);
 	}
 
 	public function nullsafeInMatch(?self $foo): void

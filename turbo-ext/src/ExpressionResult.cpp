@@ -605,9 +605,9 @@ public:
 
 		zend_long authoritative = isScopeAuthoritative(readScope);
 		if (authoritative != 0) return authoritative;
-		zend_long changed = changedReadState();
-		if (changed != 0) return changed;
-		return askScopeVariableStateMatches(scope, useNativeTypes, false);
+		zend_long matches = askScopeVariableStateMatches(scope, useNativeTypes, false);
+		if (matches != 0) return matches;
+		return changedReadState();
 	}
 
 	/* ClosureCallContextMatcher::matches($scope->inFunctionCallsStack,

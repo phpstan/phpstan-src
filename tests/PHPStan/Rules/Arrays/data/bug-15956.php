@@ -7,7 +7,7 @@ function sizeof(array $values): int
 	return 2;
 }
 
-/** @param array<string, 1> $processed */
+/** @param array<array-key, 1> $processed */
 function pick(array $processed): void
 {
 	$options = [];
@@ -26,5 +26,9 @@ function pick(array $processed): void
 		echo $options[2];
 		echo $options[array_pop($options)];
 		echo $options[1];
+	}
+
+	if (count($processed) > 1) {
+		echo $processed[1];
 	}
 }

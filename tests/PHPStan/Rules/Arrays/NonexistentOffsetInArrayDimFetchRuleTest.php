@@ -1468,6 +1468,10 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 				'Offset 1 might not exist on list<1>.',
 				28,
 			],
+			[
+				'Offset 1 might not exist on non-empty-array<1>.',
+				32,
+			],
 		]);
 	}
 

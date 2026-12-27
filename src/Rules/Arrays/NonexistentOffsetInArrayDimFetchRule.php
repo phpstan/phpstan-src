@@ -221,8 +221,7 @@ final class NonexistentOffsetInArrayDimFetchRule implements Rule
 			foreach ([new Node\Name($function), new Node\Name\FullyQualified($function)] as $name) {
 				$count = new Node\Expr\FuncCall($name, [new Node\Arg($list)]);
 				if (
-					$scope->hasExpressionType($count)->yes()
-					&& $this->reflectionProvider->resolveFunctionName($name, $scope) === $function
+					$this->reflectionProvider->resolveFunctionName($name, $scope) === $function
 					&& $minimumCount->isSuperTypeOf($scope->getType($count))->yes()
 				) {
 					return true;

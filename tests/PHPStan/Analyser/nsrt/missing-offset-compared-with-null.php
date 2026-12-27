@@ -127,6 +127,42 @@ class Foo
 		assertType('list<int>', $list);
 	}
 
+	public function emptyArray(): void
+	{
+		$a = [];
+		if ($a['x'] === null) {
+			assertType('array{}', $a);
+		}
+		assertType('array{}', $a);
+		if (!$a['x']) {
+			assertType('array{}', $a);
+		}
+		assertType('array{}', $a);
+	}
+
+	/** @param array{foo: int} $a */
+	public function keyThatDoesNotExist(array $a): void
+	{
+		if ($a['bar'] === null) {
+			assertType('array{foo: int}', $a);
+		}
+		assertType('array{foo: int}', $a);
+	}
+
+	/** @param list<string> $keys */
+	public function writtenLaterInLoop(array $keys): void
+	{
+		$a = [];
+		foreach ($keys as $key) {
+			if ($a['x'] === null) {
+				echo 'missing';
+			}
+			assertType('array{}|array{x: string}', $a);
+			$a['x'] = $key;
+		}
+		assertType('array{}|array{x: string}', $a);
+	}
+
 	/** @param array<string, string|null> $a */
 	public function nullableValue(array $a): void
 	{

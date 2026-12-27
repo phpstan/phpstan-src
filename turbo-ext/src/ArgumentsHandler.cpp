@@ -223,6 +223,7 @@ pt_property_site pt_ah_identifier_name_site;
 pt_property_site pt_ah_closure_static_site;
 pt_property_site pt_ah_closure_uses_site;
 pt_property_site pt_ah_closure_use_var_site;
+pt_property_site pt_ah_closure_use_by_ref_site;
 pt_property_site pt_ah_variable_name_site;
 pt_property_site pt_ah_array_dim_fetch_dim_site;
 pt_property_site pt_ah_new_class_site;
@@ -1665,7 +1666,10 @@ private:
 		zv::Arr impurePoints = zv::Arr::empty();
 		zv::Arr deferredInvalidateExpressions = zv::Arr::empty();
 		zv::Arr deferredUses = zv::Arr::empty();
-		zv::Arr deferredByRefClosureResults = zv::Arr::empty();
+		/* the scope after each closure, with its by-ref variables as its
+		 * invocations leave them, and the closure */
+		zv::Arr deferredByRefClosureScopes = zv::Arr::empty();
+		zv::Arr deferredByRefClosures = zv::Arr::empty();
 		/* the arguments whose closures run with the `$this` the call binds them to */
 		zv::Arr thisBoundArgs = zv::Arr::empty();
 		zv::Arr argResults = zv::Arr::empty();
@@ -2095,16 +2099,58 @@ private:
 		return zv::Val(std::move(kept));
 	}
 
+	/* the effects of a closure argument read from its stored result; false =
+	 * pending exception */
+	zend_never_inline bool applyStoredClosureArg(Walk &w, zval *value, zval *stored, ArgLocals &a) const
+	{
+		storeArgResult(w, value, stored);
+		zv::Val type = pt_expression_result_get_type(stored);
+		if (UNEXPECTED(type.isUndef())) return false;
+		uint32_t deferredCount = zend_hash_num_elements(w.deferredInvalidateExpressions.table());
+		if (UNEXPECTED(!applyCallbackEffects(w, value, type.raw(), a))) return false;
+		if (zend_hash_num_elements(w.deferredInvalidateExpressions.table()) > deferredCount) {
+			bool bindsThis = false;
+			if (UNEXPECTED(!parameterBindsClosureThis(w, value, a, bindsThis))) return false;
+			if (bindsThis) {
+				zv::Val kept = withoutThisInvalidations(zend_hash_index_find(w.deferredInvalidateExpressions.table(), deferredCount));
+				if (UNEXPECTED(kept.isUndef())) return false;
+				w.deferredInvalidateExpressions.arrRef().setIndex(deferredCount, zv::Ref(kept.raw()));
+			}
+		}
+		zv::Val scopeHold;
+		zval *closureScope = pt_expression_result_scope(stored, scopeHold);
+		if (UNEXPECTED(closureScope == NULL)) return false;
+		w.deferredByRefClosureScopes.push(zv::Ref(closureScope));
+		w.deferredByRefClosures.push(zv::Ref(value));
+		return true;
+	}
+
+	/* whether the parameter binds the closure to another $this; false =
+	 * pending exception */
+	bool parameterBindsClosureThis(Walk &w, zval *value, ArgLocals &a, bool &out) const
+	{
+		out = false;
+		if (w.closureBindScopeFactory != NULL || a.parameter == NULL) return true;
+		bool isExtended = false;
+		if (UNEXPECTED(!isA(a.parameter, PT_CLASS_EXTENDED_PARAMETER_REFLECTION, isExtended))) return false;
+		if (!isExtended) return true;
+		zv::Val staticHold;
+		zval *isStatic = readProperty(pt_ah_closure_static_site, value, PT_LC("static"), staticHold);
+		if (UNEXPECTED(isStatic == NULL)) return false;
+		if (zend_is_true(isStatic)) return true;
+		zv::Val closureThisType = resolveClosureThisType(w.callLike, w.calleeReflection, a.parameter, a.scopeToPass.raw());
+		if (UNEXPECTED(closureThisType.isUndef())) return false;
+		out = !closureThisType.isNull();
+		return true;
+	}
+
 	/* the Expr\Closure branch of the argument loop; false = pending exception */
 	zend_never_inline bool processClosureArg(Walk &w, zval *value, ArgLocals &a) const
 	{
 		bool failed = false;
 		zv::Val stored = storedClosureArgResult(w, value, a.scopeToPass.raw(), failed);
 		if (UNEXPECTED(failed)) return false;
-		if (!stored.isUndef()) {
-			storeArgResult(w, value, stored.raw());
-			return true;
-		}
+		if (!stored.isUndef()) return applyStoredClosureArg(w, value, stored.raw(), a);
 
 		zv::Val restoreThisScope;
 		if (UNEXPECTED(!prepareClosureArgScope(w, value, a, &restoreThisScope))) return false;
@@ -2145,7 +2191,9 @@ private:
 		}
 		zv::Val specifyTypesCallback = pt_specified_types_empty_specify_callback();
 		if (UNEXPECTED(specifyTypesCallback.isUndef())) return false;
-		pt_expression_result_args storedArgs(resultScope, a.scopeToPass.raw(), value, false, false, NULL, NULL, NULL, specifyTypesCallback.raw());
+		zv::Val invokedScope = processClosureResultApplyByRefUseScope(closureResult.raw(), resultScope);
+		if (UNEXPECTED(invokedScope.isUndef())) return false;
+		pt_expression_result_args storedArgs(invokedScope.raw(), a.scopeToPass.raw(), value, false, false, NULL, NULL, NULL, specifyTypesCallback.raw());
 		storedArgs.withVariableFlow(variableFlow.raw()).withType(types[0].raw()).withNativeType(types[1].raw());
 		zv::Val storedClosureResult = pt_expression_result_create(slot(slots::expressionResultFactory), storedArgs);
 		if (UNEXPECTED(storedClosureResult.isUndef())) return false;
@@ -2184,7 +2232,8 @@ private:
 		zval *closureScope = closureResultScope(closureResult.raw(), scopeHold);
 		if (UNEXPECTED(closureScope == NULL)) return false;
 		w.scope = zv::Val::copyOf(zv::Ref(closureScope));
-		w.deferredByRefClosureResults.push(zv::Ref(closureResult.raw()));
+		w.deferredByRefClosureScopes.push(zv::Ref(invokedScope.raw()));
+		w.deferredByRefClosures.push(zv::Ref(value));
 		// Prefer the invalidate expressions collected on the ClosureType -
 		// they also cover writes the closure's own body walk observed
 		zv::Val closureExprType = pt_expression_result_get_type(storedClosureResult.raw());
@@ -2225,6 +2274,8 @@ private:
 		if (UNEXPECTED(failed)) return false;
 		if (!stored.isUndef()) {
 			storeArgResult(w, value, stored.raw());
+			zv::Val storedType = pt_expression_result_get_type(stored.raw());
+			if (UNEXPECTED(storedType.isUndef() || !applyCallbackEffects(w, value, storedType.raw(), a))) return false;
 		} else {
 			if (UNEXPECTED(!prepareClosureArgScope(w, value, a, NULL))) return false;
 
@@ -2373,6 +2424,45 @@ private:
 		return arrayMerge(w.impurePoints, mappedImpurePoints.raw());
 	}
 
+	/* Mirrors getCallbackEffects(), its answer merged into the walk; false =
+	 * pending exception */
+	zend_never_inline bool applyCallbackEffects(Walk &w, zval *value, zval *type, ArgLocals &a) const
+	{
+		// only callable objects (closures) carry expressions to invalidate - asking
+		// isCallable() of other arguments reflects the classes named by callable-like
+		// strings and arrays, so it is skipped when nothing would come of it
+		bool invalidateCallback = false;
+		if (UNEXPECTED(!shouldInvalidateCallbackExpressions(a.parameter, invalidateCallback))) return false;
+		if (invalidateCallback) {
+			if (UNEXPECTED(Z_TYPE_P(type) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function isObject() on %s", zend_zval_value_name(type));
+				return false;
+			}
+			zend_long isObject = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isobject"), 0, NULL);
+			if (UNEXPECTED(isObject < 0)) return false;
+			invalidateCallback = isObject != PT_TRI_NO;
+		}
+		bool immediately = false;
+		if (UNEXPECTED(!callCallbackImmediately(a.parameter, a.parameterType.isUndef() ? NULL : a.parameterType.raw(), w.calleeReflection, immediately))) return false;
+		if (invalidateCallback || immediately) {
+			if (UNEXPECTED(Z_TYPE_P(type) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function isCallable() on %s", zend_zval_value_name(type));
+				return false;
+			}
+			zend_long isCallable = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_CALLABLE, 0, NULL);
+			if (UNEXPECTED(isCallable < 0)) return false;
+			if (isCallable == PT_TRI_YES) {
+				zv::Val acceptors = pt_type_call(Z_OBJ_P(type), PT_LC("getcallableparametersacceptors"), 1, w.scope.raw());
+				if (UNEXPECTED(acceptors.isUndef() || !requireArray(acceptors.raw(), "count(): Argument #1 ($value)"))) return false;
+				if (zend_hash_num_elements(Z_ARRVAL_P(acceptors.raw())) == 1) {
+					zval *acceptor = readIndex(Z_ARRVAL_P(acceptors.raw()), 0);
+					if (UNEXPECTED(acceptor == NULL || !processCallableArg(w, value, acceptor, invalidateCallback, immediately))) return false;
+				}
+			}
+		}
+		return true;
+	}
+
 	/* The argument loop re-enters the walk (processExprNode(), the closure
 	 * body walks) once per nesting level of a call inside a call argument, so
 	 * the frames on that path — processArgs(), processArg() and
@@ -2404,38 +2494,7 @@ private:
 		}
 		if (!w.hasYield && UNEXPECTED(!pt_expression_result_has_yield(exprResult, w.hasYield))) return false;
 
-		// only callable objects (closures) carry expressions to invalidate - asking
-		// isCallable() of other arguments reflects the classes named by callable-like
-		// strings and arrays, so it is skipped when nothing would come of it
-		bool invalidateCallback = false;
-		if (UNEXPECTED(!shouldInvalidateCallbackExpressions(a.parameter, invalidateCallback))) return false;
-		if (invalidateCallback) {
-			if (UNEXPECTED(!exprType.ref().isObject())) {
-				zend_throw_error(NULL, "Call to a member function isObject() on %s", zend_zval_value_name(exprType.raw()));
-				return false;
-			}
-			zend_long isObject = pt_type_call_trinary(Z_OBJ_P(exprType.raw()), PT_LC("isobject"), 0, NULL);
-			if (UNEXPECTED(isObject < 0)) return false;
-			invalidateCallback = isObject != PT_TRI_NO;
-		}
-		bool immediately = false;
-		if (UNEXPECTED(!callCallbackImmediately(a.parameter, a.parameterType.isUndef() ? NULL : a.parameterType.raw(), w.calleeReflection, immediately))) return false;
-		if (invalidateCallback || immediately) {
-			if (UNEXPECTED(!exprType.ref().isObject())) {
-				zend_throw_error(NULL, "Call to a member function isCallable() on %s", zend_zval_value_name(exprType.raw()));
-				return false;
-			}
-			zend_long isCallable = pt_type_op_trinary(Z_OBJ_P(exprType.raw()), PT_OP_IS_CALLABLE, 0, NULL);
-			if (UNEXPECTED(isCallable < 0)) return false;
-			if (isCallable == PT_TRI_YES) {
-				zv::Val acceptors = pt_type_call(Z_OBJ_P(exprType.raw()), PT_LC("getcallableparametersacceptors"), 1, w.scope.raw());
-				if (UNEXPECTED(acceptors.isUndef() || !requireArray(acceptors.raw(), "count(): Argument #1 ($value)"))) return false;
-				if (zend_hash_num_elements(Z_ARRVAL_P(acceptors.raw())) == 1) {
-					zval *acceptor = readIndex(Z_ARRVAL_P(acceptors.raw()), 0);
-					if (UNEXPECTED(acceptor == NULL || !processCallableArg(w, value, acceptor, invalidateCallback, immediately))) return false;
-				}
-			}
-		}
+		if (UNEXPECTED(!applyCallbackEffects(w, value, exprType.raw(), a))) return false;
 
 		zv::Val gathered = pt_expression_result_get_type(exprResult);
 		if (UNEXPECTED(gathered.isUndef())) return false;
@@ -3464,8 +3523,20 @@ private:
 			if (UNEXPECTED(processed.isUndef())) return zv::Val();
 			w.scope = std::move(processed);
 		}
-		for (zv::ArrayEntry entry : zv::TableRef(w.deferredByRefClosureResults.table())) {
-			zv::Val applied = processClosureResultApplyByRefUseScope(entry.value().raw(), w.scope.raw());
+		for (zv::ArrayEntry entry : zv::TableRef(w.deferredByRefClosures.table())) {
+			zv::Arr byRefUses = zv::Arr::empty();
+			zv::Val usesHold;
+			zval *uses = readProperty(pt_ah_closure_uses_site, entry.value().raw(), PT_LC("uses"), usesHold);
+			if (UNEXPECTED(uses == NULL || !requireArray(uses, "array_filter(): Argument #1 ($array)"))) return zv::Val();
+			for (zv::ArrayEntry use : zv::ArrRef(uses)) {
+				zv::Val byRefHold;
+				zval *byRef = readProperty(pt_ah_closure_use_by_ref_site, use.value().deref().raw(), PT_LC("byRef"), byRefHold);
+				if (UNEXPECTED(byRef == NULL)) return zv::Val();
+				if (zend_is_true(byRef)) byRefUses.push(zv::Ref(use.value().raw()));
+			}
+			zval null;
+			ZVAL_NULL(&null);
+			zv::Val applied = pt_mutating_scope_process_closure_scope(Z_OBJ_P(w.scope.raw()), zend_hash_index_find(w.deferredByRefClosureScopes.table(), entry.indexKey()), &null, byRefUses.raw());
 			if (UNEXPECTED(applied.isUndef())) return zv::Val();
 			w.scope = std::move(applied);
 		}

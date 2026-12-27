@@ -146,23 +146,26 @@ inline constexpr char strings[] =
 	"processDroppedArgs\0" /* 1988 */
 	"parameterType\0" /* 2007 */
 	"callCallbackImmediately\0" /* 2021 */
-	"shouldInvalidateCallbackExpressions\0" /* 2045 */
-	"getParameterTypeFromParameterClosureTypeExtension\0" /* 2081 */
-	"currentParameter\0" /* 2131 */
-	"getParameterOutExtensionsType\0" /* 2148 */
-	"call\0" /* 2178 */
-	"resolveClosureThisType\0" /* 2183 */
-	"position\0" /* 2206 */
-	"unpackedType\0" /* 2215 */
-	"isPure\0" /* 2228 */
-	"observeUnpackedArgument\0" /* 2235 */
-	"valueType\0" /* 2259 */
-	"observeArgumentValue\0" /* 2269 */
-	"findOriginalParameterType\0" /* 2290 */
-	"argResults\0" /* 2316 */
-	"argValue\0" /* 2327 */
-	"PHPStan\\Analyser\\ExpressionResult\0" /* 2336 */
-	"readArgResult"; /* 2370 */
+	"getCallbackEffects\0" /* 2045 */
+	"invalidateExpressions\0" /* 2064 */
+	"withoutThisExpressions\0" /* 2086 */
+	"shouldInvalidateCallbackExpressions\0" /* 2109 */
+	"getParameterTypeFromParameterClosureTypeExtension\0" /* 2145 */
+	"currentParameter\0" /* 2195 */
+	"getParameterOutExtensionsType\0" /* 2212 */
+	"call\0" /* 2242 */
+	"resolveClosureThisType\0" /* 2247 */
+	"position\0" /* 2270 */
+	"unpackedType\0" /* 2279 */
+	"isPure\0" /* 2292 */
+	"observeUnpackedArgument\0" /* 2299 */
+	"valueType\0" /* 2323 */
+	"observeArgumentValue\0" /* 2333 */
+	"findOriginalParameterType\0" /* 2354 */
+	"argResults\0" /* 2380 */
+	"argValue\0" /* 2391 */
+	"PHPStan\\Analyser\\ExpressionResult\0" /* 2400 */
+	"readArgResult"; /* 2434 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 25), /* __construct $templateArgumentObserver */
 	reg::packed(76, 0, 100), /* __construct $expressionResultFactory */
@@ -268,6 +271,15 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2007, MAY_BE_NULL, 1558), /* callCallbackImmediately $parameterType */
 	reg::packed(910, 0), /* callCallbackImmediately $calleeReflection */
 	reg::packed(1245, MAY_BE_BOOL), /* callCallbackImmediately return */
+	reg::packed(1553, 0, 1558), /* getCallbackEffects $type */
+	reg::packed(1595, 0, 1451), /* getCallbackEffects $expr */
+	reg::packed(1360, MAY_BE_NULL, 1370), /* getCallbackEffects $parameter */
+	reg::packed(2007, MAY_BE_NULL, 1558), /* getCallbackEffects $parameterType */
+	reg::packed(910, 0), /* getCallbackEffects $calleeReflection */
+	reg::packed(1074, 0, 1080), /* getCallbackEffects $scope */
+	reg::packed(1245, MAY_BE_ARRAY), /* getCallbackEffects return */
+	reg::packed(2064, MAY_BE_ARRAY), /* withoutThisExpressions $invalidateExpressions */
+	reg::packed(1245, MAY_BE_ARRAY), /* withoutThisExpressions return */
 	reg::packed(1360, MAY_BE_NULL, 1370), /* shouldInvalidateCallbackExpressions $parameter */
 	reg::packed(1245, MAY_BE_BOOL), /* shouldInvalidateCallbackExpressions return */
 	reg::packed(1036, 0, 1045), /* getParameterTypeFromParameterClosureTypeExtension $callLike */
@@ -277,32 +289,32 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1245, MAY_BE_NULL, 1558), /* getParameterTypeFromParameterClosureTypeExtension return */
 	reg::packed(1036, 0, 1045), /* getParameterOutExtensionsType $callLike */
 	reg::packed(910, 0), /* getParameterOutExtensionsType $calleeReflection */
-	reg::packed(2131, 0, 1370), /* getParameterOutExtensionsType $currentParameter */
+	reg::packed(2195, 0, 1370), /* getParameterOutExtensionsType $currentParameter */
 	reg::packed(1074, 0, 1080), /* getParameterOutExtensionsType $scope */
 	reg::packed(1245, MAY_BE_NULL, 1558), /* getParameterOutExtensionsType return */
-	reg::packed(2178, MAY_BE_NULL, 1045), /* resolveClosureThisType $call */
+	reg::packed(2242, MAY_BE_NULL, 1045), /* resolveClosureThisType $call */
 	reg::packed(910, 0), /* resolveClosureThisType $calleeReflection */
 	reg::packed(1360, 0, 1370), /* resolveClosureThisType $parameter */
 	reg::packed(1074, 0, 1080), /* resolveClosureThisType $scope */
 	reg::packed(1245, MAY_BE_NULL, 1558), /* resolveClosureThisType return */
 	reg::packed(1074, 0, 1080), /* observeUnpackedArgument $scope */
 	reg::packed(1869, 0, 1797), /* observeUnpackedArgument $acceptor */
-	reg::packed(2206, MAY_BE_LONG), /* observeUnpackedArgument $position */
-	reg::packed(2215, 0, 1558), /* observeUnpackedArgument $unpackedType */
-	reg::packed(2228, MAY_BE_BOOL), /* observeUnpackedArgument $isPure */
+	reg::packed(2270, MAY_BE_LONG), /* observeUnpackedArgument $position */
+	reg::packed(2279, 0, 1558), /* observeUnpackedArgument $unpackedType */
+	reg::packed(2292, MAY_BE_BOOL), /* observeUnpackedArgument $isPure */
 	reg::packed(1245, 0, 1080), /* observeUnpackedArgument return */
 	reg::packed(1074, 0, 1080), /* observeArgumentValue $scope */
 	reg::packed(1869, 0, 1797), /* observeArgumentValue $acceptor */
 	reg::packed(1360, 0, 1370), /* observeArgumentValue $parameter */
-	reg::packed(2259, 0, 1558), /* observeArgumentValue $valueType */
-	reg::packed(2228, MAY_BE_BOOL), /* observeArgumentValue $isPure */
+	reg::packed(2323, 0, 1558), /* observeArgumentValue $valueType */
+	reg::packed(2292, MAY_BE_BOOL), /* observeArgumentValue $isPure */
 	reg::packed(1245, 0, 1080), /* observeArgumentValue return */
 	reg::packed(1869, 0, 1797), /* findOriginalParameterType $acceptor */
 	reg::packed(1360, 0, 1370), /* findOriginalParameterType $parameter */
 	reg::packed(1245, MAY_BE_NULL, 1558), /* findOriginalParameterType return */
-	reg::packed(2316, MAY_BE_ARRAY), /* readArgResult $argResults */
-	reg::packed(2327, 0, 1451), /* readArgResult $argValue */
-	reg::packed(1245, 0, 2336), /* readArgResult return */
+	reg::packed(2380, MAY_BE_ARRAY), /* readArgResult $argResults */
+	reg::packed(2391, 0, 1451), /* readArgResult $argValue */
+	reg::packed(1245, 0, 2400), /* readArgResult return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -325,14 +337,16 @@ inline constexpr sigtab::Sig selectArgsAcceptor = { { 1900 /* selectArgsAcceptor
 inline constexpr sigtab::Sig selectArgsMetadataAcceptor = { { 1933 /* selectArgsMetadataAcceptor */, 8, 83, 8, 91, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig processDroppedArgs = { { 1988 /* processDroppedArgs */, 7, 92, 7, 99, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig callCallbackImmediately = { { 2021 /* callCallbackImmediately */, 3, 100, 3, 103, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig shouldInvalidateCallbackExpressions = { { 2045 /* shouldInvalidateCallbackExpressions */, 1, 104, 1, 105, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getParameterTypeFromParameterClosureTypeExtension = { { 2081 /* getParameterTypeFromParameterClosureTypeExtension */, 4, 106, 4, 110, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getParameterOutExtensionsType = { { 2148 /* getParameterOutExtensionsType */, 4, 111, 4, 115, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveClosureThisType = { { 2183 /* resolveClosureThisType */, 4, 116, 4, 120, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeUnpackedArgument = { { 2235 /* observeUnpackedArgument */, 5, 121, 5, 126, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeArgumentValue = { { 2269 /* observeArgumentValue */, 5, 127, 5, 132, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig findOriginalParameterType = { { 2290 /* findOriginalParameterType */, 2, 133, 2, 135, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig readArgResult = { { 2370 /* readArgResult */, 2, 136, 2, 138, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getCallbackEffects = { { 2045 /* getCallbackEffects */, 6, 104, 6, 110, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig withoutThisExpressions = { { 2086 /* withoutThisExpressions */, 1, 111, 1, 112, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig shouldInvalidateCallbackExpressions = { { 2109 /* shouldInvalidateCallbackExpressions */, 1, 113, 1, 114, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getParameterTypeFromParameterClosureTypeExtension = { { 2145 /* getParameterTypeFromParameterClosureTypeExtension */, 4, 115, 4, 119, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getParameterOutExtensionsType = { { 2212 /* getParameterOutExtensionsType */, 4, 120, 4, 124, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveClosureThisType = { { 2247 /* resolveClosureThisType */, 4, 125, 4, 129, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeUnpackedArgument = { { 2299 /* observeUnpackedArgument */, 5, 130, 5, 135, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeArgumentValue = { { 2333 /* observeArgumentValue */, 5, 136, 5, 141, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findOriginalParameterType = { { 2354 /* findOriginalParameterType */, 2, 142, 2, 144, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig readArgResult = { { 2434 /* readArgResult */, 2, 145, 2, 147, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::ArgumentsHandler

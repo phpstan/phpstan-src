@@ -2845,9 +2845,9 @@ final class AssignHandler implements ExprHandler
 			}
 		}
 		foreach ((new NodeFinder())->findInstanceOf([$readExpr], ArrayDimFetch::class) as $fetch) {
-			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name) && !$scope->hasExpressionType($fetch->var)->no()) {
+			if ($fetch->dim instanceof Variable && is_string($fetch->dim->name)) {
 				$keys = $nodeScopeResolver->requireScopeStateType($fetch->dim, $scope)->getFiniteTypes();
-				if (count($keys) >= 2 && $nodeScopeResolver->requireScopeStateType($fetch->var, $scope)->getConstantArrays() !== []) {
+				if (count($keys) >= 2 && $nodeScopeResolver->readScopeStateOrSyntheticType($fetch->var, $scope)->getConstantArrays() !== []) {
 					$pickers['$' . $fetch->dim->name] ??= [$fetch->dim, $keys];
 				}
 			}

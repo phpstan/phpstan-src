@@ -134,6 +134,17 @@ final class IdenticalNarrowingHelper
 			// conditional holders fire ($id = $x?->prop; if ($id !== null) makes
 			// $x non-null even when $id's own type already excludes null) - the
 			// old path's blanket guard here is what kept bug-10482 red
+			//
+			// an offset that might be missing is the exception: it reads as null then,
+			// but its value type does not say so. Narrowing it would make the null
+			// branch impossible and leave only the branch where the offset exists
+			if ($this->mightCompareMissingOffset($subject, $subjectResult, $evaluationScope)) {
+				$decidedTypes = $this->specifyDecidedComparison($left, $right, $leftResult, $rightResult, $context, $evaluationScope, $identicalTypeCallback);
+				if ($decidedTypes !== null) {
+					return $decidedTypes;
+				}
+			}
+
 			return $this->defaultNarrowingHelper->createSubjectTypes(
 				$evaluationScope,
 				$subject,
@@ -292,6 +303,20 @@ final class IdenticalNarrowingHelper
 		}
 
 		return $types;
+	}
+
+	private function mightCompareMissingOffset(Expr $subject, ExpressionResult $subjectResult, MutatingScope $evaluationScope): bool
+	{
+		$unwrappedSubject = $subject instanceof AlwaysRememberedExpr ? $subject->getExpr() : $subject;
+		if ($unwrappedSubject instanceof Expr\ArrayDimFetch) {
+			return $subjectResult->getIssetabilityResolution($evaluationScope, false)->isSet(static fn (): bool => true) !== true;
+		}
+
+		while ($unwrappedSubject instanceof Expr\Assign) {
+			$unwrappedSubject = $unwrappedSubject->expr;
+		}
+
+		return $unwrappedSubject instanceof Expr\ArrayDimFetch;
 	}
 
 	/**

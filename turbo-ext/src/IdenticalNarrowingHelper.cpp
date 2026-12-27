@@ -99,6 +99,7 @@ zv::Val typeResultType(zval *result)
 /* {{{ node shapes and properties */
 
 pt_property_site pt_inh_expr_site;
+pt_property_site pt_inh_assign_expr_site;
 pt_property_site pt_inh_name_site;
 pt_property_site pt_inh_identifier_name_site;
 pt_property_site pt_inh_class_site;
@@ -505,6 +506,15 @@ public:
 
 		if (constantName == LITERAL_NULL) {
 			// deliberately NOT guarded by specifyDecidedComparison()
+			// except for an offset that might be missing
+			bool mightBeMissing;
+			if (UNEXPECTED(!mightCompareMissingOffset(subject, subjectResult, evaluationScope, mightBeMissing))) return zv::Val();
+			if (mightBeMissing) {
+				zv::Val decidedTypes = specifyDecidedComparison(left, right, leftResult, rightResult, context, evaluationScope, identicalTypeCallback);
+				if (UNEXPECTED(decidedTypes.isUndef())) return zv::Val();
+				if (!decidedTypes.isNull()) return decidedTypes;
+			}
+
 			zv::Val nullType = newNullType();
 			if (UNEXPECTED(nullType.isUndef())) return zv::Val();
 			return createSubjectTypes(evaluationScope, subject, subjectResult, nullType.raw(), context);
@@ -1040,6 +1050,36 @@ private:
 		}
 
 		return types;
+	}
+
+	/* Mirrors mightCompareMissingOffset(); false = pending exception */
+	[[nodiscard]] static bool mightCompareMissingOffset(zval *subject, zval *subjectResult, zval *evaluationScope, bool &out)
+	{
+		zval *unwrappedSubject = unwrap(subject);
+		if (isA(unwrappedSubject, PT_CLASS_ARRAY_DIM_FETCH)) {
+			zv::Val resolution = pt_expression_result_get_issetability_resolution(subjectResult, evaluationScope, false, false);
+			if (UNEXPECTED(resolution.isUndef())) return false;
+			zv::Val alwaysTrue = pt_native_closure(&alwaysTrueBody);
+			zv::Val isset = pt_issetability_resolution_is_set(resolution.raw(), alwaysTrue.raw());
+			if (UNEXPECTED(isset.isUndef())) return false;
+			out = Z_TYPE_P(isset.raw()) != IS_TRUE;
+			return true;
+		}
+
+		while (isA(unwrappedSubject, PT_CLASS_ASSIGN_EXPR)) {
+			unwrappedSubject = nodeProp(pt_inh_assign_expr_site, unwrappedSubject, PT_LC("expr"));
+		}
+
+		out = isA(unwrappedSubject, PT_CLASS_ARRAY_DIM_FETCH);
+		return EXPECTED(!EG(exception));
+	}
+
+	static void alwaysTrueBody(zval *captures, uint32_t argc, zval *argv, zval *return_value)
+	{
+		(void) captures;
+		(void) argc;
+		(void) argv;
+		ZVAL_TRUE(return_value);
 	}
 
 	/* Mirrors specifyDecidedComparison(): a SpecifiedTypes or null */

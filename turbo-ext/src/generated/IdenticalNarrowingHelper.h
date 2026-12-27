@@ -69,32 +69,33 @@ inline constexpr char strings[] =
 	"value\0" /* 698 */
 	"specifyAgainstBool\0" /* 704 */
 	"specifyAgainstScalarLiteral\0" /* 723 */
-	"specifyDecidedComparison\0" /* 751 */
-	"PHPStan\\Type\\Type\0" /* 776 */
-	"getTypeFromGettypeStringValue\0" /* 794 */
-	"specifyGeneral\0" /* 824 */
-	"specifyEqual\0" /* 839 */
-	"subjectType\0" /* 852 */
-	"otherType\0" /* 864 */
-	"phpVersions\0" /* 874 */
-	"createLooselyEqualTypes\0" /* 886 */
-	"constantExpr\0" /* 910 */
-	"constantType\0" /* 923 */
-	"subjectArgResult\0" /* 936 */
-	"specifyIdenticalAgainstType\0" /* 953 */
-	"specifyEqualAgainstConstantSide\0" /* 981 */
-	"call\0" /* 1013 */
-	"PhpParser\\Node\\Expr\\FuncCall\0" /* 1018 */
-	"argResult\0" /* 1047 */
-	"specifyFuncCallFamilies\0" /* 1057 */
-	"side\0" /* 1081 */
-	"storage\0" /* 1086 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 1094 */
-	"captureFirstArgResult\0" /* 1135 */
-	"expr\0" /* 1157 */
-	"literalType\0" /* 1162 */
-	"isScalarLiteral\0" /* 1174 */
-	"isSubjectCoveredAgainstConstant"; /* 1190 */
+	"mightCompareMissingOffset\0" /* 751 */
+	"specifyDecidedComparison\0" /* 777 */
+	"PHPStan\\Type\\Type\0" /* 802 */
+	"getTypeFromGettypeStringValue\0" /* 820 */
+	"specifyGeneral\0" /* 850 */
+	"specifyEqual\0" /* 865 */
+	"subjectType\0" /* 878 */
+	"otherType\0" /* 890 */
+	"phpVersions\0" /* 900 */
+	"createLooselyEqualTypes\0" /* 912 */
+	"constantExpr\0" /* 936 */
+	"constantType\0" /* 949 */
+	"subjectArgResult\0" /* 962 */
+	"specifyIdenticalAgainstType\0" /* 979 */
+	"specifyEqualAgainstConstantSide\0" /* 1007 */
+	"call\0" /* 1039 */
+	"PhpParser\\Node\\Expr\\FuncCall\0" /* 1044 */
+	"argResult\0" /* 1073 */
+	"specifyFuncCallFamilies\0" /* 1083 */
+	"side\0" /* 1107 */
+	"storage\0" /* 1112 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 1120 */
+	"captureFirstArgResult\0" /* 1161 */
+	"expr\0" /* 1183 */
+	"literalType\0" /* 1188 */
+	"isScalarLiteral\0" /* 1200 */
+	"isSubjectCoveredAgainstConstant"; /* 1216 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 23), /* __construct $defaultNarrowingHelper */
 	reg::packed(82, 0, 101), /* __construct $reflectionProvider */
@@ -128,6 +129,10 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(589, MAY_BE_NULL, 436), /* specifyAgainstScalarLiteral $rightArgResult */
 	reg::packed(604, MAY_BE_CALLABLE), /* specifyAgainstScalarLiteral $identicalTypeCallback */
 	reg::packed(626, MAY_BE_NULL, 627), /* specifyAgainstScalarLiteral return */
+	reg::packed(676, 0, 399), /* mightCompareMissingOffset $subject */
+	reg::packed(684, 0, 436), /* mightCompareMissingOffset $subjectResult */
+	reg::packed(528, 0, 544), /* mightCompareMissingOffset $evaluationScope */
+	reg::packed(626, MAY_BE_BOOL), /* mightCompareMissingOffset return */
 	reg::packed(394, 0, 399), /* specifyDecidedComparison $left */
 	reg::packed(419, 0, 399), /* specifyDecidedComparison $right */
 	reg::packed(425, 0, 436), /* specifyDecidedComparison $leftResult */
@@ -137,7 +142,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(604, MAY_BE_CALLABLE), /* specifyDecidedComparison $identicalTypeCallback */
 	reg::packed(626, MAY_BE_NULL, 627), /* specifyDecidedComparison return */
 	reg::packed(698, MAY_BE_STRING), /* getTypeFromGettypeStringValue $value */
-	reg::packed(626, MAY_BE_NULL, 776), /* getTypeFromGettypeStringValue return */
+	reg::packed(626, MAY_BE_NULL, 802), /* getTypeFromGettypeStringValue return */
 	reg::packed(394, 0, 399), /* specifyGeneral $left */
 	reg::packed(419, 0, 399), /* specifyGeneral $right */
 	reg::packed(425, 0, 436), /* specifyGeneral $leftResult */
@@ -161,18 +166,18 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(528, 0, 544), /* createLooselyEqualTypes $evaluationScope */
 	reg::packed(676, 0, 399), /* createLooselyEqualTypes $subject */
 	reg::packed(684, 0, 436), /* createLooselyEqualTypes $subjectResult */
-	reg::packed(852, 0, 776), /* createLooselyEqualTypes $subjectType */
-	reg::packed(864, 0, 776), /* createLooselyEqualTypes $otherType */
-	reg::packed(874, MAY_BE_ARRAY), /* createLooselyEqualTypes $phpVersions */
+	reg::packed(878, 0, 802), /* createLooselyEqualTypes $subjectType */
+	reg::packed(890, 0, 802), /* createLooselyEqualTypes $otherType */
+	reg::packed(900, MAY_BE_ARRAY), /* createLooselyEqualTypes $phpVersions */
 	reg::packed(482, 0, 490), /* createLooselyEqualTypes $context */
 	reg::packed(626, 0, 627), /* createLooselyEqualTypes return */
 	reg::packed(676, 0, 399), /* specifyIdenticalAgainstType $subject */
 	reg::packed(684, 0, 436), /* specifyIdenticalAgainstType $subjectResult */
-	reg::packed(910, 0, 399), /* specifyIdenticalAgainstType $constantExpr */
-	reg::packed(923, 0, 776), /* specifyIdenticalAgainstType $constantType */
+	reg::packed(936, 0, 399), /* specifyIdenticalAgainstType $constantExpr */
+	reg::packed(949, 0, 802), /* specifyIdenticalAgainstType $constantType */
 	reg::packed(482, 0, 490), /* specifyIdenticalAgainstType $context */
 	reg::packed(528, 0, 544), /* specifyIdenticalAgainstType $evaluationScope */
-	reg::packed(936, MAY_BE_NULL, 436), /* specifyIdenticalAgainstType $subjectArgResult */
+	reg::packed(962, MAY_BE_NULL, 436), /* specifyIdenticalAgainstType $subjectArgResult */
 	reg::packed(604, MAY_BE_CALLABLE), /* specifyIdenticalAgainstType $identicalTypeCallback */
 	reg::packed(626, MAY_BE_NULL, 627), /* specifyIdenticalAgainstType return */
 	reg::packed(341, 0, 359), /* specifyEqualAgainstConstantSide $nodeScopeResolver */
@@ -183,7 +188,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(676, 0, 399), /* specifyEqualAgainstConstantSide $subject */
 	reg::packed(684, 0, 436), /* specifyEqualAgainstConstantSide $subjectResult */
 	reg::packed(698, MAY_BE_ANY), /* specifyEqualAgainstConstantSide $value */
-	reg::packed(923, 0, 776), /* specifyEqualAgainstConstantSide $constantType */
+	reg::packed(949, 0, 802), /* specifyEqualAgainstConstantSide $constantType */
 	reg::packed(482, 0, 490), /* specifyEqualAgainstConstantSide $context */
 	reg::packed(528, 0, 544), /* specifyEqualAgainstConstantSide $evaluationScope */
 	reg::packed(575, MAY_BE_NULL, 436), /* specifyEqualAgainstConstantSide $leftArgResult */
@@ -192,19 +197,19 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(626, MAY_BE_NULL | MAY_BE_FALSE, 627), /* specifyEqualAgainstConstantSide return */
 	reg::packed(676, 0, 399), /* specifyFuncCallFamilies $subject */
 	reg::packed(684, 0, 436), /* specifyFuncCallFamilies $subjectResult */
-	reg::packed(1013, 0, 1018), /* specifyFuncCallFamilies $call */
-	reg::packed(910, 0, 399), /* specifyFuncCallFamilies $constantExpr */
-	reg::packed(923, 0, 776), /* specifyFuncCallFamilies $constantType */
+	reg::packed(1039, 0, 1044), /* specifyFuncCallFamilies $call */
+	reg::packed(936, 0, 399), /* specifyFuncCallFamilies $constantExpr */
+	reg::packed(949, 0, 802), /* specifyFuncCallFamilies $constantType */
 	reg::packed(482, 0, 490), /* specifyFuncCallFamilies $context */
 	reg::packed(528, 0, 544), /* specifyFuncCallFamilies $evaluationScope */
-	reg::packed(1047, MAY_BE_NULL, 436), /* specifyFuncCallFamilies $argResult */
+	reg::packed(1073, MAY_BE_NULL, 436), /* specifyFuncCallFamilies $argResult */
 	reg::packed(626, MAY_BE_NULL | MAY_BE_FALSE, 627), /* specifyFuncCallFamilies return */
-	reg::packed(1081, 0, 399), /* captureFirstArgResult $side */
-	reg::packed(1086, 0, 1094), /* captureFirstArgResult $storage */
+	reg::packed(1107, 0, 399), /* captureFirstArgResult $side */
+	reg::packed(1112, 0, 1120), /* captureFirstArgResult $storage */
 	reg::packed(626, MAY_BE_NULL, 436), /* captureFirstArgResult return */
-	reg::packed(1157, 0, 399), /* literalType $expr */
-	reg::packed(626, MAY_BE_NULL, 776), /* literalType return */
-	reg::packed(1157, 0, 399), /* isScalarLiteral $expr */
+	reg::packed(1183, 0, 399), /* literalType $expr */
+	reg::packed(626, MAY_BE_NULL, 802), /* literalType return */
+	reg::packed(1183, 0, 399), /* isScalarLiteral $expr */
 	reg::packed(626, MAY_BE_BOOL), /* isScalarLiteral return */
 	reg::packed(676, 0, 399), /* isSubjectCoveredAgainstConstant $subject */
 	reg::packed(626, MAY_BE_BOOL), /* isSubjectCoveredAgainstConstant return */
@@ -218,18 +223,19 @@ inline constexpr sigtab::Sig __construct = { { 329 /* __construct */, 5, 0, 5, r
 inline constexpr sigtab::Sig specifyIdentical = { { 659 /* specifyIdentical */, 10, 5, 10, 15, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig specifyAgainstBool = { { 704 /* specifyAgainstBool */, 5, 16, 5, 21, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig specifyAgainstScalarLiteral = { { 723 /* specifyAgainstScalarLiteral */, 9, 22, 9, 31, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyDecidedComparison = { { 751 /* specifyDecidedComparison */, 7, 32, 7, 39, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getTypeFromGettypeStringValue = { { 794 /* getTypeFromGettypeStringValue */, 1, 40, 1, 41, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyGeneral = { { 824 /* specifyGeneral */, 9, 42, 9, 51, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyEqual = { { 839 /* specifyEqual */, 9, 52, 9, 61, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createLooselyEqualTypes = { { 886 /* createLooselyEqualTypes */, 7, 62, 7, 69, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyIdenticalAgainstType = { { 953 /* specifyIdenticalAgainstType */, 8, 70, 8, 78, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig specifyEqualAgainstConstantSide = { { 981 /* specifyEqualAgainstConstantSide */, 14, 79, 14, 93, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig specifyFuncCallFamilies = { { 1057 /* specifyFuncCallFamilies */, 8, 94, 8, 102, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig captureFirstArgResult = { { 1135 /* captureFirstArgResult */, 2, 103, 2, 105, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig literalType = { { 1162 /* literalType */, 1, 106, 1, 107, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isScalarLiteral = { { 1174 /* isScalarLiteral */, 1, 108, 1, 109, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isSubjectCoveredAgainstConstant = { { 1190 /* isSubjectCoveredAgainstConstant */, 1, 110, 1, 111, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig mightCompareMissingOffset = { { 751 /* mightCompareMissingOffset */, 3, 32, 3, 35, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyDecidedComparison = { { 777 /* specifyDecidedComparison */, 7, 36, 7, 43, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getTypeFromGettypeStringValue = { { 820 /* getTypeFromGettypeStringValue */, 1, 44, 1, 45, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyGeneral = { { 850 /* specifyGeneral */, 9, 46, 9, 55, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyEqual = { { 865 /* specifyEqual */, 9, 56, 9, 65, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createLooselyEqualTypes = { { 912 /* createLooselyEqualTypes */, 7, 66, 7, 73, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyIdenticalAgainstType = { { 979 /* specifyIdenticalAgainstType */, 8, 74, 8, 82, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig specifyEqualAgainstConstantSide = { { 1007 /* specifyEqualAgainstConstantSide */, 14, 83, 14, 97, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig specifyFuncCallFamilies = { { 1083 /* specifyFuncCallFamilies */, 8, 98, 8, 106, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig captureFirstArgResult = { { 1161 /* captureFirstArgResult */, 2, 107, 2, 109, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig literalType = { { 1188 /* literalType */, 1, 110, 1, 111, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isScalarLiteral = { { 1200 /* isScalarLiteral */, 1, 112, 1, 113, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isSubjectCoveredAgainstConstant = { { 1216 /* isSubjectCoveredAgainstConstant */, 1, 114, 1, 115, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::IdenticalNarrowingHelper

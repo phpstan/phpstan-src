@@ -385,4 +385,9 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15782.php'], []);
 	}
 
+	public function testBug16050(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-16050.php'], []);
+	}
+
 }

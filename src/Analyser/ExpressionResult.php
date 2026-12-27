@@ -708,7 +708,7 @@ final class ExpressionResult
 		$readScope = $useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope;
 
 		return $this->isScopeAuthoritative($readScope)
-			|| $this->changedReadVariables()
+			|| $this->changedReadState()
 			|| $this->askScopeVariableStateMatches($scope, $useNativeTypes);
 	}
 
@@ -734,7 +734,7 @@ final class ExpressionResult
 
 	/**
 	 * Whether the asking scope agrees with this result's evaluation position - the
-	 * scope before or after the walk, which differ for `$i++` - on every variable
+	 * scope before or after the walk, which differ for `$i++` - on everything
 	 * the expression reads. A counterfactual ask - an extension
 	 * re-binding a variable (e.g. array_filter evaluating its callback body per
 	 * constant element) and pricing a real node - must not be answered from the
@@ -766,26 +766,41 @@ final class ExpressionResult
 		if ($this->expr instanceof Expr\Closure || $this->expr instanceof Expr\ArrowFunction) {
 			return ClosureCallContextMatcher::matches($scope->inFunctionCallsStack, $this->beforeScope->inFunctionCallsStack);
 		}
-		$names = $this->getReadVariableNames();
-		if ($names === []) {
-			return true;
+		if ($ruleFacingAsk) {
+			return self::variableStatesMatch($this->getReadVariableNames(), $scope, $this->beforeScope, $useNativeTypes, true);
 		}
 
-		if (self::variableStatesMatch($names, $scope, $this->beforeScope, $useNativeTypes, $ruleFacingAsk)) {
-			return true;
-		}
-
-		return !$ruleFacingAsk && $this->scope !== $this->beforeScope && self::variableStatesMatch($names, $scope, $this->scope, $useNativeTypes, false);
+		return $this->readStateMatches($scope, $this->beforeScope, $useNativeTypes)
+			|| ($this->scope !== $this->beforeScope && $this->readStateMatches($scope, $this->scope, $useNativeTypes));
 	}
 
 	/**
-	 * Whether the walk itself changed a variable the expression reads, like
+	 * Whether the walk itself changed something the expression reads, like
 	 * `$i++`, `array_shift($a)` and `$a = $a + 1` do.
 	 */
-	private function changedReadVariables(): bool
+	private function changedReadState(): bool
 	{
 		return $this->scope !== $this->beforeScope
-			&& !self::variableStatesMatch($this->getReadVariableNames(), $this->scope, $this->beforeScope, false, false);
+			&& !$this->readStateMatches($this->scope, $this->beforeScope, false);
+	}
+
+	/**
+	 * Whether the two scopes agree on everything the expression reads: its
+	 * variables and the types tracked for the properties, offsets and calls in
+	 * it. A type the scope tracks for the whole expression answers instead of them.
+	 */
+	private function readStateMatches(MutatingScope $scope, MutatingScope $positionScope, bool $useNativeTypes): bool
+	{
+		if (!self::variableStatesMatch($this->getReadVariableNames(), $scope, $positionScope, $useNativeTypes, false)) {
+			return false;
+		}
+
+		if ($useNativeTypes) {
+			$scope = $scope->doNotTreatPhpDocTypesAsCertain();
+			$positionScope = $positionScope->doNotTreatPhpDocTypesAsCertain();
+		}
+
+		return $this->isScopeAuthoritative($scope) || $scope->tracksSameTypesIn($this->expr, $positionScope);
 	}
 
 	/**
@@ -810,7 +825,7 @@ final class ExpressionResult
 	 */
 	public function isRepeatableOnScope(MutatingScope $scope): bool
 	{
-		return self::variableStatesMatch($this->getReadVariableNames(), $scope, $this->beforeScope, $scope->nativeTypesPromoted, false)
+		return $this->readStateMatches($scope, $this->beforeScope, $scope->nativeTypesPromoted)
 			&& !$this->scope->changesTypesTrackedBy($this->beforeScope);
 	}
 
@@ -892,14 +907,14 @@ final class ExpressionResult
 			containsNullsafe: $this->containsNullsafe,
 			issetabilityDescriptor: $this->issetabilityDescriptor,
 			createTypesCallback: $this->createTypesCallback,
-			type: $fromScope ? $scope->getStateType($this->expr) : $this->type,
-			nativeType: $fromScope ? $scope->doNotTreatPhpDocTypesAsCertain()->getStateType($this->expr) : $this->nativeType,
+			type: $this->type,
+			nativeType: $this->nativeType,
 			argsResult: $this->argsResult,
 			variableFlow: $this->variableFlow,
 			specifiedTypes: $this->specifiedTypes,
 			extensionsDeclined: $this->extensionsDeclined,
-			resolvedType: $fromScope ? null : $this->resolvedType,
-			resolvedNativeType: $fromScope ? null : $this->resolvedNativeType,
+			resolvedType: $fromScope ? $scope->getStateType($this->expr) : $this->resolvedType,
+			resolvedNativeType: $fromScope ? $scope->doNotTreatPhpDocTypesAsCertain()->getStateType($this->expr) : $this->resolvedNativeType,
 			projectedType: $fromScope ? null : $this->projectedType,
 			projectedNativeType: $fromScope ? null : $this->projectedNativeType,
 			readVariableNames: $this->readVariableNames,

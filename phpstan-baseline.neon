@@ -63,7 +63,7 @@ parameters:
 		-
 			rawMessage: Casting to string something that's already string.
 			identifier: cast.useless
-			count: 4
+			count: 5
 			path: src/Analyser/MutatingScope.php
 
 		-

@@ -2057,6 +2057,7 @@ zv::Val pt_stmt_handler_registry_resolve(zend_object *stmt, zval *container);
  * inheriting the method), the method otherwise; UNDEF = pending exception */
 zv::Val pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(zend_object *scope);
 [[nodiscard]] bool pt_mutating_scope_changes_types_tracked_by(zend_object *scope, zend_object *before, bool &out);
+[[nodiscard]] bool pt_mutating_scope_tracks_same_types_in(zend_object *scope, zval *expr, zend_object *other, bool &out);
 [[nodiscard]] bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out);
 zv::Val pt_mutating_scope_has_variable_type(zend_object *scope, zend_string *variableName);
 zv::Val pt_mutating_scope_get_variable_type(zend_object *scope, zend_string *variableName);

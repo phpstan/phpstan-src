@@ -123,7 +123,7 @@ final class BinaryOpHandler implements ExprHandler
 		$leftOperandResult = $leftResult;
 		// the rules of the operator ask for its operands on the scope before it
 		if ($expr->left instanceof Variable && is_string($expr->left->name) && $scope !== $operandScope) {
-			$leftOperandResult = $leftResult->atAskPosition($scope);
+			$leftOperandResult = $leftResult->atAskPosition($scope)->asEvaluatedFrom($scope);
 			$nodeScopeResolver->storeExpressionResult($storage, $expr->left, $leftOperandResult->asEvaluatedFrom($beforeScope));
 		}
 		if (!$rightResult->askScopeVariableStateMatches($beforeScope, false, true)) {

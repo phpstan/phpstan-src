@@ -1189,7 +1189,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		$result = $exprResult;
-		if ($result === null) {
+		if (
+			$result === null
+			|| !$result->answersOnScope($this, $this->nativeTypesPromoted)
+			|| !$result->answersOnScope($this, true)
+		) {
 			// a call subject (or a synthetic plain-chain variant) is priced on
 			// demand: one walk answers both flavours. Not memoized - a census
 			// showed repeat asks for the same unstored subject on one scope
@@ -7331,6 +7335,37 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return false;
+	}
+
+	/** Whether both scopes track the same types for the properties, offsets and calls in the expression. */
+	public function tracksSameTypesIn(Expr $expr, self $other): bool
+	{
+		if ($this->expressionTypes === $other->expressionTypes) {
+			return true;
+		}
+
+		$key = $this->getNodeKey($expr);
+
+		return $this->tracksTypesIn($key, $other) && $other->tracksTypesIn($key, $this);
+	}
+
+	private function tracksTypesIn(string $key, self $other): bool
+	{
+		foreach ($other->expressionTypes as $exprString => $typeHolder) {
+			$currentTypeHolder = $this->expressionTypes[$exprString] ?? null;
+			if (
+				$currentTypeHolder === $typeHolder
+				|| $typeHolder->getExpr() instanceof Variable
+				|| !str_contains($key, (string) $exprString)
+			) {
+				continue;
+			}
+			if ($currentTypeHolder === null || !$currentTypeHolder->equals($typeHolder)) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/** Whether this scope already has everything that changed between the two given scopes. */

@@ -67,3 +67,15 @@ function unions(bool $b, array $ints): void
 	}
 	assertType("'11'|'22'|'aa'", $q(2));
 }
+
+function closureArgument(): void
+{
+	$x = 1;
+	$map = array_map(?, [1]);
+	$map(function (int $v) use (&$x): int {
+		$x = 'z';
+
+		return $v;
+	});
+	assertType("1|'z'", $x);
+}

@@ -3,6 +3,7 @@
 namespace PHPStan\Analyser;
 
 use PhpParser\Node;
+use PhpParser\Node\ClosureUse;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\CallLike;
@@ -28,7 +29,6 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\InvalidateExprNode;
-use PHPStan\Reflection\Callables\SimpleImpurePoint;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedParameterReflection;
 use PHPStan\Reflection\FunctionReflection;
@@ -64,6 +64,7 @@ use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeUtils;
 use function array_diff_key;
+use function array_filter;
 use function array_intersect_key;
 use function array_key_first;
 use function array_keys;
@@ -195,8 +196,8 @@ final class ArgumentsHandler
 		$deferredInvalidateExpressions = [];
 		// the arguments whose closures run with the `$this` the call binds them to
 		$thisBoundArgs = [];
-		/** @var ProcessClosureResult[] $deferredByRefClosureResults */
-		$deferredByRefClosureResults = [];
+		/** @var list<array{MutatingScope, Expr\Closure}> $deferredByRefClosureScopes the scope after each closure, with its by-ref variables as its invocations leave them */
+		$deferredByRefClosureScopes = [];
 
 		$processingOrder = array_keys($args);
 		usort($processingOrder, static function (int $a, int $b) use ($args): int {
@@ -398,6 +399,22 @@ final class ArgumentsHandler
 				}
 				if ($storedClosureArgResult !== null) {
 					$argResults[spl_object_id($arg->value)] = $storedClosureArgResult;
+					[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+					$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+					$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+					if ($callbackInvalidateExpressions !== null) {
+						[$invalidateExpressions, $uses] = $callbackInvalidateExpressions;
+						if (
+							$closureBindScopeFactory === null
+							&& $parameter instanceof ExtendedParameterReflection
+							&& !$arg->value->static
+							&& $this->resolveClosureThisType($callLike, $calleeReflection, $parameter, $scopeToPass) !== null
+						) {
+							$invalidateExpressions = $this->withoutThisExpressions($invalidateExpressions);
+						}
+						$deferredInvalidateExpressions[] = [$invalidateExpressions, $uses];
+					}
+					$deferredByRefClosureScopes[] = [$storedClosureArgResult->getScope(), $arg->value];
 				} else {
 					$restoreThisScope = null;
 					if (
@@ -436,7 +453,7 @@ final class ArgumentsHandler
 					}
 
 					$storedClosureResult = $this->expressionResultFactory->create(
-						$closureResult->getScope(),
+						$closureResult->applyByRefUseScope($closureResult->getScope()),
 						$scopeToPass,
 						$arg->value,
 						variableFlow: ClosureHandler::getVariableFlow($arg->value),
@@ -496,7 +513,7 @@ final class ArgumentsHandler
 					}
 
 					$scope = $closureResult->getScope();
-					$deferredByRefClosureResults[] = $closureResult;
+					$deferredByRefClosureScopes[] = [$storedClosureResult->getScope(), $arg->value];
 					// Prefer the invalidate expressions collected on the ClosureType -
 					// they also cover writes the closure's own body walk observed,
 					// unlike $closureResult->getInvalidateExpressions().
@@ -505,17 +522,7 @@ final class ArgumentsHandler
 						? $closureExprType->getInvalidateExpressions()
 						: $closureResult->getInvalidateExpressions();
 					if ($restoreThisScope !== null) {
-						$nodeFinder = new NodeFinder();
-						$cb = static fn ($expr) => $expr instanceof Variable && $expr->name === 'this';
-						foreach ($invalidateExpressions as $j => $invalidateExprNode) {
-							$foundThis = $nodeFinder->findFirst([$invalidateExprNode->getExpr()], $cb);
-							if ($foundThis === null) {
-								continue;
-							}
-
-							unset($invalidateExpressions[$j]);
-						}
-						$invalidateExpressions = array_values($invalidateExpressions);
+						$invalidateExpressions = $this->withoutThisExpressions($invalidateExpressions);
 						$scope = $scope->restoreThis($restoreThisScope);
 					}
 
@@ -548,6 +555,12 @@ final class ArgumentsHandler
 				}
 				if ($storedClosureArgResult !== null) {
 					$argResults[spl_object_id($arg->value)] = $storedClosureArgResult;
+					[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+					$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+					$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+					if ($callbackInvalidateExpressions !== null) {
+						$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
+					}
 				} else {
 					if (
 						$closureBindScopeFactory === null
@@ -672,32 +685,11 @@ final class ArgumentsHandler
 				}
 				$hasYield = $hasYield || $exprResult->hasYield();
 
-				// only callable objects (closures) carry expressions to invalidate - asking
-				// isCallable() of other arguments reflects the classes named by callable-like
-				// strings and arrays, so it is skipped when nothing would come of it
-				$invalidateCallbackExpressions = $this->shouldInvalidateCallbackExpressions($parameter) && !$exprType->isObject()->no();
-				$callCallbackImmediately = $this->callCallbackImmediately($parameter, $parameterType, $calleeReflection);
-				if (($invalidateCallbackExpressions || $callCallbackImmediately) && $exprType->isCallable()->yes()) {
-					$acceptors = $exprType->getCallableParametersAcceptors($scope);
-					if (count($acceptors) === 1) {
-						if ($invalidateCallbackExpressions) {
-							$deferredInvalidateExpressions[] = [$acceptors[0]->getInvalidateExpressions(), $acceptors[0]->getUsedVariables()];
-						}
-						if ($callCallbackImmediately) {
-							foreach ($acceptors[0]->getThrowPoints() as $throwPoint) {
-								$isExplicit = $throwPoint->isExplicit();
-								if (!$this->implicitThrows && !$isExplicit) {
-									continue;
-								}
-								if ($isExplicit) {
-									$throwPoints[] = InternalThrowPoint::createExplicit($scope, $throwPoint->getType(), $arg->value, $throwPoint->canContainAnyThrowable());
-								} else {
-									$throwPoints[] = InternalThrowPoint::createImplicit($scope, $arg->value);
-								}
-							}
-							$impurePoints = array_merge($impurePoints, array_map(static fn (SimpleImpurePoint $impurePoint) => new ImpurePoint($scope, $arg->value, $impurePoint->getIdentifier(), $impurePoint->getDescription(), $impurePoint->isCertain()), $acceptors[0]->getImpurePoints()));
-						}
-					}
+				[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($exprType, $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+				$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+				$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+				if ($callbackInvalidateExpressions !== null) {
+					$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
 				}
 
 				$gatheredArgTypeByIndex[$i] = $exprResult->getType();
@@ -758,8 +750,8 @@ final class ArgumentsHandler
 			$scope = $this->closureProcessor->processImmediatelyCalledCallable($scope, $invalidateExpressions, $uses);
 		}
 
-		foreach ($deferredByRefClosureResults as $deferredClosureResult) {
-			$scope = $deferredClosureResult->applyByRefUseScope($scope);
+		foreach ($deferredByRefClosureScopes as [$byRefClosureScope, $closure]) {
+			$scope = $scope->processClosureScope($byRefClosureScope, null, array_filter($closure->uses, static fn (ClosureUse $use): bool => $use->byRef));
 		}
 
 		// Type-driven resolved acceptor: the arg types gathered on the evolving
@@ -1416,6 +1408,65 @@ final class ArgumentsHandler
 		}
 
 		return $callCallbackImmediately;
+	}
+
+	/**
+	 * What passing a callable to the parameter does to the call: the throw points and the
+	 * impure points of its invocation, and the expressions it invalidates with the variables
+	 * it uses.
+	 *
+	 * @param MethodReflection|FunctionReflection|null $calleeReflection
+	 * @return array{list<InternalThrowPoint>, list<ImpurePoint>, array{InvalidateExprNode[], string[]}|null}
+	 */
+	private function getCallbackEffects(Type $type, Expr $expr, ?ParameterReflection $parameter, ?Type $parameterType, $calleeReflection, MutatingScope $scope): array
+	{
+		// only callable objects (closures) carry expressions to invalidate - asking
+		// isCallable() of other arguments reflects the classes named by callable-like
+		// strings and arrays, so it is skipped when nothing would come of it
+		$invalidateCallbackExpressions = $this->shouldInvalidateCallbackExpressions($parameter) && !$type->isObject()->no();
+		$callCallbackImmediately = $this->callCallbackImmediately($parameter, $parameterType, $calleeReflection);
+		if ((!$invalidateCallbackExpressions && !$callCallbackImmediately) || !$type->isCallable()->yes()) {
+			return [[], [], null];
+		}
+
+		$acceptors = $type->getCallableParametersAcceptors($scope);
+		if (count($acceptors) !== 1) {
+			return [[], [], null];
+		}
+
+		$invalidateExpressions = $invalidateCallbackExpressions ? [$acceptors[0]->getInvalidateExpressions(), $acceptors[0]->getUsedVariables()] : null;
+		if (!$callCallbackImmediately) {
+			return [[], [], $invalidateExpressions];
+		}
+
+		$throwPoints = [];
+		foreach ($acceptors[0]->getThrowPoints() as $throwPoint) {
+			if ($throwPoint->isExplicit()) {
+				$throwPoints[] = InternalThrowPoint::createExplicit($scope, $throwPoint->getType(), $expr, $throwPoint->canContainAnyThrowable());
+			} elseif ($this->implicitThrows) {
+				$throwPoints[] = InternalThrowPoint::createImplicit($scope, $expr);
+			}
+		}
+		$impurePoints = [];
+		foreach ($acceptors[0]->getImpurePoints() as $impurePoint) {
+			$impurePoints[] = new ImpurePoint($scope, $expr, $impurePoint->getIdentifier(), $impurePoint->getDescription(), $impurePoint->isCertain());
+		}
+
+		return [$throwPoints, $impurePoints, $invalidateExpressions];
+	}
+
+	/**
+	 * @param InvalidateExprNode[] $invalidateExpressions
+	 * @return list<InvalidateExprNode>
+	 */
+	private function withoutThisExpressions(array $invalidateExpressions): array
+	{
+		$nodeFinder = new NodeFinder();
+
+		return array_values(array_filter(
+			$invalidateExpressions,
+			static fn (InvalidateExprNode $node): bool => $nodeFinder->findFirst([$node->getExpr()], static fn (Node $expr): bool => $expr instanceof Variable && $expr->name === 'this') === null,
+		));
 	}
 
 	/**

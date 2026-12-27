@@ -456,6 +456,10 @@ class CatchWithUnthrownExceptionRuleTest extends RuleTestCase
 				'Dead catch - JsonException is never thrown in the try block.',
 				45,
 			],
+			[
+				'Dead catch - InvalidArgumentException is never thrown in the try block.',
+				100,
+			],
 		]);
 	}
 

@@ -97,6 +97,9 @@ public:
 	/* Mirrors isSet(); $result NULL (or IS_NULL) for null */
 	zv::Val isSet(zval *typeCallback, zval *result) const
 	{
+		// decided by the outer link, whatever this one is
+		if (result != NULL && Z_TYPE_P(result) == IS_FALSE) return zv::Val::boolean(false);
+
 		zval *link = pt_typed_slot(self, slots::link, self->ce, "link");
 		if (UNEXPECTED(link == NULL)) return zv::Val();
 		zval *inner = pt_typed_slot(self, slots::inner, self->ce, "inner");

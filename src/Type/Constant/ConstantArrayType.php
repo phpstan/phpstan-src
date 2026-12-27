@@ -757,11 +757,11 @@ class ConstantArrayType implements Type
 		}
 
 		$result = $this->acceptsKeysAndValues($type, $strictTypes);
-		if (!$this->isList->yes() || $result->no()) {
+		if (!$this->isList->yes() || count($this->keyTypes) === 0 || $result->no()) {
 			return $result;
 		}
 
-		$isList = count($constantArrays) === 1 ? $constantArrays[0]->isListInAscendingKeyOrder() : $type->isList();
+		$isList = count($constantArrays) === 1 ? $constantArrays[0]->isListByItsKeys() : $type->isList();
 		if ($isList->yes()) {
 			return $result;
 		}
@@ -775,10 +775,13 @@ class ConstantArrayType implements Type
 		]));
 	}
 
-	/** Whether the shape is a list, taking the keys in ascending order when it does not know theirs. */
-	private function isListInAscendingKeyOrder(): TrinaryLogic
+	/**
+	 * Whether the keys of the shape in ascending order are the keys of a list. Unlike isList(), it does not mind
+	 * that a shape does not know its key order, or that appending to it after unset() would leave a gap.
+	 */
+	private function isListByItsKeys(): TrinaryLogic
 	{
-		if ($this->isKeyOrderKnown() || $this->isUnsealed()->yes()) {
+		if ($this->isList->yes() || $this->isUnsealed()->yes()) {
 			return $this->isList;
 		}
 
@@ -1197,8 +1200,8 @@ class ConstantArrayType implements Type
 			if ($this->hasKeyOrderToKeep() && !$type->isKeyOrderKnown()) {
 				$results[] = IsSuperTypeOfResult::createMaybe();
 			}
-			if ($this->isList->yes()) {
-				$results[] = IsSuperTypeOfResult::createFromTrinaryLogic($type->isList());
+			if ($this->isList->yes() && !$type->isList->yes()) {
+				$results[] = IsSuperTypeOfResult::createFromTrinaryLogic($type->isListByItsKeys()->and(TrinaryLogic::createMaybe()));
 			}
 
 			return IsSuperTypeOfResult::createYes()->and(...$results);

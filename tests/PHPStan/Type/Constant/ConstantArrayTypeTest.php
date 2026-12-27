@@ -723,6 +723,42 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		yield ['array{int, ...<string, int>}', 'array{0: int, a: int}', $yes, $yes];
 	}
 
+	public function testListShapeAfterUnset(): void
+	{
+		$int = new IntegerType();
+		$keys = [new ConstantIntegerType(0), new ConstantIntegerType(1)];
+		$pair = new ConstantArrayType($keys, [$int, $int], [2], isList: TrinaryLogic::createYes());
+		$optional = new ConstantArrayType($keys, [$int, $int], [1, 2], [1], TrinaryLogic::createYes());
+
+		// appending to it would leave a gap, but its keys are the keys of a list
+		$withoutLast = $pair->unsetOffset(new ConstantIntegerType(1));
+		$this->assertTrue($withoutLast->isList()->no());
+		$this->assertTrue($optional->isSuperTypeOf($withoutLast)->maybe());
+		$this->assertTrue($optional->accepts($withoutLast, true)->yes());
+
+		$withoutAny = $pair->unsetOffset($int);
+		$this->assertTrue($withoutAny->isList()->no());
+		$this->assertTrue($optional->isSuperTypeOf($withoutAny)->maybe());
+		$this->assertTrue($pair->accepts($withoutAny, true)->maybe());
+
+		$withoutFirst = $pair->unsetOffset(new ConstantIntegerType(0));
+		$this->assertTrue($optional->isSuperTypeOf($withoutFirst)->no());
+		$this->assertTrue($optional->accepts($withoutFirst, true)->no());
+	}
+
+	public function testListShapeWithoutBleedingEdge(): void
+	{
+		$int = new IntegerType();
+		$keys = [new ConstantIntegerType(0), new ConstantIntegerType(1)];
+		$pair = new ConstantArrayType($keys, [$int, $int], [2], isList: TrinaryLogic::createYes());
+		$keyedPair = new ConstantArrayType($keys, [$int, $int], [2], isList: TrinaryLogic::createMaybe(), keyOrderKnown: false);
+		$this->assertTrue($pair->isUnsealed()->maybe());
+		$this->assertTrue($pair->accepts($keyedPair, true)->yes());
+
+		$empty = new ConstantArrayType([], []);
+		$this->assertTrue($empty->accepts(new ArrayType(new StringType(), $int), true)->yes());
+	}
+
 	#[DataProvider('dataListShape')]
 	public function testListShape(string $type, string $otherType, TrinaryLogic $isSuperTypeOf, TrinaryLogic $accepts): void
 	{

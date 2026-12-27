@@ -1900,6 +1900,9 @@ public:
 		zval *isList = isListSlot();
 		if (UNEXPECTED(isList == NULL)) return zv::Val();
 		if (trinaryOf(isList) != PT_TRI_YES) return result;
+		zval *k = keyTypes();
+		if (UNEXPECTED(k == NULL)) return zv::Val();
+		if (arrayCount(k) == 0) return result;
 		zend_long resultValue = pt_type_result_trinary(result.raw());
 		if (UNEXPECTED(resultValue < 0)) return zv::Val();
 		if (resultValue == PT_TRI_NO) return result;
@@ -1908,7 +1911,7 @@ public:
 		if (arrayCount(orderConstantArrays.raw()) == 1) {
 			zval *constantArray = arrayIndexObject(orderConstantArrays.raw(), 0, "constantArrays");
 			if (UNEXPECTED(constantArray == NULL)) return zv::Val();
-			typeIsList = ConstantArrayType(Z_OBJ_P(constantArray)).isListInAscendingKeyOrder();
+			typeIsList = ConstantArrayType(Z_OBJ_P(constantArray)).isListByItsKeys();
 		} else {
 			typeIsList = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_LIST, 0, NULL);
 		}
@@ -1929,22 +1932,18 @@ public:
 		return result;
 	}
 
-	/* private isListInAscendingKeyOrder(): $this->isList of a shape that knows
-	 * its key order or is unsealed, else inferIsListFromShape() of its sorted
-	 * keys; -1 = pending exception */
-	zend_long isListInAscendingKeyOrder() const
+	/* private isListByItsKeys(): $this->isList of a definite list or an
+	 * unsealed shape, else inferIsListFromShape() of its sorted keys;
+	 * -1 = pending exception */
+	zend_long isListByItsKeys() const
 	{
-		bool orderKnown;
-		if (UNEXPECTED(!thisIsKeyOrderKnown(orderKnown))) return -1;
-		if (!orderKnown) {
-			zend_long unsealedness = thisIsUnsealed();
-			if (UNEXPECTED(unsealedness < 0)) return -1;
-			orderKnown = unsealedness == PT_TRI_YES;
-		}
-		if (orderKnown) {
-			zval *l = isListSlot();
-			return UNEXPECTED(l == NULL) ? -1 : trinaryOf(l);
-		}
+		zval *l = isListSlot();
+		if (UNEXPECTED(l == NULL)) return -1;
+		zend_long isListValue = trinaryOf(l);
+		if (isListValue < 0 || isListValue == PT_TRI_YES) return isListValue;
+		zend_long unsealedness = thisIsUnsealed();
+		if (UNEXPECTED(unsealedness < 0)) return -1;
+		if (unsealedness == PT_TRI_YES) return isListValue;
 
 		zv::Val sorted = sortKeys();
 		if (UNEXPECTED(sorted.isUndef())) return -1;
@@ -2619,11 +2618,16 @@ public:
 			zval *isListZv = isListSlot();
 			if (UNEXPECTED(isListZv == NULL)) return zv::Val();
 			if (trinaryOf(isListZv) == PT_TRI_YES) {
-				zend_long typeIsList = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_LIST, 0, NULL);
-				if (UNEXPECTED(typeIsList < 0)) return zv::Val();
-				zv::Val isListResult = pt_type_is_super_type_of_result(typeIsList);
-				if (UNEXPECTED(isListResult.isUndef())) return zv::Val();
-				results.push(std::move(isListResult));
+				ConstantArrayType typeShape(Z_OBJ_P(type));
+				zval *typeIsListZv = typeShape.isListSlot();
+				if (UNEXPECTED(typeIsListZv == NULL)) return zv::Val();
+				if (trinaryOf(typeIsListZv) != PT_TRI_YES) {
+					zend_long typeIsList = typeShape.isListByItsKeys();
+					if (UNEXPECTED(typeIsList < 0)) return zv::Val();
+					zv::Val isListResult = pt_type_is_super_type_of_result(typeIsList & PT_TRI_MAYBE);
+					if (UNEXPECTED(isListResult.isUndef())) return zv::Val();
+					results.push(std::move(isListResult));
+				}
 			}
 
 			/* IsSuperTypeOfResult::createYes()->and(...$results) */

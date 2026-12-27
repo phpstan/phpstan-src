@@ -585,13 +585,6 @@ static void pt_ecot_member(INTERNAL_FUNCTION_PARAMETERS, zv::Val (EnumCaseObject
 	PT_RETURN_VAL((PT_THIS.*method)(&nameZv, scope));
 }
 
-/* (Type $otherType, PhpVersion $phpVersion) → no */
-static void ZEND_FASTCALL ecotNo2(INTERNAL_FUNCTION_PARAMETERS)
-{
-	PT_ARGS(2, 2);
-	PT_RETURN_TRINARY(PT_TRI_NO);
-}
-
 static void ZEND_FASTCALL ecotShouldNotHappen2(INTERNAL_FUNCTION_PARAMETERS)
 {
 	PT_ARGS(2, 2);

@@ -709,7 +709,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		if ($thatClassReflection->isInterface() && !$thisClassReflection->isFinalByKeyword()) {
-			if ($thatClassReflection->is('UnitEnum') && $this->isEnum()->no()) {
+			if ($thatClassReflection->is('UnitEnum')) {
 				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
 			}
 

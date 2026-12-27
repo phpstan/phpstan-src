@@ -1426,6 +1426,12 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-9773.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug15479(): void
+	{
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15479.php'], []);
+	}
+
 	#[RequiresPhp('>= 8.1.0')]
 	public function testBug16009(): void
 	{

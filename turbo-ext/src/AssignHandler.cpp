@@ -3008,7 +3008,13 @@ private:
 		// on loop-convergence passes); synthetic terms narrowing extensions built
 		// (@phpstan-assert property fetches etc.) answer from scope state or a walk
 		AH_VAL(storedResult, pt_expression_result_storage_find(storage, expr));
-		if (!storedResult.isNull()) return ahTypeOnScope(storedResult.raw(), scope);
+		if (!storedResult.isNull()) {
+			bool promoted;
+			AH_OK(ahPromoted(scope, promoted));
+			bool answers;
+			AH_OK(pt_expression_result_answers_on_scope(storedResult.raw(), scope, promoted, answers));
+			if (answers) return ahTypeOnScope(storedResult.raw(), scope);
+		}
 
 		return nsrReadScopeStateOrSyntheticType(nsr, expr, scope);
 	}

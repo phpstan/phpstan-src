@@ -2427,7 +2427,7 @@ final class AssignHandler implements ExprHandler
 		// on loop-convergence passes); synthetic terms narrowing extensions built
 		// (@phpstan-assert property fetches etc.) answer from scope state or a walk
 		$storedResult = $storage->findExpressionResult($expr);
-		if ($storedResult !== null) {
+		if ($storedResult !== null && $storedResult->answersOnScope($scope, $scope->nativeTypesPromoted)) {
 			return $storedResult->getTypeOnScope($scope, $scope->nativeTypesPromoted);
 		}
 

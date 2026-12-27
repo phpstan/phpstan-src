@@ -194,10 +194,14 @@ public:
 	}
 
 	/* the pair set when there is none or its key is an explicit never,
-	 * unioned member-wise into the existing one otherwise; false = pending
-	 * exception */
+	 * unioned member-wise into the existing one otherwise; a list only maybe,
+	 * unless the key is a never; false = pending exception */
 	[[nodiscard]] bool mergeUnsealed(zval *keyType, zval *valueType)
 	{
+		if (!instanceof_function(Z_OBJCE_P(keyType), pt_ce_never_type)) {
+			andIsListMaybe();
+			if (UNEXPECTED(EG(exception))) return false;
+		}
 		zval *unsealed = unsealedSlot();
 		if (UNEXPECTED(unsealed == NULL)) return false;
 		if (Z_TYPE_P(unsealed) == IS_NULL) return makeUnsealed(keyType, valueType);

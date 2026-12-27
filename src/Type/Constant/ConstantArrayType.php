@@ -756,6 +756,39 @@ class ConstantArrayType implements Type
 			}
 		}
 
+		$result = $this->acceptsKeysAndValues($type, $strictTypes);
+		if (!$this->isList->yes() || $result->no()) {
+			return $result;
+		}
+
+		$isList = count($constantArrays) === 1 ? $constantArrays[0]->isListInAscendingKeyOrder() : $type->isList();
+		if ($isList->yes()) {
+			return $result;
+		}
+
+		return $result->and(new AcceptsResult($isList, [
+			sprintf(
+				'%s %s a list.',
+				$type->describe(VerbosityLevel::getRecommendedLevelByType($this, $type)),
+				$isList->no() ? 'is not' : 'might not be',
+			),
+		]));
+	}
+
+	/** Whether the shape is a list, taking the keys in ascending order when it does not know theirs. */
+	private function isListInAscendingKeyOrder(): TrinaryLogic
+	{
+		if ($this->isKeyOrderKnown() || $this->isUnsealed()->yes()) {
+			return $this->isList;
+		}
+
+		$sorted = $this->sortKeys();
+
+		return self::inferIsListFromShape($sorted->keyTypes, $sorted->optionalKeys);
+	}
+
+	private function acceptsKeysAndValues(Type $type, bool $strictTypes): AcceptsResult
+	{
 		$isUnsealed = $this->isUnsealed();
 		if (!$isUnsealed->yes()) {
 			if ($type instanceof self && count($this->keyTypes) === 0) {
@@ -1163,6 +1196,9 @@ class ConstantArrayType implements Type
 			// the shape that does not know its key order may hold its keys in another order than this one
 			if ($this->hasKeyOrderToKeep() && !$type->isKeyOrderKnown()) {
 				$results[] = IsSuperTypeOfResult::createMaybe();
+			}
+			if ($this->isList->yes()) {
+				$results[] = IsSuperTypeOfResult::createFromTrinaryLogic($type->isList());
 			}
 
 			return IsSuperTypeOfResult::createYes()->and(...$results);
@@ -3304,10 +3340,17 @@ class ConstantArrayType implements Type
 		);
 	}
 
-	/** With bleeding edge, array{X, Y} is a list, so a shape that might not be one names its keys. */
+	/**
+	 * With bleeding edge, array{X, Y} is a list, so a shape that might not be one names its keys.
+	 * In array{X, Y, ...} only the extras can keep it from being a list.
+	 */
 	private function shouldNameItsKeys(): bool
 	{
-		return count($this->keyTypes) > 1 && !$this->isList->yes() && BleedingEdgeToggle::isBleedingEdge();
+		if (count($this->keyTypes) < 2 || $this->isList->yes() || !BleedingEdgeToggle::isBleedingEdge()) {
+			return false;
+		}
+
+		return !$this->keyOrderKnown || $this->isList->no() || !$this->isUnsealed()->yes();
 	}
 
 	/** @param bool $namingKeys whether the description names the keys, as a shape does */

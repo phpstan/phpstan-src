@@ -1057,35 +1057,40 @@ public:
 		if (UNEXPECTED(!pt_type_call_bool(thisReflection, PT_LC("issubclassofclass"), 1, thatClassReflection.raw(), subclass))) return zv::Val();
 		if (subclass) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
 
-		bool thisInterface;
+		bool thisInterface, thatInterface;
 		if (UNEXPECTED(!pt_type_call_bool(thisReflection, PT_LC("isinterface"), 0, NULL, thisInterface))) return zv::Val();
+		if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isinterface"), 0, NULL, thatInterface))) return zv::Val();
+		bool maybe = false;
 		if (thisInterface) {
 			bool thatFinalByKeyword;
 			if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isfinalbykeyword"), 0, NULL, thatFinalByKeyword))) return zv::Val();
-			if (!thatFinalByKeyword) {
-				bool thatInterface;
-				if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isinterface"), 0, NULL, thatInterface))) return zv::Val();
-				if (!thatInterface) {
-					/* only enums can implement UnitEnum */
-					bool thisUnitEnum;
-					if (UNEXPECTED(!reflectionIs(thisReflection, PT_LC("UnitEnum"), thisUnitEnum))) return zv::Val();
-					if (thisUnitEnum) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
-				}
-				return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
-			}
+			maybe = !thatFinalByKeyword;
 		}
-
-		bool thatInterface;
-		if (UNEXPECTED(!pt_type_call_bool(thatReflection, PT_LC("isinterface"), 0, NULL, thatInterface))) return zv::Val();
-		if (thatInterface) {
+		if (!maybe && thatInterface) {
 			bool thisFinalByKeyword;
 			if (UNEXPECTED(!pt_type_call_bool(thisReflection, PT_LC("isfinalbykeyword"), 0, NULL, thisFinalByKeyword))) return zv::Val();
-			if (!thisFinalByKeyword) {
+			maybe = !thisFinalByKeyword;
+		}
+		if (maybe) {
+			if (thisInterface) {
+				bool thisUnitEnum;
+				if (UNEXPECTED(!reflectionIs(thisReflection, PT_LC("UnitEnum"), thisUnitEnum))) return zv::Val();
+				if (thisUnitEnum) {
+					zend_long thatIsEnum = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isenum"), 0, NULL);
+					if (UNEXPECTED(thatIsEnum < 0)) return zv::Val();
+					if (thatIsEnum == PT_TRI_NO) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
+				}
+			}
+			if (thatInterface) {
 				bool thatUnitEnum;
 				if (UNEXPECTED(!reflectionIs(thatReflection, PT_LC("UnitEnum"), thatUnitEnum))) return zv::Val();
-				if (thatUnitEnum) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
-				return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
+				if (thatUnitEnum) {
+					zend_long thisIsEnum = pt_type_call_trinary(self, PT_LC("isenum"), 0, NULL);
+					if (UNEXPECTED(thisIsEnum < 0)) return zv::Val();
+					if (thisIsEnum == PT_TRI_NO) return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
+				}
 			}
+			return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_MAYBE));
 		}
 
 		return storeSuperType(thisDescriptionStr, descriptionStr, pt_type_is_super_type_of_result(PT_TRI_NO));
@@ -1662,8 +1667,8 @@ public:
 		bool isInterface;
 		if (UNEXPECTED(!pt_type_call_bool(reflection, PT_LC("isinterface"), 0, NULL, isInterface))) return -1;
 		if (isInterface) {
-			/* enums cannot have __toString, extend Exception/Error, or
-			 * extend DateTimeInterface */
+			/* enums cannot have __toString, extend Exception/Error, extend
+			 * DateTimeInterface, or implement Serializable */
 			bool excluded;
 			if (UNEXPECTED(!reflectionIs(reflection, PT_LC("Stringable"), excluded))) return -1;
 			if (!excluded) {
@@ -1671,6 +1676,9 @@ public:
 			}
 			if (!excluded) {
 				if (UNEXPECTED(!reflectionIs(reflection, PT_LC("DateTimeInterface"), excluded))) return -1;
+			}
+			if (!excluded) {
+				if (UNEXPECTED(!reflectionIs(reflection, PT_LC("Serializable"), excluded))) return -1;
 			}
 			if (!excluded) return PT_TRI_MAYBE;
 		}

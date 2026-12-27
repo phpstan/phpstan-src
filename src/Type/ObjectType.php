@@ -56,6 +56,7 @@ use PHPStan\Type\Traits\NonGenericTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
 use PHPStan\Type\Traits\SubstractableTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonTypeTrait;
+use Serializable;
 use Stringable;
 use Throwable;
 use Traversable;
@@ -695,17 +696,16 @@ class ObjectType implements TypeWithClassName, SubtractableType
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 
-		if ($thisClassReflection->isInterface() && !$thatClassReflection->isFinalByKeyword()) {
-			// only enums can implement UnitEnum
-			if (!$thatClassReflection->isInterface() && $thisClassReflection->is('UnitEnum')) {
-				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
-			}
-
-			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
-		}
-
-		if ($thatClassReflection->isInterface() && !$thisClassReflection->isFinalByKeyword()) {
-			if ($thatClassReflection->is('UnitEnum')) {
+		$thisIsInterface = $thisClassReflection->isInterface();
+		$thatIsInterface = $thatClassReflection->isInterface();
+		if (
+			($thisIsInterface && !$thatClassReflection->isFinalByKeyword())
+			|| ($thatIsInterface && !$thisClassReflection->isFinalByKeyword())
+		) {
+			if (
+				($thisIsInterface && $thisClassReflection->is('UnitEnum') && $type->isEnum()->no())
+				|| ($thatIsInterface && $thatClassReflection->is('UnitEnum') && $this->isEnum()->no())
+			) {
 				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
 			}
 
@@ -1101,6 +1101,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 			&& !$classReflection->is(Stringable::class) // enums cannot have __toString
 			&& !$classReflection->is(Throwable::class) // enums cannot extend Exception/Error
 			&& !$classReflection->is(DateTimeInterface::class) // userland classes cannot extend DateTimeInterface
+			&& !$classReflection->is(Serializable::class) // enums cannot implement Serializable
 		) {
 			return TrinaryLogic::createMaybe();
 		}

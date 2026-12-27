@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # @tags result-cache
+# @duration 86
 
 # Every class, function and constant looked up is recorded, found or not: whatever asked is
 # re-analysed when it appears or goes away, and nothing else is.

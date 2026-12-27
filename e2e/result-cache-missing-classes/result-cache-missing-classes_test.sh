@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # @tags result-cache
+# @duration 50
 
 # A class looked up and not found is a dependency of whatever asked for it. These files have no
 # error while the class is missing, so declaring it re-analyses them only because they asked.

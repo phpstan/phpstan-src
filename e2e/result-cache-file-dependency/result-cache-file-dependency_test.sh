@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # @tags result-cache
+# @duration 19
 
 function set_up() {
 	e2e::set_up

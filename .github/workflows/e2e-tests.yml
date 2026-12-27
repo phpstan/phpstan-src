@@ -67,7 +67,9 @@ jobs:
       - name: "Test"
         env:
           SHARD: ${{ matrix.shard }}
-        run: e2e/bashunit test e2e --tag 'result-cache&&!windows' --shard "$SHARD/4"
+        run: |
+          TEST_FILES=$(e2e/shard.sh "$SHARD" 4)
+          xargs e2e/bashunit test --tag 'result-cache&&!windows' <<< "$TEST_FILES"
 
   result-cache-e2e-tests-windows:
     name: "Result cache E2E tests on Windows"

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # @tags result-cache
+# @duration 89
 
 # The files of the project's own Composer autoload entries - PSR-4, PSR-0, classmap, files, and
 # those of a package from a path repository - are tracked like scanned files: a class or function

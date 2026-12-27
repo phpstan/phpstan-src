@@ -76,34 +76,34 @@ inline constexpr char strings[] =
 	"alreadyTerminated\0" /* 761 */
 	"exitPoints\0" /* 779 */
 	"mergeForwardGotoExitPoints\0" /* 790 */
-	"terminatingStmt\0" /* 817 */
-	"PhpParser\\Node\\Stmt\0" /* 833 */
-	"nextStmts\0" /* 853 */
-	"processUnreachableStatement\0" /* 863 */
-	"stmt\0" /* 891 */
-	"isImplicitDefaultCase\0" /* 896 */
-	"earlyBinding\0" /* 918 */
-	"getNextUnreachableStatements\0" /* 931 */
-	"stmts\0" /* 960 */
-	"PHPStan\\Analyser\\InternalStatementResult\0" /* 966 */
-	"doProcessStmtNodes\0" /* 1007 */
-	"previous\0" /* 1026 */
-	"record\0" /* 1035 */
-	"processLoopPassStmtNodes\0" /* 1042 */
-	"lastPass\0" /* 1067 */
-	"processLoopFinalStmtNodes\0" /* 1076 */
-	"replayTarget\0" /* 1102 */
-	"finalWalk\0" /* 1115 */
-	"walkAgainstPreviousPass\0" /* 1125 */
-	"variableNames\0" /* 1149 */
-	"withByRefClosureHolders\0" /* 1163 */
-	"state\0" /* 1187 */
-	"PHPStan\\Analyser\\StatementListWalkState\0" /* 1193 */
-	"exitPointCount\0" /* 1233 */
-	"throwPointCount\0" /* 1248 */
-	"recordedEntry\0" /* 1264 */
-	"rebaseAppendedPoints\0" /* 1278 */
-	"i\0" /* 1299 */
+	"nextStmts\0" /* 817 */
+	"processUnreachableStatement\0" /* 827 */
+	"terminatingStmt\0" /* 855 */
+	"PhpParser\\Node\\Stmt\0" /* 871 */
+	"isImplicitDefaultCase\0" /* 891 */
+	"earlyBinding\0" /* 913 */
+	"getNextUnreachableStatements\0" /* 926 */
+	"stmts\0" /* 955 */
+	"PHPStan\\Analyser\\InternalStatementResult\0" /* 961 */
+	"doProcessStmtNodes\0" /* 1002 */
+	"previous\0" /* 1021 */
+	"record\0" /* 1030 */
+	"processLoopPassStmtNodes\0" /* 1037 */
+	"lastPass\0" /* 1062 */
+	"processLoopFinalStmtNodes\0" /* 1071 */
+	"replayTarget\0" /* 1097 */
+	"finalWalk\0" /* 1110 */
+	"walkAgainstPreviousPass\0" /* 1120 */
+	"variableNames\0" /* 1144 */
+	"withByRefClosureHolders\0" /* 1158 */
+	"state\0" /* 1182 */
+	"PHPStan\\Analyser\\StatementListWalkState\0" /* 1188 */
+	"exitPointCount\0" /* 1228 */
+	"throwPointCount\0" /* 1243 */
+	"recordedEntry\0" /* 1259 */
+	"rebaseAppendedPoints\0" /* 1273 */
+	"i\0" /* 1294 */
+	"stmt\0" /* 1296 */
 	"shouldCheckLastStatement\0" /* 1301 */
 	"processStatementStep\0" /* 1326 */
 	"PHPStan\\Analyser\\ExpressionResult\0" /* 1347 */
@@ -213,89 +213,88 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(779, MAY_BE_ARRAY), /* mergeForwardGotoExitPoints $exitPoints */
 	reg::packed(531, MAY_BE_ARRAY), /* mergeForwardGotoExitPoints return */
 	reg::packed(357, 0, 375), /* processUnreachableStatement $nodeScopeResolver */
-	reg::packed(817, 0, 833), /* processUnreachableStatement $terminatingStmt */
-	reg::packed(853, MAY_BE_ARRAY), /* processUnreachableStatement $nextStmts */
+	reg::packed(817, MAY_BE_ARRAY), /* processUnreachableStatement $nextStmts */
 	reg::packed(416, 0, 422), /* processUnreachableStatement $scope */
 	reg::packed(624, 0, 477), /* processUnreachableStatement $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processUnreachableStatement $nodeCallback */
 	reg::packed(531, MAY_BE_VOID), /* processUnreachableStatement return */
-	reg::packed(817, 0, 833), /* isImplicitDefaultCase $terminatingStmt */
-	reg::packed(891, 0, 833), /* isImplicitDefaultCase $stmt */
+	reg::packed(855, 0, 871), /* isImplicitDefaultCase $terminatingStmt */
+	reg::packed(817, MAY_BE_ARRAY), /* isImplicitDefaultCase $nextStmts */
 	reg::packed(531, MAY_BE_BOOL), /* isImplicitDefaultCase return */
 	reg::packed(410, MAY_BE_ARRAY), /* getNextUnreachableStatements $nodes */
-	reg::packed(918, MAY_BE_BOOL), /* getNextUnreachableStatements $earlyBinding */
+	reg::packed(913, MAY_BE_BOOL), /* getNextUnreachableStatements $earlyBinding */
 	reg::packed(531, MAY_BE_ARRAY), /* getNextUnreachableStatements return */
 	reg::packed(357, 0, 375), /* doProcessStmtNodes $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* doProcessStmtNodes $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* doProcessStmtNodes $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* doProcessStmtNodes $stmts */
 	reg::packed(416, 0, 422), /* doProcessStmtNodes $scope */
 	reg::packed(624, 0, 477), /* doProcessStmtNodes $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* doProcessStmtNodes $nodeCallback */
 	reg::packed(632, 0, 640), /* doProcessStmtNodes $context */
-	reg::packed(531, 0, 966), /* doProcessStmtNodes return */
+	reg::packed(531, 0, 961), /* doProcessStmtNodes return */
 	reg::packed(357, 0, 375), /* processLoopPassStmtNodes $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* processLoopPassStmtNodes $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* processLoopPassStmtNodes $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* processLoopPassStmtNodes $stmts */
 	reg::packed(416, 0, 422), /* processLoopPassStmtNodes $scope */
 	reg::packed(624, 0, 477), /* processLoopPassStmtNodes $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processLoopPassStmtNodes $nodeCallback */
 	reg::packed(632, 0, 640), /* processLoopPassStmtNodes $context */
-	reg::packed(1026, MAY_BE_NULL | MAY_BE_ARRAY), /* processLoopPassStmtNodes $previous */
-	reg::packed(1035, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, true, false), /* processLoopPassStmtNodes $record */
-	reg::packed(531, 0, 966), /* processLoopPassStmtNodes return */
+	reg::packed(1021, MAY_BE_NULL | MAY_BE_ARRAY), /* processLoopPassStmtNodes $previous */
+	reg::packed(1030, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, true, false), /* processLoopPassStmtNodes $record */
+	reg::packed(531, 0, 961), /* processLoopPassStmtNodes return */
 	reg::packed(357, 0, 375), /* processLoopFinalStmtNodes $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* processLoopFinalStmtNodes $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* processLoopFinalStmtNodes $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* processLoopFinalStmtNodes $stmts */
 	reg::packed(416, 0, 422), /* processLoopFinalStmtNodes $scope */
 	reg::packed(624, 0, 477), /* processLoopFinalStmtNodes $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processLoopFinalStmtNodes $nodeCallback */
 	reg::packed(632, 0, 640), /* processLoopFinalStmtNodes $context */
-	reg::packed(1067, MAY_BE_ARRAY), /* processLoopFinalStmtNodes $lastPass */
-	reg::packed(531, 0, 966), /* processLoopFinalStmtNodes return */
+	reg::packed(1062, MAY_BE_ARRAY), /* processLoopFinalStmtNodes $lastPass */
+	reg::packed(531, 0, 961), /* processLoopFinalStmtNodes return */
 	reg::packed(357, 0, 375), /* walkAgainstPreviousPass $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* walkAgainstPreviousPass $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* walkAgainstPreviousPass $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* walkAgainstPreviousPass $stmts */
 	reg::packed(416, 0, 422), /* walkAgainstPreviousPass $scope */
 	reg::packed(624, 0, 477), /* walkAgainstPreviousPass $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* walkAgainstPreviousPass $nodeCallback */
 	reg::packed(632, 0, 640), /* walkAgainstPreviousPass $context */
-	reg::packed(1026, MAY_BE_NULL | MAY_BE_ARRAY), /* walkAgainstPreviousPass $previous */
-	reg::packed(1102, MAY_BE_NULL | MAY_BE_CALLABLE), /* walkAgainstPreviousPass $replayTarget */
-	reg::packed(1115, MAY_BE_BOOL), /* walkAgainstPreviousPass $finalWalk */
+	reg::packed(1021, MAY_BE_NULL | MAY_BE_ARRAY), /* walkAgainstPreviousPass $previous */
+	reg::packed(1097, MAY_BE_NULL | MAY_BE_CALLABLE), /* walkAgainstPreviousPass $replayTarget */
+	reg::packed(1110, MAY_BE_BOOL), /* walkAgainstPreviousPass $finalWalk */
 	reg::packed(531, MAY_BE_ARRAY), /* walkAgainstPreviousPass return */
 	reg::packed(416, 0, 422), /* withByRefClosureHolders $scope */
-	reg::packed(1149, MAY_BE_ARRAY), /* withByRefClosureHolders $variableNames */
+	reg::packed(1144, MAY_BE_ARRAY), /* withByRefClosureHolders $variableNames */
 	reg::packed(531, MAY_BE_ARRAY), /* withByRefClosureHolders return */
-	reg::packed(1187, 0, 1193), /* rebaseAppendedPoints $state */
-	reg::packed(1233, MAY_BE_LONG), /* rebaseAppendedPoints $exitPointCount */
-	reg::packed(1248, MAY_BE_LONG), /* rebaseAppendedPoints $throwPointCount */
-	reg::packed(1264, 0, 422), /* rebaseAppendedPoints $recordedEntry */
+	reg::packed(1182, 0, 1188), /* rebaseAppendedPoints $state */
+	reg::packed(1228, MAY_BE_LONG), /* rebaseAppendedPoints $exitPointCount */
+	reg::packed(1243, MAY_BE_LONG), /* rebaseAppendedPoints $throwPointCount */
+	reg::packed(1259, 0, 422), /* rebaseAppendedPoints $recordedEntry */
 	reg::packed(531, MAY_BE_VOID), /* rebaseAppendedPoints return */
 	reg::packed(357, 0, 375), /* processStatementStep $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* processStatementStep $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* processStatementStep $stmts */
-	reg::packed(1299, MAY_BE_LONG), /* processStatementStep $i */
-	reg::packed(891, 0, 833), /* processStatementStep $stmt */
-	reg::packed(1187, 0, 1193), /* processStatementStep $state */
+	reg::packed(955, MAY_BE_ARRAY), /* processStatementStep $stmts */
+	reg::packed(1294, MAY_BE_LONG), /* processStatementStep $i */
+	reg::packed(1296, 0, 871), /* processStatementStep $stmt */
+	reg::packed(1182, 0, 1188), /* processStatementStep $state */
 	reg::packed(624, 0, 477), /* processStatementStep $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processStatementStep $nodeCallback */
 	reg::packed(632, 0, 640), /* processStatementStep $context */
 	reg::packed(1301, MAY_BE_BOOL), /* processStatementStep $shouldCheckLastStatement */
 	reg::packed(531, MAY_BE_VOID), /* processStatementStep return */
-	reg::packed(891, 0, 833), /* readEndStatementExprResult $stmt */
+	reg::packed(1296, 0, 871), /* readEndStatementExprResult $stmt */
 	reg::packed(624, 0, 477), /* readEndStatementExprResult $storage */
 	reg::packed(531, MAY_BE_NULL, 1347), /* readEndStatementExprResult return */
 	reg::packed(357, 0, 375), /* processBodyStmtNodesTwoPass $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* processBodyStmtNodesTwoPass $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* processBodyStmtNodesTwoPass $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* processBodyStmtNodesTwoPass $stmts */
 	reg::packed(416, 0, 422), /* processBodyStmtNodesTwoPass $scope */
 	reg::packed(624, 0, 477), /* processBodyStmtNodesTwoPass $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processBodyStmtNodesTwoPass $nodeCallback */
 	reg::packed(632, 0, 640), /* processBodyStmtNodesTwoPass $context */
-	reg::packed(531, 0, 966), /* processBodyStmtNodesTwoPass return */
+	reg::packed(531, 0, 961), /* processBodyStmtNodesTwoPass return */
 	reg::packed(357, 0, 375), /* inferStaticVariableTypes $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* inferStaticVariableTypes $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* inferStaticVariableTypes $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* inferStaticVariableTypes $stmts */
 	reg::packed(1436, MAY_BE_ARRAY), /* inferStaticVariableTypes $staticSites */
 	reg::packed(1448, MAY_BE_ARRAY), /* inferStaticVariableTypes $staticStatementIndexes */
 	reg::packed(1471, MAY_BE_NULL, 1483), /* inferStaticVariableTypes $parentFrame */
@@ -305,7 +304,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(632, 0, 640), /* inferStaticVariableTypes $context */
 	reg::packed(531, MAY_BE_ARRAY), /* inferStaticVariableTypes return */
 	reg::packed(357, 0, 375), /* replayStaticVariableWalk $nodeScopeResolver */
-	reg::packed(960, MAY_BE_ARRAY), /* replayStaticVariableWalk $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* replayStaticVariableWalk $stmts */
 	reg::packed(1531, MAY_BE_ARRAY), /* replayStaticVariableWalk $entries */
 	reg::packed(1539, 0, 1549), /* replayStaticVariableWalk $recording */
 	reg::packed(1613, MAY_BE_ARRAY), /* replayStaticVariableWalk $staticWalk */
@@ -315,15 +314,15 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(624, 0, 477), /* replayStaticVariableWalk $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* replayStaticVariableWalk $nodeCallback */
 	reg::packed(416, 0, 422), /* replayStaticVariableWalk $scope */
-	reg::packed(531, 0, 966), /* replayStaticVariableWalk return */
+	reg::packed(531, 0, 961), /* replayStaticVariableWalk return */
 	reg::packed(1727, 0, 422), /* collectStaticVariableScopes $bodyScope */
 	reg::packed(1539, 0, 1549), /* collectStaticVariableScopes $recording */
-	reg::packed(1737, 0, 1193), /* collectStaticVariableScopes $endState */
+	reg::packed(1737, 0, 1188), /* collectStaticVariableScopes $endState */
 	reg::packed(1746, MAY_BE_ARRAY), /* collectStaticVariableScopes $moreScopes */
 	reg::packed(531, MAY_BE_ARRAY), /* collectStaticVariableScopes return */
 	reg::packed(1727, 0, 422), /* collectStaticVariableStateScopes $bodyScope */
 	reg::packed(1539, 0, 1549), /* collectStaticVariableStateScopes $recording */
-	reg::packed(1737, 0, 1193), /* collectStaticVariableStateScopes $endState */
+	reg::packed(1737, 0, 1188), /* collectStaticVariableStateScopes $endState */
 	reg::packed(1746, MAY_BE_ARRAY), /* collectStaticVariableStateScopes $moreScopes */
 	reg::packed(531, MAY_BE_ARRAY), /* collectStaticVariableStateScopes return */
 	reg::packed(1818, MAY_BE_ARRAY), /* collectStaticVariableTypes $names */
@@ -336,7 +335,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1869, MAY_BE_ARRAY), /* collectStaticVariableConditionalExpressions $walkedConditionalExpressions */
 	reg::packed(1898, MAY_BE_ARRAY), /* collectStaticVariableConditionalExpressions $enteredTypes */
 	reg::packed(531, MAY_BE_ARRAY), /* collectStaticVariableConditionalExpressions return */
-	reg::packed(1187, MAY_BE_ARRAY), /* isWalkedStaticVariableState $state */
+	reg::packed(1182, MAY_BE_ARRAY), /* isWalkedStaticVariableState $state */
 	reg::packed(1863, MAY_BE_ARRAY), /* isWalkedStaticVariableState $types */
 	reg::packed(416, 0, 422), /* isWalkedStaticVariableState $scope */
 	reg::packed(1869, MAY_BE_ARRAY), /* isWalkedStaticVariableState $walkedConditionalExpressions */
@@ -359,13 +358,13 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(531, 0, 2179), /* getClosureProcessor return */
 	reg::packed(357, 0, 375), /* processDeferredByRefClosureBodies $nodeScopeResolver */
 	reg::packed(1624, 0, 1483), /* processDeferredByRefClosureBodies $frame */
-	reg::packed(1187, 0, 1193), /* processDeferredByRefClosureBodies $state */
+	reg::packed(1182, 0, 1188), /* processDeferredByRefClosureBodies $state */
 	reg::packed(624, 0, 477), /* processDeferredByRefClosureBodies $storage */
 	reg::packed(518, MAY_BE_CALLABLE), /* processDeferredByRefClosureBodies $nodeCallback */
 	reg::packed(531, MAY_BE_VOID), /* processDeferredByRefClosureBodies return */
 	reg::packed(357, 0, 375), /* observeClosureSignatures $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* observeClosureSignatures $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* observeClosureSignatures $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* observeClosureSignatures $stmts */
 	reg::packed(1624, 0, 1483), /* observeClosureSignatures $frame */
 	reg::packed(1531, MAY_BE_ARRAY), /* observeClosureSignatures $entries */
 	reg::packed(624, 0, 477), /* observeClosureSignatures $storage */
@@ -374,7 +373,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(531, 0, 1483), /* observeClosureSignatures return */
 	reg::packed(357, 0, 375), /* reobserveWidenedTemplateArguments $nodeScopeResolver */
 	reg::packed(588, 0, 599), /* reobserveWidenedTemplateArguments $parentNode */
-	reg::packed(960, MAY_BE_ARRAY), /* reobserveWidenedTemplateArguments $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* reobserveWidenedTemplateArguments $stmts */
 	reg::packed(1624, 0, 1483), /* reobserveWidenedTemplateArguments $frame */
 	reg::packed(1471, MAY_BE_NULL, 1483), /* reobserveWidenedTemplateArguments $parentFrame */
 	reg::packed(1531, MAY_BE_ARRAY), /* reobserveWidenedTemplateArguments $entries */
@@ -390,54 +389,54 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2505, 0, 2487), /* generalizeNestedReads $read */
 	reg::packed(531, 0, 2487), /* generalizeNestedReads return */
 	reg::packed(416, 0, 422), /* withRecordedConstraints $scope */
-	reg::packed(1264, 0, 422), /* withRecordedConstraints $recordedEntry */
+	reg::packed(1259, 0, 422), /* withRecordedConstraints $recordedEntry */
 	reg::packed(2532, 0, 422), /* withRecordedConstraints $recordedExit */
 	reg::packed(531, 0, 422), /* withRecordedConstraints return */
-	reg::packed(960, MAY_BE_ARRAY), /* containsLabels $stmts */
+	reg::packed(955, MAY_BE_ARRAY), /* containsLabels $stmts */
 	reg::packed(531, MAY_BE_BOOL), /* containsLabels return */
-	reg::packed(1187, 0, 1193), /* snapshotWalkState $state */
-	reg::packed(531, 0, 1193), /* snapshotWalkState return */
-	reg::packed(2602, 0, 1193), /* resumeWalkState $entry */
-	reg::packed(531, 0, 1193), /* resumeWalkState return */
-	reg::packed(1187, 0, 1193), /* getWalkStateListCounts $state */
+	reg::packed(1182, 0, 1188), /* snapshotWalkState $state */
+	reg::packed(531, 0, 1188), /* snapshotWalkState return */
+	reg::packed(2602, 0, 1188), /* resumeWalkState $entry */
+	reg::packed(531, 0, 1188), /* resumeWalkState return */
+	reg::packed(1182, 0, 1188), /* getWalkStateListCounts $state */
 	reg::packed(531, MAY_BE_ARRAY), /* getWalkStateListCounts return */
-	reg::packed(1187, 0, 1193), /* appendRecordedStatementResults $state */
-	reg::packed(2647, 0, 1193), /* appendRecordedStatementResults $from */
-	reg::packed(2652, 0, 1193), /* appendRecordedStatementResults $to */
+	reg::packed(1182, 0, 1188), /* appendRecordedStatementResults $state */
+	reg::packed(2647, 0, 1188), /* appendRecordedStatementResults $from */
+	reg::packed(2652, 0, 1188), /* appendRecordedStatementResults $to */
 	reg::packed(531, MAY_BE_VOID), /* appendRecordedStatementResults return */
-	reg::packed(891, 0, 833), /* statementMentionsDifferingState $stmt */
+	reg::packed(1296, 0, 871), /* statementMentionsDifferingState $stmt */
 	reg::packed(416, 0, 422), /* statementMentionsDifferingState $scope */
 	reg::packed(2686, 0, 422), /* statementMentionsDifferingState $recordedScope */
 	reg::packed(2700, MAY_BE_ARRAY), /* statementMentionsDifferingState $differingRoots */
-	reg::packed(1163, MAY_BE_BOOL), /* statementMentionsDifferingState $withByRefClosureHolders */
+	reg::packed(1158, MAY_BE_BOOL), /* statementMentionsDifferingState $withByRefClosureHolders */
 	reg::packed(531, MAY_BE_BOOL), /* statementMentionsDifferingState return */
-	reg::packed(891, 0, 833), /* statementMentionsAnyVariable $stmt */
-	reg::packed(1149, MAY_BE_ARRAY), /* statementMentionsAnyVariable $variableNames */
+	reg::packed(1296, 0, 871), /* statementMentionsAnyVariable $stmt */
+	reg::packed(1144, MAY_BE_ARRAY), /* statementMentionsAnyVariable $variableNames */
 	reg::packed(531, MAY_BE_BOOL), /* statementMentionsAnyVariable return */
 	reg::packed(2776, 0, 599), /* collectMentionedVariables $node */
 	reg::packed(1818, MAY_BE_ARRAY, reg::NoString, true, false), /* collectMentionedVariables $names */
 	reg::packed(2781, MAY_BE_BOOL, reg::NoString, true, false), /* collectMentionedVariables $mentionsEverything */
 	reg::packed(531, MAY_BE_VOID), /* collectMentionedVariables return */
-	reg::packed(891, 0, 833), /* getVarTagDependencies $stmt */
+	reg::packed(1296, 0, 871), /* getVarTagDependencies $stmt */
 	reg::packed(416, 0, 422), /* getVarTagDependencies $scope */
 	reg::packed(531, MAY_BE_NULL, 532), /* getVarTagDependencies return */
-	reg::packed(2848, 0, 833), /* getOverridingThrowPoints $statement */
+	reg::packed(2848, 0, 871), /* getOverridingThrowPoints $statement */
 	reg::packed(416, 0, 422), /* getOverridingThrowPoints $scope */
 	reg::packed(531, MAY_BE_NULL | MAY_BE_ARRAY), /* getOverridingThrowPoints return */
 	reg::packed(357, 0, 375), /* processStmtVarAnnotation $nodeScopeResolver */
 	reg::packed(416, 0, 422), /* processStmtVarAnnotation $scope */
 	reg::packed(624, 0, 477), /* processStmtVarAnnotation $storage */
-	reg::packed(891, 0, 833), /* processStmtVarAnnotation $stmt */
+	reg::packed(1296, 0, 871), /* processStmtVarAnnotation $stmt */
 	reg::packed(2883, MAY_BE_NULL, 2895), /* processStmtVarAnnotation $defaultExpr */
 	reg::packed(518, MAY_BE_CALLABLE), /* processStmtVarAnnotation $nodeCallback */
 	reg::packed(531, 0, 422), /* processStmtVarAnnotation return */
 	reg::packed(416, 0, 422), /* findSingleVariableLessVarTag $scope */
-	reg::packed(891, 0, 833), /* findSingleVariableLessVarTag $stmt */
+	reg::packed(1296, 0, 871), /* findSingleVariableLessVarTag $stmt */
 	reg::packed(531, MAY_BE_NULL, 2940), /* findSingleVariableLessVarTag return */
 	reg::packed(357, 0, 375), /* emitVarTagChangedNode $nodeScopeResolver */
 	reg::packed(416, 0, 422), /* emitVarTagChangedNode $scope */
 	reg::packed(624, 0, 477), /* emitVarTagChangedNode $storage */
-	reg::packed(891, 0, 833), /* emitVarTagChangedNode $stmt */
+	reg::packed(1296, 0, 871), /* emitVarTagChangedNode $stmt */
 	reg::packed(2883, 0, 2895), /* emitVarTagChangedNode $defaultExpr */
 	reg::packed(518, MAY_BE_CALLABLE), /* emitVarTagChangedNode $nodeCallback */
 	reg::packed(531, 0, 1648), /* emitVarTagChangedNode return */
@@ -451,48 +450,48 @@ inline constexpr sigtab::Sig __construct = { { 345 /* __construct */, 6, 0, 6, r
 inline constexpr sigtab::Sig processNodesWithStorage = { { 564 /* processNodesWithStorage */, 5, 6, 5, 11, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig resolveBackwardGotoScope = { { 726 /* resolveBackwardGotoScope */, 8, 12, 8, 20, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig mergeForwardGotoExitPoints = { { 790 /* mergeForwardGotoExitPoints */, 4, 21, 4, 25, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processUnreachableStatement = { { 863 /* processUnreachableStatement */, 6, 26, 6, 32, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isImplicitDefaultCase = { { 896 /* isImplicitDefaultCase */, 2, 33, 2, 35, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getNextUnreachableStatements = { { 931 /* getNextUnreachableStatements */, 2, 36, 2, 38, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig doProcessStmtNodes = { { 1007 /* doProcessStmtNodes */, 7, 39, 7, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processLoopPassStmtNodes = { { 1042 /* processLoopPassStmtNodes */, 9, 47, 9, 56, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processLoopFinalStmtNodes = { { 1076 /* processLoopFinalStmtNodes */, 8, 57, 8, 65, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig walkAgainstPreviousPass = { { 1125 /* walkAgainstPreviousPass */, 10, 66, 10, 76, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig withByRefClosureHolders = { { 1163 /* withByRefClosureHolders */, 2, 77, 2, 79, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig rebaseAppendedPoints = { { 1278 /* rebaseAppendedPoints */, 4, 80, 4, 84, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processStatementStep = { { 1326 /* processStatementStep */, 10, 85, 10, 95, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig readEndStatementExprResult = { { 1381 /* readEndStatementExprResult */, 2, 96, 2, 98, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processBodyStmtNodesTwoPass = { { 1408 /* processBodyStmtNodesTwoPass */, 7, 99, 7, 106, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig inferStaticVariableTypes = { { 1588 /* inferStaticVariableTypes */, 10, 107, 10, 117, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig replayStaticVariableWalk = { { 1702 /* replayStaticVariableWalk */, 11, 118, 11, 129, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectStaticVariableScopes = { { 1757 /* collectStaticVariableScopes */, 4, 130, 4, 134, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectStaticVariableStateScopes = { { 1785 /* collectStaticVariableStateScopes */, 4, 135, 4, 139, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectStaticVariableTypes = { { 1831 /* collectStaticVariableTypes */, 2, 140, 2, 142, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectStaticVariableConditionalExpressions = { { 1911 /* collectStaticVariableConditionalExpressions */, 6, 143, 6, 149, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isWalkedStaticVariableState = { { 1955 /* isWalkedStaticVariableState */, 4, 150, 4, 154, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equalStaticVariableStates = { { 1987 /* equalStaticVariableStates */, 2, 155, 2, 157, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equalStaticVariableConditionalExpressions = { { 2013 /* equalStaticVariableConditionalExpressions */, 2, 158, 2, 160, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equalConditionalExpressionHolders = { { 2100 /* equalConditionalExpressionHolders */, 2, 161, 2, 163, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig joinStaticVariableTypes = { { 2155 /* joinStaticVariableTypes */, 5, 164, 5, 169, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClosureProcessor = { { 2213 /* getClosureProcessor */, 0, 170, 0, 170, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig processDeferredByRefClosureBodies = { { 2233 /* processDeferredByRefClosureBodies */, 5, 171, 5, 176, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig observeClosureSignatures = { { 2296 /* observeClosureSignatures */, 8, 177, 8, 185, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig reobserveWidenedTemplateArguments = { { 2442 /* reobserveWidenedTemplateArguments */, 13, 186, 13, 199, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig generalizeNestedReads = { { 2510 /* generalizeNestedReads */, 2, 200, 2, 202, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig withRecordedConstraints = { { 2545 /* withRecordedConstraints */, 3, 203, 3, 206, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig containsLabels = { { 2569 /* containsLabels */, 1, 207, 1, 208, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig snapshotWalkState = { { 2584 /* snapshotWalkState */, 1, 209, 1, 210, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resumeWalkState = { { 2608 /* resumeWalkState */, 1, 211, 1, 212, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getWalkStateListCounts = { { 2624 /* getWalkStateListCounts */, 1, 213, 1, 214, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig appendRecordedStatementResults = { { 2655 /* appendRecordedStatementResults */, 3, 215, 3, 218, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig statementMentionsDifferingState = { { 2715 /* statementMentionsDifferingState */, 5, 219, 5, 224, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig statementMentionsAnyVariable = { { 2747 /* statementMentionsAnyVariable */, 2, 225, 2, 227, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectMentionedVariables = { { 2800 /* collectMentionedVariables */, 3, 228, 3, 231, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getVarTagDependencies = { { 2826 /* getVarTagDependencies */, 2, 232, 2, 234, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getOverridingThrowPoints = { { 2858 /* getOverridingThrowPoints */, 2, 235, 2, 237, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig processStmtVarAnnotation = { { 2915 /* processStmtVarAnnotation */, 6, 238, 6, 244, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2966 /* findSingleVariableLessVarTag */, 2, 245, 2, 247, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2995 /* emitVarTagChangedNode */, 6, 248, 6, 254, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processUnreachableStatement = { { 827 /* processUnreachableStatement */, 5, 26, 5, 31, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isImplicitDefaultCase = { { 891 /* isImplicitDefaultCase */, 2, 32, 2, 34, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getNextUnreachableStatements = { { 926 /* getNextUnreachableStatements */, 2, 35, 2, 37, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig doProcessStmtNodes = { { 1002 /* doProcessStmtNodes */, 7, 38, 7, 45, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processLoopPassStmtNodes = { { 1037 /* processLoopPassStmtNodes */, 9, 46, 9, 55, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processLoopFinalStmtNodes = { { 1071 /* processLoopFinalStmtNodes */, 8, 56, 8, 64, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig walkAgainstPreviousPass = { { 1120 /* walkAgainstPreviousPass */, 10, 65, 10, 75, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig withByRefClosureHolders = { { 1158 /* withByRefClosureHolders */, 2, 76, 2, 78, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig rebaseAppendedPoints = { { 1273 /* rebaseAppendedPoints */, 4, 79, 4, 83, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processStatementStep = { { 1326 /* processStatementStep */, 10, 84, 10, 94, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig readEndStatementExprResult = { { 1381 /* readEndStatementExprResult */, 2, 95, 2, 97, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processBodyStmtNodesTwoPass = { { 1408 /* processBodyStmtNodesTwoPass */, 7, 98, 7, 105, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig inferStaticVariableTypes = { { 1588 /* inferStaticVariableTypes */, 10, 106, 10, 116, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig replayStaticVariableWalk = { { 1702 /* replayStaticVariableWalk */, 11, 117, 11, 128, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectStaticVariableScopes = { { 1757 /* collectStaticVariableScopes */, 4, 129, 4, 133, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectStaticVariableStateScopes = { { 1785 /* collectStaticVariableStateScopes */, 4, 134, 4, 138, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectStaticVariableTypes = { { 1831 /* collectStaticVariableTypes */, 2, 139, 2, 141, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectStaticVariableConditionalExpressions = { { 1911 /* collectStaticVariableConditionalExpressions */, 6, 142, 6, 148, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isWalkedStaticVariableState = { { 1955 /* isWalkedStaticVariableState */, 4, 149, 4, 153, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equalStaticVariableStates = { { 1987 /* equalStaticVariableStates */, 2, 154, 2, 156, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equalStaticVariableConditionalExpressions = { { 2013 /* equalStaticVariableConditionalExpressions */, 2, 157, 2, 159, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equalConditionalExpressionHolders = { { 2100 /* equalConditionalExpressionHolders */, 2, 160, 2, 162, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig joinStaticVariableTypes = { { 2155 /* joinStaticVariableTypes */, 5, 163, 5, 168, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getClosureProcessor = { { 2213 /* getClosureProcessor */, 0, 169, 0, 169, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig processDeferredByRefClosureBodies = { { 2233 /* processDeferredByRefClosureBodies */, 5, 170, 5, 175, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig observeClosureSignatures = { { 2296 /* observeClosureSignatures */, 8, 176, 8, 184, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig reobserveWidenedTemplateArguments = { { 2442 /* reobserveWidenedTemplateArguments */, 13, 185, 13, 198, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig generalizeNestedReads = { { 2510 /* generalizeNestedReads */, 2, 199, 2, 201, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig withRecordedConstraints = { { 2545 /* withRecordedConstraints */, 3, 202, 3, 205, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig containsLabels = { { 2569 /* containsLabels */, 1, 206, 1, 207, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig snapshotWalkState = { { 2584 /* snapshotWalkState */, 1, 208, 1, 209, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resumeWalkState = { { 2608 /* resumeWalkState */, 1, 210, 1, 211, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getWalkStateListCounts = { { 2624 /* getWalkStateListCounts */, 1, 212, 1, 213, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig appendRecordedStatementResults = { { 2655 /* appendRecordedStatementResults */, 3, 214, 3, 217, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig statementMentionsDifferingState = { { 2715 /* statementMentionsDifferingState */, 5, 218, 5, 223, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig statementMentionsAnyVariable = { { 2747 /* statementMentionsAnyVariable */, 2, 224, 2, 226, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectMentionedVariables = { { 2800 /* collectMentionedVariables */, 3, 227, 3, 230, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getVarTagDependencies = { { 2826 /* getVarTagDependencies */, 2, 231, 2, 233, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getOverridingThrowPoints = { { 2858 /* getOverridingThrowPoints */, 2, 234, 2, 236, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig processStmtVarAnnotation = { { 2915 /* processStmtVarAnnotation */, 6, 237, 6, 243, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findSingleVariableLessVarTag = { { 2966 /* findSingleVariableLessVarTag */, 2, 244, 2, 246, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig emitVarTagChangedNode = { { 2995 /* emitVarTagChangedNode */, 6, 247, 6, 253, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::StatementsHandler

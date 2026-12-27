@@ -654,7 +654,7 @@ public:
 						zv::Val labelRest = arraySlice(nodesHeld.raw(), labelNodeOffset);
 						zv::Val labelNextStmts = getNextUnreachableStatements(labelRest.raw(), true);
 						if (UNEXPECTED(labelNextStmts.isUndef())) return zv::Val();
-						if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, node, labelNextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
+						if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, labelNextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
 					}
 					continue;
 				}
@@ -681,14 +681,18 @@ public:
 			if (UNEXPECTED(!isAlwaysTerminating(statementResult.raw(), terminating))) return zv::Val();
 			if (!terminating) continue;
 
-			alreadyTerminated = true;
 			zval *nodeIndex = zend_hash_index_find(stmtToNodeIndex.table(), si);
 			zend_long nodeOffset;
 			if (UNEXPECTED(!offsetAfter(nodeIndex, nodeOffset))) return zv::Val();
 			zv::Val rest = arraySlice(nodesHeld.raw(), nodeOffset);
 			zv::Val nextStmts = getNextUnreachableStatements(rest.raw(), true);
 			if (UNEXPECTED(nextStmts.isUndef())) return zv::Val();
-			if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, node, nextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
+			bool implicitDefault;
+			if (UNEXPECTED(!isImplicitDefaultCase(node, nextStmts.raw(), implicitDefault))) return zv::Val();
+			if (implicitDefault) continue;
+
+			alreadyTerminated = true;
+			if (UNEXPECTED(!processUnreachableStatement(nodeScopeResolver, nextStmts.raw(), scope.raw(), storage, nodeCallback))) return zv::Val();
 		}
 
 		return pt_dependencies_merge_list(dependencies.table());
@@ -1449,21 +1453,9 @@ private:
 	}
 
 	/* the private processUnreachableStatement() */
-	[[nodiscard]] static bool processUnreachableStatement(zval *nodeScopeResolver, zval *terminatingStmt, zval *nextStmts, zval *scope, zval *storage, zval *nodeCallback)
+	[[nodiscard]] static bool processUnreachableStatement(zval *nodeScopeResolver, zval *nextStmts, zval *scope, zval *storage, zval *nodeCallback)
 	{
 		if (zend_hash_num_elements(Z_ARRVAL_P(nextStmts)) == 0) return true;
-
-		zv::Val slicedNextStmts;
-		{
-			zval *first = zend_hash_index_find(Z_ARRVAL_P(nextStmts), 0);
-			bool implicitDefault = false;
-			if (first != NULL && UNEXPECTED(!isImplicitDefaultCase(terminatingStmt, first, implicitDefault))) return false;
-			if (implicitDefault) {
-				slicedNextStmts = arraySlice(nextStmts, 1);
-				if (zend_hash_num_elements(Z_ARRVAL_P(slicedNextStmts.raw())) == 0) return true;
-				nextStmts = slicedNextStmts.raw();
-			}
-		}
 
 		zval *unreachableStatement = NULL;
 		zv::Arr nextStatements = zv::Arr::empty();
@@ -1487,14 +1479,16 @@ private:
 
 	/* the private isImplicitDefaultCase(): a switch without a default case
 	 * terminates only when its cases cover every value, so a throw or a
-	 * return right below it serves as its default case. false = pending
-	 * exception */
-	[[nodiscard]] static bool isImplicitDefaultCase(zval *terminatingStmt, zval *stmt, bool &out)
+	 * return right below it serves as its default case and is walked like
+	 * one. false = pending exception */
+	[[nodiscard]] static bool isImplicitDefaultCase(zval *terminatingStmt, zval *nextStmts, bool &out)
 	{
 		out = false;
 		bool is;
 		if (UNEXPECTED(!isInstance(terminatingStmt, PT_CLASS_SWITCH_STMT, is))) return false;
 		if (!is) return true;
+		zval *stmt = zend_hash_index_find(Z_ARRVAL_P(nextStmts), 0);
+		if (stmt == NULL) return true;
 
 		bool isReturn;
 		if (UNEXPECTED(!isInstance(stmt, PT_CLASS_RETURN_STMT, isReturn))) return false;
@@ -1645,7 +1639,7 @@ private:
 				if (UNEXPECTED(!isInstance(parentNode, PT_CLASS_NAMESPACE_STMT, labelEarlyBinding))) return false;
 				zv::Val labelNextStmts = getNextUnreachableStatements(labelRest.raw(), labelEarlyBinding);
 				if (UNEXPECTED(labelNextStmts.isUndef())) return false;
-				return processUnreachableStatement(nodeScopeResolver, stmt, labelNextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
+				return processUnreachableStatement(nodeScopeResolver, labelNextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
 			}
 
 			zv::Val hasBackwardGoto = pt_engine_node_get_attribute(Z_OBJ_P(stmt), PT_LC("hasBackwardGoto"));
@@ -1682,13 +1676,17 @@ private:
 		if (UNEXPECTED(!isAlwaysTerminating(statementResult.raw(), terminating))) return false;
 		if (!terminating) return true;
 
-		ZVAL_TRUE(OBJ_PROP_NUM(stateObject, stateSlots::alreadyTerminated));
 		zv::Val rest = arraySlice(stmts, i + 1);
 		bool earlyBinding;
 		if (UNEXPECTED(!isInstance(parentNode, PT_CLASS_NAMESPACE_STMT, earlyBinding))) return false;
 		zv::Val nextStmts = getNextUnreachableStatements(rest.raw(), earlyBinding);
 		if (UNEXPECTED(nextStmts.isUndef())) return false;
-		return processUnreachableStatement(nodeScopeResolver, stmt, nextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
+		bool implicitDefault;
+		if (UNEXPECTED(!isImplicitDefaultCase(stmt, nextStmts.raw(), implicitDefault))) return false;
+		if (implicitDefault) return true;
+
+		ZVAL_TRUE(OBJ_PROP_NUM(stateObject, stateSlots::alreadyTerminated));
+		return processUnreachableStatement(nodeScopeResolver, nextStmts.raw(), OBJ_PROP_NUM(stateObject, stateSlots::scope), storage, nodeCallback);
 	}
 
 	/* the `$shouldCheckLastStatement && $isLast` block of

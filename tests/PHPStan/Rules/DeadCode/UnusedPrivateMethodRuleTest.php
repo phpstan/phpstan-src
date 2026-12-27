@@ -165,4 +165,9 @@ class UnusedPrivateMethodRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15881.php'], []);
 	}
 
+	public function testUsedInSwitchImplicitDefault(): void
+	{
+		$this->analyse([__DIR__ . '/data/private-method-used-in-switch-implicit-default.php'], []);
+	}
+
 }

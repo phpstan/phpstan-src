@@ -718,4 +718,16 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-13167.php'], []);
 	}
 
+	public function testSwitchImplicitDefault(): void
+	{
+		$this->checkExplicitMixed = false;
+		$this->checkNullables = true;
+		$this->analyse([__DIR__ . '/data/switch-implicit-default-return.php'], [
+			[
+				'Function SwitchImplicitDefaultReturn\doFoo() should return string but returns int.',
+				15,
+			],
+		]);
+	}
+
 }

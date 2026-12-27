@@ -3997,6 +3997,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$this->narrowKeyToOffsetsWithValueType($dim, $exprVarType, $type);
 					}
 
+					if (!$type->isNull()->no() && TypeCombinator::containsNull($exprVarType)) {
+						// an offset of null is null
+						$varType = TypeCombinator::addNull($varType);
+					}
+
 					$this->specifyExpressionTypeInPlace(
 						$expr->var,
 						$varType,

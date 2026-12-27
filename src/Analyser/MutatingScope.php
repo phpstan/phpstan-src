@@ -4673,7 +4673,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return $varType;
 		}
 
-		return TypeCombinator::union(...$kept);
+		$keptType = TypeCombinator::union(...$kept);
+
+		// null does not have the value either
+		return $keptType->isNull()->yes() ? $varType : $keptType;
 	}
 
 	/**

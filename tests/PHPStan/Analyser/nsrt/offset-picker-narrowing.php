@@ -104,3 +104,108 @@ function maybeDefinedArrayPickedByKey(bool $defined, string $type): void
 		assertType("'OffsetPickerNarrowing\\\\SolrData'", $class);
 	}
 }
+
+/** @return array{a: int, b: string} */
+function pickedFrom(): array
+{
+	return ['a' => 1, 'b' => 'x'];
+}
+
+class PickedFromUntrackedArray
+{
+
+	private const VALUES = ['a' => 1, 'b' => 'x'];
+
+	private const NESTED = ['a' => ['value' => 1], 'b' => ['value' => 'x']];
+
+	/** @var array{a: int, b: string} */
+	private array $values = ['a' => 1, 'b' => 'x'];
+
+	/** @param 'a'|'b' $key */
+	public function functionCall(string $key): void
+	{
+		$value = pickedFrom()[$key];
+		assertType('int|string', $value);
+		if ($key === 'a') {
+			assertType('int', $value);
+		} else {
+			assertType('string', $value);
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function functionCallComparedBefore(string $key): void
+	{
+		if (pickedFrom()['b'] === 'y') {
+			return;
+		}
+
+		$value = pickedFrom()[$key];
+		if ($key === 'a') {
+			assertType('int', $value);
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function constant(string $key): void
+	{
+		$value = self::VALUES[$key];
+		$nested = self::NESTED[$key]['value'];
+		if ($key === 'a') {
+			assertType('1', $value);
+			assertType('1', $nested);
+		} else {
+			assertType("'x'", $value);
+			assertType("'x'", $nested);
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function property(string $key): void
+	{
+		$value = $this->values[$key];
+		if ($key === 'a') {
+			assertType('int', $value);
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function maybeMissing(string $key): void
+	{
+		$value = ['a' => 1][$key] ?? 'none';
+		if ($key === 'a') {
+			assertType('1', $value);
+		} else {
+			assertType("'none'", $value);
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function iterated(string $key): void
+	{
+		foreach (['a' => [1], 'b' => ['x']][$key] as $value) {
+			assertType("1|'x'", $value);
+			if ($key === 'a') {
+				assertType('1', $value);
+			}
+		}
+	}
+
+	/** @param 'a'|'b' $key */
+	public function keyWrittenLater(string $key): void
+	{
+		$value = self::VALUES[$key];
+		$key = 'a';
+		assertType("1|'x'", $value);
+	}
+
+	/** @param 'a'|'b' $key */
+	public function keyOfArrowFunction(string $key): void
+	{
+		$values = array_map(static fn (string $key) => self::VALUES[$key], ['b', 'a']);
+		if ($key === 'a') {
+			assertType("array{'x', 1}", $values);
+		}
+	}
+
+}

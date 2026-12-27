@@ -303,6 +303,42 @@ public:
 	/* new parent($this->getClassName(), null, $this->getClassReflection()) */
 	zv::Val generalize() const { return newParent(false); }
 
+	zv::Val isSmallerThan(zval *otherType, zval *phpVersion) const
+	{
+		zend_long isBoolean = pt_type_call_trinary(Z_OBJ_P(otherType), PT_LC("isboolean"), 0, NULL);
+		if (UNEXPECTED(isBoolean < 0)) return zv::Val();
+		if (isBoolean == PT_TRI_YES && Z_OBJCE_P(otherType) != pt_ce_constant_boolean_type) {
+			zv::Val versionId = pt_php_version_get_version_id(phpVersion);
+			if (UNEXPECTED(versionId.isUndef())) return zv::Val();
+			if (UNEXPECTED(!zv::Ref(versionId.raw()).isLong())) {
+				zend_type_error("phpstan_turbo: getVersionId() must return int");
+				return zv::Val();
+			}
+			return pt_type_trinary(Z_LVAL_P(versionId.raw()) >= 80500 ? PT_TRI_MAYBE : PT_TRI_NO);
+		}
+
+		bool compound;
+		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
+		if (compound) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("isgreaterthan"), 2, args);
+		}
+
+		return pt_type_trinary(PT_TRI_NO);
+	}
+
+	zv::Val isGreaterThan(zval *otherType, zval *phpVersion) const
+	{
+		bool compound;
+		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
+		if (compound) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("issmallerthan"), 2, args);
+		}
+
+		return pt_type_trinary(PT_TRI_NO);
+	}
+
 	/* identical enum cases compare equal, so <= holds; enum cases are
 	 * uncomparable with everything else except booleans on PHP 8.5+, where
 	 * they cast to true; UNDEF = pending exception */
@@ -329,6 +365,22 @@ public:
 		if (compound) {
 			zv::Args args{self, phpVersion};
 			return pt_type_call(Z_OBJ_P(otherType), PT_LC("isgreaterthanorequal"), 2, args);
+		}
+
+		zv::Val isSameEnumCase = thisCall(PT_LC("issupertypeof"), ecotIsSuperTypeOf, 1, otherType, [&]() { return isSuperTypeOf(otherType); });
+		if (UNEXPECTED(isSameEnumCase.isUndef())) return zv::Val();
+		zend_long value = pt_type_result_trinary(isSameEnumCase.raw());
+		if (UNEXPECTED(value < 0)) return zv::Val();
+		return pt_type_trinary(value);
+	}
+
+	zv::Val isGreaterThanOrEqual(zval *otherType, zval *phpVersion) const
+	{
+		bool compound;
+		if (UNEXPECTED(!pt_type_instanceof(otherType, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
+		if (compound) {
+			zv::Args args{self, phpVersion};
+			return pt_type_call(Z_OBJ_P(otherType), PT_LC("issmallerthanorequal"), 2, args);
 		}
 
 		zv::Val isSameEnumCase = thisCall(PT_LC("issupertypeof"), ecotIsSuperTypeOf, 1, otherType, [&]() { return isSuperTypeOf(otherType); });
@@ -553,11 +605,32 @@ static void ZEND_FASTCALL ecotEquals(INTERNAL_FUNCTION_PARAMETERS)
 static void ZEND_FASTCALL ecotIsSuperTypeOf(INTERNAL_FUNCTION_PARAMETERS) { pt_ecot_value_of(INTERNAL_FUNCTION_PARAM_PASSTHRU, &EnumCaseObjectType::isSuperTypeOf); }
 static void ZEND_FASTCALL ecotSubtract(INTERNAL_FUNCTION_PARAMETERS) { pt_ecot_value_of(INTERNAL_FUNCTION_PARAM_PASSTHRU, &EnumCaseObjectType::subtract); }
 
+static void ZEND_FASTCALL ecotIsSmallerThan(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zval *otherType, *phpVersion;
+	if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+	PT_RETURN_VAL(PT_THIS.isSmallerThan(otherType, phpVersion));
+}
+
+static void ZEND_FASTCALL ecotIsGreaterThan(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zval *otherType, *phpVersion;
+	if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+	PT_RETURN_VAL(PT_THIS.isGreaterThan(otherType, phpVersion));
+}
+
 static void ZEND_FASTCALL ecotIsSmallerThanOrEqual(INTERNAL_FUNCTION_PARAMETERS)
 {
 	zval *otherType, *phpVersion;
 	if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
 	PT_RETURN_VAL(PT_THIS.isSmallerThanOrEqual(otherType, phpVersion));
+}
+
+static void ZEND_FASTCALL ecotIsGreaterThanOrEqual(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zval *otherType, *phpVersion;
+	if (!zp::parse<zp::Obj, zp::Obj>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+	PT_RETURN_VAL(PT_THIS.isGreaterThanOrEqual(otherType, phpVersion));
 }
 
 static void ZEND_FASTCALL ecotChangeSubtractedType(INTERNAL_FUNCTION_PARAMETERS)
@@ -641,8 +714,10 @@ PT_MINIT_REGISTRATION(pt_register_enum_case_object_type)
 		PT_ARGS(1, 1);
 		PT_RETURN_VAL(PT_THIS.generalize());
 	});
-	cls.method(sigs::isSmallerThan, ecotNo2);
+	cls.method(sigs::isSmallerThan, ecotIsSmallerThan);
+	cls.method(sigs::isGreaterThan, ecotIsGreaterThan);
 	cls.method(sigs::isSmallerThanOrEqual, ecotIsSmallerThanOrEqual);
+	cls.method(sigs::isGreaterThanOrEqual, ecotIsGreaterThanOrEqual);
 	cls.method(sigs::getEnumCases, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ecot_value(INTERNAL_FUNCTION_PARAM_PASSTHRU, &EnumCaseObjectType::getEnumCases);
 	});

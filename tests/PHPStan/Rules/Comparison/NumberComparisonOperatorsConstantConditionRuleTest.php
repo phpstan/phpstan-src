@@ -162,6 +162,23 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug11217(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-11217.php'], [
+			[
+				'Comparison operation ">" between Issue11217::A and Issue11217 is always false.',
+				20,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+			[
+				'Comparison operation "<" between Issue11217::A and Issue11217 is always false.',
+				21,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+		]);
+	}
+
 	public function testBug7044(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-7044.php'], [

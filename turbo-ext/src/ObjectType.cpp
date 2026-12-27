@@ -34,6 +34,7 @@
 #include "TypeTraits.h"
 #include "Engine.h"
 #include "generated/ObjectType.h"
+#include "generated/UndecidedComparisonTypeTrait.h"
 #include "AcceptorValues.h"
 
 namespace slots = ptdecl::ObjectType::slot;
@@ -3686,6 +3687,29 @@ static void ZEND_FASTCALL otGetUnresolvedInstancePropertyPrototype(INTERNAL_FUNC
 static void ZEND_FASTCALL otGetUnresolvedStaticPropertyPrototype(INTERNAL_FUNCTION_PARAMETERS) { pt_ot_property_prototype(INTERNAL_FUNCTION_PARAM_PASSTHRU, phpstanturbo::PT_OT_STATIC_PROPERTY); }
 static void ZEND_FASTCALL otGetUnresolvedMethodPrototype(INTERNAL_FUNCTION_PARAMETERS) { pt_ot_member(INTERNAL_FUNCTION_PARAM_PASSTHRU, &ObjectType::getUnresolvedMethodPrototype); }
 
+static void ZEND_FASTCALL otIsSmallerThan(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zval *otherType, *phpVersion;
+	if (!zp::parse<zp::Obj, zp::Zval>(execute_data, otherType, phpVersion)) RETURN_THROWS();
+
+	if (zv::Ref(otherType).instanceOf(pt_ce_enum_case_object_type)) {
+		zend_string *thisClassName = pt_object_type_class_name(Z_OBJ_P(ZEND_THIS));
+		zend_string *otherClassName = pt_object_type_class_name(Z_OBJ_P(otherType));
+		if (UNEXPECTED(thisClassName == NULL || otherClassName == NULL)) RETURN_THROWS();
+		if (zend_string_equals(thisClassName, otherClassName)) {
+			PT_RETURN_TRINARY(PT_TRI_NO);
+		}
+	}
+
+	zend_long otherIsNull = pt_type_op_trinary(Z_OBJ_P(otherType), PT_OP_IS_NULL, 0, NULL);
+	if (UNEXPECTED(otherIsNull < 0)) RETURN_THROWS();
+	if (otherIsNull == PT_TRI_YES) {
+		PT_RETURN_TRINARY(PT_TRI_NO);
+	}
+
+	PT_RETURN_TRINARY(PT_TRI_MAYBE);
+}
+
 PT_MINIT_REGISTRATION(pt_register_object_type)
 {
 	/* the callback holder: registered under a builder name other than
@@ -4038,6 +4062,7 @@ PT_MINIT_REGISTRATION(pt_register_object_type)
 	/* the traits, in the twin's `use` order; the class body above wins over
 	 * every name it declares */
 	ptdecl::ObjectType::registerTraits(cls);
+	cls.method(ptdecl::UndecidedComparisonTypeTrait::sig::isSmallerThan, otIsSmallerThan);
 
 	cls.shadow(&pt_ce_object_type);
 }

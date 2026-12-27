@@ -1,0 +1,21 @@
+<?php // lint >= 8.1
+
+declare(strict_types = 1);
+
+enum Issue11217: int
+{
+	case A = 1;
+	case B = 2;
+}
+
+/**
+ * @property Issue11217 $foo
+ */
+class Issue11217Test
+{
+	public Issue11217 $foo;
+}
+
+$test = new Issue11217Test();
+$res = Issue11217::A > $test->foo;
+$res = Issue11217::A < $test->foo;

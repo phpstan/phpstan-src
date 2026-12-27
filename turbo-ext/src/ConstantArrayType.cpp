@@ -7168,7 +7168,9 @@ public:
 		zend_string_release(full);
 	}
 
-	/* [] for an unsealed shape; else every combination of the values'
+	/* [] for an unsealed shape and for one that does not know its key order,
+	 * since arrays with the same keys and values in different orders are
+	 * different values; else every combination of the values'
 	 * finite types (an optional key forking a without-variant), built one
 	 * key at a time and bounded by CALCULATE_SCALARS_LIMIT partial shapes;
 	 * UNDEF = pending exception */
@@ -7177,6 +7179,9 @@ public:
 		zend_long unsealedness = thisIsUnsealed();
 		if (UNEXPECTED(unsealedness < 0)) return zv::Val();
 		if (unsealedness == PT_TRI_YES) return zv::Val(zv::Arr::empty());
+		bool orderKnown;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(orderKnown))) return zv::Val();
+		if (!orderKnown) return zv::Val(zv::Arr::empty());
 
 		zend_long limit;
 		if (UNEXPECTED(!calculateScalarsLimit(limit))) return zv::Val();

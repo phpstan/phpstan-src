@@ -5270,30 +5270,36 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if ($certainty->no()) {
 				unset($scope->expressionTypes[$conditionalExprString]);
 			} else {
+				// the expression is already never (an unreachable branch) and no
+				// consequent narrows it further - skip intersecting them
+				if (
+					array_key_exists($conditionalExprString, $scope->expressionTypes)
+					&& $scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType
+				) {
+					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
+						$scope->expressionTypes[$conditionalExprString]->getExpr(),
+						$scope->expressionTypes[$conditionalExprString]->getType(),
+						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
+					);
+					continue;
+				}
+
+				$type = $expressions[0]->getTypeHolder()->getType();
+				for ($i = 1, $count = count($expressions); $i < $count; $i++) {
+					$type = TypeCombinator::intersect($type, $expressions[$i]->getTypeHolder()->getType());
+				}
+
 				if (array_key_exists($conditionalExprString, $scope->expressionTypes)) {
-					// the expression is already never (an unreachable branch) and no
-					// consequent narrows it further - skip intersecting them
-					if ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
-						$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
-							$scope->expressionTypes[$conditionalExprString]->getExpr(),
-							$scope->expressionTypes[$conditionalExprString]->getType(),
-							TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
-						);
-						continue;
-					}
-
-					$type = $expressions[0]->getTypeHolder()->getType();
-					for ($i = 1, $count = count($expressions); $i < $count; $i++) {
-						$type = TypeCombinator::intersect($type, $expressions[$i]->getTypeHolder()->getType());
-					}
-
 					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 						$scope->expressionTypes[$conditionalExprString]->getExpr(),
 						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
 						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
 					);
 				} else {
-					$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder();
+					$holder = $expressions[0]->getTypeHolder();
+					$scope->expressionTypes[$conditionalExprString] = $holder->getType() === $type
+						? $holder
+						: new ExpressionTypeHolder($holder->getExpr(), $type, $holder->getCertainty());
 				}
 			}
 		}

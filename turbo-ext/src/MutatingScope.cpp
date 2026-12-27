@@ -10062,18 +10062,10 @@ public:
 			}
 
 			zval *existing = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), conditionalExprString.get());
-			if (existing == NULL) {
-				zv::Val typeHolder = conditionalTypeHolder((*zv::TableRef(holders).begin()).value());
-				if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
-				if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), typeHolder.raw()))) {
-					return zv::Val();
-				}
-				continue;
-			}
 
 			/* already never (an unreachable branch): no consequent narrows it
 			 * further, so skip intersecting them - see the twin */
-			{
+			if (existing != NULL) {
 				zv::Val existingType = holderType(zv::Ref(existing));
 				if (UNEXPECTED(existingType.isUndef())) return zv::Val();
 				if (existingType.ref().instanceOf(pt_ce_never_type)) {
@@ -10106,6 +10098,25 @@ public:
 				zv::Val intersected = intersectTypes(type.raw(), holderTypeValue.raw());
 				if (UNEXPECTED(intersected.isUndef())) return zv::Val();
 				type = std::move(intersected);
+			}
+			if (existing == NULL) {
+				zv::Val typeHolder = conditionalTypeHolder((*zv::TableRef(holders).begin()).value());
+				if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
+				zv::Val firstType = holderType(typeHolder.ref());
+				if (UNEXPECTED(firstType.isUndef())) return zv::Val();
+				if (Z_OBJ_P(firstType.raw()) != Z_OBJ_P(type.raw())) {
+					zv::Val firstExpr = holderExpr(typeHolder.ref());
+					if (UNEXPECTED(firstExpr.isUndef())) return zv::Val();
+					zend_long firstCertainty = holderCertainty(typeHolder.ref());
+					if (UNEXPECTED(firstCertainty < 0)) return zv::Val();
+					zval intersectedHolder;
+					pt_holder_create(&intersectedHolder, firstExpr.raw(), type.raw(), firstCertainty);
+					typeHolder = zv::Val::adopt(intersectedHolder);
+				}
+				if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), typeHolder.raw()))) {
+					return zv::Val();
+				}
+				continue;
 			}
 			zv::Val existingExpr = holderExpr(zv::Ref(existing));
 			zv::Val existingType = holderType(zv::Ref(existing));

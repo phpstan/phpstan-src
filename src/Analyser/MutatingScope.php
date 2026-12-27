@@ -4585,6 +4585,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	public function isPrivatePropertyOfDifferentClass(Expr $expr, ClassReflection $invalidatingClass): bool
 	{
 		if ($expr instanceof Expr\StaticPropertyFetch || $expr instanceof PropertyFetch) {
+			// the invalidated call might return another object next time, and evaluating it here would invalidate again
+			if ((new NodeFinder())->findFirstInstanceOf([$expr], Expr\CallLike::class) !== null) {
+				return false;
+			}
+
 			$propertyReflection = $this->services->propertyReflectionFinder->findPropertyReflectionFromNode($expr, $this);
 			if ($propertyReflection === null) {
 				return false;

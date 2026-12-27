@@ -8661,6 +8661,11 @@ public:
 			if (UNEXPECTED(!isInstance(zv::Ref(&exprZv), PT_CLASS_PROPERTY_FETCH, isFetch))) return false;
 		}
 		if (!isFetch) return true;
+		/* the invalidated call might return another object next time, and
+		 * evaluating it here would invalidate again */
+		zv::Arr calls = zv::Arr::create(1);
+		if (UNEXPECTED(!findInstancesOf(expr, PT_CLASS_CALL_LIKE, calls))) return false;
+		if (zend_hash_num_elements(calls.table()) > 0) return true;
 		zv::Ref finder = service(PT_MSS_PROPERTY_REFLECTION_FINDER);
 		if (UNEXPECTED(!finder.isObject())) {
 			(void) uninitializedProperty("propertyReflectionFinder");

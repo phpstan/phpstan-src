@@ -4229,4 +4229,30 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testArrayShapeNotAList(): void
+	{
+		$this->analyse([__DIR__ . '/data/array-shape-not-a-list.php'], [
+			[
+				'Parameter #1 $list of function ArrayShapeNotAList\\takesOptional expects list{0: string, 1?: string, 2?: string}, array{0: string, 2: string} given.',
+				29,
+				'array{0: string, 2: string} is not a list.',
+			],
+			[
+				'Parameter #1 $list of function ArrayShapeNotAList\\takesOptional expects list{0: string, 1?: string, 2?: string}, array{0: string, 1?: string, 2?: string} given.',
+				30,
+				'array{0: string, 1?: string, 2?: string} might not be a list.',
+			],
+			[
+				'Parameter #1 $list of function ArrayShapeNotAList\\takesUnsealed expects array{string, ...<string>}, array{0: string, 2: string} given.',
+				39,
+				'array{0: string, 2: string} is not a list.',
+			],
+			[
+				'Parameter #1 $list of function ArrayShapeNotAList\\takesUnsealed expects array{string, ...<string>}, array{0: string, 1?: string, 2?: string} given.',
+				40,
+				'array{0: string, 1?: string, 2?: string} might not be a list.',
+			],
+		]);
+	}
+
 }

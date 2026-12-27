@@ -1852,13 +1852,9 @@ public:
 		return thisRecreate(newKeyTypes.raw(), newValueTypes.raw(), n, newOptionalKeys.raw(), l, u);
 	}
 
-	/* the CompoundType callback (an IntersectionType excepted); for a sealed
-	 * empty shape whether another shape is empty; else the per-key
-	 * acceptance and'ed with the type being an array, an oversized array
-	 * accepted unless refused outright, and — for a definite unsealed pair —
-	 * the extra keys of a constant array refused by a sealed shape or
-	 * accepted by the unsealed key/value types, the unsealed part of a
-	 * non-constant array likewise; UNDEF = pending exception */
+	/* the CompoundType callback (an IntersectionType excepted); a shape whose
+	 * keys come in another order refused; else acceptsKeysAndValues(), and'ed
+	 * for a list with the type being one; UNDEF = pending exception */
 	zv::Val accepts(zval *type, bool strictTypes) const
 	{
 		bool compound, isIntersection = false;
@@ -1899,6 +1895,73 @@ public:
 			}
 		}
 
+		zv::Val result = acceptsKeysAndValues(type, strictTypes);
+		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		zval *isList = isListSlot();
+		if (UNEXPECTED(isList == NULL)) return zv::Val();
+		if (trinaryOf(isList) != PT_TRI_YES) return result;
+		zend_long resultValue = pt_type_result_trinary(result.raw());
+		if (UNEXPECTED(resultValue < 0)) return zv::Val();
+		if (resultValue == PT_TRI_NO) return result;
+
+		zend_long typeIsList;
+		if (arrayCount(orderConstantArrays.raw()) == 1) {
+			zval *constantArray = arrayIndexObject(orderConstantArrays.raw(), 0, "constantArrays");
+			if (UNEXPECTED(constantArray == NULL)) return zv::Val();
+			typeIsList = ConstantArrayType(Z_OBJ_P(constantArray)).isListInAscendingKeyOrder();
+		} else {
+			typeIsList = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_LIST, 0, NULL);
+		}
+		if (UNEXPECTED(typeIsList < 0)) return zv::Val();
+		if (typeIsList == PT_TRI_YES) return result;
+
+		zv::Val verbosity = pt_type_verbosity_recommended(thisZv(), type);
+		if (UNEXPECTED(verbosity.isUndef())) return zv::Val();
+		zv::Val description = pt_type_op(Z_OBJ_P(type), PT_OP_DESCRIBE, 1, verbosity.raw());
+		if (UNEXPECTED(description.isUndef())) return zv::Val();
+		zv::Arr reasons = zv::Arr::create(1);
+		reasons.push(zv::Val::adoptString(zend_strpprintf(0, "%s %s a list.", ZSTR_VAL(zv::Ref(description.raw()).asString()), typeIsList == PT_TRI_NO ? "is not" : "might not be")));
+		zval reasonsRaw = reasons.take();
+		zval isListResult;
+		if (UNEXPECTED(!pt_accepts_result_create(&isListResult, pt_trinary_singleton(typeIsList), &reasonsRaw))) return zv::Val();
+		result = pt_type_result_and(std::move(result), &isListResult);
+		zval_ptr_dtor(&isListResult);
+		return result;
+	}
+
+	/* private isListInAscendingKeyOrder(): $this->isList of a shape that knows
+	 * its key order or is unsealed, else inferIsListFromShape() of its sorted
+	 * keys; -1 = pending exception */
+	zend_long isListInAscendingKeyOrder() const
+	{
+		bool orderKnown;
+		if (UNEXPECTED(!thisIsKeyOrderKnown(orderKnown))) return -1;
+		if (!orderKnown) {
+			zend_long unsealedness = thisIsUnsealed();
+			if (UNEXPECTED(unsealedness < 0)) return -1;
+			orderKnown = unsealedness == PT_TRI_YES;
+		}
+		if (orderKnown) {
+			zval *l = isListSlot();
+			return UNEXPECTED(l == NULL) ? -1 : trinaryOf(l);
+		}
+
+		zv::Val sorted = sortKeys();
+		if (UNEXPECTED(sorted.isUndef())) return -1;
+		ConstantArrayType sortedShape(Z_OBJ_P(sorted.raw()));
+		zval *k = sortedShape.keyTypes();
+		zval *o = k != NULL ? sortedShape.optionalKeys() : NULL;
+		return UNEXPECTED(o == NULL) ? -1 : inferIsListFromShape(k, o);
+	}
+
+	/* private acceptsKeysAndValues(): for a sealed empty shape whether another
+	 * shape is empty; else the per-key acceptance and'ed with the type being
+	 * an array, an oversized array accepted unless refused outright, and - for
+	 * a definite unsealed pair - the extra keys of a constant array refused by
+	 * a sealed shape or accepted by the unsealed key/value types, the unsealed
+	 * part of a non-constant array likewise; UNDEF = pending exception */
+	zv::Val acceptsKeysAndValues(zval *type, bool strictTypes) const
+	{
 		zend_long isUnsealed = thisIsUnsealed();
 		if (UNEXPECTED(isUnsealed < 0)) return zv::Val();
 		zval *k = keyTypes();
@@ -2552,6 +2615,15 @@ public:
 					if (UNEXPECTED(maybe.isUndef())) return zv::Val();
 					results.push(std::move(maybe));
 				}
+			}
+			zval *isListZv = isListSlot();
+			if (UNEXPECTED(isListZv == NULL)) return zv::Val();
+			if (trinaryOf(isListZv) == PT_TRI_YES) {
+				zend_long typeIsList = pt_type_op_trinary(Z_OBJ_P(type), PT_OP_IS_LIST, 0, NULL);
+				if (UNEXPECTED(typeIsList < 0)) return zv::Val();
+				zv::Val isListResult = pt_type_is_super_type_of_result(typeIsList);
+				if (UNEXPECTED(isListResult.isUndef())) return zv::Val();
+				results.push(std::move(isListResult));
 			}
 
 			/* IsSuperTypeOfResult::createYes()->and(...$results) */
@@ -5432,7 +5504,8 @@ public:
 	}
 
 	/* private: with bleeding edge, array{X, Y} is a list, so a shape with
-	 * two or more keys that might not be one names its keys; false =
+	 * two or more keys that might not be one names its keys, except when
+	 * only the extras of array{X, Y, ...} can keep it from being one; false =
 	 * pending exception */
 	[[nodiscard]] bool shouldNameItsKeys(bool &out) const
 	{
@@ -5452,7 +5525,19 @@ public:
 		}
 		bool bleedingEdge;
 		if (UNEXPECTED(!isBleedingEdge(bleedingEdge))) return false;
-		out = bleedingEdge;
+		if (!bleedingEdge) {
+			out = false;
+			return true;
+		}
+		bool keyOrderKnown;
+		if (UNEXPECTED(!keyOrderKnownSlot(keyOrderKnown))) return false;
+		if (!keyOrderKnown || isListValue == PT_TRI_NO) {
+			out = true;
+			return true;
+		}
+		zend_long unsealedness = thisIsUnsealed();
+		if (UNEXPECTED(unsealedness < 0)) return false;
+		out = unsealedness != PT_TRI_YES;
 		return true;
 	}
 

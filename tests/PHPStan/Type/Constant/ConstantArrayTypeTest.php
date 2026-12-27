@@ -685,6 +685,57 @@ class ConstantArrayTypeTest extends PHPStanTestCase
 		$this->assertTrue($list->isKeyOrderKnown());
 	}
 
+	/**
+	 * @return iterable<array{string, string, TrinaryLogic, TrinaryLogic}>
+	 */
+	public static function dataListShape(): iterable
+	{
+		$yes = TrinaryLogic::createYes();
+		$maybe = TrinaryLogic::createMaybe();
+		$no = TrinaryLogic::createNo();
+
+		$list = 'list{0: int, 1?: int, 2?: int}';
+		yield [$list, 'array{0: int, 2: int}', $no, $no];
+		yield [$list, 'array{0: int, 1?: int, 2?: int}', $maybe, $maybe];
+		yield [$list, 'array{int, int}', $yes, $yes];
+		yield [$list, 'list{0: int, 1?: int}', $yes, $yes];
+		yield [$list, 'array{0: int|string, 2: int}', $no, $no];
+		yield [$list, 'array{0: int|string, 1: int}', $maybe, $maybe];
+
+		// a shape that names its keys may have them in another order, which only a proof has to mind
+		yield [$list, 'array{0: int, 1: int}', $maybe, $yes];
+		yield [$list, 'array{1: int, 0: int}', $maybe, $yes];
+		yield [$list, 'array{0: int, 1?: int}', $maybe, $yes];
+
+		$unsealedList = 'list{int, ...<int>}';
+		yield [$unsealedList, 'array{0: int, 2: int}', $no, $no];
+		yield [$unsealedList, 'array{int, int}', $yes, $yes];
+		yield [$unsealedList, 'array{int, ...<int<0, max>, int>}', $maybe, $maybe];
+		yield [$unsealedList, 'array{0: int, 1: int, ...<int<0, max>, int>}', $maybe, $maybe];
+
+		$maybeList = 'array{0: int, 1?: int, 2?: int}';
+		yield [$maybeList, 'array{0: int, 2: int}', $yes, $yes];
+		yield [$maybeList, $maybeList, $yes, $yes];
+		yield [$maybeList, 'array{int, int}', $yes, $yes];
+
+		$maybeUnsealedList = 'array{int, ...<int<0, max>, int>}';
+		yield [$maybeUnsealedList, 'array{0: int, 2: int}', $yes, $yes];
+		yield ['array{int, ...<string, int>}', 'array{0: int, a: int}', $yes, $yes];
+	}
+
+	#[DataProvider('dataListShape')]
+	public function testListShape(string $type, string $otherType, TrinaryLogic $isSuperTypeOf, TrinaryLogic $accepts): void
+	{
+		$resolver = self::getContainer()->getByType(TypeStringResolver::class);
+		[$type, $otherType] = BleedingEdgeToggle::withBleedingEdge(true, static fn (): array => [
+			$resolver->resolve($type, null),
+			$resolver->resolve($otherType, null),
+		]);
+
+		$this->assertSame($isSuperTypeOf->describe(), $type->isSuperTypeOf($otherType)->result->describe());
+		$this->assertSame($accepts->describe(), $type->accepts($otherType, true)->result->describe());
+	}
+
 	public static function dataIsSuperTypeOfWithoutBleedingEdge(): array
 	{
 		// Build the unsealed shapes under an explicit toggle and return one array (no `yield`),

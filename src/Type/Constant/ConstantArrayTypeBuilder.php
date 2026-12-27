@@ -189,6 +189,11 @@ final class ConstantArrayTypeBuilder
 	 */
 	public function mergeUnsealed(Type $keyType, Type $valueType): void
 	{
+		if (!$keyType instanceof NeverType) {
+			// the keys of the extras do not have to continue the list
+			$this->isList = $this->isList->and(TrinaryLogic::createMaybe());
+		}
+
 		if ($this->unsealed === null || ($this->unsealed[0] instanceof NeverType && $this->unsealed[0]->isExplicit())) {
 			$this->setUnsealed([$keyType, $valueType]);
 			return;

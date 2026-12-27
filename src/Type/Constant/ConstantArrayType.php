@@ -4514,7 +4514,8 @@ class ConstantArrayType implements Type
 
 	public function getFiniteTypes(): array
 	{
-		if ($this->isUnsealed()->yes()) {
+		// arrays with the same keys and values in different orders are different values
+		if ($this->isUnsealed()->yes() || !$this->isKeyOrderKnown()) {
 			return [];
 		}
 

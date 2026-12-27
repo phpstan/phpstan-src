@@ -448,6 +448,8 @@ public:
 		zv::Val originalScope = zv::Val::copyOf(scope.ref());
 		zv::Val bodyScope = zv::Val::copyOf(scope.ref());
 
+		zv::Val iterateeFlow = pt_expression_result_variable_flow(condResult.raw());
+		if (UNEXPECTED(iterateeFlow.isUndef())) return zv::Val();
 		zv::Val foreachIterateeType = pt_expression_result_get_type(condResult.raw());
 		if (UNEXPECTED(foreachIterateeType.isUndef())) return zv::Val();
 		zv::Val foreachNativeIterateeType = pt_expression_result_get_native_type(condResult.raw());
@@ -573,7 +575,7 @@ public:
 				if (UNEXPECTED(foreachNativeIterateeType.isUndef())) return zv::Val();
 			}
 			UnrolledResult unrolledResult;
-			if (UNEXPECTED(!tryProcessUnrolledConstantArrayForeach(nodeScopeResolver, stmt, parts, originalScope.raw(), originalStorage, context, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), unrolledResult))) return zv::Val();
+			if (UNEXPECTED(!tryProcessUnrolledConstantArrayForeach(nodeScopeResolver, stmt, parts, originalScope.raw(), originalStorage, context, iterateeFlow.raw(), foreachIterateeType.raw(), foreachNativeIterateeType.raw(), unrolledResult))) return zv::Val();
 			if (unrolledResult.found) {
 				bodyScope = std::move(unrolledResult.bodyScope);
 				unrolledEndScope = std::move(unrolledResult.endScope);
@@ -584,7 +586,7 @@ public:
 				zv::Val entryNoop = ptlh::newNoopNodeCallback();
 				if (UNEXPECTED(entryNoop.isUndef())) return zv::Val();
 				if (UNEXPECTED(!pt_mutating_scope_push_expression_result_storage(Z_OBJ_P(scope.raw()), storage.raw()))) return zv::Val();
-				bodyScope = enterForeach(nodeScopeResolver, originalScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), entryNoop.raw());
+				bodyScope = enterForeach(nodeScopeResolver, originalScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, iterateeFlow.raw(), foreachIterateeType.raw(), foreachNativeIterateeType.raw(), entryNoop.raw());
 				pt_finally([&]() { (void) pt_mutating_scope_pop_expression_result_storage(Z_OBJ_P(scope.raw())); });
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				// heads come from pass walks - a top-level walk converges from its own entry
@@ -629,7 +631,7 @@ public:
 					[&]() {
 						zv::Val passNoop = ptlh::newNoopNodeCallback();
 						if (UNEXPECTED(passNoop.isUndef())) return;
-						zv::Val entered = enterForeach(nodeScopeResolver, bodyScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), passNoop.raw());
+						zv::Val entered = enterForeach(nodeScopeResolver, bodyScope.raw(), storage.raw(), originalScope.raw(), stmt, parts, iterateeFlow.raw(), foreachIterateeType.raw(), foreachNativeIterateeType.raw(), passNoop.raw());
 						if (UNEXPECTED(entered.isUndef())) return;
 						bodyScope = std::move(entered);
 						zv::Val passContext = pt_statement_context_enter_loop_pass(context, loopHeads.raw());
@@ -697,7 +699,7 @@ public:
 		zval *lastPass = lastRecordedPass(previousPass);
 		zval *storage = originalStorage;
 		TargetResults targetResults;
-		bodyScope = enterForeach(nodeScopeResolver, bodyScope.raw(), storage, originalScope.raw(), stmt, parts, foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback, &targetResults);
+		bodyScope = enterForeach(nodeScopeResolver, bodyScope.raw(), storage, originalScope.raw(), stmt, parts, iterateeFlow.raw(), foreachIterateeType.raw(), foreachNativeIterateeType.raw(), nodeCallback, &targetResults);
 		if (UNEXPECTED(bodyScope.isUndef())) return zv::Val();
 		bool replay = !replayBodyRecording.isNull() && !replayPassStorage.isNull() && !replayPassResult.isNull() && !replayEntryScope.isNull();
 		if (replay) {
@@ -1026,9 +1028,7 @@ public:
 		if (UNEXPECTED(exitPoints.isUndef())) return zv::Val();
 		zv::Val variableFlow;
 		{
-			zv::Val condFlow = pt_expression_result_variable_flow(condResult.raw());
-			if (UNEXPECTED(condFlow.isUndef())) return zv::Val();
-			zv::Args flows{condFlow.raw(), loopFlow.raw()};
+			zv::Args flows{iterateeFlow.raw(), loopFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(2, flows);
 			if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
 		}
@@ -1380,7 +1380,7 @@ private:
 
 	/* Mirrors the private enterForeach(): the scope, and the target walks in
 	 * $targetResults when the caller reads them. */
-	zv::Val enterForeach(zval *nodeScopeResolver, zval *scopeArg, zval *storage, zval *originalScope, zval *stmt, StmtParts &parts, zval *iterateeType, zval *nativeIterateeType, zval *nodeCallback, TargetResults *targetResults = NULL) const
+	zv::Val enterForeach(zval *nodeScopeResolver, zval *scopeArg, zval *storage, zval *originalScope, zval *stmt, StmtParts &parts, zval *iterateeFlow, zval *iterateeType, zval *nativeIterateeType, zval *nodeCallback, TargetResults *targetResults = NULL) const
 	{
 		zv::Val scope = zv::Val::copyOf(zv::Ref(scopeArg));
 		zval *iteratee = parts.expr.raw();
@@ -1403,7 +1403,7 @@ private:
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {
 				vars.push(zv::Val::string(parts.keyVarName));
 			}
-			zv::Val pickerMemberHolders = pt_assign_handler_create_picker_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), parts.valueVarName, vars.raw(), iteratee, iterateeType, true);
+			zv::Val pickerMemberHolders = pt_assign_handler_create_picker_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), parts.valueVarName, vars.raw(), iteratee, iterateeFlow, iterateeType, true);
 			if (UNEXPECTED(pickerMemberHolders.isUndef())) return zv::Val();
 			if (zend_hash_num_elements(Z_ARRVAL_P(pickerMemberHolders.raw())) > 0) {
 				zv::Str valueExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(parts.valueVarName), ZSTR_LEN(parts.valueVarName)));
@@ -1862,7 +1862,7 @@ private:
 
 	/* Mirrors the private tryProcessUnrolledConstantArrayForeach(); false =
 	 * pending exception */
-	[[nodiscard]] bool tryProcessUnrolledConstantArrayForeach(zval *nodeScopeResolver, zval *stmt, StmtParts &parts, zval *originalScope, zval *originalStorage, zval *context, zval *iterateeType, zval *nativeIterateeType, UnrolledResult &out) const
+	[[nodiscard]] bool tryProcessUnrolledConstantArrayForeach(zval *nodeScopeResolver, zval *stmt, StmtParts &parts, zval *originalScope, zval *originalStorage, zval *context, zval *iterateeFlow, zval *iterateeType, zval *nativeIterateeType, UnrolledResult &out) const
 	{
 		if (parts.byRef) return true;
 		if (parts.valueVarName == NULL) return true;
@@ -2139,7 +2139,7 @@ private:
 				{
 					zv::Val noop = ptlh::newNoopNodeCallback();
 					if (UNEXPECTED(noop.isUndef())) return false;
-					iterBodyScope = enterForeach(nodeScopeResolver, iterBodyScope.raw(), iterStorage.raw(), originalScope, stmt, parts, iterateeType, nativeIterateeType, noop.raw());
+					iterBodyScope = enterForeach(nodeScopeResolver, iterBodyScope.raw(), iterStorage.raw(), originalScope, stmt, parts, iterateeFlow, iterateeType, nativeIterateeType, noop.raw());
 					if (UNEXPECTED(iterBodyScope.isUndef())) return false;
 				}
 				zv::Val noop = ptlh::newNoopNodeCallback();

@@ -1443,7 +1443,7 @@ final class AssignHandler implements ExprHandler
 
 				$conditionalExpressions = $this->processDerivedConditionalExpressionsAfterAssign($nodeScopeResolver, $scopeBeforeAssignEval, $var->name, $conditionalExpressions, $assignedExpr, $type, $impurePoints);
 
-				$pickerMemberHolders = $this->createPickerMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $var->name, [$var->name], $assignedExpr, $type, false);
+				$pickerMemberHolders = $this->createPickerMemberConditionalExpressionHolders($nodeScopeResolver, $scopeBeforeAssignEval, $scope, $var->name, [$var->name], $assignedExpr, $assignedValueResult?->getVariableFlow(), $type, false);
 				if ($pickerMemberHolders !== []) {
 					$conditionalExpressions = $this->mergeConditionalExpressions($conditionalExpressions, ['$' . $var->name => $pickerMemberHolders]);
 				}
@@ -2808,6 +2808,7 @@ final class AssignHandler implements ExprHandler
 		string $variableName,
 		array $writtenVariableNames,
 		Expr $readExpr,
+		?VariableFlow $readFlow,
 		Type $readType,
 		bool $readsIterableValue,
 	): array
@@ -2860,13 +2861,22 @@ final class AssignHandler implements ExprHandler
 			$pickers['$' . $fetch->var->name] ??= [$fetch->var, $arrays];
 		}
 
+		if ($pickers === []) {
+			return [];
+		}
+
+		$allWrittenVariableNames = VariableFlowBuilder::writtenVariableNames($readFlow);
+		foreach ($writtenVariableNames as $writtenVariableName) {
+			$allWrittenVariableNames[$writtenVariableName] = true;
+		}
+
 		$variableType = $readsIterableValue ? $scope->getIterableValueType($readType) : $readType;
 		$holders = [];
 		$evaluations = 0;
 		foreach ($pickers as $pickerKey => [$picker, $members]) {
 			if (
 				count($members) > self::PICKER_MEMBERS_LIMIT
-				|| (new NodeFinder())->findFirst([$picker], static fn (Node $node): bool => $node instanceof Variable && in_array($node->name, $writtenVariableNames, true)) !== null
+				|| (new NodeFinder())->findFirst([$picker], static fn (Node $node): bool => $node instanceof Variable && is_string($node->name) && isset($allWrittenVariableNames[$node->name])) !== null
 				|| !$nodeScopeResolver->readScopeStateOrSyntheticType($picker, $scopeAfterRead)->equals($nodeScopeResolver->readScopeStateOrSyntheticType($picker, $scope))
 			) {
 				continue;

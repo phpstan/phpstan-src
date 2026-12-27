@@ -230,7 +230,7 @@ final class ForeachHandler implements StmtHandler
 				$foreachIterateeType = $iterateeResult->getType();
 				$foreachNativeIterateeType = $iterateeResult->getNativeType();
 			}
-			$unrolledResult = $this->tryProcessUnrolledConstantArrayForeach($nodeScopeResolver, $stmt, $originalScope, $originalStorage, $context, $foreachIterateeType, $foreachNativeIterateeType);
+			$unrolledResult = $this->tryProcessUnrolledConstantArrayForeach($nodeScopeResolver, $stmt, $originalScope, $originalStorage, $context, $condResult->getVariableFlow(), $foreachIterateeType, $foreachNativeIterateeType);
 			if ($unrolledResult !== null) {
 				$bodyScope = $unrolledResult['bodyScope'];
 				$unrolledEndScope = $unrolledResult['endScope'];
@@ -239,7 +239,7 @@ final class ForeachHandler implements StmtHandler
 				$scope->pushExpressionResultStorage($storage);
 				try {
 					// the passes walk without reporting - only the final walk below enters with the real callback
-					[$bodyScope] = $this->enterForeach($nodeScopeResolver, $originalScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
+					[$bodyScope] = $this->enterForeach($nodeScopeResolver, $originalScope, $storage, $originalScope, $stmt, $condResult->getVariableFlow(), $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
 				} finally {
 					$scope->popExpressionResultStorage();
 				}
@@ -276,7 +276,7 @@ final class ForeachHandler implements StmtHandler
 					$bodyRecording = new RecordingNodeCallback();
 					$scope->pushExpressionResultStorage($storage);
 					try {
-						[$bodyScope] = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
+						[$bodyScope] = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $condResult->getVariableFlow(), $foreachIterateeType, $foreachNativeIterateeType, new NoopNodeCallback());
 						$passRecord = null;
 						$bodyScopeResult = $nodeScopeResolver->processLoopPassStmtNodes($stmt, $stmt->stmts, $bodyScope, $storage, $bodyRecording, $context->enterLoopPass($loopHeads), $previousPass, $passRecord)->filterOutLoopExitPoints();
 						$previousPass = $passRecord;
@@ -337,7 +337,7 @@ final class ForeachHandler implements StmtHandler
 			$loopHeads?->record($stmt, $finalEntryScope);
 		}
 		$storage = $originalStorage;
-		[$bodyScope, $targetResults] = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $foreachIterateeType, $foreachNativeIterateeType, $nodeCallback);
+		[$bodyScope, $targetResults] = $this->enterForeach($nodeScopeResolver, $bodyScope, $storage, $originalScope, $stmt, $condResult->getVariableFlow(), $foreachIterateeType, $foreachNativeIterateeType, $nodeCallback);
 		if (
 			$replayBodyRecording !== null
 			&& $finalEntryScope->equals($replayEntryScope)
@@ -601,7 +601,7 @@ final class ForeachHandler implements StmtHandler
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 * @return array{MutatingScope, list<ExpressionResult>} the scope the body starts with and the walks of the value and key targets
 	 */
-	private function enterForeach(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, MutatingScope $originalScope, Foreach_ $stmt, Type $iterateeType, Type $nativeIterateeType, callable $nodeCallback): array
+	private function enterForeach(NodeScopeResolver $nodeScopeResolver, MutatingScope $scope, ExpressionResultStorage $storage, MutatingScope $originalScope, Foreach_ $stmt, ?VariableFlow $iterateeFlow, Type $iterateeType, Type $nativeIterateeType, callable $nodeCallback): array
 	{
 		$targetResults = [];
 		if ($stmt->expr instanceof Variable && is_string($stmt->expr->name)) {
@@ -637,6 +637,7 @@ final class ForeachHandler implements StmtHandler
 				$stmt->valueVar->name,
 				$vars,
 				$stmt->expr,
+				$iterateeFlow,
 				$iterateeType,
 				true,
 			);
@@ -965,6 +966,7 @@ final class ForeachHandler implements StmtHandler
 		MutatingScope $originalScope,
 		ExpressionResultStorage $originalStorage,
 		StatementContext $context,
+		?VariableFlow $iterateeFlow,
 		Type $iterateeType,
 		Type $nativeIterateeType,
 	): ?array
@@ -1176,7 +1178,7 @@ final class ForeachHandler implements StmtHandler
 				$prevLoopScope = $loopScope;
 				$iterStorage = $originalStorage->duplicate();
 				$iterBodyScope = $loopScope->mergeWith($endScope, true, true);
-				[$iterBodyScope] = $this->enterForeach($nodeScopeResolver, $iterBodyScope, $iterStorage, $originalScope, $stmt, $iterateeType, $nativeIterateeType, new NoopNodeCallback());
+				[$iterBodyScope] = $this->enterForeach($nodeScopeResolver, $iterBodyScope, $iterStorage, $originalScope, $stmt, $iterateeFlow, $iterateeType, $nativeIterateeType, new NoopNodeCallback());
 				$iterBodyScopeResult = $nodeScopeResolver->processStmtNodesInternal($stmt, $stmt->stmts, $iterBodyScope, $iterStorage, new NoopNodeCallback(), $context->enterDeep()->withoutTemplateArgumentResolution())->filterOutLoopExitPoints();
 				$backEdgeScope = $iterBodyScopeResult->getLoopBackEdgeScope();
 				foreach ($iterBodyScopeResult->getExitPointsByType(Break_::class) as $breakExitPoint) {

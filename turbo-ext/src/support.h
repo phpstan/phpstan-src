@@ -2877,8 +2877,8 @@ zv::Val pt_assign_handler_process_virtual_assign(zval *handler, zval *nodeScopeR
 zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nodeScopeResolver, zval *scope, zval *storage, zval *stmt, zval *argValue, zval *writtenType, zval *nodeCallback);
 /* $assignHandler->createEvaluatedTarget($nodeScopeResolver, $target, $scope, $storage) */
 zv::Val pt_assign_handler_create_evaluated_target(zval *handler, zval *nodeScopeResolver, zval *target, zval *scope, zval *storage);
-/* $assignHandler->createPickerMemberConditionalExpressionHolders(...) */
-zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue);
+/* $assignHandler->createPickerMemberConditionalExpressionHolders(...) ($readFlow IS_NULL for null) */
+zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readFlow, zval *readType, bool readsIterableValue);
 /* AssignOpHandler.cpp */
 extern zend_class_entry *pt_ce_assign_op_handler;
 
@@ -3710,8 +3710,9 @@ extern zend_class_entry *pt_ce_foreach_handler;
  * ::switch($condition, $cases, $exhaustive) / ::tryCatch($body, $catches,
  * $finally) (flows NULL or IS_NULL for null, arrays borrowed);
  * VariableFlowBuilder.cpp — VariableFlowBuilder::child($node, $storage)
- * ($node NULL or IS_NULL for null) / ::writes($flow); UNDEF = pending
- * exception */
+ * ($node NULL or IS_NULL for null) / ::writes($flow) /
+ * ::writtenVariableNames($flow) ($flow NULL or IS_NULL for null); UNDEF =
+ * pending exception */
 zv::Val pt_variable_flow_all_opaque();
 zv::Val pt_variable_flow_loop(zval *condition, zval *body, zval *update, bool atLeastOnce, bool canExit, bool canRepeat = true);
 zv::Val pt_variable_flow_loop_statement(zval *stmt, zval *flow, zval *bindings, zval *ownWrites);
@@ -3719,6 +3720,7 @@ zv::Val pt_variable_flow_switch(zval *condition, zval *cases, bool exhaustive);
 zv::Val pt_variable_flow_try_catch(zval *body, zval *catches, zval *finally);
 zv::Val pt_variable_flow_builder_child(zval *node, zval *storage);
 zv::Val pt_variable_flow_builder_writes(zval *flow);
+zv::Val pt_variable_flow_builder_written_variable_names(zval *flow);
 
 /* MutatingScope.cpp — $scope->generalizeWith($otherScope,
  * $writableVariableNames) ($writableVariableNames NULL or IS_NULL for null) /

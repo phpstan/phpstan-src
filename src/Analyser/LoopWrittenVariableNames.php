@@ -41,44 +41,7 @@ final class LoopWrittenVariableNames
 			return null;
 		}
 
-		$flows = [$passFlow];
-		while ($flows !== []) {
-			$flow = array_pop($flows);
-			if ($flow instanceof VariableAccessFlow) {
-				if (in_array($flow->kind, [VariableFlow::WRITE, VariableFlow::DEFINE, VariableFlow::DISCARD, VariableFlow::ESCAPE], true)) {
-					$names[$flow->name] = true;
-				}
-				continue;
-			}
-			if ($flow instanceof VariableSequenceFlow) {
-				foreach ($flow->children as $child) {
-					$flows[] = $child;
-				}
-				continue;
-			}
-			if (!$flow instanceof VariableControlFlow) {
-				continue;
-			}
-
-			foreach ($flow->children as $child) {
-				$flows[] = $child;
-			}
-			foreach ($flow->catches as [, $catchFlow]) {
-				$flows[] = $catchFlow;
-			}
-			foreach ($flow->cases as [$caseCondition, $caseBody]) {
-				$flows[] = $caseCondition;
-				$flows[] = $caseBody;
-			}
-			foreach ($flow->bindings as $write) {
-				$names[$write->getVariableName()] = true;
-			}
-			foreach ($flow->ownWrites as $write) {
-				$names[$write->getVariableName()] = true;
-			}
-		}
-
-		return $names;
+		return $names + VariableFlowBuilder::writtenVariableNames($passFlow);
 	}
 
 	/**

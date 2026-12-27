@@ -1612,7 +1612,7 @@ public:
 	 * receiver expression of a call read, or the array or the key an offset
 	 * is read by - to each member of that picker, keyed by holder key; UNDEF
 	 * = pending exception */
-	static zv::Val createPickerMemberConditionalExpressionHolders(zval *nsr, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
+	static zv::Val createPickerMemberConditionalExpressionHolders(zval *nsr, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readFlow, zval *readType, bool readsIterableValue)
 	{
 		if (ahIs(readExpr, PT_CLASS_ASSIGN_OP_EXPR)) return ahEmptyArray();
 
@@ -1691,6 +1691,10 @@ public:
 			}
 		}
 
+		if (zend_hash_num_elements(Z_ARRVAL_P(pickers.raw())) == 0) return ahEmptyArray();
+
+		AH_VAL(writtenByRead, pt_variable_flow_builder_written_variable_names(readFlow));
+
 		zv::Val variableType = zv::Val::copyOf(zv::Ref(readType));
 		if (readsIterableValue) {
 			AH_SET(variableType, pt_mutating_scope_get_iterable_value_type(Z_OBJ_P(scope), readType));
@@ -1709,6 +1713,10 @@ public:
 			for (auto variableEntry : zv::TableRef(Z_ARRVAL_P(pickerVariables.raw()))) {
 				zend_string *pickerVariableName = ahStringVariableName(variableEntry.value().deref().raw());
 				if (pickerVariableName == NULL) continue;
+				if (zend_symtable_exists(Z_ARRVAL_P(writtenByRead.raw()), pickerVariableName)) {
+					written = true;
+					break;
+				}
 				for (auto writtenEntry : zv::TableRef(Z_ARRVAL_P(writtenVariableNames))) {
 					zval *writtenName = writtenEntry.value().deref().raw();
 					if (Z_TYPE_P(writtenName) == IS_STRING && zend_string_equals(Z_STR_P(writtenName), pickerVariableName)) {
@@ -2441,7 +2449,11 @@ private:
 
 			zv::Arr writtenVariableNames = zv::Arr::create(1);
 			writtenVariableNames.push(zv::Val::string(varName));
-			AH_VALB(pickerMemberHolders, createPickerMemberConditionalExpressionHolders(nsr, scopeBeforeAssignEval.raw(), scope.raw(), varName, writtenVariableNames.raw(), assignedExpr.raw(), type.raw(), false));
+			zv::Val readFlow = zv::Val::null();
+			if (assignedValueResult != NULL) {
+				AH_SETB(readFlow, pt_expression_result_variable_flow(assignedValueResult));
+			}
+			AH_VALB(pickerMemberHolders, createPickerMemberConditionalExpressionHolders(nsr, scopeBeforeAssignEval.raw(), scope.raw(), varName, writtenVariableNames.raw(), assignedExpr.raw(), readFlow.raw(), type.raw(), false));
 			if (zend_hash_num_elements(Z_ARRVAL_P(pickerMemberHolders.raw())) > 0) {
 				zv::Str targetExprString = zv::Str::adopt(zend_string_concat2(PT_LC("$"), ZSTR_VAL(varName), ZSTR_LEN(varName)));
 				zv::Val pickerMemberExpressions = ahEmptyArray();
@@ -5807,15 +5819,15 @@ zv::Val pt_assign_handler_process_by_ref_argument_write(zval *handler, zval *nod
 	return pt_type_call(Z_OBJ_P(handler), PT_LC("processbyrefargumentwrite"), 7, argv);
 }
 
-zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readType, bool readsIterableValue)
+zv::Val pt_assign_handler_create_picker_member_conditional_expression_holders(zval *handler, zval *nodeScopeResolver, zval *scope, zval *scopeAfterRead, zend_string *variableName, zval *writtenVariableNames, zval *readExpr, zval *readFlow, zval *readType, bool readsIterableValue)
 {
-	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readType, readsIterableValue);
+	if (EXPECTED(Z_OBJCE_P(handler) == pt_ce_assign_handler)) return AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readFlow, readType, readsIterableValue);
 	zval variableNameZv;
 	ZVAL_STR(&variableNameZv, variableName);
 	zval readsIterableValueZv;
 	ZVAL_BOOL(&readsIterableValueZv, readsIterableValue);
-	zv::Args argv{nodeScopeResolver, scope, scopeAfterRead, &variableNameZv, writtenVariableNames, readExpr, readType, &readsIterableValueZv};
-	return pt_type_call(Z_OBJ_P(handler), PT_LC("createpickermemberconditionalexpressionholders"), 8, argv);
+	zv::Args argv{nodeScopeResolver, scope, scopeAfterRead, &variableNameZv, writtenVariableNames, readExpr, readFlow, readType, &readsIterableValueZv};
+	return pt_type_call(Z_OBJ_P(handler), PT_LC("createpickermemberconditionalexpressionholders"), 9, argv);
 }
 
 /* }}} */
@@ -5949,20 +5961,24 @@ PT_MINIT_REGISTRATION(pt_register_assign_handler)
 	});
 
 	cls.method(sigs::createPickerMemberConditionalExpressionHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *nodeScopeResolver, *scope, *scopeAfterRead, *writtenVariableNames, *readExpr, *readType;
+		zval *nodeScopeResolver, *scope, *scopeAfterRead, *writtenVariableNames, *readExpr, *readFlow, *readType;
 		zend_string *variableName;
 		bool readsIterableValue;
-		ZEND_PARSE_PARAMETERS_START(8, 8)
+		ZEND_PARSE_PARAMETERS_START(9, 9)
 			Z_PARAM_OBJECT(nodeScopeResolver)
 			Z_PARAM_OBJECT(scope)
 			Z_PARAM_OBJECT(scopeAfterRead)
 			Z_PARAM_STR(variableName)
 			Z_PARAM_ARRAY(writtenVariableNames)
 			Z_PARAM_OBJECT(readExpr)
+			Z_PARAM_OBJECT_OF_CLASS_OR_NULL(readFlow, pt_ce_variable_flow)
 			Z_PARAM_OBJECT(readType)
 			Z_PARAM_BOOL(readsIterableValue)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_RETURN_VAL(AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readType, readsIterableValue));
+		zval null;
+		ZVAL_NULL(&null);
+		if (readFlow == NULL) readFlow = &null;
+		PT_RETURN_VAL(AssignHandler::createPickerMemberConditionalExpressionHolders(nodeScopeResolver, scope, scopeAfterRead, variableName, writtenVariableNames, readExpr, readFlow, readType, readsIterableValue));
 	});
 
 	cls.shadow(&pt_ce_assign_handler);

@@ -45,17 +45,18 @@ inline constexpr char strings[] =
 	"targetRead\0" /* 259 */
 	"flow\0" /* 270 */
 	"writes\0" /* 275 */
-	"kind\0" /* 282 */
-	"scope\0" /* 287 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 293 */
-	"redundant\0" /* 324 */
-	"PHPStan\\Type\\Type\0" /* 334 */
-	"targetWrite\0" /* 352 */
-	"type\0" /* 364 */
-	"holdsDestructibleObject\0" /* 369 */
-	"PHPStan\\Node\\Variable\\VariableWrite\0" /* 393 */
-	"writeSite\0" /* 429 */
-	"escapeRoot"; /* 439 */
+	"writtenVariableNames\0" /* 282 */
+	"kind\0" /* 303 */
+	"scope\0" /* 308 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 314 */
+	"redundant\0" /* 345 */
+	"PHPStan\\Type\\Type\0" /* 355 */
+	"targetWrite\0" /* 373 */
+	"type\0" /* 385 */
+	"holdsDestructibleObject\0" /* 390 */
+	"PHPStan\\Node\\Variable\\VariableWrite\0" /* 414 */
+	"writeSite\0" /* 450 */
+	"escapeRoot"; /* 460 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* throws $expr */
 	reg::packed(25, MAY_BE_ARRAY), /* throws $throwPoints */
@@ -74,19 +75,21 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(37, MAY_BE_NULL, 38), /* targetRead return */
 	reg::packed(270, MAY_BE_NULL, 38), /* writes $flow */
 	reg::packed(37, MAY_BE_ARRAY), /* writes return */
+	reg::packed(270, MAY_BE_NULL, 38), /* writtenVariableNames $flow */
+	reg::packed(37, MAY_BE_ARRAY), /* writtenVariableNames return */
 	reg::packed(233, 0, 5), /* targetWrite $target */
-	reg::packed(282, MAY_BE_LONG), /* targetWrite $kind */
-	reg::packed(287, 0, 293), /* targetWrite $scope */
+	reg::packed(303, MAY_BE_LONG), /* targetWrite $kind */
+	reg::packed(308, 0, 314), /* targetWrite $scope */
 	reg::packed(148, 0, 156), /* targetWrite $storage */
-	reg::packed(324, MAY_BE_NULL, 334, false, false, 254), /* targetWrite $redundant */
+	reg::packed(345, MAY_BE_NULL, 355, false, false, 254), /* targetWrite $redundant */
 	reg::packed(37, MAY_BE_NULL, 38), /* targetWrite return */
-	reg::packed(364, 0, 334), /* holdsDestructibleObject $type */
+	reg::packed(385, 0, 355), /* holdsDestructibleObject $type */
 	reg::packed(37, MAY_BE_BOOL), /* holdsDestructibleObject return */
 	reg::packed(233, 0, 5), /* writeSite $target */
-	reg::packed(282, MAY_BE_LONG), /* writeSite $kind */
-	reg::packed(287, 0, 293), /* writeSite $scope */
+	reg::packed(303, MAY_BE_LONG), /* writeSite $kind */
+	reg::packed(308, 0, 314), /* writeSite $scope */
 	reg::packed(148, 0, 156), /* writeSite $storage */
-	reg::packed(37, MAY_BE_NULL, 393), /* writeSite return */
+	reg::packed(37, MAY_BE_NULL, 414), /* writeSite return */
 	reg::packed(0, 0, 5), /* escapeRoot $expr */
 	reg::packed(37, MAY_BE_NULL, 38), /* escapeRoot return */
 };
@@ -100,10 +103,11 @@ inline constexpr sigtab::Sig arguments = { { 197 /* arguments */, 3, 3, 3, 6, ZE
 inline constexpr sigtab::Sig child = { { 227 /* child */, 2, 7, 2, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig targetRead = { { 259 /* targetRead */, 3, 10, 4, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig writes = { { 275 /* writes */, 1, 15, 1, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig targetWrite = { { 352 /* targetWrite */, 4, 17, 5, 22, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig holdsDestructibleObject = { { 369 /* holdsDestructibleObject */, 1, 23, 1, 24, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig writeSite = { { 429 /* writeSite */, 4, 25, 4, 29, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig escapeRoot = { { 439 /* escapeRoot */, 1, 30, 1, 31, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig writtenVariableNames = { { 282 /* writtenVariableNames */, 1, 17, 1, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig targetWrite = { { 373 /* targetWrite */, 4, 19, 5, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig holdsDestructibleObject = { { 390 /* holdsDestructibleObject */, 1, 25, 1, 26, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig writeSite = { { 450 /* writeSite */, 4, 27, 4, 31, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig escapeRoot = { { 460 /* escapeRoot */, 1, 32, 1, 33, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::VariableFlowBuilder

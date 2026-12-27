@@ -7495,7 +7495,7 @@ public:
 
 	/* (twin removeArraysWithoutOffsetValueType()) the union without the
 	 * arrays whose values at $dimType cannot be $offsetValueType; $varType
-	 * itself when none or all of them go. UNDEF = pending exception */
+	 * itself when none or all of them go or only null stays. UNDEF = pending exception */
 	[[nodiscard]] static zv::Val removeArraysWithoutOffsetValueType(zval *varType, zval *dimType, zval *offsetValueType)
 	{
 		if (Z_TYPE_P(varType) != IS_OBJECT || pt_ce_union_type == NULL || !instanceof_function(Z_OBJCE_P(varType), pt_ce_union_type)
@@ -7533,7 +7533,12 @@ public:
 		}
 		if (kept.empty() || kept.size() == count) return zv::Val::copyOf(zv::Ref(varType));
 
-		return pt_type_combinator_union((uint32_t) kept.size(), kept.data());
+		zv::Val keptType = pt_type_combinator_union((uint32_t) kept.size(), kept.data());
+		if (UNEXPECTED(keptType.isUndef())) return zv::Val();
+		zend_long isNull = pt_type_op_trinary(Z_OBJ_P(keptType.raw()), PT_OP_IS_NULL, 0, NULL);
+		if (UNEXPECTED(isNull < 0)) return zv::Val();
+		// null does not have the value either
+		return isNull == PT_TRI_YES ? zv::Val::copyOf(zv::Ref(varType)) : std::move(keptType);
 	}
 
 	/* (twin narrowKeyToOffsetsWithValueType()) a key with a few known values

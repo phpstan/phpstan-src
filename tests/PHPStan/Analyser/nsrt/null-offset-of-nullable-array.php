@@ -84,6 +84,26 @@ class Foo
 		assertType('array{a: int}|null', $a);
 	}
 
+	/** @param array<string, string>|null $a */
+	public function impossibleValueAtGeneralKey(?array $a, string $key): void
+	{
+		if ($a[$key] === null) {
+			assertType('array<string, string>|null', $a);
+		}
+		if (is_int($a[$key])) {
+			assertType('array<string, string>|null', $a);
+		}
+		assertType('array<string, string>|null', $a);
+	}
+
+	/** @param array<string, string>|list<int>|null $a */
+	public function possibleValueAtGeneralKey(?array $a, string $key): void
+	{
+		if (is_int($a[$key])) {
+			assertType('list<int>|null', $a);
+		}
+	}
+
 	public function nullsafe(?self $foo): void
 	{
 		if ($foo?->shape['a'] === null) {

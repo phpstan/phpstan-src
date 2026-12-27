@@ -244,6 +244,11 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			$this->assertSame(TrinaryLogic::createNo(), $enumType->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $anotherEnumType->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $generalObjectType->isSmallerThan($case, $version));
+			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThan($enumType, $version));
+			$this->assertSame(TrinaryLogic::createMaybe(), $case->isGreaterThanOrEqual($enumType, $version));
+			$this->assertSame(TrinaryLogic::createYes(), $case->isGreaterThanOrEqual($case, $version));
+			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThan(new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'), $version));
+			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThanOrEqual(new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'), $version));
 
 			foreach ([false, true] as $value) {
 				$bool = new ConstantBooleanType($value);

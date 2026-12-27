@@ -3,6 +3,7 @@
 namespace PHPStan\Type\Traits;
 
 use PHPStan\Php\PhpVersion;
+use PHPStan\Reflection\MissingStaticAccessorInstanceException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NullType;
@@ -13,8 +14,11 @@ trait UndecidedComparisonTypeTrait
 
 	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType->getEnumCaseObject() !== null) {
-			return TrinaryLogic::createNo();
+		try {
+			if ($otherType->getEnumCaseObject() !== null) {
+				return TrinaryLogic::createNo();
+			}
+		} catch (MissingStaticAccessorInstanceException) {
 		}
 
 		if ($otherType->isNull()->yes()) {

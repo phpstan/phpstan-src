@@ -702,25 +702,25 @@ public:
 	{
 		zv::Val names = getReadVariableNames();
 		if (UNEXPECTED(names.isUndef())) return -1;
-		zend_long matches = variableStatesMatch(names.raw(), scope, positionScope, useNativeTypes, false);
-		if (matches != 1) return matches;
-
-		zv::Val readScopeHolder, positionScopeHolder;
-		if (useNativeTypes) {
-			readScopeHolder = scopeNativeView(scope);
-			if (UNEXPECTED(readScopeHolder.isUndef())) return -1;
-			scope = readScopeHolder.raw();
-			positionScopeHolder = scopeNativeView(positionScope);
-			if (UNEXPECTED(positionScopeHolder.isUndef())) return -1;
-			positionScope = positionScopeHolder.raw();
+		if (Z_TYPE_P(names.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(names.raw())) == 0) {
+			zend_class_entry *scalarCe = pt_class(PT_CLASS_SCALAR);
+			zend_class_entry *constFetchCe = pt_class(PT_CLASS_CONST_FETCH);
+			if (UNEXPECTED(scalarCe == NULL || constFetchCe == NULL)) return -1;
+			zend_object *expr = Z_OBJ_P(slot(slots::expr));
+			if (instanceof_function(expr->ce, scalarCe) || instanceof_function(expr->ce, constFetchCe)) return 1;
+		} else {
+			zend_long matches = variableStatesMatch(names.raw(), scope, positionScope, useNativeTypes, false);
+			if (matches != 1) return matches;
 		}
 
-		zend_long authoritative = isScopeAuthoritative(scope);
-		if (authoritative != 0) return authoritative;
-
 		bool tracksSame;
-		if (UNEXPECTED(!pt_mutating_scope_tracks_same_types_in(Z_OBJ_P(scope), slot(slots::expr), Z_OBJ_P(positionScope), tracksSame))) return -1;
-		return tracksSame ? 1 : 0;
+		if (UNEXPECTED(!pt_mutating_scope_tracks_same_types_in(Z_OBJ_P(scope), slot(slots::expr), Z_OBJ_P(positionScope), useNativeTypes, tracksSame))) return -1;
+		if (tracksSame) return 1;
+
+		if (!useNativeTypes) return isScopeAuthoritative(scope);
+		zv::Val readScope = scopeNativeView(scope);
+		if (UNEXPECTED(readScope.isUndef())) return -1;
+		return isScopeAuthoritative(readScope.raw());
 	}
 
 	/* Mirrors replacesWalkOnScope(); -1 = pending exception, else 0/1. */

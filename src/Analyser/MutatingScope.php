@@ -1150,9 +1150,12 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * from stored results so the on-demand walk terminates. Returns null only
 	 * when there is no analysis in progress to price against.
 	 *
+	 * This scope might already carry a part of the narrowing. A stored result
+	 * that is correct on the scope the narrowing started from is good enough.
+	 *
 	 * @return array{Type, Type}|null
 	 */
-	private function getCurrentTypesOfSpecifiedExpr(Expr $expr): ?array
+	private function getCurrentTypesOfSpecifiedExpr(Expr $expr, self $applyingScope): ?array
 	{
 		$storage = $this->services->expressionResultStorageStack->getCurrent();
 		if ($storage === null) {
@@ -1188,37 +1191,41 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			];
 		}
 
-		$result = $exprResult;
-		if (
-			$result === null
-			|| !$result->answersOnScope($this, $this->nativeTypesPromoted)
-			|| !$result->answersOnScope($this, true)
-		) {
-			// a call subject (or a synthetic plain-chain variant) is priced on
-			// demand: one walk answers both flavours. Not memoized - a census
-			// showed repeat asks for the same unstored subject on one scope
-			// never happen (0 hits across corpora)
-			$scope = $this->toWalkScope();
-			$result = $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
-				$expr,
-				$scope,
-				$storage->duplicate(),
-			);
+		if ($exprResult !== null) {
+			foreach ([$applyingScope, $this] as $scope) {
+				if (
+					!$exprResult->answersOnScope($scope, $scope->nativeTypesPromoted)
+					|| !$exprResult->answersOnScope($scope, true)
+				) {
+					continue;
+				}
 
-			return [
-				$result->getTypeOnScope($scope, $scope->nativeTypesPromoted),
-				$result->getTypeOnScope($scope, true),
-			];
+				// a type tracked for the whole expression on the asking scope wins over
+				// the stored result's own type: a handler (e.g. isset/empty via
+				// NonNullabilityHelper) may have processed the inner expression on a
+				// scope that strips null, so the result's type would be stale for the
+				// narrowing the caller is applying
+				return [
+					$exprResult->getTypeOnScope($scope, $scope->nativeTypesPromoted),
+					$exprResult->getTypeOnScope($scope, true),
+				];
+			}
 		}
 
-		// a type tracked for the whole expression on the asking scope wins over
-		// the stored result's own type: a handler (e.g. isset/empty via
-		// NonNullabilityHelper) may have processed the inner expression on a
-		// scope that strips null, so the result's type would be stale for the
-		// narrowing the caller is applying
+		// a call subject (or a synthetic plain-chain variant) is priced on
+		// demand: one walk answers both flavours. Not memoized - a census
+		// showed repeat asks for the same unstored subject on one scope
+		// never happen (0 hits across corpora)
+		$scope = $this->toWalkScope();
+		$result = $this->services->container->getByType(NodeScopeResolver::class)->processExprOnDemand(
+			$expr,
+			$scope,
+			$storage->duplicate(),
+		);
+
 		return [
-			$result->getTypeOnScope($this, $this->nativeTypesPromoted),
-			$result->getTypeOnScope($this, true),
+			$result->getTypeOnScope($scope, $scope->nativeTypesPromoted),
+			$result->getTypeOnScope($scope, true),
 		];
 	}
 
@@ -5057,7 +5064,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				$trackedNativeType = $scope->nativeExpressionTypes[$exprString]->getType();
 			}
 			if ($trackedType === null) {
-				$currentTypes = $scope->getCurrentTypesOfSpecifiedExpr($expr);
+				$currentTypes = $scope->getCurrentTypesOfSpecifiedExpr($expr, $this);
 				if ($currentTypes !== null) {
 					if ($scope->isComplexUnionType($currentTypes[0])) {
 						continue;
@@ -5279,12 +5286,14 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if ($certainty->no()) {
 				unset($scope->expressionTypes[$conditionalExprString]);
 			} else {
-				// the expression is already never (an unreachable branch) and no
-				// consequent narrows it further - skip intersecting them
-				if (
-					array_key_exists($conditionalExprString, $scope->expressionTypes)
-					&& $scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType
-				) {
+				if (!array_key_exists($conditionalExprString, $scope->expressionTypes)) {
+					if (count($expressions) === 1) {
+						$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder();
+						continue;
+					}
+				} elseif ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
+					// the expression is already never (an unreachable branch) and no
+					// consequent narrows it further - skip intersecting them
 					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 						$scope->expressionTypes[$conditionalExprString]->getExpr(),
 						$scope->expressionTypes[$conditionalExprString]->getType(),
@@ -5306,9 +5315,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					);
 				} else {
 					$holder = $expressions[0]->getTypeHolder();
-					$scope->expressionTypes[$conditionalExprString] = $holder->getType() === $type
-						? $holder
-						: new ExpressionTypeHolder($holder->getExpr(), $type, $holder->getCertainty());
+					$scope->expressionTypes[$conditionalExprString] = new ExpressionTypeHolder($holder->getExpr(), $type, $holder->getCertainty());
 				}
 			}
 		}
@@ -7338,29 +7345,29 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/** Whether both scopes track the same types for the properties, offsets and calls in the expression. */
-	public function tracksSameTypesIn(Expr $expr, self $other): bool
+	public function tracksSameTypesIn(Expr $expr, self $other, bool $useNativeTypes): bool
 	{
-		if ($this->expressionTypes === $other->expressionTypes) {
+		$types = $useNativeTypes && !$this->nativeTypesPromoted ? $this->nativeExpressionTypes : $this->expressionTypes;
+		$otherTypes = $useNativeTypes && !$other->nativeTypesPromoted ? $other->nativeExpressionTypes : $other->expressionTypes;
+		if ($types === $otherTypes) {
 			return true;
 		}
 
 		$key = $this->getNodeKey($expr);
-
-		return $this->tracksTypesIn($key, $other) && $other->tracksTypesIn($key, $this);
-	}
-
-	private function tracksTypesIn(string $key, self $other): bool
-	{
-		foreach ($other->expressionTypes as $exprString => $typeHolder) {
-			$currentTypeHolder = $this->expressionTypes[$exprString] ?? null;
+		foreach ($types + $otherTypes as $exprString => $typeHolder) {
+			$otherTypeHolder = $otherTypes[$exprString] ?? null;
 			if (
-				$currentTypeHolder === $typeHolder
-				|| $typeHolder->getExpr() instanceof Variable
+				($types[$exprString] ?? null) === $otherTypeHolder
 				|| !str_contains($key, (string) $exprString)
+				|| $typeHolder->getExpr() instanceof Variable
 			) {
 				continue;
 			}
-			if ($currentTypeHolder === null || !$currentTypeHolder->equals($typeHolder)) {
+			if (
+				$otherTypeHolder === null
+				|| !array_key_exists($exprString, $types)
+				|| !$typeHolder->equals($otherTypeHolder)
+			) {
 				return false;
 			}
 		}

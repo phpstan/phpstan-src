@@ -141,12 +141,12 @@ public:
 	}
 
 	/* Mirrors resolve(). */
-	zv::Val resolve(zval *scope, bool useNativeTypes, zval *expr, bool reprocessUntrackedLinks) const
+	zv::Val resolve(zval *scope, bool useNativeTypes, zval *result, bool reprocessUntrackedLinks) const
 	{
 		zval *kind = pt_typed_slot(self, slots::kind, self->ce, "kind");
 		if (UNEXPECTED(kind == NULL)) return zv::Val();
 		if (zend_string_equals(Z_STR_P(kind), pt_id_kind_variable)) return resolveVariable(scope, useNativeTypes);
-		if (zend_string_equals(Z_STR_P(kind), pt_id_kind_offset)) return resolveOffset(scope, useNativeTypes, expr, reprocessUntrackedLinks);
+		if (zend_string_equals(Z_STR_P(kind), pt_id_kind_offset)) return resolveOffset(scope, useNativeTypes, result, reprocessUntrackedLinks);
 		return resolveProperty(scope, useNativeTypes, reprocessUntrackedLinks);
 	}
 
@@ -261,7 +261,7 @@ private:
 		return newResolution(std::move(link), zv::Val::null());
 	}
 
-	zv::Val resolveOffset(zval *scope, bool useNativeTypes, zval *expr, bool reprocessUntrackedLinks) const
+	zv::Val resolveOffset(zval *scope, bool useNativeTypes, zval *result, bool reprocessUntrackedLinks) const
 	{
 		zval *varResult = slot(slots::varResult, "varResult");
 		zval *dimResult = varResult != NULL ? slot(slots::dimResult, "dimResult") : NULL;
@@ -328,11 +328,36 @@ private:
 		zv::Val valueType = hasOffset == PT_TRI_NO ? newNeverType() : pt_type_op(varTypeObject, PT_OP_GET_OFFSET_VALUE_TYPE, 1, dimType.raw());
 		if (UNEXPECTED(valueType.isUndef())) return zv::Val();
 
+		bool isTracked;
+		if (UNEXPECTED(!pt_expression_result_is_scope_authoritative(result, scope, isTracked))) return zv::Val();
+		if (isTracked) {
+			// the value type does not say that a missing offset reads as null
+			zv::Val stateScope = useNativeTypes ? pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope)) : zv::Val::copyOf(zv::Ref(scope));
+			if (UNEXPECTED(stateScope.isUndef())) return zv::Val();
+			if (UNEXPECTED(Z_TYPE_P(stateScope.raw()) != IS_OBJECT)) {
+				zend_throw_error(NULL, "Call to a member function getStateType() on %s", zend_zval_value_name(stateScope.raw()));
+				return zv::Val();
+			}
+			zv::Val exprHold;
+			zval *expr = pt_expression_result_expr(result, exprHold);
+			if (UNEXPECTED(expr == NULL)) return zv::Val();
+			zv::Val trackedType = pt_mutating_scope_get_state_type(Z_OBJ_P(stateScope.raw()), Z_OBJ_P(expr));
+			if (UNEXPECTED(trackedType.isUndef())) return zv::Val();
+			if (trackedType.ref().instanceOf(pt_ce_never_type)) {
+				valueType = std::move(trackedType);
+			} else {
+				bool trackedMightBeNull;
+				if (UNEXPECTED(!pt_type_combinator_contains_null(trackedType.raw(), trackedMightBeNull))) return zv::Val();
+				if (trackedMightBeNull) {
+					valueType = pt_type_combinator_add_null(valueType.raw());
+					if (UNEXPECTED(valueType.isUndef())) return zv::Val();
+				}
+			}
+		}
+
 		zv::Val isOffsetAccessible = pt_type_call(varTypeObject, PT_LC("isoffsetaccessible"), 0, NULL);
 		if (UNEXPECTED(isOffsetAccessible.isUndef())) return zv::Val();
-		zend_long isExprTracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), expr);
-		if (UNEXPECTED(isExprTracked < 0)) return zv::Val();
-		zv::Val link = pt_issetability_link_info_offset(isOffsetAccessible.raw(), hasOffsetValue.raw(), isExprTracked == PT_TRI_YES, varType.raw(), dimType.raw(), valueType.raw());
+		zv::Val link = pt_issetability_link_info_offset(isOffsetAccessible.raw(), hasOffsetValue.raw(), isTracked, varType.raw(), dimType.raw(), valueType.raw());
 		if (UNEXPECTED(link.isUndef())) return zv::Val();
 		zv::Val inner = innerResolution(varResult, scope, useNativeTypes, reprocessUntrackedLinks);
 		return newResolution(std::move(link), std::move(inner));
@@ -468,10 +493,10 @@ zv::Val pt_issetability_descriptor_property(zval *innerResult, zval *reflectionR
 /* the twin is final: the native class entry resolves natively, anything
  * else (the PHP twin declared next to the native class in the differential
  * tests) through the method */
-zv::Val pt_issetability_descriptor_resolve(zval *descriptor, zval *scope, bool useNativeTypes, zval *expr, bool reprocessUntrackedLinks)
+zv::Val pt_issetability_descriptor_resolve(zval *descriptor, zval *scope, bool useNativeTypes, zval *result, bool reprocessUntrackedLinks)
 {
-	if (EXPECTED(Z_OBJCE_P(descriptor) == pt_ce_issetability_descriptor)) return IssetabilityDescriptor(Z_OBJ_P(descriptor)).resolve(scope, useNativeTypes, expr, reprocessUntrackedLinks);
-	zv::Args argv{scope, useNativeTypes, expr, reprocessUntrackedLinks};
+	if (EXPECTED(Z_OBJCE_P(descriptor) == pt_ce_issetability_descriptor)) return IssetabilityDescriptor(Z_OBJ_P(descriptor)).resolve(scope, useNativeTypes, result, reprocessUntrackedLinks);
+	zv::Args argv{scope, useNativeTypes, result, reprocessUntrackedLinks};
 	return pt_type_call(Z_OBJ_P(descriptor), PT_LC("resolve"), 4, argv);
 }
 
@@ -534,10 +559,10 @@ PT_MINIT_REGISTRATION(pt_register_issetability_descriptor)
 	});
 
 	cls.method(sigs::resolve, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zval *scope, *expr;
+		zval *scope, *result;
 		bool useNativeTypes, reprocessUntrackedLinks = false;
-		if (!zp::parse<zp::Obj, zp::Bool, zp::Obj, zp::Opt<zp::Bool>>(execute_data, scope, useNativeTypes, expr, reprocessUntrackedLinks)) RETURN_THROWS();
-		PT_RETURN_VAL(IssetabilityDescriptor(Z_OBJ_P(ZEND_THIS)).resolve(scope, useNativeTypes, expr, reprocessUntrackedLinks));
+		if (!zp::parse<zp::Obj, zp::Bool, zp::Obj, zp::Opt<zp::Bool>>(execute_data, scope, useNativeTypes, result, reprocessUntrackedLinks)) RETURN_THROWS();
+		PT_RETURN_VAL(IssetabilityDescriptor(Z_OBJ_P(ZEND_THIS)).resolve(scope, useNativeTypes, result, reprocessUntrackedLinks));
 	});
 
 	cls.method<&IssetabilityDescriptor::getStateTypeOfLink, zp::Obj, zp::Obj>(sigs::getStateTypeOfLink);

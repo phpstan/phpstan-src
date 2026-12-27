@@ -17,6 +17,7 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 
 /**
  * The inside-out carrier for isset/empty/?? chains. Each chain-link
@@ -74,11 +75,10 @@ final class IssetabilityDescriptor
 
 	/**
 	 * Walks the chain once on the asking scope, resolving every link's facts.
-	 * $expr is the expression this descriptor belongs to (threaded by
-	 * ExpressionResult::getIssetabilityResolution); $useNativeTypes selects native
+	 * $result is the result this descriptor belongs to; $useNativeTypes selects native
 	 * vs phpdoc types (the rule's treatPhpDocTypesAsCertain).
 	 */
-	public function resolve(MutatingScope $scope, bool $useNativeTypes, Expr $expr, bool $reprocessUntrackedLinks = false): IssetabilityResolution
+	public function resolve(MutatingScope $scope, bool $useNativeTypes, ExpressionResult $result, bool $reprocessUntrackedLinks = false): IssetabilityResolution
 	{
 		if ($this->kind === self::KIND_VARIABLE) {
 			$variableName = $this->variableName;
@@ -126,12 +126,22 @@ final class IssetabilityDescriptor
 			$dimType = $dimResult->getTypeOnScope($scope, $useNativeTypes);
 			$hasOffsetValue = $varType->hasOffsetValueType($dimType);
 			$valueType = $hasOffsetValue->no() ? new NeverType() : $varType->getOffsetValueType($dimType);
+			$isTracked = $result->isScopeAuthoritative($scope);
+			if ($isTracked) {
+				// the value type does not say that a missing offset reads as null
+				$trackedType = ($useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope)->getStateType($result->getExpr());
+				if ($trackedType instanceof NeverType) {
+					$valueType = $trackedType;
+				} elseif (TypeCombinator::containsNull($trackedType)) {
+					$valueType = TypeCombinator::addNull($valueType);
+				}
+			}
 
 			return new IssetabilityResolution(
 				IssetabilityLinkInfo::offset(
 					$varType->isOffsetAccessible(),
 					$hasOffsetValue,
-					$scope->hasExpressionType($expr)->yes(),
+					$isTracked,
 					$varType,
 					$dimType,
 					$valueType,

@@ -318,4 +318,21 @@ class EmptyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-10666.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testOffsetReadAsNull(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+
+		$this->analyse([__DIR__ . '/data/offset-read-as-null.php'], [
+			[
+				"Offset 'a' on non-empty-array<string, non-falsy-string> in empty() always exists and is not falsy.",
+				86,
+			],
+			[
+				'Offset string on non-empty-array<string, non-falsy-string> in empty() always exists and is not falsy.',
+				100,
+			],
+		]);
+	}
+
 }

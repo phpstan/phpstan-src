@@ -743,4 +743,19 @@ class NullCoalesceRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-15194.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testOffsetReadAsNull(): void
+	{
+		$this->analyse([__DIR__ . '/data/offset-read-as-null.php'], [
+			[
+				"Offset 'a' on non-empty-array<string, non-falsy-string> on left side of ?? always exists and is not nullable.",
+				84,
+			],
+			[
+				'Offset string on non-empty-array<string, non-falsy-string> on left side of ?? always exists and is not nullable.',
+				98,
+			],
+		]);
+	}
+
 }

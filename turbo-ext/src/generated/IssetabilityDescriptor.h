@@ -59,14 +59,13 @@ inline constexpr char strings[] =
 	"scope\0" /* 228 */
 	"PHPStan\\Analyser\\MutatingScope\0" /* 234 */
 	"useNativeTypes\0" /* 265 */
-	"expr\0" /* 280 */
-	"reprocessUntrackedLinks\0" /* 285 */
-	"false\0" /* 309 */
-	"PHPStan\\Analyser\\IssetabilityResolution\0" /* 315 */
-	"resolve\0" /* 355 */
-	"result\0" /* 363 */
-	"PHPStan\\Type\\Type\0" /* 370 */
-	"getStateTypeOfLink"; /* 388 */
+	"result\0" /* 280 */
+	"reprocessUntrackedLinks\0" /* 287 */
+	"false\0" /* 311 */
+	"PHPStan\\Analyser\\IssetabilityResolution\0" /* 317 */
+	"resolve\0" /* 357 */
+	"PHPStan\\Type\\Type\0" /* 365 */
+	"getStateTypeOfLink"; /* 383 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $kind */
 	reg::packed(5, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 18), /* __construct $variableName */
@@ -86,12 +85,12 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(162, 0, 163), /* property return */
 	reg::packed(228, 0, 234), /* resolve $scope */
 	reg::packed(265, MAY_BE_BOOL), /* resolve $useNativeTypes */
-	reg::packed(280, 0, 130), /* resolve $expr */
-	reg::packed(285, MAY_BE_BOOL, reg::NoString, false, false, 309), /* resolve $reprocessUntrackedLinks */
-	reg::packed(162, 0, 315), /* resolve return */
+	reg::packed(280, 0, 33), /* resolve $result */
+	reg::packed(287, MAY_BE_BOOL, reg::NoString, false, false, 311), /* resolve $reprocessUntrackedLinks */
+	reg::packed(162, 0, 317), /* resolve return */
 	reg::packed(228, 0, 234), /* getStateTypeOfLink $scope */
-	reg::packed(363, 0, 33), /* getStateTypeOfLink $result */
-	reg::packed(162, 0, 370), /* getStateTypeOfLink return */
+	reg::packed(280, 0, 33), /* getStateTypeOfLink $result */
+	reg::packed(162, 0, 365), /* getStateTypeOfLink return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -102,8 +101,8 @@ inline constexpr sigtab::Sig __construct = { { 150 /* __construct */, 1, 0, 7, r
 inline constexpr sigtab::Sig variable = { { 203 /* variable */, 1, 7, 1, 8, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig offset = { { 212 /* offset */, 2, 9, 2, 11, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig property = { { 219 /* property */, 3, 12, 3, 15, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolve = { { 355 /* resolve */, 3, 16, 4, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getStateTypeOfLink = { { 388 /* getStateTypeOfLink */, 2, 21, 2, 23, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig resolve = { { 357 /* resolve */, 3, 16, 4, 20, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getStateTypeOfLink = { { 383 /* getStateTypeOfLink */, 2, 21, 2, 23, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::IssetabilityDescriptor

@@ -326,25 +326,26 @@ foreach ($avSides as $side => $c) {
 	];
 	foreach ($descriptors as $label => [$descriptor, $expr]) {
 		$row = ['state' => $avDescribe($descriptor)];
+		$result = $newResult($expr, $avInt, descriptor: $descriptor);
 		foreach ([[$avScope, false, false], [$avScope, true, false], [$avScope, false, true], [$avOtherScope, true, true], [$avOtherScope->doNotTreatPhpDocTypesAsCertain(), false, true]] as $i => [$scope, $native, $reprocess]) {
-			$row[$i] = $avCatch(static fn () => $descriptor->resolve($scope, $native, $expr, $reprocess));
+			$row[$i] = $avCatch(static fn () => $descriptor->resolve($scope, $native, $result, $reprocess));
 		}
-		$row['default reprocess'] = $avCatch(static fn () => $descriptor->resolve(expr: $expr, useNativeTypes: false, scope: $avScope));
-		$row['through the result'] = $avCatch(static fn () => $newResult($expr, $avInt, descriptor: $descriptor)->getIssetabilityResolution($avScope, false, true));
+		$row['default reprocess'] = $avCatch(static fn () => $descriptor->resolve(result: $result, useNativeTypes: false, scope: $avScope));
+		$row['through the result'] = $avCatch(static fn () => $result->getIssetabilityResolution($avScope, false, true));
 		$r['issetability ' . $label] = $row;
 	}
 	$r['issetability resolver calls'] = $resolverCalls;
 	$r['issetability private constructor'] = $avCatch(static fn () => new $c['IssetabilityDescriptor']('variable'));
-	$r['issetability uninitialized'] = $avCatch(static fn () => (new \ReflectionClass($c['IssetabilityDescriptor']))->newInstanceWithoutConstructor()->resolve($avScope, false, $avN['a']));
+	$r['issetability uninitialized'] = $avCatch(static fn () => (new \ReflectionClass($c['IssetabilityDescriptor']))->newInstanceWithoutConstructor()->resolve($avScope, false, $newResult($avN['a'], $avInt)));
 	$broken = (new \ReflectionClass($c['IssetabilityDescriptor']))->newInstanceWithoutConstructor();
 	foreach (['kind' => 'offset', 'variableName' => null, 'varResult' => null, 'dimResult' => null, 'innerResult' => null, 'reflectionResolver' => null, 'propertyFetch' => null] as $property => $value) {
 		(new \ReflectionProperty($c['IssetabilityDescriptor'], $property))->setValue($broken, $value);
 	}
-	$r['issetability broken offset'] = $avCatch(static fn () => $broken->resolve($avScope, false, $avN['a']));
+	$r['issetability broken offset'] = $avCatch(static fn () => $broken->resolve($avScope, false, $newResult($avN['a'], $avInt)));
 	(new \ReflectionProperty($c['IssetabilityDescriptor'], 'kind'))->setValue($broken, 'variable');
-	$r['issetability broken variable'] = $avCatch(static fn () => $broken->resolve($avScope, false, $avN['a']));
+	$r['issetability broken variable'] = $avCatch(static fn () => $broken->resolve($avScope, false, $newResult($avN['a'], $avInt)));
 	(new \ReflectionProperty($c['IssetabilityDescriptor'], 'kind'))->setValue($broken, 'something else');
-	$r['issetability broken property'] = $avCatch(static fn () => $broken->resolve($avScope, false, $avN['a']));
+	$r['issetability broken property'] = $avCatch(static fn () => $broken->resolve($avScope, false, $newResult($avN['a'], $avInt)));
 
 	// deep chains (a fresh tree per side: the read variable names are cached
 	// on the nodes)
@@ -359,8 +360,8 @@ foreach ($avSides as $side => $c) {
 			? $c['IssetabilityDescriptor']::offset($newResult($avN['arr'], $avArray, descriptor: $deepDescriptor), $newResult($avN['one'], $avInt))
 			: $c['IssetabilityDescriptor']::property($newResult($avN['arr'], $avArray, descriptor: $deepDescriptor), $resolverFor('parent'), $avN['thisParent']);
 	}
-	$r['deep issetability descriptor'] = $avCatch(static function () use ($deepDescriptor, $avScope, $avN, &$avDeepChainsKeptAlive): bool {
-		$resolution = $deepDescriptor->resolve($avScope, false, $avN['dimA']);
+	$r['deep issetability descriptor'] = $avCatch(static function () use ($deepDescriptor, $newResult, $avScope, $avN, $avInt, &$avDeepChainsKeptAlive): bool {
+		$resolution = $deepDescriptor->resolve($avScope, false, $newResult($avN['dimA'], $avInt));
 		$avDeepChainsKeptAlive[] = $resolution;
 		return $resolution->getLink()->isProperty();
 	});

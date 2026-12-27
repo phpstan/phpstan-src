@@ -2128,8 +2128,8 @@ extern zend_class_entry *pt_ce_issetability_descriptor;
 zv::Val pt_issetability_descriptor_variable(zend_string *variableName);
 zv::Val pt_issetability_descriptor_offset(zval *varResult, zval *dimResult);
 zv::Val pt_issetability_descriptor_property(zval *innerResult, zval *reflectionResolver, zval *propertyFetch);
-/* $descriptor->resolve($scope, $useNativeTypes, $expr, $reprocessUntrackedLinks) */
-zv::Val pt_issetability_descriptor_resolve(zval *descriptor, zval *scope, bool useNativeTypes, zval *expr, bool reprocessUntrackedLinks = false);
+/* $descriptor->resolve($scope, $useNativeTypes, $result, $reprocessUntrackedLinks) */
+zv::Val pt_issetability_descriptor_resolve(zval *descriptor, zval *scope, bool useNativeTypes, zval *result, bool reprocessUntrackedLinks = false);
 
 /* ExpressionResult.cpp — $result->getTypeOnScope($scope, $useNativeTypes) /
  * ->getIssetabilityResolution($scope, $useNativeTypes, $reprocessUntrackedLinks)

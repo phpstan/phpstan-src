@@ -710,4 +710,21 @@ class IssetRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/preg-match-offset-capture-isset.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testOffsetReadAsNull(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+
+		$this->analyse([__DIR__ . '/data/offset-read-as-null.php'], [
+			[
+				"Offset 'a' on non-empty-array<string, non-falsy-string> in isset() always exists and is not nullable.",
+				85,
+			],
+			[
+				'Offset string on non-empty-array<string, non-falsy-string> in isset() always exists and is not nullable.',
+				99,
+			],
+		]);
+	}
+
 }

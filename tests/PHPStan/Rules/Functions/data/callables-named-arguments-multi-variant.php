@@ -13,3 +13,20 @@ function (callable $open, callable $read): void {
 	$h = array_udiff(...);
 	$h(array: [1]);
 };
+
+class Connection extends \PDO
+{
+
+	public function doQuery(\PDO $pdo): void
+	{
+		$f = $this->query(...);
+		$f(query: 'SELECT 1', fetchMode: \PDO::FETCH_COLUMN);
+
+		$g = parent::query(...);
+		$g(query: 'SELECT 1', fetchMode: \PDO::FETCH_COLUMN);
+
+		$h = $pdo->query(...);
+		$h(query: 'SELECT 1', fetchMode: \PDO::FETCH_COLUMN);
+	}
+
+}

@@ -65,7 +65,7 @@ final class ClosureOriginCallReplay
 					continue 2;
 				}
 			}
-			$call = $origin->createCall($expr, $member);
+			$call = $origin->createCall($expr, $member, $scopeBeforeArgs);
 			if ($call === null) {
 				return $result;
 			}

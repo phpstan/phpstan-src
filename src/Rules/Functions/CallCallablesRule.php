@@ -242,7 +242,7 @@ final class CallCallablesRule implements Rule
 			return null;
 		}
 
-		$call = $origin->createCall($node, $members[0]);
+		$call = $origin->createCall($node, $members[0], $scope);
 		if ($call instanceof Node\Expr\FuncCall && $call->name instanceof Node\Name) {
 			if (!$this->reflectionProvider->hasFunction($call->name, $scope)) {
 				return null;
@@ -251,17 +251,17 @@ final class CallCallablesRule implements Rule
 			return $this->reflectionProvider->getFunction($call->name, $scope)->getNamedArgumentsVariants();
 		}
 		if ($call instanceof Node\Expr\MethodCall) {
-			$calledOn = $call->var;
+			$calledOnType = $scope->getType($call->var);
 		} elseif ($call instanceof Node\Expr\StaticCall) {
-			$calledOn = $call->class;
+			$calledOnType = $call->class instanceof Node\Name ? $scope->resolveTypeByName($call->class) : $scope->getType($call->class);
 		} else {
 			return null;
 		}
-		if (!$calledOn instanceof TypeExpr || !$call->name instanceof Node\Identifier) {
+		if (!$call->name instanceof Node\Identifier) {
 			return null;
 		}
 
-		return $scope->getMethodReflection($calledOn->getExprType(), $call->name->toString())?->getNamedArgumentsVariants();
+		return $scope->getMethodReflection($calledOnType, $call->name->toString())?->getNamedArgumentsVariants();
 	}
 
 	/**

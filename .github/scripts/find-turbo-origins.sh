@@ -53,9 +53,9 @@ BUILD_INPUT_PATHS=(
 	turbo-ext/bin/shared-core
 )
 WORKFLOW_PATH=".github/workflows/phar.yml"
-# Workflow-level env, the three core compile jobs and the gate legs, as
-# JSON: comment-only edits do not change it.
-COMPILE_JOBS_QUERY='[.env, .jobs["turbo-compile-core"], .jobs["turbo-compile-core-musl-arm64"], .jobs["turbo-compile-core-windows"], .jobs["turbo-shared-core-gate"]]'
+# Workflow-level env, the core compile jobs of every platform and the gate
+# legs, as JSON: comment-only edits do not change it.
+COMPILE_JOBS_QUERY='[.env, (.jobs | with_entries(select(.key | test("^turbo-(compile-core-|shared-core-gate$)"))))]'
 # Commits whose runs are looked up through the API, newest first. The
 # commits git alone rules out do not count.
 COMMITS_LIMIT=50

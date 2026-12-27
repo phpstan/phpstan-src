@@ -428,7 +428,7 @@ jobs:
           BRANCH: "2.4.x"
         run: bash .github/scripts/find-turbo-origins.sh
 
-  turbo-compile-core:
+  turbo-compile-core-gnu-x86_64:
     name: "Compile Turbo Extension Core"
     # The distributed binaries are a shared core per platform plus a thin
     # extension per PHP version (turbo-ext/README.md, "Shared core"). The
@@ -441,7 +441,13 @@ jobs:
     # it runs on ubuntu-latest without a container and carries that core
     # over (runs-on and container cannot read env, hence the lookup of
     # ORIGIN_RUN_ID repeated in both).
-    runs-on: ${{ fromJSON(needs.turbo-origins.outputs.origins || '{}')[format('phpstan_turbo_core-{0}', matrix.target.name)] && 'ubuntu-latest' || matrix.target.runs-on }} # zizmor: ignore[obfuscation] -- looks up this leg's entry in a JSON map output by an earlier job
+    # Every platform has jobs of its own, from the core to the tests, so that
+    # none of them waits for another platform's build. The gnu-x86_64 job
+    # spells the steps out and the jobs of the other platforms alias them;
+    # only the matrix and needs differ. Comments say turbo-compile-core,
+    # turbo-compile, turbo-differential and so on for the jobs of all the
+    # platforms.
+    runs-on: &turbo-compile-core-runs-on ${{ fromJSON(needs.turbo-origins.outputs.origins || '{}')[format('phpstan_turbo_core-{0}', matrix.target.name)] && 'ubuntu-latest' || matrix.target.runs-on }} # zizmor: ignore[obfuscation] -- looks up this leg's entry in a JSON map output by an earlier job
     # Container legs pin the binaries' userland floor independently of the
     # runner image: the gnu legs run in the prebuilt ubuntu:22.04-based
     # image (.github/turbo-build/Dockerfile, published to GHCR by
@@ -449,15 +455,15 @@ jobs:
     # Ubuntu 22.04+, Debian 12+) and the jobs run no apt at all — and
     # alpine:3.24 builds the musl variant. The linux-musl-arm64 core is in
     # turbo-compile-core-musl-arm64 (see turbo-compile-musl-arm64 for why).
-    container: ${{ !(fromJSON(needs.turbo-origins.outputs.origins || '{}')[format('phpstan_turbo_core-{0}', matrix.target.name)]) && (matrix.target.family == 'gnu' && format('ghcr.io/phpstan/turbo-build:gnu-php{0}', matrix.target.php-version) || matrix.target.container) || '' }} # zizmor: ignore[obfuscation] -- looks up this leg's entry in a JSON map output by an earlier job
+    container: &turbo-compile-core-container ${{ !(fromJSON(needs.turbo-origins.outputs.origins || '{}')[format('phpstan_turbo_core-{0}', matrix.target.name)]) && (matrix.target.family == 'gnu' && format('ghcr.io/phpstan/turbo-build:gnu-php{0}', matrix.target.php-version) || matrix.target.family == 'musl' && 'alpine:3.24') || '' }} # zizmor: ignore[obfuscation] -- looks up this leg's entry in a JSON map output by an earlier job
     needs: turbo-origins
     timeout-minutes: 30
 
-    permissions:
+    permissions: &turbo-compile-core-permissions
       contents: read # actions/checkout of this repository
       actions: read # downloads a reused core from an earlier run, see turbo-origins
 
-    env:
+    env: &turbo-compile-core-env
       PHP_MINOR: ${{ matrix.target.php-version }}
       PHP_ZTS: "0"
       TURBO_ARTIFACT: "phpstan_turbo_core-${{ matrix.target.name }}"
@@ -475,24 +481,8 @@ jobs:
             runs-on: "ubuntu-latest"
             family: "gnu"
             php-version: "8.5"
-          - name: "linux-gnu-arm64"
-            runs-on: "ubuntu-24.04-arm"
-            family: "gnu"
-            php-version: "8.5"
-          - name: "linux-musl-x86_64"
-            runs-on: "ubuntu-latest"
-            container: "alpine:3.24"
-            family: "musl"
-            php-version: "8.5"
-          # arm64 (Apple Silicon) only: setup-php dropped Intel macOS, and
-          # TurboExtensionSelector resolves Darwin to macos-arm64 only when
-          # php_uname('m') says arm64.
-          - name: "macos-arm64"
-            runs-on: "macos-latest"
-            family: "macos"
-            php-version: "8.5"
 
-    steps:
+    steps: &turbo-compile-core-steps
       - name: Harden the runner (Audit all outbound calls)
         if: env.ORIGIN_RUN_ID != '' || matrix.target.family == 'macos'
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -659,6 +649,63 @@ jobs:
           path: "turbo-reused.txt"
           if-no-files-found: "error"
 
+  turbo-compile-core-gnu-arm64:
+    name: "Compile Turbo Extension Core"
+    runs-on: *turbo-compile-core-runs-on
+    container: *turbo-compile-core-container
+    needs: turbo-origins
+    timeout-minutes: 30
+    permissions: *turbo-compile-core-permissions
+    env: *turbo-compile-core-env
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: "linux-gnu-arm64"
+            runs-on: "ubuntu-24.04-arm"
+            family: "gnu"
+            php-version: "8.5"
+    steps: *turbo-compile-core-steps
+
+  turbo-compile-core-musl-x86_64:
+    name: "Compile Turbo Extension Core"
+    runs-on: *turbo-compile-core-runs-on
+    container: *turbo-compile-core-container
+    needs: turbo-origins
+    timeout-minutes: 30
+    permissions: *turbo-compile-core-permissions
+    env: *turbo-compile-core-env
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - name: "linux-musl-x86_64"
+            runs-on: "ubuntu-latest"
+            family: "musl"
+            php-version: "8.5"
+    steps: *turbo-compile-core-steps
+
+  turbo-compile-core-macos-arm64:
+    name: "Compile Turbo Extension Core"
+    runs-on: *turbo-compile-core-runs-on
+    container: *turbo-compile-core-container
+    needs: turbo-origins
+    timeout-minutes: 30
+    permissions: *turbo-compile-core-permissions
+    env: *turbo-compile-core-env
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          # arm64 (Apple Silicon) only: setup-php dropped Intel macOS, and
+          # TurboExtensionSelector resolves Darwin to macos-arm64 only when
+          # php_uname('m') says arm64.
+          - name: "macos-arm64"
+            runs-on: "macos-latest"
+            family: "macos"
+            php-version: "8.5"
+    steps: *turbo-compile-core-steps
+
   turbo-compile-core-musl-arm64:
     name: "Compile Turbo Extension Core (musl arm64)"
     # The arm64 counterpart of the linux-musl-x86_64 leg of
@@ -787,7 +834,7 @@ jobs:
           path: "turbo-reused.txt"
           if-no-files-found: "error"
 
-  turbo-compile:
+  turbo-compile-gnu-x86_64:
     name: "Compile Turbo Extension"
     # The extension of one PHP version: the four version-specific sources
     # (the Makefile's SHIM_SOURCES) compiled against that version's headers
@@ -804,7 +851,7 @@ jobs:
     # the thin extension (see .github/scripts/turbo-pie-assets.sh). Nothing
     # else ships them, so they only run for release tags (turbo-pie-release
     # publishes them) and on pull requests labelled turbo-pie.
-    runs-on: ${{ matrix.target.runs-on }}
+    runs-on: &turbo-compile-runs-on ${{ matrix.target.runs-on }}
     # Container legs pin the binaries' userland floor independently of the
     # runner image, like turbo-compile-core. Every Linux target has a ZTS
     # leg (ts: zts, artifact suffix -zts) next to the NTS one for every
@@ -819,14 +866,11 @@ jobs:
     # PHP, so the gnu-php<minor>-zts images build the minor's newest
     # official tarball (build-php.sh), and the musl ZTS legs build it in
     # alpine:3.24, since Alpine packages no thread-safe PHP either.
-    container: ${{ matrix.target.family == 'gnu' && format('ghcr.io/phpstan/turbo-build:gnu-php{0}{1}', matrix.php-version, matrix.ts == 'zts' && '-zts' || '') || matrix.target.container || '' }}
-    needs: turbo-compile-core
-    # one platform's failed core must not skip every platform's legs: a leg
-    # whose core is missing fails at its download instead
-    if: ${{ !cancelled() }}
-    timeout-minutes: ${{ matrix.variant == 'pie' && 45 || 20 }}
+    container: &turbo-compile-container ${{ matrix.target.family == 'gnu' && format('ghcr.io/phpstan/turbo-build:gnu-php{0}{1}', matrix.php-version, matrix.ts == 'zts' && '-zts' || '') || matrix.target.family == 'musl' && 'alpine:3.24' || '' }}
+    needs: turbo-compile-core-gnu-x86_64
+    timeout-minutes: &turbo-compile-timeout ${{ matrix.variant == 'pie' && 45 || 20 }}
 
-    env:
+    env: &turbo-compile-env
       PHP_MINOR: ${{ matrix.php-version }}
       PHP_ZTS: ${{ matrix.ts == 'zts' && '1' || '0' }}
       TURBO_ARTIFACT: "${{ matrix.variant == 'pie' && 'phpstan_turbo_pie' || 'phpstan_turbo' }}-${{ matrix.target.name }}-php${{ matrix.php-version }}${{ matrix.ts == 'zts' && '-zts' || '' }}"
@@ -834,37 +878,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: ["8.2", "8.3", "8.4", "8.5", "8.6"]
-        # the musl arm64 legs are in turbo-compile-musl-arm64
+        php-version: &turbo-php-versions ["8.2", "8.3", "8.4", "8.5", "8.6"]
         target:
           - name: "linux-gnu-x86_64"
             runs-on: "ubuntu-latest"
             family: "gnu"
-          - name: "linux-gnu-arm64"
-            runs-on: "ubuntu-24.04-arm"
-            family: "gnu"
-          - name: "linux-musl-x86_64"
-            runs-on: "ubuntu-latest"
-            container: "alpine:3.24"
-            family: "musl"
-          # arm64 (Apple Silicon) only, like turbo-compile-core
-          - name: "macos-arm64"
-            runs-on: "macos-latest"
-            family: "macos"
-        ts: ["nts", "zts"]
+        ts: &turbo-thread-safety ["nts", "zts"]
         # split: the thin extension the dist ships; pie: self-contained, for
         # the PIE release assets (see above)
-        variant: ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'turbo-pie')) && '["split", "pie"]' || '["split"]') }}
-        # Homebrew and setup-php ship an NTS PHP on macOS, and no
-        # thread-safe distribution is common enough there to build for
-        exclude:
-          - target:
-              name: "macos-arm64"
-              runs-on: "macos-latest"
-              family: "macos"
-            ts: "zts"
+        variant: &turbo-compile-variants ${{ fromJSON((startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'turbo-pie')) && '["split", "pie"]' || '["split"]') }}
 
-    steps:
+    steps: &turbo-compile-steps
       - name: Harden the runner (Audit all outbound calls)
         if: matrix.target.family == 'macos'
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -1018,6 +1042,66 @@ jobs:
           path: "turbo-ext/phpstan_turbo.so"
           if-no-files-found: "error"
 
+  turbo-compile-gnu-arm64:
+    name: "Compile Turbo Extension"
+    runs-on: *turbo-compile-runs-on
+    container: *turbo-compile-container
+    needs: turbo-compile-core-gnu-arm64
+    timeout-minutes: *turbo-compile-timeout
+    env: *turbo-compile-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target:
+          - name: "linux-gnu-arm64"
+            runs-on: "ubuntu-24.04-arm"
+            family: "gnu"
+        ts: *turbo-thread-safety
+        variant: *turbo-compile-variants
+    steps: *turbo-compile-steps
+
+  turbo-compile-musl-x86_64:
+    name: "Compile Turbo Extension"
+    runs-on: *turbo-compile-runs-on
+    container: *turbo-compile-container
+    needs: turbo-compile-core-musl-x86_64
+    timeout-minutes: *turbo-compile-timeout
+    env: *turbo-compile-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target:
+          - name: "linux-musl-x86_64"
+            runs-on: "ubuntu-latest"
+            family: "musl"
+        ts: *turbo-thread-safety
+        variant: *turbo-compile-variants
+    steps: *turbo-compile-steps
+
+  turbo-compile-macos-arm64:
+    name: "Compile Turbo Extension"
+    runs-on: *turbo-compile-runs-on
+    container: *turbo-compile-container
+    needs: turbo-compile-core-macos-arm64
+    timeout-minutes: *turbo-compile-timeout
+    env: *turbo-compile-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target:
+          # arm64 (Apple Silicon) only, like turbo-compile-core
+          - name: "macos-arm64"
+            runs-on: "macos-latest"
+            family: "macos"
+        # Homebrew and setup-php ship an NTS PHP on macOS, and no
+        # thread-safe distribution is common enough there to build for
+        ts: ["nts"]
+        variant: *turbo-compile-variants
+    steps: *turbo-compile-steps
+
   turbo-compile-musl-arm64:
     name: "Compile Turbo Extension (musl arm64)"
     # The arm64 counterpart of the linux-musl-x86_64 leg in turbo-compile.
@@ -1028,7 +1112,6 @@ jobs:
     # container via docker exec — native arm64, no QEMU.
     runs-on: "ubuntu-24.04-arm"
     needs: turbo-compile-core-musl-arm64
-    if: ${{ !cancelled() }}
     timeout-minutes: ${{ matrix.variant == 'pie' && 45 || 20 }}
 
     env:
@@ -1266,9 +1349,9 @@ jobs:
 
       - name: "Compare the shared code across the supported PHP versions"
         run: python3 -I turbo-ext/bin/shared-core/gate.py compare 8.5 fingerprints
-  turbo-docker-run:
+  turbo-docker-run-gnu:
     name: "Run with Turbo Extension (Docker PHP builds)"
-    needs: "turbo-compile"
+    needs: turbo-compile-gnu-x86_64
     # The docker-library php images build the official php.net tarballs
     # without regenerating the parser, so their runtime can differ from the
     # distro/setup-php builds the .so artifacts are compiled against and
@@ -1303,10 +1386,10 @@ jobs:
     runs-on: "ubuntu-latest"
     timeout-minutes: 60
 
-    env:
+    env: &turbo-docker-run-env
       IMAGE: ${{ (matrix.php-version == '8.6' || contains(matrix.image, 'alpine')) && format('phpstan-turbo-test:{0}', matrix.binary) || matrix.image }}
 
-    permissions:
+    permissions: &turbo-docker-run-permissions
       contents: read
 
     strategy:
@@ -1319,10 +1402,8 @@ jobs:
           - "php:8.4-cli-bookworm"
           - "php:8.5-cli-bookworm"
           - "php:8.5-zts-bookworm"
-          - "php:8.5-zts-alpine"
           - "php:8.6-cli-bookworm"
-          - "php:8.6-cli-alpine"
-        check: ["tests", "phpstan"]
+        check: &turbo-docker-run-checks ["tests", "phpstan"]
         include:
           - image: "php:8.2-cli-bookworm"
             php-version: "8.2"
@@ -1342,25 +1423,21 @@ jobs:
           - image: "php:8.5-zts-bookworm"
             php-version: "8.5"
             binary: "linux-gnu-x86_64-php8.5-zts"
-          - image: "php:8.5-zts-alpine"
-            php-version: "8.5"
-            binary: "linux-musl-x86_64-php8.5-zts"
           - image: "php:8.6-cli-bookworm"
             php-version: "8.6"
             binary: "linux-gnu-x86_64-php8.6-zts"
-          - image: "php:8.6-cli-alpine"
-            php-version: "8.6"
-            binary: "linux-musl-x86_64-php8.6-zts"
           # The tests legs invoke paratest directly instead of a literal
           # `make tests`: its install-paratest step needs a composer, which
           # the images do not carry — tests/vendor is installed on the
           # runner host below, the same way tests.yml runs the suite.
-          - check: "tests"
+          - &turbo-docker-run-tests
+            check: "tests"
             script: "php tests/vendor/bin/paratest --runner WrapperRunner --no-coverage"
-          - check: "phpstan"
+          - &turbo-docker-run-phpstan
+            check: "phpstan"
             script: "make phpstan"
 
-    steps:
+    steps: &turbo-docker-run-steps
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -1466,6 +1543,31 @@ jobs:
         env:
           SCRIPT: ${{ matrix.script }}
         run: docker run --rm --shm-size=1g -v "$PWD:/work" -v "$RUNNER_TEMP/turbo-docker.ini:/usr/local/etc/php/conf.d/zz-turbo.ini" -w /work "$IMAGE" bash -c "$SCRIPT"
+
+  turbo-docker-run-musl:
+    name: "Run with Turbo Extension (Docker PHP builds)"
+    needs: turbo-compile-musl-x86_64
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 60
+    env: *turbo-docker-run-env
+    permissions: *turbo-docker-run-permissions
+    strategy:
+      fail-fast: false
+      matrix:
+        image:
+          - "php:8.5-zts-alpine"
+          - "php:8.6-cli-alpine"
+        check: *turbo-docker-run-checks
+        include:
+          - image: "php:8.5-zts-alpine"
+            php-version: "8.5"
+            binary: "linux-musl-x86_64-php8.5-zts"
+          - image: "php:8.6-cli-alpine"
+            php-version: "8.6"
+            binary: "linux-musl-x86_64-php8.6-zts"
+          - *turbo-docker-run-tests
+          - *turbo-docker-run-phpstan
+    steps: *turbo-docker-run-steps
 
   turbo-compile-core-windows:
     name: "Compile Turbo Extension Core (Windows)"
@@ -1610,7 +1712,8 @@ jobs:
     runs-on: ${{ matrix.php-version == '8.6' && 'windows-2025-vs2026' || 'windows-2022' }}
     needs:
       - turbo-compile-core-windows
-    # see turbo-compile
+    # the failed core of one thread safety must not skip the legs of the
+    # other: a leg whose core is missing fails at its download instead
     if: ${{ !cancelled() }}
     timeout-minutes: ${{ matrix.variant == 'pie' && 45 || 30 }}
 
@@ -1742,10 +1845,10 @@ jobs:
 
   turbo-artifact:
     name: "Aggregate Turbo Extension Artifact"
-    needs:
-      - turbo-compile
-      - turbo-compile-musl-arm64
-      - turbo-compile-windows
+    # The phpstan/phpstan tests run PHPStan with Turbo on Linux x86_64 only, so
+    # they do not wait for the other platforms' binaries. The commit job
+    # arranges the full set.
+    needs: turbo-compile-gnu-x86_64
     runs-on: "ubuntu-latest"
     timeout-minutes: 5
 
@@ -1765,14 +1868,14 @@ jobs:
       - name: "Download extension artifacts"
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: "phpstan_turbo-*"
+          pattern: "phpstan_turbo-linux-gnu-x86_64-*"
           path: "turbo-artifacts"
 
       - name: "Arrange the distribution layout"
         # each artifact's extension and the platform's core, mapped by
         # .github/scripts/turbo-dist-layout.sh (which also refuses legs of
-        # one platform carrying different cores) — so new targets need no
-        # change here. The integration/extension/other test workflows in
+        # one platform carrying different cores). The
+        # integration/extension/other test workflows in
         # phpstan/phpstan download this artifact next to the phar under test.
         run: |
           bash .github/scripts/turbo-dist-layout.sh turbo-artifacts > layout.tsv
@@ -1798,8 +1901,11 @@ jobs:
     # requests labelled turbo-pie it only packages them, as an artifact.
     if: startsWith(github.ref, 'refs/tags/') || contains(github.event.pull_request.labels.*.name, 'turbo-pie')
     needs:
-      - turbo-compile
+      - turbo-compile-gnu-x86_64
+      - turbo-compile-gnu-arm64
+      - turbo-compile-musl-x86_64
       - turbo-compile-musl-arm64
+      - turbo-compile-macos-arm64
       - turbo-compile-windows
     runs-on: "ubuntu-latest"
     timeout-minutes: 15
@@ -1972,7 +2078,7 @@ jobs:
           fi
           exit "$FAILED"
 
-  turbo-differential:
+  turbo-differential-gnu-x86_64:
     name: "Run with Turbo Extension (differential tests)"
     # The differential tests (native vs the PHP implementations of this
     # commit) for every binary the compile jobs hand over, compiled or
@@ -1982,40 +2088,27 @@ jobs:
     # The musl binaries are tested in turbo-differential-musl. The linux-gnu
     # ZTS legs run in the image the binary is compiled in instead, so as not
     # to depend on setup-php's thread-safe Linux builds.
-    needs:
-      - turbo-compile
-      - turbo-compile-windows
-    runs-on: ${{ matrix.runs-on }}
-    container: ${{ matrix.container || '' }}
+    needs: turbo-compile-gnu-x86_64
+    runs-on: &turbo-differential-runs-on ${{ matrix.runs-on }}
+    container: &turbo-differential-container ${{ matrix.container || '' }}
     timeout-minutes: 30
 
-    defaults:
+    defaults: &turbo-differential-defaults
       run:
         shell: bash
 
-    env:
+    env: &turbo-differential-env
       TURBO_ARTIFACT: "phpstan_turbo-${{ matrix.target }}-php${{ matrix.php-version }}${{ matrix.ts == 'zts' && '-zts' || '' }}"
 
     strategy:
       fail-fast: false
       matrix:
-        php-version: ["8.2", "8.3", "8.4", "8.5", "8.6"]
-        target: ["linux-gnu-x86_64", "linux-gnu-arm64", "macos-arm64", "windows-x86_64"]
-        ts: ["nts", "zts"]
-        # macOS ships no ZTS binary (see turbo-compile)
-        exclude:
-          - target: "macos-arm64"
-            ts: "zts"
+        php-version: *turbo-php-versions
+        target: ["linux-gnu-x86_64"]
+        ts: *turbo-thread-safety
         include:
           - target: "linux-gnu-x86_64"
             runs-on: "ubuntu-latest"
-          - target: "linux-gnu-arm64"
-            runs-on: "ubuntu-24.04-arm"
-          - target: "macos-arm64"
-            runs-on: "macos-latest"
-          # see turbo-run for why windows-latest loads the DLL
-          - target: "windows-x86_64"
-            runs-on: "windows-latest"
           # the linux-gnu ZTS legs, in the image the binary is compiled in
           # (see above); the official php:*-zts images get turbo-docker-run
           - target: "linux-gnu-x86_64"
@@ -2023,53 +2116,28 @@ jobs:
             ts: "zts"
             runs-on: "ubuntu-latest"
             container: "ghcr.io/phpstan/turbo-build:gnu-php8.2-zts"
-          - target: "linux-gnu-arm64"
-            php-version: "8.2"
-            ts: "zts"
-            runs-on: "ubuntu-24.04-arm"
-            container: "ghcr.io/phpstan/turbo-build:gnu-php8.2-zts"
           - target: "linux-gnu-x86_64"
             php-version: "8.3"
             ts: "zts"
             runs-on: "ubuntu-latest"
-            container: "ghcr.io/phpstan/turbo-build:gnu-php8.3-zts"
-          - target: "linux-gnu-arm64"
-            php-version: "8.3"
-            ts: "zts"
-            runs-on: "ubuntu-24.04-arm"
             container: "ghcr.io/phpstan/turbo-build:gnu-php8.3-zts"
           - target: "linux-gnu-x86_64"
             php-version: "8.4"
             ts: "zts"
             runs-on: "ubuntu-latest"
             container: "ghcr.io/phpstan/turbo-build:gnu-php8.4-zts"
-          - target: "linux-gnu-arm64"
-            php-version: "8.4"
-            ts: "zts"
-            runs-on: "ubuntu-24.04-arm"
-            container: "ghcr.io/phpstan/turbo-build:gnu-php8.4-zts"
           - target: "linux-gnu-x86_64"
             php-version: "8.5"
             ts: "zts"
             runs-on: "ubuntu-latest"
             container: "ghcr.io/phpstan/turbo-build:gnu-php8.5-zts"
-          - target: "linux-gnu-arm64"
-            php-version: "8.5"
-            ts: "zts"
-            runs-on: "ubuntu-24.04-arm"
-            container: "ghcr.io/phpstan/turbo-build:gnu-php8.5-zts"
           - target: "linux-gnu-x86_64"
             php-version: "8.6"
             ts: "zts"
             runs-on: "ubuntu-latest"
-            container: "ghcr.io/phpstan/turbo-build:gnu-php8.6-zts"
-          - target: "linux-gnu-arm64"
-            php-version: "8.6"
-            ts: "zts"
-            runs-on: "ubuntu-24.04-arm"
             container: "ghcr.io/phpstan/turbo-build:gnu-php8.6-zts"
 
-    steps:
+    steps: &turbo-differential-steps
       - name: Harden the runner (Audit all outbound calls)
         if: ${{ !matrix.container }}
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
@@ -2172,18 +2240,102 @@ jobs:
         if: matrix.target != 'windows-x86_64'
         run: php -d extension="$TURBO_DLL" turbo-ext/tests/parser-upstream-corpus.php
 
-  turbo-differential-musl:
+  turbo-differential-gnu-arm64:
+    name: "Run with Turbo Extension (differential tests)"
+    needs: turbo-compile-gnu-arm64
+    runs-on: *turbo-differential-runs-on
+    container: *turbo-differential-container
+    timeout-minutes: 30
+    defaults: *turbo-differential-defaults
+    env: *turbo-differential-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target: ["linux-gnu-arm64"]
+        ts: *turbo-thread-safety
+        include:
+          - target: "linux-gnu-arm64"
+            runs-on: "ubuntu-24.04-arm"
+          - target: "linux-gnu-arm64"
+            php-version: "8.2"
+            ts: "zts"
+            runs-on: "ubuntu-24.04-arm"
+            container: "ghcr.io/phpstan/turbo-build:gnu-php8.2-zts"
+          - target: "linux-gnu-arm64"
+            php-version: "8.3"
+            ts: "zts"
+            runs-on: "ubuntu-24.04-arm"
+            container: "ghcr.io/phpstan/turbo-build:gnu-php8.3-zts"
+          - target: "linux-gnu-arm64"
+            php-version: "8.4"
+            ts: "zts"
+            runs-on: "ubuntu-24.04-arm"
+            container: "ghcr.io/phpstan/turbo-build:gnu-php8.4-zts"
+          - target: "linux-gnu-arm64"
+            php-version: "8.5"
+            ts: "zts"
+            runs-on: "ubuntu-24.04-arm"
+            container: "ghcr.io/phpstan/turbo-build:gnu-php8.5-zts"
+          - target: "linux-gnu-arm64"
+            php-version: "8.6"
+            ts: "zts"
+            runs-on: "ubuntu-24.04-arm"
+            container: "ghcr.io/phpstan/turbo-build:gnu-php8.6-zts"
+    steps: *turbo-differential-steps
+
+  turbo-differential-macos-arm64:
+    name: "Run with Turbo Extension (differential tests)"
+    needs: turbo-compile-macos-arm64
+    runs-on: *turbo-differential-runs-on
+    container: *turbo-differential-container
+    timeout-minutes: 30
+    defaults: *turbo-differential-defaults
+    env: *turbo-differential-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target: ["macos-arm64"]
+        # macOS ships no ZTS binary (see turbo-compile)
+        ts: ["nts"]
+        include:
+          - target: "macos-arm64"
+            runs-on: "macos-latest"
+            container: ""
+    steps: *turbo-differential-steps
+
+  turbo-differential-windows:
+    name: "Run with Turbo Extension (differential tests)"
+    needs: turbo-compile-windows
+    runs-on: *turbo-differential-runs-on
+    container: *turbo-differential-container
+    timeout-minutes: 30
+    defaults: *turbo-differential-defaults
+    env: *turbo-differential-env
+    strategy:
+      fail-fast: false
+      matrix:
+        php-version: *turbo-php-versions
+        target: ["windows-x86_64"]
+        ts: *turbo-thread-safety
+        include:
+          # see turbo-run for why windows-latest loads the DLL
+          - target: "windows-x86_64"
+            runs-on: "windows-latest"
+            container: ""
+    steps: *turbo-differential-steps
+
+  turbo-differential-musl-x86_64:
     name: "Run with Turbo Extension (differential tests, musl)"
     # turbo-differential for the musl binaries, in the Alpine environment
     # they are built in. The commands run through docker exec for the reason
     # turbo-compile-musl-arm64 gives, on both architectures alike.
-    needs:
-      - turbo-compile
-      - turbo-compile-musl-arm64
-    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
+    needs: turbo-compile-musl-x86_64
+    runs-on: &turbo-differential-musl-runs-on ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-latest' }}
     timeout-minutes: 30
 
-    env:
+    env: &turbo-differential-musl-env
       PHP_MINOR: ${{ matrix.php-version }}
       PHP_ZTS: ${{ matrix.ts == 'zts' && '1' || '0' }}
       TURBO_ARTIFACT: "phpstan_turbo-linux-musl-${{ matrix.arch }}-php${{ matrix.php-version }}${{ matrix.ts == 'zts' && '-zts' || '' }}"
@@ -2191,12 +2343,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        arch: ["x86_64", "arm64"]
-        php-version: ["8.2", "8.3", "8.4", "8.5", "8.6"]
+        arch: ["x86_64"]
+        php-version: *turbo-php-versions
         # thread-safe for every minor too, see turbo-compile
-        ts: ["nts", "zts"]
+        ts: *turbo-thread-safety
 
-    steps:
+    steps: &turbo-differential-musl-steps
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -2291,55 +2443,41 @@ jobs:
         if: matrix.arch == 'x86_64'
         run: docker exec alpine-test php -d extension=/work/turbo-ext/phpstan_turbo.so turbo-ext/tests/parser-upstream-corpus.php
 
-  turbo-run:
+  turbo-differential-musl-arm64:
+    name: "Run with Turbo Extension (differential tests, musl)"
+    needs: turbo-compile-musl-arm64
+    runs-on: *turbo-differential-musl-runs-on
+    timeout-minutes: 30
+    env: *turbo-differential-musl-env
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ["arm64"]
+        php-version: *turbo-php-versions
+        ts: *turbo-thread-safety
+    steps: *turbo-differential-musl-steps
+
+  turbo-run-gnu-x86_64:
     name: "Run with Turbo Extension"
-    needs:
-      - turbo-compile
-      - turbo-compile-windows
-    runs-on: ${{ matrix.operating-system }}
+    needs: turbo-compile-gnu-x86_64
+    runs-on: &turbo-run-runs-on ${{ matrix.operating-system }}
     timeout-minutes: 60
 
-    defaults:
+    defaults: &turbo-run-defaults
       run:
         shell: bash
 
     strategy:
       fail-fast: false
-      # windows-latest only runs the DLL, it cannot build it: the DLL is
-      # linked with the 14.4x toolset on windows-2022, and the loader's
-      # linker-generation gate is one-directional (module <= core), so the
-      # vs17-built official PHP loads it fine.
       matrix:
-        operating-system: ["ubuntu-latest", "windows-latest"]
-        php-version: ["8.2", "8.3", "8.4", "8.5", "8.6"]
-        ts: ["nts", "zts"]
-        script: ["make tests", "make phpstan"]
+        operating-system: ["ubuntu-latest"]
+        php-version: *turbo-php-versions
         # The Linux ZTS binaries run the same checks in turbo-docker-run, in
         # the official thread-safe images, instead of under setup-php.
-        exclude:
-          - operating-system: "ubuntu-latest"
-            ts: "zts"
-        # macOS runs the shipped ad-hoc-signed arm64 binary; there is no
-        # macOS zts build, and 8.3/8.4 coverage comes from the other legs.
-        include:
-          - operating-system: "macos-latest"
-            php-version: "8.5"
-            ts: "nts"
-            script: "make tests"
-          - operating-system: "macos-latest"
-            php-version: "8.5"
-            ts: "nts"
-            script: "make phpstan"
-          - operating-system: "macos-latest"
-            php-version: "8.6"
-            ts: "nts"
-            script: "make tests"
-          - operating-system: "macos-latest"
-            php-version: "8.6"
-            ts: "nts"
-            script: "make phpstan"
+        ts: ["nts"]
+        script: &turbo-run-scripts ["make tests", "make phpstan"]
 
-    steps:
+    steps: &turbo-run-steps
       - name: Harden the runner (Audit all outbound calls)
         uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
         with:
@@ -2410,6 +2548,42 @@ jobs:
             export PATH="$PATH:/c/msys64/usr/bin"
           fi
           eval "$SCRIPT"
+
+  turbo-run-windows:
+    name: "Run with Turbo Extension"
+    needs: turbo-compile-windows
+    runs-on: *turbo-run-runs-on
+    timeout-minutes: 60
+    defaults: *turbo-run-defaults
+    strategy:
+      fail-fast: false
+      # windows-latest only runs the DLL, it cannot build it: the DLL is
+      # linked with the 14.4x toolset on windows-2022, and the loader's
+      # linker-generation gate is one-directional (module <= core), so the
+      # vs17-built official PHP loads it fine.
+      matrix:
+        operating-system: ["windows-latest"]
+        php-version: *turbo-php-versions
+        ts: *turbo-thread-safety
+        script: *turbo-run-scripts
+    steps: *turbo-run-steps
+
+  turbo-run-macos-arm64:
+    name: "Run with Turbo Extension"
+    needs: turbo-compile-macos-arm64
+    runs-on: *turbo-run-runs-on
+    timeout-minutes: 60
+    defaults: *turbo-run-defaults
+    strategy:
+      fail-fast: false
+      # the shipped ad-hoc-signed arm64 binary; there is no macOS zts build,
+      # and 8.3/8.4 coverage comes from the other legs
+      matrix:
+        operating-system: ["macos-latest"]
+        php-version: ["8.5", "8.6"]
+        ts: ["nts"]
+        script: *turbo-run-scripts
+    steps: *turbo-run-steps
 
   phar-run:
     name: "Run PHAR on PHP ${{ matrix.php-version }}"
@@ -2823,8 +2997,11 @@ jobs:
     needs:
       - compiler-tests
       - turbo-version
-      - turbo-compile
+      - turbo-compile-gnu-x86_64
+      - turbo-compile-gnu-arm64
+      - turbo-compile-musl-x86_64
       - turbo-compile-musl-arm64
+      - turbo-compile-macos-arm64
       - turbo-compile-windows
     runs-on: "ubuntu-latest"
     timeout-minutes: 60

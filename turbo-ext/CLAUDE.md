@@ -926,16 +926,17 @@ Windows legs' tests are their check.
    `RecursionWatchdog.cpp` and `main.cpp` compile against the new headers like any extension: fix
    them with `#if PHP_VERSION_ID` as needed.
 4. **CI.** In `.github/workflows/phar.yml`, add the version to the
-   `php-version` lists of the thin legs (`turbo-compile`,
-   `turbo-compile-musl-arm64`, `turbo-compile-windows` — with its `vs`
-   infix and toolset in `include`) and of the jobs testing them
-   (`turbo-differential`, `turbo-differential-musl`, `turbo-run`,
-   `turbo-docker-run`), and give the new version a `gnu-php<minor>` image
-   for the Linux gnu legs. Add the version once it has a stable release:
+   `php-version` lists of the thin legs (`turbo-compile-gnu-x86_64`, whose
+   list most of the other jobs alias, `turbo-compile-musl-arm64`,
+   `turbo-compile-windows` — with its `vs` infix and toolset in `include`)
+   and of the jobs testing them that list versions or images themselves
+   (the ZTS containers of `turbo-differential-gnu-*`,
+   `turbo-run-macos-arm64`, `turbo-docker-run-*`), and give the new version a
+   `gnu-php<minor>` image for the Linux gnu legs. Add the version once it has a stable release:
    the legs install the newest release of each minor, and none of them
    handles a prerelease. The cores need no change: they keep compiling
    against the version they are pinned to (`php-version` in
-   `turbo-compile-core`'s targets, `["8.3"]` with the vs16 toolset in
+   the targets of `turbo-compile-core-*`, `["8.3"]` with the vs16 toolset in
    `turbo-compile-core-windows`). Run the smoke test of every version
    against one core (`link-split-linux.sh`); in CI the
    `turbo-shared-core-gate` legs rerun step 1. When the version the cores

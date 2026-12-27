@@ -399,20 +399,23 @@ final class ArgumentsHandler
 				}
 				if ($storedClosureArgResult !== null) {
 					$argResults[spl_object_id($arg->value)] = $storedClosureArgResult;
-					[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
-					$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
-					$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
-					if ($callbackInvalidateExpressions !== null) {
-						[$invalidateExpressions, $uses] = $callbackInvalidateExpressions;
-						if (
-							$closureBindScopeFactory === null
-							&& $parameter instanceof ExtendedParameterReflection
-							&& !$arg->value->static
-							&& $this->resolveClosureThisType($callLike, $calleeReflection, $parameter, $scopeToPass) !== null
-						) {
-							$invalidateExpressions = $this->withoutThisExpressions($invalidateExpressions);
+					$callbackEffects = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+					if ($callbackEffects !== null) {
+						[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $callbackEffects;
+						$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+						$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+						if ($callbackInvalidateExpressions !== null) {
+							[$invalidateExpressions, $uses] = $callbackInvalidateExpressions;
+							if (
+								$closureBindScopeFactory === null
+								&& $parameter instanceof ExtendedParameterReflection
+								&& !$arg->value->static
+								&& $this->resolveClosureThisType($callLike, $calleeReflection, $parameter, $scopeToPass) !== null
+							) {
+								$invalidateExpressions = $this->withoutThisExpressions($invalidateExpressions);
+							}
+							$deferredInvalidateExpressions[] = [$invalidateExpressions, $uses];
 						}
-						$deferredInvalidateExpressions[] = [$invalidateExpressions, $uses];
 					}
 					$deferredByRefClosureScopes[] = [$storedClosureArgResult->getScope(), $arg->value];
 				} else {
@@ -555,11 +558,14 @@ final class ArgumentsHandler
 				}
 				if ($storedClosureArgResult !== null) {
 					$argResults[spl_object_id($arg->value)] = $storedClosureArgResult;
-					[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
-					$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
-					$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
-					if ($callbackInvalidateExpressions !== null) {
-						$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
+					$callbackEffects = $this->getCallbackEffects($storedClosureArgResult->getType(), $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+					if ($callbackEffects !== null) {
+						[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $callbackEffects;
+						$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+						$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+						if ($callbackInvalidateExpressions !== null) {
+							$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
+						}
 					}
 				} else {
 					if (
@@ -685,11 +691,14 @@ final class ArgumentsHandler
 				}
 				$hasYield = $hasYield || $exprResult->hasYield();
 
-				[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $this->getCallbackEffects($exprType, $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
-				$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
-				$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
-				if ($callbackInvalidateExpressions !== null) {
-					$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
+				$callbackEffects = $this->getCallbackEffects($exprType, $arg->value, $parameter, $parameterType, $calleeReflection, $scope);
+				if ($callbackEffects !== null) {
+					[$callbackThrowPoints, $callbackImpurePoints, $callbackInvalidateExpressions] = $callbackEffects;
+					$throwPoints = array_merge($throwPoints, $callbackThrowPoints);
+					$impurePoints = array_merge($impurePoints, $callbackImpurePoints);
+					if ($callbackInvalidateExpressions !== null) {
+						$deferredInvalidateExpressions[] = $callbackInvalidateExpressions;
+					}
 				}
 
 				$gatheredArgTypeByIndex[$i] = $exprResult->getType();
@@ -1413,12 +1422,12 @@ final class ArgumentsHandler
 	/**
 	 * What passing a callable to the parameter does to the call: the throw points and the
 	 * impure points of its invocation, and the expressions it invalidates with the variables
-	 * it uses.
+	 * it uses. Null when it does nothing.
 	 *
 	 * @param MethodReflection|FunctionReflection|null $calleeReflection
-	 * @return array{list<InternalThrowPoint>, list<ImpurePoint>, array{InvalidateExprNode[], string[]}|null}
+	 * @return array{list<InternalThrowPoint>, list<ImpurePoint>, array{InvalidateExprNode[], string[]}|null}|null
 	 */
-	private function getCallbackEffects(Type $type, Expr $expr, ?ParameterReflection $parameter, ?Type $parameterType, $calleeReflection, MutatingScope $scope): array
+	private function getCallbackEffects(Type $type, Expr $expr, ?ParameterReflection $parameter, ?Type $parameterType, $calleeReflection, MutatingScope $scope): ?array
 	{
 		// only callable objects (closures) carry expressions to invalidate - asking
 		// isCallable() of other arguments reflects the classes named by callable-like
@@ -1426,12 +1435,12 @@ final class ArgumentsHandler
 		$invalidateCallbackExpressions = $this->shouldInvalidateCallbackExpressions($parameter) && !$type->isObject()->no();
 		$callCallbackImmediately = $this->callCallbackImmediately($parameter, $parameterType, $calleeReflection);
 		if ((!$invalidateCallbackExpressions && !$callCallbackImmediately) || !$type->isCallable()->yes()) {
-			return [[], [], null];
+			return null;
 		}
 
 		$acceptors = $type->getCallableParametersAcceptors($scope);
 		if (count($acceptors) !== 1) {
-			return [[], [], null];
+			return null;
 		}
 
 		$invalidateExpressions = $invalidateCallbackExpressions ? [$acceptors[0]->getInvalidateExpressions(), $acceptors[0]->getUsedVariables()] : null;

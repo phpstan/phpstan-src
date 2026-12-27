@@ -277,7 +277,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2007, MAY_BE_NULL, 1558), /* getCallbackEffects $parameterType */
 	reg::packed(910, 0), /* getCallbackEffects $calleeReflection */
 	reg::packed(1074, 0, 1080), /* getCallbackEffects $scope */
-	reg::packed(1245, MAY_BE_ARRAY), /* getCallbackEffects return */
+	reg::packed(1245, MAY_BE_NULL | MAY_BE_ARRAY), /* getCallbackEffects return */
 	reg::packed(2064, MAY_BE_ARRAY), /* withoutThisExpressions $invalidateExpressions */
 	reg::packed(1245, MAY_BE_ARRAY), /* withoutThisExpressions return */
 	reg::packed(1360, MAY_BE_NULL, 1370), /* shouldInvalidateCallbackExpressions $parameter */

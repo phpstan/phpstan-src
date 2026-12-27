@@ -119,6 +119,10 @@ final class IssetCheck
 				)->identifier(sprintf('%s.offset', $identifier))->build();
 			}
 
+			if ($link->getValueType() instanceof NeverType) {
+				return $error;
+			}
+
 			// If offset cannot be null, store this error message and see if one of the earlier offsets is.
 			// E.g. $array['a']['b']['c'] ?? null; is a valid coalesce if a OR b or C might be null.
 			if ($hasOffsetValue->yes() || $link->hasExpressionTypeOfExpr()) {

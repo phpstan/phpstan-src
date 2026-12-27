@@ -122,6 +122,9 @@ class Foo
 			assertType("non-empty-array<string, string>&hasOffsetValue('a', string)", $foo->strings);
 		}
 		assertType('array<string, string>|null', $foo?->strings);
+		assertType('5|string', $foo?->strings['a'] ?? 5);
+		assertType('bool', isset($foo?->strings['a']));
+		assertType('bool', empty($foo?->strings['a']));
 	}
 
 	public function nullsafeInMatch(?self $foo): void

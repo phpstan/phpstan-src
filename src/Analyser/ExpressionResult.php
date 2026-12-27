@@ -250,7 +250,7 @@ final class ExpressionResult
 	public function getIssetabilityResolution(MutatingScope $scope, bool $useNativeTypes, bool $reprocessUntrackedLinks = false): IssetabilityResolution
 	{
 		if ($this->issetabilityDescriptor !== null) {
-			return $this->issetabilityDescriptor->resolve($scope, $useNativeTypes, $this->expr, $reprocessUntrackedLinks);
+			return $this->issetabilityDescriptor->resolve($scope, $useNativeTypes, $this, $reprocessUntrackedLinks);
 		}
 
 		$type = $reprocessUntrackedLinks && !$scope->hasExpressionType($this->expr)->yes()

@@ -344,7 +344,11 @@ public:
 	{
 		zval *descriptor = slot(slots::issetabilityDescriptor);
 		zval *expr = slot(slots::expr);
-		if (Z_TYPE_P(descriptor) == IS_OBJECT) return pt_issetability_descriptor_resolve(descriptor, scope, useNativeTypes, expr, reprocessUntrackedLinks);
+		if (Z_TYPE_P(descriptor) == IS_OBJECT) {
+			zval selfValue;
+			ZVAL_OBJ(&selfValue, self);
+			return pt_issetability_descriptor_resolve(descriptor, scope, useNativeTypes, &selfValue, reprocessUntrackedLinks);
+		}
 
 		zv::Val type;
 		bool tracked = true;

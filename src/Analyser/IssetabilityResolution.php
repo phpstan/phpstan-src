@@ -42,6 +42,11 @@ final class IssetabilityResolution
 	 */
 	public function isSet(callable $typeCallback, ?bool $result = null): ?bool
 	{
+		if ($result === false) {
+			// decided by the outer link, whatever this one is
+			return false;
+		}
+
 		$link = $this->link;
 
 		if ($link->isVariable()) {

@@ -19,6 +19,7 @@ trait UndecidedComparisonTypeTrait
 				return TrinaryLogic::createNo();
 			}
 		} catch (MissingStaticAccessorInstanceException) {
+			// Standalone type-family smoke has no reflection provider.
 		}
 
 		if ($otherType->isNull()->yes()) {

@@ -708,8 +708,8 @@ final class ExpressionResult
 		$readScope = $useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope;
 
 		return $this->isScopeAuthoritative($readScope)
-			|| $this->changedReadState()
-			|| $this->askScopeVariableStateMatches($scope, $useNativeTypes);
+			|| $this->askScopeVariableStateMatches($scope, $useNativeTypes)
+			|| $this->changedReadState();
 	}
 
 	/**

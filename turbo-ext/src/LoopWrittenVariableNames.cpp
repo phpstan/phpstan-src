@@ -5,19 +5,15 @@
  * The names a loop can write while its scope converges, asked on every
  * generalization pass of the loop handlers: the syntactic names found once
  * per loop node (a whole-subtree walk, memoized in a node attribute) plus the
- * writes the pass's variable flow records. The subtree walk reads the
- * subnodes through the node class's memoized subnode offsets (the vendored
- * getSubNodeNames() lists, as the native node traverser reads them) and the
- * flows through the native VariableFlow slots. Native callers use
- * pt_loop_written_variable_names_collect() (support.h).
+ * writes the pass's variable flow records (VariableFlowBuilder.cpp). The
+ * subtree walk reads the subnodes through the node class's memoized subnode
+ * offsets (the vendored getSubNodeNames() lists, as the native node traverser
+ * reads them). Native callers use pt_loop_written_variable_names_collect()
+ * (support.h).
  */
 
 #include "support.h"
 #include "generated/LoopWrittenVariableNames.h"
-#include "generated/VariableFlow.h"
-#include "generated/VariableAccessFlow.h"
-#include "generated/VariableSequenceFlow.h"
-#include "generated/VariableControlFlow.h"
 
 namespace sigs = ptdecl::LoopWrittenVariableNames::sig;
 #include "zv.h"
@@ -66,7 +62,6 @@ pt_property_site pt_lwvn_closure_use_by_ref_site;
 pt_property_site pt_lwvn_closure_use_var_site;
 pt_property_site pt_lwvn_item_value_site;
 pt_method_site pt_lwvn_get_sub_node_names_site;
-pt_method_site pt_lwvn_get_variable_name_site;
 
 inline bool isOf(zval *value, int classIdx)
 {
@@ -100,12 +95,6 @@ zval *siteProp(pt_property_site &site, zend_object *object, const char *name, si
 	if (UNEXPECTED(EG(exception))) return NULL;
 	ZVAL_DEREF(value);
 	return value;
-}
-
-/* a `foreach ($value as ...)` over a readonly array slot of a native flow */
-inline zval *flowArray(zend_object *flow, uint32_t slot, const char *name)
-{
-	return pt_typed_slot(flow, slot, flow->ce, name);
 }
 
 /* the getTargetNames() parameter `Expr $target`; false = TypeError raised */
@@ -160,61 +149,9 @@ public:
 		SEPARATE_ARRAY(names.raw());
 		zv::Arr namesArr = zv::Arr::adoptVal(std::move(names));
 
-		std::vector<zend_object *> flows;
-		pushFlow(flows, passFlow);
-		while (!flows.empty()) {
-			zend_object *flow = flows.back();
-			flows.pop_back();
-			if (flow == NULL) continue;
-			if (flow->ce == pt_ce_variable_access_flow) {
-				zval *kind = pt_typed_slot(flow, ptdecl::VariableFlow::slot::kind, pt_ce_variable_flow, "kind");
-				if (UNEXPECTED(kind == NULL)) return zv::Val();
-				if (Z_TYPE_P(kind) == IS_STRING && (zend_string_equals_literal(Z_STR_P(kind), "write") || zend_string_equals_literal(Z_STR_P(kind), "define") || zend_string_equals_literal(Z_STR_P(kind), "discard") || zend_string_equals_literal(Z_STR_P(kind), "escape"))) {
-					zval *name = pt_typed_slot(flow, ptdecl::VariableAccessFlow::slot::name, flow->ce, "name");
-					if (UNEXPECTED(name == NULL)) return zv::Val();
-					addName(namesArr, name);
-				}
-				continue;
-			}
-			if (flow->ce == pt_ce_variable_sequence_flow) {
-				zval *children = flowArray(flow, ptdecl::VariableSequenceFlow::slot::children, "children");
-				if (UNEXPECTED(children == NULL)) return zv::Val();
-				if (UNEXPECTED(!pushFlows(flows, children))) return zv::Val();
-				continue;
-			}
-			if (flow->ce != pt_ce_variable_control_flow) continue;
-
-			zval *children = flowArray(flow, ptdecl::VariableControlFlow::slot::children, "children");
-			if (UNEXPECTED(children == NULL)) return zv::Val();
-			if (UNEXPECTED(!pushFlows(flows, children))) return zv::Val();
-			zval *catches = flowArray(flow, ptdecl::VariableControlFlow::slot::catches, "catches");
-			if (UNEXPECTED(catches == NULL)) return zv::Val();
-			for (auto entry : zv::ArrRef(catches)) {
-				/* foreach ($flow->catches as [, $catchFlow]) */
-				zval *pair = entry.value().deref().raw();
-				zval *catchFlow = listElement(pair, 1);
-				pushFlow(flows, catchFlow);
-			}
-			zval *cases = flowArray(flow, ptdecl::VariableControlFlow::slot::cases, "cases");
-			if (UNEXPECTED(cases == NULL)) return zv::Val();
-			for (auto entry : zv::ArrRef(cases)) {
-				zval *pair = entry.value().deref().raw();
-				zval *caseCondition = listElement(pair, 0);
-				zval *caseBody = listElement(pair, 1);
-				pushFlow(flows, caseCondition);
-				pushFlow(flows, caseBody);
-			}
-			for (uint32_t slot : {ptdecl::VariableControlFlow::slot::bindings, ptdecl::VariableControlFlow::slot::ownWrites}) {
-				zval *writes = flowArray(flow, slot, slot == ptdecl::VariableControlFlow::slot::bindings ? "bindings" : "ownWrites");
-				if (UNEXPECTED(writes == NULL)) return zv::Val();
-				for (auto entry : zv::ArrRef(writes)) {
-					zval *write = entry.value().deref().raw();
-					zv::Val name = variableName(write);
-					if (UNEXPECTED(name.isUndef())) return zv::Val();
-					addName(namesArr, name.raw());
-				}
-			}
-		}
+		zv::Val flowNames = pt_variable_flow_builder_written_variable_names(passFlow);
+		if (UNEXPECTED(flowNames.isUndef())) return zv::Val();
+		zend_hash_merge(namesArr.table(), Z_ARRVAL_P(flowNames.raw()), zval_add_ref, 0);
 		return zv::Val(std::move(namesArr));
 	}
 
@@ -564,49 +501,6 @@ private:
 			if (Z_TYPE_P(item) != IS_OBJECT || !instanceof_function(Z_OBJCE_P(item), nodeCe)) continue;
 			nodes.push_back(Z_OBJ_P(item));
 		}
-	}
-
-	/* $flows[] = $flow of every element (NULL for a non-flow) */
-	[[nodiscard]] static bool pushFlows(std::vector<zend_object *> &flows, zval *children)
-	{
-		if (UNEXPECTED(Z_TYPE_P(children) != IS_ARRAY)) {
-			zend_type_error("foreach() argument must be of type array|object, %s given", zend_zval_value_name(children));
-			return false;
-		}
-		for (auto entry : zv::ArrRef(children)) {
-			pushFlow(flows, entry.value().deref().raw());
-		}
-		return true;
-	}
-
-	static void pushFlow(std::vector<zend_object *> &flows, zval *flow)
-	{
-		flows.push_back(flow != NULL && Z_TYPE_P(flow) == IS_OBJECT ? Z_OBJ_P(flow) : NULL);
-	}
-
-	/* $pair[$index] of a destructured list element (NULL when absent) */
-	static zval *listElement(zval *pair, zend_ulong index)
-	{
-		if (Z_TYPE_P(pair) != IS_ARRAY) return NULL;
-		zval *element = zend_hash_index_find(Z_ARRVAL_P(pair), index);
-		if (element != NULL) {
-			ZVAL_DEREF(element);
-		}
-		return element;
-	}
-
-	/* $write->getVariableName() */
-	static zv::Val variableName(zval *write)
-	{
-		if (UNEXPECTED(Z_TYPE_P(write) != IS_OBJECT)) {
-			zend_throw_error(NULL, "Call to a member function getVariableName() on %s", zend_zval_value_name(write));
-			return zv::Val();
-		}
-		bool error;
-		const pt_variable_write_slots *slots = pt_variable_write_slots_of(Z_OBJ_P(write), error);
-		if (EXPECTED(slots != NULL)) return zv::Val::copyOf(zv::ObjRef(write).propAtOffset(slots->variableName));
-		if (UNEXPECTED(error)) return zv::Val();
-		return pt_call_method_cached(pt_lwvn_get_variable_name_site, Z_OBJ_P(write), PT_LC("getvariablename"), 0, NULL);
 	}
 
 	[[nodiscard]] static zv::Val nonObjectRead(const char *property, zval *value)

@@ -8,6 +8,7 @@ use PHPStan\Node\Variable\VariableWrite;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function array_pop;
 use function in_array;
 use function is_string;
 use function spl_object_id;
@@ -119,6 +120,55 @@ final class VariableFlowBuilder
 		}
 
 		return $writes;
+	}
+
+	/**
+	 * The variables written anywhere in a flow, including the arguments passed
+	 * by reference. A write to a variable whose name is not known is not in the flow.
+	 *
+	 * @return array<string, true>
+	 */
+	public static function writtenVariableNames(?VariableFlow $flow): array
+	{
+		$names = [];
+		$flows = [$flow];
+		while ($flows !== []) {
+			$flow = array_pop($flows);
+			if ($flow instanceof VariableAccessFlow) {
+				if (in_array($flow->kind, [VariableFlow::WRITE, VariableFlow::DEFINE, VariableFlow::DISCARD, VariableFlow::ESCAPE], true)) {
+					$names[$flow->name] = true;
+				}
+				continue;
+			}
+			if ($flow instanceof VariableSequenceFlow) {
+				foreach ($flow->children as $child) {
+					$flows[] = $child;
+				}
+				continue;
+			}
+			if (!$flow instanceof VariableControlFlow) {
+				continue;
+			}
+
+			foreach ($flow->children as $child) {
+				$flows[] = $child;
+			}
+			foreach ($flow->catches as [, $catchFlow]) {
+				$flows[] = $catchFlow;
+			}
+			foreach ($flow->cases as [$caseCondition, $caseBody]) {
+				$flows[] = $caseCondition;
+				$flows[] = $caseBody;
+			}
+			foreach ($flow->bindings as $write) {
+				$names[$write->getVariableName()] = true;
+			}
+			foreach ($flow->ownWrites as $write) {
+				$names[$write->getVariableName()] = true;
+			}
+		}
+
+		return $names;
 	}
 
 	/** @param VariableWrite::KIND_* $kind */

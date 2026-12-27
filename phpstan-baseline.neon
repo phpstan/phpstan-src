@@ -1968,3 +1968,15 @@ parameters:
 			identifier: phpstanApi.varTagAssumption
 			count: 1
 			path: tests/PHPStan/Type/IterableTypeTest.php
+
+		-
+			rawMessage: 'Doing instanceof PHPStan\Type\BooleanType is error-prone and deprecated. Use Type::isBoolean() instead.'
+			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Enum/EnumCaseObjectType.php
+
+		-
+			rawMessage: 'Doing instanceof PHPStan\Type\Constant\ConstantBooleanType is error-prone and deprecated. Use Type::isTrue() or Type::isFalse() instead.'
+			identifier: phpstanApi.instanceofType
+			count: 1
+			path: src/Type/Enum/EnumCaseObjectType.php

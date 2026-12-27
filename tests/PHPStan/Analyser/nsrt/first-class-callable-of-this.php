@@ -41,6 +41,17 @@ class ParentClass
 
 }
 
+class Unrelated
+{
+
+	/** @phpstan-impure */
+	public function change(): int
+	{
+		return 1;
+	}
+
+}
+
 class Foo extends ParentClass
 {
 
@@ -130,6 +141,25 @@ class Foo extends ParentClass
 		$f = ($b ? $this : $object)->change(...);
 		$f();
 		assertType('null', $this->property);
+	}
+
+	public function methodOfThisOrUnrelatedObject(Unrelated $object, bool $b): void
+	{
+		$this->property = null;
+		($b ? $this : $object)->change();
+		assertType('null', $this->property);
+		$f = ($b ? $this : $object)->change(...);
+		$f();
+		assertType('null', $this->property);
+	}
+
+	public function insideStaticClosure(): void
+	{
+		$f = $this->change(...);
+		$g = static function () use ($f): void {
+			assertType('int', $f());
+		};
+		$g();
 	}
 
 }

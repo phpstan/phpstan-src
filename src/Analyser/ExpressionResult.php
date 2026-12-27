@@ -791,16 +791,17 @@ final class ExpressionResult
 	 */
 	private function readStateMatches(MutatingScope $scope, MutatingScope $positionScope, bool $useNativeTypes): bool
 	{
-		if (!self::variableStatesMatch($this->getReadVariableNames(), $scope, $positionScope, $useNativeTypes, false)) {
+		$names = $this->getReadVariableNames();
+		if ($names === []) {
+			if ($this->expr instanceof Node\Scalar || $this->expr instanceof Expr\ConstFetch) {
+				return true;
+			}
+		} elseif (!self::variableStatesMatch($names, $scope, $positionScope, $useNativeTypes, false)) {
 			return false;
 		}
 
-		if ($useNativeTypes) {
-			$scope = $scope->doNotTreatPhpDocTypesAsCertain();
-			$positionScope = $positionScope->doNotTreatPhpDocTypesAsCertain();
-		}
-
-		return $this->isScopeAuthoritative($scope) || $scope->tracksSameTypesIn($this->expr, $positionScope);
+		return $scope->tracksSameTypesIn($this->expr, $positionScope, $useNativeTypes)
+			|| $this->isScopeAuthoritative($useNativeTypes ? $scope->doNotTreatPhpDocTypesAsCertain() : $scope);
 	}
 
 	/**

@@ -2649,7 +2649,7 @@ public:
 	}
 
 	/* private; null (no analysis in progress) or [Type, Type] */
-	zv::Val getCurrentTypesOfSpecifiedExpr(zend_object *expr)
+	zv::Val getCurrentTypesOfSpecifiedExpr(zend_object *expr, zval *applyingScope)
 	{
 		zv::Val storage = currentStorage();
 		if (UNEXPECTED(storage.isUndef())) return zv::Val();
@@ -2676,38 +2676,41 @@ public:
 			}
 		}
 
-		bool answers = !exprResult.isNull();
-		if (answers) {
-			if (UNEXPECTED(!requireSlot(PT_MS_PROP_NATIVE_TYPES_PROMOTED, "nativeTypesPromoted"))) return zv::Val();
-			if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), slotBool(PT_MS_PROP_NATIVE_TYPES_PROMOTED), answers))) return zv::Val();
-			if (answers && UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), thisZval(), true, answers))) return zv::Val();
-		}
-		if (!answers) {
-			/* a call subject (or a synthetic plain-chain variant) is priced
-			 * on demand: one walk answers both flavours */
-			zv::Val scope = thisToWalkScope();
-			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			if (UNEXPECTED(requireObject(scope, "toWalkScope") == NULL)) return zv::Val();
-			zv::Val duplicated = onDemandStorage(storage);
-			if (UNEXPECTED(duplicated.isUndef())) return zv::Val();
-			zv::Val result = processExprOnDemand(expr, scope.raw(), std::move(duplicated));
-			if (UNEXPECTED(result.isUndef())) return zv::Val();
-			zend_object *resultObject = requireObject(result, "getTypeOnScope");
+		if (!exprResult.isNull()) {
+			zend_object *resultObject = requireObject(exprResult, "answersOnScope");
 			if (UNEXPECTED(resultObject == NULL)) return zv::Val();
-			zv::Val phpDoc = typeOnScope(resultObject, scope.raw());
-			if (UNEXPECTED(phpDoc.isUndef())) return zv::Val();
-			zv::Val native = pt_expression_result_get_type_on_scope(result.raw(), scope.raw(), true);
-			if (UNEXPECTED(native.isUndef())) return zv::Val();
-			return typePair(std::move(phpDoc), std::move(native));
+			zval *askingScopes[] = { applyingScope, thisZval() };
+			for (zval *askingScope : askingScopes) {
+				bool promoted, answers;
+				if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(askingScope), promoted))) return zv::Val();
+				if (UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), askingScope, promoted, answers))) return zv::Val();
+				if (answers && UNEXPECTED(!pt_expression_result_answers_on_scope(exprResult.raw(), askingScope, true, answers))) return zv::Val();
+				if (!answers) continue;
+
+				/* a type tracked for the whole expression on the asking scope wins
+				 * over the stored result's own type */
+				zv::Val phpDoc = typeOnScope(resultObject, askingScope);
+				if (UNEXPECTED(phpDoc.isUndef())) return zv::Val();
+				zv::Val native = pt_expression_result_get_type_on_scope(exprResult.raw(), askingScope, true);
+				if (UNEXPECTED(native.isUndef())) return zv::Val();
+				return typePair(std::move(phpDoc), std::move(native));
+			}
 		}
 
-		/* a type tracked for the whole expression on the asking scope wins
-		 * over the stored result's own type */
-		zend_object *resultObject = requireObject(exprResult, "getTypeOnScope");
+		/* a call subject (or a synthetic plain-chain variant) is priced
+		 * on demand: one walk answers both flavours */
+		zv::Val scope = thisToWalkScope();
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		if (UNEXPECTED(requireObject(scope, "toWalkScope") == NULL)) return zv::Val();
+		zv::Val duplicated = onDemandStorage(storage);
+		if (UNEXPECTED(duplicated.isUndef())) return zv::Val();
+		zv::Val result = processExprOnDemand(expr, scope.raw(), std::move(duplicated));
+		if (UNEXPECTED(result.isUndef())) return zv::Val();
+		zend_object *resultObject = requireObject(result, "getTypeOnScope");
 		if (UNEXPECTED(resultObject == NULL)) return zv::Val();
-		zv::Val phpDoc = typeOnScope(resultObject, thisZval());
+		zv::Val phpDoc = typeOnScope(resultObject, scope.raw());
 		if (UNEXPECTED(phpDoc.isUndef())) return zv::Val();
-		zv::Val native = pt_expression_result_get_type_on_scope(exprResult.raw(), thisZval(), true);
+		zv::Val native = pt_expression_result_get_type_on_scope(result.raw(), scope.raw(), true);
 		if (UNEXPECTED(native.isUndef())) return zv::Val();
 		return typePair(std::move(phpDoc), std::move(native));
 	}
@@ -9608,10 +9611,11 @@ public:
 			}
 			bool skipSpecification = false;
 			if (!hasTracked) {
-				zval exprZv;
-				ZVAL_OBJ(&exprZv, expr);
-				zv::Val currentTypes = otherPrivate(scopeObject, PT_LC("getcurrenttypesofspecifiedexpr"), 1, &exprZv, [&](MutatingScope &other) {
-					return other.getCurrentTypesOfSpecifiedExpr(expr);
+				zval currentTypesArgs[2];
+				ZVAL_OBJ(&currentTypesArgs[0], expr);
+				ZVAL_OBJ(&currentTypesArgs[1], self);
+				zv::Val currentTypes = otherPrivate(scopeObject, PT_LC("getcurrenttypesofspecifiedexpr"), 2, currentTypesArgs, [&](MutatingScope &other) {
+					return other.getCurrentTypesOfSpecifiedExpr(expr, &currentTypesArgs[1]);
 				});
 				if (UNEXPECTED(currentTypes.isUndef())) return zv::Val();
 				if (Z_TYPE_P(currentTypes.raw()) != IS_NULL) {
@@ -13023,56 +13027,63 @@ public:
 	}
 
 	/* Mirrors tracksSameTypesIn(); false = pending exception */
-	[[nodiscard]] bool tracksSameTypesIn(zval *expr, zend_object *other, bool &out)
+	[[nodiscard]] bool tracksSameTypesIn(zval *expr, zend_object *other, bool useNativeTypes, bool &out)
 	{
 		out = true;
-		HashTable *otherTypes = otherTable(other, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
-		if (UNEXPECTED(otherTypes == NULL || !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
-		HashTable *types = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw());
+		HashTable *types = typesOfFlavour(self, useNativeTypes);
+		if (UNEXPECTED(types == NULL)) return false;
+		HashTable *otherTypes = typesOfFlavour(other, useNativeTypes);
+		if (UNEXPECTED(otherTypes == NULL)) return false;
 		if (types == otherTypes) return true;
 		zv::Val key = thisGetNodeKey(expr);
 		if (UNEXPECTED(key.isUndef())) return false;
 		zend_string *keyStr = keyString(key);
 		if (UNEXPECTED(keyStr == NULL)) return false;
 
-		if (UNEXPECTED(!tracksTypesIn(keyStr, types, otherTypes, out))) return false;
-		if (!out) return true;
-		return tracksTypesIn(keyStr, otherTypes, types, out);
-	}
-
-	/* Mirrors tracksTypesIn(); false = pending exception */
-	[[nodiscard]] static bool tracksTypesIn(zend_string *key, HashTable *types, HashTable *otherTypes, bool &out)
-	{
-		out = true;
-		for (auto entry : zv::TableRef(otherTypes)) {
-			zend_string *exprString = entry.stringKeyOrNull();
-			zval *currentTypeHolder = pt_ht_find(types, exprString, entry.indexKey());
-			zv::Ref typeHolder = entry.value().deref();
-			if (currentTypeHolder != NULL) {
-				ZVAL_DEREF(currentTypeHolder);
-				if (Z_TYPE_P(currentTypeHolder) == IS_OBJECT && typeHolder.isObject() && Z_OBJ_P(currentTypeHolder) == typeHolder.asObject()) continue;
+		/* the twin loops over the union of both tables */
+		for (HashTable *table : { types, otherTypes }) {
+			HashTable *counterpart = table == types ? otherTypes : types;
+			for (auto entry : zv::TableRef(table)) {
+				zend_string *exprString = entry.stringKeyOrNull();
+				zval *otherTypeHolder = pt_ht_find(counterpart, exprString, entry.indexKey());
+				zv::Ref typeHolder = entry.value().deref();
+				if (otherTypeHolder != NULL) {
+					if (table == otherTypes) continue;
+					ZVAL_DEREF(otherTypeHolder);
+					if (Z_TYPE_P(otherTypeHolder) == IS_OBJECT && typeHolder.isObject() && Z_OBJ_P(otherTypeHolder) == typeHolder.asObject()) continue;
+				}
+				zv::Str partKey = zv::Str::adopt(exprString != NULL ? zend_string_copy(exprString) : zend_long_to_str((zend_long) entry.indexKey()));
+				if (
+					ZSTR_LEN(partKey.get()) > ZSTR_LEN(keyStr)
+					|| zend_memnstr(ZSTR_VAL(keyStr), ZSTR_VAL(partKey.get()), ZSTR_LEN(partKey.get()), ZSTR_VAL(keyStr) + ZSTR_LEN(keyStr)) == NULL
+				) {
+					continue;
+				}
+				zv::Val partExpr = holderExpr(typeHolder);
+				if (UNEXPECTED(partExpr.isUndef())) return false;
+				bool isVariable;
+				if (UNEXPECTED(!isInstance(partExpr.ref(), PT_CLASS_VARIABLE, isVariable))) return false;
+				if (isVariable) continue;
+				if (otherTypeHolder == NULL) {
+					out = false;
+					return true;
+				}
+				if (UNEXPECTED(!holderEquals(typeHolder, zv::Ref(otherTypeHolder), out))) return false;
+				if (!out) return true;
 			}
-			zv::Val expr = holderExpr(typeHolder);
-			if (UNEXPECTED(expr.isUndef())) return false;
-			bool isVariable;
-			if (UNEXPECTED(!isInstance(expr.ref(), PT_CLASS_VARIABLE, isVariable))) return false;
-			if (isVariable) continue;
-			zv::Str partKey = zv::Str::adopt(exprString != NULL ? zend_string_copy(exprString) : zend_long_to_str((zend_long) entry.indexKey()));
-			if (
-				ZSTR_LEN(partKey.get()) > ZSTR_LEN(key)
-				|| zend_memnstr(ZSTR_VAL(key), ZSTR_VAL(partKey.get()), ZSTR_LEN(partKey.get()), ZSTR_VAL(key) + ZSTR_LEN(key)) == NULL
-			) {
-				continue;
-			}
-			if (currentTypeHolder == NULL) {
-				out = false;
-				return true;
-			}
-			if (UNEXPECTED(!holderEquals(zv::Ref(currentTypeHolder), typeHolder, out))) return false;
-			if (!out) return true;
 		}
 
 		return true;
+	}
+
+	/* the types the scope tracks, or the native ones; NULL = pending exception */
+	static HashTable *typesOfFlavour(zend_object *scope, bool useNativeTypes)
+	{
+		bool promoted;
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(scope, promoted))) return NULL;
+		return useNativeTypes && !promoted
+			? otherTable(scope, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"))
+			: otherTable(scope, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
 	}
 
 	/* Mirrors containsChangesBetween(); false = pending exception */
@@ -14978,9 +14989,9 @@ bool pt_mutating_scope_changes_types_tracked_by(zend_object *scope, zend_object 
 	return MutatingScope(scope).changesTypesTrackedBy(before, out);
 }
 
-bool pt_mutating_scope_tracks_same_types_in(zend_object *scope, zval *expr, zend_object *other, bool &out)
+bool pt_mutating_scope_tracks_same_types_in(zend_object *scope, zval *expr, zend_object *other, bool useNativeTypes, bool &out)
 {
-	return MutatingScope(scope).tracksSameTypesIn(expr, other, out);
+	return MutatingScope(scope).tracksSameTypesIn(expr, other, useNativeTypes, out);
 }
 
 bool pt_mutating_scope_contains_changes_between(zend_object *scope, zend_object *before, zend_object *after, bool &out)
@@ -16702,11 +16713,13 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 
 	cls.method(sigs::tracksSameTypesIn, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *other;
-		ZEND_PARSE_PARAMETERS_START(2, 2)
+		bool useNativeTypes;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
 			Z_PARAM_OBJECT_OF_CLASS(expr, pt_class(PT_CLASS_EXPR))
 			Z_PARAM_OBJECT_OF_CLASS(other, pt_ce_mutating_scope)
+			Z_PARAM_BOOL(useNativeTypes)
 		ZEND_PARSE_PARAMETERS_END();
-		PT_MS_RETURN_BOOL(PT_THIS.tracksSameTypesIn(expr, Z_OBJ_P(other), out_));
+		PT_MS_RETURN_BOOL(PT_THIS.tracksSameTypesIn(expr, Z_OBJ_P(other), useNativeTypes, out_));
 	});
 
 	cls.method(sigs::containsChangesBetween, [](INTERNAL_FUNCTION_PARAMETERS) {

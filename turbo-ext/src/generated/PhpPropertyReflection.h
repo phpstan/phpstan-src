@@ -32,6 +32,7 @@ inline constexpr uint32_t readable = 18;
 inline constexpr uint32_t writable = 19;
 inline constexpr uint32_t private_ = 20;
 inline constexpr uint32_t public_ = 21;
+inline constexpr uint32_t nativeTypeForPhpDoc = 22;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -65,6 +66,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("writable", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("private", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
 	cls.property("public", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_BOOL);
+	cls.property("nativeTypeForPhpDoc", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Type\\Type");
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -95,40 +97,42 @@ inline constexpr char strings[] =
 	"writable\0" /* 439 */
 	"private\0" /* 448 */
 	"public\0" /* 456 */
-	"__construct\0" /* 463 */
-	"\0" /* 475 */
-	"getName\0" /* 476 */
-	"getDeclaringClass\0" /* 484 */
-	"getDeclaringTrait\0" /* 502 */
-	"getDocComment\0" /* 520 */
-	"isStatic\0" /* 534 */
-	"isPrivate\0" /* 543 */
-	"isPublic\0" /* 553 */
-	"isReadOnly\0" /* 562 */
-	"getReadableType\0" /* 573 */
-	"getWritableType\0" /* 589 */
-	"canChangeTypeAfterAssignment\0" /* 605 */
-	"isPromoted\0" /* 634 */
-	"hasPhpDocType\0" /* 645 */
-	"getPhpDocType\0" /* 659 */
-	"hasNativeType\0" /* 673 */
-	"getNativeType\0" /* 687 */
-	"isReadable\0" /* 701 */
-	"isWritable\0" /* 712 */
-	"getDeprecatedDescription\0" /* 723 */
-	"PHPStan\\TrinaryLogic\0" /* 748 */
-	"getNativeReflection\0" /* 769 */
-	"isAbstract\0" /* 789 */
-	"isFinalByKeyword\0" /* 800 */
-	"isVirtual\0" /* 817 */
-	"hookType\0" /* 827 */
-	"hasHook\0" /* 836 */
-	"isHooked\0" /* 844 */
-	"isProtectedSet\0" /* 853 */
-	"isPrivateSet\0" /* 868 */
-	"getAttributes\0" /* 881 */
-	"isDummy\0" /* 895 */
-	"getResolvedPhpDoc"; /* 903 */
+	"nativeTypeForPhpDoc\0" /* 463 */
+	"null\0" /* 483 */
+	"__construct\0" /* 488 */
+	"\0" /* 500 */
+	"getName\0" /* 501 */
+	"getDeclaringClass\0" /* 509 */
+	"getDeclaringTrait\0" /* 527 */
+	"getDocComment\0" /* 545 */
+	"isStatic\0" /* 559 */
+	"isPrivate\0" /* 568 */
+	"isPublic\0" /* 578 */
+	"isReadOnly\0" /* 587 */
+	"getReadableType\0" /* 598 */
+	"getWritableType\0" /* 614 */
+	"canChangeTypeAfterAssignment\0" /* 630 */
+	"isPromoted\0" /* 659 */
+	"hasPhpDocType\0" /* 670 */
+	"getPhpDocType\0" /* 684 */
+	"hasNativeType\0" /* 698 */
+	"getNativeType\0" /* 712 */
+	"isReadable\0" /* 726 */
+	"isWritable\0" /* 737 */
+	"getDeprecatedDescription\0" /* 748 */
+	"PHPStan\\TrinaryLogic\0" /* 773 */
+	"getNativeReflection\0" /* 794 */
+	"isAbstract\0" /* 814 */
+	"isFinalByKeyword\0" /* 825 */
+	"isVirtual\0" /* 842 */
+	"hookType\0" /* 852 */
+	"hasHook\0" /* 861 */
+	"isHooked\0" /* 869 */
+	"isProtectedSet\0" /* 878 */
+	"isPrivateSet\0" /* 893 */
+	"getAttributes\0" /* 906 */
+	"isDummy\0" /* 920 */
+	"getResolvedPhpDoc"; /* 928 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 15), /* __construct $declaringClass */
 	reg::packed(50, MAY_BE_NULL, 15), /* __construct $declaringTrait */
@@ -150,87 +154,88 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(439, MAY_BE_BOOL), /* __construct $writable */
 	reg::packed(448, MAY_BE_BOOL), /* __construct $private */
 	reg::packed(456, MAY_BE_BOOL), /* __construct $public */
-	reg::packed(475, MAY_BE_STRING), /* getName return */
-	reg::packed(475, 0, 15), /* getDeclaringClass return */
-	reg::packed(475, MAY_BE_NULL, 15), /* getDeclaringTrait return */
-	reg::packed(475, MAY_BE_NULL | MAY_BE_STRING), /* getDocComment return */
-	reg::packed(475, MAY_BE_BOOL), /* isStatic return */
-	reg::packed(475, MAY_BE_BOOL), /* isPrivate return */
-	reg::packed(475, MAY_BE_BOOL), /* isPublic return */
-	reg::packed(475, MAY_BE_BOOL), /* isReadOnly return */
-	reg::packed(475, MAY_BE_BOOL), /* isReadOnlyByPhpDoc return */
-	reg::packed(475, 0, 76), /* getReadableType return */
-	reg::packed(475, 0, 76), /* getWritableType return */
-	reg::packed(475, MAY_BE_BOOL), /* canChangeTypeAfterAssignment return */
-	reg::packed(475, MAY_BE_BOOL), /* isPromoted return */
-	reg::packed(475, MAY_BE_BOOL), /* hasPhpDocType return */
-	reg::packed(475, 0, 76), /* getPhpDocType return */
-	reg::packed(475, MAY_BE_BOOL), /* hasNativeType return */
-	reg::packed(475, 0, 76), /* getNativeType return */
-	reg::packed(475, MAY_BE_BOOL), /* isReadable return */
-	reg::packed(475, MAY_BE_BOOL), /* isWritable return */
-	reg::packed(475, MAY_BE_NULL | MAY_BE_STRING), /* getDeprecatedDescription return */
-	reg::packed(475, 0, 748), /* isDeprecated return */
-	reg::packed(475, 0, 748), /* isInternal return */
-	reg::packed(475, MAY_BE_BOOL), /* isAllowedPrivateMutation return */
-	reg::packed(475, 0, 143), /* getNativeReflection return */
-	reg::packed(475, 0, 748), /* isAbstract return */
-	reg::packed(475, 0, 748), /* isFinalByKeyword return */
-	reg::packed(475, 0, 748), /* isFinal return */
-	reg::packed(475, 0, 748), /* isVirtual return */
-	reg::packed(827, MAY_BE_STRING), /* hasHook $hookType */
-	reg::packed(475, MAY_BE_BOOL), /* hasHook return */
-	reg::packed(475, MAY_BE_BOOL), /* isHooked return */
-	reg::packed(827, MAY_BE_STRING), /* getHook $hookType */
-	reg::packed(475, 0, 214), /* getHook return */
-	reg::packed(475, MAY_BE_BOOL), /* isProtectedSet return */
-	reg::packed(475, MAY_BE_BOOL), /* isPrivateSet return */
-	reg::packed(475, MAY_BE_ARRAY), /* getAttributes return */
-	reg::packed(475, 0, 748), /* isDummy return */
-	reg::packed(475, MAY_BE_NULL, 286), /* getResolvedPhpDoc return */
+	reg::packed(463, MAY_BE_NULL, 76, false, false, 483), /* __construct $nativeTypeForPhpDoc */
+	reg::packed(500, MAY_BE_STRING), /* getName return */
+	reg::packed(500, 0, 15), /* getDeclaringClass return */
+	reg::packed(500, MAY_BE_NULL, 15), /* getDeclaringTrait return */
+	reg::packed(500, MAY_BE_NULL | MAY_BE_STRING), /* getDocComment return */
+	reg::packed(500, MAY_BE_BOOL), /* isStatic return */
+	reg::packed(500, MAY_BE_BOOL), /* isPrivate return */
+	reg::packed(500, MAY_BE_BOOL), /* isPublic return */
+	reg::packed(500, MAY_BE_BOOL), /* isReadOnly return */
+	reg::packed(500, MAY_BE_BOOL), /* isReadOnlyByPhpDoc return */
+	reg::packed(500, 0, 76), /* getReadableType return */
+	reg::packed(500, 0, 76), /* getWritableType return */
+	reg::packed(500, MAY_BE_BOOL), /* canChangeTypeAfterAssignment return */
+	reg::packed(500, MAY_BE_BOOL), /* isPromoted return */
+	reg::packed(500, MAY_BE_BOOL), /* hasPhpDocType return */
+	reg::packed(500, 0, 76), /* getPhpDocType return */
+	reg::packed(500, MAY_BE_BOOL), /* hasNativeType return */
+	reg::packed(500, 0, 76), /* getNativeType return */
+	reg::packed(500, MAY_BE_BOOL), /* isReadable return */
+	reg::packed(500, MAY_BE_BOOL), /* isWritable return */
+	reg::packed(500, MAY_BE_NULL | MAY_BE_STRING), /* getDeprecatedDescription return */
+	reg::packed(500, 0, 773), /* isDeprecated return */
+	reg::packed(500, 0, 773), /* isInternal return */
+	reg::packed(500, MAY_BE_BOOL), /* isAllowedPrivateMutation return */
+	reg::packed(500, 0, 143), /* getNativeReflection return */
+	reg::packed(500, 0, 773), /* isAbstract return */
+	reg::packed(500, 0, 773), /* isFinalByKeyword return */
+	reg::packed(500, 0, 773), /* isFinal return */
+	reg::packed(500, 0, 773), /* isVirtual return */
+	reg::packed(852, MAY_BE_STRING), /* hasHook $hookType */
+	reg::packed(500, MAY_BE_BOOL), /* hasHook return */
+	reg::packed(500, MAY_BE_BOOL), /* isHooked return */
+	reg::packed(852, MAY_BE_STRING), /* getHook $hookType */
+	reg::packed(500, 0, 214), /* getHook return */
+	reg::packed(500, MAY_BE_BOOL), /* isProtectedSet return */
+	reg::packed(500, MAY_BE_BOOL), /* isPrivateSet return */
+	reg::packed(500, MAY_BE_ARRAY), /* getAttributes return */
+	reg::packed(500, 0, 773), /* isDummy return */
+	reg::packed(500, MAY_BE_NULL, 286), /* getResolvedPhpDoc return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 463 /* __construct */, 20, 0, 20, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getName = { { 476 /* getName */, 0, 20, 0, 20, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDeclaringClass = { { 484 /* getDeclaringClass */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDeclaringTrait = { { 502 /* getDeclaringTrait */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDocComment = { { 520 /* getDocComment */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isStatic = { { 534 /* isStatic */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isPrivate = { { 543 /* isPrivate */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isPublic = { { 553 /* isPublic */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isReadOnly = { { 562 /* isReadOnly */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isReadOnlyByPhpDoc = { { 367 /* isReadOnlyByPhpDoc */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReadableType = { { 573 /* getReadableType */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getWritableType = { { 589 /* getWritableType */, 0, 30, 0, 30, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig canChangeTypeAfterAssignment = { { 605 /* canChangeTypeAfterAssignment */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isPromoted = { { 634 /* isPromoted */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasPhpDocType = { { 645 /* hasPhpDocType */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getPhpDocType = { { 659 /* getPhpDocType */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasNativeType = { { 673 /* hasNativeType */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNativeType = { { 687 /* getNativeType */, 0, 36, 0, 36, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isReadable = { { 701 /* isReadable */, 0, 37, 0, 37, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isWritable = { { 712 /* isWritable */, 0, 38, 0, 38, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getDeprecatedDescription = { { 723 /* getDeprecatedDescription */, 0, 39, 0, 39, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isDeprecated = { { 343 /* isDeprecated */, 0, 40, 0, 40, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isInternal = { { 356 /* isInternal */, 0, 41, 0, 41, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isAllowedPrivateMutation = { { 386 /* isAllowedPrivateMutation */, 0, 42, 0, 42, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNativeReflection = { { 769 /* getNativeReflection */, 0, 43, 0, 43, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isAbstract = { { 789 /* isAbstract */, 0, 44, 0, 44, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isFinalByKeyword = { { 800 /* isFinalByKeyword */, 0, 45, 0, 45, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isFinal = { { 422 /* isFinal */, 0, 46, 0, 46, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isVirtual = { { 817 /* isVirtual */, 0, 47, 0, 47, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasHook = { { 836 /* hasHook */, 1, 48, 1, 49, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isHooked = { { 844 /* isHooked */, 0, 50, 0, 50, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getHook = { { 206 /* getHook */, 1, 51, 1, 52, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isProtectedSet = { { 853 /* isProtectedSet */, 0, 53, 0, 53, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isPrivateSet = { { 868 /* isPrivateSet */, 0, 54, 0, 54, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getAttributes = { { 881 /* getAttributes */, 0, 55, 0, 55, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isDummy = { { 895 /* isDummy */, 0, 56, 0, 56, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getResolvedPhpDoc = { { 903 /* getResolvedPhpDoc */, 0, 57, 0, 57, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 488 /* __construct */, 20, 0, 21, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getName = { { 501 /* getName */, 0, 21, 0, 21, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getDeclaringClass = { { 509 /* getDeclaringClass */, 0, 22, 0, 22, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getDeclaringTrait = { { 527 /* getDeclaringTrait */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getDocComment = { { 545 /* getDocComment */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isStatic = { { 559 /* isStatic */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isPrivate = { { 568 /* isPrivate */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isPublic = { { 578 /* isPublic */, 0, 27, 0, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isReadOnly = { { 587 /* isReadOnly */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isReadOnlyByPhpDoc = { { 367 /* isReadOnlyByPhpDoc */, 0, 29, 0, 29, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReadableType = { { 598 /* getReadableType */, 0, 30, 0, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getWritableType = { { 614 /* getWritableType */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig canChangeTypeAfterAssignment = { { 630 /* canChangeTypeAfterAssignment */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isPromoted = { { 659 /* isPromoted */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasPhpDocType = { { 670 /* hasPhpDocType */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getPhpDocType = { { 684 /* getPhpDocType */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasNativeType = { { 698 /* hasNativeType */, 0, 36, 0, 36, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNativeType = { { 712 /* getNativeType */, 0, 37, 0, 37, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isReadable = { { 726 /* isReadable */, 0, 38, 0, 38, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isWritable = { { 737 /* isWritable */, 0, 39, 0, 39, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getDeprecatedDescription = { { 748 /* getDeprecatedDescription */, 0, 40, 0, 40, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isDeprecated = { { 343 /* isDeprecated */, 0, 41, 0, 41, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isInternal = { { 356 /* isInternal */, 0, 42, 0, 42, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isAllowedPrivateMutation = { { 386 /* isAllowedPrivateMutation */, 0, 43, 0, 43, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNativeReflection = { { 794 /* getNativeReflection */, 0, 44, 0, 44, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isAbstract = { { 814 /* isAbstract */, 0, 45, 0, 45, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isFinalByKeyword = { { 825 /* isFinalByKeyword */, 0, 46, 0, 46, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isFinal = { { 422 /* isFinal */, 0, 47, 0, 47, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isVirtual = { { 842 /* isVirtual */, 0, 48, 0, 48, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasHook = { { 861 /* hasHook */, 1, 49, 1, 50, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isHooked = { { 869 /* isHooked */, 0, 51, 0, 51, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getHook = { { 206 /* getHook */, 1, 52, 1, 53, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isProtectedSet = { { 878 /* isProtectedSet */, 0, 54, 0, 54, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isPrivateSet = { { 893 /* isPrivateSet */, 0, 55, 0, 55, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getAttributes = { { 906 /* getAttributes */, 0, 56, 0, 56, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isDummy = { { 920 /* isDummy */, 0, 57, 0, 57, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getResolvedPhpDoc = { { 928 /* getResolvedPhpDoc */, 0, 58, 0, 58, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::PhpPropertyReflection

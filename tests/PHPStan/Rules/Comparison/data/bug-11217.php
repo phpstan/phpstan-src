@@ -30,3 +30,15 @@ function compareBoolean(bool $value): void
 	$res = Issue11217::A < $value;
 	$res = $value > Issue11217::A;
 }
+
+/** @property Issue11217::A $foo */
+class Issue11217NarrowedProperty
+{
+	public Issue11217 $foo;
+}
+
+function compareNarrowedProperty(Issue11217NarrowedProperty $test): void
+{
+	$res = Issue11217::A > $test->foo;
+	$res = Issue11217::A < $test->foo;
+}

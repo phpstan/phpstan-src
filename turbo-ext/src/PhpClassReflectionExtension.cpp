@@ -1149,18 +1149,21 @@ public:
 		if (UNEXPECTED(annotationReadableType.isUndef())) return zv::Val();
 		bool canRead = callBool(scope, PT_LC("canreadproperty"), 1, nativeProperty.raw(), ok);
 		if (UNEXPECTED(!ok)) return zv::Val();
-		bool widenToMixed = !canRead;
-		if (!widenToMixed) {
+		zv::Val nativeTypeForPhpDoc = zv::Val::null();
+		if (!canRead) {
+			nativeType = mixedType();
+			if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+		} else {
 			zv::Val equals = pt_type_op(Z_OBJ_P(nativeType.raw()), PT_OP_EQUALS, 1, annotationReadableType.raw());
 			if (UNEXPECTED(equals.isUndef())) return zv::Val();
 			if (Z_TYPE_P(equals.raw()) != IS_TRUE) {
-				widenToMixed = isSuperTypeOfYes(nativeType.raw(), annotationReadableType.raw(), ok);
+				bool widenToMixed = isSuperTypeOfYes(nativeType.raw(), annotationReadableType.raw(), ok);
 				if (UNEXPECTED(!ok)) return zv::Val();
+				if (widenToMixed) {
+					nativeTypeForPhpDoc = mixedType();
+					if (UNEXPECTED(nativeTypeForPhpDoc.isUndef())) return zv::Val();
+				}
 			}
-		}
-		if (widenToMixed) {
-			nativeType = mixedType();
-			if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
 		}
 
 		zv::Val annotationDeclaringClass = call(annotationProperty.raw(), PT_LC("getdeclaringclass"));
@@ -1178,7 +1181,7 @@ public:
 		bool annotationWritable = callBool(annotationProperty.raw(), PT_LC("iswritable"), 0, NULL, ok);
 		if (UNEXPECTED(!ok)) return zv::Val();
 
-		zval annotationArgs[20];
+		zval annotationArgs[21];
 		ZVAL_COPY_VALUE(&annotationArgs[0], annotationDeclaringClass.raw());
 		ZVAL_COPY_VALUE(&annotationArgs[1], declaringTrait.raw());
 		ZVAL_COPY_VALUE(&annotationArgs[2], nativeType.raw());
@@ -1199,7 +1202,8 @@ public:
 		ZVAL_BOOL(&annotationArgs[17], annotationWritable);
 		ZVAL_FALSE(&annotationArgs[18]);
 		ZVAL_TRUE(&annotationArgs[19]);
-		return pt_php_property_reflection_new(annotationArgs);
+		ZVAL_COPY_VALUE(&annotationArgs[20], nativeTypeForPhpDoc.raw());
+		return pt_php_property_reflection_new(annotationArgs, 21);
 	}
 
 	/* count($reflection->getAttributes(<class-map class>)) > 0 */

@@ -52,6 +52,7 @@ final class PhpPropertyReflection implements ExtendedPropertyReflection
 		private bool $writable,
 		private bool $private,
 		private bool $public,
+		private ?Type $nativeTypeForPhpDoc = null,
 	)
 	{
 	}
@@ -108,8 +109,9 @@ final class PhpPropertyReflection implements ExtendedPropertyReflection
 
 	public function getReadableType(): Type
 	{
+		// An annotation can override a native property without changing its native type.
 		return $this->readableType ??= TypehintHelper::decideType(
-			$this->nativeType,
+			$this->nativeTypeForPhpDoc ?? $this->nativeType,
 			$this->readablePhpDocType,
 		);
 	}
@@ -130,7 +132,7 @@ final class PhpPropertyReflection implements ExtendedPropertyReflection
 
 		if ($this->writablePhpDocType === null || $this->writablePhpDocType instanceof NeverType) {
 			return $this->writableType = TypehintHelper::decideType(
-				$this->nativeType,
+				$this->nativeTypeForPhpDoc ?? $this->nativeType,
 				$this->readablePhpDocType,
 			);
 		}
@@ -143,7 +145,7 @@ final class PhpPropertyReflection implements ExtendedPropertyReflection
 		}
 
 		return $this->writableType = TypehintHelper::decideType(
-			$this->nativeType,
+			$this->nativeTypeForPhpDoc ?? $this->nativeType,
 			$this->writablePhpDocType,
 		);
 	}

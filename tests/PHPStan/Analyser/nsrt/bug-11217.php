@@ -59,3 +59,34 @@ function compareBoolean(bool $value): void
 	assertNativeType('false', Foo::A < $value);
 	assertNativeType('false', $value > Foo::A);
 }
+
+/** @property Foo::A $foo */
+class NarrowedProperty
+{
+	public Foo $foo;
+}
+
+function compareNarrowedProperty(NarrowedProperty $test): void
+{
+	assertType('Bug11217\Foo::A', $test->foo);
+	assertNativeType('Bug11217\Foo', $test->foo);
+	assertNativeType('false', Foo::A > $test->foo);
+	assertNativeType('false', Foo::A < $test->foo);
+}
+
+/** @property Foo::A $foo */
+class InaccessibleProperty
+{
+	protected Foo $foo;
+
+	public function __get(string $name): mixed
+	{
+		return null;
+	}
+}
+
+function compareInaccessibleProperty(InaccessibleProperty $test): void
+{
+	assertType('Bug11217\Foo::A', $test->foo);
+	assertNativeType('mixed', $test->foo);
+}

@@ -376,7 +376,7 @@ $pcreClasses = [
 ];
 $pcreMembers = [
 	'fromTrait', 'traitMethod', 'aliasedMethod', 'renamedMethod', 'deprecatedProperty',
-	'internalProperty', 'attributed', 'inferredFromConstructor', 'publicButPrivate',
+	'internalProperty', 'attributed', 'annotatedNullable', 'inferredFromConstructor', 'publicButPrivate',
 	'publicButProtected', 'promoted', 'promotedProtected', 'hooked', 'rich', 'fluent',
 	'fromInterface', 'magicRead', 'magicWrite', 'magicMethod', 'withClosureThis',
 	'__construct', '__get', '__call', 'name', 'value', 'cases', 'from', 'tryFrom',

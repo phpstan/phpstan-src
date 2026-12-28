@@ -182,6 +182,14 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 				'Comparison operation ">" between bool and Issue11217::A is always false.',
 				31,
 			],
+			[
+				'Comparison operation ">" between Issue11217::A and Issue11217::A is always false.',
+				42,
+			],
+			[
+				'Comparison operation "<" between Issue11217::A and Issue11217::A is always false.',
+				43,
+			],
 		]);
 	}
 
@@ -205,6 +213,14 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 			[
 				'Comparison operation ">" between bool and Issue11217::A is always false.',
 				31,
+			],
+			[
+				'Comparison operation ">" between Issue11217::A and Issue11217::A is always false.',
+				42,
+			],
+			[
+				'Comparison operation "<" between Issue11217::A and Issue11217::A is always false.',
+				43,
 			],
 		]);
 	}

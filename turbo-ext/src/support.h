@@ -2585,8 +2585,8 @@ zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_o
 zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object *expr);
 /* $scope->assignNarrowedFrom($variableName, $assignedExpr); UNDEF = pending exception */
 zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr);
-/* $scope->assignVariableCopy($variableName, $assignedVariableName) */
-zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *variableName, zend_string *assignedVariableName);
+/* $scope->assignValueCopy($expr, $assignedExpr) */
+zv::Val pt_mutating_scope_assign_value_copy(zend_object *scope, zval *expr, zval *assignedExpr);
 /* $scope->assignForeachValueId($variableName, $valueId) */
 zv::Val pt_mutating_scope_assign_foreach_value_id(zend_object *scope, zend_string *variableName, zend_long valueId);
 /* $scope->getVariableValueId($variableName), 0 for null; false = pending exception */

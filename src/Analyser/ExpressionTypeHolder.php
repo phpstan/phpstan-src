@@ -19,7 +19,7 @@ final class ExpressionTypeHolder
 
 	/**
 	 * @param Type|null $narrowedFrom The type of the value the expression held before narrowing refined it into $type, null when $type is that value's own type.
-	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Only a certainly defined variable has one. Never comparable between scopes, see MutatingScope::describeSharedValues(), except for the negative IDs of createForeachValueId().
+	 * @param int|null $valueId Shared by the variables and properties of one scope that hold the same value, null when no other one is known to hold it. Only a certainly defined one has it. Never comparable between scopes, see MutatingScope::describeSharedValues(), except for the negative IDs of createForeachValueId().
 	 */
 	public function __construct(
 		private readonly Expr $expr,

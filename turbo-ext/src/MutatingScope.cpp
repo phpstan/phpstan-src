@@ -3038,7 +3038,7 @@ public:
 			if (!addVariablesOfExpressionKey(roots, key)) return zv::Val::null();
 		}
 
-		/* a statement narrowing one of the variables that hold the same value
+		/* a statement narrowing one of the expressions that hold the same value
 		 * narrows the others too, so it differs in effect even when it mentions
 		 * only one whose own state is the same */
 		{
@@ -3046,11 +3046,11 @@ public:
 			if (UNEXPECTED(!describeSharedValues(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), ourSharedValues))) return zv::Val();
 			if (UNEXPECTED(!describeSharedValues(Z_ARRVAL_P(other.slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), theirSharedValues))) return zv::Val();
 			for (auto entry : ourSharedValues.arrRef()) {
-				addSharedValueRoots(roots, entry, zend_hash_find(theirSharedValues.table(), entry.stringKey()));
+				if (!addSharedValueRoots(roots, entry, zend_hash_find(theirSharedValues.table(), entry.stringKey()))) return zv::Val::null();
 			}
 			for (auto entry : theirSharedValues.arrRef()) {
 				if (zend_hash_find(ourSharedValues.table(), entry.stringKey()) != NULL) continue;
-				addSharedValueRoots(roots, entry, NULL);
+				if (!addSharedValueRoots(roots, entry, NULL)) return zv::Val::null();
 			}
 		}
 
@@ -3062,9 +3062,18 @@ public:
 		return zv::Val(std::move(keys));
 	}
 
-	/* getDifferingVariableRoots()' step for one variable that shares its value
-	 * in either scope */
-	static void addSharedValueRoots(zv::Arr &roots, const zv::ArrayEntry &entry, zval *theirDescription)
+	/* (twin getRootVariableOfSharingKey()): the length of the variable name
+	 * after the `$` of a key with a value ID, 0 for a static property */
+	static size_t sharingKeyRootLength(const char *key, size_t length)
+	{
+		if (length == 0 || key[0] != '$') return 0;
+		const char *end = zend_memnstr(key, "->", 2, key + length);
+		return (end == NULL ? length : (size_t) (end - key)) - 1;
+	}
+
+	/* getDifferingVariableRoots()' step for one expression that shares its
+	 * value in either scope; false when it has no variable root */
+	[[nodiscard]] static bool addSharedValueRoots(zv::Arr &roots, const zv::ArrayEntry &entry, zval *theirDescription)
 	{
 		zend_string *key = entry.stringKey();
 		zend_string *description = entry.value().asString();
@@ -3076,16 +3085,20 @@ public:
 			while (start < end) {
 				const char *separator = (const char *) memchr(start, ' ', end - start);
 				if (separator == NULL) separator = end;
-				if (separator > start && zend_symtable_str_find(roots.table(), start + 1, separator - start - 1) != NULL) {
+				size_t rootLength = sharingKeyRootLength(start, separator - start);
+				if (rootLength > 0 && zend_symtable_str_find(roots.table(), start + 1, rootLength) != NULL) {
 					differs = true;
 					break;
 				}
 				start = separator + 1;
 			}
-			if (!differs) return;
+			if (!differs) return true;
 		}
-		zv::Str root = zv::Str::adopt(zend_string_init(ZSTR_VAL(key) + 1, ZSTR_LEN(key) - 1, 0));
+		size_t rootLength = sharingKeyRootLength(ZSTR_VAL(key), ZSTR_LEN(key));
+		if (rootLength == 0) return false;
+		zv::Str root = zv::Str::adopt(zend_string_init(ZSTR_VAL(key) + 1, rootLength, 0));
 		roots.set(root.get(), zv::Val::boolean(true));
+		return true;
 	}
 
 	/* The variables spelled by the guards of the conditional expressions
@@ -8334,23 +8347,30 @@ public:
 		return writeScopeTable(scopeObject, tableSlot, name, len, exprString, ownedHolder.raw());
 	}
 
-	/* (twin assignVariableCopy()) — $variableName, just assigned the value of
-	 * $assignedVariableName, holds the same value until either is written */
-	zv::Val assignVariableCopy(zend_string *variableName, zend_string *assignedVariableName)
+	/* (twin assignValueCopy()) — $expr, just assigned the value of
+	 * $assignedExpr, holds the same value until either is written. A property
+	 * can change without the scope noticing, so every read of it gets a new ID:
+	 * variables with the same ID always hold the same value. */
+	zv::Val assignValueCopy(zval *expr, zval *assignedExpr)
 	{
 		static const struct { uint32_t slot; const char *name; size_t len; } tables[2] = {
 			{ PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes") },
 			{ PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes") },
 		};
-		zv::Str keys[2] = {
-			zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName))),
-			zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(assignedVariableName), ZSTR_LEN(assignedVariableName))),
-		};
+		zval *exprs[2] = { expr, assignedExpr };
+		zv::Val keyValues[2];
+		zend_string *keys[2];
+		for (int i = 0; i < 2; i++) {
+			keyValues[i] = thisGetNodeKey(exprs[i]);
+			if (UNEXPECTED(keyValues[i].isUndef())) return zv::Val();
+			keys[i] = keyString(keyValues[i]);
+			if (UNEXPECTED(keys[i] == NULL)) return zv::Val();
+		}
 		zv::Val holders[2][2];
 		for (int i = 0; i < 2; i++) {
 			for (int j = 0; j < 2; j++) {
 				if (UNEXPECTED(!requireSlot(tables[j].slot, tables[j].name))) return zv::Val();
-				zval *holder = zend_symtable_find(Z_ARRVAL_P(slot(tables[j].slot).deref().raw()), keys[i].get());
+				zval *holder = zend_symtable_find(Z_ARRVAL_P(slot(tables[j].slot).deref().raw()), keys[i]);
 				if (holder == NULL) return self_();
 				holders[i][j] = zv::Val::copyOf(zv::Ref(holder).deref());
 			}
@@ -8359,18 +8379,20 @@ public:
 			if (certainty != PT_TRI_YES) return self_();
 		}
 
-		zend_long valueId;
-		if (UNEXPECTED(!holderValueId(holders[1][0].ref(), valueId))) return zv::Val();
+		zend_long valueId = 0;
+		bool isVariable;
+		if (UNEXPECTED(!isInstance(zv::Ref(assignedExpr), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+		if (isVariable && UNEXPECTED(!holderValueId(holders[1][0].ref(), valueId))) return zv::Val();
 		if (valueId == 0) valueId = pt_holder_create_value_id();
 		zv::Val scope = openSpecificationScope();
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		zend_object *scopeObject = requireObject(scope, "assignVariableCopy");
+		zend_object *scopeObject = requireObject(scope, "assignValueCopy");
 		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
 		for (int i = 0; i < 2; i++) {
 			for (int j = 0; j < 2; j++) {
 				zv::Val holder = holderWithValueId(holders[i][j].ref(), valueId);
 				if (UNEXPECTED(holder.isUndef())) return zv::Val();
-				if (UNEXPECTED(!writeScopeTable(scopeObject, tables[j].slot, tables[j].name, tables[j].len, keys[i].get(), holder.raw()))) return zv::Val();
+				if (UNEXPECTED(!writeScopeTable(scopeObject, tables[j].slot, tables[j].name, tables[j].len, keys[i], holder.raw()))) return zv::Val();
 			}
 		}
 
@@ -9585,20 +9607,20 @@ public:
 		return scope;
 	}
 
-	/* [$scope, $changedExpressions] = $scope->narrowVariablesHoldingSameValue($this, $changedExpressions);
+	/* [$scope, $changedExpressions] = $scope->narrowExpressionsHoldingSameValue($this, $changedExpressions);
 	 * false = pending exception */
 	[[nodiscard]] bool narrowCopiesAfterBatch(zv::Val &scope, zv::Val &changed)
 	{
 		if (zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) == 0) return true;
 		zv::Args args{self, changed.raw()};
-		zv::Val narrowed = otherPrivate(Z_OBJ_P(scope.raw()), PT_LC("narrowvariablesholdingsamevalue"), 2, args, [&](MutatingScope &other) {
-			return other.narrowVariablesHoldingSameValue(self, changed.raw());
+		zv::Val narrowed = otherPrivate(Z_OBJ_P(scope.raw()), PT_LC("narrowexpressionsholdingsamevalue"), 2, args, [&](MutatingScope &other) {
+			return other.narrowExpressionsHoldingSameValue(self, changed.raw());
 		});
 		return unpackBatch(narrowed, scope, changed);
 	}
 
-	/* (twin) narrowVariablesHoldingSameValue(): [$scope, $changedExpressions] */
-	zv::Val narrowVariablesHoldingSameValue(zend_object *before, zval *changedExpressions)
+	/* (twin) narrowExpressionsHoldingSameValue(): [$scope, $changedExpressions] */
+	zv::Val narrowExpressionsHoldingSameValue(zend_object *before, zval *changedExpressions)
 	{
 		zv::Arr pair = zv::Arr::create(2);
 		zv::Val scope = self_();
@@ -15982,11 +16004,11 @@ zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *
 	return pt_type_call(scope, PT_LC("assignnarrowedfrom"), 2, argv);
 }
 
-zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *variableName, zend_string *assignedVariableName)
+zv::Val pt_mutating_scope_assign_value_copy(zend_object *scope, zval *expr, zval *assignedExpr)
 {
-	if (PT_MS_INHERITS(scope, "assignvariablecopy")) return MutatingScope(scope).assignVariableCopy(variableName, assignedVariableName);
-	zv::Args argv{variableName, assignedVariableName};
-	return pt_type_call(scope, PT_LC("assignvariablecopy"), 2, argv);
+	if (PT_MS_INHERITS(scope, "assignvaluecopy")) return MutatingScope(scope).assignValueCopy(expr, assignedExpr);
+	zv::Args argv{expr, assignedExpr};
+	return pt_type_call(scope, PT_LC("assignvaluecopy"), 2, argv);
 }
 
 zv::Val pt_mutating_scope_assign_foreach_value_id(zend_object *scope, zend_string *variableName, zend_long valueId)
@@ -17135,7 +17157,7 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 
 	cls.method(sigs::assignObjectAlias, msAssignObjectAlias);
 
-	cls.method<&MutatingScope::assignVariableCopy, zp::Str, zp::Str>(sigs::assignVariableCopy);
+	cls.method<&MutatingScope::assignValueCopy, zp::Obj, zp::Obj>(sigs::assignValueCopy);
 
 	cls.method(sigs::assignForeachValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_string *variableName;

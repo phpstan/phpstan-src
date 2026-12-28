@@ -153,6 +153,7 @@ use function str_contains;
 use function str_starts_with;
 use function strcmp;
 use function strlen;
+use function strpos;
 use function strtolower;
 use function substr;
 use function uksort;
@@ -1469,7 +1470,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 		}
 
-		// a statement narrowing one of the variables that hold the same value
+		// a statement narrowing one of the expressions that hold the same value
 		// narrows the others too, so it differs in effect even when it mentions
 		// only one whose own state is the same
 		$ourSharedValues = self::describeSharedValues($this->expressionTypes);
@@ -1478,7 +1479,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if (($ourSharedValues[$key] ?? null) === ($theirSharedValues[$key] ?? null)) {
 				$differs = false;
 				foreach (explode(' ', $description) as $sharingKey) {
-					if (isset($roots[substr($sharingKey, 1)])) {
+					$variable = self::getRootVariableOfSharingKey($sharingKey);
+					if ($variable !== null && isset($roots[$variable])) {
 						$differs = true;
 						break;
 					}
@@ -1487,10 +1489,25 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue;
 				}
 			}
-			$roots[substr($key, 1)] = true;
+			$variable = self::getRootVariableOfSharingKey($key);
+			if ($variable === null) {
+				return null;
+			}
+			$roots[$variable] = true;
 		}
 
 		return array_keys($roots);
+	}
+
+	/** The variable in the key of an expression with a value ID, null for a static property. */
+	private static function getRootVariableOfSharingKey(string $key): ?string
+	{
+		if ($key[0] !== '$') {
+			return null;
+		}
+		$end = strpos($key, '->');
+
+		return $end === false ? substr($key, 1) : substr($key, 1, $end - 1);
 	}
 
 	/**
@@ -4315,13 +4332,16 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
-	 * Remembers that $variableName, just assigned the value of $assignedVariableName,
-	 * holds the same value until either of them is written.
+	 * Remembers that $expr, just assigned the value of $assignedExpr, holds the
+	 * same value until either of them is written. Each is a variable or a property.
+	 *
+	 * A property can change without the scope noticing, so every read of it gets
+	 * a new ID: variables with the same ID always hold the same value.
 	 */
-	public function assignVariableCopy(string $variableName, string $assignedVariableName): self
+	public function assignValueCopy(Expr $expr, Expr $assignedExpr): self
 	{
-		$exprString = '$' . $variableName;
-		$assignedExprString = '$' . $assignedVariableName;
+		$exprString = $this->getNodeKey($expr);
+		$assignedExprString = $this->getNodeKey($assignedExpr);
 		$holders = [];
 		foreach ([$exprString, $assignedExprString] as $key) {
 			if (
@@ -4334,7 +4354,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$holders[$key] = [$this->expressionTypes[$key], $this->nativeExpressionTypes[$key]];
 		}
 
-		$valueId = $this->expressionTypes[$assignedExprString]->getValueId() ?? ExpressionTypeHolder::createValueId();
+		$valueId = $assignedExpr instanceof Variable ? $this->expressionTypes[$assignedExprString]->getValueId() : null;
+		$valueId ??= ExpressionTypeHolder::createValueId();
 		$scope = $this->openSpecificationScope();
 		foreach ($holders as $key => [$holder, $nativeHolder]) {
 			$scope->expressionTypes[$key] = $holder->withValueId($valueId);
@@ -5045,26 +5066,26 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	public function applySpecifiedTypes(SpecifiedTypes $specifiedTypes): self
 	{
 		[$scope, $changedExpressions] = $this->applySpecifiedTypesBatch($specifiedTypes);
-		[$scope, $changedExpressions] = $scope->narrowVariablesHoldingSameValue($this, $changedExpressions);
+		[$scope, $changedExpressions] = $scope->narrowExpressionsHoldingSameValue($this, $changedExpressions);
 		for ($round = 0; $changedExpressions !== [] && $round < self::RELATIONAL_FACT_ROUNDS_LIMIT; $round++) {
 			$factTypes = $scope->respecifyRelationalFacts($changedExpressions);
 			if ($factTypes === null) {
 				break;
 			}
 			[$scope, $changedExpressions] = $scope->applySpecifiedTypesBatch($factTypes);
-			[$scope, $changedExpressions] = $scope->narrowVariablesHoldingSameValue($this, $changedExpressions);
+			[$scope, $changedExpressions] = $scope->narrowExpressionsHoldingSameValue($this, $changedExpressions);
 		}
 
 		return $scope;
 	}
 
 	/**
-	 * A narrowing of one variable narrows its value, so every variable holding it.
+	 * A narrowing of one variable or property narrows its value, so every other one holding it.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $changedExpressions
-	 * @return array{static, array<string, ExpressionTypeHolder>} also $changedExpressions with the variables narrowed here
+	 * @return array{static, array<string, ExpressionTypeHolder>} also $changedExpressions with the expressions narrowed here
 	 */
-	private function narrowVariablesHoldingSameValue(self $before, array $changedExpressions): array
+	private function narrowExpressionsHoldingSameValue(self $before, array $changedExpressions): array
 	{
 		if ($changedExpressions === []) {
 			return [$this, $changedExpressions];
@@ -7779,9 +7800,9 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
-	 * For each variable that holds the same value as another one, all the
-	 * variables holding that value. Two scopes that know the same variables to be
-	 * equal give the same descriptions, whatever IDs they know the values under.
+	 * For each variable or property that holds the same value as another one, all
+	 * those holding that value. Two scopes that know the same ones to be equal
+	 * give the same descriptions, whatever IDs they know the values under.
 	 *
 	 * The ID of a value bound by a foreach is the same in every scope, and says
 	 * something about a variable that shares it with no other one, so it is a

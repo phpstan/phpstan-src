@@ -4,8 +4,9 @@
  * activation (final, extending PhpParser\NodeVisitorAbstract like the
  * original).
  *
- * Marks the target of a `$b = $a` with the name of the variable it copies
- * when the function never makes a reference to either of them.
+ * Marks the target of a `$b = $a` with the node of what it copies when the
+ * function never makes a reference to either of them. One of them can be a
+ * property.
  *
  * afterTraverse() has work to do and the native visitor table has no entry
  * for it, but the traverser calls it once per file through the engine like
@@ -61,15 +62,11 @@ public:
 		static NodeProp closureUses = PT_NODE_PROP(PT_CLASS_CLOSURE_EXPR, "uses");
 
 		if (isExactly(node, PT_CLASS_ASSIGN_EXPR)) {
-			zend_object *variable = assignVar.objectOf(node, PT_CLASS_VARIABLE);
-			if (variable != NULL) {
-				zend_string *name = variableName(variable);
-				zend_string *sourceName = getSourceName(assignExpr.of(node));
-				if (name != NULL && sourceName != NULL && !zend_string_equals_literal(sourceName, "this") && !zend_string_equals(sourceName, name)) {
-					addCopy(visitor, variable, name, sourceName);
-				}
-			} else if (bindsReference(assignVar.of(node))) {
+			zval *target = assignVar.of(node);
+			if (bindsReference(target)) {
 				addReferenced(visitor, assignExpr.of(node));
+			} else {
+				addCopy(visitor, target, getSource(assignExpr.of(node)));
 			}
 		} else if (isExactly(node, PT_CLASS_ASSIGN_REF_EXPR)) {
 			addReferenced(visitor, assignRefVar.of(node));
@@ -137,14 +134,15 @@ public:
 		if (copies != NULL && referencedNames != NULL) {
 			for (auto entry : zv::ArrRef(copies)) {
 				HashTable *copy = Z_ARRVAL_P(entry.value().raw());
-				zval *variable = zend_hash_index_find(copy, 0);
-				zval *name = zend_hash_index_find(copy, 1);
-				zval *sourceName = zend_hash_index_find(copy, 2);
-				if (zend_symtable_exists(Z_ARRVAL_P(referencedNames), Z_STR_P(name))
-					|| zend_symtable_exists(Z_ARRVAL_P(referencedNames), Z_STR_P(sourceName))) {
+				zval *target = zend_hash_index_find(copy, 0);
+				zval *rootName = zend_hash_index_find(copy, 1);
+				zval *source = zend_hash_index_find(copy, 2);
+				zval *sourceRootName = zend_hash_index_find(copy, 3);
+				if (zend_symtable_exists(Z_ARRVAL_P(referencedNames), Z_STR_P(rootName))
+					|| zend_symtable_exists(Z_ARRVAL_P(referencedNames), Z_STR_P(sourceRootName))) {
 					continue;
 				}
-				visitors::setAttribute(Z_OBJ_P(variable), pt_variable_copy_attribute_str, sourceName);
+				visitors::setAttribute(Z_OBJ_P(target), pt_variable_copy_attribute_str, source);
 			}
 		}
 		visitors::popStack(copiesStack);
@@ -183,32 +181,54 @@ private:
 		visitors::pushStack(stackOf(visitor, slots::referencedNames), &frame);
 	}
 
-	static void addCopy(zend_object *visitor, zend_object *variable, zend_string *name, zend_string *sourceName)
+	/* enterNode()'s Assign case for a target that binds no reference */
+	static void addCopy(zend_object *visitor, zval *target, zval *source)
 	{
+		if (target == NULL || Z_TYPE_P(target) != IS_OBJECT || source == NULL || Z_TYPE_P(source) != IS_OBJECT) return;
+		if (visitors::isInstanceOf(Z_OBJ_P(source), PT_CLASS_VARIABLE)) {
+			zend_string *name = variableName(Z_OBJ_P(source));
+			if (name != NULL && zend_string_equals_literal(name, "this")) return;
+		} else if (!visitors::isInstanceOf(Z_OBJ_P(target), PT_CLASS_VARIABLE)) {
+			return;
+		}
+		zend_string *rootName = getRootName(target);
+		zend_string *sourceRootName = getRootName(source);
+		if (rootName == NULL || sourceRootName == NULL || zend_string_equals(rootName, sourceRootName)) return;
+
 		zval *top = topForWrite(stackOf(visitor, slots::copies));
 		if (UNEXPECTED(top == NULL)) return;
 		zval copy;
 		zval value;
-		array_init_size(&copy, 3);
-		ZVAL_OBJ_COPY(&value, variable);
+		array_init_size(&copy, 4);
+		ZVAL_COPY(&value, target);
 		zend_hash_next_index_insert(Z_ARRVAL(copy), &value);
-		ZVAL_STR_COPY(&value, name);
+		ZVAL_STR_COPY(&value, rootName);
 		zend_hash_next_index_insert(Z_ARRVAL(copy), &value);
-		ZVAL_STR_COPY(&value, sourceName);
+		ZVAL_COPY(&value, source);
+		zend_hash_next_index_insert(Z_ARRVAL(copy), &value);
+		ZVAL_STR_COPY(&value, sourceRootName);
 		zend_hash_next_index_insert(Z_ARRVAL(copy), &value);
 		zend_hash_next_index_insert(Z_ARRVAL_P(top), &copy);
 	}
 
-	/* A reference to an array item is a reference in the array the variable holds. */
+	/* A reference to an array item is a reference in the array the variable
+	 * holds, and one to a property ends the copies of all properties of the
+	 * variable. */
 	static void addReferenced(zend_object *visitor, zval *node)
 	{
 		static NodeProp dimFetchVar = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
+		static NodeProp propertyFetchVar = PT_NODE_PROP(PT_CLASS_PROPERTY_FETCH, "var");
 
-		while (node != NULL && Z_TYPE_P(node) == IS_OBJECT && visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_ARRAY_DIM_FETCH)) {
-			node = dimFetchVar.of(Z_OBJ_P(node));
+		while (node != NULL && Z_TYPE_P(node) == IS_OBJECT) {
+			if (visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_ARRAY_DIM_FETCH)) {
+				node = dimFetchVar.of(Z_OBJ_P(node));
+			} else if (visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_PROPERTY_FETCH)) {
+				node = propertyFetchVar.of(Z_OBJ_P(node));
+			} else {
+				break;
+			}
 		}
-		if (node == NULL || Z_TYPE_P(node) != IS_OBJECT || !visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_VARIABLE)) return;
-		zend_string *name = variableName(Z_OBJ_P(node));
+		zend_string *name = getRootName(node);
 		if (name == NULL) return;
 		zval *top = topForWrite(stackOf(visitor, slots::referencedNames));
 		if (UNEXPECTED(top == NULL)) return;
@@ -217,8 +237,8 @@ private:
 		zend_symtable_update(Z_ARRVAL_P(top), name, &value);
 	}
 
-	/* The variable `$b = $c = $a` copies into each of its targets; NULL when it copies none. */
-	static zend_string *getSourceName(zval *expr)
+	/* What `$b = $c = $a` copies into each of its targets. */
+	static zval *getSource(zval *expr)
 	{
 		static NodeProp assignVar = PT_NODE_PROP(PT_CLASS_ASSIGN_EXPR, "var");
 		static NodeProp assignExpr = PT_NODE_PROP(PT_CLASS_ASSIGN_EXPR, "expr");
@@ -228,8 +248,28 @@ private:
 			&& assignVar.objectOf(Z_OBJ_P(expr), PT_CLASS_VARIABLE) != NULL) {
 			expr = assignExpr.of(Z_OBJ_P(expr));
 		}
-		if (expr == NULL || Z_TYPE_P(expr) != IS_OBJECT || !visitors::isInstanceOf(Z_OBJ_P(expr), PT_CLASS_VARIABLE)) return NULL;
-		return variableName(Z_OBJ_P(expr));
+		return expr;
+	}
+
+	/* The name of a variable or of the one a property is fetched on, an empty
+	 * string for a static property, NULL when the node is neither. */
+	static zend_string *getRootName(zval *node)
+	{
+		static NodeProp propertyFetchVar = PT_NODE_PROP(PT_CLASS_PROPERTY_FETCH, "var");
+		static NodeProp propertyFetchName = PT_NODE_PROP(PT_CLASS_PROPERTY_FETCH, "name");
+		static NodeProp staticFetchClass = PT_NODE_PROP(PT_CLASS_STATIC_PROPERTY_FETCH, "class");
+		static NodeProp staticFetchName = PT_NODE_PROP(PT_CLASS_STATIC_PROPERTY_FETCH, "name");
+
+		while (node != NULL && Z_TYPE_P(node) == IS_OBJECT
+			&& visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_PROPERTY_FETCH)
+			&& propertyFetchName.objectOf(Z_OBJ_P(node), PT_CLASS_IDENTIFIER) != NULL) {
+			node = propertyFetchVar.of(Z_OBJ_P(node));
+		}
+		if (node == NULL || Z_TYPE_P(node) != IS_OBJECT) return NULL;
+		if (visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_STATIC_PROPERTY_FETCH)) {
+			return staticFetchClass.objectOf(Z_OBJ_P(node), PT_CLASS_NAME) != NULL && staticFetchName.objectOf(Z_OBJ_P(node), PT_CLASS_VAR_LIKE_IDENTIFIER) != NULL ? ZSTR_EMPTY_ALLOC() : NULL;
+		}
+		return visitors::isInstanceOf(Z_OBJ_P(node), PT_CLASS_VARIABLE) ? variableName(Z_OBJ_P(node)) : NULL;
 	}
 
 	/* Whether destructuring into `target` makes references to items of the destructured array. */

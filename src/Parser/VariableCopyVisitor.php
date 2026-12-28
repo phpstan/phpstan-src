@@ -13,8 +13,8 @@ use function get_class;
 use function is_string;
 
 /**
- * Marks $b in `$b = $a` with the name of $a when the function never makes a
- * reference to either of them.
+ * Marks $b in `$b = $a` with the node of $a when the function never makes a
+ * reference to either of them. One of them can be a property.
  *
  * A referenced variable can be written by code that does not mention it, such
  * as a method calling a closure that captured it, so the scope would not notice
@@ -27,7 +27,7 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 
 	public const ATTRIBUTE_NAME = 'variableCopyOf';
 
-	/** @var list<list<array{Node\Expr\Variable, string, string}>> */
+	/** @var list<list<array{Node\Expr, string, Node\Expr, string}>> */
 	private array $copies = [];
 
 	/** @var list<array<string, true>> */
@@ -48,13 +48,18 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 		// called for every node, a switch is a single lookup unlike a chain of instanceof checks
 		switch (get_class($node)) {
 			case Node\Expr\Assign::class:
-				if ($node->var instanceof Node\Expr\Variable) {
-					$sourceName = self::getSourceName($node->expr);
-					if (is_string($node->var->name) && $sourceName !== null && $sourceName !== 'this' && $sourceName !== $node->var->name) {
-						$this->copies[count($this->copies) - 1][] = [$node->var, $node->var->name, $sourceName];
-					}
-				} elseif (self::bindsReference($node->var)) {
+				if (self::bindsReference($node->var)) {
 					$this->addReferenced($node->expr);
+					break;
+				}
+				$source = self::getSource($node->expr);
+				if ($source instanceof Node\Expr\Variable ? $source->name === 'this' : !$node->var instanceof Node\Expr\Variable) {
+					break;
+				}
+				$rootName = self::getRootName($node->var);
+				$sourceRootName = self::getRootName($source);
+				if ($rootName !== null && $sourceRootName !== null && $rootName !== $sourceRootName) {
+					$this->copies[count($this->copies) - 1][] = [$node->var, $rootName, $source, $sourceRootName];
 				}
 				break;
 			case Node\Expr\AssignRef::class:
@@ -139,39 +144,59 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	{
 		$copies = array_pop($this->copies) ?? [];
 		$referencedNames = array_pop($this->referencedNames) ?? [];
-		foreach ($copies as [$variable, $name, $sourceName]) {
-			if (isset($referencedNames[$name]) || isset($referencedNames[$sourceName])) {
+		foreach ($copies as [$target, $rootName, $source, $sourceRootName]) {
+			if (isset($referencedNames[$rootName]) || isset($referencedNames[$sourceRootName])) {
 				continue;
 			}
 
-			$variable->setAttribute(self::ATTRIBUTE_NAME, $sourceName);
+			$target->setAttribute(self::ATTRIBUTE_NAME, $source);
 		}
 	}
 
 	/**
-	 * The variable `$b = $c = $a` copies into each of its targets. Assigning to
+	 * What `$b = $c = $a` copies into each of its targets. Assigning to
 	 * anything but a variable can convert the value, like a typed property does.
 	 */
-	private static function getSourceName(Node\Expr $expr): ?string
+	private static function getSource(Node\Expr $expr): Node\Expr
 	{
 		while ($expr instanceof Node\Expr\Assign && $expr->var instanceof Node\Expr\Variable) {
 			$expr = $expr->expr;
 		}
 
-		return $expr instanceof Node\Expr\Variable && is_string($expr->name) ? $expr->name : null;
+		return $expr;
 	}
 
-	/** A reference to an array item is a reference in the array the variable holds. */
-	private function addReferenced(?Node $node): void
+	/**
+	 * The name of a variable or of the one a property is fetched on, an empty
+	 * string for a static property, null when the expression is neither.
+	 */
+	private static function getRootName(Node $node): ?string
 	{
-		while ($node instanceof Node\Expr\ArrayDimFetch) {
+		while ($node instanceof Node\Expr\PropertyFetch && $node->name instanceof Node\Identifier) {
 			$node = $node->var;
 		}
-		if (!$node instanceof Node\Expr\Variable || !is_string($node->name)) {
+		if ($node instanceof Node\Expr\StaticPropertyFetch) {
+			return $node->class instanceof Node\Name && $node->name instanceof Node\VarLikeIdentifier ? '' : null;
+		}
+
+		return $node instanceof Node\Expr\Variable && is_string($node->name) ? $node->name : null;
+	}
+
+	/**
+	 * A reference to an array item is a reference in the array the variable holds,
+	 * and one to a property ends the copies of all properties of the variable.
+	 */
+	private function addReferenced(?Node $node): void
+	{
+		while ($node instanceof Node\Expr\ArrayDimFetch || $node instanceof Node\Expr\PropertyFetch) {
+			$node = $node->var;
+		}
+		$rootName = $node !== null ? self::getRootName($node) : null;
+		if ($rootName === null) {
 			return;
 		}
 
-		$this->referencedNames[count($this->referencedNames) - 1][$node->name] = true;
+		$this->referencedNames[count($this->referencedNames) - 1][$rootName] = true;
 	}
 
 	/** Whether destructuring into $target makes references to items of the destructured array. */

@@ -1895,15 +1895,19 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 						$base = $base->assignVariable($name, $mixed, $mixed, $yes);
 					}
 					$names = array_keys($vars);
-					$ab = $base->assignVariableCopy('cpB', 'cpA');
-					$abc = $ab->assignVariableCopy('cpC', 'cpB');
-					$abAgain = $base->assignVariableCopy('cpA', 'cpB');
+					$ab = $base->assignValueCopy($vars['cpB'], $vars['cpA']);
+					$abc = $ab->assignValueCopy($vars['cpC'], $vars['cpB']);
+					$abAgain = $base->assignValueCopy($vars['cpA'], $vars['cpB']);
 					$bound = $base->assignForeachValueId('cpA', -20);
-					$boundCopied = $bound->assignVariableCopy('cpB', 'cpA')->assignVariableCopy('cpC', 'cpA');
+					$boundCopied = $bound->assignValueCopy($vars['cpB'], $vars['cpA'])->assignValueCopy($vars['cpC'], $vars['cpA']);
 					$boundAgain = $boundCopied->assignForeachValueId('cpA', -20);
+					$fetch = new \PhpParser\Node\Expr\PropertyFetch($vars['cpC'], new \PhpParser\Node\Identifier('cpProperty'));
+					$staticFetch = new \PhpParser\Node\Expr\StaticPropertyFetch(new \PhpParser\Node\Name\FullyQualified('CpClass'), new \PhpParser\Node\VarLikeIdentifier('cpStatic'));
+					$read = $base->assignExpression($fetch, $mixed, $mixed)->assignValueCopy($vars['cpA'], $fetch);
+					$staticRead = $base->assignExpression($staticFetch, $mixed, $mixed)->assignValueCopy($vars['cpA'], $staticFetch);
 					$scopes = [
 						'base' => $base,
-						'untracked' => $base->assignVariableCopy('cpB', 'cpNever'),
+						'untracked' => $base->assignValueCopy($vars['cpB'], new \PhpParser\Node\Expr\Variable('cpNever')),
 						'ab' => $ab,
 						'abc' => $abc,
 						'written' => $abc->assignVariable('cpB', $mixed, $mixed, $yes),
@@ -1913,8 +1917,18 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 						'merged, narrowed' => $abc->applySpecifiedTypes($specified(['$cpA' => [$vars['cpA'], $int]]))->mergeWith($abAgain),
 						'generalized' => $abc->generalizeWith($abAgain),
 						'after finally' => $abc->processFinallyScope($ab->assignVariable('cpA', $mixed, $mixed, $yes), $ab),
-						'replayed copy' => $ab->withRecordedStatementDelta($abAgain, $abAgain->assignVariableCopy('cpC', 'cpA')),
+						'replayed copy' => $ab->withRecordedStatementDelta($abAgain, $abAgain->assignValueCopy($vars['cpC'], $vars['cpA'])),
 						'replayed write' => $abc->withRecordedStatementDelta($abAgain, $abAgain->assignVariable('cpA', $string, $string, $yes)),
+						'property read' => $read,
+						'property read twice' => $read->assignValueCopy($vars['cpB'], $fetch),
+						'property read, narrowed' => $read->applySpecifiedTypes($specified(['$cpA' => [$vars['cpA'], $int]])),
+						'property narrowed' => $read->applySpecifiedTypes($specified([$sfKey($fetch) => [$fetch, $int]])),
+						'property overwritten' => $read->assignExpression($fetch, $string, $string),
+						'property written' => $ab->assignExpression($fetch, $mixed, $mixed)->assignValueCopy($fetch, $vars['cpA']),
+						'property untracked' => $base->assignValueCopy($vars['cpA'], $fetch),
+						'property read, merged' => $read->mergeWith($base),
+						'static property read' => $staticRead,
+						'static property read, narrowed' => $staticRead->applySpecifiedTypes($specified(['$cpA' => [$vars['cpA'], $int]])),
 						'bound by foreach' => $bound,
 						'bound by foreach as key' => $base->assignForeachValueId('cpA', -21),
 						'bound by foreach, copied' => $boundCopied,

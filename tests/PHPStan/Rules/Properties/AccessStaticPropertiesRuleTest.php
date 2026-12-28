@@ -442,4 +442,18 @@ class AccessStaticPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUndefinedPropertyReadTwice(): void
+	{
+		$this->analyse([__DIR__ . '/data/undefined-property-read-twice.php'], [
+			[
+				'Access to an undefined static property UndefinedPropertyReadTwice\\Foo::$undefined.',
+				36,
+			],
+			[
+				'Access to an undefined static property UndefinedPropertyReadTwice\\Foo::$undefined.',
+				37,
+			],
+		]);
+	}
+
 }

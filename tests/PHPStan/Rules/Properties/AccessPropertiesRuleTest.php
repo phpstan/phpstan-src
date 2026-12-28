@@ -1370,4 +1370,44 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testUndefinedPropertyReadTwice(): void
+	{
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$tipText = 'Learn more: <fg=cyan>https://phpstan.org/blog/solving-phpstan-access-to-undefined-property</>';
+		$this->analyse([__DIR__ . '/data/undefined-property-read-twice.php'], [
+			[
+				'Access to an undefined property object::$undefined.',
+				24,
+				$tipText,
+			],
+			[
+				'Access to an undefined property object::$undefined.',
+				25,
+				$tipText,
+			],
+			[
+				'Access to an undefined property UndefinedPropertyReadTwice\\Foo::$undefined.',
+				27,
+				$tipText,
+			],
+			[
+				'Access to an undefined property UndefinedPropertyReadTwice\\Foo::$undefined.',
+				28,
+				$tipText,
+			],
+			[
+				'Access to an undefined property UndefinedPropertyReadTwice\\Bar|UndefinedPropertyReadTwice\\Foo::$property.',
+				30,
+				$tipText,
+			],
+			[
+				'Access to an undefined property UndefinedPropertyReadTwice\\Bar|UndefinedPropertyReadTwice\\Foo::$property.',
+				31,
+				$tipText,
+			],
+		]);
+	}
+
 }

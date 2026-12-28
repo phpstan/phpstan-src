@@ -290,7 +290,10 @@ final class GenericParametersAcceptorResolver
 			if ($conditionalInference !== null) {
 				$decidedParamType = $conditionalInference->resolve($paramName, $paramType, $passedArgs, $typeMap);
 				if ($decidedParamType !== $paramType) {
-					$paramTypeMap = ConditionalParameterTypeInference::inferFromDecided($decidedParamType, $argType, $paramTypeMap);
+					// inferring from a generic callable again would leak the templates of the called function
+					if (!isset($genericCallableTypeMaps[$paramName])) {
+						$paramTypeMap = ConditionalParameterTypeInference::inferFromDecided($decidedParamType, $argType, $paramTypeMap);
+					}
 					$paramType = $decidedParamType;
 				}
 			}
@@ -402,6 +405,9 @@ final class GenericParametersAcceptorResolver
 	 * Closure<T>(T): array{boxed: list<T>}. TypeScript calls this higher order
 	 * function type inference.
 	 *
+	 * For a parameter that only happens to accept callables, like array<T> or
+	 * T|null, the argument is data and T is inferred from its type.
+	 *
 	 * Returns what each such argument infers by parameter name and the free
 	 * templates by name, renamed apart from the called function's templates
 	 * and from the ones the arguments mention.
@@ -431,7 +437,7 @@ final class GenericParametersAcceptorResolver
 			}
 
 			$paramAcceptors = $paramType->getCallableParametersAcceptors(new OutOfClassScope());
-			if (count($paramAcceptors) !== 1) {
+			if (count($paramAcceptors) !== 1 || !self::signatureReferencesTemplateTypeOf($paramAcceptors[0], $calleeTemplateTypeMap)) {
 				continue;
 			}
 
@@ -473,12 +479,18 @@ final class GenericParametersAcceptorResolver
 		$typeMaps = [];
 		$freeTemplateTypes = [];
 		foreach ($genericCallables as $paramName => [$paramType, $paramAcceptor, $argAcceptor]) {
-			$contextAcceptor = TemplateTypeHelper::resolveTemplateTypes(
+			$contextType = TemplateTypeHelper::resolveTemplateTypes(
 				$paramType,
 				new TemplateTypeMap($contextTypes),
 				TemplateTypeVarianceMap::createEmpty(),
 				TemplateTypeVariance::createContravariant(),
-			)->getCallableParametersAcceptors($scope)[0];
+			);
+			// the other arguments decided a conditional parameter type to be no callable
+			if ($contextType->isCallable()->no()) {
+				$typeMaps[$paramName] = TemplateTypeMap::createEmpty();
+				continue;
+			}
+			$contextAcceptor = $contextType->getCallableParametersAcceptors($scope)[0];
 
 			$contextParameterTypes = [];
 			foreach ($contextAcceptor->getParameters() as $i => $contextParameter) {
@@ -694,6 +706,17 @@ final class GenericParametersAcceptorResolver
 		}
 
 		return $type;
+	}
+
+	private static function signatureReferencesTemplateTypeOf(ParametersAcceptor $parametersAcceptor, TemplateTypeMap $templateTypeMap): bool
+	{
+		foreach ($parametersAcceptor->getParameters() as $parameter) {
+			if (self::referencesTemplateTypeOf($parameter->getType(), $templateTypeMap)) {
+				return true;
+			}
+		}
+
+		return self::referencesTemplateTypeOf($parametersAcceptor->getReturnType(), $templateTypeMap);
 	}
 
 	private static function referencesTemplateTypeOf(Type $type, TemplateTypeMap $templateTypeMap): bool

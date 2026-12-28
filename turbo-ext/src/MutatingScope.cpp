@@ -3024,18 +3024,18 @@ public:
 		}
 		HashTable *ourConditionals = Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw());
 		HashTable *theirConditionals = Z_ARRVAL_P(other.slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw());
-		const struct { HashTable *ours; HashTable *theirs; } conditionalTables[] = {
-			{ ourConditionals, theirConditionals },
-			{ theirConditionals, ourConditionals },
-		};
-		for (const auto &table : conditionalTables) {
-			for (auto entry : zv::TableRef(table.ours)) {
-				zval *theirHolders = findByEntryKey(table.theirs, entry);
-				if (theirHolders != NULL && Z_TYPE_P(theirHolders) != IS_NULL && areSameConditionalHolders(theirHolders, entry.value().raw())) continue;
-				zend_string *key = entryKeyString(entry, "getVariablesOfExpressionKey", "key");
-				if (UNEXPECTED(key == NULL)) return zv::Val();
-				if (!addVariablesOfExpressionKey(roots, key)) return zv::Val::null();
-			}
+		for (auto entry : zv::TableRef(ourConditionals)) {
+			zval *theirHolders = findByEntryKey(theirConditionals, entry);
+			if (theirHolders != NULL && Z_TYPE_P(theirHolders) != IS_NULL && areSameConditionalHolders(theirHolders, entry.value().raw())) continue;
+			zend_string *key = entryKeyString(entry, "getVariablesOfExpressionKey", "key");
+			if (UNEXPECTED(key == NULL)) return zv::Val();
+			if (!addVariablesOfExpressionKey(roots, key)) return zv::Val::null();
+		}
+		for (auto entry : zv::TableRef(theirConditionals)) {
+			if (issetByEntryKey(ourConditionals, entry)) continue;
+			zend_string *key = entryKeyString(entry, "getVariablesOfExpressionKey", "key");
+			if (UNEXPECTED(key == NULL)) return zv::Val();
+			if (!addVariablesOfExpressionKey(roots, key)) return zv::Val::null();
 		}
 
 		/* a statement narrowing one of the variables that hold the same value

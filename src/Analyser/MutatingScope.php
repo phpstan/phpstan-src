@@ -1445,22 +1445,29 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				}
 			}
 		}
-		$conditionalTables = [
-			[$this->conditionalExpressions, $other->conditionalExpressions],
-			[$other->conditionalExpressions, $this->conditionalExpressions],
-		];
-		foreach ($conditionalTables as [$ours, $theirs]) {
-			foreach ($ours as $key => $holders) {
-				if (isset($theirs[$key]) && self::areSameConditionalHolders($theirs[$key], $holders)) {
-					continue;
-				}
-				$variables = self::getVariablesOfExpressionKey($key);
-				if ($variables === null) {
-					return null;
-				}
-				foreach ($variables as $variable) {
-					$roots[$variable] = true;
-				}
+		foreach ($this->conditionalExpressions as $key => $holders) {
+			$theirHolders = $other->conditionalExpressions[$key] ?? null;
+			if ($theirHolders !== null && ($theirHolders === $holders || self::areSameConditionalHolders($theirHolders, $holders))) {
+				continue;
+			}
+			$variables = self::getVariablesOfExpressionKey($key);
+			if ($variables === null) {
+				return null;
+			}
+			foreach ($variables as $variable) {
+				$roots[$variable] = true;
+			}
+		}
+		foreach (array_keys($other->conditionalExpressions) as $key) {
+			if (isset($this->conditionalExpressions[$key])) {
+				continue;
+			}
+			$variables = self::getVariablesOfExpressionKey($key);
+			if ($variables === null) {
+				return null;
+			}
+			foreach ($variables as $variable) {
+				$roots[$variable] = true;
 			}
 		}
 
@@ -1558,8 +1565,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	private static function areSameConditionalHolders(array $holders, array $otherHolders): bool
 	{
-		return $holders === $otherHolders
-			|| (count($holders) === count($otherHolders) && array_diff_key($holders, $otherHolders) === []);
+		return count($holders) === count($otherHolders) && array_diff_key($holders, $otherHolders) === [];
 	}
 
 	/**
@@ -1577,7 +1583,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 			$currentHolders = $conditionalExpressions[$key] ?? [];
-			if (!self::areSameConditionalHolders($currentHolders, $entryHolders)) {
+			if ($currentHolders !== $entryHolders && !self::areSameConditionalHolders($currentHolders, $entryHolders)) {
 				// the statement changed the holders of an expression whose holders
 				// differ here (e.g. it assigned the guard of one): the recorded
 				// exit's holders describe the recorded state, so keep only this

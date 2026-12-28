@@ -76,44 +76,33 @@ final class UninitializedPropertyRule implements Rule
 
 	private function hasLazyInitializingGetter(ClassPropertyNode $propertyNode): bool
 	{
-		$propertyName = $propertyNode->getName();
 		foreach ($propertyNode->getHooks() as $hook) {
 			if ($hook->name->toLowerString() !== 'get') {
 				continue;
 			}
 
 			$statements = $hook->getStmts();
-			if ($statements === null || count($statements) !== 1) {
-				continue;
+			if ($statements === null || count($statements) !== 1 || !$statements[0] instanceof Node\Stmt\Return_) {
+				return false;
 			}
 
-			$statement = $statements[0];
-			if (!$statement instanceof Node\Stmt\Return_ || !$statement->expr instanceof Node\Expr\AssignOp\Coalesce) {
-				continue;
+			$assignment = $statements[0]->expr;
+			if (!$assignment instanceof Node\Expr\AssignOp\Coalesce) {
+				return false;
 			}
 
-			$assignment = $statement->expr;
-			if (!self::isBackingPropertyFetch($assignment->var, $propertyName)) {
-				continue;
-			}
+			$name = $propertyNode->getName();
+			$isBackingProperty = static fn (Node $node): bool => $node instanceof Node\Expr\PropertyFetch
+				&& $node->var instanceof Node\Expr\Variable
+				&& $node->var->name === 'this'
+				&& $node->name instanceof Node\Identifier
+				&& $node->name->toString() === $name;
 
-			// The initializer must not read the backing value before the assignment.
-			return (new NodeFinder())->findFirst(
-				[$assignment->expr],
-				static fn (Node $node): bool => self::isBackingPropertyFetch($node, $propertyName),
-			) === null;
+			return $isBackingProperty($assignment->var)
+				&& (new NodeFinder())->findFirst([$assignment->expr], $isBackingProperty) === null;
 		}
 
 		return false;
-	}
-
-	private static function isBackingPropertyFetch(Node $node, string $propertyName): bool
-	{
-		return $node instanceof Node\Expr\PropertyFetch
-			&& $node->var instanceof Node\Expr\Variable
-			&& $node->var->name === 'this'
-			&& $node->name instanceof Node\Identifier
-			&& $node->name->toString() === $propertyName;
 	}
 
 }

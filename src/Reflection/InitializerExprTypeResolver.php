@@ -1611,14 +1611,12 @@ final class InitializerExprTypeResolver
 				continue;
 			}
 
-			$this->currentlyResolvingClassConstant[$resolvingName] = true;
-
 			if (!$isObject) {
 				$reflectionConstant = $constantClassReflection->getNativeReflection()->getReflectionConstant($constantName);
 				if ($reflectionConstant === false) {
-					unset($this->currentlyResolvingClassConstant[$resolvingName]);
 					continue;
 				}
+				$this->currentlyResolvingClassConstant[$resolvingName] = true;
 				$reflectionConstantDeclaringClass = $reflectionConstant->getDeclaringClass();
 				// the resolved type is cached: a class it names that does not exist is what the
 				// declaring class declares depends on
@@ -1632,7 +1630,10 @@ final class InitializerExprTypeResolver
 				if ($reflectionConstant->getType() !== null) {
 					$nativeType = TypehintHelper::decideTypeFromReflection($reflectionConstant->getType(), selfClass: $constantClassReflection);
 				}
-				$phpDocType = $constantClassReflection->getConstantPhpDocType($constantName);
+				// only a dynamic constant takes its type from the PHPDoc; value-of<self::ALL> reads
+				// other constants, and they would be cached with the mixed this one gives them
+				$isDynamic = $this->constantResolver->isDynamicClassConstant($constantClassReflection->getName(), $constantName);
+				$phpDocType = $isDynamic ? $constantClassReflection->getConstantPhpDocType($constantName) : null;
 				$resolvedType = $this->transformStaticType($this->constantResolver->resolveClassConstantType(
 					$constantClassReflection->getName(),
 					$constantName,
@@ -1652,6 +1653,7 @@ final class InitializerExprTypeResolver
 				continue;
 			}
 
+			// not marked as being resolved yet, the PHPDoc type may read the constant too
 			$constantReflection = $constantClassReflection->getConstant($constantName);
 			if (
 				!$constantClassReflection->isFinal()
@@ -1659,11 +1661,11 @@ final class InitializerExprTypeResolver
 				&& ($nativeTypesPromoted || !$constantReflection->hasPhpDocType())
 				&& !$constantReflection->hasNativeType()
 			) {
-				unset($this->currentlyResolvingClassConstant[$resolvingName]);
 				return new MixedType();
 			}
 
 			$nativeType = $constantReflection->getNativeType();
+			$this->currentlyResolvingClassConstant[$resolvingName] = true;
 			if ($constantClassReflection->isFinal() || ($nativeTypesPromoted && $constantReflection->isFinal())) {
 				$constantType = $this->getType($constantReflection->getValueExpr(), InitializerExprContext::fromClassReflection($constantReflection->getDeclaringClass()));
 			} elseif ($nativeTypesPromoted && $nativeType !== null) {
@@ -1671,6 +1673,7 @@ final class InitializerExprTypeResolver
 			} else {
 				$constantType = $constantReflection->getValueType();
 			}
+			unset($this->currentlyResolvingClassConstant[$resolvingName]);
 
 			$constantType = $this->transformStaticType($this->constantResolver->resolveClassConstantType(
 				$constantClassReflection->getName(),
@@ -1679,7 +1682,6 @@ final class InitializerExprTypeResolver
 				$nativeType,
 				$nativeTypesPromoted ? null : $constantClassReflection->getConstantPhpDocType($constantName),
 			), $fetchedOnType);
-			unset($this->currentlyResolvingClassConstant[$resolvingName]);
 			$types[] = $constantType;
 		}
 

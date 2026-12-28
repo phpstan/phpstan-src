@@ -5,14 +5,22 @@ namespace PHPStan\Type;
 use ArrayAccess;
 use ArrayObject;
 use Countable;
+use DateInterval;
 use DateTimeImmutable;
 use Exception;
 use InvalidArgumentException;
 use Iterator;
 use LogicException;
+use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\ScopeFactory;
 use PHPStan\Generics\FunctionsAssertType\C;
+use PHPStan\Reflection\ClassMemberAccessAnswerer;
+use PHPStan\Reflection\ExtendedPropertyReflection;
+use PHPStan\Reflection\Type\UnresolvedPropertyPrototypeReflection;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Turbo\TurboExtensionEnabler;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
 use PHPStan\Type\Generic\TemplateTypeFactory;
@@ -24,6 +32,7 @@ use StaticTypeTest\Child;
 use StaticTypeTest\FinalChild;
 use stdClass;
 use Traversable;
+use UnderflowException;
 use function sprintf;
 
 class StaticTypeTest extends PHPStanTestCase
@@ -457,6 +466,82 @@ class StaticTypeTest extends PHPStanTestCase
 			$actualResult->result->describe(),
 			sprintf('%s -> accepts(%s)', $type->describe(VerbosityLevel::precise()), $otherType->describe(VerbosityLevel::precise())),
 		);
+	}
+
+	public function testPropertyAskedDuringItsOwnResolutionIsNotRemembered(): void
+	{
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('file.php'));
+		// ObjectType remembers the property too, no other test may ask for it
+		$type = new StaticType(self::createReflectionProvider()->getClass(UnderflowException::class));
+
+		$placeholder = RecursionGuard::run(
+			new ObjectType(UnderflowException::class),
+			static function () use ($type, $scope): ExtendedPropertyReflection {
+				// the first ask resolves the declarations, which changes the context the properties are remembered in
+				$type->getInstanceProperty('message', $scope);
+
+				return $type->getInstanceProperty('message', $scope);
+			},
+		);
+		$this->assertInstanceOf(ExtendedPropertyReflection::class, $placeholder);
+		$this->assertSame('mixed', $placeholder->getReadableType()->describe(VerbosityLevel::precise()));
+
+		$this->assertSame('string', $type->getInstanceProperty('message', $scope)->getReadableType()->describe(VerbosityLevel::precise()));
+	}
+
+	public function testPropertiesAreRememberedPerClassOfTheScope(): void
+	{
+		$reflectionProvider = self::createReflectionProvider();
+		$type = new StaticType($reflectionProvider->getClass(DateInterval::class));
+		$outOfClass = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('file.php'));
+		$inClass = $outOfClass->enterClass($reflectionProvider->getClass(DateInterval::class));
+		$inOtherClass = $outOfClass->enterClass($reflectionProvider->getClass(DateTimeImmutable::class));
+
+		$properties = [];
+		foreach ([$outOfClass, $inClass, $inOtherClass] as $scope) {
+			// the first ask resolves the declarations, which changes the context the properties are remembered in
+			$type->getInstanceProperty('y', $scope);
+
+			$property = $type->getInstanceProperty('y', $scope);
+			$propertyAgain = $type->getInstanceProperty('y', $scope);
+			if (!TurboExtensionEnabler::isActive()) {
+				// the native StaticType answers the same without remembering the properties
+				$this->assertSame($property, $propertyAgain);
+			}
+			$this->assertSame('y', $property->getName());
+			$this->assertSame('y', $propertyAgain->getName());
+			$this->assertSame('int', $propertyAgain->getReadableType()->describe(VerbosityLevel::precise()));
+
+			$otherProperty = $type->getInstanceProperty('f', $scope);
+			$this->assertNotSame($property, $otherProperty);
+			$this->assertSame('f', $otherProperty->getName());
+			$this->assertSame('float', $otherProperty->getReadableType()->describe(VerbosityLevel::precise()));
+			$this->assertNotContains($property, $properties);
+			$properties[] = $property;
+		}
+	}
+
+	public function testPropertyOfExtensionTypeIsNotRemembered(): void
+	{
+		// a type from an extension may read anything from the scope
+		$type = new class (self::createReflectionProvider()->getClass(DateInterval::class)) extends StaticType {
+
+			public function getUnresolvedInstancePropertyPrototype(string $propertyName, ClassMemberAccessAnswerer $scope): UnresolvedPropertyPrototypeReflection
+			{
+				$known = $scope instanceof Scope && $scope->hasVariableType('a')->yes();
+
+				return parent::getUnresolvedInstancePropertyPrototype($known ? 'y' : 'f', $scope);
+			}
+
+		};
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('file.php'));
+		$scopeWithVariable = $scope->assignVariable('a', new StringType(), new StringType(), TrinaryLogic::createYes());
+
+		// the first ask resolves the declarations, which changes the context the properties are remembered in
+		$type->getInstanceProperty('f', $scope);
+
+		$this->assertSame('float', $type->getInstanceProperty('f', $scope)->getReadableType()->describe(VerbosityLevel::precise()));
+		$this->assertSame('int', $type->getInstanceProperty('f', $scopeWithVariable)->getReadableType()->describe(VerbosityLevel::precise()));
 	}
 
 }

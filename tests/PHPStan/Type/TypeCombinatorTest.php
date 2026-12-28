@@ -69,6 +69,7 @@ use function array_reverse;
 use function count;
 use function get_class;
 use function implode;
+use function is_array;
 use function is_string;
 use function sprintf;
 use const PHP_VERSION_ID;
@@ -7461,6 +7462,30 @@ class TypeCombinatorTest extends PHPStanTestCase
 		yield [new NullType(), true];
 		yield [new UnionType([new IntegerType(), new NullType()]), true];
 		yield [new MixedType(), false];
+	}
+
+	/** AssignHandler skips removing the falsey values one by one when removing all of them left the type untouched. */
+	public function testRemoveFalseyUntouchedMeansNoFalseyValueRemovable(): void
+	{
+		$checked = 0;
+		foreach ([self::dataUnion(), self::dataIntersect(), self::dataRemove()] as $data) {
+			foreach ($data as $case) {
+				foreach (is_array($case[0]) ? $case[0] : [$case[0], $case[1]] as $type) {
+					if (!$type instanceof Type || TypeCombinator::removeFalsey($type) !== $type) {
+						continue;
+					}
+					$checked++;
+					foreach ([null, false, 0, 0.0, '', '0', []] as $falseyScalar) {
+						$falseyType = ConstantTypeHelper::getTypeFromValue($falseyScalar);
+						$this->assertTrue(
+							TypeCombinator::remove($type, $falseyType)->equals($type),
+							sprintf('%s without %s', $type->describe(VerbosityLevel::precise()), $falseyType->describe(VerbosityLevel::precise())),
+						);
+					}
+				}
+			}
+		}
+		$this->assertGreaterThan(100, $checked);
 	}
 
 }

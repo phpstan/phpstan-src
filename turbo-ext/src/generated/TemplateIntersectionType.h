@@ -10,12 +10,12 @@ namespace ptdecl::TemplateIntersectionType {
 
 /* the OBJ_PROP_NUM slots of the instance properties the class declares (the inherited ones come first) */
 namespace slot {
-inline constexpr uint32_t name = 19;
-inline constexpr uint32_t scope = 20;
-inline constexpr uint32_t strategy = 21;
-inline constexpr uint32_t variance = 22;
-inline constexpr uint32_t bound = 23;
-inline constexpr uint32_t default_ = 24;
+inline constexpr uint32_t name = 22;
+inline constexpr uint32_t scope = 23;
+inline constexpr uint32_t strategy = 24;
+inline constexpr uint32_t variance = 25;
+inline constexpr uint32_t bound = 26;
+inline constexpr uint32_t default_ = 27;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)

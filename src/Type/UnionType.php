@@ -7,6 +7,7 @@ use DateTimeImmutable;
 use DateTimeInterface;
 use Error;
 use Exception;
+use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\DependencyInjection\ReportUnsafeArrayStringKeyCastingToggle;
 use PHPStan\Php\PhpVersion;
@@ -85,6 +86,14 @@ class UnionType implements CompoundType
 
 	/** @var array<int, string> */
 	private array $cachedDescriptions = [];
+
+	/** @var array<string, ExtendedMethodReflection> */
+	private array $methodCache = [];
+
+	/** see ValueDependencyCollector::getContext() */
+	private ?int $methodCacheContext = null;
+
+	private ?bool $remembersMethods = null;
 
 	/**
 	 * Identity-keyed view of $types, built on first use. False once it is known that the
@@ -821,7 +830,23 @@ class UnionType implements CompoundType
 
 	public function getMethod(string $methodName, ClassMemberAccessAnswerer $scope): ExtendedMethodReflection
 	{
-		return $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
+		$this->remembersMethods ??= ScopeClassMethods::compoundDependsOnlyOnClass($this);
+		if (!$this->remembersMethods) {
+			return $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
+		}
+
+		$context = ValueDependencyCollector::getContext();
+		if ($this->methodCacheContext !== $context) {
+			// what the method depends on is recorded only when it is asked for again
+			$this->methodCacheContext = $context;
+			$this->methodCache = [];
+		}
+
+		$key = $methodName;
+		if ($scope->isInClass()) {
+			$key = sprintf('%s-%s', $key, $scope->getClassReflection()->getCacheKey());
+		}
+		return $this->methodCache[$key] ??= $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
 	}
 
 	public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection

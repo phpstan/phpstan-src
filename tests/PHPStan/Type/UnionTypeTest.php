@@ -4,10 +4,16 @@ namespace PHPStan\Type;
 
 use DateTime;
 use DateTimeImmutable;
+use DateTimeInterface;
 use Exception;
 use Iterator;
+use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ScopeContext;
+use PHPStan\Analyser\ScopeFactory;
+use PHPStan\Reflection\ClassMemberAccessAnswerer;
 use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\PassedByReference;
+use PHPStan\Reflection\Type\UnresolvedMethodPrototypeReflection;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Accessory\AccessoryLiteralStringType;
@@ -1684,6 +1690,116 @@ class UnionTypeTest extends PHPStanTestCase
 				],
 			],
 		];
+	}
+
+	public static function dataMembersAreRememberedPerClassOfTheScope(): iterable
+	{
+		yield [new UnionType([new ObjectType(DateTime::class), new ObjectType(DateTimeImmutable::class)])];
+		yield [new IntersectionType([new ObjectType(DateTimeInterface::class), new HasMethodType('foo')])];
+	}
+
+	#[DataProvider('dataMembersAreRememberedPerClassOfTheScope')]
+	public function testMembersAreRememberedPerClassOfTheScope(Type $type): void
+	{
+		$reflectionProvider = self::createReflectionProvider();
+		$context = ScopeContext::create('file.php');
+		$scopeFactory = self::getContainer()->getByType(ScopeFactory::class);
+		$outOfClass = $scopeFactory->create($context);
+		$inClass = $outOfClass->enterClass($reflectionProvider->getClass(DateTime::class));
+		$inOtherClass = $outOfClass->enterClass($reflectionProvider->getClass(Exception::class));
+
+		$methods = [];
+		foreach ([$outOfClass, $inClass, $inOtherClass] as $scope) {
+			// the first ask resolves the declarations, which changes the context the methods are remembered in
+			$type->getMethod('format', $scope);
+
+			$method = $type->getMethod('format', $scope);
+			$this->assertSame($method, $type->getMethod('format', $scope));
+			$this->assertNotSame($method, $type->getMethod('getTimestamp', $scope));
+			$this->assertNotContains($method, $methods);
+			$methods[] = $method;
+		}
+	}
+
+	/** @return iterable<array{class-string<UnionType|IntersectionType>}> */
+	public static function dataMethodOfExtensionTypeIsNotRemembered(): iterable
+	{
+		yield [UnionType::class];
+		yield [IntersectionType::class];
+	}
+
+	/** @param class-string<UnionType|IntersectionType> $compoundTypeClass */
+	#[DataProvider('dataMethodOfExtensionTypeIsNotRemembered')]
+	public function testMethodOfExtensionTypeIsNotRemembered(string $compoundTypeClass): void
+	{
+		// a type from an extension may read anything from the scope
+		$scopeDependentType = new class (DateTime::class) extends ObjectType {
+
+			public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
+			{
+				$known = $scope instanceof Scope && $scope->hasVariableType('a')->yes();
+
+				return parent::getUnresolvedMethodPrototype($known ? 'getTimestamp' : 'format', $scope);
+			}
+
+		};
+		$type = new $compoundTypeClass([$scopeDependentType, new NullType()]);
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('file.php'));
+		$scopeWithVariable = $scope->assignVariable('a', new StringType(), new StringType(), TrinaryLogic::createYes());
+
+		$this->assertSame('format', $type->getMethod('format', $scope)->getName());
+		$this->assertSame('getTimestamp', $type->getMethod('format', $scopeWithVariable)->getName());
+	}
+
+	/** @return iterable<string, array{Type}> */
+	public static function dataMethodOfExtensionCompoundTypeIsNotRemembered(): iterable
+	{
+		yield 'union' => [
+			new class ([new ObjectType(DateTime::class), new ObjectType(DateTimeImmutable::class)]) extends UnionType {
+
+				public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
+				{
+					$known = $scope instanceof Scope && $scope->hasVariableType('a')->yes();
+
+					return parent::getUnresolvedMethodPrototype($known ? 'getTimestamp' : 'format', $scope);
+				}
+
+			},
+		];
+		yield 'benevolent union' => [
+			new class ([new ObjectType(DateTime::class), new ObjectType(DateTimeImmutable::class)]) extends BenevolentUnionType {
+
+				public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
+				{
+					$known = $scope instanceof Scope && $scope->hasVariableType('a')->yes();
+
+					return parent::getUnresolvedMethodPrototype($known ? 'getTimestamp' : 'format', $scope);
+				}
+
+			},
+		];
+		yield 'intersection' => [
+			new class ([new ObjectType(DateTimeInterface::class), new HasMethodType('foo')]) extends IntersectionType {
+
+				public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection
+				{
+					$known = $scope instanceof Scope && $scope->hasVariableType('a')->yes();
+
+					return parent::getUnresolvedMethodPrototype($known ? 'getTimestamp' : 'format', $scope);
+				}
+
+			},
+		];
+	}
+
+	#[DataProvider('dataMethodOfExtensionCompoundTypeIsNotRemembered')]
+	public function testMethodOfExtensionCompoundTypeIsNotRemembered(Type $type): void
+	{
+		$scope = self::getContainer()->getByType(ScopeFactory::class)->create(ScopeContext::create('file.php'));
+		$scopeWithVariable = $scope->assignVariable('a', new StringType(), new StringType(), TrinaryLogic::createYes());
+
+		$this->assertSame('format', $type->getMethod('format', $scope)->getName());
+		$this->assertSame('getTimestamp', $type->getMethod('format', $scopeWithVariable)->getName());
 	}
 
 }

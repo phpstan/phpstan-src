@@ -3223,12 +3223,15 @@ PT_MINIT_REGISTRATION(pt_register_union_type)
 		PT_RETURN_VAL(PT_THIS.memoizedLooselyEqualType(slots::alwaysLooselyEqualTypes, phpVersion, PT_LC("getalwayslooselyequaltype")));
 	});
 	cls.classConstantValue("EQUAL_UNION_CLASSES", pt_ut_equal_union_classes);
-	/* the slots PT_UT_PROP_*: the nine memo properties first, the promoted
+	/* the slots PT_UT_PROP_*: the eleven memo properties first, the promoted
 	 * $types and $normalized after them, then the generalize() memo (unused
 	 * natively: TypeCombinatorCache memoizes the work it saves) and the
 	 * getOffsetValueType() memo */
 	cls.privateTypedPropertyDefaultNull("sortedTypesCache", MAY_BE_ARRAY);
 	cls.privateTypedArrayPropertyDefaultEmpty("cachedDescriptions");
+	cls.privateTypedArrayPropertyDefaultEmpty("methodCache");
+	cls.privateTypedPropertyDefaultNull("methodCacheContext", MAY_BE_LONG);
+	cls.privateTypedPropertyDefaultNull("remembersMethods", MAY_BE_BOOL);
 	cls.privateTypedClassPropertyDefaultNull("finiteTypeSet", "PHPStan\\Type\\FiniteTypeSet", MAY_BE_FALSE);
 	cls.privateTypedPropertyDefaultNull("finiteTypes", MAY_BE_ARRAY);
 	cls.privateTypedClassPropertyDefaultNull("isNull", ptcls::trinaryLogic);
@@ -3365,7 +3368,12 @@ PT_MINIT_REGISTRATION(pt_register_union_type)
 	});
 	cls.op<PT_OP_HAS_METHOD, &UnionType::hasMethod>();
 	cls.method(sigs::getMethod, [](INTERNAL_FUNCTION_PARAMETERS) {
-		pt_ut_transformed_member(INTERNAL_FUNCTION_PARAM_PASSTHRU, PT_LC("getunresolvedmethodprototype"), true);
+		zend_string *methodName;
+		zval *scope;
+		if (!zp::parse<zp::Str, zp::Obj>(execute_data, methodName, scope)) RETURN_THROWS();
+		zval methodNameZv;
+		ZVAL_STR(&methodNameZv, methodName);
+		PT_RETURN_VAL(pt_type_compound_get_method(Z_OBJ_P(ZEND_THIS), slots::types, slots::remembersMethods, slots::methodCache, slots::methodCacheContext, &methodNameZv, scope));
 	});
 	cls.method(sigs::getUnresolvedMethodPrototype, [](INTERNAL_FUNCTION_PARAMETERS) {
 		pt_ut_unresolved_prototype(INTERNAL_FUNCTION_PARAM_PASSTHRU, &UnionType::getUnresolvedMethodPrototype);

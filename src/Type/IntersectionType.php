@@ -2,6 +2,7 @@
 
 namespace PHPStan\Type;
 
+use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\Internal\CombinationsHelper;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\Type\ArrayShapeNode;
@@ -131,6 +132,14 @@ class IntersectionType implements CompoundType
 
 	/** @var array<int, string> */
 	private array $cachedDescriptions = [];
+
+	/** @var array<string, ExtendedMethodReflection> */
+	private array $methodCache = [];
+
+	/** see ValueDependencyCollector::getContext() */
+	private ?int $methodCacheContext = null;
+
+	private ?bool $remembersMethods = null;
 
 	/**
 	 * @api
@@ -804,7 +813,23 @@ class IntersectionType implements CompoundType
 
 	public function getMethod(string $methodName, ClassMemberAccessAnswerer $scope): ExtendedMethodReflection
 	{
-		return $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
+		$this->remembersMethods ??= ScopeClassMethods::compoundDependsOnlyOnClass($this);
+		if (!$this->remembersMethods) {
+			return $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
+		}
+
+		$context = ValueDependencyCollector::getContext();
+		if ($this->methodCacheContext !== $context) {
+			// what the method depends on is recorded only when it is asked for again
+			$this->methodCacheContext = $context;
+			$this->methodCache = [];
+		}
+
+		$key = $methodName;
+		if ($scope->isInClass()) {
+			$key = sprintf('%s-%s', $key, $scope->getClassReflection()->getCacheKey());
+		}
+		return $this->methodCache[$key] ??= $this->getUnresolvedMethodPrototype($methodName, $scope)->getTransformedMethod();
 	}
 
 	public function getUnresolvedMethodPrototype(string $methodName, ClassMemberAccessAnswerer $scope): UnresolvedMethodPrototypeReflection

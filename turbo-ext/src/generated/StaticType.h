@@ -14,7 +14,9 @@ inline constexpr uint32_t subtractedType = 0;
 inline constexpr uint32_t staticObjectType = 1;
 inline constexpr uint32_t baseClass = 2;
 inline constexpr uint32_t methodCache = 3;
-inline constexpr uint32_t classReflection = 4;
+inline constexpr uint32_t instancePropertyCache = 4;
+inline constexpr uint32_t instancePropertyCacheContext = 5;
+inline constexpr uint32_t classReflection = 6;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -29,6 +31,8 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("staticObjectType", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL, "PHPStan\\Type\\ObjectType");
 	cls.property("baseClass", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_STRING);
 	cls.property("methodCache", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("instancePropertyCache", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedEmptyArray, MAY_BE_ARRAY);
+	cls.property("instancePropertyCacheContext", ZEND_ACC_PRIVATE, reg::PropertyKind::TypedNull, MAY_BE_NULL | MAY_BE_LONG);
 	cls.property("classReflection", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, 0, "PHPStan\\Reflection\\ClassReflection");
 }
 

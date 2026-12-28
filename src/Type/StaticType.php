@@ -3,12 +3,14 @@
 namespace PHPStan\Type;
 
 use PhpParser\Node\Name;
+use PHPStan\Analyser\ValueDependencyCollector;
 use PHPStan\Php\PhpVersion;
 use PHPStan\PhpDocParser\Ast\Type\IdentifierTypeNode;
 use PHPStan\PhpDocParser\Ast\Type\TypeNode;
 use PHPStan\Reflection\ClassConstantReflection;
 use PHPStan\Reflection\ClassMemberAccessAnswerer;
 use PHPStan\Reflection\ClassReflection;
+use PHPStan\Reflection\Dummy\DummyPropertyReflection;
 use PHPStan\Reflection\ExtendedMethodReflection;
 use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Reflection\ReflectionProvider;
@@ -48,6 +50,12 @@ class StaticType implements TypeWithClassName, SubtractableType
 
 	/** @var array<string, ExtendedMethodReflection> */
 	private array $methodCache = [];
+
+	/** @var array<string, ExtendedPropertyReflection> */
+	private array $instancePropertyCache = [];
+
+	/** see ValueDependencyCollector::getContext() */
+	private ?int $instancePropertyCacheContext = null;
 
 	/**
 	 * @api
@@ -258,7 +266,34 @@ class StaticType implements TypeWithClassName, SubtractableType
 
 	public function getInstanceProperty(string $propertyName, ClassMemberAccessAnswerer $scope): ExtendedPropertyReflection
 	{
-		return $this->getUnresolvedInstancePropertyPrototype($propertyName, $scope)->getTransformedProperty();
+		if (!ScopeClassMethods::dependsOnlyOnClass($this)) {
+			return $this->getUnresolvedInstancePropertyPrototype($propertyName, $scope)->getTransformedProperty();
+		}
+
+		$context = ValueDependencyCollector::getContext();
+		if ($this->instancePropertyCacheContext !== $context) {
+			// what the property depends on is recorded only when it is asked for again
+			$this->instancePropertyCacheContext = $context;
+			$this->instancePropertyCache = [];
+		}
+
+		$key = $propertyName;
+		if ($scope->isInClass()) {
+			$key = sprintf('%s-%s', $key, $scope->getClassReflection()->getCacheKey());
+		}
+		if (isset($this->instancePropertyCache[$key])) {
+			return $this->instancePropertyCache[$key];
+		}
+
+		$prototype = $this->getUnresolvedInstancePropertyPrototype($propertyName, $scope);
+		$property = $prototype->getTransformedProperty();
+		if ($prototype->getNakedProperty() instanceof DummyPropertyReflection) {
+			// the placeholder RecursionGuard answers with while the property is
+			// being resolved, the next ask can already know the real one
+			return $property;
+		}
+
+		return $this->instancePropertyCache[$key] = $property;
 	}
 
 	public function getUnresolvedInstancePropertyPrototype(string $propertyName, ClassMemberAccessAnswerer $scope): UnresolvedPropertyPrototypeReflection

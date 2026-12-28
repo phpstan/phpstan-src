@@ -2,8 +2,8 @@
 
 /*
  * instructions: 27.57M
- * cycles: 42.76M
- * memory: 327.9KiB
+ * cycles: 42.79M
+ * memory: 263.9KiB
  */
 declare(strict_types=1);
 

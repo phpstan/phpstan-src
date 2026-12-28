@@ -646,4 +646,16 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAllowedUndefinedAfterOffset(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/variable-allowed-undefined-after-offset.php'], [
+			[
+				'Variable $array might not be defined.',
+				13,
+			],
+		]);
+	}
+
 }

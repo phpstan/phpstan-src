@@ -178,6 +178,14 @@ public:
 		zv::Val hold;
 		zval *dimScope = pt_expression_result_scope(dimResult.raw(), hold);
 		if (UNEXPECTED(dimScope == NULL)) return zv::Val();
+		zv::Val allowedScope;
+		bool undefinedAllowed;
+		if (UNEXPECTED(!pt_mutating_scope_is_undefined_expression_allowed(Z_OBJ_P(scope), Z_OBJ_P(var), undefinedAllowed))) return zv::Val();
+		if (undefinedAllowed) {
+			allowedScope = pt_node_scope_resolver_look_for_set_allowed_undefined_expressions(nodeScopeResolver, dimScope, var);
+			if (UNEXPECTED(allowedScope.isUndef())) return zv::Val();
+			dimScope = allowedScope.raw();
+		}
 		zv::Val varContext = rootContext(context);
 		if (UNEXPECTED(varContext.isUndef())) return zv::Val();
 		zv::Val varResult = pt_node_scope_resolver_process_expr_node(nodeScopeResolver, stmt, var, dimScope, storage, nodeCallback, varContext.raw());

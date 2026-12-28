@@ -2594,11 +2594,7 @@ private:
 						AH_OKB(isExistingProperty(nsr, assignedExpr.raw(), scope.raw(), holdsAssignedValue));
 					}
 					if (holdsAssignedValue) {
-						zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope.raw()), assignedExpr.raw());
-						AH_OKB(tracked >= 0);
-						if (tracked != PT_TRI_YES) {
-							AH_SETB(scope, pt_mutating_scope_specify_expression_type(Z_OBJ_P(scope.raw()), Z_OBJ_P(assignedExpr.raw()), type.raw(), nativeType.raw(), ahTrinary(PT_TRI_YES)));
-						}
+						AH_SETB(scope, pt_mutating_scope_specify_expression_type(Z_OBJ_P(scope.raw()), Z_OBJ_P(assignedExpr.raw()), type.raw(), nativeType.raw(), ahTrinary(PT_TRI_YES)));
 					}
 				}
 				if (holdsAssignedValue) {

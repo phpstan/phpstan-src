@@ -1534,10 +1534,8 @@ final class AssignHandler implements ExprHandler
 						&& $this->defaultNarrowingHelper->isSubjectValueRemembered($storedAssignedExprResult, $assignedExpr)
 						&& $this->isExistingProperty($nodeScopeResolver, $assignedExpr, $scope)
 					) {
-						if (!$scope->hasExpressionType($assignedExpr)->yes()) {
-							$scope = $scope->specifyExpressionType($assignedExpr, $type, $nativeType, TrinaryLogic::createYes());
-						}
-						$scope = $scope->assignValueCopy($var, $assignedExpr);
+						$scope = $scope->specifyExpressionType($assignedExpr, $type, $nativeType, TrinaryLogic::createYes())
+							->assignValueCopy($var, $assignedExpr);
 					}
 				}
 				foreach ($conditionalExpressions as $exprString => $holders) {

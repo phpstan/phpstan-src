@@ -70,6 +70,7 @@ final class ArrayMapFunctionReturnTypeExtension implements DynamicFunctionReturn
 			));
 		} elseif ($callableIsNull) {
 			$arrayBuilder = ConstantArrayTypeBuilder::createEmpty();
+			$arrayBuilder->makeKeyOrderKnown();
 			$argTypes = [];
 			$areAllSameSize = true;
 			$expectedSize = null;

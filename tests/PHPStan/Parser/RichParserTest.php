@@ -2,7 +2,15 @@
 
 namespace PHPStan\Parser;
 
+use Override;
+use PhpParser\Node;
+use PhpParser\NodeVisitor\NameResolver;
+use PhpParser\NodeVisitorAbstract;
+use PhpParser\Parser as PhpParser;
+use PhpParser\ParserFactory;
 use PHPStan\Analyser\FileAnalyserResult;
+use PHPStan\Analyser\Ignore\IgnoreLexer;
+use PHPStan\DependencyInjection\DirectExtensionsCollection;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
 use function sprintf;
@@ -612,6 +620,80 @@ class RichParserTest extends PHPStanTestCase
 				$this->assertSame($expectedMessage, $errors[0]->getRawMessage());
 				$this->assertSame($expectedLine, $errors[0]->getStartLine());
 			}
+		}
+	}
+
+	public function testTraitsOfPreviousCodeAreForgotten(): void
+	{
+		/** @var RichParser $parser */
+		$parser = self::getContainer()->getService('currentPhpVersionRichParser');
+		$nodes = $parser->parseString("<?php trait Foo {\n\n\n}");
+		$parser->parseString("<?php\n\n// @phpstan-ignore next\nclass Bar {}");
+		$this->assertSame([], $nodes[0]->getAttribute('linesToIgnore'));
+	}
+
+	public function testVisitorsGetPipeAsCall(): void
+	{
+		$parser = new RichParser(
+			(new ParserFactory())->createForNewestSupportedVersion(),
+			new NameResolver(),
+			new DirectExtensionsCollection([]),
+			self::getContainer()->getByType(IgnoreLexer::class),
+		);
+		$nodes = $parser->parseString('<?php $a |> foo(...);');
+		$this->assertInstanceOf(Node\Stmt\Expression::class, $nodes[0]);
+		$this->assertInstanceOf(Node\Expr\BinaryOp\Pipe::class, $nodes[0]->expr);
+		$this->assertSame(0, $nodes[0]->expr->getAttribute(PipeTransformerVisitor::PIPED_ARG_POSITION_ATTRIBUTE_NAME));
+	}
+
+	public function testNestedParsing(): void
+	{
+		$nestedParsingVisitor = new class extends NodeVisitorAbstract {
+
+			public ?Parser $parser = null;
+
+			/** @var list<array<int, Node\Stmt>> */
+			public array $nestedNodes = [];
+
+			private bool $isNested = false;
+
+			#[Override]
+			public function enterNode(Node $node): ?Node
+			{
+				if (!$node instanceof Node\Stmt\Class_ || $this->isNested || $this->parser === null) {
+					return null;
+				}
+
+				$this->isNested = true;
+				$this->nestedNodes[] = $this->parser->parseString("<?php\n\n\n\n\ntrait Nested {\n// @phpstan-ignore nested\n}");
+				$this->isNested = false;
+
+				return null;
+			}
+
+		};
+		$container = self::getContainer();
+		$phpParser = $container->getService('currentPhpVersionPhpParser');
+		$this->assertInstanceOf(PhpParser::class, $phpParser);
+		$parser = new RichParser(
+			$phpParser,
+			new NameResolver(),
+			new DirectExtensionsCollection([new ParentStmtTypesVisitor(), $nestedParsingVisitor]),
+			$container->getByType(IgnoreLexer::class),
+		);
+		$nestedParsingVisitor->parser = $parser;
+
+		// the traverser is reused for the second time
+		for ($i = 0; $i < 2; $i++) {
+			$nodes = $parser->parseString("<?php\necho 1; trait Outer {\n// @phpstan-ignore outer\n}\nclass Foo {}\ntrait Another {\n// @phpstan-ignore another\n}");
+
+			$this->assertSame([4 => [['name' => 'outer', 'comment' => null]]], $nodes[1]->getAttribute('linesToIgnore'));
+			$this->assertSame([8 => [['name' => 'another', 'comment' => null]]], $nodes[3]->getAttribute('linesToIgnore'));
+		}
+
+		$this->assertCount(2, $nestedParsingVisitor->nestedNodes);
+		foreach ($nestedParsingVisitor->nestedNodes as $nestedNodes) {
+			$this->assertSame([8 => [['name' => 'nested', 'comment' => null]]], $nestedNodes[0]->getAttribute('linesToIgnore'));
 		}
 	}
 

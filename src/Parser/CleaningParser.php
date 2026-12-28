@@ -4,18 +4,24 @@ namespace PHPStan\Parser;
 
 use PhpParser\Node\Stmt;
 use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor;
 use PHPStan\Php\PhpVersion;
+use PHPStan\Turbo\TurboExtensionEnabler;
 
 final class CleaningParser implements Parser
 {
 
-	private NodeTraverser $traverser;
+	/** @var list<NodeVisitor> */
+	private array $visitors;
+
+	private ?RichParserNodeTraverser $traverser = null;
 
 	public function __construct(private Parser $wrappedParser, PhpVersion $phpVersion)
 	{
-		$this->traverser = new NodeTraverser();
-		$this->traverser->addVisitor(new CleaningVisitor());
-		$this->traverser->addVisitor(new RemoveUnusedCodeByPhpVersionIdVisitor($phpVersion->getVersionString()));
+		$this->visitors = [
+			new CleaningVisitor(),
+			new RemoveUnusedCodeByPhpVersionIdVisitor($phpVersion->getVersionString()),
+		];
 	}
 
 	public function parseFile(string $file): array
@@ -34,8 +40,12 @@ final class CleaningParser implements Parser
 	 */
 	private function clean(array $ast): array
 	{
+		$traverser = TurboExtensionEnabler::isActive()
+			? new NodeTraverser(...$this->visitors)
+			: $this->traverser ??= new RichParserNodeTraverser($this->visitors);
+
 		/** @var Stmt[] */
-		return $this->traverser->traverse($ast);
+		return $traverser->traverse($ast);
 	}
 
 }

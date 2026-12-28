@@ -507,7 +507,13 @@ final class PhpClassReflectionExtension
 			if (
 				$hierarchyDistances[$annotationProperty->getDeclaringClass()->getName()] <= $hierarchyDistances[$distanceDeclaringClass]
 			) {
-				if ($nativeType->isSuperTypeOf($annotationProperty->getReadableType())->yes() || !$scope->canReadProperty($nativeProperty)) {
+				if (
+					!$scope->canReadProperty($nativeProperty)
+					|| (
+						!$nativeType->equals($annotationProperty->getReadableType())
+						&& $nativeType->isSuperTypeOf($annotationProperty->getReadableType())->yes()
+					)
+				) {
 					$nativeType = new MixedType();
 				}
 

@@ -97,6 +97,20 @@ $view = static function (mixed $v) use (&$view): mixed {
 	return $v;
 };
 
+// ---- Enum comparisons ----
+$enumCase = new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'ClosedOpen');
+$enumCaseIntersection = new \PHPStan\Type\IntersectionType([$enumCase, new \PHPStan\Type\Accessory\HasMethodType('name')]);
+foreach ([
+	'mixed' => new \PHPStan\Type\MixedType(),
+	'mixed without null' => new \PHPStan\Type\MixedType(false, new \PHPStan\Type\NullType()),
+	'mixed without bool' => new \PHPStan\Type\MixedType(false, new \PHPStan\Type\BooleanType()),
+	'object' => new \PHPStan\Type\ObjectType(\stdClass::class),
+] as $name => $subject) {
+	foreach (['case' => $enumCase, 'intersection' => $enumCaseIntersection] as $otherName => $other) {
+		$observations["enum comparison $name < $otherName"] = $view($subject->isSmallerThan($other, new \PHPStan\Php\PhpVersion(80500)));
+	}
+}
+
 // ---- BooleanType / ConstantBooleanType ----
 $boolPhpVersion = new \PHPStan\Php\PhpVersion(80400);
 $boolOthers = static fn (string $bool, string $constBool): array => [
@@ -7785,7 +7799,7 @@ foreach ([\PHPStan\Reflection\Php\PhpPropertyReflection::class, \PHPStan\Reflect
 	};
 	$propertyFixture = $stringReflectionProvider->getClass(\PHPStanTurboTests\PropertyReflectionFixture::class);
 	$genericPropertyFixture = $propertyFixture->withTypes([$int]);
-	$propertyNames = ['counter', 'items', 'label', 'untyped', 'explicitMixed', 'docReadonly', 'old', 'internalOne', 'sibling', 'promoted', 'promotedDoc'];
+	$propertyNames = ['counter', 'annotated', 'narrowed', 'items', 'label', 'untyped', 'explicitMixed', 'docReadonly', 'old', 'internalOne', 'sibling', 'promoted', 'promotedDoc'];
 	$outOfClass = new \PHPStan\Analyser\OutOfClassScope();
 	$staticToSub = $staticRewriter(new \PHPStan\Type\ObjectType(\PHPStanTurboTests\PropertyReflectionSubFixture::class));
 	foreach ($propertyNames as $propertyName) {

@@ -225,7 +225,7 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 	public function testBooleanAndEnumCaseOrdering(): void
 	{
 		$case = new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'ONE');
-		foreach ([80400, 80500] as $versionId) {
+		foreach ([80100, 80200, 80300, 80400, 80500, 80600] as $versionId) {
 			$version = new PhpVersion($versionId);
 			$general = new BooleanType();
 			$booleanUnion = new UnionType([
@@ -237,6 +237,9 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			$generalObjectType = new ObjectType('stdClass');
 			$this->assertSame(TrinaryLogic::createMaybe(), $general->isSmallerThan(new MixedType(), $version));
 			$this->assertSame(TrinaryLogic::createNo(), $general->isSmallerThan(new NullType(), $version));
+			$this->assertSame(TrinaryLogic::createMaybe(), (new MixedType())->isSmallerThan($case, $version));
+			$this->assertSame(TrinaryLogic::createMaybe(), (new MixedType(false, new NullType()))->isSmallerThan($case, $version));
+			$this->assertSame(TrinaryLogic::createMaybe(), (new MixedType(false, new BooleanType()))->isSmallerThan($case, $version));
 			$maybeSince85 = $versionId >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
 			$this->assertSame($maybeSince85, $case->isSmallerThan($general, $version));
 			$this->assertSame($maybeSince85, $case->isSmallerThan($booleanUnion, $version));

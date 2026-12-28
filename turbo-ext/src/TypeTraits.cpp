@@ -1040,8 +1040,18 @@ void pt_type_trait_undecided_comparison(reg::Class &cls)
 	cls.traitMethod(sigs::isSmallerThan, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *otherType, *phpVersion;
 		if (!zp::parse<zp::Obj, zp::Zval>(execute_data, otherType, phpVersion)) RETURN_THROWS();
-		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_enum_case_object_type)) {
-			PT_RETURN_TRINARY(PT_TRI_NO);
+		zv::Val enumCase = pt_type_call(Z_OBJ_P(otherType), PT_LC("getenumcaseobject"), 0, NULL);
+		if (UNEXPECTED(enumCase.isUndef())) RETURN_THROWS();
+		if (zv::Ref(enumCase.raw()).isObject()) {
+			zend_long isNull = pt_type_op_trinary(PT_THIS_OBJ, PT_OP_IS_NULL, 0, NULL);
+			if (UNEXPECTED(isNull < 0)) RETURN_THROWS();
+			if (isNull == PT_TRI_NO) {
+				zend_long isBoolean = pt_type_op_trinary(PT_THIS_OBJ, PT_OP_IS_BOOLEAN, 0, NULL);
+				if (UNEXPECTED(isBoolean < 0)) RETURN_THROWS();
+				if (isBoolean == PT_TRI_NO) {
+					PT_RETURN_TRINARY(PT_TRI_NO);
+				}
+			}
 		}
 		zend_long otherIsNull = pt_type_op_trinary(Z_OBJ_P(otherType), PT_OP_IS_NULL, 0, NULL);
 		if (UNEXPECTED(otherIsNull < 0)) RETURN_THROWS();

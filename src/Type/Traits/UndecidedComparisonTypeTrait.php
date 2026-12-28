@@ -13,7 +13,11 @@ trait UndecidedComparisonTypeTrait
 
 	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType->getEnumCaseObject() !== null) {
+		if (
+			$otherType->getEnumCaseObject() !== null
+			&& $this->isNull()->no()
+			&& $this->isBoolean()->no()
+		) {
 			return TrinaryLogic::createNo();
 		}
 

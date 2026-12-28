@@ -4,6 +4,7 @@ declare(strict_types = 1);
 
 namespace Bug11217;
 
+use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;
 
 enum Foo: int
@@ -27,6 +28,10 @@ class TestImpl
 
 function compareUnknownProperty(TestImpl $test): void
 {
+	assertNativeType('Bug11217\Foo::A', Foo::A);
+	assertNativeType('Bug11217\Foo', $test->foo);
+	assertNativeType('false', Foo::A > $test->foo);
+	assertNativeType('false', Foo::A < $test->foo);
 	assertType('false', Foo::A > $test->foo);
 	assertType('false', Foo::A < $test->foo);
 }

@@ -173,7 +173,22 @@ class NumberComparisonOperatorsConstantConditionRuleTest extends RuleTestCase
 			[
 				'Comparison operation "<" between Issue11217::A and Issue11217 is always false.',
 				21,
-				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testBug11217WithoutPhpDocTypesAsCertain(): void
+	{
+		$this->treatPhpDocTypesAsCertain = false;
+		$this->analyse([__DIR__ . '/data/bug-11217.php'], [
+			[
+				'Comparison operation ">" between Issue11217::A and Issue11217 is always false.',
+				20,
+			],
+			[
+				'Comparison operation "<" between Issue11217::A and Issue11217 is always false.',
+				21,
 			],
 		]);
 	}

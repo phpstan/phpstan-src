@@ -1147,13 +1147,16 @@ public:
 		 * from its types and the native property's resolved PHPDoc */
 		zv::Val annotationReadableType = call(annotationProperty.raw(), PT_LC("getreadabletype"));
 		if (UNEXPECTED(annotationReadableType.isUndef())) return zv::Val();
-		bool superTypeOfReadable = isSuperTypeOfYes(nativeType.raw(), annotationReadableType.raw(), ok);
+		bool canRead = callBool(scope, PT_LC("canreadproperty"), 1, nativeProperty.raw(), ok);
 		if (UNEXPECTED(!ok)) return zv::Val();
-		bool widenToMixed = superTypeOfReadable;
+		bool widenToMixed = !canRead;
 		if (!widenToMixed) {
-			bool canRead = callBool(scope, PT_LC("canreadproperty"), 1, nativeProperty.raw(), ok);
-			if (UNEXPECTED(!ok)) return zv::Val();
-			widenToMixed = !canRead;
+			zv::Val equals = pt_type_op(Z_OBJ_P(nativeType.raw()), PT_OP_EQUALS, 1, annotationReadableType.raw());
+			if (UNEXPECTED(equals.isUndef())) return zv::Val();
+			if (Z_TYPE_P(equals.raw()) != IS_TRUE) {
+				widenToMixed = isSuperTypeOfYes(nativeType.raw(), annotationReadableType.raw(), ok);
+				if (UNEXPECTED(!ok)) return zv::Val();
+			}
 		}
 		if (widenToMixed) {
 			nativeType = mixedType();

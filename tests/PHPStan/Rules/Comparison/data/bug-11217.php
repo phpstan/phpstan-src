@@ -19,3 +19,8 @@ class Issue11217Test
 $test = new Issue11217Test();
 $res = Issue11217::A > $test->foo;
 $res = Issue11217::A < $test->foo;
+
+function compareMixed(mixed $value): void
+{
+	$res = $value < Issue11217::A;
+}

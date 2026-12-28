@@ -243,6 +243,12 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 				) {
 					continue;
 				}
+				if (
+					!in_array($function->getName(), $constructors, true)
+					&& ($usageScope->isUndefinedExpressionAllowed($fetch) || $usageScope->hasExpressionType($fetch)->yes())
+				) {
+					continue;
+				}
 				$hasInitialization = $initializedPropertiesMap[$propertyName]->or($usageScope->hasExpressionType(new PropertyInitializationExpr($propertyName)));
 				if (!$hasInitialization->yes() && $usageScope->isInAnonymousFunction() && $usageScope->getParentScope() !== null) {
 					$hasInitialization = $hasInitialization->or($usageScope->getParentScope()->hasExpressionType(new PropertyInitializationExpr($propertyName)));

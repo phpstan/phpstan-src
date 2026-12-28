@@ -633,7 +633,7 @@ public:
 			 * remainder falls back to the merged-type comparison */
 			zv::Val remainder = createGuardType(holderType(holder), holderType(theirHolder));
 			if (UNEXPECTED(remainder.isUndef())) return zv::Val();
-			if (remainder.ref().instanceOf(neverTypeCe)) continue;
+			if (remainder.isNull()) continue;
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
 				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
@@ -816,11 +816,31 @@ public:
 
 	/*
 	 * Mirrors ScopeOps::createGuardType(): the part of our branch type the
-	 * other branch cannot produce, with constant-array members subtracted
-	 * whole - see the twin for why one the other branch can partly produce is
-	 * left out instead of being enumerated by TypeCombinator::remove().
+	 * other branch cannot produce, null when there is none - see the twin for
+	 * why a remainder still overlapping the other branch is not a guard.
 	 */
 	static zv::Val createGuardType(zval *ourType, zval *theirType)
+	{
+		zv::Val remainder = subtractOtherBranchType(ourType, theirType);
+		if (UNEXPECTED(remainder.isUndef())) return zv::Val();
+		if (remainder.ref().instanceOf(pt_ce_never_type)) return zv::Val::null();
+		bool remainderEqualsOurs = pt_types_identical_or_equal(remainder.raw(), ourType);
+		if (UNEXPECTED(EG(exception))) return zv::Val();
+		if (!remainderEqualsOurs) {
+			zend_long remainderIsSuperTypeOfTheirs;
+			if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), theirType, &remainderIsSuperTypeOfTheirs))) return zv::Val();
+			if (remainderIsSuperTypeOfTheirs != PT_TRI_NO) return zv::Val::null();
+		}
+		return remainder;
+	}
+
+	/*
+	 * Mirrors ScopeOps::subtractOtherBranchType(), with constant-array members
+	 * subtracted whole - see the twin for why one the other branch can partly
+	 * produce is left out instead of being enumerated by
+	 * TypeCombinator::remove().
+	 */
+	static zv::Val subtractOtherBranchType(zval *ourType, zval *theirType)
 	{
 		/* $ourType instanceof UnionType && !$ourType instanceof TemplateType */
 		bool ourIsUnion;

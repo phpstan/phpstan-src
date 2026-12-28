@@ -9,6 +9,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use function array_pop;
 use function count;
+use function get_class;
 use function is_string;
 
 /**
@@ -45,7 +46,7 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	public function enterNode(Node $node): ?Node
 	{
 		// called for every node, a switch is a single lookup unlike a chain of instanceof checks
-		switch ($node::class) {
+		switch (get_class($node)) {
 			case Node\Expr\Assign::class:
 				if ($node->var instanceof Node\Expr\Variable) {
 					$sourceName = self::getSourceName($node->expr);
@@ -109,7 +110,7 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	#[Override]
 	public function leaveNode(Node $node): ?Node
 	{
-		switch ($node::class) {
+		switch (get_class($node)) {
 			case Node\Expr\Closure::class:
 			case Node\Stmt\Function_::class:
 			case Node\Stmt\ClassMethod::class:

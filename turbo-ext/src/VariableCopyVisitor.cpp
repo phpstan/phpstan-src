@@ -258,7 +258,7 @@ private:
 		return false;
 	}
 
-	/* $node::class === X::class, what the twin's switch compares */
+	/* get_class($node) === X::class, what the twin's switch compares */
 	static bool isExactly(zend_object *node, int classIdx)
 	{
 		return node->ce == pt_class(classIdx);

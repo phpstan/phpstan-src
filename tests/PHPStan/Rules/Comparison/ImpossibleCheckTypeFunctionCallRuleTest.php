@@ -37,6 +37,24 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16107(): void
+	{
+		$this->analyse(
+			[__DIR__ . '/data/bug-16107.php'],
+			[
+				[
+					'Call to function capturedBefore() with array{} and 0|1|false will always evaluate to false.',
+					35,
+				],
+				[
+					'Call to function captureReference() with arguments array{}, array{\'old\'} and int will always evaluate to true.',
+					50,
+				],
+			],
+		);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
 	public function testImpossibleCheckTypeFunctionCall(): void
 	{
 		$this->analyse(

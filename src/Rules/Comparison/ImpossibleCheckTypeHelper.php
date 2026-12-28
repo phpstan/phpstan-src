@@ -109,7 +109,11 @@ final class ImpossibleCheckTypeHelper
 				? $scope->nativeTypesPromoted
 				: (!$this->treatPhpDocTypesAsCertain || $scope->nativeTypesPromoted);
 			if ($argResult !== null) {
-				return $argResult->getTypeOnScope($scope, $native);
+				if ($argsResult->isPassedByReference($expr)) {
+					// A later argument can change the referenced value before the call.
+					return $argResult->getTypeOnScope($scope, $native);
+				}
+				return $native ? $argResult->getNativeType() : $argResult->getType();
 			}
 			if ($expr instanceof Expr\Variable && is_string($expr->name)) {
 				// the narrowed expression is the variable an argument ASSIGNS

@@ -718,4 +718,16 @@ class ReturnTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-13167.php'], []);
 	}
 
+	public function testHasPropertyInInvariantTemplateArgument(): void
+	{
+		$this->checkNullables = true;
+		$this->checkExplicitMixed = true;
+		$this->analyse([__DIR__ . '/data/has-property-in-invariant-template-argument.php'], [
+			[
+				'Function HasPropertyInInvariantTemplateArgument\\withoutProperty() should return HasPropertyInInvariantTemplateArgument\\Box<object{foo: mixed}&T of object> but returns HasPropertyInInvariantTemplateArgument\\Box<T of object>.',
+				69,
+			],
+		]);
+	}
+
 }

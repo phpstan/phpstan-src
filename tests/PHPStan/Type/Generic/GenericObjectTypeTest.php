@@ -8,9 +8,12 @@ use Exception;
 use Iterator;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
+use PHPStan\Type\Accessory\HasMethodType;
+use PHPStan\Type\Accessory\HasPropertyType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\MixedType;
+use PHPStan\Type\ObjectShapeType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\ObjectWithoutClassType;
 use PHPStan\Type\Test\A;
@@ -332,6 +335,41 @@ class GenericObjectTypeTest extends PHPStanTestCase
 				new GenericObjectType(A\A::class, [new ObjectType('DateTimeInterface')]),
 				new ObjectType(A\A::class),
 				TrinaryLogic::createYes(),
+			],
+			'same class, type arg known to have a property' => [
+				new GenericObjectType(A\A::class, [new ObjectType('DateTime')]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				TrinaryLogic::createYes(),
+			],
+			'same class, type arg known to have a method' => [
+				new GenericObjectType(A\A::class, [new ObjectType('DateTime')]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasMethodType('foo')])]),
+				TrinaryLogic::createYes(),
+			],
+			'same class, type arg known to have more properties' => [
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo'), new HasPropertyType('bar')])]),
+				TrinaryLogic::createYes(),
+			],
+			'same class, type arg known to have the property of a shape' => [
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new ObjectShapeType(['foo' => new MixedType()], [])])]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				TrinaryLogic::createYes(),
+			],
+			'same class, type arg not known to have a property' => [
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				new GenericObjectType(A\A::class, [new ObjectType('DateTime')]),
+				TrinaryLogic::createNo(),
+			],
+			'same class, type arg known to have another property' => [
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('bar')])]),
+				TrinaryLogic::createNo(),
+			],
+			'same class, different type arg known to have a property' => [
+				new GenericObjectType(A\A::class, [new ObjectType('DateTimeInterface')]),
+				new GenericObjectType(A\A::class, [new IntersectionType([new ObjectType('DateTime'), new HasPropertyType('foo')])]),
+				TrinaryLogic::createNo(),
 			],
 			'implementation with @extends with same type args' => [
 				new GenericObjectType(B\I::class, [new ObjectType('DateTime')]),

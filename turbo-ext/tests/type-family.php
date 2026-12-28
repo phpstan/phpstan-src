@@ -5489,6 +5489,13 @@ foreach ([
 		'U of class' => $uClass,
 		'T of function' => $tFunction,
 		'TObj of class' => $tObject,
+		// what property_exists() and method_exists() found is not a different argument
+		'ArrayObject' => new \PHPStan\Type\ObjectType(\ArrayObject::class),
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'ArrayObject&hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+		'ArrayObject&hasMethod(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasMethodType('foo')]),
+		'ArrayObject&object{foo: mixed}' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\ObjectShapeType(['foo' => new \PHPStan\Type\MixedType()], [])]),
+		'T of class&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$tClass, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
 	];
 	$variances = [
 		'invariant' => \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant(),
@@ -5628,6 +5635,11 @@ foreach ([
 		'final stdClass' => $finalStd,
 		'array<int, final stdClass>' => new \PHPStan\Type\ArrayType($int, $finalStd),
 		'int' => $int,
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'array<int, ArrayObject&hasProperty(foo)&hasMethod(bar)>' => new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasMethodType('bar')])),
+		'hasProperty(foo)&hasMethod(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasMethodType('bar')]),
+		'ArrayObject&object{foo: int}' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\ObjectShapeType(['foo' => $int], [])]),
+		'T&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$t, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
 	];
 	$standins = [
 		'plain' => new \PHPStan\Type\Generic\TemplateTypeMap(['T' => $string, 'U' => new \PHPStan\Type\Constant\ConstantIntegerType(1), 'K' => $int, 'F' => new \PHPStan\Type\ObjectType(\ArrayObject::class)]),
@@ -5647,7 +5659,7 @@ foreach ([
 		'contravariant' => \PHPStan\Type\Generic\TemplateTypeVariance::createContravariant(),
 	];
 	foreach ($subjects as $label => $subject) {
-		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides'] as $method) {
+		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides', 'removeMemberPresence'] as $method) {
 			$result = \PHPStan\Type\Generic\TemplateTypeHelper::$method($subject);
 			$r["$method $label"] = $view($result);
 			$r["$method $label identity"] = $result === $subject;
@@ -6550,7 +6562,7 @@ $templateMapView = static fn (\PHPStan\Type\Generic\TemplateTypeMap $map) => arr
 			$r["keyOf $name peer traverseSimultaneously $peerName"] = $view($subject->traverseSimultaneously($peer, static fn (\PHPStan\Type\Type $a, \PHPStan\Type\Type $b): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::union($a, $b)));
 			$r["keyOf $name peer union $peerName"] = [$view(\PHPStan\Type\TypeCombinator::union($subject, $peer)), $view(\PHPStan\Type\TypeCombinator::intersect($subject, $peer))];
 		}
-		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides'] as $helperMethod) {
+		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides', 'removeMemberPresence'] as $helperMethod) {
 			$helperResult = \PHPStan\Type\Generic\TemplateTypeHelper::$helperMethod($subject);
 			$r["keyOf $name helper $helperMethod"] = [$view($helperResult), $helperResult === $subject];
 		}

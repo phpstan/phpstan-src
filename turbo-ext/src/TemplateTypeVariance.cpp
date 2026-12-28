@@ -457,6 +457,20 @@ zv::Val TemplateTypeVariance::isValidVariance(zval *templateType, zval *a, zval 
 		if (!result) {
 			zend_long isSuperType = isSuperTypeOfValue(a, b);
 			if (UNEXPECTED(isSuperType < 0)) return zv::Val();
+			// a property or a method that is known to be present cannot be written in a
+			// PHPDoc type argument - the given argument is the expected one when the expected
+			// one asks for no more than it has, and for no less than it is without them
+			if (isSuperType == PT_TRI_YES) {
+				zv::Val bWithoutPresence = pt_type_template_type_helper_remove_member_presence(b);
+				if (UNEXPECTED(bWithoutPresence.isUndef())) return zv::Val();
+				bool sameAsB = pt_call_type_equals(bWithoutPresence.raw(), b);
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+				if (!sameAsB) {
+					zend_long withoutIsSuperType = isSuperTypeOfValue(bWithoutPresence.raw(), a);
+					if (UNEXPECTED(withoutIsSuperType < 0)) return zv::Val();
+					if (withoutIsSuperType == PT_TRI_YES) return pt_type_is_super_type_of_result(PT_TRI_YES);
+				}
+			}
 			// invariant arguments are the same type when each is a subtype of the other;
 			// an unresolved template argument stays opaque here - it never equals its delegate.
 			// Legacy array shapes are open as subtypes and closed as supertypes, so array{a: int}

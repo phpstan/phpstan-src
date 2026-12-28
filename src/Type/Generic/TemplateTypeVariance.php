@@ -222,6 +222,15 @@ final class TemplateTypeVariance
 			$reasons = [];
 			if (!$result) {
 				$isSuperType = $a->isSuperTypeOf($b)->yes();
+				// a property or a method that is known to be present cannot be written in a
+				// PHPDoc type argument - the given argument is the expected one when the expected
+				// one asks for no more than it has, and for no less than it is without them
+				if ($isSuperType) {
+					$bWithoutPresence = TemplateTypeHelper::removeMemberPresence($b);
+					if (!$bWithoutPresence->equals($b) && $bWithoutPresence->isSuperTypeOf($a)->yes()) {
+						return IsSuperTypeOfResult::createYes();
+					}
+				}
 				// invariant arguments are the same type when each is a subtype of the other;
 				// an unresolved template argument stays opaque here - it never equals its delegate.
 				// Legacy array shapes are open as subtypes and closed as supertypes, so array{a: int}

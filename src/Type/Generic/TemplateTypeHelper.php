@@ -4,16 +4,22 @@ namespace PHPStan\Type\Generic;
 
 use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Turbo\ShadowedByTurboExtension;
+use PHPStan\Type\Accessory\HasMethodType;
+use PHPStan\Type\Accessory\HasPropertyType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\GeneralizePrecision;
+use PHPStan\Type\IntersectionType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NarrowedSubjectType;
 use PHPStan\Type\NonAcceptingNeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\TypeTraverser;
 use PHPStan\Type\VerbosityLevel;
 use function array_keys;
+use function count;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../../turbo-ext/src/TemplateTypeHelper.cpp')]
 final class TemplateTypeHelper
@@ -228,6 +234,39 @@ final class TemplateTypeHelper
 		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
 			if ($type instanceof ObjectType) {
 				$type = $type->withoutFinalByKeywordOverride();
+			}
+
+			return $traverse($type);
+		});
+	}
+
+	/**
+	 * Drops what property_exists() and method_exists() found (`Foo&hasProperty(bar)`) from every
+	 * intersection inside $type.
+	 *
+	 * No written type can say that a property or a method is present, so a type argument
+	 * that kept it would never match an invariant one that is written.
+	 */
+	public static function removeMemberPresence(Type $type): Type
+	{
+		return TypeTraverser::map($type, static function (Type $type, callable $traverse): Type {
+			if ($type instanceof IntersectionType && !$type instanceof TemplateType) {
+				$kept = [];
+				foreach ($type->getTypes() as $innerType) {
+					if ($innerType instanceof HasPropertyType || $innerType instanceof HasMethodType) {
+						continue;
+					}
+
+					$kept[] = $innerType;
+				}
+
+				if ($kept === []) {
+					return new MixedType();
+				}
+
+				if (count($kept) < count($type->getTypes())) {
+					return $traverse(TypeCombinator::intersect(...$kept));
+				}
 			}
 
 			return $traverse($type);

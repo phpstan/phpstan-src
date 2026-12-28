@@ -3031,7 +3031,7 @@ public:
 		for (const auto &table : conditionalTables) {
 			for (auto entry : zv::TableRef(table.ours)) {
 				zval *theirHolders = findByEntryKey(table.theirs, entry);
-				if (theirHolders != NULL && Z_TYPE_P(theirHolders) != IS_NULL && zend_is_identical(theirHolders, entry.value().raw())) continue;
+				if (theirHolders != NULL && Z_TYPE_P(theirHolders) != IS_NULL && areSameConditionalHolders(theirHolders, entry.value().raw())) continue;
 				zend_string *key = entryKeyString(entry, "getVariablesOfExpressionKey", "key");
 				if (UNEXPECTED(key == NULL)) return zv::Val();
 				if (!addVariablesOfExpressionKey(roots, key)) return zv::Val::null();
@@ -3198,6 +3198,21 @@ public:
 		return true;
 	}
 
+	/* (twin areSameConditionalHolders()) — every walk of a statement creates
+	 * its holders anew, so equal ones are recognized by their keys */
+	static bool areSameConditionalHolders(zval *holders, zval *otherHolders)
+	{
+		ZVAL_DEREF(holders);
+		ZVAL_DEREF(otherHolders);
+		if (zend_is_identical(holders, otherHolders)) return true;
+		if (Z_TYPE_P(holders) != IS_ARRAY || Z_TYPE_P(otherHolders) != IS_ARRAY) return false;
+		if (zend_hash_num_elements(Z_ARRVAL_P(holders)) != zend_hash_num_elements(Z_ARRVAL_P(otherHolders))) return false;
+		for (auto holder : zv::TableRef(Z_ARRVAL_P(holders))) {
+			if (findByEntryKey(Z_ARRVAL_P(otherHolders), holder) == NULL) return false;
+		}
+		return true;
+	}
+
 	/* withRecordedStatementDelta()'s step for one conditional expression
 	 * key; a missing or null holder list (NULL here) is the twin's `?? []` */
 	static void applyRecordedConditionalDelta(zv::Arr &conditionalExpressions, const zv::ArrayEntry &key, zval *entryHolders, zval *exitHolders)
@@ -3211,7 +3226,7 @@ public:
 		zval *currentHolders = findByEntryKey(conditionalExpressions.table(), key);
 		if (currentHolders == NULL || Z_TYPE_P(currentHolders) == IS_NULL) currentHolders = &empty;
 		zval kept;
-		if (!zend_is_identical(currentHolders, entryHolders)) {
+		if (!areSameConditionalHolders(currentHolders, entryHolders)) {
 			/* array_intersect_key($currentHolders, $entryHolders, $exitHolders) */
 			zv::Arr intersected = zv::Arr::create(0);
 			for (auto holder : zv::TableRef(Z_ARRVAL_P(currentHolders))) {

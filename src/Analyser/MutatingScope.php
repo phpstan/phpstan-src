@@ -1451,7 +1451,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		];
 		foreach ($conditionalTables as [$ours, $theirs]) {
 			foreach ($ours as $key => $holders) {
-				if (isset($theirs[$key]) && $theirs[$key] === $holders) {
+				if (isset($theirs[$key]) && self::areSameConditionalHolders($theirs[$key], $holders)) {
 					continue;
 				}
 				$variables = self::getVariablesOfExpressionKey($key);
@@ -1550,6 +1550,19 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
+	 * Every walk of a statement creates its holders anew, so equal ones are
+	 * recognized by their keys, which describe the whole holder.
+	 *
+	 * @param ConditionalExpressionHolder[] $holders
+	 * @param ConditionalExpressionHolder[] $otherHolders
+	 */
+	private static function areSameConditionalHolders(array $holders, array $otherHolders): bool
+	{
+		return $holders === $otherHolders
+			|| (count($holders) === count($otherHolders) && array_diff_key($holders, $otherHolders) === []);
+	}
+
+	/**
 	 * This scope after a statement whose recorded walk stands: the entries the
 	 * statement changed or removed between its recorded entry and exit scopes
 	 * are carried over, everything else keeps this scope's state.
@@ -1564,7 +1577,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 			$currentHolders = $conditionalExpressions[$key] ?? [];
-			if ($currentHolders !== $entryHolders) {
+			if (!self::areSameConditionalHolders($currentHolders, $entryHolders)) {
 				// the statement changed the holders of an expression whose holders
 				// differ here (e.g. it assigned the guard of one): the recorded
 				// exit's holders describe the recorded state, so keep only this

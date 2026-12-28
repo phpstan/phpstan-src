@@ -1408,6 +1408,14 @@ public:
 		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
 		zend_class_entry *identifierCe = pt_class(PT_CLASS_IDENTIFIER);
 		if (UNEXPECTED(propertyFetchCe == NULL || variableCe == NULL || identifierCe == NULL)) return false;
+		/* the call might return another object next time, and evaluating it
+		 * while it is being invalidated would invalidate again */
+		zv::Arr calls = zv::Arr::create(1);
+		if (UNEXPECTED(!findInstancesOf(exprObject, PT_CLASS_CALL_LIKE, calls))) return false;
+		if (zend_hash_num_elements(calls.table()) > 0) {
+			out = false;
+			return true;
+		}
 		/* the loop variable owns each $expr = $expr->var step */
 		zval exprZv;
 		ZVAL_OBJ_COPY(&exprZv, exprObject);

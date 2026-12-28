@@ -468,6 +468,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	/** @internal called by ScopeOps */
 	public function isReadonlyPropertyFetch(PropertyFetch $expr, bool $allowOnlyOnThis): bool
 	{
+		// the call might return another object next time, and evaluating it while it is being invalidated would invalidate again
+		if ((new NodeFinder())->findFirstInstanceOf([$expr], Expr\CallLike::class) !== null) {
+			return false;
+		}
+
 		while ($expr instanceof PropertyFetch) {
 			if ($expr->var instanceof Variable) {
 				if (

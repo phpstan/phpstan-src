@@ -1973,6 +1973,13 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertNoErrors($errors);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16108(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/bug-16108.php');
+		$this->assertNoErrors($errors);
+	}
+
 	// a fresh process: the crash needs the TemplateTypeVariance singletons created in this analysis' order.
 	// PHPUnit 9 reads the annotation and would otherwise re-include every file the parent process loaded,
 	// fixtures that fail to load on purpose among them; PHPUnit 10+ does not preserve global state by default

@@ -39,6 +39,20 @@ function narrowsAfterEarlyExit($a): void
 	assertType('int', $value);
 }
 
+/** @param array<mixed>|callable(): int $a */
+function callableStaysCallable($a): void
+{
+	$b = $a;
+	if (is_callable($b)) {
+		assertType('true', is_callable($a));
+		assertType('true', is_callable($b));
+	}
+	if (is_callable($a)) {
+		assertType('true', is_callable($a));
+		assertType('true', is_callable($b));
+	}
+}
+
 function comparison(int $a, int $max): void
 {
 	$b = $a;

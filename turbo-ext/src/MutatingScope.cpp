@@ -9619,6 +9619,18 @@ public:
 		return unpackBatch(narrowed, scope, changed);
 	}
 
+	/* private static (twin intersectKeepingNarrower()): intersecting each part
+	 * of two unions can lose what the narrower one knows, so it is kept as it is */
+	static zv::Val intersectKeepingNarrower(zval *type, zval *narrowedType)
+	{
+		bool contains;
+		if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(type), narrowedType, contains))) return zv::Val();
+		if (contains) return zv::Val::copyOf(zv::Ref(narrowedType));
+		if (UNEXPECTED(!isSuperTypeOfYes(Z_OBJ_P(narrowedType), type, contains))) return zv::Val();
+		if (contains) return zv::Val::copyOf(zv::Ref(type));
+		return intersectTypes(type, narrowedType);
+	}
+
 	/* (twin) narrowExpressionsHoldingSameValue(): [$scope, $changedExpressions] */
 	zv::Val narrowExpressionsHoldingSameValue(zend_object *before, zval *changedExpressions)
 	{
@@ -9685,7 +9697,7 @@ public:
 					if (same) continue;
 					zv::Val heldType = holderType(holder.ref());
 					if (UNEXPECTED(heldType.isUndef())) return zv::Val();
-					zv::Val type = intersectTypes(heldType.raw(), narrowedType.raw());
+					zv::Val type = intersectKeepingNarrower(heldType.raw(), narrowedType.raw());
 					if (UNEXPECTED(type.isUndef())) return zv::Val();
 					if (UNEXPECTED(!typeEquals(type.raw(), heldType.raw(), same))) return zv::Val();
 					if (same) continue;
@@ -9702,7 +9714,7 @@ public:
 					if (nativeHolder != NULL) {
 						zv::Val heldNativeType = holderType(zv::Ref(nativeHolder));
 						if (UNEXPECTED(heldNativeType.isUndef())) return zv::Val();
-						nativeType = intersectTypes(heldNativeType.raw(), narrowedNativeType.raw());
+						nativeType = intersectKeepingNarrower(heldNativeType.raw(), narrowedNativeType.raw());
 						if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
 					} else {
 						nativeType = zv::Val::copyOf(type.ref());
@@ -10610,7 +10622,7 @@ public:
 			if (UNEXPECTED(existingExpr.isUndef() || existingType.isUndef())) return zv::Val();
 			zend_long existingCertainty = holderCertainty(zv::Ref(existing));
 			if (UNEXPECTED(existingCertainty < 0)) return zv::Val();
-			zv::Val intersected = intersectTypes(existingType.raw(), type.raw());
+			zv::Val intersected = intersectKeepingNarrower(existingType.raw(), type.raw());
 			if (UNEXPECTED(intersected.isUndef())) return zv::Val();
 			/* TrinaryLogic::maxMin() */
 			zend_long maxMin = ((existingCertainty | certainty) == PT_TRI_YES) ? PT_TRI_YES : (existingCertainty & certainty);

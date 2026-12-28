@@ -5115,7 +5115,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					if ($exprString === $narrowedString || $holder->equalTypes($narrowed)) {
 						continue;
 					}
-					$type = TypeCombinator::intersect($holder->getType(), $narrowed->getType());
+					$type = self::intersectKeepingNarrower($holder->getType(), $narrowed->getType());
 					if ($type->equals($holder->getType())) {
 						continue;
 					}
@@ -5123,7 +5123,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 						$scope = $this->openSpecificationScope();
 					}
 					$nativeType = isset($scope->nativeExpressionTypes[$exprString])
-						? TypeCombinator::intersect($scope->nativeExpressionTypes[$exprString]->getType(), $narrowedNative->getType())
+						? self::intersectKeepingNarrower($scope->nativeExpressionTypes[$exprString]->getType(), $narrowedNative->getType())
 						: $type;
 					$scope->specifyExpressionTypeInPlace($holder->getExpr(), $type, $nativeType, TrinaryLogic::createYes());
 					$specifiedExpressions[$exprString] = $scope->expressionTypes[$exprString];
@@ -5138,6 +5138,19 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$scope = $scope->processConditionalExpressionsAfterSpecifying($specifiedExpressions);
 
 		return [$scope, $specifiedExpressions + $changedExpressions];
+	}
+
+	/** Intersecting each part of two unions can lose what the narrower one knows, so it is kept as it is. */
+	private static function intersectKeepingNarrower(Type $type, Type $narrowedType): Type
+	{
+		if ($type->isSuperTypeOf($narrowedType)->yes()) {
+			return $narrowedType;
+		}
+		if ($narrowedType->isSuperTypeOf($type)->yes()) {
+			return $type;
+		}
+
+		return TypeCombinator::intersect($type, $narrowedType);
 	}
 
 	/**
@@ -5587,7 +5600,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				if (array_key_exists($conditionalExprString, $scope->expressionTypes)) {
 					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 						$scope->expressionTypes[$conditionalExprString]->getExpr(),
-						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
+						self::intersectKeepingNarrower($scope->expressionTypes[$conditionalExprString]->getType(), $type),
 						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
 					);
 				} else {

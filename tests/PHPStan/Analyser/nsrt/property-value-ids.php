@@ -34,6 +34,9 @@ class Foo
 	/** @var int|string|null */
 	private $untyped;
 
+	/** @var array<mixed>|callable(): int */
+	private $untypedCallable;
+
 	private static int|string|null $static = null;
 
 	private ?Node $node = null;
@@ -129,6 +132,52 @@ class Foo
 		$this->untyped = $value;
 		if (is_int($this->untyped)) {
 			assertType('int', $value);
+		}
+	}
+
+	/** @param array<mixed>|callable(): int $value */
+	public function callableStaysCallable($value): void
+	{
+		$this->untypedCallable = $value;
+		$copy = $this->untypedCallable;
+		if (is_callable($copy)) {
+			assertType('true', is_callable($copy));
+			assertType('true', is_callable($this->untypedCallable));
+		}
+	}
+
+	public function dynamicName(string $name): void
+	{
+		$value = $this->$name;
+		if (is_int($value)) {
+			assertType('mixed~(0.0|\'\'|\'0\'|array{}|false|null)', $this->$name);
+		}
+	}
+
+	public function anotherReferencedProperty(): void
+	{
+		$reference = &$this->integer;
+		$value = $this->property;
+		if (is_int($this->property)) {
+			assertType('int|string|null', $value);
+		}
+	}
+
+	public function referencedStaticProperty(): void
+	{
+		$reference = &self::$static;
+		$value = self::$static;
+		if (is_int(self::$static)) {
+			assertType('int|string|null', $value);
+		}
+	}
+
+	public function writtenThroughVariable(int|string|null $value): void
+	{
+		$this->property = $copy = $value;
+		if (is_int($value)) {
+			assertType('int', $copy);
+			assertType('int', $this->property);
 		}
 	}
 

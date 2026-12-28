@@ -3,13 +3,16 @@
 namespace PHPStan\Rules\Properties;
 
 use PhpParser\Node;
+use PhpParser\NodeFinder;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Conditional;
 use PHPStan\Node\ClassPropertiesNode;
+use PHPStan\Node\ClassPropertyNode;
 use PHPStan\Reflection\ConstructorsHelper;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
+use function count;
 use function sprintf;
 
 /**
@@ -40,7 +43,7 @@ final class UninitializedPropertyRule implements Rule
 
 		$errors = [];
 		foreach ($properties as $propertyName => $propertyNode) {
-			if ($propertyNode->isReadOnly() || $propertyNode->isReadOnlyByPhpDoc()) {
+			if ($propertyNode->isReadOnly() || $propertyNode->isReadOnlyByPhpDoc() || $this->hasLazyInitializingGetter($propertyNode)) {
 				continue;
 			}
 			$errors[] = RuleErrorBuilder::message(sprintf(
@@ -69,6 +72,48 @@ final class UninitializedPropertyRule implements Rule
 		}
 
 		return $errors;
+	}
+
+	private function hasLazyInitializingGetter(ClassPropertyNode $propertyNode): bool
+	{
+		$propertyName = $propertyNode->getName();
+		foreach ($propertyNode->getHooks() as $hook) {
+			if ($hook->name->toLowerString() !== 'get') {
+				continue;
+			}
+
+			$statements = $hook->getStmts();
+			if ($statements === null || count($statements) !== 1) {
+				continue;
+			}
+
+			$statement = $statements[0];
+			if (!$statement instanceof Node\Stmt\Return_ || !$statement->expr instanceof Node\Expr\AssignOp\Coalesce) {
+				continue;
+			}
+
+			$assignment = $statement->expr;
+			if (!self::isBackingPropertyFetch($assignment->var, $propertyName)) {
+				continue;
+			}
+
+			// The initializer must not read the backing value before the assignment.
+			return (new NodeFinder())->findFirst(
+				[$assignment->expr],
+				static fn (Node $node): bool => self::isBackingPropertyFetch($node, $propertyName),
+			) === null;
+		}
+
+		return false;
+	}
+
+	private static function isBackingPropertyFetch(Node $node, string $propertyName): bool
+	{
+		return $node instanceof Node\Expr\PropertyFetch
+			&& $node->var instanceof Node\Expr\Variable
+			&& $node->var->name === 'this'
+			&& $node->name instanceof Node\Identifier
+			&& $node->name->toString() === $propertyName;
 	}
 
 }

@@ -243,6 +243,9 @@ final class TemplateTagDependencyOrder
 			$visit($name);
 		}
 
+		// the closure captures itself by reference; PHPStan runs with the cycle collector disabled, so break the cycle here
+		$visit = null; // phpcs:ignore SlevomatCodingStandard.Variables.UnusedVariable.UnusedVariable
+
 		return $components;
 	}
 

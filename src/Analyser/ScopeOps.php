@@ -512,32 +512,34 @@ final class ScopeOps
 				continue;
 			}
 
-			// The set difference between the branch types is the part of our type
-			// the other branch cannot produce: observing it later proves this
-			// branch was taken, even when the full branch types overlap - so a
-			// representable remainder makes a sound guard where the full type
-			// would not (the full our-branch type may even equal the merged
-			// type). When the subtraction is not representable, createGuardType()
-			// keeps our full type and the merged-type comparison below restores
-			// the long-standing behavior for such guards.
+			// The part of our type the other branch cannot produce: observing it
+			// later proves this branch was taken, even when the full branch types
+			// overlap.
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
 			if ($remainder instanceof NeverType) {
 				continue;
+			}
+			$guardIsSuperTypeOfTheirExpr = $remainder->isSuperTypeOf($theirHolder->getType());
+			if (
+				!$guardIsSuperTypeOfTheirExpr->no()
+				// an object of both classes is possible, but not what the branches tell apart
+				&& !($remainder->isObject()->yes() && $remainder->equals($holder->getType()))
+			) {
+				$provingRemainder = self::withoutOverlappingMembers($remainder, $theirHolder->getType());
+				if ($provingRemainder instanceof NeverType) {
+					continue;
+				}
+				if ($provingRemainder !== $remainder) {
+					$remainder = $provingRemainder;
+					$guardIsSuperTypeOfTheirExpr = $remainder->isSuperTypeOf($theirHolder->getType());
+				}
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
 				// matching this guard later would not discriminate the branches -
 				// the merged scope already guarantees it
 				continue;
 			}
-			if ($remainder !== $holder->getType() && !$remainder->equals($holder->getType())) {
-				// the subtraction may take away only some of the values the other
-				// branch produces: string|null without non-empty-string|null is
-				// string, and seeing a string proves nothing
-				$guardIsSuperTypeOfTheirExprCache[$exprString] = $remainder->isSuperTypeOf($theirHolder->getType());
-				if (!$guardIsSuperTypeOfTheirExprCache[$exprString]->no()) {
-					continue;
-				}
-			}
+			$guardIsSuperTypeOfTheirExprCache[$exprString] = $guardIsSuperTypeOfTheirExpr;
 
 			$typeGuards[$exprString] = $remainder === $holder->getType()
 				? $holder
@@ -697,6 +699,36 @@ final class ScopeOps
 		}
 
 		return new UnionType($guardMembers);
+	}
+
+	/**
+	 * The members of a guard type the other branch cannot produce. What
+	 * createGuardType() could not subtract is still there: string|null without
+	 * non-empty-string is string|null, and only the null proves anything.
+	 * Constant arrays are settled by createGuardType().
+	 */
+	private static function withoutOverlappingMembers(Type $guardType, Type $theirType): Type
+	{
+		if (!$guardType instanceof UnionType || $guardType instanceof TemplateType) {
+			return $guardType->isConstantArray()->yes() ? $guardType : new NeverType();
+		}
+
+		$members = $guardType->getTypes();
+		$provingMembers = [];
+		foreach ($members as $member) {
+			if (!$member->isConstantArray()->yes() && !$member->isSuperTypeOf($theirType)->no()) {
+				continue;
+			}
+			$provingMembers[] = $member;
+		}
+		if (count($provingMembers) === count($members)) {
+			return $guardType;
+		}
+		if ($provingMembers === []) {
+			return new NeverType();
+		}
+
+		return count($provingMembers) === 1 ? $provingMembers[0] : new UnionType($provingMembers);
 	}
 
 	/**

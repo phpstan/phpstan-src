@@ -639,6 +639,28 @@ public:
 			zv::Val remainder = createGuardType(holderType(holder), holderType(theirHolder));
 			if (UNEXPECTED(remainder.isUndef())) return zv::Val();
 			if (remainder.ref().instanceOf(neverTypeCe)) continue;
+			zend_long guardIsSuperTypeOfTheirExpr;
+			if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), holderType(theirHolder), &guardIsSuperTypeOfTheirExpr))) return zv::Val();
+			if (guardIsSuperTypeOfTheirExpr != PT_TRI_NO) {
+				/* an object of both classes is possible, but not what the
+				 * branches tell apart */
+				zend_long remainderIsObject = pt_type_call_trinary(Z_OBJ_P(remainder.raw()), PT_LC("isobject"), 0, NULL);
+				if (UNEXPECTED(remainderIsObject < 0)) return zv::Val();
+				bool isWholeObjectType = false;
+				if (remainderIsObject == PT_TRI_YES) {
+					isWholeObjectType = pt_types_identical_or_equal(remainder.raw(), holderType(holder));
+					if (UNEXPECTED(EG(exception))) return zv::Val();
+				}
+				if (!isWholeObjectType) {
+					zv::Val provingRemainder = withoutOverlappingMembers(remainder.raw(), holderType(theirHolder));
+					if (UNEXPECTED(provingRemainder.isUndef())) return zv::Val();
+					if (provingRemainder.ref().instanceOf(neverTypeCe)) continue;
+					if (Z_OBJ_P(provingRemainder.raw()) != Z_OBJ_P(remainder.raw())) {
+						remainder = std::move(provingRemainder);
+						if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), holderType(theirHolder), &guardIsSuperTypeOfTheirExpr))) return zv::Val();
+					}
+				}
+			}
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
 				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
@@ -646,14 +668,7 @@ public:
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				if (mergedEqualsRemainder) continue;
 			}
-			bool remainderEqualsOurs = pt_types_identical_or_equal(remainder.raw(), holderType(holder));
-			if (UNEXPECTED(EG(exception))) return zv::Val();
-			if (!remainderEqualsOurs) {
-				/* a remainder still overlapping their branch proves nothing —
-				 * see the twin */
-				zend_long guardIsSuperTypeOfTheirExpr;
-				if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), holderType(theirHolder), &guardIsSuperTypeOfTheirExpr))) return zv::Val();
-				if (guardIsSuperTypeOfTheirExpr != PT_TRI_NO) continue;
+			{
 				zval cacheVal;
 				ZVAL_LONG(&cacheVal, guardIsSuperTypeOfTheirExpr);
 				pt_ht_update(guardIsSuperTypeOfTheirExprCache.table(), key, idx, &cacheVal);
@@ -908,6 +923,51 @@ public:
 		zval guardUnion;
 		if (UNEXPECTED(!pt_union_type_new(&guardUnion, guardMembers.raw()))) return zv::Val();
 		return zv::Val::adopt(guardUnion);
+	}
+
+	/*
+	 * Mirrors ScopeOps::withoutOverlappingMembers(): the members of a guard
+	 * type the other branch cannot produce, never when there is none.
+	 */
+	static zv::Val withoutOverlappingMembers(zval *guardType, zval *theirType)
+	{
+		auto never = []() -> zv::Val {
+			zval type;
+			if (UNEXPECTED(!pt_never_type_new(&type))) return zv::Val();
+			return zv::Val::adopt(type);
+		};
+		bool guardIsUnion;
+		if (UNEXPECTED(!isNonTemplateUnion(guardType, &guardIsUnion))) return zv::Val();
+		if (!guardIsUnion) {
+			bool guardIsConstantArray;
+			if (UNEXPECTED(!isConstantArrayYes(guardType, &guardIsConstantArray))) return zv::Val();
+			return guardIsConstantArray ? zv::Val::copyOf(zv::Ref(guardType)) : never();
+		}
+
+		zv::Val members = pt_union_type_get_types(Z_OBJ_P(guardType));
+		if (UNEXPECTED(members.isUndef())) return zv::Val();
+		zv::Arr provingMembers = zv::Arr::create(4);
+		uint32_t memberCount = 0;
+		for (auto entry : zv::ArrRef(members.raw())) {
+			zval *member = entry.value().deref().raw();
+			memberCount++;
+			bool memberIsConstantArray;
+			if (UNEXPECTED(!isConstantArrayYes(member, &memberIsConstantArray))) return zv::Val();
+			if (!memberIsConstantArray) {
+				zend_long memberIsSuperTypeOfTheir;
+				if (UNEXPECTED(!isSuperTypeOfValue(member, theirType, &memberIsSuperTypeOfTheir))) return zv::Val();
+				if (memberIsSuperTypeOfTheir != PT_TRI_NO) continue;
+			}
+			provingMembers.push(zv::Ref(member));
+		}
+		uint32_t provingCount = provingMembers.arrRef().size();
+		if (provingCount == memberCount) return zv::Val::copyOf(zv::Ref(guardType));
+		if (provingCount == 0) return never();
+		if (provingCount == 1) return zv::Val::copyOf(zv::Ref(zend_hash_index_find(provingMembers.table(), 0)));
+
+		zval provingUnion;
+		if (UNEXPECTED(!pt_union_type_new(&provingUnion, provingMembers.raw()))) return zv::Val();
+		return zv::Val::adopt(provingUnion);
 	}
 
 	/*

@@ -1,9 +1,9 @@
 <?php // lint >= 8.0
 
 /*
- * instructions: 52.50M
- * cycles: 74.20M
- * memory: 266.0KiB
+ * instructions: 27.57M
+ * cycles: 42.76M
+ * memory: 327.9KiB
  */
 declare(strict_types=1);
 

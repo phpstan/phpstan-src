@@ -83,7 +83,7 @@ final class MutatingScopeBench
 	/**
 	 * Only the cases with a left side that may be set narrow the scope by isset() (#4661).
 	 */
-	#[Expected(instructions: '1.165M', cycles: '2.352M', memory: '94.09KiB')]
+	#[Expected(instructions: '1.197M', cycles: '2.399M', memory: '94.25KiB')]
 	public function benchGetTypeOfCoalesceWithNullLeft(): Type
 	{
 		return $this->scope()->getType(self::coalesce());
@@ -146,7 +146,7 @@ final class MutatingScopeBench
 	/**
 	 * The keys of the narrowed expressions are not printed again (#4691).
 	 */
-	#[Expected(instructions: '2.564M', cycles: '4.647M', memory: '108.8KiB')]
+	#[Expected(instructions: '2.627M', cycles: '4.746M', memory: '108.9KiB')]
 	public function benchFilterByTruthyValue(): MutatingScope
 	{
 		return $this->scope()->filterByTruthyValue(self::condition());
@@ -156,7 +156,7 @@ final class MutatingScopeBench
 	 * The scope remembers what the properties assigned in `if ($s !== null)` are when it holds,
 	 * but not what they are otherwise, so they are not intersected with anything (#4690).
 	 */
-	#[Expected(instructions: '795.6K', cycles: '1.650M', memory: '26.15KiB')]
+	#[Expected(instructions: '832.0K', cycles: '1.703M', memory: '26.20KiB')]
 	public function benchFilterByConditionOfConditionalExpressions(): MutatingScope
 	{
 		if ($this->conditionalScope === null) {

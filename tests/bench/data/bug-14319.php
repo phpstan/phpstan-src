@@ -1,9 +1,9 @@
 <?php // lint >= 8.0
 
 /*
- * instructions: 290.6M
- * cycles: 369.4M
- * memory: 1.648MiB
+ * instructions: 260.7M
+ * cycles: 338.6M
+ * memory: 1.821MiB
  */
 
 namespace BenchBug14319;

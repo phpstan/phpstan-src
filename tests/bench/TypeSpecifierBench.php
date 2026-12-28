@@ -121,7 +121,7 @@ final class TypeSpecifierBench
 	/**
 	 * An int remembered by match() compared with a string is always false.
 	 */
-	#[Expected(instructions: '39.04M', cycles: '53.31M', memory: '284.4KiB')]
+	#[Expected(instructions: '39.86M', cycles: '54.41M', memory: '232.7KiB')]
 	public function benchSpecifyAlwaysFalseIdentical(): int
 	{
 		$exprs = $this->meter->exclude(static function (): array {

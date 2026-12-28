@@ -51,6 +51,13 @@ if ($mode === 'native') {
 	\PHPStanTurbo\Runtime::activateShadowing($twinFiles);
 }
 
+$initializerFixture = __DIR__ . '/type-family-initializer-fixture.php';
+$fixtureAnalysedPaths = PHP_VERSION_ID < 80300 ? [$initializerFixture] : [];
+$stringContainer = (new \PHPStan\DependencyInjection\ContainerFactory($root))->create(sys_get_temp_dir() . '/phpstan-turbo-type-family', [], $fixtureAnalysedPaths, [], [], \PHPStan\Command\CommandHelper::DEFAULT_LEVEL, null, null, null, null, PHP_VERSION_ID < 80300 ? ['phpVersion' => 80300] : []);
+$stringReflectionProvider = $stringContainer->getByType(\PHPStan\Reflection\ReflectionProvider::class);
+\PHPStan\Reflection\ReflectionProviderStaticAccessor::registerInstance($stringReflectionProvider);
+\PHPStan\Reflection\PhpVersionStaticAccessor::registerInstance($stringContainer->getByType(\PHPStan\Php\PhpVersion::class));
+
 $observations = [];
 
 // which implementation answered: smoke.php holds the php run to false and
@@ -430,12 +437,6 @@ $intOthers = static fn (string $int, string $constInt, string $range): array => 
 // Before PHP 8.3, the object sections reflect 8.3's Random\IntervalBoundary
 // as their enum from the stubs, and the initializer section's fixture (typed
 // class constants) is read as an analysed file instead of being loaded
-$initializerFixture = __DIR__ . '/type-family-initializer-fixture.php';
-$fixtureAnalysedPaths = PHP_VERSION_ID < 80300 ? [$initializerFixture] : [];
-$stringContainer = (new \PHPStan\DependencyInjection\ContainerFactory($root))->create(sys_get_temp_dir() . '/phpstan-turbo-type-family', [], $fixtureAnalysedPaths, [], [], \PHPStan\Command\CommandHelper::DEFAULT_LEVEL, null, null, null, null, PHP_VERSION_ID < 80300 ? ['phpVersion' => 80300] : []);
-$stringReflectionProvider = $stringContainer->getByType(\PHPStan\Reflection\ReflectionProvider::class);
-\PHPStan\Reflection\ReflectionProviderStaticAccessor::registerInstance($stringReflectionProvider);
-\PHPStan\Reflection\PhpVersionStaticAccessor::registerInstance($stringContainer->getByType(\PHPStan\Php\PhpVersion::class));
 $stringPhpVersions = [new \PHPStan\Php\PhpVersion(70400), new \PHPStan\Php\PhpVersion(80400)];
 $stringOthers = static fn (string $string, string $constString, string $classString, string $genericClassString): array => [
 	'string' => new $string(),

@@ -593,4 +593,32 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testConditionalGuardOverlappingOtherBranch(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/conditional-guard-overlapping-other-branch.php'], [
+			[
+				'Variable $x might not be defined.',
+				21,
+			],
+			[
+				'Variable $x might not be defined.',
+				33,
+			],
+			[
+				'Variable $x might not be defined.',
+				46,
+			],
+			[
+				'Variable $x might not be defined.',
+				59,
+			],
+			[
+				'Variable $x might not be defined.',
+				74,
+			],
+		]);
+	}
+
 }

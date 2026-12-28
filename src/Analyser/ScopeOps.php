@@ -514,7 +514,7 @@ final class ScopeOps
 			// keeps our full type and the merged-type comparison below restores
 			// the long-standing behavior for such guards.
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
-			if ($remainder instanceof NeverType) {
+			if ($remainder === null) {
 				continue;
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
@@ -639,8 +639,27 @@ final class ScopeOps
 	}
 
 	/**
-	 * The part of our branch type the other branch cannot produce.
+	 * The part of our branch type the other branch cannot produce, null when
+	 * there is none.
 	 *
+	 * TypeCombinator::remove() may take away only some of the values the other
+	 * branch produces: string|null without non-empty-string|null is string.
+	 * Seeing such a remainder proves nothing.
+	 */
+	private static function createGuardType(Type $ourType, Type $theirType): ?Type
+	{
+		$remainder = self::subtractOtherBranchType($ourType, $theirType);
+		if ($remainder instanceof NeverType) {
+			return null;
+		}
+		if (!$remainder->equals($ourType) && !$remainder->isSuperTypeOf($theirType)->no()) {
+			return null;
+		}
+
+		return $remainder;
+	}
+
+	/**
 	 * Constant-array members are subtracted whole: one the other branch can
 	 * produce some values of is left out instead of being subtracted, because
 	 * TypeCombinator::remove() can express what remains of it only by
@@ -649,7 +668,7 @@ final class ScopeOps
 	 * carries. Leaving it out keeps the guard sound: it stays a subset of the
 	 * set difference.
 	 */
-	private static function createGuardType(Type $ourType, Type $theirType): Type
+	private static function subtractOtherBranchType(Type $ourType, Type $theirType): Type
 	{
 		$ourMembers = $ourType instanceof UnionType && !$ourType instanceof TemplateType ? $ourType->getTypes() : [$ourType];
 		$guardMembers = [];

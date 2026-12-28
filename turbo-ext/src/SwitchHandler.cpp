@@ -320,7 +320,18 @@ public:
 				if (UNEXPECTED(falsey == NULL)) return zv::Val();
 				zval falseyContext;
 				ZVAL_OBJ(&falseyContext, falsey);
-				scopeForBranches = pt_node_scope_resolver_narrow_scope_with_condition(nodeScopeResolver, caseScopeValue.raw(), condExpr.raw(), &falseyContext);
+				zv::Val otherCasesTypes = pt_mutating_scope_specify_types_of_new_world_handler_node(Z_OBJ_P(caseScopeValue.raw()), Z_OBJ_P(condExpr.raw()), &falseyContext);
+				if (UNEXPECTED(otherCasesTypes.isUndef())) return zv::Val();
+				zv::Val caseReads = pt_binary_op_handler_get_relatable_reads(caseCond.raw());
+				if (UNEXPECTED(caseReads.isUndef())) return zv::Val();
+				if (!caseReads.isNull() && zend_hash_num_elements(Z_ARRVAL_P(caseReads.raw())) == 0) {
+					// nothing compares the subject with the constant of a case again
+					zv::Val condKey = pt_type_call(Z_OBJ_P(caseScopeValue.raw()), PT_LC("getnodekey"), 1, condExpr.raw());
+					if (UNEXPECTED(condKey.isUndef())) return zv::Val();
+					otherCasesTypes = pt_specified_types_remove_expr(Z_OBJ_P(otherCasesTypes.raw()), Z_STR_P(condKey.raw()));
+					if (UNEXPECTED(otherCasesTypes.isUndef())) return zv::Val();
+				}
+				scopeForBranches = pt_mutating_scope_apply_specified_types(Z_OBJ_P(caseScopeValue.raw()), otherCasesTypes.raw());
 				if (UNEXPECTED(scopeForBranches.isUndef())) return zv::Val();
 			} else {
 				hasDefaultCase = true;

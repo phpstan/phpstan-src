@@ -40,10 +40,12 @@ inline constexpr char strings[] =
 	"readStates\0" /* 279 */
 	"readsAnyOf\0" /* 290 */
 	"invalidateSuperglobals\0" /* 301 */
-	"functionNames\0" /* 324 */
-	"self::EXISTENCE_CHECK_FUNCTION_NAMES\0" /* 338 */
-	"declaredSymbolName\0" /* 375 */
-	"invalidateNegativeExistenceChecks"; /* 394 */
+	"exprString\0" /* 324 */
+	"readsSuperglobal\0" /* 335 */
+	"functionNames\0" /* 352 */
+	"self::EXISTENCE_CHECK_FUNCTION_NAMES\0" /* 366 */
+	"declaredSymbolName\0" /* 403 */
+	"invalidateNegativeExistenceChecks"; /* 422 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateVolatileFunctionCalls $expressionTypes */
 	reg::packed(16, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateVolatileFunctionCalls $nativeExpressionTypes */
@@ -64,11 +66,13 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateSuperglobals $expressionTypes */
 	reg::packed(16, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateSuperglobals $nativeExpressionTypes */
 	reg::packed(38, MAY_BE_BOOL), /* invalidateSuperglobals return */
+	reg::packed(324, MAY_BE_STRING), /* readsSuperglobal $exprString */
+	reg::packed(38, MAY_BE_BOOL), /* readsSuperglobal return */
 	reg::packed(71, 0, 77), /* invalidateNegativeExistenceChecks $scope */
 	reg::packed(0, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateNegativeExistenceChecks $expressionTypes */
 	reg::packed(16, MAY_BE_ARRAY, reg::NoString, true, false), /* invalidateNegativeExistenceChecks $nativeExpressionTypes */
-	reg::packed(324, MAY_BE_ARRAY, reg::NoString, false, false, 338), /* invalidateNegativeExistenceChecks $functionNames */
-	reg::packed(375, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 171), /* invalidateNegativeExistenceChecks $declaredSymbolName */
+	reg::packed(352, MAY_BE_ARRAY, reg::NoString, false, false, 366), /* invalidateNegativeExistenceChecks $functionNames */
+	reg::packed(403, MAY_BE_NULL | MAY_BE_STRING, reg::NoString, false, false, 171), /* invalidateNegativeExistenceChecks $declaredSymbolName */
 	reg::packed(38, MAY_BE_BOOL), /* invalidateNegativeExistenceChecks return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -81,7 +85,8 @@ inline constexpr sigtab::Sig invalidateGlobalStateReads = { { 176 /* invalidateG
 inline constexpr sigtab::Sig findCallSideEffects = { { 259 /* findCallSideEffects */, 3, 9, 3, 12, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig readsAnyOf = { { 290 /* readsAnyOf */, 2, 13, 2, 15, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig invalidateSuperglobals = { { 301 /* invalidateSuperglobals */, 2, 16, 2, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig invalidateNegativeExistenceChecks = { { 394 /* invalidateNegativeExistenceChecks */, 3, 19, 5, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig readsSuperglobal = { { 335 /* readsSuperglobal */, 1, 19, 1, 20, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig invalidateNegativeExistenceChecks = { { 422 /* invalidateNegativeExistenceChecks */, 3, 21, 5, 26, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::VolatileExpressionHelper

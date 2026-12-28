@@ -146,8 +146,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 			],
 			[
 				self::createFunctionCall('is_numeric'),
-				['$foo' => 'float|int|numeric-string'],
-				['$foo' => '~float|int|numeric-string'],
+				['$foo' => 'float|int|numeric-string', 'is_numeric($foo)' => self::SURE_NOT_FALSEY],
+				['$foo' => '~float|int|numeric-string', 'is_numeric($foo)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				self::createFunctionCall('is_scalar'),
@@ -238,8 +238,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					]),
 					new String_('Foo'),
 				),
-				['$foo' => 'Foo', 'get_class($foo)' => '\'Foo\''],
-				['get_class($foo)' => '~\'Foo\''],
+				['$foo' => 'Foo', 'get_class($foo)' => '\'Foo\'', 'get_class($foo) == \'Foo\'' => 'true'],
+				['get_class($foo) == \'Foo\'' => 'false', 'get_class($foo)' => '~\'Foo\''],
 			],
 			[
 				new Equal(
@@ -248,8 +248,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 						new Arg(new Variable('foo')),
 					]),
 				),
-				['$foo' => 'Foo', 'get_class($foo)' => '\'Foo\''],
-				['get_class($foo)' => '~\'Foo\''],
+				['$foo' => 'Foo', 'get_class($foo)' => '\'Foo\'', '\'Foo\' == get_class($foo)' => 'true'],
+				['\'Foo\' == get_class($foo)' => 'false', 'get_class($foo)' => '~\'Foo\''],
 			],
 			[
 				new Equal(
@@ -258,8 +258,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					]),
 					new String_('Foo'),
 				),
-				['$foo' => 'Foo', 'get_debug_type($foo)' => '\'Foo\''],
-				['get_debug_type($foo)' => '~\'Foo\''],
+				['$foo' => 'Foo', 'get_debug_type($foo)' => '\'Foo\'', 'get_debug_type($foo) == \'Foo\'' => 'true'],
+				['get_debug_type($foo) == \'Foo\'' => 'false', 'get_debug_type($foo)' => '~\'Foo\''],
 			],
 			[
 				new Equal(
@@ -268,8 +268,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 						new Arg(new Variable('foo')),
 					]),
 				),
-				['$foo' => 'Foo', 'get_debug_type($foo)' => '\'Foo\''],
-				['get_debug_type($foo)' => '~\'Foo\''],
+				['$foo' => 'Foo', 'get_debug_type($foo)' => '\'Foo\'', '\'Foo\' == get_debug_type($foo)' => 'true'],
+				['\'Foo\' == get_debug_type($foo)' => 'false', 'get_debug_type($foo)' => '~\'Foo\''],
 			],
 			[
 				new BooleanNot(
@@ -463,32 +463,32 @@ class TypeSpecifierTest extends PHPStanTestCase
 					self::createFunctionCall('is_int'),
 					new Expr\ConstFetch(new Name('true')),
 				),
-				['$foo' => 'int'],
-				['$foo' => '~int'],
+				['$foo' => 'int', 'is_int($foo) == true' => 'true'],
+				['is_int($foo) == true' => 'false', '$foo' => '~int'],
 			],
 			[
 				new Equal(
 					self::createFunctionCall('is_int'),
 					new Expr\ConstFetch(new Name('false')),
 				),
-				['$foo' => '~int'],
-				['$foo' => 'int'],
+				['is_int($foo) == false' => 'true', '$foo' => '~int'],
+				['$foo' => 'int', 'is_int($foo) == false' => 'false'],
 			],
 			[
 				new Equal(
 					new Variable('foo'),
 					new Expr\ConstFetch(new Name('false')),
 				),
-				['$foo' => self::SURE_NOT_TRUTHY],
-				['$foo' => self::SURE_NOT_FALSEY],
+				['$foo == false' => 'true', '$foo' => self::SURE_NOT_TRUTHY],
+				['$foo == false' => 'false', '$foo' => self::SURE_NOT_FALSEY],
 			],
 			[
 				new Equal(
 					new Variable('foo'),
 					new Expr\ConstFetch(new Name('null')),
 				),
-				['$foo' => '0|0.0|\'\'|array{}|false|null'],
-				['$foo' => '~0|0.0|\'\'|array{}|false|null'],
+				['$foo' => '0|0.0|\'\'|array{}|false|null', '$foo == null' => 'true'],
+				['$foo == null' => 'false', '$foo' => '~0|0.0|\'\'|array{}|false|null'],
 			],
 			[
 				new Expr\BinaryOp\Identical(
@@ -503,16 +503,16 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new Variable('foo')),
 					new Arg(new String_('Foo')),
 				]),
-				['$foo' => 'Foo'],
-				['$foo' => '~Foo'],
+				['$foo' => 'Foo', 'is_a($foo, \'Foo\')' => self::SURE_NOT_FALSEY],
+				['$foo' => '~Foo', 'is_a($foo, \'Foo\')' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
 					new Arg(new Variable('foo')),
 					new Arg(new Variable('className')),
 				]),
-				['$foo' => 'object'],
-				[],
+				['$foo' => 'object', 'is_a($foo, $className)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, $className)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
@@ -522,24 +522,24 @@ class TypeSpecifierTest extends PHPStanTestCase
 						'class',
 					)),
 				]),
-				['$foo' => 'static(DateTime)'],
-				[],
+				['$foo' => 'static(DateTime)', 'is_a($foo, static::class)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, static::class)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
 					new Arg(new Variable('foo')),
 					new Arg(new Variable('classString')),
 				]),
-				['$foo' => 'object'],
-				[],
+				['$foo' => 'object', 'is_a($foo, $classString)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, $classString)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
 					new Arg(new Variable('foo')),
 					new Arg(new Variable('genericClassString')),
 				]),
-				['$foo' => 'Bar'],
-				[],
+				['$foo' => 'Bar', 'is_a($foo, $genericClassString)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, $genericClassString)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
@@ -547,8 +547,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new String_('Foo')),
 					new Arg(new Expr\ConstFetch(new Name('true'))),
 				]),
-				['$foo' => 'class-string<Foo>|Foo'],
-				['$foo' => '~class-string<Foo>|Foo'],
+				['$foo' => 'class-string<Foo>|Foo', 'is_a($foo, \'Foo\', true)' => self::SURE_NOT_FALSEY],
+				['$foo' => '~class-string<Foo>|Foo', 'is_a($foo, \'Foo\', true)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
@@ -556,8 +556,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new Variable('className')),
 					new Arg(new Expr\ConstFetch(new Name('true'))),
 				]),
-				['$foo' => 'class-string|object'],
-				[],
+				['$foo' => 'class-string|object', 'is_a($foo, $className, true)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, $className, true)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
@@ -565,8 +565,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new String_('Foo')),
 					new Arg(new Variable('unknown')),
 				]),
-				['$foo' => 'class-string<Foo>|Foo'],
-				['$foo' => '~class-string<Foo>|Foo'],
+				['$foo' => 'class-string<Foo>|Foo', 'is_a($foo, \'Foo\', $unknown)' => self::SURE_NOT_FALSEY],
+				['$foo' => '~class-string<Foo>|Foo', 'is_a($foo, \'Foo\', $unknown)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_a'), [
@@ -574,8 +574,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new Variable('className')),
 					new Arg(new Variable('unknown')),
 				]),
-				['$foo' => 'class-string|object'],
-				[],
+				['$foo' => 'class-string|object', 'is_a($foo, $className, $unknown)' => self::SURE_NOT_FALSEY],
+				['is_a($foo, $className, $unknown)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new Expr\Assign(
@@ -679,9 +679,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$array' => 'non-empty-array',
+					'count($array)' => self::SURE_NOT_FALSEY,
 				],
 				[
 					'$array' => '~non-empty-array',
+					'count($array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -690,9 +692,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				])),
 				[
 					'$array' => '~non-empty-array',
+					'count($array)' => self::SURE_NOT_TRUTHY,
 				],
 				[
 					'$array' => 'non-empty-array',
+					'count($array)' => self::SURE_NOT_FALSEY,
 				],
 			],
 			[
@@ -701,9 +705,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$array' => 'non-empty-array',
+					'sizeof($array)' => self::SURE_NOT_FALSEY,
 				],
 				[
 					'$array' => '~non-empty-array',
+					'sizeof($array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -712,9 +718,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				])),
 				[
 					'$array' => '~non-empty-array',
+					'sizeof($array)' => self::SURE_NOT_TRUTHY,
 				],
 				[
 					'$array' => 'non-empty-array',
+					'sizeof($array)' => self::SURE_NOT_FALSEY,
 				],
 			],
 			[
@@ -830,9 +838,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<3.0, max>|int<3, max>|true)',
+					'$n < 3' => 'true',
 				],
 				[
 					'$n' => 'mixed~(float<min, 2.9999999999999996>|int<min, 2>|false|null)',
+					'$n < 3' => 'false',
 				],
 			],
 			[
@@ -842,9 +852,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<-9.223372036854776E+18, max>|int<' . PHP_INT_MIN . ', max>|true)',
+					'$n < (-9223372036854775807-1)' => 'true',
 				],
 				[
 					'$n' => 'mixed~(float<min, -9.223372036854778E+18>|false|null)',
+					'$n < (-9223372036854775807-1)' => 'false',
 				],
 			],
 			[
@@ -854,9 +866,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|bool|float<min, 9.223372036854776E+18>|int<min, ' . PHP_INT_MAX . '>|null)',
+					'9223372036854775807 < $n' => 'true',
 				],
 				[
 					'$n' => 'mixed~float<9.223372036854778E+18, max>',
+					'9223372036854775807 < $n' => 'false',
 				],
 			],
 			[
@@ -866,10 +880,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<-9.223372036854775E+18, max>|int<' . (PHP_INT_MIN + 1) . ', max>)',
+					'$n <= (-9223372036854775807-1)' => 'true',
 				],
 				[
-					// int<min, PHP_INT_MIN> holds a single value
 					'$n' => 'mixed~(' . PHP_INT_MIN . '|bool|float<min, -9.223372036854776E+18>|null)',
+					'$n <= (-9223372036854775807-1)' => 'false',
 				],
 			],
 			[
@@ -879,10 +894,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<min, 9.223372036854775E+18>|int<min, ' . (PHP_INT_MAX - 1) . '>|false|null)',
+					'9223372036854775807 <= $n' => 'true',
 				],
 				[
-					// int<PHP_INT_MAX, max> holds a single value
 					'$n' => 'mixed~(' . PHP_INT_MAX . '|float<9.223372036854776E+18, max>|true)',
+					'9223372036854775807 <= $n' => 'false',
 				],
 			],
 			[
@@ -898,6 +914,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<min, 2.9999999999999996>|float<5.000000000000001, max>|int<min, 2>|int<6, max>|false|null)',
+					'3 <= $n' => 'true',
+					'$n <= 5' => 'true',
 				],
 				[
 					'$n' => 'mixed~(float<3.0, 5.0>|int<3, 5>|true)',
@@ -916,6 +934,7 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$n' => 'mixed~(NAN|float<5.000000000000001, max>|int<6, max>)',
+					'$n <= 5' => 'true',
 					'$foo' => self::SURE_NOT_FALSEY,
 				],
 				[],
@@ -1049,6 +1068,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				],
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'bar\')|hasOffset(\'foo\')' : "array & ~hasOffset('bar')|hasOffset('foo')",
+					'array_key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
+					'array_key_exists(\'bar\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -1064,6 +1085,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				)),
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'bar\')|hasOffset(\'foo\')' : "array & ~hasOffset('bar')|hasOffset('foo')",
+					'array_key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
+					'array_key_exists(\'bar\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 				[
 					'$array' => 'non-empty-array',
@@ -1076,9 +1099,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$array' => 'non-empty-array&hasOffset(\'foo\')',
+					'array_key_exists(\'foo\', $array)' => self::SURE_NOT_FALSEY,
 				],
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'foo\')' : "array<mixed~'foo', mixed> & ~hasOffset('foo')",
+					'array_key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -1097,6 +1122,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				],
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'bar\')|hasOffset(\'foo\')' : "array & ~hasOffset('bar')|hasOffset('foo')",
+					'key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
+					'key_exists(\'bar\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -1112,6 +1139,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				)),
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'bar\')|hasOffset(\'foo\')' : "array & ~hasOffset('bar')|hasOffset('foo')",
+					'key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
+					'key_exists(\'bar\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 				[
 					'$array' => 'non-empty-array',
@@ -1124,9 +1153,11 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$array' => 'non-empty-array&hasOffset(\'foo\')',
+					'key_exists(\'foo\', $array)' => self::SURE_NOT_FALSEY,
 				],
 				[
 					'$array' => PHP_VERSION_ID < 80000 ? '~hasOffset(\'foo\')' : "array<mixed~'foo', mixed> & ~hasOffset('foo')",
+					'key_exists(\'foo\', $array)' => self::SURE_NOT_TRUTHY,
 				],
 			],
 			[
@@ -1136,8 +1167,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$string' => 'class-string|object',
+					'is_subclass_of($string, $stringOrNull)' => self::SURE_NOT_FALSEY,
 				],
-				[],
+				['is_subclass_of($string, $stringOrNull)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_subclass_of'), [
@@ -1145,8 +1177,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 					new Arg(new Variable('stringOrNull')),
 					new Arg(new Expr\ConstFetch(new Name('false'))),
 				]),
-				[],
-				[],
+				['is_subclass_of($object, $stringOrNull, false)' => self::SURE_NOT_FALSEY],
+				['is_subclass_of($object, $stringOrNull, false)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_subclass_of'), [
@@ -1156,8 +1188,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$string' => 'object',
+					'is_subclass_of($string, $stringOrNull, false)' => self::SURE_NOT_FALSEY,
 				],
-				[],
+				['is_subclass_of($string, $stringOrNull, false)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_subclass_of'), [
@@ -1166,8 +1199,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$string' => 'Bar|class-string<Bar>',
+					'is_subclass_of($string, $genericClassString)' => self::SURE_NOT_FALSEY,
 				],
-				[],
+				['is_subclass_of($string, $genericClassString)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_subclass_of'), [
@@ -1177,8 +1211,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$object' => 'Bar',
+					'is_subclass_of($object, $genericClassString, false)' => self::SURE_NOT_FALSEY,
 				],
-				[],
+				['is_subclass_of($object, $genericClassString, false)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new FuncCall(new Name('is_subclass_of'), [
@@ -1188,8 +1223,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				]),
 				[
 					'$string' => 'Bar',
+					'is_subclass_of($string, $genericClassString, false)' => self::SURE_NOT_FALSEY,
 				],
-				[],
+				['is_subclass_of($string, $genericClassString, false)' => self::SURE_NOT_TRUTHY],
 			],
 			[
 				new Expr\BinaryOp\BooleanOr(
@@ -1243,7 +1279,9 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$foo' => 'array<string, mixed>',
-					'array_filter($foo, \'is_string\', ARRAY_FILTER_USE_KEY)' => 'array<mixed, mixed>', // could be 'array<string, mixed>'
+					'array_filter($foo, \'is_string\', ARRAY_FILTER_USE_KEY)' => 'array<mixed, mixed>',
+					'array_filter($foo, \'is_string\', ARRAY_FILTER_USE_KEY) === $foo' => 'true',
+					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1261,6 +1299,7 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$foo' => 'non-empty-array<mixed, mixed>',
 					'count($foo)' => 'mixed~(NAN|float<min, 1.9999999999999998>|int<min, 1>|false|null)',
+					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1278,6 +1317,7 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$foo' => 'non-empty-array<mixed, mixed>',
 					'count($foo)' => '2',
+					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1311,6 +1351,7 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$int' => 'int',
 					'(int) $int' => 'int',
+					'is_numeric($int)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1324,8 +1365,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$float' => 'float<-9.223372036854776E+18, 9.223372036854776E+18>|int|numeric-string',
-					// PHP 7 compares any string with a number as the number the string starts with
 					'(int) $float' => PHP_VERSION_ID < 80000 ? 'bool|float<min, max>|int|object|resource|string|null' : '\'-INF\'|\'INF\'|bool|float<min, max>|int|object|resource|numeric-string|null',
+					'is_numeric($float)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],

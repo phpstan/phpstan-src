@@ -658,4 +658,33 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testRepeatedCondition(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/repeated-condition.php'], [
+			[
+				'Undefined variable: $x',
+				23,
+			],
+			[
+				'Variable $x might not be defined.',
+				114,
+			],
+			[
+				'Variable $x might not be defined.',
+				125,
+			],
+			[
+				'Variable $x might not be defined.',
+				137,
+			],
+			[
+				'Variable $x might not be defined.',
+				147,
+			],
+		]);
+	}
+
 }

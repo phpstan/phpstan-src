@@ -371,6 +371,17 @@ class ImpossibleCheckTypeMethodCallRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testRepeatedAssertion(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/repeated-assertion.php'], [
+			[
+				'Call to method PHPStan\Tests\AssertionClass::assertArray() with array<mixed, mixed> will always evaluate to true.',
+				14,
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [

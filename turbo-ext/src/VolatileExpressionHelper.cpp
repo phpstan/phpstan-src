@@ -143,27 +143,7 @@ public:
 	/* Mirrors invalidateSuperglobals(). */
 	static bool invalidateSuperglobals(zval *expressionTypes, zval *nativeExpressionTypes)
 	{
-		size_t superglobalCount;
-		const pt_superglobal_name *superglobals = pt_superglobal_names(&superglobalCount);
-		bool hasTrackedSuperglobal = false;
-		char variableString[16];
-		for (size_t i = 0; i < superglobalCount; i++) {
-			variableString[0] = '$';
-			memcpy(variableString + 1, superglobals[i].name, superglobals[i].len);
-			size_t len = superglobals[i].len + 1;
-			if (!zend_hash_str_exists(Z_ARRVAL_P(expressionTypes), variableString, len)
-				&& !zend_hash_str_exists(Z_ARRVAL_P(nativeExpressionTypes), variableString, len)) {
-				continue;
-			}
-
-			hasTrackedSuperglobal = true;
-			break;
-		}
-
-		if (!hasTrackedSuperglobal) return false;
-
-		/* the keys of $expressionTypes + $nativeExpressionTypes: both tables'
-		 * keys, each table iterated as it was before any removal (a removal
+		/* both tables' keys, each table iterated as it was before any removal (a removal
 		 * separates a shared table, and marks a bucket of an unshared one
 		 * — the walk sees every original key either way) */
 		bool changed = false;
@@ -171,7 +151,7 @@ public:
 		for (int t = 0; t < 2; t++) {
 			for (auto entry : tables[t]) {
 				zend_string *exprString = entry.stringKeyOrNull();
-				if (exprString == NULL || !isSuperglobalExprString(exprString, superglobals, superglobalCount)) continue;
+				if (exprString == NULL || !readsSuperglobal(exprString)) continue;
 
 				pt_veh_unset_both(expressionTypes, nativeExpressionTypes, exprString, 0);
 				changed = true;
@@ -398,21 +378,29 @@ public:
 		return true;
 	}
 
-private:
-	/* $exprString === '$' . $name || str_starts_with($exprString, '$' . $name . '[') */
-	static bool isSuperglobalExprString(zend_string *exprString, const pt_superglobal_name *superglobals, size_t superglobalCount)
+	/* Mirrors readsSuperglobal(): '$' . $name not followed by a character that
+	 * continues the name */
+	static bool readsSuperglobal(zend_string *exprString)
 	{
+		size_t superglobalCount;
+		const pt_superglobal_name *superglobals = pt_superglobal_names(&superglobalCount);
+		const char *end = ZSTR_VAL(exprString) + ZSTR_LEN(exprString);
 		const char *s = ZSTR_VAL(exprString);
-		size_t len = ZSTR_LEN(exprString);
-		if (len < 2 || s[0] != '$') return false;
-		for (size_t i = 0; i < superglobalCount; i++) {
-			size_t nameLen = superglobals[i].len;
-			if (len < nameLen + 1 || memcmp(s + 1, superglobals[i].name, nameLen) != 0) continue;
-			if (len == nameLen + 1 || s[nameLen + 1] == '[') return true;
+		while ((s = static_cast<const char *>(memchr(s, '$', end - s))) != NULL) {
+			s++;
+			size_t remaining = end - s;
+			for (size_t i = 0; i < superglobalCount; i++) {
+				size_t nameLen = superglobals[i].len;
+				if (remaining < nameLen || memcmp(s, superglobals[i].name, nameLen) != 0) continue;
+				if (remaining == nameLen) return true;
+				unsigned char next = static_cast<unsigned char>(s[nameLen]);
+				if (next < 0x80 && next != '_' && !isalnum(next)) return true;
+			}
 		}
 		return false;
 	}
 
+private:
 	/* in_array($lowerName, $functionNames, true) — the default list when
 	 * $functionNames is NULL */
 	static bool inFunctionNames(zend_string *lowerName, HashTable *functionNames)
@@ -578,6 +566,12 @@ PT_MINIT_REGISTRATION(pt_register_volatile_expression_helper)
 		bool reads;
 		if (UNEXPECTED(!VolatileExpressionHelper::readsAnyOf(readStates, writtenStates, reads))) RETURN_THROWS();
 		RETURN_BOOL(reads);
+	});
+
+	cls.method(sigs::readsSuperglobal, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *exprString;
+		if (!zp::parse<zp::Str>(execute_data, exprString)) RETURN_THROWS();
+		RETURN_BOOL(VolatileExpressionHelper::readsSuperglobal(exprString));
 	});
 
 	cls.shadow(&pt_ce_volatile_expression_helper);

@@ -17,8 +17,12 @@ use PHPStan\Turbo\ShadowedByTurboExtension;
 use function array_key_exists;
 use function array_keys;
 use function count;
+use function implode;
 use function in_array;
 use function ltrim;
+use function preg_match;
+use function sprintf;
+use function str_contains;
 use function str_starts_with;
 use function strtolower;
 
@@ -175,14 +179,8 @@ final class VolatileExpressionHelper
 	}
 
 	/**
-	 * Forgets tracked superglobal variables and their offsets.
-	 *
-	 * The bare superglobal variables are looked up by exact key, keeping this O(1)
-	 * in the common case where nothing is tracked. The unbounded set of superglobal
-	 * offset keys ($_GET['x'], ...) is only scanned once a bare superglobal variable
-	 * is known to be tracked, which is guaranteed whenever any of its offsets is
-	 * tracked (narrowing an offset in specifyExpressionType() always also narrows the
-	 * container variable).
+	 * Forgets tracked superglobal variables and every tracked expression that
+	 * reads one, such as `$_GET['x']` or `$_GET['x'] == 'y'`.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $expressionTypes
 	 * @param array<string, ExpressionTypeHolder> $nativeExpressionTypes
@@ -190,45 +188,30 @@ final class VolatileExpressionHelper
 	 */
 	public static function invalidateSuperglobals(array &$expressionTypes, array &$nativeExpressionTypes): bool
 	{
-		$hasTrackedSuperglobal = false;
-		foreach (Scope::SUPERGLOBAL_VARIABLES as $superglobalName) {
-			$variableString = '$' . $superglobalName;
-			if (
-				!array_key_exists($variableString, $expressionTypes)
-				&& !array_key_exists($variableString, $nativeExpressionTypes)
-			) {
-				continue;
-			}
-
-			$hasTrackedSuperglobal = true;
-			break;
-		}
-
-		if (!$hasTrackedSuperglobal) {
-			return false;
-		}
-
 		$changed = false;
-		foreach (array_keys($expressionTypes + $nativeExpressionTypes) as $exprString) {
-			$isSuperglobal = false;
-			foreach (Scope::SUPERGLOBAL_VARIABLES as $superglobalName) {
-				$variableString = '$' . $superglobalName;
-				if ($exprString === $variableString || str_starts_with($exprString, $variableString . '[')) {
-					$isSuperglobal = true;
-					break;
+		foreach ([$expressionTypes, $nativeExpressionTypes] as $types) {
+			foreach (array_keys($types) as $exprString) {
+				$exprString = (string) $exprString; // @phpstan-ignore cast.useless
+				if (!self::readsSuperglobal($exprString)) {
+					continue;
 				}
-			}
 
-			if (!$isSuperglobal) {
-				continue;
+				unset($expressionTypes[$exprString]);
+				unset($nativeExpressionTypes[$exprString]);
+				$changed = true;
 			}
-
-			unset($expressionTypes[$exprString]);
-			unset($nativeExpressionTypes[$exprString]);
-			$changed = true;
 		}
 
 		return $changed;
+	}
+
+	private static function readsSuperglobal(string $exprString): bool
+	{
+		if (!str_contains($exprString, '$_') && !str_contains($exprString, '$GLOBALS')) {
+			return false;
+		}
+
+		return preg_match(sprintf('~\$(?:%s)(?![a-zA-Z0-9_\x80-\xff])~', implode('|', Scope::SUPERGLOBAL_VARIABLES)), $exprString) === 1;
 	}
 
 	/**

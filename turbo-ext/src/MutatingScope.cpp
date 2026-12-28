@@ -9372,7 +9372,8 @@ public:
 			for (int side = 0; side < 2; side++) {
 				zv::Val reads = pt_binary_op_handler_get_relatable_reads(sides[side]);
 				if (UNEXPECTED(reads.isUndef())) return zv::Val();
-				if (reads.ref().isNull()) {
+				/* a constant has nothing to learn from the other operand */
+				if (reads.ref().isNull() || zend_hash_num_elements(Z_ARRVAL_P(reads.raw())) == 0) {
 					relatable = false;
 					break;
 				}

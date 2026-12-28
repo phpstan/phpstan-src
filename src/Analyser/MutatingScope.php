@@ -4911,7 +4911,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$sideChanged = [];
 			foreach ([$fact->left, $fact->right] as $side) {
 				$reads = BinaryOpHandler::getRelatableReads($side);
-				if ($reads === null) {
+				// a constant has nothing to learn from the other operand
+				if ($reads === null || $reads === []) {
 					continue 2;
 				}
 				$changed = false;

@@ -2404,12 +2404,19 @@ private:
 					(void) pt_dynamic_return_type_storage_primer_pop(primed);
 				});
 				if (UNEXPECTED(EG(exception))) return zv::Val();
-				if (!specified.isUndef()) return specified;
+				if (!specified.isUndef()) return rememberCall(scope, expr, nameResult, context, callSideEffects, argsResult, std::move(specified));
 
 				if (countOf(args.raw()) > 0 && resolvedParametersAcceptor != NULL) {
 					zv::Val specifiedTypes = pt_default_narrowing_helper_specify_types_from_conditional_return_type(slot(slots::defaultNarrowingHelper), context, expr, resolvedParametersAcceptor, scope);
 					if (UNEXPECTED(specifiedTypes.isUndef())) return zv::Val();
-					if (!specifiedTypes.isNull()) return specifiedTypes;
+					if (!specifiedTypes.isNull()) {
+						if (argsResult != NULL) {
+							bool isAnswered;
+							if (UNEXPECTED(!isAnsweredByArgument(specifiedTypes.raw(), argsResult, scope, isAnswered))) return zv::Val();
+							if (isAnswered) return specifiedTypes;
+						}
+						return rememberCall(scope, expr, nameResult, context, callSideEffects, argsResult, std::move(specifiedTypes));
+					}
 				}
 
 				zv::Val assertsHold;
@@ -2556,6 +2563,73 @@ private:
 		}
 
 		return pt_default_narrowing_helper_specify_default_types(slot(slots::defaultNarrowingHelper), expr, context);
+	}
+
+	/* Mirrors rememberCall(); $callSideEffects / $argsResult NULL for null. */
+	zv::Val rememberCall(zval *scope, zval *expr, zval *nameResult, zval *context, zval *callSideEffects, zval *argsResult, zv::Val specifiedTypes) const
+	{
+		if (argsResult == NULL) return specifiedTypes;
+		zv::Val impurePointsHold;
+		zval *impurePoints = pt_args_result_impure_points(argsResult, impurePointsHold);
+		if (UNEXPECTED(impurePoints == NULL)) return zv::Val();
+		int repeatable = pt_binary_op_handler_is_repeatable(impurePoints);
+		if (UNEXPECTED(repeatable < 0)) return zv::Val();
+		if (!repeatable) return specifiedTypes;
+		zv::Val reads = pt_binary_op_handler_get_relatable_reads(expr);
+		if (UNEXPECTED(reads.isUndef())) return zv::Val();
+		if (reads.isNull()) return specifiedTypes;
+		bool narrowable;
+		if (UNEXPECTED(!isFuncCallNarrowable(scope, expr, nameResult, callSideEffects, narrowable))) return zv::Val();
+		if (!narrowable) return specifiedTypes;
+
+		zv::Val defaultTypes = pt_default_narrowing_helper_specify_default_types(slot(slots::defaultNarrowingHelper), expr, context);
+		if (UNEXPECTED(defaultTypes.isUndef())) return zv::Val();
+		zv::Val combined = unionWith(specifiedTypes.raw(), defaultTypes.raw());
+		if (UNEXPECTED(combined.isUndef())) return zv::Val();
+		zv::Val rootExpr = pt_specified_types_get_root_expr(Z_OBJ_P(specifiedTypes.raw()));
+		if (UNEXPECTED(rootExpr.isUndef())) return zv::Val();
+		if (UNEXPECTED(!combined.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function setRootExpr() on %s", zend_zval_value_name(combined.raw()));
+			return zv::Val();
+		}
+		return pt_specified_types_set_root_expr(Z_OBJ_P(combined.raw()), rootExpr.raw());
+	}
+
+	/* Mirrors isAnsweredByArgument(); false = pending exception */
+	[[nodiscard]] static bool isAnsweredByArgument(zval *specifiedTypes, zval *argsResult, zval *scope, bool &out)
+	{
+		out = false;
+		bool promoted;
+		if (UNEXPECTED(!pt_mutating_scope_native_types_promoted(Z_OBJ_P(scope), promoted))) return false;
+		for (int i = 0; i < 2; i++) {
+			zv::Val types = i == 0 ? pt_specified_types_get_sure_types(Z_OBJ_P(specifiedTypes)) : pt_specified_types_get_sure_not_types(Z_OBJ_P(specifiedTypes));
+			if (UNEXPECTED(types.isUndef())) return false;
+			for (auto entry : zv::ArrRef(types.raw())) {
+				zv::Ref pair = entry.value().deref();
+				if (UNEXPECTED(!pair.isArray())) continue;
+				zval *expr = zend_hash_index_find_deref(Z_ARRVAL_P(pair.raw()), 0);
+				zval *type = zend_hash_index_find_deref(Z_ARRVAL_P(pair.raw()), 1);
+				if (UNEXPECTED(expr == NULL || type == NULL || Z_TYPE_P(expr) != IS_OBJECT || Z_TYPE_P(type) != IS_OBJECT)) continue;
+				zv::Val findHold;
+				zval *argResult = pt_args_result_find_arg_result(argsResult, expr, findHold);
+				if (UNEXPECTED(argResult == NULL)) return false;
+				if (Z_TYPE_P(argResult) == IS_NULL) continue;
+
+				zv::Val argType = pt_expression_result_get_type_on_scope(argResult, scope, promoted);
+				if (UNEXPECTED(argType.isUndef())) return false;
+				zv::Val otherType = pt_type_combinator_remove(argType.raw(), type);
+				if (UNEXPECTED(otherType.isUndef())) return false;
+				zv::Val isSuperType = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, otherType.raw());
+				if (UNEXPECTED(isSuperType.isUndef())) return false;
+				zend_long trinary = pt_type_result_trinary(isSuperType.raw());
+				if (UNEXPECTED(trinary < 0)) return false;
+				if (trinary == PT_TRI_NO) {
+					out = true;
+					return true;
+				}
+			}
+		}
+		return true;
 	}
 
 	/* Mirrors isFuncCallNarrowable(); $callSideEffects NULL for null; false =

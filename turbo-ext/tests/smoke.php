@@ -2806,6 +2806,8 @@ foreach (['php' => \PHPStan\Analyser\VolatileExpressionHelper::class, 'native' =
 	[$e, $n] = $vehInputs($side);
 	unset($e['$_GET'], $n['$_GET']);
 	$r[] = [$vehClass::invalidateSuperglobals($e, $n), array_keys($e), array_keys($n)];
+	// nothing left that reads a superglobal
+	$r[] = [$vehClass::invalidateSuperglobals($e, $n), array_keys($e), array_keys($n)];
 	[$e, $n] = $vehInputs($side);
 	$r[] = [$vehClass::invalidateNegativeExistenceChecks($vehScope, $e, $n), array_keys($e), array_keys($n)];
 	[$e, $n] = $vehInputs($side);
@@ -2826,8 +2828,8 @@ foreach (['php' => \PHPStan\Analyser\VolatileExpressionHelper::class, 'native' =
 	$vehResults[$side] = $r;
 }
 check($vehResults['php'] === $vehResults['native'], 'VolatileExpressionHelper parity: ' . json_encode($vehResults['php']) . ' vs ' . json_encode($vehResults['native']));
-check($vehResults['php'][0][0] === true && $vehResults['php'][2][0] === true && $vehResults['php'][4][0] === true && $vehResults['php'][3][0] === false, 'VolatileExpressionHelper: the fixture exercises removals and no-ops');
-check($vehResults['php'][9][0] === true, 'VolatileExpressionHelper invalidateGlobalStateReads: removes reads-global calls: ' . json_encode($vehResults['php'][9]));
+check($vehResults['php'][0][0] === true && $vehResults['php'][2][0] === true && $vehResults['php'][3][0] === true && $vehResults['php'][4][0] === false && $vehResults['php'][5][0] === true, 'VolatileExpressionHelper: the fixture exercises removals and no-ops');
+check($vehResults['php'][10][0] === true, 'VolatileExpressionHelper invalidateGlobalStateReads: removes reads-global calls: ' . json_encode($vehResults['php'][10]));
 
 // ---- VariableFlow ----
 // The factories build each side's flow classes over shared nodes and writes

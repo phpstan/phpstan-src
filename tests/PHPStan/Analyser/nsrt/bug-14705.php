@@ -128,8 +128,8 @@ class Foo
 	}
 
 	/**
-	 * Duplicate array_key_exists after an early-continue narrows the negated
-	 * call to false, while the non-negated call stays bool.
+	 * Duplicate array_key_exists after an early-continue narrows both the call
+	 * and its negation.
 	 *
 	 * @param array<string,string|array<int,string>> $theInput
 	 * @phpstan-param array{'name':string,'owners':array<int,string>} $theInput
@@ -142,7 +142,7 @@ class Foo
 				continue;
 			}
 			assertType('false', !array_key_exists($tag, $theInput));
-			assertType('bool', array_key_exists($tag, $theInput)); // could be true
+			assertType('true', array_key_exists($tag, $theInput));
 		}
 	}
 

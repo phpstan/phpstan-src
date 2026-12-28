@@ -252,6 +252,13 @@ zv::Val resolveClassConstantType(zval *constantResolver, zval *className, zval *
 	return pt_call_method_cached(pt_ietr_resolve_class_constant_type_site, Z_OBJ_P(constantResolver), PT_LC("resolveclassconstanttype"), 5, argv);
 }
 
+/* $constantResolver->isDynamicClassConstant($className, $constantName) */
+zv::Val isDynamicClassConstant(zval *constantResolver, zval *className, zval *constantName)
+{
+	zv::Args argv{className, constantName};
+	return pt_type_call(Z_OBJ_P(constantResolver), PT_LC("isdynamicclassconstant"), 2, argv);
+}
+
 /* $oversizedArrayBuilder->build($expr, $getTypeCallback) */
 zv::Val oversizedArrayBuild(zval *builder, zval *expr, zval *getTypeCallback)
 {
@@ -2971,15 +2978,14 @@ public:
 
 			zval trueValue = {};
 			ZVAL_TRUE(&trueValue);
-			writeArrayProperty(slots::currentlyResolvingClassConstant, resolvingName, &trueValue);
 
 			if (!isObject) {
 				IETR_VAL(nativeReflection, callOn(constantClassReflection.raw(), mGetNativeReflection));
 				IETR_VAL(reflectionConstant, callOn(nativeReflection.raw(), mGetReflectionConstant, 1, constantName));
 				if (Z_TYPE_P(reflectionConstant.raw()) == IS_FALSE) {
-					unsetArrayProperty(slots::currentlyResolvingClassConstant, resolvingName);
 					continue;
 				}
+				writeArrayProperty(slots::currentlyResolvingClassConstant, resolvingName, &trueValue);
 				IETR_VAL(reflectionConstantDeclaringClass, callOn(reflectionConstant.raw(), mGetDeclaringClass));
 				IETR_VAL(valueExpression, callOn(reflectionConstant.raw(), mGetValueExpression));
 				IETR_VAL(declaringClassName, callOn(reflectionConstantDeclaringClass.raw(), mGetName));
@@ -3011,7 +3017,12 @@ public:
 					}
 				}
 				IETR_VAL(className, classReflectionName(constantClassReflection.raw()));
-				IETR_VAL(phpDocType, callOn(constantClassReflection.raw(), mGetConstantPhpDocType, 1, constantName));
+				/* only a dynamic constant takes its type from the PHPDoc;
+				 * value-of<self::ALL> reads other constants, and they would be
+				 * cached with the mixed this one gives them */
+				IETR_VAL(isDynamic, isDynamicClassConstant(prop(slots::constantResolver), className.raw(), constantName));
+				zv::Val phpDocType = zend_is_true(isDynamic.raw()) ? callOn(constantClassReflection.raw(), mGetConstantPhpDocType, 1, constantName) : zv::Val::null();
+				if (UNEXPECTED(phpDocType.isUndef())) return zv::Val();
 				zval nullPhpDocType;
 				ZVAL_NULL(&nullPhpDocType);
 				IETR_VAL(resolvedClassConstantType, resolveClassConstantType(prop(slots::constantResolver), className.raw(), constantName, constantType.raw(), nativeType.raw(), nativeTypesPromoted ? &nullPhpDocType : phpDocType.raw()));
@@ -3030,6 +3041,7 @@ public:
 				continue;
 			}
 
+			/* not marked as being resolved yet, the PHPDoc type may read the constant too */
 			IETR_VAL(constantReflection, callOn(constantClassReflection.raw(), mGetConstant, 1, constantName));
 			{
 				bool classIsFinal;
@@ -3041,7 +3053,6 @@ public:
 						if (nativeTypesPromoted || !zend_is_true(hasPhpDocType.raw())) {
 							IETR_VAL(hasNativeType, callOn(constantReflection.raw(), mHasNativeType));
 							if (!zend_is_true(hasNativeType.raw())) {
-								unsetArrayProperty(slots::currentlyResolvingClassConstant, resolvingName);
 								return newMixedType();
 							}
 						}
@@ -3050,6 +3061,7 @@ public:
 			}
 
 			IETR_VAL(nativeType, callOn(constantReflection.raw(), mGetNativeType));
+			writeArrayProperty(slots::currentlyResolvingClassConstant, resolvingName, &trueValue);
 			zv::Val constantType;
 			{
 				bool classIsFinal;
@@ -3071,13 +3083,13 @@ public:
 				}
 				if (UNEXPECTED(constantType.isUndef())) return zv::Val();
 			}
+			unsetArrayProperty(slots::currentlyResolvingClassConstant, resolvingName);
 
 			IETR_VAL(className, classReflectionName(constantClassReflection.raw()));
 			zv::Val phpDocType = nativeTypesPromoted ? zv::Val::null() : callOn(constantClassReflection.raw(), mGetConstantPhpDocType, 1, constantName);
 			if (UNEXPECTED(phpDocType.isUndef())) return zv::Val();
 			IETR_VAL(resolvedClassConstantType, resolveClassConstantType(prop(slots::constantResolver), className.raw(), constantName, constantType.raw(), nativeType.raw(), phpDocType.raw()));
 			IETR_VAL(resolvedConstantType, transformStaticType(resolvedClassConstantType.raw(), fetchedOnType.raw()));
-			unsetArrayProperty(slots::currentlyResolvingClassConstant, resolvingName);
 			types.push(std::move(resolvedConstantType));
 		}
 

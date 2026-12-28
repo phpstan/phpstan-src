@@ -630,7 +630,7 @@ final class FileTypeMapper
 				$docComment = null;
 				if (
 					$node instanceof Node\Stmt
-					|| ($node instanceof Node\PropertyHook && $node->getAttribute('propertyName') !== null)
+					|| $node->getAttribute('propertyName') !== null
 				) {
 					$docComment = GetLastDocComment::forNode($node);
 					if (
@@ -687,8 +687,7 @@ final class FileTypeMapper
 					(
 						$node instanceof Node\PropertyHook
 						|| (
-							$node instanceof Node\Stmt
-							&& !$node instanceof Node\Stmt\Namespace_
+							!$node instanceof Node\Stmt\Namespace_
 							&& !$node instanceof Node\Stmt\Declare_
 							&& !$node instanceof Node\Stmt\Use_
 							&& !$node instanceof Node\Stmt\GroupUse
@@ -957,27 +956,40 @@ final class FileTypeMapper
 	}
 
 	/**
-	 * @param Node[]|Node|scalar|null $node
-	 * @param Closure(Node $node): mixed $nodeCallback
-	 * @param Closure(Node $node, mixed $callbackResult): void $endNodeCallback
+	 * Calls the callbacks for statements and property hooks
+	 *
+	 * @param array<Node|scalar|null>|Node $node
+	 * @param Closure(Node\Stmt|Node\PropertyHook $node): mixed $nodeCallback
+	 * @param Closure(Node\Stmt|Node\PropertyHook $node, mixed $callbackResult): void $endNodeCallback
 	 */
-	private function processNodes($node, Closure $nodeCallback, Closure $endNodeCallback): void
+	private function processNodes(Node|array $node, Closure $nodeCallback, Closure $endNodeCallback): void
 	{
-		if ($node instanceof Node) {
-			$callbackResult = $nodeCallback($node);
-			if ($callbackResult === self::SKIP_NODE) {
-				return;
-			}
-			foreach ($node->getSubNodeNames() as $subNodeName) {
-				$subNode = $node->{$subNodeName};
-				$this->processNodes($subNode, $nodeCallback, $endNodeCallback);
-			}
-			$endNodeCallback($node, $callbackResult);
-		} elseif (is_array($node)) {
+		if (is_array($node)) {
 			foreach ($node as $subNode) {
+				if (!$subNode instanceof Node) {
+					continue;
+				}
 				$this->processNodes($subNode, $nodeCallback, $endNodeCallback);
 			}
+			return;
 		}
+
+		$callCallbacks = $node instanceof Node\Stmt || $node instanceof Node\PropertyHook;
+		$callbackResult = $callCallbacks ? $nodeCallback($node) : null;
+		if ($callbackResult === self::SKIP_NODE) {
+			return;
+		}
+		foreach ($node->getSubNodeNames() as $subNodeName) {
+			$subNode = $node->{$subNodeName};
+			if (!$subNode instanceof Node && (!is_array($subNode) || $subNode === [])) {
+				continue;
+			}
+			$this->processNodes($subNode, $nodeCallback, $endNodeCallback);
+		}
+		if (!$callCallbacks) {
+			return;
+		}
+		$endNodeCallback($node, $callbackResult);
 	}
 
 	private function getNameScopeKey(

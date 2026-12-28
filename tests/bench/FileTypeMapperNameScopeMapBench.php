@@ -46,7 +46,7 @@ final class FileTypeMapperNameScopeMapBench
 	 * The PHPDoc of one function of a file of stubs is asked for. The name scopes of the
 	 * whole file are mapped first, and none of its PHPDocs declares a template or a type alias.
 	 */
-	#[Expected(instructions: '473.2M', cycles: '557.5M', memory: '7.366MiB')]
+	#[Expected(instructions: '400.4M', cycles: '482.6M', memory: '7.366MiB')]
 	public function benchFirstPhpDocOfStubsFile(): ResolvedPhpDocBlock
 	{
 		return $this->resolve($this->file, $this->name);

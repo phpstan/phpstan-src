@@ -482,7 +482,8 @@ final class FileTypeMapper
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
 		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
-		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v12: comment-only statements do not establish an import scope
+		$variableCacheKey = sprintf('v12-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -695,6 +696,8 @@ final class FileTypeMapper
 							&& !$node instanceof Node\Stmt\TraitUse
 							&& !$node instanceof Node\Stmt\TraitUseAdaptation
 							&& !$node instanceof Node\Stmt\InlineHTML
+							// The parser attaches comments before a closing PHP tag to a Nop.
+							&& (!$node instanceof Node\Stmt\Nop || $docComment !== null)
 							&& !($node instanceof Node\Stmt\Expression && $node->expr instanceof Node\Expr\Include_)
 						)
 					) && !array_key_exists($nameScopeKey, $nameScopeMap)

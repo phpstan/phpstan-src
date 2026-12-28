@@ -179,6 +179,22 @@ class InvalidPhpDocVarTagTypeRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14206.php'], []);
 	}
 
+	public function testBug14648(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14648.php'], [
+			[
+				'PHPDoc tag @var for variable $missing contains unknown class Example\Missing.',
+				18,
+				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+			[
+				'PHPDoc tag @var for variable $unimported contains unknown class Unimported.',
+				21,
+				'Learn more at https://phpstan.org/user-guide/discovering-symbols',
+			],
+		]);
+	}
+
 	public function testBug9055(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-9055.php'], [

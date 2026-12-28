@@ -1,0 +1,39 @@
+<?php
+
+namespace Dom;
+
+/**
+ * @property-read string $textContent
+ * @property-write string|null $textContent
+ */
+class Element extends Node
+{
+
+}
+
+/**
+ * @property-read string $textContent
+ * @property-write string|null $textContent
+ */
+class Attr extends Node
+{
+
+}
+
+/**
+ * @property-read string $textContent
+ * @property-write string|null $textContent
+ */
+class CharacterData extends Node
+{
+
+}
+
+/**
+ * @property-read string $textContent
+ * @property-write string|null $textContent
+ */
+class DocumentFragment extends Node
+{
+
+}

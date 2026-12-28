@@ -427,6 +427,9 @@ GENERATED_SOURCES := src/parser/ParserRunnerActions1.cpp src/parser/ParserRunner
 	src/parser/ParserRunnerPhp7Actions1.cpp src/parser/ParserRunnerPhp7Actions2.cpp src/parser/ParserRunnerPhp7Actions3.cpp
 LINT_SOURCES := $(filter-out $(GENERATED_SOURCES),$(SOURCES))
 LINT_JOBS ?= $(shell getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)
+# k/n lints every n-th source starting with the k-th, for the CI legs that
+# share the work
+LINT_SHARD ?= 1/1
 
 # The one pin. clang-tidy gains checks in the enabled families between
 # releases, so two versions report two different trees: without a pin a green
@@ -468,8 +471,13 @@ lint: compile_commands.json
 		echo "To move the pin deliberately, raise CLANG_TIDY_VERSION in this Makefile."; \
 		exit 1; \
 	fi
-	@echo "clang-tidy $(CLANG_TIDY_VERSION) over $(words $(LINT_SOURCES)) sources, $(LINT_JOBS) at a time"
-	@printf '%s\n' $(LINT_SOURCES) | xargs -P $(LINT_JOBS) -n 1 $(CLANG_TIDY) -p . --quiet
+	@sources="$$(printf '%s\n' $(LINT_SOURCES) | awk -v shard="$(LINT_SHARD)" 'BEGIN { split(shard, s, "/") } (NR - 1) % s[2] == s[1] - 1')"; \
+	if [ -z "$$sources" ]; then \
+		echo "LINT_SHARD=$(LINT_SHARD) selects no sources, expected k/n with k from 1 to n"; \
+		exit 1; \
+	fi; \
+	echo "clang-tidy $(CLANG_TIDY_VERSION) over $$(echo "$$sources" | wc -l | tr -d ' ') of $(words $(LINT_SOURCES)) sources, $(LINT_JOBS) at a time"; \
+	echo "$$sources" | xargs -P $(LINT_JOBS) -n 1 $(CLANG_TIDY) -p . --quiet
 
 #
 # The differential tests under UndefinedBehaviorSanitizer. The sanitizer

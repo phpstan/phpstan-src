@@ -68,10 +68,16 @@ jobs:
         run: "make lint"
 
   turbo-lint:
-    name: "Turbo Extension Lint"
+    name: "Turbo Extension Lint (${{ matrix.shard }}/${{ strategy.job-total }})"
 
     runs-on: "ubuntu-latest"
     timeout-minutes: 30
+
+    strategy:
+      fail-fast: false
+      matrix:
+        # two are enough to finish before turbo-sanitize does
+        shard: [1, 2]
 
     steps:
       - name: Harden the runner (Audit all outbound calls)
@@ -109,6 +115,8 @@ jobs:
           sudo apt-get install -y "clang-tidy-${CLANG_TIDY_VERSION}"
 
       - name: "Lint the native sources"
+        env:
+          LINT_SHARD: "${{ matrix.shard }}/${{ strategy.job-total }}"
         run: make lint-turbo
 
   turbo-sanitize:

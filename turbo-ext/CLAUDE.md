@@ -1016,7 +1016,8 @@ the finding counts recorded in `.clang-tidy` would hold for neither. Install
 the pinned version with `brew install llvm@<version>` or from apt.llvm.org.
 Moving the pin is deliberate: raise the number, re-run, and fix or exclude
 what the new checks report — with its count and reason, the way the existing
-entries carry theirs.
+entries carry theirs. `make lint-turbo LINT_SHARD=k/n` lints one of n parts
+of the sources, which is how CI splits the work between jobs.
 
 ## Testing
 

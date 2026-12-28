@@ -10,6 +10,7 @@ use PHPStan\Type\Accessory\NonEmptyArrayType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
+use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
@@ -153,17 +154,28 @@ final class ArrayColumnHelper
 					if (!$indexType->isNull()->yes()) {
 						[$unsealedKeyFromIndex, $unsealedKeyCertainty] = $this->getOffsetOrProperty($unsealedTypes[1], $indexType, $scope);
 						if ($unsealedKeyFromIndex instanceof NeverType) {
-							$unsealedKey = $unsealedTypes[0];
+							$unsealedKey = null;
 						} elseif ($unsealedKeyCertainty->yes()) {
 							$unsealedKey = $this->castToArrayKeyType($unsealedKeyFromIndex, $scope);
 						} else {
 							$unsealedKey = $this->castToArrayKeyType(TypeCombinator::union($unsealedKeyFromIndex, new IntegerType()), $scope);
 						}
 					} else {
-						// `null` indexType keeps integer-keyed list semantics —
-						// the unsealed range remains keyed by the source's
-						// unsealed keys (typically `int`).
-						$unsealedKey = $unsealedTypes[0];
+						$unsealedKey = null;
+					}
+
+					if ($unsealedKey === null) {
+						// the extra rows are numbered by their positions, whatever their keys are
+						if (!$hasKeyedRow && !$arrayType->isList()->yes()) {
+							$valuesArray = $arrayType->getValuesArray();
+							if (!$valuesArray->isList()->yes()) {
+								return null;
+							}
+
+							return $this->handleConstantArray($valuesArray, $columnType, $indexType, $scope);
+						}
+
+						$unsealedKey = IntegerRangeType::createAllGreaterThanOrEqualTo(0);
 					}
 
 					if ($renumberedValueTypes !== [] && !$unsealedKey->isInteger()->no()) {

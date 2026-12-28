@@ -6125,17 +6125,21 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		foreach ($finallyVariableTypeHolders as $exprString => $variableTypeHolder) {
 			if (
 				isset($originalVariableTypeHolders[$exprString])
-				&& !$originalVariableTypeHolders[$exprString]->equalTypes($variableTypeHolder)
+				&& $originalVariableTypeHolders[$exprString]->equals($variableTypeHolder)
 			) {
-				$ourVariableTypeHolders[$exprString] = $variableTypeHolder;
-				continue;
-			}
-
-			if (isset($originalVariableTypeHolders[$exprString])) {
 				continue;
 			}
 
 			$ourVariableTypeHolders[$exprString] = $variableTypeHolder;
+		}
+
+		foreach (array_keys($originalVariableTypeHolders) as $exprString) {
+			if (isset($finallyVariableTypeHolders[$exprString])) {
+				continue;
+			}
+
+			// the finally block unset or invalidated the expression
+			unset($ourVariableTypeHolders[$exprString]);
 		}
 
 		return $ourVariableTypeHolders;

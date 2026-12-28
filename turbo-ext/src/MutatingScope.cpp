@@ -11239,13 +11239,23 @@ public:
 			zval *original = pt_ht_find(originalVariableTypeHolders, key, index);
 			if (original != NULL && Z_TYPE_P(original) != IS_NULL) {
 				bool equal;
-				if (UNEXPECTED(!holderEqualTypes(zv::Ref(original), entry.value(), equal))) return zv::Val();
+				if (UNEXPECTED(!holderEquals(zv::Ref(original), entry.value(), equal))) return zv::Val();
 				if (equal) continue;
 			}
 			result.separate();
 			zval copy;
 			ZVAL_COPY(&copy, entry.value().deref().raw());
 			pt_ht_update(result.table(), key, index, &copy);
+		}
+		for (auto entry : zv::TableRef(originalVariableTypeHolders)) {
+			zend_string *key = entry.stringKeyOrNull();
+			zend_ulong index = entry.indexKey();
+			zval *kept = pt_ht_find(finallyVariableTypeHolders, key, index);
+			if (kept != NULL && Z_TYPE_P(kept) != IS_NULL) continue;
+			/* the finally block unset or invalidated the expression */
+			if (pt_ht_find(result.table(), key, index) == NULL) continue;
+			result.separate();
+			pt_ht_del(result.table(), key, index);
 		}
 
 		return zv::Val(std::move(result));

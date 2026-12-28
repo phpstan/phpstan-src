@@ -2,14 +2,19 @@
 
 namespace PHPStan\Rules\Methods;
 
+use PHPStan\Analyser\Scope;
 use PHPStan\Classes\ForbiddenClassNameExtension;
+use PHPStan\DependencyInjection\DirectExtensionsCollection;
 use PHPStan\Php\PhpVersion;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\ClassCaseSensitivityCheck;
 use PHPStan\Rules\ClassForbiddenNameCheck;
 use PHPStan\Rules\ClassNameCheck;
+use PHPStan\Rules\ClassNameUsageLocation;
 use PHPStan\Rules\FunctionDefinitionCheck;
 use PHPStan\Rules\PhpDoc\UnresolvableTypeHelper;
 use PHPStan\Rules\RestrictedUsage\RestrictedClassNameUsageExtension;
+use PHPStan\Rules\RestrictedUsage\RestrictedUsage;
 use PHPStan\Rules\Rule;
 use PHPStan\Testing\RuleTestCase;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -35,7 +40,28 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 					new ClassCaseSensitivityCheck($reflectionProvider, true, true),
 					new ClassForbiddenNameCheck($container->getExtensionsCollection(ForbiddenClassNameExtension::class)),
 					$reflectionProvider,
-					$container->getExtensionsCollection(RestrictedClassNameUsageExtension::class),
+					new DirectExtensionsCollection([
+						...$container->getExtensionsCollection(RestrictedClassNameUsageExtension::class)->getAll(),
+						new class implements RestrictedClassNameUsageExtension {
+
+							public function isRestrictedClassNameUsage(
+								ClassReflection $classReflection,
+								Scope $scope,
+								ClassNameUsageLocation $location,
+							): ?RestrictedUsage
+							{
+								if ($classReflection->getName() !== 'Bug14693\Definitions\Identity' || !$classReflection->isDeprecated()) {
+									return null;
+								}
+
+								return RestrictedUsage::create(
+									$location->createMessage('deprecated class Bug14693\Definitions\Identity'),
+									$location->createIdentifier('deprecatedClass'),
+								);
+							}
+
+						},
+					]),
 				),
 				new UnresolvableTypeHelper(),
 				new PhpVersion($this->phpVersionId),
@@ -567,6 +593,20 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 	public function testBug14617GroupUse(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-14617-group-use.php'], []);
+	}
+
+	public function testBug14693(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14693.php'], [
+			[
+				'Parameter $identity of method Bug14693\App\Handler::archive() has typehint with deprecated class Bug14693\Definitions\Identity.',
+				27,
+			],
+			[
+				'Return type of method Bug14693\App\Handler::archive() has typehint with deprecated class Bug14693\Definitions\Identity.',
+				27,
+			],
+		]);
 	}
 
 }

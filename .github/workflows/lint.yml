@@ -67,8 +67,40 @@ jobs:
       - name: "Lint"
         run: "make lint"
 
+  turbo-changes:
+    name: "Detect Turbo Extension Changes"
+
+    runs-on: "ubuntu-latest"
+    timeout-minutes: 5
+
+    permissions:
+      pull-requests: read # dorny/paths-filter lists the PR's changed files through the API
+
+    outputs:
+      # Always true for pushes: the sanitizers also run src/ and php-parser
+      # code, so changes there still get checked once they are merged.
+      changed: ${{ github.event_name != 'pull_request' || steps.changes.outputs.turbo }}
+
+    steps:
+      - name: Harden the runner (Audit all outbound calls)
+        uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2.24.0
+        with:
+          egress-policy: audit
+
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        if: github.event_name == 'pull_request'
+        id: changes
+        with:
+          filters: |
+            turbo:
+              - 'turbo-ext/**'
+              - 'Makefile'
+              - '.github/workflows/lint.yml'
+
   turbo-lint:
-    name: "Turbo Extension Lint (${{ matrix.shard }}/${{ strategy.job-total }})"
+    name: "Turbo Extension Lint"
+    needs: turbo-changes
+    if: needs.turbo-changes.outputs.changed == 'true'
 
     runs-on: "ubuntu-latest"
     timeout-minutes: 30
@@ -121,6 +153,8 @@ jobs:
 
   turbo-sanitize:
     name: "Turbo Extension Sanitizers"
+    needs: turbo-changes
+    if: needs.turbo-changes.outputs.changed == 'true'
 
     runs-on: "ubuntu-latest"
     timeout-minutes: 30

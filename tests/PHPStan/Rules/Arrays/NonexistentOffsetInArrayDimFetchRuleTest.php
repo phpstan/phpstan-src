@@ -1536,4 +1536,14 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testAllowedUndefinedAfterOffset(): void
+	{
+		$this->analyse([__DIR__ . '/data/offset-allowed-undefined-after-offset.php'], [
+			[
+				'Offset \'a\' might not exist on array{a?: array<string, string>}.',
+				17,
+			],
+		]);
+	}
+
 }

@@ -75,7 +75,12 @@ final class ArrayDimFetchHandler implements ExprHandler
 
 		if (self::isReadAfterOffset($expr->var)) {
 			$dimResult = $nodeScopeResolver->processExprNode($stmt, $expr->dim, $scope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow());
-			$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $dimResult->getScope(), $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
+			$varScope = $dimResult->getScope();
+			if ($scope->isUndefinedExpressionAllowed($expr->var)) {
+				// a scope merged inside the offset no longer allows it
+				$varScope = $nodeScopeResolver->lookForSetAllowedUndefinedExpressions($varScope, $expr->var);
+			}
+			$varResult = $nodeScopeResolver->processExprNode($stmt, $expr->var, $varScope, $storage, $nodeCallback, $context->enterDeepKeepingValueFlow()->enterArrayDimFetchRoot());
 
 			return $this->composeResult($nodeScopeResolver, $stmt, $expr, $dimResult, $varResult, $storage, $context, $beforeScope, $varResult->getScope(), $beforeScope);
 		}

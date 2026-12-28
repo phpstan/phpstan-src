@@ -1413,4 +1413,30 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testAllowedUndefinedAfterOffset(): void
+	{
+		$tipText = 'Learn more: <fg=cyan>https://phpstan.org/blog/solving-phpstan-access-to-undefined-property</>';
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/allowed-undefined-after-offset.php'], [
+			[
+				'Access to an undefined property PropertyAllowedUndefinedAfterOffset\\HasMeta::$meta.',
+				30,
+				$tipText,
+			],
+			[
+				'Access to an undefined property PropertyAllowedUndefinedAfterOffset\\HasMeta::$meta.',
+				31,
+				$tipText,
+			],
+			[
+				'Access to an undefined property PropertyAllowedUndefinedAfterOffset\\HasMeta::$meta.',
+				32,
+				$tipText,
+			],
+		]);
+	}
+
 }

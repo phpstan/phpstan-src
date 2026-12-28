@@ -11,6 +11,7 @@ class Bug10922Test extends TypeInferenceTestCase
 	public static function dataFileAsserts(): iterable
 	{
 		yield from self::gatherAssertTypes(__DIR__ . '/data/bug-10922.php');
+		yield from self::gatherAssertTypes(__DIR__ . '/data/value-ids-without-foreach-pollution.php');
 	}
 
 	/**

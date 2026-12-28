@@ -35,58 +35,72 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	#[Override]
 	public function beforeTraverse(array $nodes): ?array
 	{
-		$this->copies = [[]];
-		$this->referencedNames = [[]];
+		$this->copies = [];
+		$this->referencedNames = [];
+		$this->enterFunction();
 		return null;
 	}
 
 	#[Override]
 	public function enterNode(Node $node): ?Node
 	{
-		if ($node instanceof Node\Expr\Assign) {
-			if ($node->var instanceof Node\Expr\Variable) {
-				$sourceName = self::getSourceName($node->expr);
-				if (is_string($node->var->name) && $sourceName !== null && $sourceName !== 'this' && $sourceName !== $node->var->name) {
-					$this->copies[count($this->copies) - 1][] = [$node->var, $node->var->name, $sourceName];
+		// called for every node, a switch is a single lookup unlike a chain of instanceof checks
+		switch ($node::class) {
+			case Node\Expr\Assign::class:
+				if ($node->var instanceof Node\Expr\Variable) {
+					$sourceName = self::getSourceName($node->expr);
+					if (is_string($node->var->name) && $sourceName !== null && $sourceName !== 'this' && $sourceName !== $node->var->name) {
+						$this->copies[count($this->copies) - 1][] = [$node->var, $node->var->name, $sourceName];
+					}
+				} elseif (self::bindsReference($node->var)) {
+					$this->addReferenced($node->expr);
 				}
-			} elseif (self::bindsReference($node->var)) {
-				$this->addReferenced($node->expr);
-			}
-		} elseif ($node instanceof Node\Expr\AssignRef) {
-			$this->addReferenced($node->var);
-			$this->addReferenced($node->expr);
-		} elseif ($node instanceof Node\ArrayItem) {
-			if ($node->byRef) {
-				$this->addReferenced($node->value);
-			}
-		} elseif ($node instanceof Node\Stmt\Foreach_) {
-			if ($node->byRef) {
-				$this->addReferenced($node->valueVar);
-				$this->addReferenced($node->expr);
-			} elseif (self::bindsReference($node->valueVar)) {
-				$this->addReferenced($node->expr);
-			}
-		} elseif ($node instanceof Node\Stmt\Global_) {
-			foreach ($node->vars as $var) {
-				$this->addReferenced($var);
-			}
-		} elseif ($node instanceof Node\StaticVar) {
-			$this->addReferenced($node->var);
-		} elseif ($node instanceof Node\ClosureUse || $node instanceof Node\Param) {
-			if ($node->byRef) {
+				break;
+			case Node\Expr\AssignRef::class:
 				$this->addReferenced($node->var);
-			}
-		} elseif (self::hasOwnVariables($node)) {
-			if ($node instanceof Node\Expr\Closure) {
+				$this->addReferenced($node->expr);
+				break;
+			case Node\ArrayItem::class:
+				if ($node->byRef) {
+					$this->addReferenced($node->value);
+				}
+				break;
+			case Node\Stmt\Foreach_::class:
+				if ($node->byRef) {
+					$this->addReferenced($node->valueVar);
+					$this->addReferenced($node->expr);
+				} elseif (self::bindsReference($node->valueVar)) {
+					$this->addReferenced($node->expr);
+				}
+				break;
+			case Node\Stmt\Global_::class:
+				foreach ($node->vars as $var) {
+					$this->addReferenced($var);
+				}
+				break;
+			case Node\StaticVar::class:
+				$this->addReferenced($node->var);
+				break;
+			case Node\ClosureUse::class:
+			case Node\Param::class:
+				if ($node->byRef) {
+					$this->addReferenced($node->var);
+				}
+				break;
+			case Node\Expr\Closure::class:
 				foreach ($node->uses as $use) {
 					if (!$use->byRef) {
 						continue;
 					}
 					$this->addReferenced($use->var);
 				}
-			}
-			$this->copies[] = [];
-			$this->referencedNames[] = [];
+				$this->enterFunction();
+				break;
+			case Node\Stmt\Function_::class:
+			case Node\Stmt\ClassMethod::class:
+			case Node\PropertyHook::class:
+				$this->enterFunction();
+				break;
 		}
 
 		return null;
@@ -95,8 +109,13 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	#[Override]
 	public function leaveNode(Node $node): ?Node
 	{
-		if (self::hasOwnVariables($node)) {
-			$this->markCopies();
+		switch ($node::class) {
+			case Node\Expr\Closure::class:
+			case Node\Stmt\Function_::class:
+			case Node\Stmt\ClassMethod::class:
+			case Node\PropertyHook::class:
+				$this->markCopies();
+				break;
 		}
 
 		return null;
@@ -107,6 +126,12 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 	{
 		$this->markCopies();
 		return null;
+	}
+
+	private function enterFunction(): void
+	{
+		$this->copies[] = [];
+		$this->referencedNames[] = [];
 	}
 
 	private function markCopies(): void
@@ -162,14 +187,6 @@ final class VariableCopyVisitor extends NodeVisitorAbstract
 		}
 
 		return false;
-	}
-
-	private static function hasOwnVariables(Node $node): bool
-	{
-		return $node instanceof Node\Stmt\Function_
-			|| $node instanceof Node\Stmt\ClassMethod
-			|| $node instanceof Node\Expr\Closure
-			|| $node instanceof Node\PropertyHook;
 	}
 
 }

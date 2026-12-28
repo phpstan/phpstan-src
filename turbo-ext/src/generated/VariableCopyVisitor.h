@@ -38,14 +38,14 @@ inline constexpr char strings[] =
 	"enterNode\0" /* 42 */
 	"leaveNode\0" /* 52 */
 	"afterTraverse\0" /* 62 */
-	"markCopies\0" /* 76 */
-	"expr\0" /* 87 */
-	"PhpParser\\Node\\Expr\0" /* 92 */
-	"getSourceName\0" /* 112 */
-	"addReferenced\0" /* 126 */
-	"target\0" /* 140 */
-	"bindsReference\0" /* 147 */
-	"hasOwnVariables"; /* 162 */
+	"enterFunction\0" /* 76 */
+	"markCopies\0" /* 90 */
+	"expr\0" /* 101 */
+	"PhpParser\\Node\\Expr\0" /* 106 */
+	"getSourceName\0" /* 126 */
+	"addReferenced\0" /* 140 */
+	"target\0" /* 154 */
+	"bindsReference"; /* 161 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* beforeTraverse $nodes */
 	reg::packed(6, MAY_BE_NULL | MAY_BE_ARRAY), /* beforeTraverse return */
@@ -55,15 +55,14 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(6, MAY_BE_NULL, 27), /* leaveNode return */
 	reg::packed(0, MAY_BE_ARRAY), /* afterTraverse $nodes */
 	reg::packed(6, MAY_BE_NULL | MAY_BE_ARRAY), /* afterTraverse return */
+	reg::packed(6, MAY_BE_VOID), /* enterFunction return */
 	reg::packed(6, MAY_BE_VOID), /* markCopies return */
-	reg::packed(87, 0, 92), /* getSourceName $expr */
+	reg::packed(101, 0, 106), /* getSourceName $expr */
 	reg::packed(6, MAY_BE_NULL | MAY_BE_STRING), /* getSourceName return */
 	reg::packed(22, MAY_BE_NULL, 27), /* addReferenced $node */
 	reg::packed(6, MAY_BE_VOID), /* addReferenced return */
-	reg::packed(140, 0, 27), /* bindsReference $target */
+	reg::packed(154, 0, 27), /* bindsReference $target */
 	reg::packed(6, MAY_BE_BOOL), /* bindsReference return */
-	reg::packed(22, 0, 27), /* hasOwnVariables $node */
-	reg::packed(6, MAY_BE_BOOL), /* hasOwnVariables return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -74,11 +73,11 @@ inline constexpr sigtab::Sig beforeTraverse = { { 7 /* beforeTraverse */, 1, 0, 
 inline constexpr sigtab::Sig enterNode = { { 42 /* enterNode */, 1, 2, 1, 3, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig leaveNode = { { 52 /* leaveNode */, 1, 4, 1, 5, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig afterTraverse = { { 62 /* afterTraverse */, 1, 6, 1, 7, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig markCopies = { { 76 /* markCopies */, 0, 8, 0, 8, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getSourceName = { { 112 /* getSourceName */, 1, 9, 1, 10, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig addReferenced = { { 126 /* addReferenced */, 1, 11, 1, 12, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig bindsReference = { { 147 /* bindsReference */, 1, 13, 1, 14, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig hasOwnVariables = { { 162 /* hasOwnVariables */, 1, 15, 1, 16, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig enterFunction = { { 76 /* enterFunction */, 0, 8, 0, 8, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig markCopies = { { 90 /* markCopies */, 0, 9, 0, 9, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getSourceName = { { 126 /* getSourceName */, 1, 10, 1, 11, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig addReferenced = { { 140 /* addReferenced */, 1, 12, 1, 13, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig bindsReference = { { 161 /* bindsReference */, 1, 14, 1, 15, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::VariableCopyVisitor

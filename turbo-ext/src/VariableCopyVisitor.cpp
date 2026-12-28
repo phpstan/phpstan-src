@@ -37,7 +37,7 @@ public:
 	{
 		zv::ObjRef(visitor).propAtWrite(slots::copies, zv::Arr::empty());
 		zv::ObjRef(visitor).propAtWrite(slots::referencedNames, zv::Arr::empty());
-		pushFrame(visitor);
+		enterFunction(visitor);
 	}
 
 	/* enterNode(); the twin always returns null, false = pending exception */
@@ -60,7 +60,7 @@ public:
 		static NodeProp paramVar = PT_NODE_PROP(PT_CLASS_PARAM, "var");
 		static NodeProp closureUses = PT_NODE_PROP(PT_CLASS_CLOSURE_EXPR, "uses");
 
-		if (visitors::isInstanceOf(node, PT_CLASS_ASSIGN_EXPR)) {
+		if (isExactly(node, PT_CLASS_ASSIGN_EXPR)) {
 			zend_object *variable = assignVar.objectOf(node, PT_CLASS_VARIABLE);
 			if (variable != NULL) {
 				zend_string *name = variableName(variable);
@@ -71,49 +71,49 @@ public:
 			} else if (bindsReference(assignVar.of(node))) {
 				addReferenced(visitor, assignExpr.of(node));
 			}
-		} else if (visitors::isInstanceOf(node, PT_CLASS_ASSIGN_REF_EXPR)) {
+		} else if (isExactly(node, PT_CLASS_ASSIGN_REF_EXPR)) {
 			addReferenced(visitor, assignRefVar.of(node));
 			addReferenced(visitor, assignRefExpr.of(node));
-		} else if (visitors::isInstanceOf(node, PT_CLASS_ARRAY_ITEM)) {
+		} else if (isExactly(node, PT_CLASS_ARRAY_ITEM)) {
 			if (isTrue(itemByRef.of(node))) {
 				addReferenced(visitor, itemValue.of(node));
 			}
-		} else if (visitors::isInstanceOf(node, PT_CLASS_FOREACH_STMT)) {
+		} else if (isExactly(node, PT_CLASS_FOREACH_STMT)) {
 			if (isTrue(foreachByRef.of(node))) {
 				addReferenced(visitor, foreachValueVar.of(node));
 				addReferenced(visitor, foreachExpr.of(node));
 			} else if (bindsReference(foreachValueVar.of(node))) {
 				addReferenced(visitor, foreachExpr.of(node));
 			}
-		} else if (visitors::isInstanceOf(node, PT_CLASS_GLOBAL_STMT)) {
+		} else if (isExactly(node, PT_CLASS_GLOBAL_STMT)) {
 			zval *vars = globalVars.of(node);
 			if (vars != NULL && Z_TYPE_P(vars) == IS_ARRAY) {
 				for (auto entry : zv::ArrRef(vars)) {
 					addReferenced(visitor, entry.value().deref().raw());
 				}
 			}
-		} else if (visitors::isInstanceOf(node, PT_CLASS_STATIC_VAR)) {
+		} else if (isExactly(node, PT_CLASS_STATIC_VAR)) {
 			addReferenced(visitor, staticVar.of(node));
-		} else if (visitors::isInstanceOf(node, PT_CLASS_CLOSURE_USE)) {
+		} else if (isExactly(node, PT_CLASS_CLOSURE_USE)) {
 			if (isTrue(useByRef.of(node))) {
 				addReferenced(visitor, useVar.of(node));
 			}
-		} else if (visitors::isInstanceOf(node, PT_CLASS_PARAM)) {
+		} else if (isExactly(node, PT_CLASS_PARAM)) {
 			if (isTrue(paramByRef.of(node))) {
 				addReferenced(visitor, paramVar.of(node));
 			}
-		} else if (hasOwnVariables(node)) {
-			if (visitors::isInstanceOf(node, PT_CLASS_CLOSURE_EXPR)) {
-				zval *uses = closureUses.of(node);
-				if (uses != NULL && Z_TYPE_P(uses) == IS_ARRAY) {
-					for (auto entry : zv::ArrRef(uses)) {
-						zv::Ref use = entry.value().deref();
-						if (!use.isObject() || !isTrue(useByRef.of(use.asObject()))) continue;
-						addReferenced(visitor, useVar.of(use.asObject()));
-					}
+		} else if (isExactly(node, PT_CLASS_CLOSURE_EXPR)) {
+			zval *uses = closureUses.of(node);
+			if (uses != NULL && Z_TYPE_P(uses) == IS_ARRAY) {
+				for (auto entry : zv::ArrRef(uses)) {
+					zv::Ref use = entry.value().deref();
+					if (!use.isObject() || !isTrue(useByRef.of(use.asObject()))) continue;
+					addReferenced(visitor, useVar.of(use.asObject()));
 				}
 			}
-			pushFrame(visitor);
+			enterFunction(visitor);
+		} else if (isExactly(node, PT_CLASS_FUNCTION_STMT) || isExactly(node, PT_CLASS_CLASS_METHOD_STMT) || isExactly(node, PT_CLASS_PROPERTY_HOOK)) {
+			enterFunction(visitor);
 		}
 
 		return !EG(exception);
@@ -122,7 +122,7 @@ public:
 	/* leaveNode(); the twin always returns null, false = pending exception */
 	[[nodiscard]] static bool leaveNode(zend_object *visitor, zend_object *node)
 	{
-		if (hasOwnVariables(node)) {
+		if (isExactly(node, PT_CLASS_CLOSURE_EXPR) || isExactly(node, PT_CLASS_FUNCTION_STMT) || isExactly(node, PT_CLASS_CLASS_METHOD_STMT) || isExactly(node, PT_CLASS_PROPERTY_HOOK)) {
 			markCopies(visitor);
 		}
 		return !EG(exception);
@@ -175,7 +175,7 @@ private:
 		return top;
 	}
 
-	static void pushFrame(zend_object *visitor)
+	static void enterFunction(zend_object *visitor)
 	{
 		zval frame;
 		ZVAL_EMPTY_ARRAY(&frame);
@@ -258,12 +258,10 @@ private:
 		return false;
 	}
 
-	static bool hasOwnVariables(zend_object *node)
+	/* $node::class === X::class, what the twin's switch compares */
+	static bool isExactly(zend_object *node, int classIdx)
 	{
-		return visitors::isInstanceOf(node, PT_CLASS_FUNCTION_STMT)
-			|| visitors::isInstanceOf(node, PT_CLASS_CLASS_METHOD_STMT)
-			|| visitors::isInstanceOf(node, PT_CLASS_CLOSURE_EXPR)
-			|| visitors::isInstanceOf(node, PT_CLASS_PROPERTY_HOOK);
+		return node->ce == pt_class(classIdx);
 	}
 
 	/* $variable->name when it is a string, NULL otherwise */

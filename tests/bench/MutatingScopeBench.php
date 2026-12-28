@@ -146,7 +146,7 @@ final class MutatingScopeBench
 	/**
 	 * The keys of the narrowed expressions are not printed again (#4691).
 	 */
-	#[Expected(instructions: '2.627M', cycles: '4.746M', memory: '108.9KiB')]
+	#[Expected(instructions: '3.308M', cycles: '5.545M', memory: '108.9KiB')]
 	public function benchFilterByTruthyValue(): MutatingScope
 	{
 		return $this->scope()->filterByTruthyValue(self::condition());

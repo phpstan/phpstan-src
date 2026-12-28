@@ -89,9 +89,9 @@ final class TypeSpecifierBench
 	 * 'a' === $t || 'b' === $t || ..., which PHP parses to a chain as deep as it is long.
 	 */
 	#[DataProvider(method: 'chains')]
-	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.94M', cycles: '17.58M', memory: '540.2KiB')]
+	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.93M', cycles: '17.57M', memory: '476.2KiB')]
 	#[ExpectedFor(dataSet: 'falsey-64', instructions: '51.91M', cycles: '72.50M', memory: '1.888MiB')]
-	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.89M', cycles: '23.97M', memory: '557.5KiB')]
+	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.89M', cycles: '23.94M', memory: '493.5KiB')]
 	#[ExpectedFor(dataSet: 'truthy-64', instructions: '96.62M', cycles: '125.1M', memory: '2.012MiB')]
 	public function benchSpecifyBooleanOrChain(string $context, int $arms): SpecifiedTypes
 	{

@@ -478,6 +478,13 @@ final class ScopeOps
 			$guardsToExclude[$exprString] = true;
 		}
 
+		// Both isSuperTypeOf() results depend only on the guard (and its
+		// their-branch type), not on the target the guard is paired with below.
+		// Cache them per guard to avoid recomputing expensive supertype checks
+		// on big union / constant-array types once per (target, guard) pair.
+		$guardIsSuperTypeOfTheirExprCache = [];
+		$theirExprIsSuperTypeOfGuardCache = [];
+
 		$typeGuards = [];
 		// with no their-branch entry the merged holder keeps our type with lowered
 		// certainty, so no later type assertion can tell the branches apart - the
@@ -514,13 +521,22 @@ final class ScopeOps
 			// keeps our full type and the merged-type comparison below restores
 			// the long-standing behavior for such guards.
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
-			if ($remainder === null) {
+			if ($remainder instanceof NeverType) {
 				continue;
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
 				// matching this guard later would not discriminate the branches -
 				// the merged scope already guarantees it
 				continue;
+			}
+			if ($remainder !== $holder->getType() && !$remainder->equals($holder->getType())) {
+				// the subtraction may take away only some of the values the other
+				// branch produces: string|null without non-empty-string|null is
+				// string, and seeing a string proves nothing
+				$guardIsSuperTypeOfTheirExprCache[$exprString] = $remainder->isSuperTypeOf($theirHolder->getType());
+				if (!$guardIsSuperTypeOfTheirExprCache[$exprString]->no()) {
+					continue;
+				}
 			}
 
 			$typeGuards[$exprString] = $remainder === $holder->getType()
@@ -531,14 +547,6 @@ final class ScopeOps
 		if (count($typeGuards) === 0) {
 			return $conditionalExpressions;
 		}
-
-		// Both isSuperTypeOf() checks below depend only on the guard (and its
-		// their-branch type), not on the target $exprString, so their results are
-		// invariant across the target loop. Cache them per guard to avoid
-		// recomputing expensive supertype checks on big union / constant-array
-		// types once per (target, guard) pair.
-		$guardIsSuperTypeOfTheirExprCache = [];
-		$theirExprIsSuperTypeOfGuardCache = [];
 
 		// The holders below are keyed by ConditionalExpressionHolder::getKey(),
 		// which describes both the guard and the target type of each pair. Build
@@ -639,27 +647,8 @@ final class ScopeOps
 	}
 
 	/**
-	 * The part of our branch type the other branch cannot produce, null when
-	 * there is none.
+	 * The part of our branch type the other branch cannot produce.
 	 *
-	 * TypeCombinator::remove() may take away only some of the values the other
-	 * branch produces: string|null without non-empty-string|null is string.
-	 * Seeing such a remainder proves nothing.
-	 */
-	private static function createGuardType(Type $ourType, Type $theirType): ?Type
-	{
-		$remainder = self::subtractOtherBranchType($ourType, $theirType);
-		if ($remainder instanceof NeverType) {
-			return null;
-		}
-		if (!$remainder->equals($ourType) && !$remainder->isSuperTypeOf($theirType)->no()) {
-			return null;
-		}
-
-		return $remainder;
-	}
-
-	/**
 	 * Constant-array members are subtracted whole: one the other branch can
 	 * produce some values of is left out instead of being subtracted, because
 	 * TypeCombinator::remove() can express what remains of it only by
@@ -668,7 +657,7 @@ final class ScopeOps
 	 * carries. Leaving it out keeps the guard sound: it stays a subset of the
 	 * set difference.
 	 */
-	private static function subtractOtherBranchType(Type $ourType, Type $theirType): Type
+	private static function createGuardType(Type $ourType, Type $theirType): Type
 	{
 		$ourMembers = $ourType instanceof UnionType && !$ourType instanceof TemplateType ? $ourType->getTypes() : [$ourType];
 		$guardMembers = [];

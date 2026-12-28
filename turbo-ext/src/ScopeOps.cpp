@@ -595,6 +595,11 @@ public:
 			pt_ht_update(guardsToExclude.table(), key, idx, &trueZv);
 		}
 
+		/* Both isSuperTypeOf() results depend only on the guard, not on the
+		 * target it is paired with below - cache them per guard. */
+		zv::ScratchTable guardIsSuperTypeOfTheirExprCache(8);
+		zv::ScratchTable theirExprIsSuperTypeOfGuardCache(8);
+
 		/* typeGuards */
 		for (auto diffEntry : differingKeys) {
 			zend_string *key = diffEntry.stringKeyOrNull();
@@ -633,13 +638,25 @@ public:
 			 * remainder falls back to the merged-type comparison */
 			zv::Val remainder = createGuardType(holderType(holder), holderType(theirHolder));
 			if (UNEXPECTED(remainder.isUndef())) return zv::Val();
-			if (remainder.isNull()) continue;
+			if (remainder.ref().instanceOf(neverTypeCe)) continue;
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
 				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
 				bool mergedEqualsRemainder = pt_types_identical_or_equal(holderType(mergedHolder), remainder.raw());
 				if (UNEXPECTED(EG(exception))) return zv::Val();
 				if (mergedEqualsRemainder) continue;
+			}
+			bool remainderEqualsOurs = pt_types_identical_or_equal(remainder.raw(), holderType(holder));
+			if (UNEXPECTED(EG(exception))) return zv::Val();
+			if (!remainderEqualsOurs) {
+				/* a remainder still overlapping their branch proves nothing —
+				 * see the twin */
+				zend_long guardIsSuperTypeOfTheirExpr;
+				if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), holderType(theirHolder), &guardIsSuperTypeOfTheirExpr))) return zv::Val();
+				if (guardIsSuperTypeOfTheirExpr != PT_TRI_NO) continue;
+				zval cacheVal;
+				ZVAL_LONG(&cacheVal, guardIsSuperTypeOfTheirExpr);
+				pt_ht_update(guardIsSuperTypeOfTheirExprCache.table(), key, idx, &cacheVal);
 			}
 
 			if (Z_OBJ_P(remainder.raw()) == Z_OBJ_P(holderType(holder))) {
@@ -664,10 +681,6 @@ public:
 
 		if (typeGuards.size() == 0) return zv::Arr::copyOfTable(conditional.table());
 
-		/* Both isSuperTypeOf() results depend only on the guard, not on the
-		 * target expression — cache them per guard across the target loop. */
-		zv::ScratchTable guardIsSuperTypeOfTheirExprCache(8);
-		zv::ScratchTable theirExprIsSuperTypeOfGuardCache(8);
 		zv::ScratchTable guardIsConstantArrayCache(8);
 		/* Holder keys describe both the guard and the target type: describe
 		 * each guard once and each target once instead of once per pair -
@@ -816,31 +829,11 @@ public:
 
 	/*
 	 * Mirrors ScopeOps::createGuardType(): the part of our branch type the
-	 * other branch cannot produce, null when there is none - see the twin for
-	 * why a remainder still overlapping the other branch is not a guard.
+	 * other branch cannot produce, with constant-array members subtracted
+	 * whole - see the twin for why one the other branch can partly produce is
+	 * left out instead of being enumerated by TypeCombinator::remove().
 	 */
 	static zv::Val createGuardType(zval *ourType, zval *theirType)
-	{
-		zv::Val remainder = subtractOtherBranchType(ourType, theirType);
-		if (UNEXPECTED(remainder.isUndef())) return zv::Val();
-		if (remainder.ref().instanceOf(pt_ce_never_type)) return zv::Val::null();
-		bool remainderEqualsOurs = pt_types_identical_or_equal(remainder.raw(), ourType);
-		if (UNEXPECTED(EG(exception))) return zv::Val();
-		if (!remainderEqualsOurs) {
-			zend_long remainderIsSuperTypeOfTheirs;
-			if (UNEXPECTED(!isSuperTypeOfValue(remainder.raw(), theirType, &remainderIsSuperTypeOfTheirs))) return zv::Val();
-			if (remainderIsSuperTypeOfTheirs != PT_TRI_NO) return zv::Val::null();
-		}
-		return remainder;
-	}
-
-	/*
-	 * Mirrors ScopeOps::subtractOtherBranchType(), with constant-array members
-	 * subtracted whole - see the twin for why one the other branch can partly
-	 * produce is left out instead of being enumerated by
-	 * TypeCombinator::remove().
-	 */
-	static zv::Val subtractOtherBranchType(zval *ourType, zval *theirType)
 	{
 		/* $ourType instanceof UnionType && !$ourType instanceof TemplateType */
 		bool ourIsUnion;

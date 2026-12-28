@@ -1,6 +1,7 @@
 /PHP-CPP/
 /src/*.o
 /src/parser/*.o
+/src/*.gch
 /phpstan_turbo.so
 /phpstan_turbo_core.so
 /version.stamp

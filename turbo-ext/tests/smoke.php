@@ -759,6 +759,7 @@ $covered[\PHPStan\Parser\ParentStmtTypesVisitor::class] = true;
 $covered[\PHPStan\Parser\TraitCollectingVisitor::class] = true;
 $covered[\PHPStan\Parser\TryCatchTypeVisitor::class] = true;
 $covered[\PHPStan\Parser\TypeTraverserInstanceofVisitor::class] = true;
+$covered[\PHPStan\Parser\VariableCopyVisitor::class] = true;
 require __DIR__ . '/parser-visitors.php';
 
 // ---- ScopeOps ----

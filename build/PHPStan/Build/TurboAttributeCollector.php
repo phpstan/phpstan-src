@@ -11,6 +11,7 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\ArgPlaceholder;
 use PhpParser\Node\ArrayItem;
+use PhpParser\Node\ClosureUse;
 use PhpParser\Node\Expr;
 use PhpParser\Node\Expr\Array_;
 use PhpParser\Node\Expr\ArrayDimFetch;
@@ -106,6 +107,7 @@ use PhpParser\Node\Scalar\MagicConst\File;
 use PhpParser\Node\Scalar\MagicConst\Line;
 use PhpParser\Node\Scalar\MagicConst\Method;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\StaticVar;
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Block;
 use PhpParser\Node\Stmt\Break_;
@@ -433,6 +435,8 @@ final class TurboAttributeCollector
 		'errorSuppressExpr' => ErrorSuppress::class,
 		'emptyExpr' => Empty_::class,
 		'arrayItem' => ArrayItem::class,
+		'staticVar' => StaticVar::class,
+		'closureUse' => ClosureUse::class,
 		'magicConstFile' => File::class,
 		'magicConstDir' => Dir::class,
 		'magicConstLine' => Line::class,

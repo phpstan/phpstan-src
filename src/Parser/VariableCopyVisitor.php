@@ -1,0 +1,175 @@
+<?php declare(strict_types = 1);
+
+namespace PHPStan\Parser;
+
+use Override;
+use PhpParser\Node;
+use PhpParser\NodeVisitorAbstract;
+use PHPStan\DependencyInjection\AutowiredService;
+use PHPStan\Turbo\ShadowedByTurboExtension;
+use function array_pop;
+use function count;
+use function is_string;
+
+/**
+ * Marks $b in `$b = $a` with the name of $a when the function never makes a
+ * reference to either of them.
+ *
+ * A referenced variable can be written by code that does not mention it, such
+ * as a method calling a closure that captured it, so the scope would not notice
+ * that the variables stopped holding the same value.
+ */
+#[AutowiredService]
+#[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/VariableCopyVisitor.cpp')]
+final class VariableCopyVisitor extends NodeVisitorAbstract
+{
+
+	public const ATTRIBUTE_NAME = 'variableCopyOf';
+
+	/** @var list<list<array{Node\Expr\Variable, string, string}>> */
+	private array $copies = [];
+
+	/** @var list<array<string, true>> */
+	private array $referencedNames = [];
+
+	#[Override]
+	public function beforeTraverse(array $nodes): ?array
+	{
+		$this->copies = [[]];
+		$this->referencedNames = [[]];
+		return null;
+	}
+
+	#[Override]
+	public function enterNode(Node $node): ?Node
+	{
+		if ($node instanceof Node\Expr\Assign) {
+			if ($node->var instanceof Node\Expr\Variable) {
+				$sourceName = self::getSourceName($node->expr);
+				if (is_string($node->var->name) && $sourceName !== null && $sourceName !== 'this' && $sourceName !== $node->var->name) {
+					$this->copies[count($this->copies) - 1][] = [$node->var, $node->var->name, $sourceName];
+				}
+			} elseif (self::bindsReference($node->var)) {
+				$this->addReferenced($node->expr);
+			}
+		} elseif ($node instanceof Node\Expr\AssignRef) {
+			$this->addReferenced($node->var);
+			$this->addReferenced($node->expr);
+		} elseif ($node instanceof Node\ArrayItem) {
+			if ($node->byRef) {
+				$this->addReferenced($node->value);
+			}
+		} elseif ($node instanceof Node\Stmt\Foreach_) {
+			if ($node->byRef) {
+				$this->addReferenced($node->valueVar);
+				$this->addReferenced($node->expr);
+			} elseif (self::bindsReference($node->valueVar)) {
+				$this->addReferenced($node->expr);
+			}
+		} elseif ($node instanceof Node\Stmt\Global_) {
+			foreach ($node->vars as $var) {
+				$this->addReferenced($var);
+			}
+		} elseif ($node instanceof Node\StaticVar) {
+			$this->addReferenced($node->var);
+		} elseif ($node instanceof Node\ClosureUse || $node instanceof Node\Param) {
+			if ($node->byRef) {
+				$this->addReferenced($node->var);
+			}
+		} elseif (self::hasOwnVariables($node)) {
+			if ($node instanceof Node\Expr\Closure) {
+				foreach ($node->uses as $use) {
+					if (!$use->byRef) {
+						continue;
+					}
+					$this->addReferenced($use->var);
+				}
+			}
+			$this->copies[] = [];
+			$this->referencedNames[] = [];
+		}
+
+		return null;
+	}
+
+	#[Override]
+	public function leaveNode(Node $node): ?Node
+	{
+		if (self::hasOwnVariables($node)) {
+			$this->markCopies();
+		}
+
+		return null;
+	}
+
+	#[Override]
+	public function afterTraverse(array $nodes): ?array
+	{
+		$this->markCopies();
+		return null;
+	}
+
+	private function markCopies(): void
+	{
+		$copies = array_pop($this->copies) ?? [];
+		$referencedNames = array_pop($this->referencedNames) ?? [];
+		foreach ($copies as [$variable, $name, $sourceName]) {
+			if (isset($referencedNames[$name]) || isset($referencedNames[$sourceName])) {
+				continue;
+			}
+
+			$variable->setAttribute(self::ATTRIBUTE_NAME, $sourceName);
+		}
+	}
+
+	/**
+	 * The variable `$b = $c = $a` copies into each of its targets. Assigning to
+	 * anything but a variable can convert the value, like a typed property does.
+	 */
+	private static function getSourceName(Node\Expr $expr): ?string
+	{
+		while ($expr instanceof Node\Expr\Assign && $expr->var instanceof Node\Expr\Variable) {
+			$expr = $expr->expr;
+		}
+
+		return $expr instanceof Node\Expr\Variable && is_string($expr->name) ? $expr->name : null;
+	}
+
+	/** A reference to an array item is a reference in the array the variable holds. */
+	private function addReferenced(?Node $node): void
+	{
+		while ($node instanceof Node\Expr\ArrayDimFetch) {
+			$node = $node->var;
+		}
+		if (!$node instanceof Node\Expr\Variable || !is_string($node->name)) {
+			return;
+		}
+
+		$this->referencedNames[count($this->referencedNames) - 1][$node->name] = true;
+	}
+
+	/** Whether destructuring into $target makes references to items of the destructured array. */
+	private static function bindsReference(Node $target): bool
+	{
+		if (!$target instanceof Node\Expr\List_ && !$target instanceof Node\Expr\Array_) {
+			return false;
+		}
+
+		foreach ($target->items as $item) {
+			if ($item !== null && ($item->byRef || self::bindsReference($item->value))) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	private static function hasOwnVariables(Node $node): bool
+	{
+		return $node instanceof Node\Stmt\Function_
+			|| $node instanceof Node\Stmt\ClassMethod
+			|| $node instanceof Node\Expr\Closure
+			|| $node instanceof Node\PropertyHook;
+	}
+
+}

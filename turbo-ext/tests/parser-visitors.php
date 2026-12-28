@@ -41,6 +41,7 @@ $parserVisitorClasses = [
 	'TraitCollectingVisitor',
 	'TryCatchTypeVisitor',
 	'TypeTraverserInstanceofVisitor',
+	'VariableCopyVisitor',
 ];
 
 // the class constants PHPStan reads the attributes back through
@@ -125,6 +126,15 @@ $parserVisitorSnippets = [
 		$y instanceof Qux;
 		TypeTraverser::map($t, $cb);
 		\PHPStan\Type\TypeTraverser::other($t, $cb);',
+
+	// copies of a variable, and every reference that keeps one from being marked
+	'<?php $b = $a; $c = $d = $a; $a = $a; $t = $this; $$n = $a; $e = $$n; $f = $o->p = $a; $g = $h[0] = $a;',
+	'<?php $b = $a; $c = $d; $r = &$a; $x = $r; $q["k"][0] = &$d["k"]; $y = $q; $z = $w;',
+	'<?php function f(&$p, $v, &...$rest) { $a = $p; $b = $v; $c = $rest; static $s = 1, $s2; $d = $s; $s2 = $v; global $g, $$n; $h = $g; } $a = $p;',
+	'<?php $b = $a; $d = $c; $f = function (&$i) use ($a, &$c) { $x = $a; $y = $c; $z = $i; $r = &$x; }; $u = $x;',
+	'<?php $b = $a; $f = fn (&$a) => $c = $d; class K { public int $h { set(int $value) { $a = $value; } get => $b = $c; } function m() { $r = &$m; $n = $m; $o = $n; } }',
+	'<?php $x = $list; foreach ($list as &$v) { $y = $v; } foreach ($other as $k => [$i, [&$j]]) { $z = $other; $w = $j; $q = $k; } foreach ($plain as $p) { $s = $plain; $t = $p; }',
+	'<?php $x = $a; [$b, [&$c]] = $a; list(, "k" => $d) = $e; $y = $e; $z = $c; $w = $d; $l = [&$m, $n, ...$o]; $u = $m; $v = $n;',
 ];
 
 // plus real source files, so the ports meet whatever the repository contains

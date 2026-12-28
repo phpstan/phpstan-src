@@ -4316,7 +4316,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if (
 				!isset($this->expressionTypes[$key])
 				|| !isset($this->nativeExpressionTypes[$key])
-				|| !$this->expressionTypes[$key]->getCertainty()->yes()
+				|| !$this->nativeExpressionTypes[$key]->getCertainty()->yes()
 			) {
 				return $this;
 			}
@@ -4350,9 +4350,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $holder !== null
 			&& $otherHolder !== null
 			&& $holder->getValueId() !== null
-			&& $holder->getValueId() === $otherHolder->getValueId()
-			&& $holder->getCertainty()->yes()
-			&& $otherHolder->getCertainty()->yes();
+			&& $holder->getValueId() === $otherHolder->getValueId();
 	}
 
 	/**
@@ -5020,7 +5018,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$groups = [];
 		foreach ($this->expressionTypes as $exprString => $holder) {
 			$valueId = $holder->getValueId();
-			if ($valueId === null || !$holder->getCertainty()->yes()) {
+			if ($valueId === null) {
 				continue;
 			}
 			$groups[$valueId][] = $exprString;

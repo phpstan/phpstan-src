@@ -2589,8 +2589,11 @@ private:
 			if (ahIs(assignedExpr.raw(), PT_CLASS_VARIABLE)) {
 				zval *assignedName = AH_PROP(assignedExpr.raw(), name);
 				ZVAL_DEREF(assignedName);
-				if (Z_TYPE_P(assignedName) == IS_STRING && !zend_string_equals(Z_STR_P(assignedName), varName) && !zend_string_equals_literal(Z_STR_P(assignedName), "this")) {
-					AH_SETB(scope, pt_mutating_scope_assign_variable_copy(Z_OBJ_P(scope.raw()), varName, Z_STR_P(assignedName)));
+				if (Z_TYPE_P(assignedName) == IS_STRING) {
+					AH_VALB(copyOf, pt_engine_node_get_attribute(Z_OBJ_P(var), PT_LC("variableCopyOf")));
+					if (copyOf.ref().isString() && zend_string_equals(copyOf.ref().asString(), Z_STR_P(assignedName))) {
+						AH_SETB(scope, pt_mutating_scope_assign_variable_copy(Z_OBJ_P(scope.raw()), varName, Z_STR_P(assignedName)));
+					}
 				}
 			}
 			for (auto entry : zv::TableRef(Z_ARRVAL_P(conditionalExpressions.raw()))) {

@@ -8343,7 +8343,7 @@ public:
 				if (holder == NULL) return self_();
 				holders[i][j] = zv::Val::copyOf(zv::Ref(holder).deref());
 			}
-			zend_long certainty = holderCertainty(holders[i][0].ref());
+			zend_long certainty = holderCertainty(holders[i][1].ref());
 			if (UNEXPECTED(certainty < 0)) return zv::Val();
 			if (certainty != PT_TRI_YES) return self_();
 		}
@@ -8388,11 +8388,7 @@ public:
 
 		zend_long valueId, otherValueId;
 		if (UNEXPECTED(!holderValueId(zv::Ref(holders[0]), valueId) || !holderValueId(zv::Ref(holders[1]), otherValueId))) return false;
-		if (valueId == 0 || valueId != otherValueId) return true;
-		zend_long certainty = holderCertainty(zv::Ref(holders[0]));
-		zend_long otherCertainty = holderCertainty(zv::Ref(holders[1]));
-		if (UNEXPECTED(certainty < 0 || otherCertainty < 0)) return false;
-		out = certainty == PT_TRI_YES && otherCertainty == PT_TRI_YES;
+		out = valueId != 0 && valueId == otherValueId;
 		return true;
 	}
 
@@ -9564,9 +9560,6 @@ public:
 				zend_long valueId;
 				if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
 				if (EXPECTED(valueId == 0) || entry.stringKeyOrNull() == NULL) continue;
-				zend_long certainty = holderCertainty(entry.value());
-				if (UNEXPECTED(certainty < 0)) return zv::Val();
-				if (certainty != PT_TRI_YES) continue;
 				std::vector<Member> *members = NULL;
 				for (auto &group : groups) {
 					if (group.first != valueId) continue;

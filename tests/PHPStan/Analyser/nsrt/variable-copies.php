@@ -354,3 +354,136 @@ function overwrittenCopyIsNotNullWhenTheSourceIsNot(?\DateTimeImmutable $a, arra
 		assertType('DateTimeImmutable', $b);
 	}
 }
+
+interface Runner
+{
+
+	public function add(callable $callback): void;
+
+	/** @param array<mixed> $values */
+	public function keep(array $values): void;
+
+	public function run(): void;
+
+}
+
+function calledLater(Runner $runner): void
+{
+	$calls = 0;
+	$runner->add(static function () use (&$calls): void {
+		++$calls;
+	});
+	$before = $calls;
+	$runner->run();
+	assertType('bool', $before === $calls);
+}
+
+function capturedLaterInLoop(Runner $runner, int $a): void
+{
+	while (rand(0, 1) === 0) {
+		$b = $a;
+		$runner->run();
+		assertType('bool', $a === $b);
+		$runner->add(static function () use (&$a): void {
+			++$a;
+		});
+	}
+}
+
+function referencedInArray(Runner $runner, int $a, int $c): void
+{
+	$runner->keep([&$a]);
+	$b = $a;
+	$d = $c;
+	$runner->run();
+	assertType('bool', $a === $b);
+	assertType('true', $c === $d);
+}
+
+function referencedByProperty(\stdClass $object, Runner $runner, int $a): void
+{
+	$object->property = &$a;
+	$b = $a;
+	$runner->run();
+	assertType('bool', $a === $b);
+}
+
+function referencedParameter(Runner $runner, int &$a): void
+{
+	$b = $a;
+	$runner->run();
+	assertType('bool', $a === $b);
+}
+
+function referencedStatic(Runner $runner, int $a): void
+{
+	static $b = 0;
+	$b = $a;
+	$runner->run();
+	assertType('bool', $a === $b);
+}
+
+/** @param list<int> $list */
+function referencedByForeach(array $list): void
+{
+	foreach ($list as &$a) {
+		$b = $a;
+		$list[0] = 5;
+		assertType('bool', $a === $b);
+	}
+}
+
+/** @param array{int} $list */
+function referencedByDestructuring(array $list): void
+{
+	$b = $list;
+	[&$a] = $list;
+	$a = 5;
+	assertType('bool', $list === $b);
+}
+
+/** @param int|string $a */
+function referencedInAnotherFunction($a): void
+{
+	$b = $a;
+	$f = static function ($a) use ($b): void {
+		$r = &$a;
+		$r = &$b;
+	};
+	assertType('true', $a === $b);
+}
+
+/** @param int|string $a */
+function chain($a): void
+{
+	$b = $c = $a;
+	assertType('true', $a === $b);
+	assertType('true', $a === $c);
+	assertType('true', $b === $c);
+}
+
+class CoercesWhatIsAssigned
+{
+
+	private int $property = 0;
+
+	/** @param int|numeric-string $a */
+	public function chain($a): void
+	{
+		$b = $this->property = $a;
+		assertType('bool', $a === $b);
+	}
+
+}
+
+function maybeUndefinedSource(bool $c): void
+{
+	if ($c) {
+		$a = rand(0, 1) === 0 ? 1 : 'x';
+	}
+	$b = $a;
+	assertType('bool', $a === $b);
+	if (is_int($b)) {
+		assertType("1|'x'", $a);
+	}
+}

@@ -73,6 +73,7 @@ use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Node\Variable\VariableWrite;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Node\VirtualNode;
+use PHPStan\Parser\VariableCopyVisitor;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
@@ -1528,8 +1529,7 @@ final class AssignHandler implements ExprHandler
 				if (
 					$assignedExpr instanceof Variable
 					&& is_string($assignedExpr->name)
-					&& $assignedExpr->name !== $var->name
-					&& $assignedExpr->name !== 'this'
+					&& $var->getAttribute(VariableCopyVisitor::ATTRIBUTE_NAME) === $assignedExpr->name
 				) {
 					$scope = $scope->assignVariableCopy($var->name, $assignedExpr->name);
 				}

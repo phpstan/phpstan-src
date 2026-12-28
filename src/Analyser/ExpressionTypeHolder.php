@@ -17,7 +17,7 @@ final class ExpressionTypeHolder
 
 	/**
 	 * @param Type|null $narrowedFrom The type of the value the expression held before narrowing refined it into $type, null when $type is that value's own type.
-	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Never comparable between scopes, see MutatingScope::describeSharedValues().
+	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Only a certainly defined variable has one. Never comparable between scopes, see MutatingScope::describeSharedValues().
 	 */
 	public function __construct(
 		private readonly Expr $expr,

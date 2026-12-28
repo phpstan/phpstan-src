@@ -309,7 +309,23 @@ endif
 # against an older layout jumps into the wrong entry at run time
 HEADERS := $(wildcard src/*.h) $(wildcard src/generated/*.h)
 src/%.o: src/%.cpp $(HEADERS)
-	$(CXX) $(CXXFLAGS) -c -o $@ $<
+	$(CXX) $(CXXFLAGS) $(PCH_FLAGS) -c -o $@ $<
+
+# Parsing the shared headers is most of the work of compiling a typical source
+# (0.47 of 0.6 s, GCC 14.2), so GCC reads them precompiled. The binary comes out
+# byte-identical: only the parsing is skipped. The version-specific sources stay
+# out, they define PHPSTANTURBO_ABI_IMPL before including the same headers.
+# clang does without: with the same header precompiled it builds a different
+# binary, in 77 s instead of 50 s (clang 19, SPLIT=1, 6 cores).
+ifneq ($(CXX_IS_CLANG),1)
+PCH := src/TypeTraits.h.gch
+PCH_OBJECTS := $(filter-out $(SHIM_OBJECTS),$(OBJECTS))
+$(PCH_OBJECTS): PCH_FLAGS := -include $(PCH:.gch=)
+$(PCH_OBJECTS): | $(PCH)
+# the version is on the command line it is compiled with
+$(PCH): $(HEADERS) version.stamp
+	$(CXX) $(CXXFLAGS) -x c++-header -o $@ $(@:.gch=)
+endif
 
 src/main.o src/Core.o: version.stamp
 
@@ -341,7 +357,7 @@ endif
 # the optimised stage of `make pgo` alone, from a profile already in place:
 # the one `make pgo` just recorded, or one unpacked from $(PGO_PROFILE)
 pgo-use:
-	rm -f $(OBJECTS) phpstan_turbo.so $(CORE_LIB)
+	rm -f $(OBJECTS) $(PCH) phpstan_turbo.so $(CORE_LIB)
 	$(MAKE) PGO_FLAGS="$(PGO_USE_FLAGS)" phpstan_turbo.so
 
 # The core's share of the profile `make SPLIT=1 pgo` recorded, with the
@@ -392,7 +408,7 @@ pgo-from-profile:
 LLVM_PROFDATA ?= $(shell command -v llvm-profdata 2>/dev/null || (command -v xcrun > /dev/null 2>&1 && echo "xcrun llvm-profdata") || ls /usr/bin/llvm-profdata-* 2>/dev/null | sort -V | tail -1)
 
 pgo-clean:
-	rm -f $(OBJECTS) phpstan_turbo.so $(CORE_LIB) version.stamp $(PGO_PROFILE)
+	rm -f $(OBJECTS) $(PCH) phpstan_turbo.so $(CORE_LIB) version.stamp $(PGO_PROFILE)
 	rm -rf $(PGO_DIR)
 	find src -name '*.gcda' -delete
 

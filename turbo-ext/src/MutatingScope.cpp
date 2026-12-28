@@ -9647,11 +9647,32 @@ public:
 			zv::Val holder;
 		};
 		std::vector<std::pair<zend_long, std::vector<Member>>> groups;
+		/* the values one of whose holders was narrowed, usually none */
+		std::vector<zend_long> narrowedValueIds;
+		zv::Val heldTypes = zv::Val::copyOf(slot(PT_MS_PROP_EXPRESSION_TYPES).deref());
 		if (zend_hash_num_elements(Z_ARRVAL_P(changedExpressions)) > 0) {
-			for (auto entry : zv::ArrRef(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw())) {
+			for (auto entry : zv::ArrRef(heldTypes.raw())) {
 				zend_long valueId;
 				if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
 				if (EXPECTED(valueId == 0) || entry.stringKeyOrNull() == NULL) continue;
+				if (std::find(narrowedValueIds.begin(), narrowedValueIds.end(), valueId) != narrowedValueIds.end()) continue;
+				HashTable *typesBefore = otherTable(before, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+				if (UNEXPECTED(typesBefore == NULL)) return zv::Val();
+				zval *holderBefore = zend_symtable_find(typesBefore, entry.stringKeyOrNull());
+				if (holderBefore != NULL) {
+					bool same = sameObject(zv::Ref(holderBefore), entry.value());
+					if (!same && UNEXPECTED(!holderEqualTypes(zv::Ref(holderBefore), entry.value(), same))) return zv::Val();
+					if (same) continue;
+				}
+				narrowedValueIds.push_back(valueId);
+			}
+		}
+		if (!narrowedValueIds.empty()) {
+			for (auto entry : zv::ArrRef(heldTypes.raw())) {
+				zend_long valueId;
+				if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
+				if (EXPECTED(valueId == 0) || entry.stringKeyOrNull() == NULL) continue;
+				if (std::find(narrowedValueIds.begin(), narrowedValueIds.end(), valueId) == narrowedValueIds.end()) continue;
 				std::vector<Member> *members = NULL;
 				for (auto &group : groups) {
 					if (group.first != valueId) continue;

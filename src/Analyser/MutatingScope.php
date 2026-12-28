@@ -5091,10 +5091,26 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			return [$this, $changedExpressions];
 		}
 
-		$groups = [];
+		$narrowedStrings = [];
 		foreach ($this->expressionTypes as $exprString => $holder) {
 			$valueId = $holder->getValueId();
 			if ($valueId === null) {
+				continue;
+			}
+			$holderBefore = $before->expressionTypes[$exprString] ?? null;
+			if ($holderBefore === $holder || ($holderBefore !== null && $holderBefore->equalTypes($holder))) {
+				continue;
+			}
+			$narrowedStrings[$valueId][] = $exprString;
+		}
+		if ($narrowedStrings === []) {
+			return [$this, $changedExpressions];
+		}
+
+		$groups = [];
+		foreach ($this->expressionTypes as $exprString => $holder) {
+			$valueId = $holder->getValueId();
+			if ($valueId === null || !isset($narrowedStrings[$valueId])) {
 				continue;
 			}
 			$groups[$valueId][] = $exprString;
@@ -5102,14 +5118,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		$scope = $this;
 		$specifiedExpressions = [];
-		foreach ($groups as $group) {
-			foreach ($group as $narrowedString) {
+		foreach ($groups as $valueId => $group) {
+			foreach ($narrowedStrings[$valueId] as $narrowedString) {
 				$narrowed = $this->expressionTypes[$narrowedString];
 				$narrowedNative = $this->nativeExpressionTypes[$narrowedString] ?? $narrowed;
-				$holderBefore = $before->expressionTypes[$narrowedString] ?? null;
-				if ($holderBefore === $narrowed || ($holderBefore !== null && $holderBefore->equalTypes($narrowed))) {
-					continue;
-				}
 				foreach ($group as $exprString) {
 					$holder = $scope->expressionTypes[$exprString];
 					if ($exprString === $narrowedString || $holder->equalTypes($narrowed)) {

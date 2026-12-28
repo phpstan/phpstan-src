@@ -19,8 +19,6 @@ use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\ObjectAliasExpr;
 use PHPStan\Node\Expr\OffsetWriteBaseExpr;
-use PHPStan\Node\Expr\OriginalForeachKeyExpr;
-use PHPStan\Node\Expr\OriginalForeachValueExpr;
 use PHPStan\Node\Expr\ParameterVariableOriginalValueExpr;
 use PHPStan\Node\Expr\PropertyInitializationExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
@@ -165,16 +163,6 @@ final class Printer extends Standard
 	protected function pPHPStan_Node_ParameterVariableOriginalValueExpr(ParameterVariableOriginalValueExpr $expr): string // phpcs:ignore
 	{
 		return sprintf('__phpstanParameterVariableOriginalValue(%s)', $expr->getVariableName());
-	}
-
-	protected function pPHPStan_Node_OriginalForeachKeyExpr(OriginalForeachKeyExpr $expr): string // phpcs:ignore
-	{
-		return sprintf('__phpstanOriginalForeachKey(%s)', $expr->getVariableName());
-	}
-
-	protected function pPHPStan_Node_OriginalForeachValueExpr(OriginalForeachValueExpr $expr): string // phpcs:ignore
-	{
-		return sprintf('__phpstanOriginalForeachValue(%s)', $expr->getVariableName());
 	}
 
 	protected function pPHPStan_Node_IntertwinedVariableByReferenceWithExpr(IntertwinedVariableByReferenceWithExpr $expr): string // phpcs:ignore

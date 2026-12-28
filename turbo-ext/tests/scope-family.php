@@ -1898,6 +1898,9 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 					$ab = $base->assignVariableCopy('cpB', 'cpA');
 					$abc = $ab->assignVariableCopy('cpC', 'cpB');
 					$abAgain = $base->assignVariableCopy('cpA', 'cpB');
+					$bound = $base->assignForeachValueId('cpA', -20);
+					$boundCopied = $bound->assignVariableCopy('cpB', 'cpA')->assignVariableCopy('cpC', 'cpA');
+					$boundAgain = $boundCopied->assignForeachValueId('cpA', -20);
 					$scopes = [
 						'base' => $base,
 						'untracked' => $base->assignVariableCopy('cpB', 'cpNever'),
@@ -1912,6 +1915,14 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 						'after finally' => $abc->processFinallyScope($ab->assignVariable('cpA', $mixed, $mixed, $yes), $ab),
 						'replayed copy' => $ab->withRecordedStatementDelta($abAgain, $abAgain->assignVariableCopy('cpC', 'cpA')),
 						'replayed write' => $abc->withRecordedStatementDelta($abAgain, $abAgain->assignVariable('cpA', $string, $string, $yes)),
+						'bound by foreach' => $bound,
+						'bound by foreach as key' => $base->assignForeachValueId('cpA', -21),
+						'bound by foreach, copied' => $boundCopied,
+						'bound by foreach again' => $boundAgain,
+						'bound by foreach, merged' => $boundCopied->mergeWith($boundAgain),
+						'bound by foreach, narrowed' => $boundCopied->applySpecifiedTypes($specified(['$cpB' => [$vars['cpB'], $int]])),
+						'bound by foreach, replayed' => $bound->assignVariable('cpB', $string, $string, $yes)->withRecordedStatementDelta($boundCopied, $boundAgain),
+						'without pollution' => $base->processAlwaysIterableForeachScopeWithoutPollute($boundCopied),
 					];
 					$result = [];
 					foreach ($scopes as $label => $copies) {
@@ -1919,6 +1930,7 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 							'a, b' => $copies->holdsSameValue($vars['cpA'], $vars['cpB']),
 							'b, c' => $copies->holdsSameValue($vars['cpB'], $vars['cpC']),
 							'types' => array_map(static fn ($var) => $copies->getVariableType($var->name), $vars),
+							'foreach IDs' => array_map(static fn ($name) => min(0, $copies->getVariableValueId($name) ?? 1), $names),
 						];
 						foreach ($scopes as $otherLabel => $otherCopies) {
 							$result[$label]["with $otherLabel"] = [

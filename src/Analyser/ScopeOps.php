@@ -56,10 +56,10 @@ final class ScopeOps
 
 	/** Virtual-node key prefixes whose printers include all children verbatim. */
 	// A prefix may be listed only when the printer emits every getSubNodeNames()
-	// sub-node verbatim (or the node walks no sub-nodes at all). The foreach/
-	// parameter original-value markers (__phpstanOriginalForeachKey etc.) hide a
-	// synthesized Variable child on purpose - reassigning the variable must
-	// invalidate them through containment - so they can never be listed here.
+	// sub-node verbatim (or the node walks no sub-nodes at all). The
+	// parameter original-value marker hides a synthesized Variable child on
+	// purpose - reassigning the variable must invalidate it through containment -
+	// so it can never be listed here.
 	private const COMPOSITIONAL_VIRTUAL_KEY_PREFIXES = ['__phpstanForeachValueByRef(', '__phpstanIntertwinedVariableByReference(', '__phpstanObjectAlias(', '__phpstanOffsetWriteBase(', '__phpstanPropertyInitialization(', '__phpstanRemembered('];
 
 	/**

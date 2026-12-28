@@ -298,6 +298,9 @@ $ethValueIds = static function (string $side) use ($pH, $nH, $pAll, $nAll, $expr
 			];
 		}
 	}
+	$foreach = new \PhpParser\Node\Stmt\Foreach_($expr1, $expr1);
+	$result['foreach'] = [$class::createForeachValueId($foreach, false) === -2 * spl_object_id($foreach), $class::createForeachValueId($foreach, true) === -2 * spl_object_id($foreach) - 1];
+	$result['foreach key'] = array_map([$class, 'isForeachKeyValueId'], [null, 1, 2, -2, -3, $class::createForeachValueId($foreach, false), $class::createForeachValueId($foreach, true)]);
 	$merge = $side === 'php' ? [\PHPStan\Analyser\ScopeOps::class, 'mergeVariableHolders'] : [\PHPStanTurbo\ScopeOps::class, 'mergeVariableHolders'];
 	$ours = ['$a' => $holders['first'], '$b' => $holders['firstString'], '$c' => $holders['first'], '$d' => $holders['none']];
 	$theirs = ['$a' => $holders['second'], '$b' => $holders['second'], '$c' => $holders['first'], '$d' => $holders['second']];
@@ -311,6 +314,7 @@ $ethValueIds = static function (string $side) use ($pH, $nH, $pAll, $nAll, $expr
 };
 $ethValueIdsPhp = $ethValueIds('php');
 check($ethValueIdsPhp === $ethValueIds('native'), 'ETH value IDs');
+check($ethValueIdsPhp['foreach'] === [true, true] && $ethValueIdsPhp['foreach key'] === [false, false, false, false, true, false, true], 'ETH value IDs: of what a foreach binds');
 check($ethValueIdsPhp['merged'] === ['$a' => 'new', '$b' => 'new', '$c' => 'first', '$d' => 'null'] && $ethValueIdsPhp['merged share'], 'ETH value IDs: variables that shared a value on each side share one after the merge');
 // identity semantics of and(): same type object, certainty yes+yes -> $this
 $n1 = $nH($expr1, $int, $nYes);
@@ -594,8 +598,6 @@ $epBuildExprs = static function () use ($smokeParser, $nodeFinder, $epSnippets):
 	$exprs['CloneReinitializationExpr'] = new \PHPStan\Node\Expr\CloneReinitializationExpr('prop');
 	$exprs['ForeachValueByRefExpr'] = new \PHPStan\Node\Expr\ForeachValueByRefExpr($var);
 	$exprs['ParameterVariableOriginalValueExpr'] = new \PHPStan\Node\Expr\ParameterVariableOriginalValueExpr('p');
-	$exprs['OriginalForeachKeyExpr'] = new \PHPStan\Node\Expr\OriginalForeachKeyExpr('k');
-	$exprs['OriginalForeachValueExpr'] = new \PHPStan\Node\Expr\OriginalForeachValueExpr('v');
 	$exprs['IntertwinedVariableByReferenceWithExpr'] = new \PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr('r', $var, $dim);
 	$exprs['IssetExpr'] = new \PHPStan\Node\IssetExpr($var);
 	// a form containing a newline: printExpr() remembers it even though

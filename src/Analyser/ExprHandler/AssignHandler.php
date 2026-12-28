@@ -63,7 +63,6 @@ use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OffsetWriteBaseExpr;
-use PHPStan\Node\Expr\OriginalForeachKeyExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\Expr\SetOffsetValueTypeExpr;
 use PHPStan\Node\Expr\TypeExpr;
@@ -3652,7 +3651,7 @@ final class AssignHandler implements ExprHandler
 		if (
 			!$dim instanceof Variable
 			|| !is_string($dim->name)
-			|| !$scope->hasExpressionType(new OriginalForeachKeyExpr($dim->name))->yes()
+			|| !ExpressionTypeHolder::isForeachKeyValueId($scope->getVariableValueId($dim->name))
 		) {
 			return false;
 		}

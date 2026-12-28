@@ -4578,12 +4578,9 @@ private:
 		if (!ahIs(dim, PT_CLASS_VARIABLE)) return true;
 		zend_string *dimName = ahVariableName(dim);
 		if (dimName == NULL) return true;
-		zval nameZv;
-		ZVAL_STR(&nameZv, dimName);
-		AH_VALB(originalKeyExpr, pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &nameZv));
-		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), originalKeyExpr.raw());
-		AH_OKB(tracked >= 0);
-		if (tracked != PT_TRI_YES) return true;
+		zend_long valueId;
+		AH_OKB(pt_mutating_scope_get_variable_value_id(Z_OBJ_P(scope), dimName, valueId));
+		if (!pt_holder_is_foreach_key_value_id(valueId)) return true;
 
 		AH_VALB(keyType, ahTypeOp(offsetValueType, PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL));
 		zend_long isSuper = ahTypeOpTri(keyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, offsetType);

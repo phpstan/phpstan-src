@@ -179,8 +179,6 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_CLASS_METHOD_STMT */ {"classMethodStmt", "PhpParser\\Node\\Stmt\\ClassMethod"},
 	/* PT_CLASS_ADAPTER_REFLECTION_CLASS */ {"adapterReflectionClass", "PHPStan\\BetterReflection\\Reflection\\Adapter\\ReflectionClass"},
 	/* PT_CLASS_BETTER_REFLECTION_CLASS */ {"betterReflectionClass", "PHPStan\\BetterReflection\\Reflection\\ReflectionClass"},
-	/* PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR */ {"originalForeachValueExpr", "PHPStan\\Node\\Expr\\OriginalForeachValueExpr"},
-	/* PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR */ {"originalForeachKeyExpr", "PHPStan\\Node\\Expr\\OriginalForeachKeyExpr"},
 	/* PT_CLASS_SET_EXISTING_OFFSET_VALUE_TYPE_EXPR */ {"setExistingOffsetValueTypeExpr", "PHPStan\\Node\\Expr\\SetExistingOffsetValueTypeExpr"},
 	/* PT_CLASS_NATIVE_TYPE_EXPR */ {"nativeTypeExpr", "PHPStan\\Node\\Expr\\NativeTypeExpr"},
 	/* PT_CLASS_CLONE_REINITIALIZATION_EXPR */ {"cloneReinitializationExpr", "PHPStan\\Node\\Expr\\CloneReinitializationExpr"},

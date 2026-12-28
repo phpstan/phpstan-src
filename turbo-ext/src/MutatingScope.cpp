@@ -3311,21 +3311,33 @@ public:
 		zv::Arr result = zv::Arr::copyOfTable(Z_ARRVAL_P(current.raw()));
 		HashTable *entryTable = Z_ARRVAL_P(recordedEntry.raw());
 		HashTable *exitTable = Z_ARRVAL_P(recordedExit.raw());
+		HashTable *currentTable = Z_ARRVAL_P(current.raw());
 		bool changedValueIds = false;
 		for (auto entry : zv::TableRef(exitTable)) {
 			zval *entryHolder = findByEntryKey(entryTable, entry);
+			bool changesOnlyValueId = false;
 			if (entryHolder != NULL && Z_TYPE_P(entryHolder) != IS_NULL) {
 				bool equal = sameObject(zv::Ref(entryHolder), entry.value());
 				if (!equal && UNEXPECTED(!holderEqualsWithValue(zv::Ref(entryHolder), entry.value(), equal))) return zv::Val();
 				if (equal) continue;
+				if (UNEXPECTED(!holderEquals(zv::Ref(entryHolder), entry.value(), changesOnlyValueId))) return zv::Val();
 			}
-			result.separate();
-			zval copy;
-			ZVAL_COPY(&copy, entry.value().raw());
-			updateByEntryKey(result.table(), entry, &copy);
 			zend_long valueId;
 			if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
-			if (valueId != 0) changedValueIds = true;
+			/* the statement can give another ID to a variable it does not
+			 * mention, whose type can differ here */
+			zval *currentHolder = changesOnlyValueId ? findByEntryKey(currentTable, entry) : NULL;
+			zval changed;
+			if (currentHolder != NULL && Z_TYPE_P(currentHolder) != IS_NULL) {
+				zv::Val holder = holderWithValueId(zv::Ref(currentHolder), valueId);
+				if (UNEXPECTED(holder.isUndef())) return zv::Val();
+				changed = holder.take();
+			} else {
+				ZVAL_COPY(&changed, entry.value().raw());
+			}
+			result.separate();
+			updateByEntryKey(result.table(), entry, &changed);
+			if (valueId > 0) changedValueIds = true;
 		}
 		for (auto entry : zv::TableRef(entryTable)) {
 			if (issetByEntryKey(exitTable, entry)) continue;
@@ -3335,11 +3347,10 @@ public:
 		if (!changedValueIds) return zv::Val(std::move(result));
 
 		/* the recorded walk knew the values the statement reads under its own IDs */
-		HashTable *currentTable = Z_ARRVAL_P(current.raw());
 		for (auto entry : zv::TableRef(entryTable)) {
 			zend_long recordedValueId;
 			if (UNEXPECTED(!holderValueId(entry.value(), recordedValueId))) return zv::Val();
-			if (recordedValueId == 0) continue;
+			if (recordedValueId <= 0) continue;
 			zval *currentHolder = findByEntryKey(currentTable, entry);
 			if (currentHolder == NULL) continue;
 			auto known = valueIds.find(recordedValueId);
@@ -3359,7 +3370,7 @@ public:
 		for (auto entry : zv::TableRef(exitTable)) {
 			zend_long valueId;
 			if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
-			if (valueId == 0) continue;
+			if (valueId <= 0) continue;
 			/* only the holders the first loop replaced */
 			zval *entryHolder = findByEntryKey(entryTable, entry);
 			if (entryHolder != NULL && Z_TYPE_P(entryHolder) != IS_NULL) {
@@ -3369,7 +3380,9 @@ public:
 			}
 			auto known = valueIds.find(valueId);
 			if (known == valueIds.end()) continue;
-			zv::Val holder = holderWithValueId(entry.value(), known->second);
+			zval *resultHolder = findByEntryKey(result.table(), entry);
+			if (UNEXPECTED(resultHolder == NULL)) continue;
+			zv::Val holder = holderWithValueId(zv::Ref(resultHolder), known->second);
 			if (UNEXPECTED(holder.isUndef())) return zv::Val();
 			result.separate();
 			zval taken = holder.take();
@@ -6491,16 +6504,6 @@ public:
 		zv::Val scope = thisAssignVariable(assignArgs);
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
 
-		/* Track the original foreach value so narrowings applied to the
-		 * value variable can later be projected back onto the corresponding
-		 * array dim fetch without being confused by a reassignment */
-		zval valueNameZv;
-		ZVAL_STR(&valueNameZv, valueName);
-		zv::Val originalValueExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR, 1, &valueNameZv);
-		if (UNEXPECTED(originalValueExpr.isUndef())) return zv::Val();
-		scope = otherAssignExpression(scope, originalValueExpr.raw(), valueType.raw(), nativeValueType.raw());
-		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-
 		bool writeThrough;
 		if (UNEXPECTED(!iterateeIsNonConstantArray(iterateeType, writeThrough))) return zv::Val();
 		writeThrough = writeThrough && valueByRef;
@@ -6590,13 +6593,6 @@ public:
 		ZVAL_COPY_VALUE(&assignArgs[3], pt_trinary_singleton(PT_TRI_YES));
 		ZVAL_EMPTY_ARRAY(&assignArgs[4]);
 		zv::Val scope = thisAssignVariable(assignArgs);
-		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-
-		zval keyNameZv;
-		ZVAL_STR(&keyNameZv, keyName);
-		zv::Val originalKeyExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &keyNameZv);
-		if (UNEXPECTED(originalKeyExpr.isUndef())) return zv::Val();
-		scope = otherAssignExpression(scope, originalKeyExpr.raw(), keyType.raw(), nativeKeyType.raw());
 		if (UNEXPECTED(scope.isUndef())) return zv::Val();
 
 		if (UNEXPECTED(Z_TYPE_P(iterateeType) != IS_OBJECT)) {
@@ -8381,6 +8377,52 @@ public:
 		return scope;
 	}
 
+	/* (twin assignForeachValueId()) */
+	zv::Val assignForeachValueId(zend_string *variableName, zend_long valueId)
+	{
+		static const struct { uint32_t slot; const char *name; size_t len; } tables[2] = {
+			{ PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes") },
+			{ PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes") },
+		};
+		zv::Str boundKey = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName)));
+		zv::Val scope = openSpecificationScope();
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zend_object *scopeObject = requireObject(scope, "assignForeachValueId");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		zend_long earlierValueId = 0;
+		for (const auto &table : tables) {
+			if (UNEXPECTED(!requireSlot(table.slot, table.name))) return zv::Val();
+			/* withForeachValueId() */
+			for (auto entry : zv::TableRef(Z_ARRVAL_P(slot(table.slot).deref().raw()))) {
+				zend_string *key = entry.stringKeyOrNull();
+				if (key == NULL) continue;
+				zend_long newValueId = valueId;
+				if (!zend_string_equals(key, boundKey.get())) {
+					zend_long holderId;
+					if (UNEXPECTED(!holderValueId(entry.value(), holderId))) return zv::Val();
+					if (EXPECTED(holderId != valueId)) continue;
+					if (earlierValueId == 0) earlierValueId = pt_holder_create_value_id();
+					newValueId = earlierValueId;
+				}
+				zv::Val holder = holderWithValueId(entry.value(), newValueId);
+				if (UNEXPECTED(holder.isUndef())) return zv::Val();
+				if (UNEXPECTED(!writeScopeTable(scopeObject, table.slot, table.name, table.len, key, holder.raw()))) return zv::Val();
+			}
+		}
+
+		return scope;
+	}
+
+	/* (twin getVariableValueId()), 0 for null; false = pending exception */
+	[[nodiscard]] bool getVariableValueId(zend_string *variableName, zend_long &out)
+	{
+		out = 0;
+		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		zv::Str key = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName)));
+		zval *holder = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw()), key.get());
+		return holder == NULL || holderValueId(zv::Ref(holder), out);
+	}
+
 	/* (twin holdsSameValue()) */
 	[[nodiscard]] bool holdsSameValue(zval *expr, zval *otherExpr, bool &out)
 	{
@@ -8439,7 +8481,8 @@ public:
 			if (holder == NULL || otherHolder == NULL) continue;
 			zend_long valueId, otherValueId;
 			if (UNEXPECTED(!holderValueId(zv::Ref(holder), valueId) || !holderValueId(zv::Ref(otherHolder), otherValueId))) return false;
-			if (sharedWith(first, valueId, position) == sharedWith(otherFirst, otherValueId, position)) continue;
+			if ((valueId == otherValueId || (valueId >= 0 && otherValueId >= 0))
+				&& sharedWith(first, valueId, position) == sharedWith(otherFirst, otherValueId, position)) continue;
 			out = false;
 			return true;
 		}
@@ -11889,6 +11932,17 @@ public:
 			if (UNEXPECTED(type.isUndef())) return zv::Val();
 			zval holderZv;
 			pt_holder_create(&holderZv, expr.raw(), type.raw(), certainty);
+			zend_long valueId = 0;
+			if (UNEXPECTED(certainty == PT_TRI_YES && !holderValueId(entry.value(), valueId))) {
+				zval_ptr_dtor(&holderZv);
+				return zv::Val();
+			}
+			if (valueId != 0) {
+				zv::Val holder = holderWithValueId(zv::Ref(&holderZv), valueId);
+				zval_ptr_dtor(&holderZv);
+				if (UNEXPECTED(holder.isUndef())) return zv::Val();
+				holderZv = holder.take();
+			}
 			pt_ht_update(expressionTypes.table(), key, index, &holderZv);
 		}
 
@@ -13689,7 +13743,7 @@ public:
 
 		for (auto &pair : groups) {
 			std::vector<zend_string *> &group = pair.second;
-			if (group.size() < 2) continue;
+			if (group.size() < 2 && pair.first > 0) continue;
 			std::sort(group.begin(), group.end(), [](zend_string *a, zend_string *b) {
 				return zend_binary_strcmp(ZSTR_VAL(a), ZSTR_LEN(a), ZSTR_VAL(b), ZSTR_LEN(b)) < 0;
 			});
@@ -13697,6 +13751,11 @@ public:
 			for (size_t i = 0; i < group.size(); i++) {
 				if (i > 0) smart_str_appendc(&joined, ' ');
 				smart_str_append(&joined, group[i]);
+			}
+			if (pair.first < 0) {
+				/* the ID of a value bound by a foreach is the same in every scope */
+				smart_str_appendc(&joined, ' ');
+				smart_str_append_long(&joined, pair.first);
 			}
 			smart_str_0(&joined);
 			zv::Str description = zv::Str::adopt(joined.s);
@@ -15930,6 +15989,23 @@ zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *
 	return pt_type_call(scope, PT_LC("assignvariablecopy"), 2, argv);
 }
 
+zv::Val pt_mutating_scope_assign_foreach_value_id(zend_object *scope, zend_string *variableName, zend_long valueId)
+{
+	if (PT_MS_INHERITS(scope, "assignforeachvalueid")) return MutatingScope(scope).assignForeachValueId(variableName, valueId);
+	zv::Args argv{variableName, valueId};
+	return pt_type_call(scope, PT_LC("assignforeachvalueid"), 2, argv);
+}
+
+bool pt_mutating_scope_get_variable_value_id(zend_object *scope, zend_string *variableName, zend_long &out)
+{
+	if (PT_MS_INHERITS(scope, "getvariablevalueid")) return MutatingScope(scope).getVariableValueId(variableName, out);
+	zv::Args argv{variableName};
+	zv::Val valueId = pt_type_call(scope, PT_LC("getvariablevalueid"), 1, argv);
+	if (UNEXPECTED(valueId.isUndef())) return false;
+	out = Z_TYPE_P(valueId.raw()) == IS_LONG ? Z_LVAL_P(valueId.raw()) : 0;
+	return true;
+}
+
 bool pt_mutating_scope_shares_same_values_as(zend_object *scope, zend_object *other, zval *variableNames, bool &out)
 {
 	if (PT_MS_INHERITS(scope, "sharessamevaluesas")) return MutatingScope(scope).sharesSameValuesAs(other, Z_ARRVAL_P(variableNames), out);
@@ -17060,6 +17136,27 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 	cls.method(sigs::assignObjectAlias, msAssignObjectAlias);
 
 	cls.method<&MutatingScope::assignVariableCopy, zp::Str, zp::Str>(sigs::assignVariableCopy);
+
+	cls.method(sigs::assignForeachValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *variableName;
+		zend_long valueId;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_STR(variableName)
+			Z_PARAM_LONG(valueId)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_RETURN_VAL(PT_THIS.assignForeachValueId(variableName, valueId));
+	});
+
+	cls.method(sigs::getVariableValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *variableName;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_STR(variableName)
+		ZEND_PARSE_PARAMETERS_END();
+		zend_long valueId;
+		if (UNEXPECTED(!PT_THIS.getVariableValueId(variableName, valueId))) RETURN_THROWS();
+		if (valueId == 0) RETURN_NULL();
+		RETURN_LONG(valueId);
+	});
 
 	cls.method(sigs::holdsSameValue, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *otherExpr;

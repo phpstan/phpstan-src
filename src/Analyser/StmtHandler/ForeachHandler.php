@@ -49,8 +49,6 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\DependencyInjection\Container;
 use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
-use PHPStan\Node\Expr\OriginalForeachKeyExpr;
-use PHPStan\Node\Expr\OriginalForeachValueExpr;
 use PHPStan\Node\InForeachNode;
 use PHPStan\Node\Printer\ExprPrinter;
 use PHPStan\Node\Variable\VariableWrite;
@@ -361,25 +359,25 @@ final class ForeachHandler implements StmtHandler
 		$scopesWithIterableValueType = [];
 
 		$keyVarExpr = null;
-		$originalKeyVarExpr = null;
+		$keyVarName = null;
 		if ($stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)) {
 			$keyVarExpr = $stmt->keyVar;
-			$originalKeyVarExpr = new OriginalForeachKeyExpr($stmt->keyVar->name);
+			$keyVarName = $stmt->keyVar->name;
 		}
-		$originalValueExpr = null;
-		if ($stmt->valueVar instanceof Variable && is_string($stmt->valueVar->name)) {
-			$originalValueExpr = new OriginalForeachValueExpr($stmt->valueVar->name);
-		}
+		$valueVarName = $stmt->valueVar instanceof Variable && is_string($stmt->valueVar->name) ? $stmt->valueVar->name : null;
+		$foreachValueId = ExpressionTypeHolder::createForeachValueId($stmt, false);
 
-		// With a key variable, each iteration is tracked through the original key
-		// expression and the narrowed element is projected onto the array dim fetch.
-		// Without one (`foreach ($a as $v)`) we instead track the original value
-		// expression and rewrite the array value type directly from the value var.
-		$trackingExpr = $originalKeyVarExpr ?? $originalValueExpr;
+		// With a key variable, each iteration is tracked through the key and the
+		// narrowed element is projected onto the array dim fetch. Without one
+		// (`foreach ($a as $v)`) we instead track the value and rewrite the array
+		// value type directly from the value var. The body reassigned the tracked
+		// variable when it no longer has the ID enterForeach() gave it.
+		$trackedVarName = $keyVarName ?? $valueVarName;
+		$trackedValueId = $keyVarName !== null ? ExpressionTypeHolder::createForeachValueId($stmt, true) : $foreachValueId;
 
 		$continueExitPointHasUnoriginalKeyType = false;
-		if ($trackingExpr !== null && $finalScope !== null) {
-			if ($finalScope->hasExpressionType($trackingExpr)->yes()) {
+		if ($trackedVarName !== null && $finalScope !== null) {
+			if ($finalScope->getVariableValueId($trackedVarName) === $trackedValueId) {
 				$scopesWithIterableValueType[] = $finalScope;
 			} else {
 				$continueExitPointHasUnoriginalKeyType = true;
@@ -389,7 +387,7 @@ final class ForeachHandler implements StmtHandler
 		foreach ($finalScopeResult->getExitPointsByType(Continue_::class) as $continueExitPoint) {
 			$continueScope = $continueExitPoint->getScope();
 			$finalScope = $finalScope === null ? $continueScope : $continueScope->mergeWith($finalScope, true, false, $entryScope);
-			if ($trackingExpr === null || !$continueScope->hasExpressionType($trackingExpr)->yes()) {
+			if ($trackedVarName === null || $continueScope->getVariableValueId($trackedVarName) !== $trackedValueId) {
 				$continueExitPointHasUnoriginalKeyType = true;
 				continue;
 			}
@@ -422,7 +420,7 @@ final class ForeachHandler implements StmtHandler
 			count($breakExitPoints) === 0
 			&& count($scopesWithIterableValueType) > 0
 			&& !$continueExitPointHasUnoriginalKeyType
-			&& ($keyVarExpr !== null || $originalValueExpr !== null)
+			&& $trackedVarName !== null
 			&& (!$hasExpr->no() || !$stmt->expr instanceof Variable)
 			&& $exprType->isArray()->yes()
 			&& $exprType->isConstantArray()->no()
@@ -441,20 +439,19 @@ final class ForeachHandler implements StmtHandler
 					// Condition-based narrowings like `is_string($type)` apply to the value
 					// variable but not automatically to the array dim fetch, even though the
 					// two describe the same element for a given iteration. If the value var
-					// hasn't been reassigned (OriginalForeachValueExpr still tracked) we use
+					// hasn't been reassigned (it still has the foreach's value ID) we use
 					// the narrowed value-var type in place of the broader dim fetch type so
 					// the loop's final array rewrite below picks up the sharper element type.
-					if ($originalValueExpr !== null && $scopeWithIterableValueType->hasExpressionType($originalValueExpr)->yes()) {
+					if ($valueVarName !== null && $scopeWithIterableValueType->getVariableValueId($valueVarName) === $foreachValueId) {
 						// read the loop value variable's narrowed type directly by name -
 						// it is an assigned (not processExprNode-processed) variable, so
 						// getVariableType() consumes its tracked type without pricing the
-						// unprocessed node on demand. ($originalValueExpr !== null implies
-						// the value var is a string-named Variable.)
-						$valueVarType = $scopeWithIterableValueType->getVariableType($stmt->valueVar->name);
+						// unprocessed node on demand.
+						$valueVarType = $scopeWithIterableValueType->getVariableType($valueVarName);
 						if ($dimFetchType->isSuperTypeOf($valueVarType)->yes()) {
 							$dimFetchType = $valueVarType;
 						}
-						$valueVarNativeType = $scopeWithIterableValueType->doNotTreatPhpDocTypesAsCertain()->getVariableType($stmt->valueVar->name);
+						$valueVarNativeType = $scopeWithIterableValueType->doNotTreatPhpDocTypesAsCertain()->getVariableType($valueVarName);
 						if ($dimFetchNativeType->isSuperTypeOf($valueVarNativeType)->yes()) {
 							$dimFetchNativeType = $valueVarNativeType;
 						}
@@ -463,11 +460,9 @@ final class ForeachHandler implements StmtHandler
 					$keyLoopNativeTypes[] = $nodeScopeResolver->readScopeStateOrSyntheticType($keyVarExpr, $scopeWithIterableValueType->doNotTreatPhpDocTypesAsCertain());
 				} else {
 					// No key variable: the narrowed value var is the array element type
-					// directly. Read it by name (assigned, not processExprNode-processed);
-					// no key var implies $originalValueExpr !== null, so the value var is
-					// a string-named Variable.
-					$dimFetchType = $scopeWithIterableValueType->getVariableType($stmt->valueVar->name);
-					$dimFetchNativeType = $scopeWithIterableValueType->doNotTreatPhpDocTypesAsCertain()->getVariableType($stmt->valueVar->name);
+					// directly. Read it by name (assigned, not processExprNode-processed).
+					$dimFetchType = $scopeWithIterableValueType->getVariableType($trackedVarName);
+					$dimFetchNativeType = $scopeWithIterableValueType->doNotTreatPhpDocTypesAsCertain()->getVariableType($trackedVarName);
 				}
 				$arrayDimFetchLoopTypes[] = $dimFetchType;
 				$arrayDimFetchLoopNativeTypes[] = $dimFetchNativeType;
@@ -625,9 +620,10 @@ final class ForeachHandler implements StmtHandler
 				$stmt->valueVar->name,
 				$keyVarName,
 				$stmt->byRef,
-			);
+			)->assignForeachValueId($stmt->valueVar->name, ExpressionTypeHolder::createForeachValueId($stmt, false));
 			$vars = [$stmt->valueVar->name];
 			if ($keyVarName !== null) {
+				$scope = $scope->assignForeachValueId($keyVarName, ExpressionTypeHolder::createForeachValueId($stmt, true));
 				$vars[] = $keyVarName;
 			}
 			$pickerMemberHolders = $this->assignHandler->createPickerMemberConditionalExpressionHolders(
@@ -664,7 +660,8 @@ final class ForeachHandler implements StmtHandler
 			if (
 				$stmt->keyVar instanceof Variable && is_string($stmt->keyVar->name)
 			) {
-				$scope = $scope->enterForeachKey($originalScope, $stmt->expr, $iterateeType, $nativeIterateeType, $stmt->keyVar->name);
+				$scope = $scope->enterForeachKey($originalScope, $stmt->expr, $iterateeType, $nativeIterateeType, $stmt->keyVar->name)
+					->assignForeachValueId($stmt->keyVar->name, ExpressionTypeHolder::createForeachValueId($stmt, true));
 				$vars[] = $stmt->keyVar->name;
 			} elseif ($stmt->keyVar !== null) {
 				$keyResult = $this->assignHandler->processVirtualAssign(
@@ -1060,11 +1057,7 @@ final class ForeachHandler implements StmtHandler
 					TrinaryLogic::createYes(),
 					[],
 				);
-				$iterScope = $iterScope->assignExpression(
-					new OriginalForeachValueExpr($valueVarName),
-					$valueType,
-					$nativeValueType,
-				);
+				$iterScope = $iterScope->assignForeachValueId($valueVarName, ExpressionTypeHolder::createForeachValueId($stmt, false));
 				if ($keyVarName !== null) {
 					$iterScope = $iterScope->assignVariable(
 						$keyVarName,
@@ -1073,11 +1066,7 @@ final class ForeachHandler implements StmtHandler
 						TrinaryLogic::createYes(),
 						[],
 					);
-					$iterScope = $iterScope->assignExpression(
-						new OriginalForeachKeyExpr($keyVarName),
-						$keyType,
-						$nativeKeyType,
-					);
+					$iterScope = $iterScope->assignForeachValueId($keyVarName, ExpressionTypeHolder::createForeachValueId($stmt, true));
 					$iterScope = $iterScope->assignExpression(
 						new ArrayDimFetch($stmt->expr, $stmt->keyVar),
 						$valueType,

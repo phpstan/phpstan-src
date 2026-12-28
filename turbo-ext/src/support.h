@@ -263,8 +263,6 @@ enum {
 	PT_CLASS_CLASS_METHOD_STMT,
 	PT_CLASS_ADAPTER_REFLECTION_CLASS,
 	PT_CLASS_BETTER_REFLECTION_CLASS,
-	PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR,
-	PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR,
 	PT_CLASS_SET_EXISTING_OFFSET_VALUE_TYPE_EXPR,
 	PT_CLASS_NATIVE_TYPE_EXPR,
 	PT_CLASS_CLONE_REINITIALIZATION_EXPR,
@@ -776,7 +774,7 @@ static zend_always_inline zend_long pt_holder_certainty_value(zend_object *holde
 	return pt_trinary_value(Z_OBJ_P(OBJ_PROP_NUM(holder, PT_ETH_PROP_CERTAINTY)));
 }
 
-/* $holder->valueId, 0 for null (the IDs start at 1) */
+/* $holder->valueId, 0 for null (no ID is 0) */
 static zend_always_inline zend_long pt_holder_value_id(zend_object *holder)
 {
 	zval *valueId = OBJ_PROP_NUM(holder, PT_ETH_PROP_VALUE_ID);
@@ -1043,6 +1041,16 @@ bool pt_holder_equals(zval *a, zval *b, bool *out);
 bool pt_holder_equal_types(zval *a, zval *b, bool *out);
 /* ExpressionTypeHolder::createValueId() */
 zend_long pt_holder_create_value_id();
+/* ExpressionTypeHolder::createForeachValueId() */
+static zend_always_inline zend_long pt_holder_create_foreach_value_id(zend_object *foreach, bool isKey)
+{
+	return -2 * (zend_long) foreach->handle - (isKey ? 1 : 0);
+}
+/* ExpressionTypeHolder::isForeachKeyValueId(), 0 for null */
+static zend_always_inline bool pt_holder_is_foreach_key_value_id(zend_long value_id)
+{
+	return value_id < 0 && value_id % 2 != 0;
+}
 /* $holder->withValueId($valueId), 0 for null */
 void pt_holder_with_value_id(zval *holder, zend_long value_id, zval *result);
 /* $holder->joinValueId($ours, $theirs, $joinedValueIds) */
@@ -2579,6 +2587,10 @@ zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object
 zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr);
 /* $scope->assignVariableCopy($variableName, $assignedVariableName) */
 zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *variableName, zend_string *assignedVariableName);
+/* $scope->assignForeachValueId($variableName, $valueId) */
+zv::Val pt_mutating_scope_assign_foreach_value_id(zend_object *scope, zend_string *variableName, zend_long valueId);
+/* $scope->getVariableValueId($variableName), 0 for null; false = pending exception */
+[[nodiscard]] bool pt_mutating_scope_get_variable_value_id(zend_object *scope, zend_string *variableName, zend_long &out);
 /* $scope->sharesSameValuesAs($other, $variableNames); false = pending exception */
 [[nodiscard]] bool pt_mutating_scope_shares_same_values_as(zend_object *scope, zend_object *other, zval *variableNames, bool &out);
 [[nodiscard]] bool pt_mutating_scope_equals(zend_object *scope, zend_object *otherScope, bool &out);

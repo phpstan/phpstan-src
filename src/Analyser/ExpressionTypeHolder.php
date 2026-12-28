@@ -3,11 +3,13 @@
 namespace PHPStan\Analyser;
 
 use PhpParser\Node\Expr;
+use PhpParser\Node\Stmt\Foreach_;
 use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function spl_object_id;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/ExpressionTypeHolder.cpp')]
 final class ExpressionTypeHolder
@@ -17,7 +19,7 @@ final class ExpressionTypeHolder
 
 	/**
 	 * @param Type|null $narrowedFrom The type of the value the expression held before narrowing refined it into $type, null when $type is that value's own type.
-	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Only a certainly defined variable has one. Never comparable between scopes, see MutatingScope::describeSharedValues().
+	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Only a certainly defined variable has one. Never comparable between scopes, see MutatingScope::describeSharedValues(), except for the negative IDs of createForeachValueId().
 	 */
 	public function __construct(
 		private readonly Expr $expr,
@@ -42,6 +44,21 @@ final class ExpressionTypeHolder
 	public static function createValueId(): int
 	{
 		return ++self::$lastValueId;
+	}
+
+	/**
+	 * The ID of the value the current iteration of $foreach binds to its value
+	 * variable, or to its key variable. It is the same in every walk of the loop,
+	 * so a variable has it as long as it still holds what the foreach gave it.
+	 */
+	public static function createForeachValueId(Foreach_ $foreach, bool $isKey): int
+	{
+		return -2 * spl_object_id($foreach) - ($isKey ? 1 : 0);
+	}
+
+	public static function isForeachKeyValueId(?int $valueId): bool
+	{
+		return $valueId !== null && $valueId < 0 && $valueId % 2 !== 0;
 	}
 
 	/** Does not compare the value IDs, which only have a meaning together with the other holders of a scope. */

@@ -226,6 +226,27 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 		RETURN_LONG(pt_holder_create_value_id());
 	});
 
+	cls.method(sigs::createForeachValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *foreach;
+		bool isKey;
+		zend_class_entry *foreachCe = pt_class(PT_CLASS_FOREACH_STMT);
+		if (UNEXPECTED(foreachCe == NULL)) RETURN_THROWS();
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(foreach, foreachCe)
+			Z_PARAM_BOOL(isKey)
+		ZEND_PARSE_PARAMETERS_END();
+		RETURN_LONG(pt_holder_create_foreach_value_id(Z_OBJ_P(foreach), isKey));
+	});
+
+	cls.method(sigs::isForeachKeyValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_long valueId = 0;
+		bool valueIdIsNull;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_LONG_OR_NULL(valueId, valueIdIsNull)
+		ZEND_PARSE_PARAMETERS_END();
+		RETURN_BOOL(!valueIdIsNull && pt_holder_is_foreach_key_value_id(valueId));
+	});
+
 	cls.method(sigs::withValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_long valueId = 0;
 		bool valueIdIsNull;

@@ -110,6 +110,11 @@ foreach ([
 		$observations["enum comparison $name < $otherName"] = $view($subject->isSmallerThan($other, new \PHPStan\Php\PhpVersion(80500)));
 	}
 }
+$booleanUnion = new \PHPStan\Type\UnionType([
+	new \PHPStan\Type\Constant\ConstantBooleanType(true),
+	new \PHPStan\Type\Constant\ConstantBooleanType(false),
+]);
+$observations['enum comparison case < boolean union'] = $view($enumCase->isSmallerThan($booleanUnion, new \PHPStan\Php\PhpVersion(80500)));
 
 // ---- BooleanType / ConstantBooleanType ----
 $boolPhpVersion = new \PHPStan\Php\PhpVersion(80400);
@@ -142,6 +147,7 @@ $boolOthers = static fn (string $bool, string $constBool): array => [
 			$version = new \PHPStan\Php\PhpVersion($versionId);
 			$r["$name < case $versionId"] = $view($subject->isSmallerThan($case, $version));
 			$r["$name <= case $versionId"] = $view($subject->isSmallerThanOrEqual($case, $version));
+			$r["case < $name $versionId"] = $view($case->isSmallerThan($subject, $version));
 			$r["case <= $name $versionId"] = $view($case->isSmallerThanOrEqual($subject, $version));
 		}
 		foreach ($others as $otherName => $other) {

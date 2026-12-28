@@ -51,3 +51,11 @@ function compareCrossEnums(Bar $bar, \stdClass $object): void
 	assertType('false', Foo::A > $object);
 	assertType('false', Foo::A < $object);
 }
+
+function compareBoolean(bool $value): void
+{
+	assertType('false', Foo::A < $value);
+	assertType('false', $value > Foo::A);
+	assertNativeType('false', Foo::A < $value);
+	assertNativeType('false', $value > Foo::A);
+}

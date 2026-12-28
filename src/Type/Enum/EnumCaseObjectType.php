@@ -212,25 +212,12 @@ class EnumCaseObjectType extends ObjectType
 
 	public function isSmallerThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
 	{
-		if ($otherType->isBoolean()->yes() && !$otherType->isTrue()->yes() && !$otherType->isFalse()->yes()) {
-			return $phpVersion->getVersionId() >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
+		if ($otherType->isBoolean()->yes()) {
+			return TrinaryLogic::createNo();
 		}
 
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isGreaterThan($this, $phpVersion);
-		}
-
-		return TrinaryLogic::createNo();
-	}
-
-	public function isGreaterThan(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
-	{
-		if ($otherType->isBoolean()->yes()) {
-			return $otherType->isSmallerThan($this, $phpVersion);
-		}
-
-		if ($otherType instanceof CompoundType) {
-			return $otherType->isSmallerThan($this, $phpVersion);
 		}
 
 		return TrinaryLogic::createNo();
@@ -244,19 +231,6 @@ class EnumCaseObjectType extends ObjectType
 
 		if ($otherType instanceof CompoundType) {
 			return $otherType->isGreaterThanOrEqual($this, $phpVersion);
-		}
-
-		return $this->isSuperTypeOf($otherType)->result;
-	}
-
-	public function isGreaterThanOrEqual(Type $otherType, PhpVersion $phpVersion): TrinaryLogic
-	{
-		if ($otherType->isBoolean()->yes()) {
-			return $otherType->isSmallerThanOrEqual($this, $phpVersion);
-		}
-
-		if ($otherType instanceof CompoundType) {
-			return $otherType->isSmallerThanOrEqual($this, $phpVersion);
 		}
 
 		return $this->isSuperTypeOf($otherType)->result;

@@ -241,33 +241,21 @@ class EnumCaseObjectTypeTest extends PHPStanTestCase
 			$this->assertSame(TrinaryLogic::createMaybe(), (new MixedType(false, new NullType()))->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createMaybe(), (new MixedType(false, new BooleanType()))->isSmallerThan($case, $version));
 			$maybeSince85 = $versionId >= 80500 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo();
-			$this->assertSame($maybeSince85, $case->isSmallerThan($general, $version));
-			$this->assertSame($maybeSince85, $case->isSmallerThan($booleanUnion, $version));
+			$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($general, $version));
+			$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($booleanUnion, $version));
 			$this->assertSame($maybeSince85, $case->isSmallerThanOrEqual($general, $version));
 			$this->assertSame($maybeSince85, $general->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $general->isSmallerThanOrEqual($case, $version));
-			$this->assertSame($maybeSince85, $case->isGreaterThan($general, $version));
-			$this->assertSame($maybeSince85, $case->isGreaterThan($booleanUnion, $version));
-			$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $case->isGreaterThanOrEqual($general, $version));
-			$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $case->isGreaterThanOrEqual($booleanUnion, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($enumType, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $enumType->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $anotherEnumType->isSmallerThan($case, $version));
 			$this->assertSame(TrinaryLogic::createNo(), $generalObjectType->isSmallerThan($case, $version));
-			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThan($enumType, $version));
-			$this->assertSame(TrinaryLogic::createMaybe(), $case->isGreaterThanOrEqual($enumType, $version));
-			$this->assertSame(TrinaryLogic::createYes(), $case->isGreaterThanOrEqual($case, $version));
-			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThan(new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'), $version));
-			$this->assertSame(TrinaryLogic::createNo(), $case->isGreaterThanOrEqual(new EnumCaseObjectType('PHPStan\Fixture\TestEnum', 'TWO'), $version));
-
 			foreach ([false, true] as $value) {
 				$bool = new ConstantBooleanType($value);
 				$this->assertSame(TrinaryLogic::createNo(), $case->isSmallerThan($bool, $version));
 				$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500 && $value), $case->isSmallerThanOrEqual($bool, $version));
 				$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500 && !$value), $bool->isSmallerThan($case, $version));
 				$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $bool->isSmallerThanOrEqual($case, $version));
-				$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500 && $value === false), $case->isGreaterThan($bool, $version));
-				$this->assertSame(TrinaryLogic::createFromBoolean($versionId >= 80500), $case->isGreaterThanOrEqual($bool, $version));
 			}
 		}
 	}

@@ -24,3 +24,9 @@ function compareMixed(mixed $value): void
 {
 	$res = $value < Issue11217::A;
 }
+
+function compareBoolean(bool $value): void
+{
+	$res = Issue11217::A < $value;
+	$res = $value > Issue11217::A;
+}

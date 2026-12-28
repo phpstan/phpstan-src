@@ -2567,6 +2567,8 @@ zv::Val pt_mutating_scope_get_differing_conditional_guard_roots(zend_object *sco
 zv::Val pt_mutating_scope_with_recorded_statement_delta(zend_object *scope, zend_object *recordedEntry, zend_object *recordedExit);
 zv::Val pt_mutating_scope_set_allowed_undefined_expression(zend_object *scope, zend_object *expr);
 zv::Val pt_mutating_scope_unset_allowed_undefined_expression(zend_object *scope, zend_object *expr);
+/* $scope->isUndefinedExpressionAllowed($expr); false = pending exception */
+[[nodiscard]] bool pt_mutating_scope_is_undefined_expression_allowed(zend_object *scope, zend_object *expr, bool &out);
 zv::Val pt_mutating_scope_break_reference(zend_object *scope, zval *expr);
 zv::Val pt_mutating_scope_get_anonymous_function_return_type(zend_object *scope);
 [[nodiscard]] bool pt_mutating_scope_is_in_class(zend_object *scope, bool &out);

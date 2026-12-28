@@ -15488,6 +15488,13 @@ zv::Val pt_mutating_scope_unset_allowed_undefined_expression(zend_object *scope,
 	return pt_type_call(scope, PT_LC("unsetallowedundefinedexpression"), 1, argv);
 }
 
+bool pt_mutating_scope_is_undefined_expression_allowed(zend_object *scope, zend_object *expr, bool &out)
+{
+	if (PT_MS_INHERITS(scope, "isundefinedexpressionallowed")) return MutatingScope(scope).isUndefinedExpressionAllowed(expr, out);
+	zv::Args argv{expr};
+	return msCallBoolResult(scope, PT_LC("isundefinedexpressionallowed"), 1, argv, out);
+}
+
 zv::Val pt_mutating_scope_break_reference(zend_object *scope, zval *expr)
 {
 	if (PT_MS_INHERITS(scope, "breakreference")) return MutatingScope(scope).breakReference(expr);

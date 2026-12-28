@@ -68,21 +68,22 @@ final class ExpressionTypeHolder
 		return $this->type === $other->type || $this->type->equals($other->type);
 	}
 
-	/** Keeps the value ID only when both holders have it, see joinValueId(). */
+	/** The caller settles the value ID with joinValueId() when the holders have different ones. */
 	public function and(self $other): self
 	{
-		$valueId = $this->valueId === $other->valueId ? $this->valueId : null;
 		if ($this->type === $other->type || $this->type->equals($other->type)) {
 			if ($this->certainty->and($other->certainty)->yes()) {
-				return $this->withValueId($valueId);
+				return $this;
 			}
 
 			if ($this->certainty->maybe()) {
-				return $this->withValueId($valueId);
+				return $this;
 			}
 
-			return $other->withValueId($valueId);
+			return $other;
 		}
+
+		$valueId = $this->valueId === $other->valueId ? $this->valueId : null;
 
 		// paths that only narrowed the same value bring no new value to keep as a witness
 		$narrowedFrom = $this->narrowedFrom ?? $this->type;
@@ -168,8 +169,11 @@ final class ExpressionTypeHolder
 	 */
 	public function joinValueId(self $ours, self $theirs, array &$joinedValueIds): self
 	{
-		if ($ours->valueId === null || $theirs->valueId === null || $ours->valueId === $theirs->valueId) {
-			return $this;
+		if ($ours->valueId === $theirs->valueId) {
+			return $this->withValueId($ours->valueId);
+		}
+		if ($ours->valueId === null || $theirs->valueId === null) {
+			return $this->withValueId(null);
 		}
 
 		return $this->withValueId($joinedValueIds[$ours->valueId . '-' . $theirs->valueId] ??= self::createValueId());

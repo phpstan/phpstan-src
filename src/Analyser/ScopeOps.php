@@ -214,14 +214,26 @@ final class ScopeOps
 		$nodeFinder = new NodeFinder();
 		foreach ($ourVariableTypeHolders as $exprString => $variableTypeHolder) {
 			if (isset($theirVariableTypeHolders[$exprString])) {
-				if ($variableTypeHolder === $theirVariableTypeHolders[$exprString]) {
+				$theirVariableTypeHolder = $theirVariableTypeHolders[$exprString];
+				if ($variableTypeHolder === $theirVariableTypeHolder) {
 					$intersectedVariableTypeHolders[$exprString] = $variableTypeHolder;
 					continue;
 				}
 
+				$mergedHolder = $variableTypeHolder->and($theirVariableTypeHolder);
+				if ($variableTypeHolder->getValueId() === $theirVariableTypeHolder->getValueId()) {
+					$differingKeys[$exprString] = true;
+					$intersectedVariableTypeHolders[$exprString] = $mergedHolder;
+					continue;
+				}
+
+				$intersectedVariableTypeHolders[$exprString] = $mergedHolder->joinValueId($variableTypeHolder, $theirVariableTypeHolder, $joinedValueIds);
+				if ($mergedHolder === $variableTypeHolder && $variableTypeHolder->getCertainty()->yes()) {
+					// the same type on both sides, a different value ID alone tells
+					// nothing about the other expressions
+					continue;
+				}
 				$differingKeys[$exprString] = true;
-				$intersectedVariableTypeHolders[$exprString] = $variableTypeHolder->and($theirVariableTypeHolders[$exprString])
-					->joinValueId($variableTypeHolder, $theirVariableTypeHolders[$exprString], $joinedValueIds);
 			} else {
 				$differingKeys[$exprString] = true;
 				$expr = $variableTypeHolder->getExpr();

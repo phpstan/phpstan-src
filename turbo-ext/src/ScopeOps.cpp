@@ -1631,10 +1631,20 @@ private:
 				if (holder.asObject() == theirHolder.asObject()) {
 					tableAddNewCopy(merged.table(), key, idx, holder);
 				} else {
-					markDiffering(differing, key, idx);
 					zval andHolder;
 					if (UNEXPECTED(!pt_holder_and(holder.raw(), theirHolder.raw(), &andHolder))) return false;
 					zv::Val ownedAndHolder = zv::Val::adopt(andHolder);
+					zend_object *holderObject = holder.asObject();
+					if (pt_holder_value_id(holderObject) == pt_holder_value_id(theirHolder.asObject())) {
+						markDiffering(differing, key, idx);
+						tableAddNew(merged.table(), key, idx, std::move(ownedAndHolder));
+						continue;
+					}
+					/* the same type on both sides, a different value ID alone
+					 * tells nothing about the other expressions */
+					if (Z_OBJ_P(ownedAndHolder.raw()) != holderObject || pt_holder_certainty_value(holderObject) != PT_TRI_YES) {
+						markDiffering(differing, key, idx);
+					}
 					zval joinedHolder;
 					pt_holder_join_value_id(ownedAndHolder.raw(), holder.raw(), theirHolder.raw(), joinedValueIds, &joinedHolder);
 					tableAddNew(merged.table(), key, idx, zv::Val::adopt(joinedHolder));

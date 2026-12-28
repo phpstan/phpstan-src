@@ -1439,7 +1439,7 @@ void pt_holder_join_value_id(zval *holder, zval *ours, zval *theirs, HashTable *
 	zend_long our_id = pt_holder_value_id(Z_OBJ_P(ours));
 	zend_long their_id = pt_holder_value_id(Z_OBJ_P(theirs));
 	if (our_id == 0 || their_id == 0 || our_id == their_id) {
-		ZVAL_COPY(result, holder);
+		pt_holder_with_value_id(holder, our_id == their_id ? our_id : 0, result);
 		return;
 	}
 	/* $joinedValueIds[$ours->valueId . '-' . $theirs->valueId] ??= self::createValueId() */
@@ -1475,13 +1475,18 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 	zval *b_type = OBJ_PROP_NUM(bo, PT_ETH_PROP_TYPE);
 	zend_long ac = pt_holder_certainty_value(ao);
 	zend_long bc = pt_holder_certainty_value(bo);
-	zend_long value_id = pt_holder_common_value_id(ao, bo);
 
 	if (pt_types_identical_or_equal(a_type, b_type)) {
-		pt_holder_with_value_id((ac & bc) == PT_TRI_YES || ac == PT_TRI_MAYBE ? a : b, value_id, result);
+		if ((ac & bc) == PT_TRI_YES || ac == PT_TRI_MAYBE) {
+			ZVAL_COPY(result, a);
+		} else {
+			ZVAL_COPY(result, b);
+		}
 		return true;
 	}
 	if (UNEXPECTED(EG(exception))) return false;
+
+	zend_long value_id = pt_holder_common_value_id(ao, bo);
 	{
 		/* paths that only narrowed the same value bring no new value to keep as a witness */
 		zval *a_origin = pt_holder_origin(ao);

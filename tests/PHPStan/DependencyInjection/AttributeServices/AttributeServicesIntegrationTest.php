@@ -17,6 +17,7 @@ use AttributeServicesFixtures\DiscoveredStaticallyCreated;
 use AttributeServicesFixtures\DiscoveredValue;
 use AttributeServicesFixtures\DiscoveredValueFactory;
 use AttributeServicesFixtures\ExtensionInterfaces\AttributeMappedService;
+use AttributeServicesFixtures\ExtensionInterfaces\AttributeMappedServiceAsInterface;
 use AttributeServicesFixtures\ExtensionInterfaces\ConditionallyTaggedService;
 use AttributeServicesFixtures\ExtensionInterfaces\NeonMappedService;
 use Nette\DI\InvalidConfigurationException;
@@ -147,8 +148,9 @@ class AttributeServicesIntegrationTest extends TestCase
 	{
 		$container = (new ContainerFactory(__DIR__))->create(self::createTmpDir(), [__DIR__ . '/extensionInterfaces.neon'], [], [dirname(__DIR__, 4)]);
 
-		$attributeMapped = $container->getServicesByTag('attributeServicesFixtures.attributeMapped');
-		$this->assertSame([AttributeMappedService::class], array_map(static fn (object $service): string => get_class($service), $attributeMapped));
+		$attributeMapped = array_map(static fn (object $service): string => get_class($service), $container->getServicesByTag('attributeServicesFixtures.attributeMapped'));
+		sort($attributeMapped);
+		$this->assertSame([AttributeMappedService::class, AttributeMappedServiceAsInterface::class], $attributeMapped);
 
 		$neonMapped = array_map(static fn (object $service): string => get_class($service), $container->getServicesByTag('attributeServicesFixtures.neonMapped'));
 		sort($neonMapped);

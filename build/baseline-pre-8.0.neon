@@ -78,6 +78,12 @@ parameters:
 			path: ../src/DependencyInjection/AttributeServices/AttributeServicesDiscoverer.php
 
 		-
+			rawMessage: 'Call to an undefined method ReflectionProperty::getAttributes().'
+			identifier: method.notFound
+			count: 1
+			path: ../src/DependencyInjection/Nette/ContainerDependencyChecker.php
+
+		-
 			rawMessage: 'Class AttributeServicesFixtures\DiscoveredConditionalRuleNotMet not found.'
 			identifier: class.notFound
 			count: 3

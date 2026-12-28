@@ -588,6 +588,26 @@ public:
 					if (UNEXPECTED(!pt_holder_equal_types(ourHolder.raw(), holder.raw(), &ourEqualTypes))) return zv::Val();
 					if (ourEqualTypes) continue;
 				}
+				bool ourEqualTheir;
+				if (UNEXPECTED(!pt_holder_equal_types(ourHolder.raw(), holder.raw(), &ourEqualTheir))) return zv::Val();
+				if (!ourEqualTheir) {
+					zend_long theirSuperOur;
+					if (UNEXPECTED(!isSuperTypeOfValue(holderType(holder.raw()), holderType(ourHolder.raw()), &theirSuperOur))) return zv::Val();
+					if (theirSuperOur == PT_TRI_YES) {
+						zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
+						bool equalsMerged;
+						if (UNEXPECTED(!pt_types_identical_or_equal(holderType(ourHolder.raw()), holderType(mergedHolder.raw()), &equalsMerged))) return zv::Val();
+						if (!equalsMerged) {
+							zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder.raw())), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+							if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
+							zend_long isFloat = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder.raw())), PT_OP_IS_FLOAT, 0, NULL);
+							if (UNEXPECTED(isFloat < 0)) return zv::Val();
+							if (isConstantScalar == PT_TRI_YES && isFloat != PT_TRI_YES) {
+								continue;
+							}
+						}
+					}
+				}
 			}
 
 			zval trueZv;
@@ -638,7 +658,22 @@ public:
 			 * remainder falls back to the merged-type comparison */
 			zv::Val remainder = createGuardType(holderType(holder), holderType(theirHolder));
 			if (UNEXPECTED(remainder.isUndef())) return zv::Val();
-			if (remainder.ref().instanceOf(neverTypeCe)) continue;
+			if (remainder.ref().instanceOf(neverTypeCe)) {
+				zend_long theirSuperOur;
+				if (UNEXPECTED(!isSuperTypeOfValue(holderType(theirHolder), holderType(holder), &theirSuperOur))) return zv::Val();
+				bool holderEqualsTheir;
+				if (UNEXPECTED(!pt_types_identical_or_equal(holderType(holder), holderType(theirHolder), &holderEqualsTheir))) return zv::Val();
+				if (theirSuperOur == PT_TRI_YES && !holderEqualsTheir) {
+					zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(holder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+					if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
+					if (isConstantScalar != PT_TRI_YES) {
+						continue;
+					}
+					remainder = zv::Val(holderType(holder), zv::Copy::yes);
+				} else {
+					continue;
+				}
+			}
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
 				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
@@ -776,7 +811,11 @@ public:
 								ZVAL_LONG(&cacheVal, theirExprIsSuperTypeOfGuard);
 								pt_ht_update(theirExprIsSuperTypeOfGuardCache.table(), guardKey, guardIdx, &cacheVal);
 							}
-							if (theirExprIsSuperTypeOfGuard == PT_TRI_YES) {
+							if (
+								theirExprIsSuperTypeOfGuard == PT_TRI_YES
+								&& theirExprSlot != NULL
+								&& pt_holder_certainty_value(zv::Ref(theirExprSlot).deref().asObject()) == PT_TRI_YES
+							) {
 								skip = true;
 							}
 						}

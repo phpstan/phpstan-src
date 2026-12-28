@@ -475,6 +475,19 @@ final class ScopeOps
 				continue;
 			}
 
+			if (array_key_exists($exprString, $newVariableTypes)) {
+				$ourHolder = $newVariableTypes[$exprString];
+				if (
+					!$ourHolder->equalTypes($holder)
+					&& $holder->getType()->isSuperTypeOf($ourHolder->getType())->yes()
+					&& !$mergedExpressionTypes[$exprString]->getType()->equals($ourHolder->getType())
+					&& $ourHolder->getType()->isConstantScalarValue()->yes()
+					&& !$ourHolder->getType()->isFloat()->yes()
+				) {
+					continue;
+				}
+			}
+
 			$guardsToExclude[$exprString] = true;
 		}
 
@@ -522,7 +535,15 @@ final class ScopeOps
 			// the long-standing behavior for such guards.
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
 			if ($remainder instanceof NeverType) {
-				continue;
+				if (
+					$theirHolder->getType()->isSuperTypeOf($holder->getType())->yes()
+					&& !$holder->getType()->equals($theirHolder->getType())
+					&& $holder->getType()->isConstantScalarValue()->yes()
+				) {
+					$remainder = $holder->getType();
+				} else {
+					continue;
+				}
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
 				// matching this guard later would not discriminate the branches -
@@ -599,7 +620,11 @@ final class ScopeOps
 							&& $holder->getType()->equals($guardHolder->getType())
 							&& !$guardIsSuperTypeOfTheirExpr->no()
 						)
-						|| ($theirExprIsSuperTypeOfGuardCache[$guardExprString] ??= $theirExpressionTypes[$guardExprString]->getType()->isSuperTypeOf($guardHolder->getType()))->yes()
+						|| (
+							($theirExprIsSuperTypeOfGuardCache[$guardExprString] ??= $theirExpressionTypes[$guardExprString]->getType()->isSuperTypeOf($guardHolder->getType()))->yes()
+							&& array_key_exists($exprString, $theirExpressionTypes)
+							&& $theirExpressionTypes[$exprString]->getCertainty()->yes()
+						)
 					) {
 						continue;
 					}

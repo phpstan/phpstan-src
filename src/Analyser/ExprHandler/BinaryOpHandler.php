@@ -896,9 +896,7 @@ final class BinaryOpHandler implements ExprHandler
 	 * The variables, property and offset fetches and function calls an operand
 	 * built from those, arithmetic and scalars reads, or null for any other
 	 * operand. Assigning a read forgets a verdict containing it; the caller
-	 * checks that evaluating the operand is pure. A method call is left out: a
-	 * write to its object forgets the call's own entry, not a comparison
-	 * containing it (ScopeOps::invalidateMethodsOnExpression()).
+	 * checks that evaluating the operand is pure. Method calls are left out.
 	 *
 	 * @return list<Expr>|null
 	 */

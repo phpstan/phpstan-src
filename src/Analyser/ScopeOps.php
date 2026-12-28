@@ -34,6 +34,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
+use function array_map;
 use function array_slice;
 use function count;
 use function get_class;
@@ -733,7 +734,7 @@ final class ScopeOps
 
 	/**
 	 * The scan of MutatingScope::invalidateMethodsOnExpression(): drops tracked
-	 * expressions that read a method call on the invalidated key, and the conditional
+	 * expressions that read the state of the object in the invalidated key, and the conditional
 	 * expressions about them or conditioned on them, or returns null when nothing changed.
 	 *
 	 * @param array<string, ExpressionTypeHolder> $expressionTypes
@@ -751,10 +752,10 @@ final class ScopeOps
 	{
 		$invalidated = false;
 
-		// Same compositional-key shortcut as in invalidateExpressionEntries(): a method
-		// call's key embeds its receiver's key verbatim, so when the invalidated key
-		// does not occur in the entry's key, the receiver cannot match and the entry
-		// can be kept without re-printing the receiver.
+		// Same compositional-key shortcut as in invalidateExpressionEntries(): the key of
+		// an expression embeds the keys of its receiver and operands verbatim, so when the
+		// invalidated key does not occur in the entry's key, none of them can match and
+		// the entry can be kept without printing them again.
 		$canUseKeyPrefilter = !self::keyMayHideSubExpressions($exprStringToInvalidate)
 			&& !str_contains($exprStringToInvalidate, '/*');
 
@@ -767,7 +768,7 @@ final class ScopeOps
 			) {
 				continue;
 			}
-			if (!self::readsMethodCallOn($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate)) {
+			if (!self::readsStateOf($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate)) {
 				continue;
 			}
 
@@ -789,12 +790,12 @@ final class ScopeOps
 				) {
 					continue;
 				}
-				$drop = self::readsMethodCallOn($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate);
+				$drop = self::readsStateOf($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate);
 				foreach ($holder->getConditionExpressionTypeHolders() as $conditionTypeHolder) {
 					if ($drop) {
 						break;
 					}
-					$drop = self::readsMethodCallOn($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate);
+					$drop = self::readsStateOf($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate);
 				}
 				if (!$drop) {
 					continue;
@@ -816,10 +817,12 @@ final class ScopeOps
 	}
 
 	/**
-	 * Whether the expression is a method call on the invalidated receiver, or a fetch
-	 * or call on what such a call returned - like '$cache->current()->result'.
+	 * Whether the value of the expression depends on what the invalidated object
+	 * holds: a method call on it, a fetch or call on what such a call returned -
+	 * like '$cache->current()->result' - or a comparison, function call or cast
+	 * that is given the object. Strict comparisons only ask which object it is.
 	 */
-	private static function readsMethodCallOn(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate): bool
+	private static function readsStateOf(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate): bool
 	{
 		while (
 			$expr instanceof MethodCall
@@ -832,6 +835,26 @@ final class ScopeOps
 				return true;
 			}
 			$expr = $expr->var;
+		}
+
+		if ($expr instanceof Expr\BinaryOp) {
+			$operands = [$expr->left, $expr->right];
+		} elseif ($expr instanceof Expr\Cast) {
+			$operands = [$expr->expr];
+		} elseif ($expr instanceof Expr\FuncCall && !$expr->isPartialFunctionApplication()) {
+			$operands = array_map(static fn (Node\Arg $arg): Expr => $arg->value, $expr->getArgs());
+		} else {
+			return false;
+		}
+
+		$isStrictComparison = $expr instanceof Expr\BinaryOp\Identical || $expr instanceof Expr\BinaryOp\NotIdentical;
+		foreach ($operands as $operand) {
+			if (!$isStrictComparison && self::nodeKey($operand, $exprPrinter) === $exprStringToInvalidate) {
+				return true;
+			}
+			if (self::readsStateOf($operand, $exprPrinter, $exprStringToInvalidate)) {
+				return true;
+			}
 		}
 
 		return false;

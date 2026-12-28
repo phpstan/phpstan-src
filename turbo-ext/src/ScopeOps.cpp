@@ -971,11 +971,12 @@ public:
 	}
 
 	/*
-	 * Mirrors ScopeOps::readsMethodCallOn(): whether the expression is a method
-	 * call on the invalidated receiver, or a fetch or call on what such a call
-	 * returned. false with *failed set = pending exception.
+	 * Mirrors ScopeOps::readsStateOf(): whether the value of the expression
+	 * depends on what the invalidated object holds: a method call on it, a fetch
+	 * or call on what such a call returned, or a comparison, function call or
+	 * cast that is given the object. false with *failed set = pending exception.
 	 */
-	static bool readsMethodCallOn(zend_object *expr, zval *exprPrinter, zend_string *exprStringToInvalidate, bool *failed)
+	static bool readsStateOf(zend_object *expr, zval *exprPrinter, zend_string *exprStringToInvalidate, bool *failed)
 	{
 		zend_class_entry *methodCallCe = pt_class(PT_CLASS_METHOD_CALL);
 		zend_class_entry *chainCes[] = {
@@ -985,11 +986,14 @@ public:
 			pt_class(PT_CLASS_NULLSAFE_PROPERTY_FETCH),
 			pt_class(PT_CLASS_ARRAY_DIM_FETCH),
 		};
-		for (zend_class_entry *ce : chainCes) {
-			if (UNEXPECTED(ce == NULL)) {
-				*failed = true;
-				return false;
-			}
+		zend_class_entry *binaryOpCe = pt_class(PT_CLASS_BINARY_OP_EXPR);
+		zend_class_entry *castCe = pt_class(PT_CLASS_CAST_EXPR);
+		zend_class_entry *funcCallCe = pt_class(PT_CLASS_FUNC_CALL);
+		zend_class_entry *identicalCe = pt_class(PT_CLASS_IDENTICAL_EXPR);
+		zend_class_entry *notIdenticalCe = pt_class(PT_CLASS_BINARY_OP_NOT_IDENTICAL);
+		if (UNEXPECTED(EG(exception))) {
+			*failed = true;
+			return false;
 		}
 		while (true) {
 			bool inChain = false;
@@ -999,26 +1003,81 @@ public:
 					break;
 				}
 			}
-			if (!inChain) return false;
-			int32_t varOffset = pt_instance_prop_offset(expr->ce, "var", sizeof("var") - 1);
-			if (varOffset < 0) return false;
-			zv::Ref var = zv::ObjRef(expr).propAtOffset((uint32_t) varOffset).deref();
-			if (!var.isObject()) return false;
+			if (!inChain) break;
+			zend_object *var = childExpr(expr, "var", sizeof("var") - 1);
+			if (var == NULL) return false;
 			if (instanceof_function(expr->ce, methodCallCe)) {
-				zv::Str varKey = zv::Str::adopt(pt_node_key(var.asObject(), exprPrinter));
-				if (UNEXPECTED(varKey.isNull())) {
-					*failed = true;
-					return false;
-				}
-				if (zend_string_equals(varKey.get(), exprStringToInvalidate)) return true;
+				bool isReceiver = hasNodeKey(var, exprPrinter, exprStringToInvalidate, failed);
+				if (UNEXPECTED(*failed)) return false;
+				if (isReceiver) return true;
 			}
-			expr = var.asObject();
+			expr = var;
 		}
+
+		auto readsOperand = [&](zend_object *operand, bool isStrictComparison) -> bool {
+			if (operand == NULL) return false;
+			if (!isStrictComparison) {
+				bool isObject = hasNodeKey(operand, exprPrinter, exprStringToInvalidate, failed);
+				if (UNEXPECTED(*failed)) return false;
+				if (isObject) return true;
+			}
+			return readsStateOf(operand, exprPrinter, exprStringToInvalidate, failed);
+		};
+		if (instanceof_function(expr->ce, binaryOpCe)) {
+			bool isStrictComparison = instanceof_function(expr->ce, identicalCe) || instanceof_function(expr->ce, notIdenticalCe);
+			bool reads = readsOperand(childExpr(expr, "left", sizeof("left") - 1), isStrictComparison);
+			if (reads || UNEXPECTED(*failed)) return reads;
+			return readsOperand(childExpr(expr, "right", sizeof("right") - 1), isStrictComparison);
+		}
+		if (instanceof_function(expr->ce, castCe)) {
+			return readsOperand(childExpr(expr, "expr", sizeof("expr") - 1), false);
+		}
+		if (!instanceof_function(expr->ce, funcCallCe)) return false;
+		bool isPartial;
+		if (UNEXPECTED(!pt_call_like_is_partial_function_application(expr, isPartial))) {
+			*failed = true;
+			return false;
+		}
+		if (isPartial) return false;
+		zv::Val argsHold;
+		zval *args = pt_call_like_args(expr, argsHold);
+		if (UNEXPECTED(args == NULL)) {
+			*failed = true;
+			return false;
+		}
+		if (Z_TYPE_P(args) != IS_ARRAY) return false;
+		for (auto entry : zv::ArrRef(args)) {
+			zv::Ref arg = entry.value().deref();
+			if (!arg.isObject()) continue;
+			bool reads = readsOperand(childExpr(arg.asObject(), "value", sizeof("value") - 1), false);
+			if (reads || UNEXPECTED(*failed)) return reads;
+		}
+		return false;
+	}
+
+	/* the node in a property of a node; NULL when it holds none */
+	static zend_object *childExpr(zend_object *node, const char *name, size_t nameLen)
+	{
+		int32_t offset = pt_instance_prop_offset(node->ce, name, nameLen);
+		if (offset < 0) return NULL;
+		zv::Ref child = zv::ObjRef(node).propAtOffset((uint32_t) offset).deref();
+		return child.isObject() ? child.asObject() : NULL;
+	}
+
+	/* self::nodeKey($expr, $exprPrinter) === $key; *failed = pending exception */
+	static bool hasNodeKey(zend_object *expr, zval *exprPrinter, zend_string *key, bool *failed)
+	{
+		zv::Str exprKey = zv::Str::adopt(pt_node_key(expr, exprPrinter));
+		if (UNEXPECTED(exprKey.isNull())) {
+			*failed = true;
+			return false;
+		}
+		return zend_string_equals(exprKey.get(), key);
 	}
 
 	/*
 	 * Mirrors ScopeOps::invalidateMethodsOnExpression(): drops tracked
-	 * expressions that read a method call on the invalidated key, and the
+	 * expressions that read the state of the object in the invalidated key, and the
 	 * conditional expressions about them or conditioned on them. Returns null
 	 * when nothing changed.
 	 */
@@ -1027,10 +1086,11 @@ public:
 		bool invalidated = false;
 		zv::Arr resultExpr, resultNative, resultConditional; /* stay UNDEF until the first hit */
 
-		/* Same compositional-key shortcut as in invalidateExpressionEntries(): a
-		 * method call's key embeds its receiver's key verbatim, so when the
-		 * invalidated key does not occur in the entry's key, the receiver cannot
-		 * match and the entry can be kept without re-printing the receiver. */
+		/* Same compositional-key shortcut as in invalidateExpressionEntries(): the
+		 * key of an expression embeds the keys of its receiver and operands
+		 * verbatim, so when the invalidated key does not occur in the entry's
+		 * key, none of them can match and the entry can be kept without
+		 * printing them again. */
 		const bool canUseKeyPrefilter = !keyMayHideSubExpressions(exprStringToInvalidate)
 			&& !strContains(exprStringToInvalidate, "/*", 2);
 
@@ -1044,7 +1104,7 @@ public:
 			zv::Ref holder = entry.value().deref();
 			if (UNEXPECTED(!pt_check_holder(holder.raw()))) return zv::Val();
 			bool failed = false;
-			bool reads = readsMethodCallOn(holderExpr(holder), exprPrinter, exprStringToInvalidate, &failed);
+			bool reads = readsStateOf(holderExpr(holder), exprPrinter, exprStringToInvalidate, &failed);
 			if (UNEXPECTED(failed)) return zv::Val();
 			if (!reads) continue;
 
@@ -1080,14 +1140,14 @@ public:
 				zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER).deref();
 				if (UNEXPECTED(!pt_check_holder(typeHolder.raw()))) return zv::Val();
 				bool failed = false;
-				bool drop = readsMethodCallOn(holderExpr(typeHolder), exprPrinter, exprStringToInvalidate, &failed);
+				bool drop = readsStateOf(holderExpr(typeHolder), exprPrinter, exprStringToInvalidate, &failed);
 				if (UNEXPECTED(failed)) return zv::Val();
 				zv::Ref conditions = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS);
 				if (!drop && conditions.isArray()) {
 					for (auto conditionEntry : zv::TableRef(conditions.asArrayTable())) {
 						zv::Ref conditionHolder = conditionEntry.value().deref();
 						if (UNEXPECTED(!pt_check_holder(conditionHolder.raw()))) return zv::Val();
-						drop = readsMethodCallOn(holderExpr(conditionHolder), exprPrinter, exprStringToInvalidate, &failed);
+						drop = readsStateOf(holderExpr(conditionHolder), exprPrinter, exprStringToInvalidate, &failed);
 						if (UNEXPECTED(failed)) return zv::Val();
 						if (drop) break;
 					}

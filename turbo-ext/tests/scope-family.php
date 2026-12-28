@@ -712,6 +712,10 @@ $sfSyntheticExprs = [
 	// tracked method call on $a (invalidateMethodsOnExpression() drops that)
 	[new \PhpParser\Node\Expr\StaticPropertyFetch(new \PhpParser\Node\Name('Holder'), 'shared'), \PHPStan\Type\IntegerType::class, [], true],
 	[new \PhpParser\Node\Expr\MethodCall(new \PhpParser\Node\Expr\Variable('a'), 'm'), \PHPStan\Type\StringType::class, [], true],
+	// questions about what $a holds, dropped with it, and which object it is, kept
+	[new \PhpParser\Node\Expr\BinaryOp\Equal(new \PhpParser\Node\Expr\Variable('a'), new \PhpParser\Node\Expr\Variable('m')), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\BinaryOp\Identical(new \PhpParser\Node\Expr\Variable('m'), new \PhpParser\Node\Expr\Variable('a')), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name('f'), [new \PhpParser\Node\Arg(new \PhpParser\Node\Expr\Cast\String_(new \PhpParser\Node\Expr\Variable('a')))]), \PHPStan\Type\BooleanType::class, [], true],
 ];
 $sfNativeOnlyExpr = new \PhpParser\Node\Expr\Variable('nativeOnly');
 $sfSyntheticTables = static function (string $side) use ($sfHarness, $sfSyntheticExprs, $sfNativeOnlyExpr): array {

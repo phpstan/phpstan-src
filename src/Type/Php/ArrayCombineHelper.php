@@ -41,6 +41,7 @@ final class ArrayCombineHelper
 			&& count($constantKeysArrays) === count($constantValuesArrays)
 		) {
 			$results = [];
+			$mismatchedCount = 0;
 			foreach ($constantKeysArrays as $k => $constantKeysArray) {
 				$constantValueArrays = $constantValuesArrays[$k];
 
@@ -49,7 +50,9 @@ final class ArrayCombineHelper
 				$valueTypes = $constantValueArrays->getValuesInKeyOrder()->getValueTypes();
 
 				if (count($keyTypes) !== count($valueTypes)) {
-					return [new NeverType(), TrinaryLogic::createYes()];
+					// this pair throws (or gives false), the other ones may still combine
+					$mismatchedCount++;
+					continue;
 				}
 
 				$keyTypes = $this->sanitizeConstantArrayKeyTypes($keyTypes);
@@ -88,7 +91,14 @@ final class ArrayCombineHelper
 			}
 
 			if ($results !== []) {
-				return [TypeCombinator::union(...$results), TrinaryLogic::createNo()];
+				return [
+					TypeCombinator::union(...$results),
+					$mismatchedCount > 0 ? TrinaryLogic::createMaybe() : TrinaryLogic::createNo(),
+				];
+			}
+
+			if ($mismatchedCount === count($constantKeysArrays)) {
+				return [new NeverType(), TrinaryLogic::createYes()];
 			}
 		}
 

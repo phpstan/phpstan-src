@@ -621,4 +621,29 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testNullsafeReceiverEffects(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/nullsafe-receiver-effects.php'], [
+			[
+				'Undefined variable: $a',
+				40,
+			],
+			[
+				'Variable $a might not be defined.',
+				47,
+			],
+			[
+				'Variable $name might not be defined.',
+				53,
+			],
+			[
+				'Undefined variable: $name',
+				60,
+			],
+		]);
+	}
+
 }

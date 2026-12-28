@@ -161,7 +161,6 @@ public:
 	zv::Val processExpr(zval *nodeScopeResolver, zval *stmt, zval *expr, zval *scopeArg, zval *storage, zval *nodeCallback, zval *context) const
 	{
 		zval *beforeScope = scopeArg;
-		zval *scopeBeforeNullsafe = scopeArg;
 		zval *nonNullabilityHelper = OBJ_PROP_NUM(self, slots::nonNullabilityHelper);
 		zval *var = exprVar(expr);
 		if (UNEXPECTED(var == NULL)) return zv::Val();
@@ -242,24 +241,26 @@ public:
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
 
-		{
-			if (UNEXPECTED(!receiverType.ref().isObject())) {
-				zend_throw_error(NULL, "Call to a member function isNull() on %s", zend_zval_value_name(receiverType.raw()));
-				return zv::Val();
-			}
-			zend_long varIsNull = isNullTrinary(receiverType.raw());
-			if (UNEXPECTED(varIsNull < 0)) return zv::Val();
+		if (UNEXPECTED(!receiverType.ref().isObject())) {
+			zend_throw_error(NULL, "Call to a member function isNull() on %s", zend_zval_value_name(receiverType.raw()));
+			return zv::Val();
+		}
+		zend_long varIsNull = isNullTrinary(receiverType.raw());
+		if (UNEXPECTED(varIsNull < 0)) return zv::Val();
+		if (varIsNull != PT_TRI_NO) {
+			zval *receiverScope = pt_expression_result_scope(processedReceiverResult.raw(), hold);
+			if (UNEXPECTED(receiverScope == NULL)) return zv::Val();
 			if (varIsNull == PT_TRI_YES) {
 				// arguments are never evaluated when the var is always null
-				scope = zv::Val::copyOf(zv::Ref(scopeBeforeNullsafe));
-			} else if (varIsNull == PT_TRI_MAYBE) {
+				scope = zv::Val::copyOf(zv::Ref(receiverScope));
+			} else {
 				// arguments might not be evaluated (short-circuit): variables
 				// assigned in them become "maybe defined"
 				if (UNEXPECTED(!scope.ref().isObject())) {
 					zend_throw_error(NULL, "Call to a member function mergeWith() on %s", zend_zval_value_name(scope.raw()));
 					return zv::Val();
 				}
-				scope = pt_mutating_scope_merge_with(Z_OBJ_P(scope.raw()), scopeBeforeNullsafe);
+				scope = pt_mutating_scope_merge_with(Z_OBJ_P(scope.raw()), receiverScope);
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			}
 		}
@@ -290,6 +291,9 @@ public:
 		}
 		bool hasYield;
 		if (UNEXPECTED(!pt_expression_result_has_yield(exprResult.raw(), hasYield))) return zv::Val();
+		bool isAlwaysTerminating;
+		if (UNEXPECTED(!pt_expression_result_is_always_terminating(processedReceiverResult.raw(), isAlwaysTerminating))) return zv::Val();
+		if (!isAlwaysTerminating && varIsNull == PT_TRI_NO && UNEXPECTED(!pt_expression_result_is_always_terminating(exprResult.raw(), isAlwaysTerminating))) return zv::Val();
 		borrowed = pt_expression_result_throw_points(exprResult.raw(), hold);
 		if (UNEXPECTED(borrowed == NULL)) return zv::Val();
 		zv::Val throwPoints = zv::Val::copyOf(zv::Ref(borrowed));
@@ -342,7 +346,7 @@ public:
 		if (UNEXPECTED(receiverDependencies == NULL)) return zv::Val();
 		zv::Val dependencies = pt_dependencies_merge({exprDependencies, receiverDependencies});
 		if (UNEXPECTED(dependencies.isUndef())) return zv::Val();
-		pt_expression_result_args args(scope.raw(), beforeScope, expr, hasYield, false, throwPoints.raw(), impurePoints.raw(), nullsafeTypeCallback.raw(), specifyTypesCallback.raw());
+		pt_expression_result_args args(scope.raw(), beforeScope, expr, hasYield, isAlwaysTerminating, throwPoints.raw(), impurePoints.raw(), nullsafeTypeCallback.raw(), specifyTypesCallback.raw());
 		args.withVariableFlow(variableFlow.raw()).withContainsNullsafe(true).withCreateTypesCallback(createTypesCallback.raw()).withDependencies(dependencies.raw());
 		return pt_expression_result_create(OBJ_PROP_NUM(self, slots::expressionResultFactory), args);
 	}

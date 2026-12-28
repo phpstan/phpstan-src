@@ -89,6 +89,16 @@ final class NullsafePropertyFetchHandler implements ExprHandler
 		$exprResult = $nodeScopeResolver->processExprNodeConsumingStored($stmt, $propertyFetch, $expr->var, $nonNullabilityResult->getScope(), $storage, $nodeCallback, $context);
 		$scope = $this->nonNullabilityHelper->revertNonNullability($exprResult->getScope(), $nonNullabilityResult->getSpecifiedExpressions());
 
+		$varIsNull = $receiverType->isNull();
+		if ($expr->name instanceof Expr) {
+			// the short-circuit skips the dynamic name
+			if ($varIsNull->yes()) {
+				$scope = $processedReceiverResult->getScope();
+			} elseif ($varIsNull->maybe()) {
+				$scope = $scope->mergeWith($processedReceiverResult->getScope());
+			}
+		}
+
 		// The `?->`'s own type on the asking scope. $receiverType is the receiver's
 		// real type, captured before it was ensured non-null; reading its stored
 		// result here would see the non-null device type and drop the
@@ -126,7 +136,7 @@ final class NullsafePropertyFetchHandler implements ExprHandler
 			expr: $expr,
 			variableFlow: VariableFlow::choice($exprResult->getVariableFlow(), $processedReceiverResult->getVariableFlow()),
 			hasYield: $exprResult->hasYield(),
-			isAlwaysTerminating: false,
+			isAlwaysTerminating: $processedReceiverResult->isAlwaysTerminating() || ($varIsNull->no() && $exprResult->isAlwaysTerminating()),
 			throwPoints: $exprResult->getThrowPoints(),
 			impurePoints: $exprResult->getImpurePoints(),
 			containsNullsafe: true,

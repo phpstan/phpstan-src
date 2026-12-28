@@ -218,11 +218,17 @@ public:
 			propertyFetch = pt_type_new(PT_CLASS_PROPERTY_FETCH, 3, fetchArgv);
 			if (UNEXPECTED(propertyFetch.isUndef())) return zv::Val();
 		}
+		bool allowUndefined;
+		if (UNEXPECTED(!pt_mutating_scope_is_undefined_expression_allowed(Z_OBJ_P(beforeScope), Z_OBJ_P(expr), allowUndefined))) return zv::Val();
 		zv::Val exprResult;
 		{
-			zv::Val ensuredScope = ensuredResultScope(nonNullabilityResult.raw());
-			if (UNEXPECTED(ensuredScope.isUndef())) return zv::Val();
-			exprResult = pt_node_scope_resolver_process_expr_node_consuming_stored(nodeScopeResolver, stmt, propertyFetch.raw(), var, ensuredScope.raw(), storage, nodeCallback, context);
+			zv::Val fetchScope = ensuredResultScope(nonNullabilityResult.raw());
+			if (UNEXPECTED(fetchScope.isUndef())) return zv::Val();
+			if (allowUndefined) {
+				fetchScope = pt_mutating_scope_set_allowed_undefined_expression(Z_OBJ_P(fetchScope.raw()), Z_OBJ_P(propertyFetch.raw()));
+				if (UNEXPECTED(fetchScope.isUndef())) return zv::Val();
+			}
+			exprResult = pt_node_scope_resolver_process_expr_node_consuming_stored(nodeScopeResolver, stmt, propertyFetch.raw(), var, fetchScope.raw(), storage, nodeCallback, context);
 			if (UNEXPECTED(exprResult.isUndef())) return zv::Val();
 		}
 		{
@@ -233,6 +239,10 @@ public:
 			if (UNEXPECTED(specifiedExpressions.isUndef())) return zv::Val();
 			scope = pt_non_nullability_helper_revert_non_nullability(nonNullabilityHelper, exprScope.raw(), specifiedExpressions.raw());
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			if (allowUndefined) {
+				scope = pt_mutating_scope_unset_allowed_undefined_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(propertyFetch.raw()));
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			}
 		}
 
 		if (UNEXPECTED(!receiverType.ref().isObject())) {

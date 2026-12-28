@@ -1370,4 +1370,47 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testNullsafePropertyFetchAllowedUndefined(): void
+	{
+		$tipText = 'Learn more: <fg=cyan>https://phpstan.org/blog/solving-phpstan-access-to-undefined-property</>';
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/nullsafe-property-fetch-allowed-undefined.php'], [
+			[
+				'Access to private property NullsafePropertyFetchAllowedUndefined\\FinalUser::$name.',
+				48,
+			],
+			[
+				'Access to private property NullsafePropertyFetchAllowedUndefined\\FinalUser::$name.',
+				49,
+			],
+			[
+				'Access to an undefined property NullsafePropertyFetchAllowedUndefined\\HasMeta::$meta.',
+				79,
+				$tipText,
+			],
+			[
+				'Access to an undefined property NullsafePropertyFetchAllowedUndefined\\HasMeta::$meta.',
+				80,
+				$tipText,
+			],
+			[
+				'Access to private property NullsafePropertyFetchAllowedUndefined\\User::$name.',
+				81,
+			],
+			[
+				'Access to an undefined property NullsafePropertyFetchAllowedUndefined\\HasMeta::$meta.',
+				82,
+				$tipText,
+			],
+			[
+				'Access to an undefined property NullsafePropertyFetchAllowedUndefined\\HasMeta::$meta.',
+				88,
+				$tipText,
+			],
+		]);
+	}
+
 }

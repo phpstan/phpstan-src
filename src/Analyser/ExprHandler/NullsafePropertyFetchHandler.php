@@ -86,8 +86,17 @@ final class NullsafePropertyFetchHandler implements ExprHandler
 			$expr->name,
 			$attributes,
 		);
-		$exprResult = $nodeScopeResolver->processExprNodeConsumingStored($stmt, $propertyFetch, $expr->var, $nonNullabilityResult->getScope(), $storage, $nodeCallback, $context);
+		// ??, isset() and empty() allow only the `?->` itself to be undefined
+		$allowUndefined = $beforeScope->isUndefinedExpressionAllowed($expr);
+		$fetchScope = $nonNullabilityResult->getScope();
+		if ($allowUndefined) {
+			$fetchScope = $fetchScope->setAllowedUndefinedExpression($propertyFetch);
+		}
+		$exprResult = $nodeScopeResolver->processExprNodeConsumingStored($stmt, $propertyFetch, $expr->var, $fetchScope, $storage, $nodeCallback, $context);
 		$scope = $this->nonNullabilityHelper->revertNonNullability($exprResult->getScope(), $nonNullabilityResult->getSpecifiedExpressions());
+		if ($allowUndefined) {
+			$scope = $scope->unsetAllowedUndefinedExpression($propertyFetch);
+		}
 
 		$varIsNull = $receiverType->isNull();
 		if ($expr->name instanceof Expr) {

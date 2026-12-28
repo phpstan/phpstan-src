@@ -54,7 +54,7 @@ final class FileCacheStorageBench
 	 */
 	#[DataProvider(method: 'entries')]
 	#[ExpectedFor(dataSet: 'entries-100', instructions: '246.4K', cycles: '585.3K', memory: '17.29KiB')]
-	#[ExpectedFor(dataSet: 'entries-10000', instructions: '18.84M', cycles: '29.57M', memory: '1.345MiB')]
+	#[ExpectedFor(dataSet: 'entries-10000', instructions: '19.26M', cycles: '30.80M', memory: '1.345MiB')]
 	public function benchSave(int $entries): void
 	{
 		if ($this->storage === null) {

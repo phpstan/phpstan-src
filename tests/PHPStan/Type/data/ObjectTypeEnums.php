@@ -10,3 +10,19 @@ enum FooEnum
 	case BAZ;
 
 }
+
+interface BackedEnumInterface extends \BackedEnum
+{
+}
+
+interface SecondBackedEnumInterface extends \BackedEnum
+{
+}
+
+enum BackedSuit: string implements BackedEnumInterface
+{
+
+	case Hearts = 'H';
+	case Diamonds = 'D';
+
+}

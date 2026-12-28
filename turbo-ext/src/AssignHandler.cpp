@@ -2586,6 +2586,13 @@ private:
 			AH_SETB(scope, pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), varName, type.raw(), nativeType.raw(), ahTrinary(PT_TRI_YES)));
 			AH_SETB(scope, pt_mutating_scope_assign_object_alias(Z_OBJ_P(scope.raw()), varName, assignedExpr.raw()));
 			AH_SETB(scope, pt_mutating_scope_assign_narrowed_from(Z_OBJ_P(scope.raw()), varName, assignedExpr.raw()));
+			if (ahIs(assignedExpr.raw(), PT_CLASS_VARIABLE)) {
+				zval *assignedName = AH_PROP(assignedExpr.raw(), name);
+				ZVAL_DEREF(assignedName);
+				if (Z_TYPE_P(assignedName) == IS_STRING && !zend_string_equals(Z_STR_P(assignedName), varName) && !zend_string_equals_literal(Z_STR_P(assignedName), "this")) {
+					AH_SETB(scope, pt_mutating_scope_assign_variable_copy(Z_OBJ_P(scope.raw()), varName, Z_STR_P(assignedName)));
+				}
+			}
 			for (auto entry : zv::TableRef(Z_ARRVAL_P(conditionalExpressions.raw()))) {
 				zval *holders = entry.value().raw();
 				zend_string *exprString = entry.stringKeyOrNull();

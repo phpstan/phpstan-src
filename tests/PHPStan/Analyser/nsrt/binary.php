@@ -374,7 +374,7 @@ class Foo
 		assertType('array{1, 1, 1, 1}', max(array(2, 2, 2), array(1, 1, 1, 1)));
 		assertType('array<int>', max($arrayOfUnknownIntegers, $arrayOfUnknownIntegers));
 		assertType('array{1, 1, 1, 1}', max(array(2, 2, 2), 5, array(1, 1, 1, 1)));
-		assertType('array{int, int, int}', max($arrayOfIntegers, 5));
+		assertType('array{0, 1, 2}|array{int<min, -1>|int<1, max>, int<min, 0>|int<2, max>, int<min, 1>|int<3, max>}', max($arrayOfIntegers, 5));
 		assertType('array<int>', max($arrayOfUnknownIntegers, 5));
 		assertType('array<int>|int', max($arrayOfUnknownIntegers, $integer, $arrayOfUnknownIntegers));
 		assertType('array<int>', max($arrayOfUnknownIntegers, $conditionalInt));
@@ -435,14 +435,14 @@ class Foo
 		assertType('false', !isset($foo));
 		assertType('false', empty($foo));
 		assertType('true', !empty($foo));
-		assertType('array{int, int, int}', $arrayOfIntegers + $arrayOfIntegers);
-		assertType('array{int, int, int}', $arrayOfIntegers1 += $arrayOfIntegers);
+		assertType('array{0, 1, 2}|array{int<min, -1>|int<1, max>, int<min, 0>|int<2, max>, int<min, 1>|int<3, max>}', $arrayOfIntegers + $arrayOfIntegers);
+		assertType('array{0, 1, 2}|array{int<min, -1>|int<1, max>, int<min, 0>|int<2, max>, int<min, 1>|int<3, max>}', $arrayOfIntegers1 += $arrayOfIntegers);
 		assertType('array{1, 1, 1, 1, 1, 2, 3}|array{1, 1, 1, 1, 1}|array{1, 1, 1, 2, 3, 2, 3}|array{1, 1, 1, 2, 3}', $conditionalArray + $unshiftedConditionalArray);
 		assertType('array{\'lorem\', stdClass, 1, 1, 1, 2, 3}|array{\'lorem\', stdClass, 1, 1, 1}', $unshiftedConditionalArray + $conditionalArray);
-		assertType('array{int, int, int}', $arrayOfIntegers2 += ["foo"]);
+		assertType('array{0, 1, 2}|array{int<min, -1>|int<1, max>, int<min, 0>|int<2, max>, int<min, 1>|int<3, max>}', $arrayOfIntegers2 += ["foo"]);
 		assertType('*ERROR*', $arrayOfIntegers3 += "foo");
 		assertType('3', @count($arrayOfIntegers));
-		assertType('array{int, int, int}', $anotherArray = $arrayOfIntegers);
+		assertType('array{0, 1, 2}|array{int<min, -1>|int<1, max>, int<min, 0>|int<2, max>, int<min, 1>|int<3, max>}', $anotherArray = $arrayOfIntegers);
 		assertType('1', $one1++);
 		assertType('1', $one2--);
 		assertType('2', ++$one3);

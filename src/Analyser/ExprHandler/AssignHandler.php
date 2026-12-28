@@ -1525,6 +1525,14 @@ final class AssignHandler implements ExprHandler
 					TrinaryLogic::createYes(),
 					[],
 				)->assignObjectAlias($var->name, $assignedExpr)->assignNarrowedFrom($var->name, $assignedExpr);
+				if (
+					$assignedExpr instanceof Variable
+					&& is_string($assignedExpr->name)
+					&& $assignedExpr->name !== $var->name
+					&& $assignedExpr->name !== 'this'
+				) {
+					$scope = $scope->assignVariableCopy($var->name, $assignedExpr->name);
+				}
 				foreach ($conditionalExpressions as $exprString => $holders) {
 					$scope = $scope->addConditionalExpressions((string) $exprString, $holders);
 				}

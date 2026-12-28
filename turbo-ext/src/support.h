@@ -755,6 +755,7 @@ static constexpr zend_long pt_trinary_or(zend_long a, zend_long b) { return a > 
 #define PT_ETH_PROP_TYPE 1
 #define PT_ETH_PROP_CERTAINTY 2
 #define PT_ETH_PROP_NARROWED_FROM 3
+#define PT_ETH_PROP_VALUE_ID 4
 #define PT_CEH_PROP_CONDS 0
 #define PT_CEH_PROP_TYPEHOLDER 1
 
@@ -770,6 +771,13 @@ static zend_always_inline zend_long pt_trinary_value(zend_object *obj)
 static zend_always_inline zend_long pt_holder_certainty_value(zend_object *holder)
 {
 	return pt_trinary_value(Z_OBJ_P(OBJ_PROP_NUM(holder, PT_ETH_PROP_CERTAINTY)));
+}
+
+/* $holder->valueId, 0 for null (the IDs start at 1) */
+static zend_always_inline zend_long pt_holder_value_id(zend_object *holder)
+{
+	zval *valueId = OBJ_PROP_NUM(holder, PT_ETH_PROP_VALUE_ID);
+	return Z_TYPE_P(valueId) == IS_LONG ? Z_LVAL_P(valueId) : 0;
 }
 
 /* }}} */
@@ -1030,6 +1038,12 @@ bool pt_holder_and(zval *a, zval *b, zval *result);
 bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result);
 bool pt_holder_equals(zval *a, zval *b, bool *out);
 bool pt_holder_equal_types(zval *a, zval *b, bool *out);
+/* ExpressionTypeHolder::createValueId() */
+zend_long pt_holder_create_value_id();
+/* $holder->withValueId($valueId), 0 for null */
+void pt_holder_with_value_id(zval *holder, zend_long value_id, zval *result);
+/* $holder->joinValueId($ours, $theirs, $joinedValueIds) */
+void pt_holder_join_value_id(zval *holder, zval *ours, zval *theirs, HashTable *joined_value_ids, zval *result);
 
 /* ConditionalExpressionHolder::getKey() builder, shared with ScopeOps */
 zend_string *pt_ceh_key_build(HashTable *conds, zval *type_holder);
@@ -1703,8 +1717,8 @@ zv::Val pt_scope_ops_get_literal_array_key_type(zend_object *expr);
 zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions);
 zv::Val pt_scope_ops_intertwined_ref_root_variable_name(zend_object *expr);
 zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpressions, HashTable *specifiedExpressions);
-zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys);
-zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes);
+zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys, HashTable *joinedValueIds);
+zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes, HashTable *joinedValueIds);
 zv::Val pt_scope_ops_intersect_conditional_expressions(HashTable *ourConditionalExpressions, HashTable *theirConditionalExpressions);
 zv::Val pt_scope_ops_create_conditional_expressions(HashTable *conditionalExpressions, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *mergedExpressionTypes, HashTable *differingKeys);
 bool pt_scope_ops_should_invalidate_expression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, bool *failed, zval *writtenArrayKey = NULL);
@@ -2560,6 +2574,10 @@ zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_o
 zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object *expr);
 /* $scope->assignNarrowedFrom($variableName, $assignedExpr); UNDEF = pending exception */
 zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr);
+/* $scope->assignVariableCopy($variableName, $assignedVariableName) */
+zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *variableName, zend_string *assignedVariableName);
+/* $scope->sharesSameValuesAs($other, $variableNames); false = pending exception */
+[[nodiscard]] bool pt_mutating_scope_shares_same_values_as(zend_object *scope, zend_object *other, zval *variableNames, bool &out);
 [[nodiscard]] bool pt_mutating_scope_equals(zend_object *scope, zend_object *otherScope, bool &out);
 zv::Val pt_mutating_scope_generalize_with(zend_object *scope, zend_object *otherScope);
 zv::Val pt_mutating_scope_get_differing_variable_roots(zend_object *scope, zend_object *other);

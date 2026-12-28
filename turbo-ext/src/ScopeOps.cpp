@@ -342,17 +342,19 @@ public:
 	/*
 	 * Mirrors ScopeOps::mergeVariableHolders(). differing (nullable) receives
 	 * a true marker for every key that is not one shared holder on both sides
-	 * — the twin's &$differingKeys out-parameter.
+	 * — the twin's &$differingKeys out-parameter; joinedValueIds is its
+	 * &$joinedValueIds, writable.
 	 */
-	static zv::Val mergeVariableHolders(zv::TableRef ours, zv::TableRef theirs, HashTable *differing)
+	static zv::Val mergeVariableHolders(zv::TableRef ours, zv::TableRef theirs, HashTable *differing, HashTable *joinedValueIds)
 	{
 		zv::Arr merged = zv::Arr::create(ours.size());
-		if (UNEXPECTED(!mergeVariableHoldersInto(merged, ours, theirs, differing))) return zv::Val();
+		if (UNEXPECTED(!mergeVariableHoldersInto(merged, ours, theirs, differing, joinedValueIds))) return zv::Val();
 		return zv::Val(std::move(merged));
 	}
 
-	/* Mirrors ScopeOps::finishMerge(). Returns [filteredMerged, mergedNative]. */
-	static zv::Val finishMerge(zv::TableRef merged, zv::TableRef oursExpr, zv::TableRef theirsExpr, zv::TableRef oursNative, zv::TableRef theirsNative)
+	/* Mirrors ScopeOps::finishMerge(). Returns [filteredMerged, mergedNative].
+	 * joinedValueIds is written to: the caller passes a table of its own. */
+	static zv::Val finishMerge(zv::TableRef merged, zv::TableRef oursExpr, zv::TableRef theirsExpr, zv::TableRef oursNative, zv::TableRef theirsNative, HashTable *joinedValueIds)
 	{
 		zv::Arr filteredMerged;
 		if (UNEXPECTED(!filterHolders(merged, filteredMerged))) return zv::Val();
@@ -400,7 +402,7 @@ public:
 
 		/* mergedNative += filter(mergeVariableHolders(oursRemaining, theirsRemaining)) */
 		{
-			zv::Val remainingMerged = mergeVariableHolders(zv::TableRef(oursNativeRemaining.table()), zv::TableRef(theirsNativeRemaining.table()), NULL);
+			zv::Val remainingMerged = mergeVariableHolders(zv::TableRef(oursNativeRemaining.table()), zv::TableRef(theirsNativeRemaining.table()), NULL, joinedValueIds);
 			if (UNEXPECTED(remainingMerged.isUndef())) return zv::Val();
 			zv::Arr remainingFiltered;
 			if (UNEXPECTED(!filterHolders(zv::TableRef(Z_ARRVAL_P(remainingMerged.raw())), remainingFiltered))) return zv::Val();
@@ -1613,7 +1615,7 @@ private:
 	}
 
 	/* The two loops of mergeVariableHolders(), filling a caller-owned table. */
-	static bool mergeVariableHoldersInto(zv::Arr &merged, zv::TableRef ours, zv::TableRef theirs, HashTable *differing)
+	static bool mergeVariableHoldersInto(zv::Arr &merged, zv::TableRef ours, zv::TableRef theirs, HashTable *differing, HashTable *joinedValueIds)
 	{
 		for (auto entry : ours) {
 			zend_string *key = entry.stringKeyOrNull();
@@ -1632,7 +1634,10 @@ private:
 					markDiffering(differing, key, idx);
 					zval andHolder;
 					if (UNEXPECTED(!pt_holder_and(holder.raw(), theirHolder.raw(), &andHolder))) return false;
-					tableAddNew(merged.table(), key, idx, zv::Val::adopt(andHolder));
+					zv::Val ownedAndHolder = zv::Val::adopt(andHolder);
+					zval joinedHolder;
+					pt_holder_join_value_id(ownedAndHolder.raw(), holder.raw(), theirHolder.raw(), joinedValueIds, &joinedHolder);
+					tableAddNew(merged.table(), key, idx, zv::Val::adopt(joinedHolder));
 				}
 			} else {
 				markDiffering(differing, key, idx);
@@ -2471,28 +2476,37 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 
 	cls.method(sigs::mergeVariableHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
 		HashTable *ours, *theirs;
-		zval *differing_zv = NULL;
-		if (!zp::parse<zp::Ht, zp::Ht, zp::Opt<zp::Zval>>(execute_data, ours, theirs, differing_zv)) RETURN_THROWS();
-		HashTable *differing = NULL;
-		if (differing_zv != NULL && Z_ISREF_P(differing_zv)) {
-			/* the twin declares `array &$differingKeys = []`; vivify like PHP
-			 * would and write through the reference */
-			zval *inner = Z_REFVAL_P(differing_zv);
+		zval *differing_zv = NULL, *joined_zv = NULL;
+		if (!zp::parse<zp::Ht, zp::Ht, zp::Opt<zp::Zval>, zp::Opt<zp::Zval>>(execute_data, ours, theirs, differing_zv, joined_zv)) RETURN_THROWS();
+		/* the twin declares `array &$differingKeys = [], array &$joinedValueIds
+		 * = []`; vivify like PHP would and write through the reference */
+		const auto writableTable = [](zval *zv) -> HashTable * {
+			if (zv == NULL || !Z_ISREF_P(zv)) return NULL;
+			zval *inner = Z_REFVAL_P(zv);
 			if (Z_TYPE_P(inner) != IS_ARRAY) {
 				convert_to_array(inner);
 			}
 			SEPARATE_ARRAY(inner);
-			differing = Z_ARRVAL_P(inner);
+			return Z_ARRVAL_P(inner);
+		};
+		HashTable *differing = writableTable(differing_zv);
+		HashTable *joinedValueIds = writableTable(joined_zv);
+		zv::Arr ownJoinedValueIds;
+		if (joinedValueIds == NULL) {
+			ownJoinedValueIds = zv::Arr::create(0);
+			joinedValueIds = ownJoinedValueIds.table();
 		}
-		zv::Val result = ScopeOps::mergeVariableHolders(zv::TableRef(ours), zv::TableRef(theirs), differing);
+		zv::Val result = ScopeOps::mergeVariableHolders(zv::TableRef(ours), zv::TableRef(theirs), differing, joinedValueIds);
 		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
 		result.intoReturnValue(return_value);
 	});
 
 	cls.method(sigs::finishMerge, [](INTERNAL_FUNCTION_PARAMETERS) {
 		HashTable *merged, *ours_expr, *theirs_expr, *ours_native, *theirs_native;
-		if (!zp::parse<zp::Ht, zp::Ht, zp::Ht, zp::Ht, zp::Ht>(execute_data, merged, ours_expr, theirs_expr, ours_native, theirs_native)) RETURN_THROWS();
-		zv::Val result = ScopeOps::finishMerge(zv::TableRef(merged), zv::TableRef(ours_expr), zv::TableRef(theirs_expr), zv::TableRef(ours_native), zv::TableRef(theirs_native));
+		HashTable *joined = NULL;
+		if (!zp::parse<zp::Ht, zp::Ht, zp::Ht, zp::Ht, zp::Ht, zp::Opt<zp::Ht>>(execute_data, merged, ours_expr, theirs_expr, ours_native, theirs_native, joined)) RETURN_THROWS();
+		zv::Arr joinedValueIds = joined != NULL ? zv::Arr::adoptTable(zend_array_dup(joined)) : zv::Arr::create(0);
+		zv::Val result = ScopeOps::finishMerge(zv::TableRef(merged), zv::TableRef(ours_expr), zv::TableRef(theirs_expr), zv::TableRef(ours_native), zv::TableRef(theirs_native), joinedValueIds.table());
 		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
 		result.intoReturnValue(return_value);
 	});
@@ -2736,14 +2750,14 @@ zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpress
 	return ScopeOps::matchConditionalExpressions(zv::TableRef(conditionalExpressions), zv::TableRef(specifiedExpressions));
 }
 
-zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys)
+zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys, HashTable *joinedValueIds)
 {
-	return ScopeOps::mergeVariableHolders(zv::TableRef(ourVariableTypeHolders), zv::TableRef(theirVariableTypeHolders), differingKeys);
+	return ScopeOps::mergeVariableHolders(zv::TableRef(ourVariableTypeHolders), zv::TableRef(theirVariableTypeHolders), differingKeys, joinedValueIds);
 }
 
-zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes)
+zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes, HashTable *joinedValueIds)
 {
-	return ScopeOps::finishMerge(zv::TableRef(mergedExpressionTypes), zv::TableRef(ourExpressionTypes), zv::TableRef(theirExpressionTypes), zv::TableRef(ourNativeExpressionTypes), zv::TableRef(theirNativeExpressionTypes));
+	return ScopeOps::finishMerge(zv::TableRef(mergedExpressionTypes), zv::TableRef(ourExpressionTypes), zv::TableRef(theirExpressionTypes), zv::TableRef(ourNativeExpressionTypes), zv::TableRef(theirNativeExpressionTypes), joinedValueIds);
 }
 
 zv::Val pt_scope_ops_intersect_conditional_expressions(HashTable *ourConditionalExpressions, HashTable *theirConditionalExpressions)

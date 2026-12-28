@@ -14,6 +14,7 @@ inline constexpr uint32_t expr = 0;
 inline constexpr uint32_t type = 1;
 inline constexpr uint32_t certainty = 2;
 inline constexpr uint32_t narrowedFrom = 3;
+inline constexpr uint32_t valueId = 4;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -24,10 +25,12 @@ inline void declareClass(reg::Class &cls)
 /* the properties the class declares itself, in declaration order (a used trait's come from its registrar) */
 inline void declareProperties(reg::Class &cls)
 {
+	cls.property("lastValueId", ZEND_ACC_PRIVATE | ZEND_ACC_STATIC, reg::PropertyKind::TypedLong, 0);
 	cls.property("expr", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PhpParser\\Node\\Expr");
 	cls.property("type", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PHPStan\\Type\\Type");
 	cls.property("certainty", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, 0, "PHPStan\\TrinaryLogic");
 	cls.property("narrowedFrom", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Type\\Type");
+	cls.property("valueId", ZEND_ACC_PRIVATE | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_NULL | MAY_BE_LONG);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -41,67 +44,88 @@ inline constexpr char strings[] =
 	"PHPStan\\TrinaryLogic\0" /* 58 */
 	"narrowedFrom\0" /* 79 */
 	"null\0" /* 92 */
-	"__construct\0" /* 97 */
-	"\0" /* 109 */
-	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 110 */
-	"createYes\0" /* 148 */
-	"createMaybe\0" /* 158 */
-	"other\0" /* 170 */
-	"equalTypes\0" /* 176 */
-	"equals\0" /* 187 */
-	"and\0" /* 194 */
-	"generalize\0" /* 198 */
-	"narrow\0" /* 209 */
-	"getExpr\0" /* 216 */
-	"getType\0" /* 224 */
-	"getCertainty\0" /* 232 */
-	"getNarrowedFrom"; /* 245 */
+	"valueId\0" /* 97 */
+	"__construct\0" /* 105 */
+	"\0" /* 117 */
+	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 118 */
+	"createYes\0" /* 156 */
+	"createMaybe\0" /* 166 */
+	"createValueId\0" /* 178 */
+	"other\0" /* 192 */
+	"equalTypes\0" /* 198 */
+	"equals\0" /* 209 */
+	"and\0" /* 216 */
+	"generalize\0" /* 220 */
+	"narrow\0" /* 231 */
+	"withValueId\0" /* 238 */
+	"ours\0" /* 250 */
+	"theirs\0" /* 255 */
+	"joinedValueIds\0" /* 262 */
+	"joinValueId\0" /* 277 */
+	"getExpr\0" /* 289 */
+	"getType\0" /* 297 */
+	"getCertainty\0" /* 305 */
+	"getNarrowedFrom\0" /* 318 */
+	"getValueId"; /* 334 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* __construct $expr */
 	reg::packed(25, 0, 30), /* __construct $type */
 	reg::packed(48, 0, 58), /* __construct $certainty */
 	reg::packed(79, MAY_BE_NULL, 30, false, false, 92), /* __construct $narrowedFrom */
+	reg::packed(97, MAY_BE_NULL | MAY_BE_LONG, reg::NoString, false, false, 92), /* __construct $valueId */
 	reg::packed(0, 0, 5), /* createYes $expr */
 	reg::packed(25, 0, 30), /* createYes $type */
-	reg::packed(109, 0, 110), /* createYes return */
+	reg::packed(117, 0, 118), /* createYes return */
 	reg::packed(0, 0, 5), /* createMaybe $expr */
 	reg::packed(25, 0, 30), /* createMaybe $type */
-	reg::packed(109, 0, 110), /* createMaybe return */
-	reg::packed(170, 0, 110), /* equalTypes $other */
-	reg::packed(109, MAY_BE_BOOL), /* equalTypes return */
-	reg::packed(170, 0, 110), /* equals $other */
-	reg::packed(109, MAY_BE_BOOL), /* equals return */
-	reg::packed(170, 0, 110), /* and $other */
-	reg::packed(109, 0, 110), /* and return */
-	reg::packed(170, 0, 110), /* generalize $other */
+	reg::packed(117, 0, 118), /* createMaybe return */
+	reg::packed(117, MAY_BE_LONG), /* createValueId return */
+	reg::packed(192, 0, 118), /* equalTypes $other */
+	reg::packed(117, MAY_BE_BOOL), /* equalTypes return */
+	reg::packed(192, 0, 118), /* equals $other */
+	reg::packed(117, MAY_BE_BOOL), /* equals return */
+	reg::packed(192, 0, 118), /* and $other */
+	reg::packed(117, 0, 118), /* and return */
+	reg::packed(192, 0, 118), /* generalize $other */
 	reg::packed(25, 0, 30), /* generalize $type */
-	reg::packed(109, 0, 110), /* generalize return */
+	reg::packed(117, 0, 118), /* generalize return */
 	reg::packed(0, 0, 5), /* narrow $expr */
 	reg::packed(25, 0, 30), /* narrow $type */
 	reg::packed(48, 0, 58), /* narrow $certainty */
-	reg::packed(109, 0, 110), /* narrow return */
-	reg::packed(109, 0, 5), /* getExpr return */
-	reg::packed(109, 0, 30), /* getType return */
-	reg::packed(109, 0, 58), /* getCertainty return */
-	reg::packed(109, MAY_BE_NULL, 30), /* getNarrowedFrom return */
+	reg::packed(117, 0, 118), /* narrow return */
+	reg::packed(97, MAY_BE_NULL | MAY_BE_LONG), /* withValueId $valueId */
+	reg::packed(117, 0, 118), /* withValueId return */
+	reg::packed(250, 0, 118), /* joinValueId $ours */
+	reg::packed(255, 0, 118), /* joinValueId $theirs */
+	reg::packed(262, MAY_BE_ARRAY, reg::NoString, true, false), /* joinValueId $joinedValueIds */
+	reg::packed(117, 0, 118), /* joinValueId return */
+	reg::packed(117, 0, 5), /* getExpr return */
+	reg::packed(117, 0, 30), /* getType return */
+	reg::packed(117, 0, 58), /* getCertainty return */
+	reg::packed(117, MAY_BE_NULL, 30), /* getNarrowedFrom return */
+	reg::packed(117, MAY_BE_NULL | MAY_BE_LONG), /* getValueId return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 97 /* __construct */, 3, 0, 4, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig createYes = { { 148 /* createYes */, 2, 4, 2, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createMaybe = { { 158 /* createMaybe */, 2, 7, 2, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig equalTypes = { { 176 /* equalTypes */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 187 /* equals */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig and_ = { { 194 /* and */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig generalize = { { 198 /* generalize */, 2, 16, 2, 18, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig narrow = { { 209 /* narrow */, 3, 19, 3, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getExpr = { { 216 /* getExpr */, 0, 23, 0, 23, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getType = { { 224 /* getType */, 0, 24, 0, 24, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCertainty = { { 232 /* getCertainty */, 0, 25, 0, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getNarrowedFrom = { { 245 /* getNarrowedFrom */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 105 /* __construct */, 3, 0, 5, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig createYes = { { 156 /* createYes */, 2, 5, 2, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createMaybe = { { 166 /* createMaybe */, 2, 8, 2, 10, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createValueId = { { 178 /* createValueId */, 0, 11, 0, 11, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig equalTypes = { { 198 /* equalTypes */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 209 /* equals */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig and_ = { { 216 /* and */, 1, 16, 1, 17, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig generalize = { { 220 /* generalize */, 2, 18, 2, 20, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig narrow = { { 231 /* narrow */, 3, 21, 3, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig withValueId = { { 238 /* withValueId */, 1, 25, 1, 26, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig joinValueId = { { 277 /* joinValueId */, 3, 27, 3, 30, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getExpr = { { 289 /* getExpr */, 0, 31, 0, 31, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getType = { { 297 /* getType */, 0, 32, 0, 32, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCertainty = { { 305 /* getCertainty */, 0, 33, 0, 33, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getNarrowedFrom = { { 318 /* getNarrowedFrom */, 0, 34, 0, 34, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getValueId = { { 334 /* getValueId */, 0, 35, 0, 35, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ExpressionTypeHolder

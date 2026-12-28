@@ -13,14 +13,18 @@ use PHPStan\Type\TypeCombinator;
 final class ExpressionTypeHolder
 {
 
+	private static int $lastValueId = 0;
+
 	/**
 	 * @param Type|null $narrowedFrom The type of the value the expression held before narrowing refined it into $type, null when $type is that value's own type.
+	 * @param int|null $valueId Shared by the variables of one scope that hold the same value, null when no other variable is known to hold it. Never comparable between scopes, see MutatingScope::describeSharedValues().
 	 */
 	public function __construct(
 		private readonly Expr $expr,
 		private readonly Type $type,
 		private readonly TrinaryLogic $certainty,
 		private readonly ?Type $narrowedFrom = null,
+		private readonly ?int $valueId = null,
 	)
 	{
 	}
@@ -35,6 +39,12 @@ final class ExpressionTypeHolder
 		return new self($expr, $type, TrinaryLogic::createMaybe());
 	}
 
+	public static function createValueId(): int
+	{
+		return ++self::$lastValueId;
+	}
+
+	/** Does not compare the value IDs, which only have a meaning together with the other holders of a scope. */
 	public function equalTypes(self $other): bool
 	{
 		if ($this === $other) {
@@ -44,6 +54,7 @@ final class ExpressionTypeHolder
 		return $this->type === $other->type || $this->type->equals($other->type);
 	}
 
+	/** Does not compare the value IDs, which only have a meaning together with the other holders of a scope. */
 	public function equals(self $other): bool
 	{
 		if ($this === $other) {
@@ -57,18 +68,20 @@ final class ExpressionTypeHolder
 		return $this->type === $other->type || $this->type->equals($other->type);
 	}
 
+	/** Keeps the value ID only when both holders have it, see joinValueId(). */
 	public function and(self $other): self
 	{
+		$valueId = $this->valueId === $other->valueId ? $this->valueId : null;
 		if ($this->type === $other->type || $this->type->equals($other->type)) {
 			if ($this->certainty->and($other->certainty)->yes()) {
-				return $this;
+				return $this->withValueId($valueId);
 			}
 
 			if ($this->certainty->maybe()) {
-				return $this;
+				return $this->withValueId($valueId);
 			}
 
-			return $other;
+			return $other->withValueId($valueId);
 		}
 
 		// paths that only narrowed the same value bring no new value to keep as a witness
@@ -91,7 +104,7 @@ final class ExpressionTypeHolder
 			$widened = TypeCombinator::widen($type);
 			if ($widened !== $type) {
 				if ($narrowedFrom->isSuperTypeOf($type)->yes()) {
-					return new self($this->expr, $narrowedFrom, $this->certainty->and($other->certainty));
+					return new self($this->expr, $narrowedFrom, $this->certainty->and($other->certainty), null, $valueId);
 				}
 
 				$type = $widened;
@@ -102,6 +115,7 @@ final class ExpressionTypeHolder
 				$type,
 				$this->certainty->and($other->certainty),
 				$narrowedFrom,
+				$valueId,
 			);
 		}
 
@@ -109,28 +123,56 @@ final class ExpressionTypeHolder
 			$this->expr,
 			TypeCombinator::widen(TypeCombinator::joinValues($this->type, $other->type)),
 			$this->certainty->and($other->certainty),
+			null,
+			$valueId,
 		);
 	}
 
 	/** A holder of $type for the values this holder and $other hold, still narrowed from the value both were narrowed from. */
 	public function generalize(self $other, Type $type): self
 	{
+		$valueId = $this->valueId === $other->valueId ? $this->valueId : null;
 		$narrowedFrom = $this->narrowedFrom ?? $this->type;
 		$otherNarrowedFrom = $other->narrowedFrom ?? $other->type;
 		if (
 			($this->narrowedFrom !== null || $other->narrowedFrom !== null)
 			&& ($narrowedFrom === $otherNarrowedFrom || $narrowedFrom->equals($otherNarrowedFrom))
 		) {
-			return new self($this->expr, $type, $this->certainty, $narrowedFrom);
+			return new self($this->expr, $type, $this->certainty, $narrowedFrom, $valueId);
 		}
 
-		return new self($this->expr, $type, $this->certainty);
+		return new self($this->expr, $type, $this->certainty, null, $valueId);
 	}
 
 	/** A holder of the same value refined into $type. */
 	public function narrow(Expr $expr, Type $type, TrinaryLogic $certainty): self
 	{
-		return new self($expr, $type, $certainty, $this->narrowedFrom ?? $this->type);
+		return new self($expr, $type, $certainty, $this->narrowedFrom ?? $this->type, $this->valueId);
+	}
+
+	public function withValueId(?int $valueId): self
+	{
+		if ($this->valueId === $valueId) {
+			return $this;
+		}
+
+		return new self($this->expr, $this->type, $this->certainty, $this->narrowedFrom, $valueId);
+	}
+
+	/**
+	 * This join of $ours and $theirs with the ID of the value it holds. Variables
+	 * that shared one value on each side share one after the join too, also when
+	 * the sides know it under different IDs.
+	 *
+	 * @param array<string, int> $joinedValueIds the IDs given by the other joins of the same two scopes
+	 */
+	public function joinValueId(self $ours, self $theirs, array &$joinedValueIds): self
+	{
+		if ($ours->valueId === null || $theirs->valueId === null || $ours->valueId === $theirs->valueId) {
+			return $this;
+		}
+
+		return $this->withValueId($joinedValueIds[$ours->valueId . '-' . $theirs->valueId] ??= self::createValueId());
 	}
 
 	public function getExpr(): Expr
@@ -151,6 +193,11 @@ final class ExpressionTypeHolder
 	public function getNarrowedFrom(): ?Type
 	{
 		return $this->narrowedFrom;
+	}
+
+	public function getValueId(): ?int
+	{
+		return $this->valueId;
 	}
 
 }

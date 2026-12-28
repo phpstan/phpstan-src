@@ -823,6 +823,55 @@ public:
 		return pt_type_trinary_value(certainty.raw());
 	}
 
+	/* $holder->getValueId(), 0 for null; false = pending exception */
+	[[nodiscard]] static bool holderValueId(zv::Ref holder, zend_long &out)
+	{
+		zv::Ref value = holder.deref();
+		if (EXPECTED(value.isObject() && value.asObject()->ce == pt_ce_expr_type_holder)) {
+			out = pt_holder_value_id(value.asObject());
+			return true;
+		}
+		zv::Val valueId = holderRead(holder, PT_ETH_PROP_VALUE_ID, PT_LC("getvalueid"));
+		if (UNEXPECTED(valueId.isUndef())) return false;
+		out = valueId.ref().isLong() ? valueId.ref().asLong() : 0;
+		return true;
+	}
+
+	/* $holder->withValueId($valueId), 0 for null; UNDEF = pending exception */
+	static zv::Val holderWithValueId(zv::Ref holder, zend_long valueId)
+	{
+		zv::Ref value = holder.deref();
+		if (EXPECTED(value.isObject() && value.asObject()->ce == pt_ce_expr_type_holder)) {
+			zval result;
+			pt_holder_with_value_id(value.raw(), valueId, &result);
+			return zv::Val::adopt(result);
+		}
+		if (UNEXPECTED(!value.isObject())) {
+			zend_throw_error(NULL, "Call to a member function withValueId() on %s", zend_zval_value_name(value.raw()));
+			return zv::Val();
+		}
+		zval valueIdZv;
+		if (valueId == 0) {
+			ZVAL_NULL(&valueIdZv);
+		} else {
+			ZVAL_LONG(&valueIdZv, valueId);
+		}
+		return pt_type_call(value.asObject(), PT_LC("withvalueid"), 1, &valueIdZv);
+	}
+
+	/* $a->getValueId() === $b->getValueId() && $a->equals($b); false =
+	 * pending exception */
+	[[nodiscard]] static bool holderEqualsWithValue(zv::Ref a, zv::Ref b, bool &out)
+	{
+		zend_long aValueId, bValueId;
+		if (UNEXPECTED(!holderValueId(a, aValueId) || !holderValueId(b, bValueId))) return false;
+		if (aValueId != bValueId) {
+			out = false;
+			return true;
+		}
+		return holderEquals(a, b, out);
+	}
+
 	static zv::Val holderRead(zv::Ref holder, uint32_t slot, const char *lcname, size_t len)
 	{
 		zv::Ref value = holder.deref();
@@ -2989,12 +3038,54 @@ public:
 			}
 		}
 
+		/* a statement narrowing one of the variables that hold the same value
+		 * narrows the others too, so it differs in effect even when it mentions
+		 * only one whose own state is the same */
+		{
+			zv::Arr ourSharedValues, theirSharedValues;
+			if (UNEXPECTED(!describeSharedValues(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), ourSharedValues))) return zv::Val();
+			if (UNEXPECTED(!describeSharedValues(Z_ARRVAL_P(other.slot(PT_MS_PROP_EXPRESSION_TYPES).raw()), theirSharedValues))) return zv::Val();
+			for (auto entry : ourSharedValues.arrRef()) {
+				addSharedValueRoots(roots, entry, zend_hash_find(theirSharedValues.table(), entry.stringKey()));
+			}
+			for (auto entry : theirSharedValues.arrRef()) {
+				if (zend_hash_find(ourSharedValues.table(), entry.stringKey()) != NULL) continue;
+				addSharedValueRoots(roots, entry, NULL);
+			}
+		}
+
 		/* array_keys($roots) */
 		zv::Arr keys = zv::Arr::create(roots.arrRef().size());
 		for (auto entry : roots.arrRef()) {
 			keys.push(zv::Val::string(entry.stringKey()));
 		}
 		return zv::Val(std::move(keys));
+	}
+
+	/* getDifferingVariableRoots()' step for one variable that shares its value
+	 * in either scope */
+	static void addSharedValueRoots(zv::Arr &roots, const zv::ArrayEntry &entry, zval *theirDescription)
+	{
+		zend_string *key = entry.stringKey();
+		zend_string *description = entry.value().asString();
+		if (theirDescription != NULL && zend_string_equals(description, Z_STR_P(theirDescription))) {
+			/* foreach (explode(' ', $description) as $sharingKey) */
+			bool differs = false;
+			const char *start = ZSTR_VAL(description);
+			const char *end = start + ZSTR_LEN(description);
+			while (start < end) {
+				const char *separator = (const char *) memchr(start, ' ', end - start);
+				if (separator == NULL) separator = end;
+				if (separator > start && zend_symtable_str_find(roots.table(), start + 1, separator - start - 1) != NULL) {
+					differs = true;
+					break;
+				}
+				start = separator + 1;
+			}
+			if (!differs) return;
+		}
+		zv::Str root = zv::Str::adopt(zend_string_init(ZSTR_VAL(key) + 1, ZSTR_LEN(key) - 1, 0));
+		roots.set(root.get(), zv::Val::boolean(true));
 	}
 
 	/* The variables spelled by the guards of the conditional expressions
@@ -3171,13 +3262,14 @@ public:
 			{ PT_MS_PROP_NATIVE_EXPRESSION_TYPES, "nativeExpressionTypes" },
 		};
 		zv::Val deltas[2];
+		std::unordered_map<zend_long, zend_long> valueIds;
 		for (uint32_t i = 0; i < 2; i++) {
 			if (UNEXPECTED(!requireSlot(holderTables[i].slot, holderTables[i].name)
 				|| !recordedEntry.requireSlot(holderTables[i].slot, holderTables[i].name)
 				|| !recordedExit.requireSlot(holderTables[i].slot, holderTables[i].name))) {
 				return zv::Val();
 			}
-			deltas[i] = applyRecordedHolderDelta(slot(holderTables[i].slot), recordedEntry.slot(holderTables[i].slot), recordedExit.slot(holderTables[i].slot));
+			deltas[i] = applyRecordedHolderDelta(slot(holderTables[i].slot), recordedEntry.slot(holderTables[i].slot), recordedExit.slot(holderTables[i].slot), valueIds);
 			if (UNEXPECTED(deltas[i].isUndef())) return zv::Val();
 		}
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_IN_FIRST_LEVEL_STATEMENT, "inFirstLevelStatement") || !recordedExit.requireSlot(PT_MS_PROP_AFTER_EXTRACT_CALL, "afterExtractCall"))) {
@@ -3197,28 +3289,76 @@ public:
 	}
 
 	/* private static; the twin's by-value $current parameter: a copy of
-	 * the table, written on first change */
-	static zv::Val applyRecordedHolderDelta(zv::Ref current, zv::Ref recordedEntry, zv::Ref recordedExit)
+	 * the table, written on first change. valueIds: the ID in the current
+	 * scope of each value the recorded entry has an ID for */
+	static zv::Val applyRecordedHolderDelta(zv::Ref current, zv::Ref recordedEntry, zv::Ref recordedExit, std::unordered_map<zend_long, zend_long> &valueIds)
 	{
 		zv::Arr result = zv::Arr::copyOfTable(Z_ARRVAL_P(current.raw()));
 		HashTable *entryTable = Z_ARRVAL_P(recordedEntry.raw());
 		HashTable *exitTable = Z_ARRVAL_P(recordedExit.raw());
+		bool changedValueIds = false;
 		for (auto entry : zv::TableRef(exitTable)) {
 			zval *entryHolder = findByEntryKey(entryTable, entry);
 			if (entryHolder != NULL && Z_TYPE_P(entryHolder) != IS_NULL) {
 				bool equal = sameObject(zv::Ref(entryHolder), entry.value());
-				if (!equal && UNEXPECTED(!holderEquals(zv::Ref(entryHolder), entry.value(), equal))) return zv::Val();
+				if (!equal && UNEXPECTED(!holderEqualsWithValue(zv::Ref(entryHolder), entry.value(), equal))) return zv::Val();
 				if (equal) continue;
 			}
 			result.separate();
 			zval copy;
 			ZVAL_COPY(&copy, entry.value().raw());
 			updateByEntryKey(result.table(), entry, &copy);
+			zend_long valueId;
+			if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
+			if (valueId != 0) changedValueIds = true;
 		}
 		for (auto entry : zv::TableRef(entryTable)) {
 			if (issetByEntryKey(exitTable, entry)) continue;
 			result.separate();
 			deleteByEntryKey(result.table(), entry);
+		}
+		if (!changedValueIds) return zv::Val(std::move(result));
+
+		/* the recorded walk knew the values the statement reads under its own IDs */
+		HashTable *currentTable = Z_ARRVAL_P(current.raw());
+		for (auto entry : zv::TableRef(entryTable)) {
+			zend_long recordedValueId;
+			if (UNEXPECTED(!holderValueId(entry.value(), recordedValueId))) return zv::Val();
+			if (recordedValueId == 0) continue;
+			zval *currentHolder = findByEntryKey(currentTable, entry);
+			if (currentHolder == NULL) continue;
+			auto known = valueIds.find(recordedValueId);
+			if (known == valueIds.end()) {
+				zend_long currentValueId;
+				if (UNEXPECTED(!holderValueId(zv::Ref(currentHolder), currentValueId))) return zv::Val();
+				known = valueIds.emplace(recordedValueId, currentValueId != 0 ? currentValueId : pt_holder_create_value_id()).first;
+			}
+			zval *resultHolder = findByEntryKey(result.table(), entry);
+			if (resultHolder == NULL || !sameObject(zv::Ref(resultHolder), zv::Ref(currentHolder))) continue;
+			zv::Val holder = holderWithValueId(zv::Ref(currentHolder), known->second);
+			if (UNEXPECTED(holder.isUndef())) return zv::Val();
+			result.separate();
+			zval taken = holder.take();
+			updateByEntryKey(result.table(), entry, &taken);
+		}
+		for (auto entry : zv::TableRef(exitTable)) {
+			zend_long valueId;
+			if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
+			if (valueId == 0) continue;
+			/* only the holders the first loop replaced */
+			zval *entryHolder = findByEntryKey(entryTable, entry);
+			if (entryHolder != NULL && Z_TYPE_P(entryHolder) != IS_NULL) {
+				bool equal = sameObject(zv::Ref(entryHolder), entry.value());
+				if (!equal && UNEXPECTED(!holderEqualsWithValue(zv::Ref(entryHolder), entry.value(), equal))) return zv::Val();
+				if (equal) continue;
+			}
+			auto known = valueIds.find(valueId);
+			if (known == valueIds.end()) continue;
+			zv::Val holder = holderWithValueId(entry.value(), known->second);
+			if (UNEXPECTED(holder.isUndef())) return zv::Val();
+			result.separate();
+			zval taken = holder.take();
+			updateByEntryKey(result.table(), entry, &taken);
 		}
 		return zv::Val(std::move(result));
 	}
@@ -8183,6 +8323,119 @@ public:
 		return writeScopeTable(scopeObject, tableSlot, name, len, exprString, ownedHolder.raw());
 	}
 
+	/* (twin assignVariableCopy()) — $variableName, just assigned the value of
+	 * $assignedVariableName, holds the same value until either is written */
+	zv::Val assignVariableCopy(zend_string *variableName, zend_string *assignedVariableName)
+	{
+		static const struct { uint32_t slot; const char *name; size_t len; } tables[2] = {
+			{ PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes") },
+			{ PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes") },
+		};
+		zv::Str keys[2] = {
+			zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(variableName), ZSTR_LEN(variableName))),
+			zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(assignedVariableName), ZSTR_LEN(assignedVariableName))),
+		};
+		zv::Val holders[2][2];
+		for (int i = 0; i < 2; i++) {
+			for (int j = 0; j < 2; j++) {
+				if (UNEXPECTED(!requireSlot(tables[j].slot, tables[j].name))) return zv::Val();
+				zval *holder = zend_symtable_find(Z_ARRVAL_P(slot(tables[j].slot).deref().raw()), keys[i].get());
+				if (holder == NULL) return self_();
+				holders[i][j] = zv::Val::copyOf(zv::Ref(holder).deref());
+			}
+			zend_long certainty = holderCertainty(holders[i][0].ref());
+			if (UNEXPECTED(certainty < 0)) return zv::Val();
+			if (certainty != PT_TRI_YES) return self_();
+		}
+
+		zend_long valueId;
+		if (UNEXPECTED(!holderValueId(holders[1][0].ref(), valueId))) return zv::Val();
+		if (valueId == 0) valueId = pt_holder_create_value_id();
+		zv::Val scope = openSpecificationScope();
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zend_object *scopeObject = requireObject(scope, "assignVariableCopy");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		for (int i = 0; i < 2; i++) {
+			for (int j = 0; j < 2; j++) {
+				zv::Val holder = holderWithValueId(holders[i][j].ref(), valueId);
+				if (UNEXPECTED(holder.isUndef())) return zv::Val();
+				if (UNEXPECTED(!writeScopeTable(scopeObject, tables[j].slot, tables[j].name, tables[j].len, keys[i].get(), holder.raw()))) return zv::Val();
+			}
+		}
+
+		return scope;
+	}
+
+	/* (twin holdsSameValue()) */
+	[[nodiscard]] bool holdsSameValue(zval *expr, zval *otherExpr, bool &out)
+	{
+		out = false;
+		zval *holders[2] = { NULL, NULL };
+		zval *exprs[2] = { expr, otherExpr };
+		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		for (int i = 0; i < 2; i++) {
+			bool isVariable;
+			if (UNEXPECTED(!isInstance(zv::Ref(exprs[i]), PT_CLASS_VARIABLE, isVariable))) return false;
+			if (!isVariable) return true;
+			zv::Ref name = nodeProp(Z_OBJ_P(exprs[i]), PT_LC("name"));
+			if (UNEXPECTED(name.raw() == NULL)) return false;
+			name = name.deref();
+			if (!name.isString()) return true;
+			zv::Str key = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(name.asString()), ZSTR_LEN(name.asString())));
+			holders[i] = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw()), key.get());
+		}
+		if (holders[0] == NULL || holders[1] == NULL) return true;
+
+		zend_long valueId, otherValueId;
+		if (UNEXPECTED(!holderValueId(zv::Ref(holders[0]), valueId) || !holderValueId(zv::Ref(holders[1]), otherValueId))) return false;
+		if (valueId == 0 || valueId != otherValueId) return true;
+		zend_long certainty = holderCertainty(zv::Ref(holders[0]));
+		zend_long otherCertainty = holderCertainty(zv::Ref(holders[1]));
+		if (UNEXPECTED(certainty < 0 || otherCertainty < 0)) return false;
+		out = certainty == PT_TRI_YES && otherCertainty == PT_TRI_YES;
+		return true;
+	}
+
+	/* (twin sharesSameValuesAs()); false = pending exception */
+	[[nodiscard]] bool sharesSameValuesAs(zend_object *otherObject, HashTable *variableNames, bool &out)
+	{
+		out = true;
+		HashTable *otherTypes = otherTable(otherObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+		if (UNEXPECTED(otherTypes == NULL || !requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return false;
+		HashTable *types = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw());
+		if (types == otherTypes) return true;
+		/* the first of the variables holding each value, by its position */
+		std::vector<std::pair<zend_long, size_t>> first, otherFirst;
+		const auto sharedWith = [](std::vector<std::pair<zend_long, size_t>> &known, zend_long valueId, size_t position) -> size_t {
+			if (valueId == 0) return position;
+			for (const auto &pair : known) {
+				if (pair.first == valueId) return pair.second;
+			}
+			known.emplace_back(valueId, position);
+			return position;
+		};
+		size_t position = 0;
+		for (auto entry : zv::TableRef(variableNames)) {
+			position++;
+			zv::Ref name = entry.value().deref();
+			if (UNEXPECTED(!name.isString())) {
+				zend_type_error("phpstan_turbo: a variable name must be of type string, %s given", zend_zval_value_name(name.raw()));
+				return false;
+			}
+			zv::Str key = zv::Str::adopt(zend_string_concat2("$", 1, ZSTR_VAL(name.asString()), ZSTR_LEN(name.asString())));
+			zval *holder = zend_symtable_find(types, key.get());
+			zval *otherHolder = zend_symtable_find(otherTypes, key.get());
+			if (holder == NULL || otherHolder == NULL) continue;
+			zend_long valueId, otherValueId;
+			if (UNEXPECTED(!holderValueId(zv::Ref(holder), valueId) || !holderValueId(zv::Ref(otherHolder), otherValueId))) return false;
+			if (sharedWith(first, valueId, position) == sharedWith(otherFirst, otherValueId, position)) continue;
+			out = false;
+			return true;
+		}
+
+		return true;
+	}
+
 	/* (twin holdsSameObject()) */
 	[[nodiscard]] bool holdsSameObject(zval *expr, zval *otherExpr, bool &out)
 	{
@@ -9260,6 +9513,7 @@ public:
 		zv::Val scope;
 		zv::Val changed;
 		if (UNEXPECTED(!unpackBatch(pair, scope, changed))) return zv::Val();
+		if (UNEXPECTED(!narrowCopiesAfterBatch(scope, changed))) return zv::Val();
 		for (int round = 0; zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) > 0 && round < PT_MS_RELATIONAL_FACT_ROUNDS_LIMIT; round++) {
 			zend_object *scopeObject = Z_OBJ_P(scope.raw());
 			zv::Val factTypes = otherPrivate(scopeObject, PT_LC("respecifyrelationalfacts"), 1, changed.raw(), [&](MutatingScope &other) {
@@ -9271,9 +9525,151 @@ public:
 				return other.applySpecifiedTypesBatch(factTypes.raw());
 			});
 			if (UNEXPECTED(!unpackBatch(next, scope, changed))) return zv::Val();
+			if (UNEXPECTED(!narrowCopiesAfterBatch(scope, changed))) return zv::Val();
 		}
 
 		return scope;
+	}
+
+	/* [$scope, $changedExpressions] = $scope->narrowVariablesHoldingSameValue($this, $changedExpressions);
+	 * false = pending exception */
+	[[nodiscard]] bool narrowCopiesAfterBatch(zv::Val &scope, zv::Val &changed)
+	{
+		if (zend_hash_num_elements(Z_ARRVAL_P(changed.raw())) == 0) return true;
+		zv::Args args{self, changed.raw()};
+		zv::Val narrowed = otherPrivate(Z_OBJ_P(scope.raw()), PT_LC("narrowvariablesholdingsamevalue"), 2, args, [&](MutatingScope &other) {
+			return other.narrowVariablesHoldingSameValue(self, changed.raw());
+		});
+		return unpackBatch(narrowed, scope, changed);
+	}
+
+	/* (twin) narrowVariablesHoldingSameValue(): [$scope, $changedExpressions] */
+	zv::Val narrowVariablesHoldingSameValue(zend_object *before, zval *changedExpressions)
+	{
+		zv::Arr pair = zv::Arr::create(2);
+		zv::Val scope = self_();
+		zend_object *scopeObject = self;
+		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes") || !requireSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, "nativeExpressionTypes"))) return zv::Val();
+
+		/* the names and holders of the variables that hold each value, held:
+		 * the types' methods can reach userland code */
+		struct Member
+		{
+			zv::Str key;
+			zv::Val holder;
+		};
+		std::vector<std::pair<zend_long, std::vector<Member>>> groups;
+		if (zend_hash_num_elements(Z_ARRVAL_P(changedExpressions)) > 0) {
+			for (auto entry : zv::ArrRef(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw())) {
+				zend_long valueId;
+				if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return zv::Val();
+				if (EXPECTED(valueId == 0) || entry.stringKeyOrNull() == NULL) continue;
+				zend_long certainty = holderCertainty(entry.value());
+				if (UNEXPECTED(certainty < 0)) return zv::Val();
+				if (certainty != PT_TRI_YES) continue;
+				std::vector<Member> *members = NULL;
+				for (auto &group : groups) {
+					if (group.first != valueId) continue;
+					members = &group.second;
+					break;
+				}
+				if (members == NULL) {
+					groups.emplace_back(valueId, std::vector<Member>());
+					members = &groups.back().second;
+				}
+				members->push_back({ zv::Str::copyOf(entry.stringKey()), zv::Val::copyOf(entry.value().deref()) });
+			}
+		}
+
+		zv::Arr specifiedExpressions = zv::Arr::create(0);
+		for (auto &group : groups) {
+			for (Member &narrowedMember : group.second) {
+				zv::Ref narrowed = narrowedMember.holder.ref();
+				HashTable *typesBefore = otherTable(before, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+				if (UNEXPECTED(typesBefore == NULL)) return zv::Val();
+				zval *holderBefore = zend_symtable_find(typesBefore, narrowedMember.key.get());
+				if (holderBefore != NULL) {
+					bool same = sameObject(zv::Ref(holderBefore), narrowed);
+					if (!same && UNEXPECTED(!holderEqualTypes(zv::Ref(holderBefore), narrowed, same))) return zv::Val();
+					if (same) continue;
+				}
+				zval *narrowedNative = zend_symtable_find(Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).deref().raw()), narrowedMember.key.get());
+				zv::Val narrowedType = holderType(narrowed);
+				zv::Val narrowedNativeType = holderType(narrowedNative != NULL ? zv::Ref(narrowedNative) : narrowed);
+				if (UNEXPECTED(narrowedType.isUndef() || narrowedNativeType.isUndef())) return zv::Val();
+				for (Member &member : group.second) {
+					if (&member == &narrowedMember) continue;
+					HashTable *types = otherTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+					if (UNEXPECTED(types == NULL)) return zv::Val();
+					zval *found = zend_symtable_find(types, member.key.get());
+					if (UNEXPECTED(found == NULL)) {
+						pt_throw_should_not_happen();
+						return zv::Val();
+					}
+					zv::Val holder = zv::Val::copyOf(zv::Ref(found).deref());
+					bool same;
+					if (UNEXPECTED(!holderEqualTypes(holder.ref(), narrowed, same))) return zv::Val();
+					if (same) continue;
+					zv::Val heldType = holderType(holder.ref());
+					if (UNEXPECTED(heldType.isUndef())) return zv::Val();
+					zv::Val type = intersectTypes(heldType.raw(), narrowedType.raw());
+					if (UNEXPECTED(type.isUndef())) return zv::Val();
+					if (UNEXPECTED(!typeEquals(type.raw(), heldType.raw(), same))) return zv::Val();
+					if (same) continue;
+					if (scopeObject == self) {
+						scope = openSpecificationScope();
+						if (UNEXPECTED(scope.isUndef())) return zv::Val();
+						scopeObject = requireObject(scope, "specifyExpressionTypeInPlace");
+						if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+					}
+					HashTable *nativeTypes = otherTable(scopeObject, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
+					if (UNEXPECTED(nativeTypes == NULL)) return zv::Val();
+					zval *nativeHolder = zend_symtable_find(nativeTypes, member.key.get());
+					zv::Val nativeType;
+					if (nativeHolder != NULL) {
+						zv::Val heldNativeType = holderType(zv::Ref(nativeHolder));
+						if (UNEXPECTED(heldNativeType.isUndef())) return zv::Val();
+						nativeType = intersectTypes(heldNativeType.raw(), narrowedNativeType.raw());
+						if (UNEXPECTED(nativeType.isUndef())) return zv::Val();
+					} else {
+						nativeType = zv::Val::copyOf(type.ref());
+					}
+					zv::Val expr = holderExpr(holder.ref());
+					if (UNEXPECTED(expr.isUndef())) return zv::Val();
+					if (UNEXPECTED(!otherSpecifyInPlace(scopeObject, Z_OBJ_P(expr.raw()), type.raw(), nativeType.raw(), pt_trinary_singleton(PT_TRI_YES)))) return zv::Val();
+					types = otherTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
+					if (UNEXPECTED(types == NULL)) return zv::Val();
+					found = zend_symtable_find(types, member.key.get());
+					if (UNEXPECTED(found == NULL)) {
+						pt_throw_should_not_happen();
+						return zv::Val();
+					}
+					specifiedExpressions.set(member.key.get(), zv::Val::copyOf(zv::Ref(found).deref()));
+				}
+			}
+		}
+		if (zend_hash_num_elements(specifiedExpressions.table()) == 0) {
+			pair.push(std::move(scope));
+			pair.push(zv::Val::copyOf(zv::Ref(changedExpressions)));
+			return zv::Val(std::move(pair));
+		}
+
+		zv::Val processed = otherPrivate(scopeObject, PT_LC("processconditionalexpressionsafterspecifying"), 1, specifiedExpressions.raw(), [&](MutatingScope &other) {
+			return other.processConditionalExpressionsAfterSpecifying(specifiedExpressions.table());
+		});
+		if (UNEXPECTED(processed.isUndef())) return zv::Val();
+
+		/* $specifiedExpressions + $changedExpressions */
+		specifiedExpressions.separate();
+		for (auto entry : zv::ArrRef(changedExpressions)) {
+			if (pt_ht_exists(specifiedExpressions.table(), entry.stringKeyOrNull(), entry.indexKey())) continue;
+			zval copy;
+			ZVAL_COPY(&copy, entry.value().raw());
+			pt_ht_add_new(specifiedExpressions.table(), entry.stringKeyOrNull(), entry.indexKey(), &copy);
+		}
+		pair.push(std::move(processed));
+		pair.push(zv::Val(std::move(specifiedExpressions)));
+		return zv::Val(std::move(pair));
 	}
 
 	/* [$scope, $changedExpressions] = <applySpecifiedTypesBatch()'s answer>;
@@ -10127,6 +10523,9 @@ public:
 					zval intersectedHolder;
 					pt_holder_create(&intersectedHolder, firstExpr.raw(), type.raw(), firstCertainty);
 					typeHolder = zv::Val::adopt(intersectedHolder);
+				} else {
+					typeHolder = holderWithValueId(typeHolder.ref(), 0);
+					if (UNEXPECTED(typeHolder.isUndef())) return zv::Val();
 				}
 				if (UNEXPECTED(!writeScopeTable(self, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"), conditionalExprString.get(), typeHolder.raw()))) {
 					return zv::Val();
@@ -10413,7 +10812,8 @@ public:
 		zv::Arr theirConditionalExpressions = zv::Arr::copyOfTable(theirConditionalExpressionsTable);
 
 		zv::Arr differingExpressionKeys = zv::Arr::create(8);
-		zv::Val mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table());
+		zv::Arr joinedValueIds = zv::Arr::create(0);
+		zv::Val mergedExpressionTypes = pt_scope_ops_merge_variable_holders(ourExpressionTypes.table(), theirExpressionTypes.table(), differingExpressionKeys.table(), joinedValueIds.table());
 		if (UNEXPECTED(mergedExpressionTypes.isUndef())) return zv::Val();
 		zv::Arr completedKeys = zv::Arr::create(0);
 		if (UNEXPECTED(completeOffsetWriteBases(differingExpressionKeys.table(), ourExpressionTypes, theirExpressionTypes, ourNativeExpressionTypes, theirNativeExpressionTypes, completedKeys) < 0)) return zv::Val();
@@ -10430,7 +10830,7 @@ public:
 				if (theirs != NULL) theirCompleted.set(key, zv::Val::copyOf(zv::Ref(theirs)));
 			}
 			zv::Arr completedDifferingKeys = zv::Arr::create(completedCount);
-			zv::Val remerged = pt_scope_ops_merge_variable_holders(ourCompleted.table(), theirCompleted.table(), completedDifferingKeys.table());
+			zv::Val remerged = pt_scope_ops_merge_variable_holders(ourCompleted.table(), theirCompleted.table(), completedDifferingKeys.table(), joinedValueIds.table());
 			if (UNEXPECTED(remerged.isUndef())) return zv::Val();
 			zv::Arr merged = zv::Arr::adoptVal(std::move(mergedExpressionTypes));
 			for (auto entry : zv::TableRef(Z_ARRVAL_P(remerged.raw()))) {
@@ -10470,7 +10870,7 @@ public:
 		if (UNEXPECTED(createdReversed.isUndef())) return zv::Val();
 		conditionalExpressions = std::move(createdReversed);
 
-		zv::Val finished = pt_scope_ops_finish_merge(Z_ARRVAL_P(mergedExpressionTypes.raw()), ourExpressionTypes.table(), theirExpressionTypes.table(), ourNativeExpressionTypes.table(), theirNativeExpressionTypes.table());
+		zv::Val finished = pt_scope_ops_finish_merge(Z_ARRVAL_P(mergedExpressionTypes.raw()), ourExpressionTypes.table(), theirExpressionTypes.table(), ourNativeExpressionTypes.table(), theirNativeExpressionTypes.table(), joinedValueIds.table());
 		if (UNEXPECTED(finished.isUndef())) return zv::Val();
 		zval *mergedTypes = zend_hash_index_find(Z_ARRVAL_P(finished.raw()), 0);
 		zval *mergedNativeTypes = zend_hash_index_find(Z_ARRVAL_P(finished.raw()), 1);
@@ -11240,7 +11640,23 @@ public:
 			if (original != NULL && Z_TYPE_P(original) != IS_NULL) {
 				bool equal;
 				if (UNEXPECTED(!holderEquals(zv::Ref(original), entry.value(), equal))) return zv::Val();
-				if (equal) continue;
+				if (equal) {
+					zend_long valueId, originalValueId;
+					if (UNEXPECTED(!holderValueId(entry.value(), valueId) || !holderValueId(zv::Ref(original), originalValueId))) return zv::Val();
+					if (valueId != 0 && originalValueId == valueId) continue;
+					/* the finally block can have written a value of the same type */
+					zval *ours = pt_ht_find(result.table(), key, index);
+					if (ours == NULL) continue;
+					zend_long ourValueId;
+					if (UNEXPECTED(!holderValueId(zv::Ref(ours), ourValueId))) return zv::Val();
+					if (ourValueId == valueId) continue;
+					zv::Val holder = holderWithValueId(zv::Ref(ours), valueId);
+					if (UNEXPECTED(holder.isUndef())) return zv::Val();
+					result.separate();
+					zval taken = holder.take();
+					pt_ht_update(result.table(), key, index, &taken);
+					continue;
+				}
 			}
 			result.separate();
 			zval copy;
@@ -11682,11 +12098,12 @@ public:
 			entryNativeTypes = otherTable(loopEntryScope, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
 			if (UNEXPECTED(entryNativeTypes == NULL)) return zv::Val();
 		}
-		zv::Val variableTypeHolders = generalizeVariableTypeHolders(ourExpressionTypes, otherExpressionTypes, writableTable, entryExpressionTypes);
+		zv::Arr joinedValueIds = zv::Arr::create(0);
+		zv::Val variableTypeHolders = generalizeVariableTypeHolders(ourExpressionTypes, otherExpressionTypes, writableTable, entryExpressionTypes, joinedValueIds.table());
 		if (UNEXPECTED(variableTypeHolders.isUndef())) return zv::Val();
 		HashTable *otherNativeTypes = otherTable(otherScope, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"));
 		if (UNEXPECTED(otherNativeTypes == NULL || !requireSlot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES, "nativeExpressionTypes"))) return zv::Val();
-		zv::Val nativeTypes = generalizeVariableTypeHolders(Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()), otherNativeTypes, writableTable, entryNativeTypes);
+		zv::Val nativeTypes = generalizeVariableTypeHolders(Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()), otherNativeTypes, writableTable, entryNativeTypes, joinedValueIds.table());
 		if (UNEXPECTED(nativeTypes.isUndef())) return zv::Val();
 
 		/* the holders of the new pass's state that the previous pass derived too, as the twin */
@@ -11744,7 +12161,7 @@ public:
 	}
 
 	/* private (twin 4961) */
-	zv::Val generalizeVariableTypeHolders(HashTable *variableTypeHolders, HashTable *otherVariableTypeHolders, HashTable *writableVariableNames, HashTable *entryVariableTypeHolders)
+	zv::Val generalizeVariableTypeHolders(HashTable *variableTypeHolders, HashTable *otherVariableTypeHolders, HashTable *writableVariableNames, HashTable *entryVariableTypeHolders, HashTable *joinedValueIds)
 	{
 		/* uksort(fn ($a, $b) => strlen($a) <=> strlen($b)) — PHP's sort is
 		 * stable, so equal lengths keep their insertion order */
@@ -11812,7 +12229,9 @@ public:
 				 * would keep its precise type */
 				if (invalidated) continue;
 
-				newVariableTypeHolders.set(variableExprString.get(), zv::Val::copyOf(zv::Ref(entry.value)));
+				zv::Val ownHolder = holderWithValueId(zv::Ref(entry.value), 0);
+				if (UNEXPECTED(ownHolder.isUndef())) return zv::Val();
+				newVariableTypeHolders.set(variableExprString.get(), std::move(ownHolder));
 				continue;
 			}
 
@@ -11869,7 +12288,10 @@ public:
 			}
 			zval holderZv;
 			if (UNEXPECTED(!pt_holder_generalize(entry.value, zv::Ref(otherHolder).deref().raw(), generalizedType.raw(), &holderZv))) return zv::Val();
-			newVariableTypeHolders.set(variableExprString.get(), zv::Val::adopt(holderZv));
+			zv::Val generalizedHolder = zv::Val::adopt(holderZv);
+			zval joinedHolder;
+			pt_holder_join_value_id(generalizedHolder.raw(), entry.value, zv::Ref(otherHolder).deref().raw(), joinedValueIds, &joinedHolder);
+			newVariableTypeHolders.set(variableExprString.get(), zv::Val::adopt(joinedHolder));
 		}
 
 		return zv::Val(std::move(newVariableTypeHolders));
@@ -13027,7 +13449,7 @@ public:
 			zval *typeHolder = pt_ht_find(types, entry.stringKeyOrNull(), entry.indexKey());
 			if (typeHolder == NULL) continue;
 			bool unchanged;
-			if (UNEXPECTED(!holderEquals(zv::Ref(typeHolder), entry.value(), unchanged))) return false;
+			if (UNEXPECTED(!holderEqualsWithValue(zv::Ref(typeHolder), entry.value(), unchanged))) return false;
 			if (unchanged) continue;
 			out = true;
 			return true;
@@ -13138,7 +13560,7 @@ public:
 			zval *typeHolderBefore = pt_ht_find(typeHoldersBefore, entry.stringKeyOrNull(), entry.indexKey());
 			if (typeHolderBefore != NULL) {
 				bool unchanged;
-				if (UNEXPECTED(!holderEquals(zv::Ref(typeHolderBefore), entry.value(), unchanged))) return false;
+				if (UNEXPECTED(!holderEqualsWithValue(zv::Ref(typeHolderBefore), entry.value(), unchanged))) return false;
 				if (unchanged) continue;
 			}
 			zval *typeHolder = pt_ht_find(typeHolders, entry.stringKeyOrNull(), entry.indexKey());
@@ -13146,7 +13568,7 @@ public:
 				out = false;
 				return true;
 			}
-			if (UNEXPECTED(!holderEquals(zv::Ref(typeHolder), entry.value(), out))) return false;
+			if (UNEXPECTED(!holderEqualsWithValue(zv::Ref(typeHolder), entry.value(), out))) return false;
 			if (!out) return true;
 		}
 
@@ -13222,7 +13644,58 @@ public:
 			if (!equalTypes) return true;
 		}
 
+		zv::Arr sharedValues, otherSharedValues;
+		if (UNEXPECTED(!describeSharedValues(variableTypeHolders, sharedValues) || !describeSharedValues(otherVariableTypeHolders, otherSharedValues))) return false;
+		if (sharedValues.arrRef().size() != otherSharedValues.arrRef().size()) return true;
+		for (auto entry : sharedValues.arrRef()) {
+			zval *otherDescription = zend_hash_find(otherSharedValues.table(), entry.stringKey());
+			if (otherDescription == NULL || !zend_string_equals(entry.value().asString(), Z_STR_P(otherDescription))) return true;
+		}
+
 		out = true;
+		return true;
+	}
+
+	/* private static (twin describeSharedValues()): out is a table of the
+	 * descriptions by variable key; false = pending exception */
+	[[nodiscard]] static bool describeSharedValues(HashTable *expressionTypes, zv::Arr &out)
+	{
+		out = zv::Arr::create(0);
+		std::vector<std::pair<zend_long, std::vector<zend_string *>>> groups;
+		for (auto entry : zv::TableRef(expressionTypes)) {
+			zend_long valueId;
+			if (UNEXPECTED(!holderValueId(entry.value(), valueId))) return false;
+			if (EXPECTED(valueId == 0) || entry.stringKeyOrNull() == NULL) continue;
+			std::vector<zend_string *> *group = NULL;
+			for (auto &known : groups) {
+				if (known.first != valueId) continue;
+				group = &known.second;
+				break;
+			}
+			if (group == NULL) {
+				groups.emplace_back(valueId, std::vector<zend_string *>());
+				group = &groups.back().second;
+			}
+			group->push_back(entry.stringKey());
+		}
+
+		for (auto &pair : groups) {
+			std::vector<zend_string *> &group = pair.second;
+			if (group.size() < 2) continue;
+			std::sort(group.begin(), group.end(), [](zend_string *a, zend_string *b) {
+				return zend_binary_strcmp(ZSTR_VAL(a), ZSTR_LEN(a), ZSTR_VAL(b), ZSTR_LEN(b)) < 0;
+			});
+			smart_str joined = {NULL, 0};
+			for (size_t i = 0; i < group.size(); i++) {
+				if (i > 0) smart_str_appendc(&joined, ' ');
+				smart_str_append(&joined, group[i]);
+			}
+			smart_str_0(&joined);
+			zv::Str description = zv::Str::adopt(joined.s);
+			for (zend_string *key : group) {
+				out.set(key, zv::Val::string(description.get()));
+			}
+		}
 		return true;
 	}
 
@@ -15442,6 +15915,20 @@ zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *
 	return pt_type_call(scope, PT_LC("assignnarrowedfrom"), 2, argv);
 }
 
+zv::Val pt_mutating_scope_assign_variable_copy(zend_object *scope, zend_string *variableName, zend_string *assignedVariableName)
+{
+	if (PT_MS_INHERITS(scope, "assignvariablecopy")) return MutatingScope(scope).assignVariableCopy(variableName, assignedVariableName);
+	zv::Args argv{variableName, assignedVariableName};
+	return pt_type_call(scope, PT_LC("assignvariablecopy"), 2, argv);
+}
+
+bool pt_mutating_scope_shares_same_values_as(zend_object *scope, zend_object *other, zval *variableNames, bool &out)
+{
+	if (PT_MS_INHERITS(scope, "sharessamevaluesas")) return MutatingScope(scope).sharesSameValuesAs(other, Z_ARRVAL_P(variableNames), out);
+	zv::Args argv{other, variableNames};
+	return msCallBoolResult(scope, PT_LC("sharessamevaluesas"), 2, argv, out);
+}
+
 zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_object *expr)
 {
 	if (PT_MS_INHERITS(scope, "gettrackedexpressiontype")) return MutatingScope(scope).getTrackedExpressionType(expr);
@@ -16563,6 +17050,26 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 	}, msInvalidateExpression, &returnsSelf);
 
 	cls.method(sigs::assignObjectAlias, msAssignObjectAlias);
+
+	cls.method<&MutatingScope::assignVariableCopy, zp::Str, zp::Str>(sigs::assignVariableCopy);
+
+	cls.method(sigs::holdsSameValue, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *otherExpr;
+		zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
+		if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(expr, exprCe)
+			Z_PARAM_OBJECT_OF_CLASS(otherExpr, exprCe)
+		ZEND_PARSE_PARAMETERS_END();
+		PT_MS_RETURN_BOOL(PT_THIS.holdsSameValue(expr, otherExpr, out_));
+	});
+
+	cls.method(sigs::sharesSameValuesAs, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *other;
+		HashTable *variableNames;
+		if (!zp::parse<zp::Obj, zp::Ht>(execute_data, other, variableNames)) RETURN_THROWS();
+		PT_MS_RETURN_BOOL(PT_THIS.sharesSameValuesAs(Z_OBJ_P(other), variableNames, out_));
+	});
 
 	cls.method(sigs::holdsSameObject, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *otherExpr;

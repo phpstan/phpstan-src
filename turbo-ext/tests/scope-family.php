@@ -1886,6 +1886,52 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'applySpecifiedTypes(sure, dim fetch)' => static fn () => $scope->applySpecifiedTypes($specified([$sfKey($dimFetch) => [$dimFetch, $string]])),
 				'applySpecifiedTypes(sure not, this)' => static fn () => $scope->applySpecifiedTypes($specified([], [$sfKey($thisVar) => [$thisVar, $string]])),
 				'applySpecifiedTypes(sure not, untracked variable)' => static fn () => $scope->applySpecifiedTypes($specified([], [$sfKey($assignVar) => [$assignVar, $string]])),
+				'variable copies' => static function () use ($scope, $sfHarness, $specified, $type, $int, $string, $yes): array {
+					$mixed = $type(\PHPStan\Type\MixedType::class);
+					$vars = [];
+					$base = $scope;
+					foreach (['cpA', 'cpB', 'cpC'] as $name) {
+						$vars[$name] = new \PhpParser\Node\Expr\Variable($name);
+						$base = $base->assignVariable($name, $mixed, $mixed, $yes);
+					}
+					$names = array_keys($vars);
+					$ab = $base->assignVariableCopy('cpB', 'cpA');
+					$abc = $ab->assignVariableCopy('cpC', 'cpB');
+					$abAgain = $base->assignVariableCopy('cpA', 'cpB');
+					$scopes = [
+						'base' => $base,
+						'untracked' => $base->assignVariableCopy('cpB', 'cpNever'),
+						'ab' => $ab,
+						'abc' => $abc,
+						'written' => $abc->assignVariable('cpB', $mixed, $mixed, $yes),
+						'narrowed' => $abc->applySpecifiedTypes($specified(['$cpB' => [$vars['cpB'], $int]])),
+						'merged, other ID' => $ab->mergeWith($abAgain),
+						'merged, one side' => $ab->mergeWith($base),
+						'merged, narrowed' => $abc->applySpecifiedTypes($specified(['$cpA' => [$vars['cpA'], $int]]))->mergeWith($abAgain),
+						'generalized' => $abc->generalizeWith($abAgain),
+						'after finally' => $abc->processFinallyScope($ab->assignVariable('cpA', $mixed, $mixed, $yes), $ab),
+						'replayed copy' => $ab->withRecordedStatementDelta($abAgain, $abAgain->assignVariableCopy('cpC', 'cpA')),
+						'replayed write' => $abc->withRecordedStatementDelta($abAgain, $abAgain->assignVariable('cpA', $string, $string, $yes)),
+					];
+					$result = [];
+					foreach ($scopes as $label => $copies) {
+						$result[$label] = [
+							'a, b' => $copies->holdsSameValue($vars['cpA'], $vars['cpB']),
+							'b, c' => $copies->holdsSameValue($vars['cpB'], $vars['cpC']),
+							'types' => array_map(static fn ($var) => $copies->getVariableType($var->name), $vars),
+						];
+						foreach ($scopes as $otherLabel => $otherCopies) {
+							$result[$label]["with $otherLabel"] = [
+								$copies->sharesSameValuesAs($otherCopies, $names),
+								$copies->equals($otherCopies),
+								$copies->changesTypesTrackedBy($otherCopies),
+								$copies->getDifferingVariableRoots($otherCopies),
+							];
+						}
+					}
+
+					return $result;
+				},
 				'applySpecifiedTypes(sure not, never)' => static fn () => $scope->applySpecifiedTypes($specified([], [$sfKey($thisVar) => [$thisVar, $never]])),
 				'applySpecifiedTypes(overwrite)' => static fn () => $scope->applySpecifiedTypes($specified([$sfKey($assignVar) => [$assignVar, $int]])->setAlwaysOverwriteTypes()),
 				'applySpecifiedTypes(overwrite, tracked)' => static fn () => $scope->applySpecifiedTypes($specified([$sfKey($thisVar) => [$thisVar, $int]])->setAlwaysOverwriteTypes()),

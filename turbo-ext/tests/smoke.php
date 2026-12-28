@@ -261,6 +261,57 @@ foreach (['covered' => true, 'not covered' => false] as $ethLabel => $ethCovered
 }
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['origin'], $int2)) === 'int', 'ETH generalize keeps a shared origin');
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['otherNarrowed'], $int2)) === null, 'ETH generalize drops differing origins');
+// value IDs: kept by narrow(), by and() and generalize() when both sides have
+// them, and joined pairwise. The numbers are the side's own, so only which of
+// the inputs' IDs (or a new one) a result has is compared
+$ethValueIds = static function (string $side) use ($pH, $nH, $pAll, $nAll, $expr1, $int, $string, $int2): array {
+	$class = $side === 'php' ? \PHPStan\Analyser\ExpressionTypeHolder::class : \PHPStanTurbo\ExpressionTypeHolder::class;
+	$h = $side === 'php' ? $pH : $nH;
+	$all = $side === 'php' ? $pAll : $nAll;
+	$first = $class::createValueId();
+	$second = $class::createValueId();
+	$name = static fn (?int $id): string => $id === null ? 'null' : ($id === $first ? 'first' : ($id === $second ? 'second' : 'new'));
+	$result = ['distinct' => $first !== $second, 'constructor' => $name((new $class($expr1, $int, $all['yes'], null, $second))->getValueId())];
+	$holders = [
+		'first' => $h($expr1, $int, $all['yes'])->withValueId($first),
+		'firstString' => $h($expr1, $string, $all['maybe'])->withValueId($first),
+		'firstNarrowed' => $h($expr1, $int, $all['yes'])->withValueId($first)->narrow($expr1, $string, $all['yes']),
+		'second' => $h($expr1, $int, $all['maybe'])->withValueId($second),
+		'none' => $h($expr1, $int, $all['yes']),
+	];
+	foreach ($holders as $a => $holder) {
+		$result["$a own"] = $name($holder->getValueId());
+		$result["$a unchanged"] = $holder->withValueId($holder->getValueId()) === $holder;
+		$result["$a removed"] = $name($holder->withValueId(null)->getValueId());
+		foreach ($holders as $b => $other) {
+			$joinedValueIds = [];
+			$and = $holder->and($other);
+			$joined = $and->joinValueId($holder, $other, $joinedValueIds);
+			$again = $holder->joinValueId($holder, $other, $joinedValueIds);
+			$result["$a/$b"] = [
+				'and' => $name($and->getValueId()),
+				'generalize' => $name($holder->generalize($other, $int2)->getValueId()),
+				'joined' => $name($joined->getValueId()),
+				'joined count' => count($joinedValueIds),
+				'joined again' => $joined->getValueId() === $again->getValueId(),
+				'equals' => $holder->equals($other),
+			];
+		}
+	}
+	$merge = $side === 'php' ? [\PHPStan\Analyser\ScopeOps::class, 'mergeVariableHolders'] : [\PHPStanTurbo\ScopeOps::class, 'mergeVariableHolders'];
+	$ours = ['$a' => $holders['first'], '$b' => $holders['firstString'], '$c' => $holders['first'], '$d' => $holders['none']];
+	$theirs = ['$a' => $holders['second'], '$b' => $holders['second'], '$c' => $holders['first'], '$d' => $holders['second']];
+	$differing = [];
+	$joinedValueIds = [];
+	$merged = $merge($ours, $theirs, $differing, $joinedValueIds);
+	$result['merged'] = array_map(static fn ($holder) => $name($holder->getValueId()), $merged);
+	$result['merged share'] = $merged['$a']->getValueId() === $merged['$b']->getValueId() && [$merged['$a']->getValueId()] === array_values($joinedValueIds);
+
+	return $result;
+};
+$ethValueIdsPhp = $ethValueIds('php');
+check($ethValueIdsPhp === $ethValueIds('native'), 'ETH value IDs');
+check($ethValueIdsPhp['merged'] === ['$a' => 'new', '$b' => 'new', '$c' => 'first', '$d' => 'null'] && $ethValueIdsPhp['merged share'], 'ETH value IDs: variables that shared a value on each side share one after the merge');
 // identity semantics of and(): same type object, certainty yes+yes -> $this
 $n1 = $nH($expr1, $int, $nYes);
 $n2 = $nH($expr2, $int, $nYes);

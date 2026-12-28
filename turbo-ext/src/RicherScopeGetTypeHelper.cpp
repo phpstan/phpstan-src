@@ -186,7 +186,7 @@ private:
 		if (UNEXPECTED(!untypedNativePropertyComparedToNull(scope, right, leftType.raw(), untypedGuard))) return zv::Val();
 		if (untypedGuard) return booleanResult(-1);
 
-		/* an alias of the same object (a float could be NAN, an array could contain one) */
+		/* an alias of the same object or a copy of the same value (a float could be NAN, an array could contain one) */
 		if (UNEXPECTED(!leftType.ref().isObject())) {
 			zend_throw_error(NULL, "Call to a member function isFloat() on %s", zend_zval_value_name(leftType.raw()));
 			return zv::Val();
@@ -211,6 +211,9 @@ private:
 				zv::Val holds = pt_type_call(walkScope.ref().asObject(), PT_LC("holdssameobject"), 2, holdsArgs);
 				if (UNEXPECTED(holds.isUndef())) return zv::Val();
 				if (zend_is_true(holds.raw())) return booleanResult(1);
+				zv::Val holdsValue = pt_type_call(walkScope.ref().asObject(), PT_LC("holdssamevalue"), 2, holdsArgs);
+				if (UNEXPECTED(holdsValue.isUndef())) return zv::Val();
+				if (zend_is_true(holdsValue.raw())) return booleanResult(1);
 			}
 		}
 

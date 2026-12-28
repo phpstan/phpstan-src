@@ -86,9 +86,12 @@ final class RicherScopeGetTypeHelper
 		if (
 			$leftType->isFloat()->no()
 			&& $leftType->isArray()->no()
-			&& $scope->toWalkScope()->holdsSameObject($expr->left, $expr->right)
+			&& (
+				$scope->toWalkScope()->holdsSameObject($expr->left, $expr->right)
+				|| $scope->toWalkScope()->holdsSameValue($expr->left, $expr->right)
+			)
 		) {
-			// an alias of the same object (a float could be NAN, an array could contain one)
+			// an alias of the same object or a copy of the same value (a float could be NAN, an array could contain one)
 			return new TypeResult(new ConstantBooleanType(true), []);
 		}
 

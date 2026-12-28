@@ -52,56 +52,57 @@ inline constexpr char strings[] =
 	"theirVariableTypeHolders\0" /* 474 */
 	"differingKeys\0" /* 499 */
 	"[]\0" /* 513 */
-	"mergeVariableHolders\0" /* 516 */
-	"mergedExpressionTypes\0" /* 537 */
-	"ourExpressionTypes\0" /* 559 */
-	"theirExpressionTypes\0" /* 578 */
-	"ourNativeExpressionTypes\0" /* 599 */
-	"theirNativeExpressionTypes\0" /* 624 */
-	"finishMerge\0" /* 651 */
-	"ourConditionalExpressions\0" /* 663 */
-	"theirConditionalExpressions\0" /* 689 */
-	"intersectConditionalExpressions\0" /* 717 */
-	"expr\0" /* 749 */
-	"canBeUndefined\0" /* 754 */
-	"createConditionalExpressions\0" /* 769 */
-	"guardExprString\0" /* 798 */
-	"guardHolder\0" /* 814 */
-	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 826 */
-	"conditionalExpressionKeyPrefix\0" /* 864 */
-	"typeHolder\0" /* 895 */
-	"conditionalExpressionKeySuffix\0" /* 906 */
-	"ourType\0" /* 937 */
-	"theirType\0" /* 945 */
-	"createGuardType\0" /* 955 */
-	"exprStringToInvalidate\0" /* 971 */
-	"invalidateMethodsOnExpression\0" /* 994 */
-	"readsMethodCallOn\0" /* 1024 */
-	"keyMayHideSubExpressions\0" /* 1042 */
-	"getIntertwinedRefRootVariableName\0" /* 1067 */
-	"expressionToInvalidate\0" /* 1101 */
-	"requireMoreCharacters\0" /* 1124 */
-	"invalidatingClass\0" /* 1146 */
-	"PHPStan\\Reflection\\ClassReflection\0" /* 1164 */
-	"keepPropertyFetches\0" /* 1199 */
-	"false\0" /* 1219 */
-	"preservedPropertyNames\0" /* 1225 */
-	"null\0" /* 1248 */
-	"writtenArrayKey\0" /* 1253 */
-	"invalidateExpressionEntries\0" /* 1269 */
-	"PHPStan\\Analyser\\Scope\0" /* 1297 */
-	"PhpParser\\Node\0" /* 1320 */
-	"expressionToInvalidateClass\0" /* 1335 */
-	"containsExpressionToInvalidate\0" /* 1363 */
-	"getLiteralArrayKeyType\0" /* 1394 */
-	"exprToInvalidate\0" /* 1417 */
-	"shouldInvalidateExpression\0" /* 1434 */
-	"isPropertyFetchChainOn\0" /* 1461 */
-	"specifiedExpressions\0" /* 1484 */
-	"matchConditionalExpressions\0" /* 1505 */
-	"conditionalExpression\0" /* 1533 */
-	"PHPStan\\Analyser\\ConditionalExpressionHolder\0" /* 1555 */
-	"addMatchedTypeHolder"; /* 1600 */
+	"joinedValueIds\0" /* 516 */
+	"mergeVariableHolders\0" /* 531 */
+	"mergedExpressionTypes\0" /* 552 */
+	"ourExpressionTypes\0" /* 574 */
+	"theirExpressionTypes\0" /* 593 */
+	"ourNativeExpressionTypes\0" /* 614 */
+	"theirNativeExpressionTypes\0" /* 639 */
+	"finishMerge\0" /* 666 */
+	"ourConditionalExpressions\0" /* 678 */
+	"theirConditionalExpressions\0" /* 704 */
+	"intersectConditionalExpressions\0" /* 732 */
+	"expr\0" /* 764 */
+	"canBeUndefined\0" /* 769 */
+	"createConditionalExpressions\0" /* 784 */
+	"guardExprString\0" /* 813 */
+	"guardHolder\0" /* 829 */
+	"PHPStan\\Analyser\\ExpressionTypeHolder\0" /* 841 */
+	"conditionalExpressionKeyPrefix\0" /* 879 */
+	"typeHolder\0" /* 910 */
+	"conditionalExpressionKeySuffix\0" /* 921 */
+	"ourType\0" /* 952 */
+	"theirType\0" /* 960 */
+	"createGuardType\0" /* 970 */
+	"exprStringToInvalidate\0" /* 986 */
+	"invalidateMethodsOnExpression\0" /* 1009 */
+	"readsMethodCallOn\0" /* 1039 */
+	"keyMayHideSubExpressions\0" /* 1057 */
+	"getIntertwinedRefRootVariableName\0" /* 1082 */
+	"expressionToInvalidate\0" /* 1116 */
+	"requireMoreCharacters\0" /* 1139 */
+	"invalidatingClass\0" /* 1161 */
+	"PHPStan\\Reflection\\ClassReflection\0" /* 1179 */
+	"keepPropertyFetches\0" /* 1214 */
+	"false\0" /* 1234 */
+	"preservedPropertyNames\0" /* 1240 */
+	"null\0" /* 1263 */
+	"writtenArrayKey\0" /* 1268 */
+	"invalidateExpressionEntries\0" /* 1284 */
+	"PHPStan\\Analyser\\Scope\0" /* 1312 */
+	"PhpParser\\Node\0" /* 1335 */
+	"expressionToInvalidateClass\0" /* 1350 */
+	"containsExpressionToInvalidate\0" /* 1378 */
+	"getLiteralArrayKeyType\0" /* 1409 */
+	"exprToInvalidate\0" /* 1432 */
+	"shouldInvalidateExpression\0" /* 1449 */
+	"isPropertyFetchChainOn\0" /* 1476 */
+	"specifiedExpressions\0" /* 1499 */
+	"matchConditionalExpressions\0" /* 1520 */
+	"conditionalExpression\0" /* 1548 */
+	"PHPStan\\Analyser\\ConditionalExpressionHolder\0" /* 1570 */
+	"addMatchedTypeHolder"; /* 1615 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 5), /* nodeKey $node */
 	reg::packed(25, 0, 37), /* nodeKey $exprPrinter */
@@ -134,91 +135,93 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(451, MAY_BE_ARRAY), /* mergeVariableHolders $ourVariableTypeHolders */
 	reg::packed(474, MAY_BE_ARRAY), /* mergeVariableHolders $theirVariableTypeHolders */
 	reg::packed(499, MAY_BE_ARRAY, reg::NoString, true, false, 513), /* mergeVariableHolders $differingKeys */
+	reg::packed(516, MAY_BE_ARRAY, reg::NoString, true, false, 513), /* mergeVariableHolders $joinedValueIds */
 	reg::packed(70, MAY_BE_ARRAY), /* mergeVariableHolders return */
-	reg::packed(537, MAY_BE_ARRAY), /* finishMerge $mergedExpressionTypes */
-	reg::packed(559, MAY_BE_ARRAY), /* finishMerge $ourExpressionTypes */
-	reg::packed(578, MAY_BE_ARRAY), /* finishMerge $theirExpressionTypes */
-	reg::packed(599, MAY_BE_ARRAY), /* finishMerge $ourNativeExpressionTypes */
-	reg::packed(624, MAY_BE_ARRAY), /* finishMerge $theirNativeExpressionTypes */
+	reg::packed(552, MAY_BE_ARRAY), /* finishMerge $mergedExpressionTypes */
+	reg::packed(574, MAY_BE_ARRAY), /* finishMerge $ourExpressionTypes */
+	reg::packed(593, MAY_BE_ARRAY), /* finishMerge $theirExpressionTypes */
+	reg::packed(614, MAY_BE_ARRAY), /* finishMerge $ourNativeExpressionTypes */
+	reg::packed(639, MAY_BE_ARRAY), /* finishMerge $theirNativeExpressionTypes */
+	reg::packed(516, MAY_BE_ARRAY, reg::NoString, false, false, 513), /* finishMerge $joinedValueIds */
 	reg::packed(70, MAY_BE_ARRAY), /* finishMerge return */
-	reg::packed(663, MAY_BE_ARRAY), /* intersectConditionalExpressions $ourConditionalExpressions */
-	reg::packed(689, MAY_BE_ARRAY), /* intersectConditionalExpressions $theirConditionalExpressions */
+	reg::packed(678, MAY_BE_ARRAY), /* intersectConditionalExpressions $ourConditionalExpressions */
+	reg::packed(704, MAY_BE_ARRAY), /* intersectConditionalExpressions $theirConditionalExpressions */
 	reg::packed(70, MAY_BE_ARRAY), /* intersectConditionalExpressions return */
-	reg::packed(749, 0, 5), /* canBeUndefined $expr */
+	reg::packed(764, 0, 5), /* canBeUndefined $expr */
 	reg::packed(70, MAY_BE_BOOL), /* canBeUndefined return */
 	reg::packed(292, MAY_BE_ARRAY), /* createConditionalExpressions $conditionalExpressions */
-	reg::packed(559, MAY_BE_ARRAY), /* createConditionalExpressions $ourExpressionTypes */
-	reg::packed(578, MAY_BE_ARRAY), /* createConditionalExpressions $theirExpressionTypes */
-	reg::packed(537, MAY_BE_ARRAY), /* createConditionalExpressions $mergedExpressionTypes */
+	reg::packed(574, MAY_BE_ARRAY), /* createConditionalExpressions $ourExpressionTypes */
+	reg::packed(593, MAY_BE_ARRAY), /* createConditionalExpressions $theirExpressionTypes */
+	reg::packed(552, MAY_BE_ARRAY), /* createConditionalExpressions $mergedExpressionTypes */
 	reg::packed(499, MAY_BE_ARRAY), /* createConditionalExpressions $differingKeys */
 	reg::packed(70, MAY_BE_ARRAY), /* createConditionalExpressions return */
-	reg::packed(798, MAY_BE_STRING), /* conditionalExpressionKeyPrefix $guardExprString */
-	reg::packed(814, 0, 826), /* conditionalExpressionKeyPrefix $guardHolder */
+	reg::packed(813, MAY_BE_STRING), /* conditionalExpressionKeyPrefix $guardExprString */
+	reg::packed(829, 0, 841), /* conditionalExpressionKeyPrefix $guardHolder */
 	reg::packed(70, MAY_BE_STRING), /* conditionalExpressionKeyPrefix return */
-	reg::packed(895, 0, 826), /* conditionalExpressionKeySuffix $typeHolder */
+	reg::packed(910, 0, 841), /* conditionalExpressionKeySuffix $typeHolder */
 	reg::packed(70, MAY_BE_STRING), /* conditionalExpressionKeySuffix return */
-	reg::packed(937, 0, 120), /* createGuardType $ourType */
-	reg::packed(945, 0, 120), /* createGuardType $theirType */
+	reg::packed(952, 0, 120), /* createGuardType $ourType */
+	reg::packed(960, 0, 120), /* createGuardType $theirType */
 	reg::packed(70, 0, 120), /* createGuardType return */
 	reg::packed(25, 0, 37), /* invalidateMethodsOnExpression $exprPrinter */
-	reg::packed(971, MAY_BE_STRING), /* invalidateMethodsOnExpression $exprStringToInvalidate */
+	reg::packed(986, MAY_BE_STRING), /* invalidateMethodsOnExpression $exprStringToInvalidate */
 	reg::packed(254, MAY_BE_ARRAY), /* invalidateMethodsOnExpression $expressionTypes */
 	reg::packed(270, MAY_BE_ARRAY), /* invalidateMethodsOnExpression $nativeExpressionTypes */
 	reg::packed(292, MAY_BE_ARRAY), /* invalidateMethodsOnExpression $conditionalExpressions */
 	reg::packed(70, MAY_BE_NULL | MAY_BE_ARRAY), /* invalidateMethodsOnExpression return */
-	reg::packed(749, 0, 5), /* readsMethodCallOn $expr */
+	reg::packed(764, 0, 5), /* readsMethodCallOn $expr */
 	reg::packed(25, 0, 37), /* readsMethodCallOn $exprPrinter */
-	reg::packed(971, MAY_BE_STRING), /* readsMethodCallOn $exprStringToInvalidate */
+	reg::packed(986, MAY_BE_STRING), /* readsMethodCallOn $exprStringToInvalidate */
 	reg::packed(70, MAY_BE_BOOL), /* readsMethodCallOn return */
 	reg::packed(155, MAY_BE_STRING), /* keyMayHideSubExpressions $exprString */
 	reg::packed(70, MAY_BE_BOOL), /* keyMayHideSubExpressions return */
-	reg::packed(749, 0, 5), /* getIntertwinedRefRootVariableName $expr */
+	reg::packed(764, 0, 5), /* getIntertwinedRefRootVariableName $expr */
 	reg::packed(70, MAY_BE_NULL | MAY_BE_STRING), /* getIntertwinedRefRootVariableName return */
 	reg::packed(79, 0, 85), /* invalidateExpressionEntries $scope */
 	reg::packed(25, 0, 37), /* invalidateExpressionEntries $exprPrinter */
-	reg::packed(971, MAY_BE_STRING), /* invalidateExpressionEntries $exprStringToInvalidate */
-	reg::packed(1101, 0, 5), /* invalidateExpressionEntries $expressionToInvalidate */
-	reg::packed(1124, MAY_BE_BOOL), /* invalidateExpressionEntries $requireMoreCharacters */
-	reg::packed(1146, MAY_BE_NULL, 1164), /* invalidateExpressionEntries $invalidatingClass */
+	reg::packed(986, MAY_BE_STRING), /* invalidateExpressionEntries $exprStringToInvalidate */
+	reg::packed(1116, 0, 5), /* invalidateExpressionEntries $expressionToInvalidate */
+	reg::packed(1139, MAY_BE_BOOL), /* invalidateExpressionEntries $requireMoreCharacters */
+	reg::packed(1161, MAY_BE_NULL, 1179), /* invalidateExpressionEntries $invalidatingClass */
 	reg::packed(254, MAY_BE_ARRAY), /* invalidateExpressionEntries $expressionTypes */
 	reg::packed(270, MAY_BE_ARRAY), /* invalidateExpressionEntries $nativeExpressionTypes */
 	reg::packed(292, MAY_BE_ARRAY), /* invalidateExpressionEntries $conditionalExpressions */
-	reg::packed(1199, MAY_BE_BOOL, reg::NoString, false, false, 1219), /* invalidateExpressionEntries $keepPropertyFetches */
-	reg::packed(1225, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 1248), /* invalidateExpressionEntries $preservedPropertyNames */
-	reg::packed(1253, MAY_BE_NULL, 120, false, false, 1248), /* invalidateExpressionEntries $writtenArrayKey */
+	reg::packed(1214, MAY_BE_BOOL, reg::NoString, false, false, 1234), /* invalidateExpressionEntries $keepPropertyFetches */
+	reg::packed(1240, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 1263), /* invalidateExpressionEntries $preservedPropertyNames */
+	reg::packed(1268, MAY_BE_NULL, 120, false, false, 1263), /* invalidateExpressionEntries $writtenArrayKey */
 	reg::packed(70, MAY_BE_NULL | MAY_BE_ARRAY), /* invalidateExpressionEntries return */
-	reg::packed(79, 0, 1297), /* containsExpressionToInvalidate $scope */
+	reg::packed(79, 0, 1312), /* containsExpressionToInvalidate $scope */
 	reg::packed(25, 0, 37), /* containsExpressionToInvalidate $exprPrinter */
-	reg::packed(0, 0, 1320), /* containsExpressionToInvalidate $node */
-	reg::packed(1335, MAY_BE_STRING), /* containsExpressionToInvalidate $expressionToInvalidateClass */
-	reg::packed(971, MAY_BE_STRING), /* containsExpressionToInvalidate $exprStringToInvalidate */
-	reg::packed(1253, MAY_BE_NULL, 120), /* containsExpressionToInvalidate $writtenArrayKey */
+	reg::packed(0, 0, 1335), /* containsExpressionToInvalidate $node */
+	reg::packed(1350, MAY_BE_STRING), /* containsExpressionToInvalidate $expressionToInvalidateClass */
+	reg::packed(986, MAY_BE_STRING), /* containsExpressionToInvalidate $exprStringToInvalidate */
+	reg::packed(1268, MAY_BE_NULL, 120), /* containsExpressionToInvalidate $writtenArrayKey */
 	reg::packed(70, MAY_BE_BOOL), /* containsExpressionToInvalidate return */
-	reg::packed(749, 0, 5), /* getLiteralArrayKeyType $expr */
+	reg::packed(764, 0, 5), /* getLiteralArrayKeyType $expr */
 	reg::packed(70, MAY_BE_NULL, 120), /* getLiteralArrayKeyType return */
 	reg::packed(79, 0, 85), /* shouldInvalidateExpression $scope */
 	reg::packed(25, 0, 37), /* shouldInvalidateExpression $exprPrinter */
-	reg::packed(971, MAY_BE_STRING), /* shouldInvalidateExpression $exprStringToInvalidate */
-	reg::packed(1417, 0, 5), /* shouldInvalidateExpression $exprToInvalidate */
-	reg::packed(749, 0, 5), /* shouldInvalidateExpression $expr */
+	reg::packed(986, MAY_BE_STRING), /* shouldInvalidateExpression $exprStringToInvalidate */
+	reg::packed(1432, 0, 5), /* shouldInvalidateExpression $exprToInvalidate */
+	reg::packed(764, 0, 5), /* shouldInvalidateExpression $expr */
 	reg::packed(155, MAY_BE_STRING), /* shouldInvalidateExpression $exprString */
-	reg::packed(1124, MAY_BE_BOOL, reg::NoString, false, false, 1219), /* shouldInvalidateExpression $requireMoreCharacters */
-	reg::packed(1146, MAY_BE_NULL, 1164, false, false, 1248), /* shouldInvalidateExpression $invalidatingClass */
-	reg::packed(1199, MAY_BE_BOOL, reg::NoString, false, false, 1219), /* shouldInvalidateExpression $keepPropertyFetches */
-	reg::packed(1225, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 1248), /* shouldInvalidateExpression $preservedPropertyNames */
-	reg::packed(1253, MAY_BE_NULL, 120, false, false, 1248), /* shouldInvalidateExpression $writtenArrayKey */
+	reg::packed(1139, MAY_BE_BOOL, reg::NoString, false, false, 1234), /* shouldInvalidateExpression $requireMoreCharacters */
+	reg::packed(1161, MAY_BE_NULL, 1179, false, false, 1263), /* shouldInvalidateExpression $invalidatingClass */
+	reg::packed(1214, MAY_BE_BOOL, reg::NoString, false, false, 1234), /* shouldInvalidateExpression $keepPropertyFetches */
+	reg::packed(1240, MAY_BE_NULL | MAY_BE_ARRAY, reg::NoString, false, false, 1263), /* shouldInvalidateExpression $preservedPropertyNames */
+	reg::packed(1268, MAY_BE_NULL, 120, false, false, 1263), /* shouldInvalidateExpression $writtenArrayKey */
 	reg::packed(70, MAY_BE_BOOL), /* shouldInvalidateExpression return */
-	reg::packed(749, 0, 5), /* isPropertyFetchChainOn $expr */
-	reg::packed(971, MAY_BE_STRING), /* isPropertyFetchChainOn $exprStringToInvalidate */
+	reg::packed(764, 0, 5), /* isPropertyFetchChainOn $expr */
+	reg::packed(986, MAY_BE_STRING), /* isPropertyFetchChainOn $exprStringToInvalidate */
 	reg::packed(25, 0, 37), /* isPropertyFetchChainOn $exprPrinter */
 	reg::packed(70, MAY_BE_BOOL), /* isPropertyFetchChainOn return */
 	reg::packed(292, MAY_BE_ARRAY), /* matchConditionalExpressions $conditionalExpressions */
-	reg::packed(1484, MAY_BE_ARRAY), /* matchConditionalExpressions $specifiedExpressions */
+	reg::packed(1499, MAY_BE_ARRAY), /* matchConditionalExpressions $specifiedExpressions */
 	reg::packed(70, MAY_BE_ARRAY), /* matchConditionalExpressions return */
-	reg::packed(1484, MAY_BE_ARRAY), /* addMatchedTypeHolder $specifiedExpressions */
+	reg::packed(1499, MAY_BE_ARRAY), /* addMatchedTypeHolder $specifiedExpressions */
 	reg::packed(155, MAY_BE_STRING), /* addMatchedTypeHolder $exprString */
-	reg::packed(1533, 0, 1555), /* addMatchedTypeHolder $conditionalExpression */
-	reg::packed(70, 0, 826), /* addMatchedTypeHolder return */
+	reg::packed(1548, 0, 1570), /* addMatchedTypeHolder $conditionalExpression */
+	reg::packed(70, 0, 841), /* addMatchedTypeHolder return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -231,25 +234,25 @@ inline constexpr sigtab::Sig expressionTypeByKey = { { 166 /* expressionTypeByKe
 inline constexpr sigtab::Sig hasExpressionType = { { 207 /* hasExpressionType */, 3, 11, 3, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig hasVariableType = { { 238 /* hasVariableType */, 2, 15, 2, 17, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig scopeWith = { { 441 /* scopeWith */, 9, 18, 9, 27, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig mergeVariableHolders = { { 516 /* mergeVariableHolders */, 2, 28, 3, 31, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig finishMerge = { { 651 /* finishMerge */, 5, 32, 5, 37, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig intersectConditionalExpressions = { { 717 /* intersectConditionalExpressions */, 2, 38, 2, 40, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig canBeUndefined = { { 754 /* canBeUndefined */, 1, 41, 1, 42, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createConditionalExpressions = { { 769 /* createConditionalExpressions */, 5, 43, 5, 48, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig conditionalExpressionKeyPrefix = { { 864 /* conditionalExpressionKeyPrefix */, 2, 49, 2, 51, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig conditionalExpressionKeySuffix = { { 906 /* conditionalExpressionKeySuffix */, 1, 52, 1, 53, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig createGuardType = { { 955 /* createGuardType */, 2, 54, 2, 56, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig invalidateMethodsOnExpression = { { 994 /* invalidateMethodsOnExpression */, 5, 57, 5, 62, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig readsMethodCallOn = { { 1024 /* readsMethodCallOn */, 3, 63, 3, 66, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig keyMayHideSubExpressions = { { 1042 /* keyMayHideSubExpressions */, 1, 67, 1, 68, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getIntertwinedRefRootVariableName = { { 1067 /* getIntertwinedRefRootVariableName */, 1, 69, 1, 70, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig invalidateExpressionEntries = { { 1269 /* invalidateExpressionEntries */, 9, 71, 12, 83, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig containsExpressionToInvalidate = { { 1363 /* containsExpressionToInvalidate */, 6, 84, 6, 90, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 1394 /* getLiteralArrayKeyType */, 1, 91, 1, 92, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig shouldInvalidateExpression = { { 1434 /* shouldInvalidateExpression */, 6, 93, 11, 104, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isPropertyFetchChainOn = { { 1461 /* isPropertyFetchChainOn */, 3, 105, 3, 108, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig matchConditionalExpressions = { { 1505 /* matchConditionalExpressions */, 2, 109, 2, 111, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig addMatchedTypeHolder = { { 1600 /* addMatchedTypeHolder */, 3, 112, 3, 115, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig mergeVariableHolders = { { 531 /* mergeVariableHolders */, 2, 28, 4, 32, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig finishMerge = { { 666 /* finishMerge */, 5, 33, 6, 39, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig intersectConditionalExpressions = { { 732 /* intersectConditionalExpressions */, 2, 40, 2, 42, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig canBeUndefined = { { 769 /* canBeUndefined */, 1, 43, 1, 44, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createConditionalExpressions = { { 784 /* createConditionalExpressions */, 5, 45, 5, 50, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig conditionalExpressionKeyPrefix = { { 879 /* conditionalExpressionKeyPrefix */, 2, 51, 2, 53, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig conditionalExpressionKeySuffix = { { 921 /* conditionalExpressionKeySuffix */, 1, 54, 1, 55, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig createGuardType = { { 970 /* createGuardType */, 2, 56, 2, 58, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig invalidateMethodsOnExpression = { { 1009 /* invalidateMethodsOnExpression */, 5, 59, 5, 64, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig readsMethodCallOn = { { 1039 /* readsMethodCallOn */, 3, 65, 3, 68, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig keyMayHideSubExpressions = { { 1057 /* keyMayHideSubExpressions */, 1, 69, 1, 70, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getIntertwinedRefRootVariableName = { { 1082 /* getIntertwinedRefRootVariableName */, 1, 71, 1, 72, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig invalidateExpressionEntries = { { 1284 /* invalidateExpressionEntries */, 9, 73, 12, 85, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig containsExpressionToInvalidate = { { 1378 /* containsExpressionToInvalidate */, 6, 86, 6, 92, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getLiteralArrayKeyType = { { 1409 /* getLiteralArrayKeyType */, 1, 93, 1, 94, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig shouldInvalidateExpression = { { 1449 /* shouldInvalidateExpression */, 6, 95, 11, 106, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isPropertyFetchChainOn = { { 1476 /* isPropertyFetchChainOn */, 3, 107, 3, 110, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig matchConditionalExpressions = { { 1520 /* matchConditionalExpressions */, 2, 111, 2, 113, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig addMatchedTypeHolder = { { 1615 /* addMatchedTypeHolder */, 3, 114, 3, 117, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ScopeOps

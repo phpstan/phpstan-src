@@ -1006,8 +1006,12 @@ objects must never mix flags. This is the half that covers memory safety:
 the static checks cannot see zval lifetimes, and the differential tests
 already exercise the code paths that matter.
 
-Both run in CI on every pull request (`.github/workflows/lint.yml`). The
-clang-tidy version is pinned in one place, `CLANG_TIDY_VERSION` in the
+Both run in CI (`.github/workflows/lint.yml`) on every push to 2.4.x, and on
+pull requests that change `turbo-ext/`, the root `Makefile` or that workflow.
+A pull request that changes only the PHP twins skips them: run
+`make sanitize-turbo` locally to check it before the merge.
+
+The clang-tidy version is pinned in one place, `CLANG_TIDY_VERSION` in the
 Makefile: CI reads that number and installs exactly it (Ubuntu ships an
 older one, so it comes from apt.llvm.org), and `make lint-turbo` refuses to
 run with a different major. Without that, a green CI run and a green local

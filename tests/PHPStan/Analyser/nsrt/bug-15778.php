@@ -48,7 +48,7 @@ function doFoo(Foo $foo): void
 	assertType('string', label(...[], key: 'welcome'));
 	assertType('string', second(...['x', 'y'], key: 'welcome'));
 	assertType('null', second(...['x'], key: 'welcome'));
-	assertType('array', array_slice(...[[1, 2, 3]], offset: 1));
+	assertType('array{2, 3}', array_slice(...[[1, 2, 3]], offset: 1));
 
 	assertType('string', $foo->label(...['locale' => 'en'], key: 'welcome'));
 	assertType('string', $foo->label(...[], key: 'welcome'));

@@ -535,4 +535,28 @@ class UnreachableStatementRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testNullsafeNeverReturning(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/nullsafe-never-returning.php'], [
+			[
+				'Unreachable statement - code above always terminates.',
+				25,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				31,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				37,
+			],
+			[
+				'Unreachable statement - code above always terminates.',
+				43,
+			],
+		]);
+	}
+
 }

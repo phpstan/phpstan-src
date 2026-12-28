@@ -59,7 +59,6 @@ final class NullsafeMethodCallHandler implements ExprHandler
 	public function processExpr(NodeScopeResolver $nodeScopeResolver, Stmt $stmt, Expr $expr, MutatingScope $scope, ExpressionResultStorage $storage, callable $nodeCallback, ExpressionContext $context): ExpressionResult
 	{
 		$beforeScope = $scope;
-		$scopeBeforeNullsafe = $scope;
 
 		// the receiver is processed ONCE here, on the pre-ensure scope; the
 		// plain-twin walk below CONSUMES its stored result instead of re-walking
@@ -104,11 +103,11 @@ final class NullsafeMethodCallHandler implements ExprHandler
 		$varIsNull = $receiverType->isNull();
 		if ($varIsNull->yes()) {
 			// Arguments are never evaluated when the var is always null.
-			$scope = $scopeBeforeNullsafe;
+			$scope = $processedReceiverResult->getScope();
 		} elseif ($varIsNull->maybe()) {
 			// Arguments might not be evaluated (short-circuit).
-			// Merge with the original scope so variables assigned in arguments become "maybe defined".
-			$scope = $scope->mergeWith($scopeBeforeNullsafe);
+			// Merge with the scope after the receiver so variables assigned in arguments become "maybe defined".
+			$scope = $scope->mergeWith($processedReceiverResult->getScope());
 		}
 
 		// The `?->`'s own type on the asking scope. $receiverType is the receiver's
@@ -148,7 +147,7 @@ final class NullsafeMethodCallHandler implements ExprHandler
 			expr: $expr,
 			variableFlow: VariableFlow::choice($exprResult->getVariableFlow(), $processedReceiverResult->getVariableFlow()),
 			hasYield: $exprResult->hasYield(),
-			isAlwaysTerminating: false,
+			isAlwaysTerminating: $processedReceiverResult->isAlwaysTerminating() || ($varIsNull->no() && $exprResult->isAlwaysTerminating()),
 			throwPoints: $exprResult->getThrowPoints(),
 			impurePoints: $exprResult->getImpurePoints(),
 			containsNullsafe: true,

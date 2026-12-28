@@ -228,9 +228,9 @@ final class ScopeOps
 				}
 
 				$intersectedVariableTypeHolders[$exprString] = $mergedHolder->joinValueId($variableTypeHolder, $theirVariableTypeHolder, $joinedValueIds);
-				if ($mergedHolder === $variableTypeHolder && $variableTypeHolder->getCertainty()->yes()) {
-					// the same type on both sides, a different value ID alone tells
-					// nothing about the other expressions
+				if ($mergedHolder === $variableTypeHolder && $variableTypeHolder->getCertainty()->equals($theirVariableTypeHolder->getCertainty())) {
+					// only the value ID differs, which tells nothing about the other
+					// expressions
 					continue;
 				}
 				$differingKeys[$exprString] = true;

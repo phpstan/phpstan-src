@@ -1640,9 +1640,9 @@ private:
 						tableAddNew(merged.table(), key, idx, std::move(ownedAndHolder));
 						continue;
 					}
-					/* the same type on both sides, a different value ID alone
-					 * tells nothing about the other expressions */
-					if (Z_OBJ_P(ownedAndHolder.raw()) != holderObject || pt_holder_certainty_value(holderObject) != PT_TRI_YES) {
+					/* when only the value ID differs, it tells nothing about
+					 * the other expressions */
+					if (Z_OBJ_P(ownedAndHolder.raw()) != holderObject || pt_holder_certainty_value(holderObject) != pt_holder_certainty_value(theirHolder.asObject())) {
 						markDiffering(differing, key, idx);
 					}
 					zval joinedHolder;

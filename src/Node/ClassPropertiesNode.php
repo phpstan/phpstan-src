@@ -25,6 +25,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ReferencedByTurboExtension;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\TypeUtils;
+use ReflectionProperty;
 use function array_diff_key;
 use function array_key_exists;
 use function array_keys;
@@ -79,6 +80,84 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 	public function getPropertyUsages(): array
 	{
 		return $this->propertyUsages;
+	}
+
+	/**
+	 * @param list<string> $constructors
+	 * @return array<string, int> Property names and the overriding constructor's line.
+	 */
+	public function getUninitializedInheritedReadonlyProperties(array $constructors): array
+	{
+		$constructor = $this->returnStatementNodes['__construct'] ?? null;
+		if (
+			!$this->getClass() instanceof Class_
+			|| $constructor === null
+			|| $constructors !== [$constructor->getMethodName()]
+			|| ($constructor->getStatementResult()->isAlwaysTerminating() && $constructor->getReturnStatements() === [])
+		) {
+			return [];
+		}
+		$class = $this->getClassReflection();
+		$parent = $class->getParentClass();
+		if ($parent === null || !$parent->hasConstructor()) {
+			return [];
+		}
+
+		// Calls may initialize the property, including calls to the parent constructor.
+		foreach ($this->methodCalls as $call) {
+			if (strtolower($call->getScope()->getFunctionName() ?? '') === '__construct') {
+				return [];
+			}
+		}
+		foreach ($constructor->getImpurePoints() as $point) {
+			if (in_array($point->getIdentifier(), ['methodCall', 'functionCall', 'new', 'propertyHookCall', 'eval', 'include', 'require'], true)) {
+				return [];
+			}
+		}
+
+		$written = [];
+		foreach ($this->getPropertyUsages() as $usage) {
+			if (!$usage instanceof PropertyWrite || strtolower($usage->getScope()->getFunctionName() ?? '') !== '__construct') {
+				continue;
+			}
+			$fetch = $usage->getFetch();
+			if (!$fetch instanceof PropertyFetch) {
+				continue;
+			}
+			if (!$fetch->name instanceof Identifier) {
+				return [];
+			}
+			$written[$fetch->name->toString()] = true;
+		}
+
+		$declaringClass = $parent->getConstructor()->getDeclaringClass();
+		// Attribute subclasses can define a different metadata contract.
+		if ($declaringClass->isAttributeClass() && $class->isAttributeClass()) {
+			return [];
+		}
+		$properties = [];
+		// A subclass can replace the behavior that uses inherited protected state.
+		foreach ($declaringClass->getNativeReflection()->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
+			if (!$property->isReadOnly() || !$property->isPromoted() || $property->hasDefaultValue() || $property->getDeclaringClass()->getName() !== $declaringClass->getName()) {
+				continue;
+			}
+			$name = $property->getName();
+			if (isset($written[$name]) || !$class->hasNativeProperty($name)) {
+				continue;
+			}
+			$reflection = $class->getNativeProperty($name);
+			if ($reflection->getDeclaringClass()->getName() !== $declaringClass->getName()) {
+				continue;
+			}
+			foreach ($this->readWritePropertiesExtensions->getAll() as $extension) {
+				if ($extension->isInitialized($reflection, $name)) {
+					continue 2;
+				}
+			}
+			$properties[$name] = $constructor->getClassMethod()->getStartLine();
+		}
+
+		return $properties;
 	}
 
 	#[Override]

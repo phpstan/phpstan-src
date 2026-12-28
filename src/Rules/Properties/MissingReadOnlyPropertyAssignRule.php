@@ -32,9 +32,20 @@ final class MissingReadOnlyPropertyAssignRule implements Rule
 	public function processNode(Node $node, Scope $scope): array
 	{
 		$classReflection = $node->getClassReflection();
-		[$properties, $prematureAccess, $additionalAssigns] = $node->getUninitializedProperties($scope, $this->constructorsHelper->getConstructors($classReflection));
+		$constructors = $this->constructorsHelper->getConstructors($classReflection);
+		[$properties, $prematureAccess, $additionalAssigns] = $node->getUninitializedProperties($scope, $constructors);
 
 		$errors = [];
+		foreach ($node->getUninitializedInheritedReadonlyProperties($constructors) as $propertyName => $line) {
+			$errors[] = RuleErrorBuilder::message(sprintf(
+				'Class %s has an uninitialized readonly property $%s. Assign it in the constructor.',
+				$classReflection->getDisplayName(),
+				$propertyName,
+			))
+				->line($line)
+				->identifier('property.uninitializedReadonly')
+				->build();
+		}
 		foreach ($properties as $propertyName => $propertyNode) {
 			if (!$propertyNode->isReadOnly()) {
 				continue;

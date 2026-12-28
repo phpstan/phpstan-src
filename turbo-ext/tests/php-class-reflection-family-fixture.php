@@ -75,6 +75,8 @@ abstract class FixtureBase implements FixtureInterface
 	#[FixtureAttribute(label: 'attributed', weight: 3)]
 	public ?string $attributed = null;
 
+	public ?int $annotatedNullable = null;
+
 	/** the type of this one is inferred from the constructor body */
 	private $inferredFromConstructor;
 
@@ -191,6 +193,7 @@ final class FixtureImmutable
  * ones they shadow, so createProperty() takes its annotation branch.
  *
  * @property int $deprecatedProperty
+ * @property int $annotatedNullable
  * @property-read string $publicButProtected
  * @method int traitMethod(int $times)
  */

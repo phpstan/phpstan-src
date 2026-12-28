@@ -4644,10 +4644,10 @@ zv::Val pt_php_property_reflection_get_native_reflection(zend_object *property);
 /* ->getOriginalReflection() of the two wrappers */
 zv::Val pt_changed_type_property_reflection_get_original_reflection(zend_object *property);
 zv::Val pt_resolved_property_reflection_get_original_reflection(zend_object *property);
-/* new PhpPropertyReflection(...$argv) (the twenty constructor arguments in
+/* new PhpPropertyReflection(...$argv) (the constructor arguments in
  * order, borrowed) / new ChangedTypePropertyReflection(...) / new
  * ResolvedPropertyReflection(...); UNDEF = pending exception */
-zv::Val pt_php_property_reflection_new(zval *argv);
+zv::Val pt_php_property_reflection_new(zval *argv, uint32_t argc = 20);
 zv::Val pt_changed_type_property_reflection_new(zval *declaringClass, zval *reflection, zval *readableType, zval *writableType, zval *phpDocType, zval *nativeType);
 zv::Val pt_resolved_property_reflection_new(zval *reflection, zval *templateTypeMap, zval *callSiteVarianceMap);
 /* TypehintHelper::decideType($type, $phpDocType) for native callers (borrowed,

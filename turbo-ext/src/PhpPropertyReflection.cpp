@@ -58,8 +58,8 @@ class PhpPropertyReflection
 public:
 	explicit PhpPropertyReflection(zend_object *self) : self(self) {}
 
-	/* the constructor body: the twenty promoted properties, in parameter order */
-	void construct(zval *argv) const
+	/* the constructor body: the promoted properties, in parameter order */
+	void construct(zval *argv, uint32_t argc) const
 	{
 		static const uint32_t promoted[20] = {
 			slots::declaringClass, slots::declaringTrait, slots::nativeType, slots::readablePhpDocType, slots::writablePhpDocType,
@@ -77,14 +77,21 @@ public:
 			}
 			pt_write_slot(self, promoted[i], &argv[i]);
 		}
+		if (argc > 20) {
+			pt_write_slot(self, slots::nativeTypeForPhpDoc, &argv[20]);
+		} else {
+			zval nullValue;
+			ZVAL_NULL(&nullValue);
+			pt_write_slot(self, slots::nativeTypeForPhpDoc, &nullValue);
+		}
 	}
 
 	/* new self(...$argv); UNDEF = pending exception */
-	static zv::Val create(zval *argv)
+	static zv::Val create(zval *argv, uint32_t argc)
 	{
 		zval object;
 		if (UNEXPECTED(object_init_ex(&object, pt_ce_php_property_reflection) != SUCCESS)) return zv::Val();
-		PhpPropertyReflection(Z_OBJ(object)).construct(argv);
+		PhpPropertyReflection(Z_OBJ(object)).construct(argv, argc);
 		return zv::Val::adopt(object);
 	}
 
@@ -126,12 +133,13 @@ public:
 
 	bool isReadOnlyByPhpDoc(bool &out) const { return boolSlot(slots::isReadOnlyByPhpDoc, "isReadOnlyByPhpDoc", out); }
 
-	/* Mirrors getReadableType(): $this->readableType ??= TypehintHelper::decideType($this->nativeType, $this->readablePhpDocType) */
+	/* Mirrors getReadableType(). */
 	zv::Val getReadableType() const
 	{
 		zval *memo = OBJ_PROP_NUM(self, slots::readableType);
 		if (Z_TYPE_P(memo) == IS_OBJECT) return zv::Val::copyOf(zv::Ref(memo));
-		zval *nativeType = slot(slots::nativeType, "nativeType");
+		zval *nativeType = OBJ_PROP_NUM(self, slots::nativeTypeForPhpDoc);
+		if (Z_TYPE_P(nativeType) == IS_NULL || Z_TYPE_P(nativeType) == IS_UNDEF) nativeType = slot(slots::nativeType, "nativeType");
 		if (UNEXPECTED(nativeType == NULL)) return zv::Val();
 		zval *readablePhpDocType = slot(slots::readablePhpDocType, "readablePhpDocType");
 		if (UNEXPECTED(readablePhpDocType == NULL)) return zv::Val();
@@ -168,7 +176,8 @@ public:
 		zval *memo = OBJ_PROP_NUM(self, slots::writableType);
 		if (Z_TYPE_P(memo) == IS_OBJECT) return zv::Val::copyOf(zv::Ref(memo));
 
-		zval *nativeType = slot(slots::nativeType, "nativeType");
+		zval *nativeType = OBJ_PROP_NUM(self, slots::nativeTypeForPhpDoc);
+		if (Z_TYPE_P(nativeType) == IS_NULL || Z_TYPE_P(nativeType) == IS_UNDEF) nativeType = slot(slots::nativeType, "nativeType");
 		if (UNEXPECTED(nativeType == NULL)) return zv::Val();
 		zval *readablePhpDocType = slot(slots::readablePhpDocType, "readablePhpDocType");
 		if (UNEXPECTED(readablePhpDocType == NULL)) return zv::Val();
@@ -464,9 +473,9 @@ using phpstanturbo::PhpPropertyReflection;
 
 /* {{{ exported helpers: the shadowing class for native callers */
 
-zv::Val pt_php_property_reflection_new(zval *argv)
+zv::Val pt_php_property_reflection_new(zval *argv, uint32_t argc)
 {
-	return PhpPropertyReflection::create(argv);
+	return PhpPropertyReflection::create(argv, argc);
 }
 
 namespace {
@@ -563,11 +572,10 @@ PT_MINIT_REGISTRATION(pt_register_php_property_reflection)
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *argv;
 		uint32_t argc;
-		ZEND_PARSE_PARAMETERS_START(20, 20)
+		ZEND_PARSE_PARAMETERS_START(20, 21)
 			Z_PARAM_VARIADIC('+', argv, argc)
 		ZEND_PARSE_PARAMETERS_END();
-		(void) argc;
-		PhpPropertyReflection(Z_OBJ_P(ZEND_THIS)).construct(argv);
+		PhpPropertyReflection(Z_OBJ_P(ZEND_THIS)).construct(argv, argc);
 	});
 
 	cls.method<&PhpPropertyReflection::getName>(sigs::getName);

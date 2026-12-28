@@ -51,6 +51,13 @@ if ($mode === 'native') {
 	\PHPStanTurbo\Runtime::activateShadowing($twinFiles);
 }
 
+$initializerFixture = __DIR__ . '/type-family-initializer-fixture.php';
+$fixtureAnalysedPaths = PHP_VERSION_ID < 80300 ? [$initializerFixture] : [];
+$stringContainer = (new \PHPStan\DependencyInjection\ContainerFactory($root))->create(sys_get_temp_dir() . '/phpstan-turbo-type-family', [], $fixtureAnalysedPaths, [], [], \PHPStan\Command\CommandHelper::DEFAULT_LEVEL, null, null, null, null, PHP_VERSION_ID < 80300 ? ['phpVersion' => 80300] : []);
+$stringReflectionProvider = $stringContainer->getByType(\PHPStan\Reflection\ReflectionProvider::class);
+\PHPStan\Reflection\ReflectionProviderStaticAccessor::registerInstance($stringReflectionProvider);
+\PHPStan\Reflection\PhpVersionStaticAccessor::registerInstance($stringContainer->getByType(\PHPStan\Php\PhpVersion::class));
+
 $observations = [];
 
 // which implementation answered: smoke.php holds the php run to false and
@@ -90,6 +97,25 @@ $view = static function (mixed $v) use (&$view): mixed {
 	return $v;
 };
 
+// ---- Enum comparisons ----
+$enumCase = new \PHPStan\Type\Enum\EnumCaseObjectType('Random\\IntervalBoundary', 'ClosedOpen');
+$enumCaseIntersection = new \PHPStan\Type\IntersectionType([$enumCase, new \PHPStan\Type\Accessory\HasMethodType('name')]);
+foreach ([
+	'mixed' => new \PHPStan\Type\MixedType(),
+	'mixed without null' => new \PHPStan\Type\MixedType(false, new \PHPStan\Type\NullType()),
+	'mixed without bool' => new \PHPStan\Type\MixedType(false, new \PHPStan\Type\BooleanType()),
+	'object' => new \PHPStan\Type\ObjectType(\stdClass::class),
+] as $name => $subject) {
+	foreach (['case' => $enumCase, 'intersection' => $enumCaseIntersection] as $otherName => $other) {
+		$observations["enum comparison $name < $otherName"] = $view($subject->isSmallerThan($other, new \PHPStan\Php\PhpVersion(80500)));
+	}
+}
+$booleanUnion = new \PHPStan\Type\UnionType([
+	new \PHPStan\Type\Constant\ConstantBooleanType(true),
+	new \PHPStan\Type\Constant\ConstantBooleanType(false),
+]);
+$observations['enum comparison case < boolean union'] = $view($enumCase->isSmallerThan($booleanUnion, new \PHPStan\Php\PhpVersion(80500)));
+
 // ---- BooleanType / ConstantBooleanType ----
 $boolPhpVersion = new \PHPStan\Php\PhpVersion(80400);
 $boolOthers = static fn (string $bool, string $constBool): array => [
@@ -121,6 +147,7 @@ $boolOthers = static fn (string $bool, string $constBool): array => [
 			$version = new \PHPStan\Php\PhpVersion($versionId);
 			$r["$name < case $versionId"] = $view($subject->isSmallerThan($case, $version));
 			$r["$name <= case $versionId"] = $view($subject->isSmallerThanOrEqual($case, $version));
+			$r["case < $name $versionId"] = $view($case->isSmallerThan($subject, $version));
 			$r["case <= $name $versionId"] = $view($case->isSmallerThanOrEqual($subject, $version));
 		}
 		foreach ($others as $otherName => $other) {
@@ -430,12 +457,6 @@ $intOthers = static fn (string $int, string $constInt, string $range): array => 
 // Before PHP 8.3, the object sections reflect 8.3's Random\IntervalBoundary
 // as their enum from the stubs, and the initializer section's fixture (typed
 // class constants) is read as an analysed file instead of being loaded
-$initializerFixture = __DIR__ . '/type-family-initializer-fixture.php';
-$fixtureAnalysedPaths = PHP_VERSION_ID < 80300 ? [$initializerFixture] : [];
-$stringContainer = (new \PHPStan\DependencyInjection\ContainerFactory($root))->create(sys_get_temp_dir() . '/phpstan-turbo-type-family', [], $fixtureAnalysedPaths, [], [], \PHPStan\Command\CommandHelper::DEFAULT_LEVEL, null, null, null, null, PHP_VERSION_ID < 80300 ? ['phpVersion' => 80300] : []);
-$stringReflectionProvider = $stringContainer->getByType(\PHPStan\Reflection\ReflectionProvider::class);
-\PHPStan\Reflection\ReflectionProviderStaticAccessor::registerInstance($stringReflectionProvider);
-\PHPStan\Reflection\PhpVersionStaticAccessor::registerInstance($stringContainer->getByType(\PHPStan\Php\PhpVersion::class));
 $stringPhpVersions = [new \PHPStan\Php\PhpVersion(70400), new \PHPStan\Php\PhpVersion(80400)];
 $stringOthers = static fn (string $string, string $constString, string $classString, string $genericClassString): array => [
 	'string' => new $string(),
@@ -7784,7 +7805,7 @@ foreach ([\PHPStan\Reflection\Php\PhpPropertyReflection::class, \PHPStan\Reflect
 	};
 	$propertyFixture = $stringReflectionProvider->getClass(\PHPStanTurboTests\PropertyReflectionFixture::class);
 	$genericPropertyFixture = $propertyFixture->withTypes([$int]);
-	$propertyNames = ['counter', 'items', 'label', 'untyped', 'explicitMixed', 'docReadonly', 'old', 'internalOne', 'sibling', 'promoted', 'promotedDoc'];
+	$propertyNames = ['counter', 'annotated', 'narrowed', 'items', 'label', 'untyped', 'explicitMixed', 'docReadonly', 'old', 'internalOne', 'sibling', 'promoted', 'promotedDoc'];
 	$outOfClass = new \PHPStan\Analyser\OutOfClassScope();
 	$staticToSub = $staticRewriter(new \PHPStan\Type\ObjectType(\PHPStanTurboTests\PropertyReflectionSubFixture::class));
 	foreach ($propertyNames as $propertyName) {

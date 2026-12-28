@@ -94,11 +94,17 @@ final class PrototypeSubFixture extends PrototypeFixture
  * explicit mixed, promoted and readonly, deprecated and internal tags).
  *
  * @template T
+ * @property int $annotated
+ * @property int $narrowed
  */
 class PropertyReflectionFixture
 {
 
 	public static int $counter = 0;
+
+	public int $annotated = 0;
+
+	public ?int $narrowed = null;
 
 	/** @var list<T> */
 	protected array $items = [];

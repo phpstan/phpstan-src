@@ -507,8 +507,14 @@ final class PhpClassReflectionExtension
 			if (
 				$hierarchyDistances[$annotationProperty->getDeclaringClass()->getName()] <= $hierarchyDistances[$distanceDeclaringClass]
 			) {
-				if ($nativeType->isSuperTypeOf($annotationProperty->getReadableType())->yes() || !$scope->canReadProperty($nativeProperty)) {
+				$nativeTypeForPhpDoc = null;
+				if (!$scope->canReadProperty($nativeProperty)) {
 					$nativeType = new MixedType();
+				} elseif (
+					!$nativeType->equals($annotationProperty->getReadableType())
+					&& $nativeType->isSuperTypeOf($annotationProperty->getReadableType())->yes()
+				) {
+					$nativeTypeForPhpDoc = new MixedType();
 				}
 
 				return new PhpPropertyReflection(
@@ -532,6 +538,7 @@ final class PhpClassReflectionExtension
 					$annotationProperty->isWritable(),
 					false,
 					true,
+					$nativeTypeForPhpDoc,
 				);
 			}
 		}

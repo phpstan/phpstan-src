@@ -1,6 +1,7 @@
 <?php // lint >= 8.1
 namespace OverridePropertyUnionTypeWithTagSubtype;
 
+use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;
 
 class HelloWorld
@@ -24,4 +25,5 @@ final class HelloWorld2 extends HelloWorld
 function hello2(HelloWorld2 $bla): void
 {
 	assertType('int', $bla->hello);
+	assertNativeType('int|null', $bla->hello);
 }

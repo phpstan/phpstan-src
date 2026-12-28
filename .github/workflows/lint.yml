@@ -108,7 +108,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # two are enough to finish before turbo-sanitize does
+        # two are enough: Compile PHAR takes longer on every PR that runs this
         shard: [1, 2]
 
     steps:

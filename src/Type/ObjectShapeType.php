@@ -26,6 +26,7 @@ use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\Generic\GenericClassStringType;
+use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Generic\TemplateTypeMap;
 use PHPStan\Type\Generic\TemplateTypeVariance;
 use PHPStan\Type\Traits\NonGeneralizableTypeTrait;
@@ -169,9 +170,27 @@ class ObjectShapeType implements Type
 	public function accepts(Type $type, bool $strictTypes): AcceptsResult
 	{
 		if ($type instanceof CompoundType) {
-			return $type->isAcceptedBy($this, $strictTypes);
+			$result = $type->isAcceptedBy($this, $strictTypes);
+			if ($result->yes() || !$type instanceof IntersectionType || $type instanceof TemplateType) {
+				return $result;
+			}
+
+			// the members of an intersection have the properties together,
+			// as Foo&hasProperty(bar) has those of Foo and $bar
+			$together = $this->acceptsProperties($type, $strictTypes);
+			if ($together->yes()) {
+				return $together;
+			}
+
+			// no member has more to say than all of them
+			return $together->result->equals($result->result) && $together->reasons !== [] ? $together : $result;
 		}
 
+		return $this->acceptsProperties($type, $strictTypes);
+	}
+
+	private function acceptsProperties(Type $type, bool $strictTypes): AcceptsResult
+	{
 		$reflectionProvider = ReflectionProviderStaticAccessor::getInstance();
 		foreach ($type->getObjectClassReflections() as $classReflection) {
 			if (!UniversalObjectCratesClassReflectionExtension::isUniversalObjectCrate(
@@ -280,9 +299,27 @@ class ObjectShapeType implements Type
 	public function isSuperTypeOf(Type $type): IsSuperTypeOfResult
 	{
 		if ($type instanceof CompoundType) {
-			return $type->isSubTypeOf($this);
+			$result = $type->isSubTypeOf($this);
+			if ($result->yes() || !$type instanceof IntersectionType || $type instanceof TemplateType) {
+				return $result;
+			}
+
+			// the members of an intersection have the properties together,
+			// as Foo&hasProperty(bar) has those of Foo and $bar
+			$together = $this->isSuperTypeOfProperties($type);
+			if ($together->yes()) {
+				return $together;
+			}
+
+			// no member has more to say than all of them
+			return $together->result->equals($result->result) && $together->reasons !== [] ? $together : $result;
 		}
 
+		return $this->isSuperTypeOfProperties($type);
+	}
+
+	private function isSuperTypeOfProperties(Type $type): IsSuperTypeOfResult
+	{
 		if ($type instanceof ObjectWithoutClassType) {
 			return IsSuperTypeOfResult::createMaybe();
 		}

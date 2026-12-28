@@ -5682,6 +5682,50 @@ foreach ([
 	$observations['native ' . \PHPStan\Type\Generic\TemplateTypeHelper::class] = (new ReflectionMethod(\PHPStan\Type\Generic\TemplateTypeHelper::class, 'resolveToBounds'))->isInternal();
 }
 
+// An object shape against intersections whose members have its properties
+// together: a class next to what property_exists() found, a class next to
+// another shape, a universal object crate, a template type.
+{
+	$r = [];
+	$int = new \PHPStan\Type\IntegerType();
+	$string = new \PHPStan\Type\StringType();
+	$mixed = new \PHPStan\Type\MixedType();
+	$arrayObject = new \PHPStan\Type\ObjectType(\ArrayObject::class);
+	$exception = new \PHPStan\Type\ObjectType(\Exception::class);
+	$stdClass = new \PHPStan\Type\ObjectType(\stdClass::class);
+	$templateObject = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithClass('Foo'), 'T', $arrayObject, \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant());
+	$shapes = [
+		'object{foo: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed], []),
+		'object{foo: int}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int], []),
+		'object{foo: mixed, bar: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed, 'bar' => $mixed], []),
+		'object{foo: mixed, bar?: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed, 'bar' => $mixed], ['bar']),
+		'object{foo: int, message: string}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int, 'message' => $string], []),
+		'object{foo: int, message: int}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int, 'message' => $int], []),
+		'object{}' => new \PHPStan\Type\ObjectShapeType([], []),
+	];
+	$intersections = [
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'ArrayObject&hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+		'ArrayObject&hasMethod(foo)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasMethodType('foo')]),
+		'Exception&object{foo: int}' => new \PHPStan\Type\IntersectionType([$exception, new \PHPStan\Type\ObjectShapeType(['foo' => $int], [])]),
+		'Exception&object{foo: string}' => new \PHPStan\Type\IntersectionType([$exception, new \PHPStan\Type\ObjectShapeType(['foo' => $string], [])]),
+		'stdClass&object{foo: string}' => new \PHPStan\Type\IntersectionType([$stdClass, new \PHPStan\Type\ObjectShapeType(['foo' => $string], [])]),
+		'T of ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$templateObject, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+	];
+	foreach ($shapes as $shapeLabel => $shape) {
+		foreach ($intersections as $intersectionLabel => $intersection) {
+			foreach ([false, true] as $strictTypes) {
+				$r[sprintf('%s accepts %s%s', $shapeLabel, $intersectionLabel, $strictTypes ? ' strict' : '')] = $view($shape->accepts($intersection, $strictTypes));
+			}
+			$r["$shapeLabel isSuperTypeOf $intersectionLabel"] = $view($shape->isSuperTypeOf($intersection));
+		}
+	}
+	foreach ($r as $key => $value) {
+		$observations["object shape whole intersection $key"] = $value;
+	}
+}
+
 
 // ---- KeyOfType / ValueOfType / OffsetAccessType / ClassConstantAccessType / NewObjectType / ConditionalType / ConditionalTypeForParameter / LateResolvableArrayShapeType / UnresolvedTemplateArgumentType ----
 // the late-resolvable family over the shared LateResolvableTypeTrait

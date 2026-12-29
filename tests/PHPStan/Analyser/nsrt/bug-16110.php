@@ -25,3 +25,11 @@ function test(int $base): void
 	assertType('42', intval(42, $base));
 	assertType('1', intval(true, 16));
 }
+
+/** @param '10'|42 $value */
+function testMaybeString(string|int $value): void
+{
+	assertType('int', intval($value, 16));
+	assertType('10|42', intval($value, 10));
+	assertType('10|42', intval($value));
+}

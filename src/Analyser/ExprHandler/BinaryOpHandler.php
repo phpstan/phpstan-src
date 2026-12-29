@@ -903,12 +903,7 @@ final class BinaryOpHandler implements ExprHandler
 	 */
 	public static function isUndecidedComparison(Expr $expr, Type $rememberedType): bool
 	{
-		if (!self::isRelationalComparison($expr)) {
-			return false;
-		}
-		$verdict = $rememberedType->toBoolean();
-
-		return !$verdict->isTrue()->yes() && !$verdict->isFalse()->yes();
+		return self::isRelationalComparison($expr) && count($rememberedType->getConstantScalarValues()) !== 1;
 	}
 
 	/**

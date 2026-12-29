@@ -971,13 +971,11 @@ public:
 	{
 		int relational = isRelationalComparison(expr);
 		if (relational <= 0) return relational;
-		ptoh::BooleanOf verdict;
-		if (UNEXPECTED(!verdict.init(rememberedType))) return -1;
-		int isTrue = verdict.isTrue();
-		if (isTrue != 0) return isTrue < 0 ? -1 : 0;
-		int isFalse = verdict.isFalse();
-		if (UNEXPECTED(isFalse < 0)) return -1;
-		return isFalse ? 0 : 1;
+		if (Z_OBJCE_P(rememberedType) == pt_ce_constant_boolean_type) return 0;
+		if (Z_OBJCE_P(rememberedType) == pt_ce_boolean_type) return 1;
+		zv::Val values = pt_type_call_array(Z_OBJ_P(rememberedType), PT_LC("getconstantscalarvalues"), 0, NULL);
+		if (UNEXPECTED(values.isUndef())) return -1;
+		return zend_hash_num_elements(Z_ARRVAL_P(values.raw())) != 1;
 	}
 
 	/* Mirrors getRelatableReads(): appends the reads to `reads` in the

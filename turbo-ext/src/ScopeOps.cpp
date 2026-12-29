@@ -961,9 +961,10 @@ public:
 			bool memberIsConstantArray;
 			if (UNEXPECTED(!isConstantArrayYes(member, &memberIsConstantArray))) return zv::Val();
 			if (!memberIsConstantArray) {
-				zend_long memberIsSuperTypeOfTheir;
-				if (UNEXPECTED(!isSuperTypeOfValue(member, theirType, &memberIsSuperTypeOfTheir))) return zv::Val();
-				if (memberIsSuperTypeOfTheir != PT_TRI_NO) continue;
+				zv::Args intersectArgs{member, theirType};
+				zv::Val common = pt_type_combinator_intersect(2, intersectArgs);
+				if (UNEXPECTED(common.isUndef())) return zv::Val();
+				if (!common.ref().instanceOf(pt_ce_never_type)) continue;
 			}
 			provingMembers.push(zv::Ref(member));
 		}
@@ -1063,9 +1064,9 @@ public:
 			return false;
 		}
 		if (Z_TYPE_P(args) != IS_ARRAY) return false;
-		for (auto entry : zv::ArrRef(args)) {
 		bool readsHeldObjects = isLooselyComparingFunction(expr, failed);
 		if (UNEXPECTED(*failed)) return false;
+		for (auto entry : zv::ArrRef(args)) {
 			zv::Ref arg = entry.value().deref();
 			if (!arg.isObject()) continue;
 			bool reads = readsOperand(childExpr(arg.asObject(), "value", sizeof("value") - 1), false, readsHeldObjects);
@@ -1074,7 +1075,6 @@ public:
 		return false;
 	}
 
-	/* the node in a property of a node; NULL when it holds none */
 	/* whether the function named in the call is one of
 	 * ScopeOps::LOOSELY_COMPARING_FUNCTIONS; *failed = pending exception */
 	static bool isLooselyComparingFunction(zend_object *funcCall, bool *failed)
@@ -1099,6 +1099,7 @@ public:
 		return false;
 	}
 
+	/* the node in a property of a node; NULL when it holds none */
 	static zend_object *childExpr(zend_object *node, const char *name, size_t nameLen)
 	{
 		int32_t offset = pt_instance_prop_offset(node->ce, name, nameLen);
@@ -2629,7 +2630,6 @@ static void pt_so_compositional_virtual_key_prefixes_constant(zval *out)
 	pt_persistent_list_into(out, pt_so_compositional_virtual_key_prefixes_list);
 }
 
-PT_MINIT_REGISTRATION(pt_register_scope_ops)
 static HashTable *pt_so_loosely_comparing_functions_list = nullptr;
 
 static void pt_so_loosely_comparing_functions_constant(zval *out)
@@ -2637,6 +2637,7 @@ static void pt_so_loosely_comparing_functions_constant(zval *out)
 	pt_persistent_list_into(out, pt_so_loosely_comparing_functions_list);
 }
 
+PT_MINIT_REGISTRATION(pt_register_scope_ops)
 {
 	reg::Class cls("PHPStan\\Analyser\\ScopeOps");
 	ptdecl::ScopeOps::declareClass(cls);
@@ -2644,9 +2645,9 @@ static void pt_so_loosely_comparing_functions_constant(zval *out)
 	cls.privateClassConstantString("CONTAINS_SUPER_GLOBAL_ATTRIBUTE_NAME", "containsSuperGlobal");
 	pt_so_compositional_virtual_key_prefixes_list = pt_persistent_string_list(pt_so_compositional_virtual_key_prefixes, sizeof(pt_so_compositional_virtual_key_prefixes) / sizeof(pt_so_compositional_virtual_key_prefixes[0]));
 	cls.privateClassConstantValue("COMPOSITIONAL_VIRTUAL_KEY_PREFIXES", pt_so_compositional_virtual_key_prefixes_constant);
-
 	pt_so_loosely_comparing_functions_list = pt_persistent_string_list(pt_so_loosely_comparing_functions, sizeof(pt_so_loosely_comparing_functions) / sizeof(pt_so_loosely_comparing_functions[0]));
 	cls.privateClassConstantValue("LOOSELY_COMPARING_FUNCTIONS", pt_so_loosely_comparing_functions_constant);
+
 	cls.method(sigs::mergeVariableHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
 		HashTable *ours, *theirs;
 		zval *differing_zv = NULL;

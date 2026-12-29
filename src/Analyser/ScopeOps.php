@@ -523,6 +523,7 @@ final class ScopeOps
 				continue;
 			}
 			$guardIsSuperTypeOfTheirExpr = $remainder->isSuperTypeOf($theirHolder->getType());
+			$guardIsSuperTypeOfTheirExprCache[$exprString] = $guardIsSuperTypeOfTheirExpr;
 			if (
 				!$guardIsSuperTypeOfTheirExpr->no()
 				// an object of both classes is possible, but not what the branches tell apart
@@ -534,7 +535,7 @@ final class ScopeOps
 				}
 				if ($provingRemainder !== $remainder) {
 					$remainder = $provingRemainder;
-					$guardIsSuperTypeOfTheirExpr = $remainder->isSuperTypeOf($theirHolder->getType());
+					unset($guardIsSuperTypeOfTheirExprCache[$exprString]);
 				}
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
@@ -542,7 +543,6 @@ final class ScopeOps
 				// the merged scope already guarantees it
 				continue;
 			}
-			$guardIsSuperTypeOfTheirExprCache[$exprString] = $guardIsSuperTypeOfTheirExpr;
 
 			$typeGuards[$exprString] = $remainder === $holder->getType()
 				? $holder
@@ -719,7 +719,7 @@ final class ScopeOps
 		$members = $guardType->getTypes();
 		$provingMembers = [];
 		foreach ($members as $member) {
-			if (!$member->isConstantArray()->yes() && !$member->isSuperTypeOf($theirType)->no()) {
+			if (!$member->isConstantArray()->yes() && !TypeCombinator::intersect($member, $theirType) instanceof NeverType) {
 				continue;
 			}
 			$provingMembers[] = $member;

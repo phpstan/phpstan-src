@@ -696,6 +696,14 @@ class DefinedVariableRuleTest extends RuleTestCase
 				'Variable $x might not be defined.',
 				121,
 			],
+			[
+				'Variable $x might not be defined.',
+				135,
+			],
+			[
+				'Variable $x might not be defined.',
+				152,
+			],
 		]);
 	}
 

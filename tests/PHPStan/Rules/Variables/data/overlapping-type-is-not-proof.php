@@ -122,4 +122,35 @@ class Foo
 		}
 	}
 
+	/** @param array<int, string|object> $b */
+	public function callableOrArray(?callable $a, array $b, bool $c): void
+	{
+		if ($c) {
+			$v = $a;
+			$x = 1;
+		} else {
+			$v = $b;
+		}
+		if (is_callable($v)) {
+			echo $x;
+		}
+		if ($v === null) {
+			echo $x;
+		}
+	}
+
+	/** @param array<int, string|object> $b */
+	public function onlyCallableOrArray(callable $a, array $b, bool $c): void
+	{
+		if ($c) {
+			$v = $a;
+			$x = 1;
+		} else {
+			$v = $b;
+		}
+		if (is_callable($v)) {
+			echo $x;
+		}
+	}
+
 }

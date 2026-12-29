@@ -7,6 +7,7 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FloatType;
@@ -50,6 +51,13 @@ final class StrvalFamilyFunctionReturnTypeExtension implements DynamicFunctionRe
 			case 'strval':
 				return $argType->toString();
 			case 'intval':
+				if (isset($args[1]) && !$argType->isString()->no()) {
+					$baseType = $scope->getType($args[1]->value);
+					if (!$baseType instanceof ConstantIntegerType || $baseType->getValue() !== 10) {
+						return new IntegerType();
+					}
+				}
+
 				$type = $argType->toInteger();
 				return $type instanceof ErrorType ? new IntegerType() : $type;
 			case 'boolval':

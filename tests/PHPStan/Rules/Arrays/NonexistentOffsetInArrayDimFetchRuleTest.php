@@ -1447,6 +1447,21 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15906.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16090(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16090.php'], [
+			[
+				'Offset \'a\' does not exist on array{b: Bug16090\\Foo}.',
+				18,
+			],
+			[
+				'Offset \'a\' does not exist on array{b: Bug16090\\Foo}.',
+				24,
+			],
+		]);
+	}
+
 	public function testBug15870(): void
 	{
 		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-15870.php'], [

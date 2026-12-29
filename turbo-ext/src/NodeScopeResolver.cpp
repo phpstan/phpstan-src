@@ -1614,10 +1614,20 @@ private:
 			bool is;
 			if (UNEXPECTED(!isInstance(exprObject, PT_CLASS_PROPERTY_FETCH, is))) return zv::Val();
 			if (!is && UNEXPECTED(!isInstance(exprObject, PT_CLASS_NULLSAFE_PROPERTY_FETCH, is))) return zv::Val();
-			if (!is && UNEXPECTED(!isInstance(exprObject, PT_CLASS_NULLSAFE_METHOD_CALL, is))) return zv::Val();
+			bool isNullsafeMethodCall = false;
+			if (!is && UNEXPECTED(!isInstance(exprObject, PT_CLASS_NULLSAFE_METHOD_CALL, isNullsafeMethodCall))) return zv::Val();
 			if (is) {
 				next = nodeProperty(pt_nsr_var_site, exprObject, PT_LC("var"));
 				if (UNEXPECTED(next == NULL)) return zv::Val();
+			} else if (isNullsafeMethodCall) {
+				/* only a Variable receiver, like the PHP twin */
+				zval *var = nodeProperty(pt_nsr_var_site, exprObject, PT_LC("var"));
+				if (UNEXPECTED(var == NULL)) return zv::Val();
+				bool isVariable;
+				if (UNEXPECTED(!isInstanceValue(var, PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+				if (isVariable) {
+					next = var;
+				}
 			} else {
 				if (UNEXPECTED(!isInstance(exprObject, PT_CLASS_STATIC_PROPERTY_FETCH, is))) return zv::Val();
 				if (is) {

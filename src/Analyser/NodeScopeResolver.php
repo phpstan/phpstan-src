@@ -516,8 +516,13 @@ class NodeScopeResolver
 
 		if ($expr instanceof ArrayDimFetch) {
 			$scope = $this->lookForExpressionCallback($scope, $expr->var, $callback);
-		} elseif ($expr instanceof PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch || $expr instanceof Expr\NullsafeMethodCall) {
+		} elseif ($expr instanceof PropertyFetch || $expr instanceof Expr\NullsafePropertyFetch) {
 			$scope = $this->lookForExpressionCallback($scope, $expr->var, $callback);
+		} elseif ($expr instanceof Expr\NullsafeMethodCall) {
+			// PHP skips the warning only for a variable the method is called on directly: $a?->b() ?? 'x', not $a['k']?->b() ?? 'x'
+			if ($expr->var instanceof Variable) {
+				$scope = $this->lookForExpressionCallback($scope, $expr->var, $callback);
+			}
 		} elseif ($expr instanceof StaticPropertyFetch && $expr->class instanceof Expr) {
 			$scope = $this->lookForExpressionCallback($scope, $expr->class, $callback);
 		} elseif ($expr instanceof List_) {

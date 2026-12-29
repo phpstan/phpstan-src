@@ -1156,6 +1156,23 @@ class DefinedVariableRuleWithoutLoopPollutionTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-8360.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testBug16090(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/bug-16090.php'], [
+			[
+				'Variable $c might not be defined.',
+				41,
+			],
+			[
+				'Variable $d might not be defined.',
+				50,
+			],
+		]);
+	}
+
 	public function testYieldKeyThrowPoint(): void
 	{
 		$this->cliArgumentsVariablesRegistered = true;

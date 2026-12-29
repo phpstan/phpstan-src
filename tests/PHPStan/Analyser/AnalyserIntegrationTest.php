@@ -616,9 +616,12 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 	{
 		// crash
 		$errors = $this->runAnalyse(__DIR__ . '/data/bug-6300.php');
-		$this->assertCount(1, $errors);
+		$this->assertCount(2, $errors);
 		$this->assertSame('Call to an undefined method Bug6300\Bar::get().', $errors[0]->getMessage());
 		$this->assertSame(27, $errors[0]->getLine());
+
+		$this->assertSame('Access to an undefined property Bug6300\Bar::$fooProp.', $errors[1]->getMessage());
+		$this->assertSame(28, $errors[1]->getLine());
 	}
 
 	public function testBug6466(): void

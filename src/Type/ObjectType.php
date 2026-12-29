@@ -239,8 +239,11 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		$classHasProperty = RecursionGuard::run($this, static fn (): bool => $classReflection->hasProperty($propertyName));
-		if ($classHasProperty === true || $classHasProperty instanceof ErrorType) {
+		if ($classHasProperty === true) {
 			return TrinaryLogic::createYes();
+		}
+		if ($classHasProperty instanceof ErrorType) {
+			return TrinaryLogic::createMaybe();
 		}
 
 		if ($classReflection->allowsDynamicProperties()) {
@@ -345,8 +348,11 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		$classHasProperty = RecursionGuard::run($this, static fn (): bool => $classReflection->hasInstanceProperty($propertyName));
-		if ($classHasProperty === true || $classHasProperty instanceof ErrorType) {
+		if ($classHasProperty === true) {
 			return TrinaryLogic::createYes();
+		}
+		if ($classHasProperty instanceof ErrorType) {
+			return TrinaryLogic::createMaybe();
 		}
 
 		if ($classReflection->allowsDynamicProperties()) {
@@ -451,8 +457,11 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		$classHasProperty = RecursionGuard::run($this, static fn (): bool => $classReflection->hasStaticProperty($propertyName));
-		if ($classHasProperty === true || $classHasProperty instanceof ErrorType) {
+		if ($classHasProperty === true) {
 			return TrinaryLogic::createYes();
+		}
+		if ($classHasProperty instanceof ErrorType) {
+			return TrinaryLogic::createMaybe();
 		}
 
 		if (!$classReflection->isFinal()) {

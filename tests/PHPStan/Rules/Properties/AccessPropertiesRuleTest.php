@@ -1439,4 +1439,44 @@ class AccessPropertiesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16112(): void
+	{
+		$tipText = 'Learn more: <fg=cyan>https://phpstan.org/blog/solving-phpstan-access-to-undefined-property</>';
+		$this->checkThisOnly = false;
+		$this->checkUnionTypes = true;
+		$this->checkDynamicProperties = false;
+		$this->analyse([__DIR__ . '/data/bug-16112.php'], [
+			[
+				'Access to an undefined property Bug16112\Post::$nope.',
+				63,
+				$tipText,
+			],
+			[
+				'Access to an undefined property Bug16112\Direct::$nope.',
+				64,
+				$tipText,
+			],
+			[
+				'Access to an undefined property Bug16112\A::$nope.',
+				65,
+				$tipText,
+			],
+			[
+				'Access to an undefined property Bug16112\WithoutMixin::$nope.',
+				66,
+				$tipText,
+			],
+			[
+				'Access to an undefined property Bug16112\Dynamic::$nope.',
+				67,
+				$tipText,
+			],
+			[
+				'Access to an undefined property Bug16112\OtherMixin::$nope.',
+				68,
+				$tipText,
+			],
+		]);
+	}
+
 }

@@ -420,6 +420,40 @@ class Foo
 		$this->a = 3;
 	}
 
+	/** @param array<\Stringable>|null $objects */
+	public function maybeArrayOfObjects(?array $objects): void
+	{
+		$this->b = 'a';
+		$this->b = implode(',', $objects);
+	}
+
+	/**
+	 * @param callable-string $callback
+	 * @param array<int> $x
+	 */
+	public function callbackName(string $callback, array $x): void
+	{
+		$this->c = [];
+		$this->c = array_map($callback, $x);
+	}
+
+	public function maybeObjectToString(Guard|string $x): void
+	{
+		$this->a = 1;
+		echo "a$x";
+		$this->a = 2;
+	}
+
+	/** @param array<int>|VoidIterator $x */
+	public function iterateMaybeObject(array|VoidIterator $x): void
+	{
+		$this->a = 1;
+		foreach ($x as $y) {
+			echo $y;
+		}
+		$this->a = 2;
+	}
+
 	private function doSomething(): void
 	{
 	}
@@ -427,6 +461,14 @@ class Foo
 }
 
 class Guard { public function __destruct() { echo 'x'; } }
+/** @implements \IteratorAggregate<int, int> */
+class VoidIterator implements \IteratorAggregate {
+	/**
+	 * @return \Iterator<int, int>
+	 * @throws void
+	 */
+	public function getIterator(): \Iterator { return new \ArrayIterator([1]); }
+}
 /** @property int $foo */
 class Magic implements \ArrayAccess {
 	public function __isset(string $n): bool { return true; }

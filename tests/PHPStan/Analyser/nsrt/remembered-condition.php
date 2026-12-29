@@ -100,6 +100,15 @@ class Foo
 		}
 	}
 
+	public function nestedSuperglobalOffset(): void
+	{
+		if ($_SESSION['user']['name'] === 'x') {
+			assertType("'x'", $_SESSION['user']['name']);
+			$this->impure();
+			assertType('mixed', $_SESSION['user']['name']);
+		}
+	}
+
 	public function notSuperglobal(string $_SESSIONS): void
 	{
 		if ($_SESSIONS == 'x') {

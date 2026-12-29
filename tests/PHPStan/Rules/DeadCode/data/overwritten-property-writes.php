@@ -410,6 +410,16 @@ class Foo
 		$this->a = match ($this->b) { 'a' => 1, default => 2 };
 	}
 
+	/** @param array<string, int>|\ArrayAccess<string, int> $maybeObject */
+	public function unsetOffset(array|\ArrayAccess $maybeObject, array $array): void
+	{
+		$this->a = 1;
+		unset($maybeObject['x']);
+		$this->a = 2;
+		unset($array['x']);
+		$this->a = 3;
+	}
+
 	private function doSomething(): void
 	{
 	}

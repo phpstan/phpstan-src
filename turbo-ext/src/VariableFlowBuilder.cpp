@@ -575,11 +575,7 @@ public:
 		if (UNEXPECTED(write.isUndef())) return zv::Val();
 		zv::Val flow = pt_variable_flow_write(write.raw(), NULL);
 		if (UNEXPECTED(flow.isUndef())) return zv::Val();
-		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), target);
-		if (UNEXPECTED(tracked < 0)) return zv::Val();
-		zv::Val type = tracked == PT_TRI_YES
-			? pt_mutating_scope_get_tracked_expression_type(Z_OBJ_P(scope), Z_OBJ_P(target))
-			: pt_extended_property_reflection_call(property.raw(), PT_PROP_GET_READABLE_TYPE);
+		zv::Val type = pt_mutating_scope_get_state_type(Z_OBJ_P(scope), Z_OBJ_P(target));
 		if (UNEXPECTED(type.isUndef())) return zv::Val();
 		bool destructible;
 		if (UNEXPECTED(!holdsDestructibleObject(type.raw(), destructible))) return zv::Val();

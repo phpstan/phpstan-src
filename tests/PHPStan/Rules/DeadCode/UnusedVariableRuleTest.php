@@ -542,11 +542,12 @@ class UnusedVariableRuleTest extends RuleTestCase
 			['Value assigned to property OverwrittenPropertyWrites\Foo::$b is never read before being overwritten.', 393],
 			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 396],
 			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 409],
-			['Value assigned to property OverwrittenPropertyWrites\UsesT::$inTrait is never read before being overwritten.', 435],
-			['Value assigned to property OverwrittenPropertyWrites\UsesTPublic::$inTrait is never read before being overwritten.', 435],
-			['Value assigned to static property OverwrittenPropertyWrites\UsesT::$sInTrait is never read before being overwritten.', 436],
-			['Value assigned to static property OverwrittenPropertyWrites\UsesTPublic::$sInTrait is never read before being overwritten.', 436],
-			['Value assigned to property OverwrittenPropertyWrites\UsesT::$usesT is never read before being overwritten.', 441],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 418],
+			['Value assigned to property OverwrittenPropertyWrites\UsesT::$inTrait is never read before being overwritten.', 445],
+			['Value assigned to property OverwrittenPropertyWrites\UsesTPublic::$inTrait is never read before being overwritten.', 445],
+			['Value assigned to static property OverwrittenPropertyWrites\UsesT::$sInTrait is never read before being overwritten.', 446],
+			['Value assigned to static property OverwrittenPropertyWrites\UsesTPublic::$sInTrait is never read before being overwritten.', 446],
+			['Value assigned to property OverwrittenPropertyWrites\UsesT::$usesT is never read before being overwritten.', 451],
 		]);
 	}
 

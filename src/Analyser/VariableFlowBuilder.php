@@ -278,8 +278,7 @@ final class VariableFlowBuilder
 			return null;
 		}
 		$flow = VariableFlow::write(new VariableWrite($name, $target, spl_object_id($target), $kind));
-		$type = $scope->hasExpressionType($target)->yes() ? $scope->getTrackedExpressionType($target) : $property->getReadableType();
-		if (self::holdsDestructibleObject($type)) {
+		if (self::holdsDestructibleObject($scope->getStateType($target))) {
 			// the destructor observes the value, see targetWrite()
 			return VariableFlow::sequence($flow, VariableFlow::read($name));
 		}

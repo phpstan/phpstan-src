@@ -69,3 +69,21 @@ final class UsesFooTrait
 {
 	use FooTrait;
 }
+
+// The functions need a file without other top-level statements.
+#[Attr(static function (string $class): void {
+	/** @var class-string<Foo> $class */
+	assertType('class-string<Bug16116\Foo>', $class);
+})]
+function foo(): void
+{
+}
+
+function bar(
+	Closure $closure = static function (string $class): void {
+		/** @var class-string<Foo> $class */
+		assertType('class-string<Bug16116\Foo>', $class);
+	},
+): void
+{
+}

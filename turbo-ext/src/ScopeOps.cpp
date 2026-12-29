@@ -958,6 +958,17 @@ public:
 
 		zv::Val members = pt_union_type_get_types(Z_OBJ_P(guardType));
 		if (UNEXPECTED(members.isUndef())) return zv::Val();
+		bool theirIsUnion;
+		if (UNEXPECTED(!isNonTemplateUnion(theirType, &theirIsUnion))) return zv::Val();
+		zv::Val theirMembers;
+		if (theirIsUnion) {
+			theirMembers = pt_union_type_get_types(Z_OBJ_P(theirType));
+			if (UNEXPECTED(theirMembers.isUndef())) return zv::Val();
+		} else {
+			zv::Arr single = zv::Arr::create(1);
+			single.push(zv::Ref(theirType));
+			theirMembers = zv::Val(std::move(single));
+		}
 		zv::Arr provingMembers = zv::Arr::create(4);
 		uint32_t memberCount = 0;
 		for (auto entry : zv::ArrRef(members.raw())) {
@@ -966,10 +977,17 @@ public:
 			bool memberIsConstantArray;
 			if (UNEXPECTED(!isConstantArrayYes(member, &memberIsConstantArray))) return zv::Val();
 			if (!memberIsConstantArray) {
-				zv::Args intersectArgs{member, theirType};
-				zv::Val common = pt_type_combinator_intersect(2, intersectArgs);
-				if (UNEXPECTED(common.isUndef())) return zv::Val();
-				if (!common.ref().instanceOf(pt_ce_never_type)) continue;
+				bool overlaps = false;
+				for (auto theirEntry : zv::ArrRef(theirMembers.raw())) {
+					zv::Args intersectArgs{member, theirEntry.value().deref().raw()};
+					zv::Val common = pt_type_combinator_intersect(2, intersectArgs);
+					if (UNEXPECTED(common.isUndef())) return zv::Val();
+					if (!common.ref().instanceOf(pt_ce_never_type)) {
+						overlaps = true;
+						break;
+					}
+				}
+				if (overlaps) continue;
 			}
 			provingMembers.push(zv::Ref(member));
 		}

@@ -721,10 +721,15 @@ final class ScopeOps
 		}
 
 		$members = $guardType->getTypes();
+		$theirMembers = $theirType instanceof UnionType && !$theirType instanceof TemplateType ? $theirType->getTypes() : [$theirType];
 		$provingMembers = [];
 		foreach ($members as $member) {
-			if (!$member->isConstantArray()->yes() && !TypeCombinator::intersect($member, $theirType) instanceof NeverType) {
-				continue;
+			if (!$member->isConstantArray()->yes()) {
+				foreach ($theirMembers as $theirMember) {
+					if (!TypeCombinator::intersect($member, $theirMember) instanceof NeverType) {
+						continue 2;
+					}
+				}
 			}
 			$provingMembers[] = $member;
 		}

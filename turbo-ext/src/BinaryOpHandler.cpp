@@ -908,6 +908,7 @@ public:
 		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
 		zv::Val rightType = nativeTypesPromoted ? pt_expression_result_get_native_type(rightResult) : pt_expression_result_get_type(rightResult);
 		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
+		if (leftType.ref().instanceOf(pt_ce_never_type) || rightType.ref().instanceOf(pt_ce_never_type)) return specifiedTypes;
 		bool narrowsExactly = isStrict;
 		if (!narrowsExactly) {
 			int leftIsInteger = trinaryYes(leftType.raw(), PT_OP_IS_INTEGER);

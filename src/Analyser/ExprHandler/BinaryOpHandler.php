@@ -48,6 +48,7 @@ use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -849,6 +850,9 @@ final class BinaryOpHandler implements ExprHandler
 		}
 		$leftType = $nativeTypesPromoted ? $leftResult->getNativeType() : $leftResult->getType();
 		$rightType = $nativeTypesPromoted ? $rightResult->getNativeType() : $rightResult->getType();
+		if ($leftType instanceof NeverType || $rightType instanceof NeverType) {
+			return $specifiedTypes;
+		}
 		if (
 			($isStrict || ($leftType->isInteger()->yes() && $rightType->isInteger()->yes()))
 			&& ($hasConstantOperand || count($leftType->getFiniteTypes()) === 1 || count($rightType->getFiniteTypes()) === 1)

@@ -59,6 +59,15 @@ final class VariableLivenessResolver
 	/** @var array<string, list<VariableAccessFlow>> */
 	private array $accesses = [];
 
+	/** @var array<string, list<VariableAccessFlow>> */
+	private array $propertyAccesses = [];
+
+	/** @var array<int, VariableWrite> */
+	private array $propertyWrites = [];
+
+	/** @var array<string, true> the read keys of code outside of the function, which can read every property */
+	private array $propertyReadKeys = [];
+
 	/** @var array<int, array<string, true>> */
 	private array $readKeys = [];
 
@@ -154,11 +163,21 @@ final class VariableLivenessResolver
 		}
 		$body = VariableFlow::sequence(...[...$imports, $flow]);
 		$self->collect($body);
-		if ($self->writes !== [] && !$self->opaque) {
-			$self->compileAccesses();
-			$self->liveBefore($body, [], new VariableFlowContext([]));
+		$self->selectPropertyWrites();
+		if (($self->writes !== [] || $self->propertyWrites !== []) && !$self->opaque) {
+			$self->compileAccesses($self->accesses);
+			$self->compileAccesses($self->propertyAccesses);
+			$self->liveBefore($body, $self->propertyReadKeys, new VariableFlowContext($self->propertyReadKeys, uncaught: $self->propertyReadKeys));
 			$self->resolveDependencies();
 			$self->resolveCoverage();
+		}
+
+		$overwrittenPropertyWrites = [];
+		foreach ($self->propertyWrites as $id => $write) {
+			if (!isset($self->overwrittenIds[$id]) || isset($self->observedIds[$id])) {
+				continue;
+			}
+			$overwrittenPropertyWrites[] = $write;
 		}
 
 		$observingAccessCounts = [];
@@ -171,12 +190,16 @@ final class VariableLivenessResolver
 			}
 		}
 
-		return new VariableWritesNode($function, array_values($self->writes), $self->observedIds + $self->readIds, $self->readIds, $self->coveredIds, $self->overwrittenIds, $self->readNames, $self->redundantTypes, $self->mentionedNames, $self->escapedNames, $self->variableOverwritingLoops, $self->opaque, $self->allNamesMentioned, $observingAccessCounts);
+		return new VariableWritesNode($function, array_values($self->writes), $self->observedIds + $self->readIds, $self->readIds, $self->coveredIds, $self->overwrittenIds, $self->readNames, $self->redundantTypes, $self->mentionedNames, $self->escapedNames, $self->variableOverwritingLoops, $self->opaque, $self->allNamesMentioned, $observingAccessCounts, $overwrittenPropertyWrites);
 	}
 
 	private function collect(?VariableFlow $flow): void
 	{
 		if ($flow === null || $flow instanceof VariableInputFlow) {
+			return;
+		}
+		if ($flow instanceof VariableAccessFlow && VariableFlowBuilder::isPropertyName($flow->name)) {
+			$this->propertyAccesses[$flow->name][] = $flow;
 			return;
 		}
 		if ($flow instanceof VariableAccessFlow && $flow->name !== 'this' && !in_array($flow->name, Scope::SUPERGLOBAL_VARIABLES, true)) {
@@ -239,6 +262,32 @@ final class VariableLivenessResolver
 		}
 		foreach ($flow->catches as [, $catch]) {
 			$this->collect($catch);
+		}
+	}
+
+	/**
+	 * Only a property written at two places can be overwritten here. One that
+	 * a reference was made to can be read through it.
+	 */
+	private function selectPropertyWrites(): void
+	{
+		foreach ($this->propertyAccesses as $name => $accesses) {
+			$writes = [];
+			foreach ($accesses as $access) {
+				if ($access->kind === VariableFlow::ESCAPE) {
+					$writes = [];
+					break;
+				}
+				if ($access->write === null) {
+					continue;
+				}
+				$writes[$access->write->getId()] = $access->write;
+			}
+			if (count($writes) < 2) {
+				unset($this->propertyAccesses[$name]);
+				continue;
+			}
+			$this->propertyWrites += $writes;
 		}
 	}
 
@@ -336,7 +385,7 @@ final class VariableLivenessResolver
 		}
 		if ($flow->kind === VariableFlow::ARROW && $flow->arrow !== null) {
 			$outputs = $this->liveBefore($flow->children[1], [], new VariableFlowContext([]));
-			$names = $this->liveBefore($flow->children[0], $outputs, new VariableFlowContext($outputs, uncaught: $outputs));
+			$names = $this->liveBefore($flow->children[0], $outputs, new VariableFlowContext($outputs, uncaught: $outputs, resumesAfterThrow: true));
 			foreach ($flow->arrow->params as $param) {
 				if (!$param->var instanceof Node\Expr\Variable || !is_string($param->var->name)) {
 					continue;
@@ -370,7 +419,7 @@ final class VariableLivenessResolver
 			do {
 				$previousCount = count($head);
 				$update = $this->liveBefore($flow->children[2], $head, $context);
-				$loopContext = new VariableFlowContext($context->return, [$next, ...$context->breaks], [$update, ...$context->continues], $context->catches, $context->uncaught);
+				$loopContext = new VariableFlowContext($context->return, [$next, ...$context->breaks], [$update, ...$context->continues], $context->catches, $context->uncaught, $context->resumesAfterThrow);
 				$body = $this->liveBefore($flow->children[1], $update, $loopContext);
 				$afterCondition = $flow->canRepeat ? ($flow->canExit ? $body + $next : $body) : $next;
 				$head = $this->liveBefore($flow->children[0], $afterCondition, $context);
@@ -380,7 +429,7 @@ final class VariableLivenessResolver
 			return $flow->atLeastOnce ? $this->liveBefore($flow->children[0], $body, $context) : $head;
 		}
 		if ($flow->kind === VariableFlow::SWITCH) {
-			$switchContext = new VariableFlowContext($context->return, [$next, ...$context->breaks], [$next, ...$context->continues], $context->catches, $context->uncaught);
+			$switchContext = new VariableFlowContext($context->return, [$next, ...$context->breaks], [$next, ...$context->continues], $context->catches, $context->uncaught, $context->resumesAfterThrow);
 			$entries = [];
 			$caseNext = $next;
 			$unmatched = $flow->canExit ? $next : [];
@@ -413,10 +462,14 @@ final class VariableLivenessResolver
 			return $context->continues[$flow->level - 1] ?? [];
 		}
 		if ($flow->kind === VariableFlow::STOP) {
-			return [];
+			return $this->propertyReadKeys;
 		}
 		if ($flow->kind === VariableFlow::THROW) {
-			$names = $flow->canExit ? $next : [];
+			if (!$flow->readsProperties && !$context->resumesAfterThrow) {
+				return $next;
+			}
+			// code that can throw and continue is code outside of the function
+			$names = $flow->canExit ? $next + $this->propertyReadKeys : [];
 			if ($context->catches === []) {
 				return $names + $context->uncaught;
 			}
@@ -462,7 +515,7 @@ final class VariableLivenessResolver
 			foreach ($context->catches as [$type, $destination]) {
 				$outerCatches[] = [$type, $this->liveBefore($finally, $destination, $context)];
 			}
-			$catchContext = new VariableFlowContext($this->liveBefore($finally, $context->return, $context), $breaks, $continues, $outerCatches, $this->liveBefore($finally, $context->uncaught, $context));
+			$catchContext = new VariableFlowContext($this->liveBefore($finally, $context->return, $context), $breaks, $continues, $outerCatches, $this->liveBefore($finally, $context->uncaught, $context), true);
 			$catches = [];
 			$deadCatches = [];
 			foreach ($flow->catches as [$type, $catch]) {
@@ -474,16 +527,19 @@ final class VariableLivenessResolver
 				$catches[] = [$type, $destination];
 			}
 			if ($deadCatches === []) {
-				return $this->liveBefore($flow->children[0], $normal, new VariableFlowContext($catchContext->return, $breaks, $continues, [...$catches, ...$outerCatches], $catchContext->uncaught));
+				return $this->liveBefore($flow->children[0], $normal, new VariableFlowContext($catchContext->return, $breaks, $continues, [...$catches, ...$outerCatches], $catchContext->uncaught, true));
 			}
 
 			// a catch no throw point reaches counts as entered from anywhere in
 			// the try block: from its start, its end, and every throw in it
-			return $this->liveBefore($flow->children[0], $normal + $deadCatches, new VariableFlowContext($catchContext->return, $breaks, $continues, [[null, $deadCatches], ...$catches, ...$outerCatches], $catchContext->uncaught)) + $deadCatches;
+			return $this->liveBefore($flow->children[0], $normal + $deadCatches, new VariableFlowContext($catchContext->return, $breaks, $continues, [[null, $deadCatches], ...$catches, ...$outerCatches], $catchContext->uncaught, true)) + $deadCatches;
 		}
 		if ($flow->kind === VariableFlow::READ_ALL) {
 			$this->readNames += $this->mentionedNames;
-			return $next + $this->allReadKeys;
+			return $next + $this->allReadKeys + $this->propertyReadKeys;
+		}
+		if ($flow->kind === VariableFlow::READ_PROPERTIES) {
+			return $next + $this->propertyReadKeys;
 		}
 		return $next;
 	}
@@ -536,10 +592,14 @@ final class VariableLivenessResolver
 		return (is_int($offset) ? 'i:' : 's:') . $offset;
 	}
 
-	/** Compile each access once; loop iterations only union and remove its keys. */
-	private function compileAccesses(): void
+	/**
+	 * Compile each access once; loop iterations only union and remove its keys.
+	 *
+	 * @param array<string, list<VariableAccessFlow>> $accessesByName
+	 */
+	private function compileAccesses(array $accessesByName): void
 	{
-		foreach ($this->accesses as $name => $accesses) {
+		foreach ($accessesByName as $name => $accesses) {
 			$slots = ['container' => true, 'unknown' => true];
 			foreach ($accesses as $access) {
 				$offset = $access->write !== null ? $access->write->getOffset() : $access->offset;
@@ -576,6 +636,11 @@ final class VariableLivenessResolver
 					$this->allReadKeys[$key] = true;
 					$this->nameKeys[$name][$key] = true;
 				}
+			}
+			if (isset($this->propertyAccesses[$name])) {
+				$key = $name . "\0unknown\0" . 0;
+				$keysBySlot['unknown'][$key] = null;
+				$this->propertyReadKeys[$key] = true;
 			}
 			// the keys of every slot, shared by all writes of the whole variable
 			// instead of copied into each of them

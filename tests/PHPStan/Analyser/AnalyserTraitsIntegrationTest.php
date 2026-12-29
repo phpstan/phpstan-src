@@ -143,20 +143,23 @@ class AnalyserTraitsIntegrationTest extends PHPStanTestCase
 	public function testWrongPropertyType(): void
 	{
 		$errors = $this->runAnalyse([__DIR__ . '/traits/wrongProperty/Foo.php']);
-		$this->assertCount(2, $errors);
-		$this->assertSame(15, $errors[0]->getLine());
-		$this->assertSame(
-			$this->fileHelper->normalizePath(__DIR__ . '/traits/wrongProperty/Foo.php'),
-			$errors[0]->getFile(),
-		);
-		$this->assertSame('Property TraitsWrongProperty\Foo::$id (int) does not accept string.', $errors[0]->getMessage());
+		$this->assertCount(3, $errors);
+		$this->assertSame(14, $errors[0]->getLine());
+		$this->assertSame('Value assigned to property TraitsWrongProperty\Foo::$id is never read before being overwritten.', $errors[0]->getMessage());
 
-		$this->assertSame(17, $errors[1]->getLine());
+		$this->assertSame(15, $errors[1]->getLine());
 		$this->assertSame(
 			$this->fileHelper->normalizePath(__DIR__ . '/traits/wrongProperty/Foo.php'),
 			$errors[1]->getFile(),
 		);
-		$this->assertSame('Property TraitsWrongProperty\Foo::$bar (Ipsum) does not accept int.', $errors[1]->getMessage());
+		$this->assertSame('Property TraitsWrongProperty\Foo::$id (int) does not accept string.', $errors[1]->getMessage());
+
+		$this->assertSame(17, $errors[2]->getLine());
+		$this->assertSame(
+			$this->fileHelper->normalizePath(__DIR__ . '/traits/wrongProperty/Foo.php'),
+			$errors[2]->getFile(),
+		);
+		$this->assertSame('Property TraitsWrongProperty\Foo::$bar (Ipsum) does not accept int.', $errors[2]->getMessage());
 	}
 
 	public function testReturnThis(): void

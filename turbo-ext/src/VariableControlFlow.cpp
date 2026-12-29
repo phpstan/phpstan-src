@@ -30,7 +30,7 @@ public:
 	explicit VariableControlFlow(zend_object *self) : self(self) {}
 
 	/* __construct(string $kind, public readonly array $children = [], ...,
-	 * public readonly array $ownWrites = []): the promoted assignments in
+	 * public readonly bool $readsProperties = true): the promoted assignments in
 	 * declaration order, then parent::__construct($kind); false = pending
 	 * exception (a repeated construction modifies a readonly property) */
 	[[nodiscard]] bool construct(zend_string *kind, const pt_variable_control_flow_args &a) const
@@ -60,6 +60,8 @@ public:
 		if (UNEXPECTED(!init(slots::stmt, orNull(a.stmt), "stmt"))) return false;
 		if (UNEXPECTED(!init(slots::bindings, arrayOrEmpty(a.bindings, value), "bindings"))) return false;
 		if (UNEXPECTED(!init(slots::ownWrites, arrayOrEmpty(a.ownWrites, value), "ownWrites"))) return false;
+		ZVAL_BOOL(&value, a.readsProperties);
+		if (UNEXPECTED(!init(slots::readsProperties, &value, "readsProperties"))) return false;
 		ZVAL_STR(&value, kind);
 		return pt_variable_flow_init_readonly(self, ptdecl::VariableFlow::slot::kind, &value, pt_ce_variable_flow, "kind");
 	}
@@ -98,6 +100,8 @@ public:
 		pt_write_slot(obj, slots::stmt, orNull(a.stmt));
 		pt_write_slot(obj, slots::bindings, arrayOrEmpty(a.bindings, value));
 		pt_write_slot(obj, slots::ownWrites, arrayOrEmpty(a.ownWrites, value));
+		ZVAL_BOOL(&value, a.readsProperties);
+		pt_write_slot(obj, slots::readsProperties, &value);
 		return zv::Val::adopt(object);
 	}
 
@@ -149,7 +153,7 @@ PT_MINIT_REGISTRATION(pt_register_variable_control_flow)
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_string *kind;
 		pt_variable_control_flow_args a;
-		ZEND_PARSE_PARAMETERS_START(1, 15)
+		ZEND_PARSE_PARAMETERS_START(1, 16)
 			Z_PARAM_STR(kind)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_ARRAY(a.children)
@@ -166,6 +170,7 @@ PT_MINIT_REGISTRATION(pt_register_variable_control_flow)
 			Z_PARAM_OBJECT_OR_NULL(a.stmt)
 			Z_PARAM_ARRAY(a.bindings)
 			Z_PARAM_ARRAY(a.ownWrites)
+			Z_PARAM_BOOL(a.readsProperties)
 		ZEND_PARSE_PARAMETERS_END();
 		if (UNEXPECTED(!VariableControlFlow(Z_OBJ_P(ZEND_THIS)).construct(kind, a))) RETURN_THROWS();
 	});

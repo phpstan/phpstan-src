@@ -132,7 +132,7 @@ final class StaticPropertyFetchHandler implements ExprHandler
 				$nameResult !== null && $mayShortCircuit
 					? VariableFlow::choice($nameResult->getVariableFlow(), null)
 					: $nameResult?->getVariableFlow(),
-				VariableFlowBuilder::throws($expr, $throwPoints),
+				VariableFlowBuilder::effects($expr, $throwPoints, false),
 			),
 			hasYield: $hasYield,
 			isAlwaysTerminating: $isAlwaysTerminating,

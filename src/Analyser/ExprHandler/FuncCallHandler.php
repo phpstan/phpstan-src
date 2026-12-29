@@ -600,7 +600,7 @@ final class FuncCallHandler implements ExprHandler
 			$nameResult?->getVariableFlow(),
 			VariableFlowBuilder::arguments($expr, $argsResult, $storage),
 			self::getCallVariableFlow($functionReflection?->getName(), $normalizedExpr, $argsResult, $scope),
-			VariableFlowBuilder::throws($expr, $throwPoints),
+			VariableFlowBuilder::effects($expr, $throwPoints, !$scope->isInClass() || !self::isPureBuiltin($functionReflection, $normalizedExpr, $argsResult)),
 			$byRefFlow,
 			$isAlwaysTerminating ? VariableFlow::exit(VariableFlow::STOP) : null,
 		);
@@ -1306,6 +1306,45 @@ final class FuncCallHandler implements ExprHandler
 			}
 		}
 		return VariableFlow::sequence(...$reads);
+	}
+
+	/** Whether the function runs no other code: it has no side effects, so it takes no callback, and is given no object. */
+	private static function isPureBuiltin(?FunctionReflection $functionReflection, Expr\FuncCall $call, ArgsResult $args): bool
+	{
+		if ($functionReflection === null || !$functionReflection->isBuiltin() || !$functionReflection->hasSideEffects()->no()) {
+			return false;
+		}
+		foreach ($call->getArgs() as $arg) {
+			$argResult = $args->findArgResult($arg->value);
+			if ($argResult !== null && self::holdsObject($argResult->getType())) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param list<Type> $outerArrays the arrays the type is the value of, the values of
+	 *                                a recursive type are the type again and add nothing
+	 */
+	private static function holdsObject(Type $type, array $outerArrays = []): bool
+	{
+		if (!$type->isObject()->no()) {
+			return true;
+		}
+		if ($type->isIterable()->no()) {
+			return false;
+		}
+		foreach ($outerArrays as $outerArray) {
+			if ($outerArray->equals($type)) {
+				return false;
+			}
+		}
+
+		$outerArrays[] = $type;
+
+		return self::holdsObject($type->getIterableValueType(), $outerArrays);
 	}
 
 	/** @return list<string>|null */

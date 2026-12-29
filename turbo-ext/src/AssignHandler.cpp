@@ -1383,8 +1383,20 @@ public:
 				}
 			}
 			AH_VAL(targetWriteFlow, pt_variable_flow_builder_target_write(exprVar, PT_AH_KIND_ASSIGN, scope.raw(), storage, redundantType.raw()));
-			zv::Args flows{targetReadFlow.raw(), assignedFlow.raw(), inputsFlow.raw(), targetWriteFlow.raw()};
-			AH_SET(variableFlow, pt_variable_flow_sequence(4, flows));
+			// the write itself throws or runs code: a set hook, __set(), offsetSet(), a type that does not accept the value
+			zv::Val writeEffectsFlow = ahNull();
+			{
+				AH_VAL(resultPoints, ahResultThrowPoints(result.raw()));
+				zv::Val targetPointsHold;
+				zval *targetPoints = pt_prepared_assign_target_throw_points(walk.target.raw(), targetPointsHold);
+				AH_OK(targetPoints != NULL);
+				AH_VAL(assignedPoints, ahResultThrowPoints(assignedExprResult.raw()));
+				if (zend_hash_num_elements(Z_ARRVAL_P(resultPoints.raw())) > zend_hash_num_elements(Z_ARRVAL_P(targetPoints)) + zend_hash_num_elements(Z_ARRVAL_P(assignedPoints.raw()))) {
+					AH_SET(writeEffectsFlow, pt_variable_flow_all_read_properties());
+				}
+			}
+			zv::Args flows{targetReadFlow.raw(), assignedFlow.raw(), inputsFlow.raw(), writeEffectsFlow.raw(), targetWriteFlow.raw()};
+			AH_SET(variableFlow, pt_variable_flow_sequence(5, flows));
 		}
 		if (isAssign && ahIs(exprExpr, PT_CLASS_ARRAY_EXPR) && hasArrayReference(exprExpr)) {
 			AH_VAL(escape, pt_variable_flow_builder_escape_root(exprVar));

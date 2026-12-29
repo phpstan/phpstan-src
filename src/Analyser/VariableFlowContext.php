@@ -14,6 +14,7 @@ final class VariableFlowContext
 	 * @param list<array<string, true>> $continues
 	 * @param list<array{Type|null, array<string, true>}> $catches
 	 * @param array<string, true> $uncaught
+	 * @param bool $resumesAfterThrow whether code of the function can run after a throw - a catch or a finally
 	 */
 	public function __construct(
 		public readonly array $return,
@@ -21,6 +22,7 @@ final class VariableFlowContext
 		public readonly array $continues = [],
 		public readonly array $catches = [],
 		public readonly array $uncaught = [],
+		public readonly bool $resumesAfterThrow = false,
 	)
 	{
 	}

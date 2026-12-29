@@ -61,6 +61,7 @@ final class EchoHandler implements StmtHandler
 			$toStringResult = $this->implicitToStringCallHelper->processImplicitToStringCall($echoExpr, $scope, $result);
 			$throwPoints = array_merge($throwPoints, $toStringResult->getThrowPoints());
 			$impurePoints = array_merge($impurePoints, $toStringResult->getImpurePoints());
+			$variableFlows[] = $toStringResult->getVariableFlow();
 			$scope = $result->getScope();
 			$hasYield = $hasYield || $result->hasYield();
 			$isAlwaysTerminating = $isAlwaysTerminating || $result->isAlwaysTerminating();

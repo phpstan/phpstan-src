@@ -46,6 +46,7 @@ enum pt_vf_kind
 	PT_VF_MENTION,
 	PT_VF_READ_ALL,
 	PT_VF_MENTION_ALL,
+	PT_VF_READ_PROPERTIES,
 	PT_VF_OPAQUE,
 	PT_VF_RETURN,
 	PT_VF_BREAK,
@@ -71,6 +72,7 @@ const struct { const char *constant; const char *value; } pt_vf_kinds[PT_VF_KIND
 	{ "MENTION", "mention" },
 	{ "READ_ALL", "readAll" },
 	{ "MENTION_ALL", "mentionAll" },
+	{ "READ_PROPERTIES", "readProperties" },
 	{ "OPAQUE", "opaque" },
 	{ "RETURN", "return" },
 	{ "BREAK", "break" },
@@ -375,12 +377,13 @@ public:
 	}
 
 	/* Mirrors throwing(). */
-	static zv::Val throwing(zval *type, bool canContinue, bool canContainAnyThrowable)
+	static zv::Val throwing(zval *type, bool canContinue, bool canContainAnyThrowable, bool readsProperties)
 	{
 		ControlFlowArgs a;
 		a.type = type;
 		a.canExit = canContinue;
 		a.canContainAnyThrowable = canContainAnyThrowable;
+		a.readsProperties = readsProperties;
 		return newControlFlow(PT_VF_THROW, a);
 	}
 
@@ -507,6 +510,11 @@ zv::Val pt_variable_flow_all_read_all()
 	return VariableFlow::all(pt_vf_kind_strings[PT_VF_READ_ALL]);
 }
 
+zv::Val pt_variable_flow_all_read_properties()
+{
+	return VariableFlow::all(pt_vf_kind_strings[PT_VF_READ_PROPERTIES]);
+}
+
 zv::Val pt_variable_flow_all_mention_all()
 {
 	return VariableFlow::all(pt_vf_kind_strings[PT_VF_MENTION_ALL]);
@@ -538,9 +546,9 @@ zv::Val pt_variable_flow_try_catch(zval *body, zval *catches, zval *finally)
 	return VariableFlow::tryCatch(body, catches, finally);
 }
 
-zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable)
+zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable, bool readsProperties)
 {
-	return VariableFlow::throwing(type, canContinue, canContainAnyThrowable);
+	return VariableFlow::throwing(type, canContinue, canContainAnyThrowable, readsProperties);
 }
 
 zv::Val pt_variable_flow_exit_stop()
@@ -722,9 +730,9 @@ PT_MINIT_REGISTRATION(pt_register_variable_flow)
 
 	cls.method(sigs::throwing, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *type;
-		bool canContinue, canContainAnyThrowable = false;
-		if (!zp::parse<zp::Obj, zp::Bool, zp::Opt<zp::Bool>>(execute_data, type, canContinue, canContainAnyThrowable)) RETURN_THROWS();
-		PT_VF_RETURN(VariableFlow::throwing(type, canContinue, canContainAnyThrowable));
+		bool canContinue, canContainAnyThrowable = false, readsProperties = true;
+		if (!zp::parse<zp::Obj, zp::Bool, zp::Opt<zp::Bool>, zp::Opt<zp::Bool>>(execute_data, type, canContinue, canContainAnyThrowable, readsProperties)) RETURN_THROWS();
+		PT_VF_RETURN(VariableFlow::throwing(type, canContinue, canContainAnyThrowable, readsProperties));
 	});
 
 	cls.method(sigs::loop, [](INTERNAL_FUNCTION_PARAMETERS) {

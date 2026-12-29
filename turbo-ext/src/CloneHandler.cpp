@@ -126,7 +126,12 @@ public:
 		zval *dependencies = pt_expression_result_dependencies(exprResult.raw(), dependenciesHold);
 		if (UNEXPECTED(dependencies == NULL)) return zv::Val();
 		pt_expression_result_args args(child.scope, scope, expr, child.hasYield, child.isAlwaysTerminating, child.throwPoints, child.impurePoints, typeCallback.raw(), specifyTypesCallback.raw());
-		args.withVariableFlow(child.variableFlow.raw()).withDependencies(dependencies);
+		zv::Val effectsFlow = pt_variable_flow_all_read_properties();
+		if (UNEXPECTED(effectsFlow.isUndef())) return zv::Val();
+		zv::Args flows{child.variableFlow.raw(), effectsFlow.raw()};
+		zv::Val variableFlow = pt_variable_flow_sequence(2, flows);
+		if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
+		args.withVariableFlow(variableFlow.raw()).withDependencies(dependencies);
 		return pt_expression_result_create(OBJ_PROP_NUM(self, slots::expressionResultFactory), args);
 	}
 

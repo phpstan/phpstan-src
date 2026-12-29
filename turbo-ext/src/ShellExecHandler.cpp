@@ -136,6 +136,11 @@ public:
 				zval *points = pt_expression_result_impure_points(toStringResult.raw(), hold);
 				if (UNEXPECTED(points == NULL || !ptse::mergeInto(impurePoints, points))) return zv::Val();
 			}
+			{
+				zv::Val toStringFlow = pt_expression_result_variable_flow(toStringResult.raw());
+				if (UNEXPECTED(toStringFlow.isUndef())) return zv::Val();
+				variableFlows.push(std::move(toStringFlow));
+			}
 
 			if (!isAlwaysTerminating && UNEXPECTED(!pt_expression_result_is_always_terminating(partResult.raw(), isAlwaysTerminating))) return zv::Val();
 			zv::Val nextHold;

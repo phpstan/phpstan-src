@@ -36,6 +36,10 @@ namespace {
 
 /* the twin's VariableWrite::KIND_LIST_ITEM */
 const zend_long PT_VFB_KIND_LIST_ITEM = 8;
+/* VariableWrite::KIND_FOREACH_KEY, KIND_FOREACH_VALUE, KIND_FOREACH_VALUE_WITH_KEY */
+const zend_long PT_VFB_KIND_FOREACH_KEY = 10;
+const zend_long PT_VFB_KIND_FOREACH_VALUE = 9;
+const zend_long PT_VFB_KIND_FOREACH_VALUE_WITH_KEY = 15;
 
 pt_method_site pt_vfb_get_variable_name_site;
 
@@ -153,8 +157,8 @@ namespace phpstanturbo {
 class VariableFlowBuilder
 {
 public:
-	/* Mirrors throws(). */
-	static zv::Val throws(zval *expr, HashTable *throwPoints)
+	/* Mirrors effects(). */
+	static zv::Val effects(zval *expr, HashTable *throwPoints, bool readsProperties)
 	{
 		NodeClasses classes;
 		if (UNEXPECTED(!classes.resolve())) return zv::Val();
@@ -186,7 +190,7 @@ public:
 		pt_init_strs();
 		zend_long exprStart = filePos(Z_OBJ_P(expr), pt_str_start_file_pos);
 		zend_long exprEnd = filePos(Z_OBJ_P(expr), pt_str_end_file_pos);
-		zv::Arr throws = zv::Arr::create(zend_hash_num_elements(throwPoints));
+		zv::Arr throws = zv::Arr::create(zend_hash_num_elements(throwPoints) + 1);
 		for (auto entry : zv::TableRef(throwPoints)) {
 			zv::Ref throwPoint = entry.value().deref();
 			if (UNEXPECTED(!throwPoint.isObject())) {
@@ -208,11 +212,78 @@ public:
 			if (UNEXPECTED(type == NULL)) return zv::Val();
 			bool canContainAnyThrowable;
 			if (UNEXPECTED(!pt_internal_throw_point_can_contain_any_throwable(throwPoint.raw(), canContainAnyThrowable))) return zv::Val();
-			zv::Val flow = pt_variable_flow_throwing(type, true, canContainAnyThrowable);
+			bool throwReadsProperties = readsProperties;
+			if (!throwReadsProperties && UNEXPECTED(!pt_internal_throw_point_is_explicit(throwPoint.raw(), throwReadsProperties))) return zv::Val();
+			zv::Val flow = pt_variable_flow_throwing(type, true, canContainAnyThrowable, throwReadsProperties);
 			if (UNEXPECTED(flow.isUndef())) return zv::Val();
 			throws.push(std::move(flow));
 		}
+		if (readsProperties) {
+			zv::Val flow = pt_variable_flow_all_read_properties();
+			if (UNEXPECTED(flow.isUndef())) return zv::Val();
+			throws.push(std::move(flow));
+		} else if (instanceof_function(Z_OBJCE_P(expr), classes.propertyFetch) || instanceof_function(Z_OBJCE_P(expr), classes.staticPropertyFetch)) {
+			zv::Val flow = propertyRead(expr);
+			if (UNEXPECTED(flow.isUndef())) return zv::Val();
+			throws.push(std::move(flow));
+		}
+
 		return pt_variable_flow_sequence_list(throws.table());
+	}
+
+	/* Mirrors isThis(); false = pending exception */
+	[[nodiscard]] static bool isThis(zval *expr, bool &out)
+	{
+		zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
+		if (UNEXPECTED(variableCe == NULL)) return false;
+		out = false;
+		if (!instanceof_function(Z_OBJCE_P(expr), variableCe)) return true;
+		zend_string *name = variableName(Z_OBJ_P(expr));
+		out = name != NULL && zend_string_equals_literal(name, "this");
+		return true;
+	}
+
+	/* Mirrors propertyRead(). */
+	static zv::Val propertyRead(zval *fetch)
+	{
+		zv::Str name;
+		if (UNEXPECTED(!propertyName(Z_OBJ_P(fetch), name))) return zv::Val();
+		return name.get() != NULL ? pt_variable_flow_read(name.get(), NULL, false, NULL) : pt_variable_flow_all_read_properties();
+	}
+
+	/* Mirrors propertyName(); $out stays NULL for null; false = pending exception */
+	[[nodiscard]] static bool propertyName(zend_object *fetch, zv::Str &out)
+	{
+		NodeClasses classes;
+		if (UNEXPECTED(!classes.resolve())) return false;
+		const char *prefix;
+		if (instanceof_function(fetch->ce, classes.propertyFetch) || instanceof_function(fetch->ce, classes.nullsafePropertyFetch)) {
+			prefix = "->";
+		} else if (instanceof_function(fetch->ce, classes.staticPropertyFetch)) {
+			prefix = "::";
+		} else {
+			return true;
+		}
+		bool error = false;
+		zend_string *name = fetchedName(fetch, error);
+		if (UNEXPECTED(error)) return false;
+		if (name == NULL) return true;
+		out = zv::Str::adopt(zend_string_concat2(prefix, 2, ZSTR_VAL(name), ZSTR_LEN(name)));
+		return true;
+	}
+
+	/* $fetch->name->name of an Identifier (borrowed), NULL for a dynamic name */
+	static zend_string *fetchedName(zend_object *fetch, bool &error)
+	{
+		zend_class_entry *identifierCe = pt_class(PT_CLASS_IDENTIFIER);
+		if (UNEXPECTED(identifierCe == NULL)) {
+			error = true;
+			return NULL;
+		}
+		zv::Ref name = nodeProp(fetch, PT_LC("name"));
+		if (!isA(name, identifierCe)) return NULL;
+		zv::Ref string = nodeProp(name.asObject(), PT_LC("name"));
+		return string.raw() != NULL && string.isString() ? string.asString() : NULL;
 	}
 
 	/* Mirrors arguments(). */
@@ -318,9 +389,9 @@ public:
 			return pt_variable_flow_sequence(2, argv);
 		}
 		if (instanceof_function(targetObj->ce, classes.propertyFetch) || instanceof_function(targetObj->ce, classes.nullsafePropertyFetch)) {
-			return childSequence(targetObj, PT_LC("var"), PT_LC("name"), storage);
+			return fetchSequence(target, PT_LC("var"), storage, read);
 		}
-		if (instanceof_function(targetObj->ce, classes.staticPropertyFetch)) return childSequence(targetObj, PT_LC("class"), PT_LC("name"), storage);
+		if (instanceof_function(targetObj->ce, classes.staticPropertyFetch)) return fetchSequence(target, PT_LC("class"), storage, read);
 		return child(target, storage);
 	}
 
@@ -431,6 +502,9 @@ public:
 			}
 			return pt_variable_flow_sequence_list(writes.table());
 		}
+		if (instanceof_function(targetObj->ce, classes.propertyFetch) || instanceof_function(targetObj->ce, classes.staticPropertyFetch)) {
+			return propertyWrite(target, instanceof_function(targetObj->ce, classes.staticPropertyFetch), kind, scope, storage);
+		}
 		zv::Val write = writeSite(target, kind, scope, storage);
 		if (UNEXPECTED(write.isUndef())) return zv::Val();
 		if (Z_TYPE_P(write.raw()) == IS_NULL) return zv::Val::null();
@@ -460,6 +534,112 @@ public:
 		return pt_variable_flow_sequence(2, argv);
 	}
 
+	/* Mirrors propertyWrite(). */
+	static zv::Val propertyWrite(zval *target, bool isStatic, zend_long kind, zval *scope, zval *storage)
+	{
+		zv::Val property;
+		if (UNEXPECTED(!findOwnProperty(target, isStatic, scope, property))) return zv::Val();
+		if (property.isUndef()) {
+			if (isStatic) return zv::Val::null();
+			zv::Ref var = nodeProp(Z_OBJ_P(target), PT_LC("var"));
+			if (UNEXPECTED(var.raw() == NULL || !var.isObject())) return zv::Val::null();
+			zv::Val varResult = pt_expression_result_storage_find(storage, var.raw());
+			if (UNEXPECTED(varResult.isUndef())) return zv::Val();
+			if (Z_TYPE_P(varResult.raw()) != IS_OBJECT) return zv::Val::null();
+			zv::Val objectType = pt_expression_result_get_type(varResult.raw());
+			if (UNEXPECTED(objectType.isUndef())) return zv::Val();
+			zv::Str set = zv::Str::adopt(zend_string_init(PT_LC("__set"), 0));
+			bool canCallSet;
+			if (UNEXPECTED(!canCallMagicMethod(objectType.raw(), set.get(), canCallSet))) return zv::Val();
+			return canCallSet ? pt_variable_flow_all_read_properties() : zv::Val::null();
+		}
+		zv::Str setHook = zv::Str::adopt(zend_string_init(PT_LC("set"), 0));
+		bool hasHook;
+		if (UNEXPECTED(!pt_extended_property_reflection_has_hook(property.raw(), setHook.get(), hasHook))) return zv::Val();
+		if (hasHook) return pt_variable_flow_all_read_properties();
+		zv::Str name;
+		if (UNEXPECTED(!propertyName(Z_OBJ_P(target), name))) return zv::Val();
+		if (name.get() == NULL) return zv::Val::null();
+		bool excluded;
+		if (UNEXPECTED(!pt_type_call_bool(Z_OBJ_P(property.raw()), PT_LC("isreadonly"), 0, NULL, excluded))) return zv::Val();
+		if (excluded) return zv::Val::null();
+		zv::Str getHook = zv::Str::adopt(zend_string_init(PT_LC("get"), 0));
+		if (UNEXPECTED(!pt_extended_property_reflection_has_hook(property.raw(), getHook.get(), hasHook))) return zv::Val();
+		if (hasHook || kind == PT_VFB_KIND_FOREACH_KEY || kind == PT_VFB_KIND_FOREACH_VALUE || kind == PT_VFB_KIND_FOREACH_VALUE_WITH_KEY) return zv::Val::null();
+		zv::Val write = newVariableWrite(name.get(), target, kind, false, NULL, true);
+		if (UNEXPECTED(write.isUndef())) return zv::Val();
+		zv::Val flow = pt_variable_flow_write(write.raw(), NULL);
+		if (UNEXPECTED(flow.isUndef())) return zv::Val();
+		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), target);
+		if (UNEXPECTED(tracked < 0)) return zv::Val();
+		zv::Val type = tracked == PT_TRI_YES
+			? pt_mutating_scope_get_tracked_expression_type(Z_OBJ_P(scope), Z_OBJ_P(target))
+			: pt_extended_property_reflection_call(property.raw(), PT_PROP_GET_READABLE_TYPE);
+		if (UNEXPECTED(type.isUndef())) return zv::Val();
+		bool destructible;
+		if (UNEXPECTED(!holdsDestructibleObject(type.raw(), destructible))) return zv::Val();
+		if (!destructible) return flow;
+		// the destructor observes the value, see targetWrite()
+		zv::Val read = pt_variable_flow_read(name.get(), NULL, false, NULL);
+		if (UNEXPECTED(read.isUndef())) return zv::Val();
+		zv::Args argv{flow.raw(), read.raw()};
+		return pt_variable_flow_sequence(2, argv);
+	}
+
+	/* Mirrors findOwnProperty(); $out stays UNDEF for null; false = pending exception */
+	[[nodiscard]] static bool findOwnProperty(zval *fetch, bool isStatic, zval *scope, zv::Val &out)
+	{
+		bool error = false;
+		zend_string *name = fetchedName(Z_OBJ_P(fetch), error);
+		if (UNEXPECTED(error)) return false;
+		if (name == NULL) return true;
+		if (isStatic) {
+			zend_class_entry *nameCe = pt_class(PT_CLASS_NAME);
+			if (UNEXPECTED(nameCe == NULL)) return false;
+			zv::Ref classNode = nodeProp(Z_OBJ_P(fetch), PT_LC("class"));
+			if (!isA(classNode, nameCe)) return true;
+			zv::Ref className = nodeProp(classNode.asObject(), PT_LC("name"));
+			if (className.raw() == NULL || !className.isString() || !zend_string_equals_literal_ci(className.asString(), "self")) return true;
+		} else {
+			zv::Ref var = nodeProp(Z_OBJ_P(fetch), PT_LC("var"));
+			bool isOwn = false;
+			if (var.raw() != NULL && var.isObject() && UNEXPECTED(!isThis(var.raw(), isOwn))) return false;
+			if (!isOwn) return true;
+		}
+		zv::Val classReflection = pt_mutating_scope_get_class_reflection(Z_OBJ_P(scope));
+		if (UNEXPECTED(classReflection.isUndef())) return false;
+		if (Z_TYPE_P(classReflection.raw()) != IS_OBJECT) return true;
+		bool hasProperty;
+		if (UNEXPECTED(!pt_class_reflection_has_native_property(Z_OBJ_P(classReflection.raw()), name, hasProperty))) return false;
+		if (!hasProperty) return true;
+		zv::Val property = pt_class_reflection_get_native_property(Z_OBJ_P(classReflection.raw()), name);
+		if (UNEXPECTED(property.isUndef())) return false;
+		bool answer;
+		if (UNEXPECTED(!pt_extended_property_reflection_bool(property.raw(), PT_PROP_IS_PRIVATE, answer))) return false;
+		if (!answer) return true;
+		if (UNEXPECTED(!pt_extended_property_reflection_bool(property.raw(), PT_PROP_IS_STATIC, answer))) return false;
+		if (answer != isStatic) return true;
+		zv::Val declaringClass = pt_extended_property_reflection_call(property.raw(), PT_PROP_GET_DECLARING_CLASS);
+		if (UNEXPECTED(declaringClass.isUndef())) return false;
+		zv::Val declaringName = pt_class_reflection_get_name(Z_OBJ_P(declaringClass.raw()));
+		if (UNEXPECTED(declaringName.isUndef())) return false;
+		zv::Val ownName = pt_class_reflection_get_name(Z_OBJ_P(classReflection.raw()));
+		if (UNEXPECTED(ownName.isUndef())) return false;
+		if (zend_is_identical(declaringName.raw(), ownName.raw())) {
+			out = std::move(property);
+		}
+		return true;
+	}
+
+	/* Mirrors canCallMagicMethod(); false = pending exception. */
+	[[nodiscard]] static bool canCallMagicMethod(zval *type, zend_string *methodName, bool &out)
+	{
+		bool isUnknownClass;
+		if (UNEXPECTED(!hasNativeMethod(type, methodName, out, isUnknownClass))) return false;
+		out = out || isUnknownClass;
+		return true;
+	}
+
 	/* Mirrors holdsDestructibleObject(); false = pending exception. */
 	[[nodiscard]] static bool holdsDestructibleObject(zval *type, bool &out)
 	{
@@ -471,6 +651,17 @@ public:
 		zend_long isObject = pt_type_call_trinary(Z_OBJ_P(type), PT_LC("isobject"), 0, NULL);
 		if (UNEXPECTED(isObject < 0)) return false;
 		if (isObject == PT_TRI_NO) return true;
+		zv::Str destruct = zv::Str::adopt(zend_string_init(PT_LC("__destruct"), 0));
+		bool isUnknownClass;
+		return hasNativeMethod(type, destruct.get(), out, isUnknownClass);
+	}
+
+	/* whether a class of TypeCombinator::removeNull($type)->getObjectClassReflections()
+	 * has the method, and whether there is no class; false = pending exception */
+	[[nodiscard]] static bool hasNativeMethod(zval *type, zend_string *methodName, bool &out, bool &isUnknownClass)
+	{
+		out = false;
+		isUnknownClass = true;
 		zv::Val withoutNull = pt_type_combinator_remove_null(type);
 		if (UNEXPECTED(withoutNull.isUndef())) return false;
 		if (UNEXPECTED(Z_TYPE_P(withoutNull.raw()) != IS_OBJECT)) {
@@ -480,18 +671,18 @@ public:
 		zv::Val reflections = pt_type_op(Z_OBJ_P(withoutNull.raw()), PT_OP_GET_OBJECT_CLASS_REFLECTIONS, 0, NULL);
 		if (UNEXPECTED(reflections.isUndef())) return false;
 		if (Z_TYPE_P(reflections.raw()) != IS_ARRAY) return true;
-		zval destructName;
-		ZVAL_STRINGL(&destructName, "__destruct", sizeof("__destruct") - 1);
-		zv::Val destructNameHold = zv::Val::adopt(destructName);
+		isUnknownClass = zend_hash_num_elements(Z_ARRVAL_P(reflections.raw())) == 0;
+		zval methodNameValue;
+		ZVAL_STR(&methodNameValue, methodName);
 		for (auto entry : zv::TableRef(Z_ARRVAL_P(reflections.raw()))) {
 			zv::Ref classReflection = entry.value().deref();
 			if (UNEXPECTED(!classReflection.isObject())) {
 				zend_type_error("phpstan_turbo: expected a ClassReflection");
 				return false;
 			}
-			bool hasDestructor;
-			if (UNEXPECTED(!pt_type_call_bool(classReflection.asObject(), PT_LC("hasnativemethod"), 1, destructNameHold.raw(), hasDestructor))) return false;
-			if (hasDestructor) {
+			bool hasMethod;
+			if (UNEXPECTED(!pt_type_call_bool(classReflection.asObject(), PT_LC("hasnativemethod"), 1, &methodNameValue, hasMethod))) return false;
+			if (hasMethod) {
 				out = true;
 				return true;
 			}
@@ -563,23 +754,29 @@ public:
 			if (UNEXPECTED(var.raw() == NULL || !var.isObject())) return zv::Val::null();
 			node = var.asObject();
 		}
-		if (!instanceof_function(node->ce, variableCe)) return zv::Val::null();
-		zend_string *name = variableName(node);
-		return name != NULL ? pt_variable_flow_escape(name) : zv::Val::null();
+		if (instanceof_function(node->ce, variableCe)) {
+			zend_string *name = variableName(node);
+			return name != NULL ? pt_variable_flow_escape(name) : zv::Val::null();
+		}
+		zv::Str name;
+		if (UNEXPECTED(!propertyName(node, name))) return zv::Val();
+		return name.get() != NULL ? pt_variable_flow_escape(name.get()) : zv::Val::null();
 	}
 
 private:
-	/* VariableFlow::sequence(self::child($node->$a, $storage), self::child($node->$b, $storage)) */
-	static zv::Val childSequence(zend_object *node, const char *a, size_t aLen, const char *b, size_t bLen, zval *storage)
+	/* VariableFlow::sequence(self::child($fetch->$owner, $storage), self::child($fetch->name, $storage), $read ? self::propertyRead($fetch) : null) */
+	static zv::Val fetchSequence(zval *fetch, const char *owner, size_t ownerLen, zval *storage, bool read)
 	{
-		zv::Ref first = nodeProp(node, a, aLen);
-		zv::Ref second = nodeProp(node, b, bLen);
+		zv::Ref first = nodeProp(Z_OBJ_P(fetch), owner, ownerLen);
+		zv::Ref second = nodeProp(Z_OBJ_P(fetch), PT_LC("name"));
 		zv::Val firstChild = child(first.raw() != NULL && first.isObject() ? first.raw() : NULL, storage);
 		if (UNEXPECTED(firstChild.isUndef())) return zv::Val();
 		zv::Val secondChild = child(second.raw() != NULL && second.isObject() ? second.raw() : NULL, storage);
 		if (UNEXPECTED(secondChild.isUndef())) return zv::Val();
-		zv::Args argv{firstChild.raw(), secondChild.raw()};
-		return pt_variable_flow_sequence(2, argv);
+		zv::Val readFlow = read ? propertyRead(fetch) : zv::Val::null();
+		if (UNEXPECTED(readFlow.isUndef())) return zv::Val();
+		zv::Args argv{firstChild.raw(), secondChild.raw(), readFlow.raw()};
+		return pt_variable_flow_sequence(3, argv);
 	}
 
 	/* the recursion of writes(): appends the flow's writes to $writes;
@@ -601,7 +798,11 @@ private:
 			zval *write = pt_typed_slot(flowObj, ptdecl::VariableAccessFlow::slot::write, pt_ce_variable_access_flow, "write");
 			if (UNEXPECTED(write == NULL)) return false;
 			if (Z_TYPE_P(write) == IS_OBJECT) {
-				writes.push(zv::Ref(write));
+				zval *name = pt_typed_slot(flowObj, ptdecl::VariableAccessFlow::slot::name, pt_ce_variable_access_flow, "name");
+				if (UNEXPECTED(name == NULL)) return false;
+				if (!pt_variable_flow_builder_is_property_name(Z_STR_P(name))) {
+					writes.push(zv::Ref(write));
+				}
 			}
 			return true;
 		}
@@ -740,9 +941,19 @@ namespace {
 
 } // namespace
 
-zv::Val pt_variable_flow_builder_throws(zval *expr, HashTable *throwPoints)
+zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties)
 {
-	return VariableFlowBuilder::throws(expr, throwPoints);
+	return VariableFlowBuilder::effects(expr, throwPoints, readsProperties);
+}
+
+bool pt_variable_flow_builder_is_this(zval *expr, bool &out)
+{
+	return VariableFlowBuilder::isThis(expr, out);
+}
+
+bool pt_variable_flow_builder_can_call_magic_method(zval *type, zend_string *methodName, bool &out)
+{
+	return VariableFlowBuilder::canCallMagicMethod(type, methodName, out);
 }
 
 zv::Val pt_variable_flow_builder_arguments(zval *call, zval *argsResult, zval *storage)
@@ -756,11 +967,35 @@ PT_MINIT_REGISTRATION(pt_register_variable_flow_builder)
 	ptdecl::VariableFlowBuilder::declareClass(cls);
 	ptdecl::VariableFlowBuilder::declareProperties(cls);
 
-	cls.method(sigs::throws, [](INTERNAL_FUNCTION_PARAMETERS) {
+	cls.method(sigs::effects, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr;
 		HashTable *throwPoints;
-		if (!zp::parse<zp::Obj, zp::Ht>(execute_data, expr, throwPoints)) RETURN_THROWS();
-		PT_VFB_RETURN(VariableFlowBuilder::throws(expr, throwPoints));
+		bool readsProperties;
+		if (!zp::parse<zp::Obj, zp::Ht, zp::Bool>(execute_data, expr, throwPoints, readsProperties)) RETURN_THROWS();
+		PT_VFB_RETURN(VariableFlowBuilder::effects(expr, throwPoints, readsProperties));
+	});
+
+	cls.method(sigs::isThis, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr;
+		if (!zp::parse<zp::Obj>(execute_data, expr)) RETURN_THROWS();
+		bool result;
+		if (UNEXPECTED(!VariableFlowBuilder::isThis(expr, result))) RETURN_THROWS();
+		RETURN_BOOL(result);
+	});
+
+	cls.method(sigs::isPropertyName, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_string *name;
+		if (!zp::parse<zp::Str>(execute_data, name)) RETURN_THROWS();
+		RETURN_BOOL(pt_variable_flow_builder_is_property_name(name));
+	});
+
+	cls.method(sigs::canCallMagicMethod, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type;
+		zend_string *methodName;
+		if (!zp::parse<zp::Obj, zp::Str>(execute_data, type, methodName)) RETURN_THROWS();
+		bool result;
+		if (UNEXPECTED(!VariableFlowBuilder::canCallMagicMethod(type, methodName, result))) RETURN_THROWS();
+		RETURN_BOOL(result);
 	});
 
 	cls.method(sigs::arguments, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -25,89 +25,130 @@ inline constexpr char strings[] =
 	"expr\0" /* 0 */
 	"PhpParser\\Node\\Expr\0" /* 5 */
 	"throwPoints\0" /* 25 */
-	"\0" /* 37 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 38 */
-	"throws\0" /* 68 */
-	"call\0" /* 75 */
-	"PhpParser\\Node\\Expr\\CallLike\0" /* 80 */
-	"argsResult\0" /* 109 */
-	"PHPStan\\Analyser\\ArgsResult\0" /* 120 */
-	"storage\0" /* 148 */
-	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 156 */
-	"arguments\0" /* 197 */
-	"node\0" /* 207 */
-	"PhpParser\\Node\0" /* 212 */
-	"child\0" /* 227 */
-	"target\0" /* 233 */
-	"read\0" /* 240 */
-	"targetId\0" /* 245 */
-	"null\0" /* 254 */
-	"targetRead\0" /* 259 */
-	"flow\0" /* 270 */
-	"writes\0" /* 275 */
-	"writtenVariableNames\0" /* 282 */
-	"kind\0" /* 303 */
-	"scope\0" /* 308 */
-	"PHPStan\\Analyser\\MutatingScope\0" /* 314 */
-	"redundant\0" /* 345 */
-	"PHPStan\\Type\\Type\0" /* 355 */
-	"targetWrite\0" /* 373 */
-	"type\0" /* 385 */
-	"holdsDestructibleObject\0" /* 390 */
-	"PHPStan\\Node\\Variable\\VariableWrite\0" /* 414 */
-	"writeSite\0" /* 450 */
-	"escapeRoot"; /* 460 */
+	"readsProperties\0" /* 37 */
+	"\0" /* 53 */
+	"PHPStan\\Analyser\\VariableFlow\0" /* 54 */
+	"effects\0" /* 84 */
+	"isThis\0" /* 92 */
+	"fetch\0" /* 99 */
+	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\NullsafePropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 105 */
+	"propertyRead\0" /* 221 */
+	"propertyName\0" /* 234 */
+	"name\0" /* 247 */
+	"isPropertyName\0" /* 252 */
+	"call\0" /* 267 */
+	"PhpParser\\Node\\Expr\\CallLike\0" /* 272 */
+	"argsResult\0" /* 301 */
+	"PHPStan\\Analyser\\ArgsResult\0" /* 312 */
+	"storage\0" /* 340 */
+	"PHPStan\\Analyser\\ExpressionResultStorage\0" /* 348 */
+	"arguments\0" /* 389 */
+	"node\0" /* 399 */
+	"PhpParser\\Node\0" /* 404 */
+	"child\0" /* 419 */
+	"target\0" /* 425 */
+	"read\0" /* 432 */
+	"targetId\0" /* 437 */
+	"null\0" /* 446 */
+	"targetRead\0" /* 451 */
+	"flow\0" /* 462 */
+	"writes\0" /* 467 */
+	"writtenVariableNames\0" /* 474 */
+	"kind\0" /* 495 */
+	"scope\0" /* 500 */
+	"PHPStan\\Analyser\\MutatingScope\0" /* 506 */
+	"redundant\0" /* 537 */
+	"PHPStan\\Type\\Type\0" /* 547 */
+	"targetWrite\0" /* 565 */
+	"PhpParser\\Node\\Expr\\PropertyFetch|PhpParser\\Node\\Expr\\StaticPropertyFetch\0" /* 577 */
+	"propertyWrite\0" /* 651 */
+	"PHPStan\\Reflection\\Php\\PhpPropertyReflection\0" /* 665 */
+	"findOwnProperty\0" /* 710 */
+	"type\0" /* 726 */
+	"methodName\0" /* 731 */
+	"canCallMagicMethod\0" /* 742 */
+	"holdsDestructibleObject\0" /* 761 */
+	"PHPStan\\Node\\Variable\\VariableWrite\0" /* 785 */
+	"writeSite\0" /* 821 */
+	"escapeRoot"; /* 831 */
 inline constexpr reg::PackedArg args[] = {
-	reg::packed(0, 0, 5), /* throws $expr */
-	reg::packed(25, MAY_BE_ARRAY), /* throws $throwPoints */
-	reg::packed(37, MAY_BE_NULL, 38), /* throws return */
-	reg::packed(75, 0, 80), /* arguments $call */
-	reg::packed(109, 0, 120), /* arguments $argsResult */
-	reg::packed(148, 0, 156), /* arguments $storage */
-	reg::packed(37, MAY_BE_NULL, 38), /* arguments return */
-	reg::packed(207, MAY_BE_NULL, 212), /* child $node */
-	reg::packed(148, 0, 156), /* child $storage */
-	reg::packed(37, MAY_BE_NULL, 38), /* child return */
-	reg::packed(233, 0, 5), /* targetRead $target */
-	reg::packed(148, 0, 156), /* targetRead $storage */
-	reg::packed(240, MAY_BE_BOOL), /* targetRead $read */
-	reg::packed(245, MAY_BE_NULL | MAY_BE_LONG, reg::NoString, false, false, 254), /* targetRead $targetId */
-	reg::packed(37, MAY_BE_NULL, 38), /* targetRead return */
-	reg::packed(270, MAY_BE_NULL, 38), /* writes $flow */
-	reg::packed(37, MAY_BE_ARRAY), /* writes return */
-	reg::packed(270, MAY_BE_NULL, 38), /* writtenVariableNames $flow */
-	reg::packed(37, MAY_BE_ARRAY), /* writtenVariableNames return */
-	reg::packed(233, 0, 5), /* targetWrite $target */
-	reg::packed(303, MAY_BE_LONG), /* targetWrite $kind */
-	reg::packed(308, 0, 314), /* targetWrite $scope */
-	reg::packed(148, 0, 156), /* targetWrite $storage */
-	reg::packed(345, MAY_BE_NULL, 355, false, false, 254), /* targetWrite $redundant */
-	reg::packed(37, MAY_BE_NULL, 38), /* targetWrite return */
-	reg::packed(385, 0, 355), /* holdsDestructibleObject $type */
-	reg::packed(37, MAY_BE_BOOL), /* holdsDestructibleObject return */
-	reg::packed(233, 0, 5), /* writeSite $target */
-	reg::packed(303, MAY_BE_LONG), /* writeSite $kind */
-	reg::packed(308, 0, 314), /* writeSite $scope */
-	reg::packed(148, 0, 156), /* writeSite $storage */
-	reg::packed(37, MAY_BE_NULL, 414), /* writeSite return */
+	reg::packed(0, 0, 5), /* effects $expr */
+	reg::packed(25, MAY_BE_ARRAY), /* effects $throwPoints */
+	reg::packed(37, MAY_BE_BOOL), /* effects $readsProperties */
+	reg::packed(53, MAY_BE_NULL, 54), /* effects return */
+	reg::packed(0, 0, 5), /* isThis $expr */
+	reg::packed(53, MAY_BE_BOOL), /* isThis return */
+	reg::packed(99, 0, 105), /* propertyRead $fetch */
+	reg::packed(53, MAY_BE_NULL, 54), /* propertyRead return */
+	reg::packed(99, 0, 5), /* propertyName $fetch */
+	reg::packed(53, MAY_BE_NULL | MAY_BE_STRING), /* propertyName return */
+	reg::packed(247, MAY_BE_STRING), /* isPropertyName $name */
+	reg::packed(53, MAY_BE_BOOL), /* isPropertyName return */
+	reg::packed(267, 0, 272), /* arguments $call */
+	reg::packed(301, 0, 312), /* arguments $argsResult */
+	reg::packed(340, 0, 348), /* arguments $storage */
+	reg::packed(53, MAY_BE_NULL, 54), /* arguments return */
+	reg::packed(399, MAY_BE_NULL, 404), /* child $node */
+	reg::packed(340, 0, 348), /* child $storage */
+	reg::packed(53, MAY_BE_NULL, 54), /* child return */
+	reg::packed(425, 0, 5), /* targetRead $target */
+	reg::packed(340, 0, 348), /* targetRead $storage */
+	reg::packed(432, MAY_BE_BOOL), /* targetRead $read */
+	reg::packed(437, MAY_BE_NULL | MAY_BE_LONG, reg::NoString, false, false, 446), /* targetRead $targetId */
+	reg::packed(53, MAY_BE_NULL, 54), /* targetRead return */
+	reg::packed(462, MAY_BE_NULL, 54), /* writes $flow */
+	reg::packed(53, MAY_BE_ARRAY), /* writes return */
+	reg::packed(462, MAY_BE_NULL, 54), /* writtenVariableNames $flow */
+	reg::packed(53, MAY_BE_ARRAY), /* writtenVariableNames return */
+	reg::packed(425, 0, 5), /* targetWrite $target */
+	reg::packed(495, MAY_BE_LONG), /* targetWrite $kind */
+	reg::packed(500, 0, 506), /* targetWrite $scope */
+	reg::packed(340, 0, 348), /* targetWrite $storage */
+	reg::packed(537, MAY_BE_NULL, 547, false, false, 446), /* targetWrite $redundant */
+	reg::packed(53, MAY_BE_NULL, 54), /* targetWrite return */
+	reg::packed(425, 0, 577), /* propertyWrite $target */
+	reg::packed(495, MAY_BE_LONG), /* propertyWrite $kind */
+	reg::packed(500, 0, 506), /* propertyWrite $scope */
+	reg::packed(340, 0, 348), /* propertyWrite $storage */
+	reg::packed(53, MAY_BE_NULL, 54), /* propertyWrite return */
+	reg::packed(99, 0, 577), /* findOwnProperty $fetch */
+	reg::packed(500, 0, 506), /* findOwnProperty $scope */
+	reg::packed(53, MAY_BE_NULL, 665), /* findOwnProperty return */
+	reg::packed(726, 0, 547), /* canCallMagicMethod $type */
+	reg::packed(731, MAY_BE_STRING), /* canCallMagicMethod $methodName */
+	reg::packed(53, MAY_BE_BOOL), /* canCallMagicMethod return */
+	reg::packed(726, 0, 547), /* holdsDestructibleObject $type */
+	reg::packed(53, MAY_BE_BOOL), /* holdsDestructibleObject return */
+	reg::packed(425, 0, 5), /* writeSite $target */
+	reg::packed(495, MAY_BE_LONG), /* writeSite $kind */
+	reg::packed(500, 0, 506), /* writeSite $scope */
+	reg::packed(340, 0, 348), /* writeSite $storage */
+	reg::packed(53, MAY_BE_NULL, 785), /* writeSite return */
 	reg::packed(0, 0, 5), /* escapeRoot $expr */
-	reg::packed(37, MAY_BE_NULL, 38), /* escapeRoot return */
+	reg::packed(53, MAY_BE_NULL, 54), /* escapeRoot return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig throws = { { 68 /* throws */, 2, 0, 2, 2, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig arguments = { { 197 /* arguments */, 3, 3, 3, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig child = { { 227 /* child */, 2, 7, 2, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig targetRead = { { 259 /* targetRead */, 3, 10, 4, 14, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig writes = { { 275 /* writes */, 1, 15, 1, 16, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig writtenVariableNames = { { 282 /* writtenVariableNames */, 1, 17, 1, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig targetWrite = { { 373 /* targetWrite */, 4, 19, 5, 24, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig holdsDestructibleObject = { { 390 /* holdsDestructibleObject */, 1, 25, 1, 26, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig writeSite = { { 450 /* writeSite */, 4, 27, 4, 31, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig escapeRoot = { { 460 /* escapeRoot */, 1, 32, 1, 33, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig effects = { { 84 /* effects */, 3, 0, 3, 3, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isThis = { { 92 /* isThis */, 1, 4, 1, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig propertyRead = { { 221 /* propertyRead */, 1, 6, 1, 7, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig propertyName = { { 234 /* propertyName */, 1, 8, 1, 9, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isPropertyName = { { 252 /* isPropertyName */, 1, 10, 1, 11, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig arguments = { { 389 /* arguments */, 3, 12, 3, 15, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig child = { { 419 /* child */, 2, 16, 2, 18, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig targetRead = { { 451 /* targetRead */, 3, 19, 4, 23, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig writes = { { 467 /* writes */, 1, 24, 1, 25, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig writtenVariableNames = { { 474 /* writtenVariableNames */, 1, 26, 1, 27, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig targetWrite = { { 565 /* targetWrite */, 4, 28, 5, 33, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig propertyWrite = { { 651 /* propertyWrite */, 4, 34, 4, 38, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig findOwnProperty = { { 710 /* findOwnProperty */, 2, 39, 2, 41, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig canCallMagicMethod = { { 742 /* canCallMagicMethod */, 2, 42, 2, 44, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig holdsDestructibleObject = { { 761 /* holdsDestructibleObject */, 1, 45, 1, 46, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig writeSite = { { 821 /* writeSite */, 4, 47, 4, 51, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig escapeRoot = { { 831 /* escapeRoot */, 1, 52, 1, 53, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::VariableFlowBuilder

@@ -542,6 +542,8 @@ public:
 				throwPoints = std::move(points);
 			}
 		}
+		zv::Val leftToStringFlow = zv::Val::null();
+		zv::Val rightToStringFlow = zv::Val::null();
 		if (kind == KIND_CONCAT) {
 			zval *helper = OBJ_PROP_NUM(self, slots::implicitToStringCallHelper);
 			left = ptoh::binaryOpLeft(expr);
@@ -566,6 +568,10 @@ public:
 			if (UNEXPECTED(rightBorrowed == NULL)) return zv::Val();
 			impurePoints = ptoh::arrayMerge(impurePoints.raw(), borrowed);
 			impurePoints = ptoh::arrayMerge(impurePoints.raw(), rightBorrowed);
+			leftToStringFlow = pt_expression_result_variable_flow(leftToStringResult.raw());
+			if (UNEXPECTED(leftToStringFlow.isUndef())) return zv::Val();
+			rightToStringFlow = pt_expression_result_variable_flow(rightToStringResult.raw());
+			if (UNEXPECTED(rightToStringFlow.isUndef())) return zv::Val();
 		}
 		zv::Val resultScopeHold;
 		zval *resultScope = pt_expression_result_scope(rightResult.raw(), resultScopeHold);
@@ -632,10 +638,15 @@ public:
 			if (UNEXPECTED(leftFlow.isUndef())) return zv::Val();
 			zv::Val rightFlow = pt_expression_result_variable_flow(rightResult.raw());
 			if (UNEXPECTED(rightFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+			bool leftIsThis, rightIsThis;
+			left = ptoh::binaryOpLeft(expr);
+			if (UNEXPECTED(left == NULL || !pt_variable_flow_builder_is_this(left, leftIsThis))) return zv::Val();
+			right = ptoh::binaryOpRight(expr);
+			if (UNEXPECTED(right == NULL || !pt_variable_flow_builder_is_this(right, rightIsThis))) return zv::Val();
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), leftIsThis || rightIsThis);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
-			zv::Args flows{leftFlow.raw(), rightFlow.raw(), throwsFlow.raw()};
-			variableFlow = pt_variable_flow_sequence(3, flows);
+			zv::Args flows{leftFlow.raw(), rightFlow.raw(), leftToStringFlow.raw(), rightToStringFlow.raw(), throwsFlow.raw()};
+			variableFlow = pt_variable_flow_sequence(5, flows);
 			if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
 		}
 		bool hasYield, isAlwaysTerminating;

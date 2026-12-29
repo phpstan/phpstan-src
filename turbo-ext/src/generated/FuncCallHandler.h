@@ -162,8 +162,12 @@ inline constexpr char strings[] =
 	"args\0" /* 2423 */
 	"PHPStan\\Analyser\\VariableFlow\0" /* 2428 */
 	"getCallVariableFlow\0" /* 2458 */
-	"type\0" /* 2478 */
-	"compactNames"; /* 2483 */
+	"isPureBuiltin\0" /* 2478 */
+	"type\0" /* 2492 */
+	"outerArrays\0" /* 2497 */
+	"[]\0" /* 2509 */
+	"holdsObject\0" /* 2512 */
+	"compactNames"; /* 2524 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 19), /* __construct $reflectionProvider */
 	reg::packed(57, 0, 92), /* __construct $dynamicFunctionThrowTypeExtensions */
@@ -268,7 +272,14 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2423, 0, 1982), /* getCallVariableFlow $args */
 	reg::packed(1317, 0, 1323), /* getCallVariableFlow $scope */
 	reg::packed(1229, MAY_BE_NULL, 2428), /* getCallVariableFlow return */
-	reg::packed(2478, 0, 1550), /* compactNames $type */
+	reg::packed(1702, MAY_BE_NULL, 1721), /* isPureBuiltin $functionReflection */
+	reg::packed(1505, 0, 1510), /* isPureBuiltin $call */
+	reg::packed(2423, 0, 1982), /* isPureBuiltin $args */
+	reg::packed(1229, MAY_BE_BOOL), /* isPureBuiltin return */
+	reg::packed(2492, 0, 1550), /* holdsObject $type */
+	reg::packed(2497, MAY_BE_ARRAY, reg::NoString, false, false, 2509), /* holdsObject $outerArrays */
+	reg::packed(1229, MAY_BE_BOOL), /* holdsObject return */
+	reg::packed(2492, 0, 1550), /* compactNames $type */
 	reg::packed(1229, MAY_BE_NULL | MAY_BE_ARRAY), /* compactNames return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -291,7 +302,9 @@ inline constexpr sigtab::Sig defaultFuncCallNarrowing = { { 2320 /* defaultFuncC
 inline constexpr sigtab::Sig isFuncCallNarrowable = { { 2345 /* isFuncCallNarrowable */, 4, 88, 4, 92, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig getDynamicFunctionReturnType = { { 2381 /* getDynamicFunctionReturnType */, 4, 93, 4, 97, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig getCallVariableFlow = { { 2458 /* getCallVariableFlow */, 4, 98, 4, 102, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig compactNames = { { 2483 /* compactNames */, 1, 103, 1, 104, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isPureBuiltin = { { 2478 /* isPureBuiltin */, 3, 103, 3, 106, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig holdsObject = { { 2512 /* holdsObject */, 1, 107, 2, 109, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig compactNames = { { 2524 /* compactNames */, 1, 110, 1, 111, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::FuncCallHandler

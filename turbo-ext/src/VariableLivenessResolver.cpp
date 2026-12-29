@@ -60,6 +60,7 @@ enum FlowKind
 	PT_VLR_MENTION,
 	PT_VLR_READ_ALL,
 	PT_VLR_MENTION_ALL,
+	PT_VLR_READ_PROPERTIES,
 	PT_VLR_OPAQUE,
 	PT_VLR_RETURN,
 	PT_VLR_BREAK,
@@ -85,6 +86,7 @@ const struct { const char *value; size_t len; FlowKind kind; } pt_vlr_kinds[] = 
 	{ PT_LC("mention"), PT_VLR_MENTION },
 	{ PT_LC("readAll"), PT_VLR_READ_ALL },
 	{ PT_LC("mentionAll"), PT_VLR_MENTION_ALL },
+	{ PT_LC("readProperties"), PT_VLR_READ_PROPERTIES },
 	{ PT_LC("opaque"), PT_VLR_OPAQUE },
 	{ PT_LC("return"), PT_VLR_RETURN },
 	{ PT_LC("break"), PT_VLR_BREAK },
@@ -137,6 +139,7 @@ struct FlowSlots
 	static constexpr uint32_t controlStmt = OBJ_PROP_TO_OFFSET(ptdecl::VariableControlFlow::slot::stmt);
 	static constexpr uint32_t controlBindings = OBJ_PROP_TO_OFFSET(ptdecl::VariableControlFlow::slot::bindings);
 	static constexpr uint32_t controlOwnWrites = OBJ_PROP_TO_OFFSET(ptdecl::VariableControlFlow::slot::ownWrites);
+	static constexpr uint32_t controlReadsProperties = OBJ_PROP_TO_OFFSET(ptdecl::VariableControlFlow::slot::readsProperties);
 	/* VariableInputFlow */
 	static constexpr uint32_t inputWriteId = OBJ_PROP_TO_OFFSET(ptdecl::VariableInputFlow::slot::writeId);
 	static constexpr uint32_t inputTargetId = OBJ_PROP_TO_OFFSET(ptdecl::VariableInputFlow::slot::targetId);
@@ -432,6 +435,7 @@ struct Context
 	std::vector<zv::Val> continues;
 	std::vector<std::pair<zval *, zv::Val>> catches; /* [Type or null (borrowed from the flow), destination] */
 	zv::Val uncaught;
+	bool resumesAfterThrow = false;
 
 	Context() : return_(emptyArray()), uncaught(emptyArray()) {}
 	Context(Context &&) = default;
@@ -477,6 +481,7 @@ struct Context
 		copy.continues = shareAll(continues);
 		copy.catches = shareCatches(catches);
 		copy.uncaught = shareArray(uncaught);
+		copy.resumesAfterThrow = resumesAfterThrow;
 		return copy;
 	}
 
@@ -608,13 +613,23 @@ public:
 		if (UNEXPECTED(body.isUndef())) return zv::Val();
 		zval *bodyFlow = Z_TYPE_P(body.raw()) == IS_OBJECT ? body.raw() : NULL;
 		if (UNEXPECTED(!self.collect(bodyFlow))) return zv::Val();
-		if (countOf(self.writes) != 0 && !self.opaque) {
-			if (UNEXPECTED(!self.compileAccesses())) return zv::Val();
+		if (UNEXPECTED(!self.selectPropertyWrites())) return zv::Val();
+		if ((countOf(self.writes) != 0 || countOf(self.propertyWrites) != 0) && !self.opaque) {
+			if (UNEXPECTED(!self.compileAccesses(self.accesses) || !self.compileAccesses(self.propertyAccesses))) return zv::Val();
 			Context context;
-			zv::Val live = self.liveBefore(bodyFlow, emptyArray(), context);
+			context.return_ = shareArray(self.propertyReadKeys);
+			context.uncaught = shareArray(self.propertyReadKeys);
+			zv::Val live = self.liveBefore(bodyFlow, shareArray(self.propertyReadKeys), context);
 			if (UNEXPECTED(live.isUndef())) return zv::Val();
 			if (UNEXPECTED(!self.resolveDependencies())) return zv::Val();
 			self.resolveCoverage();
+		}
+
+		zv::Arr overwrittenPropertyWrites = zv::Arr::empty();
+		for (auto entry : zv::TableRef(tableOf(self.propertyWrites))) {
+			zend_long id = (zend_long) entry.indexKey();
+			if (!isTrueAtIndex(self.overwrittenIds, id) || isTrueAtIndex(self.observedIds, id)) continue;
+			overwrittenPropertyWrites.push(entry.value());
 		}
 
 		/* new VariableWritesNode(...) */
@@ -643,7 +658,7 @@ public:
 		}
 
 		zv::Val readWriteIds = unionOf(self.observedIds, self.readIds);
-		zval argv[14];
+		zval argv[15];
 		ZVAL_COPY_VALUE(&argv[0], function);
 		ZVAL_COPY_VALUE(&argv[1], writeList.raw());
 		ZVAL_COPY_VALUE(&argv[2], readWriteIds.raw());
@@ -658,7 +673,8 @@ public:
 		ZVAL_BOOL(&argv[11], self.opaque);
 		ZVAL_BOOL(&argv[12], self.allNamesMentioned);
 		ZVAL_COPY_VALUE(&argv[13], observingAccessCounts.raw());
-		return pt_type_new(PT_CLASS_VARIABLE_WRITES_NODE, 14, argv);
+		ZVAL_COPY_VALUE(&argv[14], overwrittenPropertyWrites.raw());
+		return pt_type_new(PT_CLASS_VARIABLE_WRITES_NODE, 15, argv);
 	}
 
 private:
@@ -671,6 +687,10 @@ private:
 	zv::Val escapedNames = emptyArray();
 	zv::Val redundantTypes = emptyArray();
 	zv::Val accesses = emptyArray();
+	zv::Val propertyAccesses = emptyArray();
+	zv::Val propertyWrites = emptyArray();
+	/* the read keys of code outside of the function, which can read every property */
+	zv::Val propertyReadKeys = emptyArray();
 	zv::Val readKeys = emptyArray();
 	zv::Val nameKeys = emptyArray();
 	zv::Val observedKeys = emptyArray();
@@ -792,6 +812,12 @@ private:
 		if (access) {
 			zval *name = slot(flow, slots.accessName, "name");
 			if (UNEXPECTED(name == NULL)) return false;
+			if (Z_TYPE_P(name) == IS_STRING && pt_variable_flow_builder_is_property_name(Z_STR_P(name))) {
+				zval *accessList = innerSlotByKey(propertyAccesses, Z_STR_P(name));
+				Z_ADDREF_P(flowValue);
+				zend_hash_next_index_insert(Z_ARRVAL_P(accessList), flowValue);
+				return true;
+			}
 			if (Z_TYPE_P(name) == IS_STRING && !zend_string_equals_literal(Z_STR_P(name), "this") && !pt_is_superglobal_name(Z_STR_P(name))) {
 				setTrue(mentionedNames, Z_STR_P(name));
 				zval *accessList = innerSlotByKey(accesses, Z_STR_P(name));
@@ -893,6 +919,38 @@ private:
 				if (!catchEntry.isArray()) continue;
 				if (UNEXPECTED(!collect(childAt(catchEntry.asArrayTable(), 1)))) return false;
 			}
+		}
+		return true;
+	}
+
+	/* Mirrors selectPropertyWrites(); false = pending exception. */
+	[[nodiscard]] bool selectPropertyWrites()
+	{
+		if (countOf(propertyAccesses) == 0) return true;
+		zv::Val all = shareArray(propertyAccesses);
+		for (auto nameEntry : zv::TableRef(tableOf(all))) {
+			zend_string *name = nameEntry.stringKeyOrNull();
+			zv::Val selected = emptyArray();
+			for (auto entry : zv::TableRef(nameEntry.value().deref().asArrayTable())) {
+				zend_object *access = Z_OBJ_P(entry.value().deref().raw());
+				FlowKind kind = kindOfFlow(access, slots.accessKind);
+				if (UNEXPECTED(EG(exception))) return false;
+				if (kind == PT_VLR_ESCAPE) {
+					selected = emptyArray();
+					break;
+				}
+				zval *write = slot(access, slots.accessWrite, "write");
+				if (UNEXPECTED(write == NULL)) return false;
+				if (Z_TYPE_P(write) != IS_OBJECT) continue;
+				zend_long id;
+				if (UNEXPECTED(!writeId(write, id))) return false;
+				setIndex(selected, id, write);
+			}
+			if (countOf(selected) < 2) {
+				unsetKey(propertyAccesses, name);
+				continue;
+			}
+			propertyWrites = unionOf(propertyWrites, selected);
 		}
 		return true;
 	}
@@ -1049,6 +1107,7 @@ private:
 				Context bodyContext;
 				bodyContext.return_ = shareArray(outputs);
 				bodyContext.uncaught = shareArray(outputs);
+				bodyContext.resumesAfterThrow = true;
 				zv::Val names = liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, shareArray(outputs), bodyContext);
 				if (UNEXPECTED(names.isUndef())) return zv::Val();
 				zend_class_entry *variableCe = pt_class(PT_CLASS_VARIABLE);
@@ -1117,6 +1176,7 @@ private:
 				loopContext.continues = Context::prepend(update, context.continues);
 				loopContext.catches = Context::shareCatches(context.catches);
 				loopContext.uncaught = shareArray(context.uncaught);
+				loopContext.resumesAfterThrow = context.resumesAfterThrow;
 				body = liveBefore(bodyFlow, shareArray(update), loopContext);
 				if (UNEXPECTED(body.isUndef())) return zv::Val();
 				zv::Val afterCondition = zend_is_true(canRepeat)
@@ -1141,6 +1201,7 @@ private:
 			switchContext.continues = Context::prepend(next, context.continues);
 			switchContext.catches = Context::shareCatches(context.catches);
 			switchContext.uncaught = shareArray(context.uncaught);
+			switchContext.resumesAfterThrow = context.resumesAfterThrow;
 			std::vector<zv::Val> entries((size_t) caseCount);
 			zv::Val caseNext = shareArray(next);
 			zv::Val unmatched = zend_is_true(canExit) ? shareArray(next) : emptyArray();
@@ -1176,13 +1237,16 @@ private:
 			if (index < 0 || (size_t) index >= destinations.size()) return emptyArray();
 			return shareArray(destinations[(size_t) index]);
 		}
-		if (kind == PT_VLR_STOP) return emptyArray();
+		if (kind == PT_VLR_STOP) return shareArray(propertyReadKeys);
 		if (kind == PT_VLR_THROW) {
 			zval *canExit = slot(flow, slots.controlCanExit, "canExit");
 			zval *type = slot(flow, slots.controlType, "type");
 			zval *canContainAnyThrowable = slot(flow, slots.controlCanContainAnyThrowable, "canContainAnyThrowable");
-			if (UNEXPECTED(canExit == NULL || type == NULL || canContainAnyThrowable == NULL)) return zv::Val();
-			zv::Val names = zend_is_true(canExit) ? std::move(next) : emptyArray();
+			zval *readsProperties = slot(flow, slots.controlReadsProperties, "readsProperties");
+			if (UNEXPECTED(canExit == NULL || type == NULL || canContainAnyThrowable == NULL || readsProperties == NULL)) return zv::Val();
+			if (!zend_is_true(readsProperties) && !context.resumesAfterThrow) return next;
+			// code that can throw and continue is code outside of the function
+			zv::Val names = zend_is_true(canExit) ? unionOf(next, propertyReadKeys) : emptyArray();
 			if (context.catches.empty()) return unionOf(names, context.uncaught);
 			if (Z_TYPE_P(type) != IS_OBJECT) {
 				pt_throw_should_not_happen();
@@ -1260,6 +1324,7 @@ private:
 			catchContext.catches = Context::shareCatches(outerCatches);
 			catchContext.uncaught = liveBefore(finally, shareArray(context.uncaught), context);
 			if (UNEXPECTED(catchContext.uncaught.isUndef())) return zv::Val();
+			catchContext.resumesAfterThrow = true;
 			zval *catches = slot(flow, slots.controlCatches, "catches");
 			if (UNEXPECTED(catches == NULL)) return zv::Val();
 			std::vector<std::pair<zval *, zv::Val>> allCatches;
@@ -1298,14 +1363,16 @@ private:
 			bodyContext.continues = std::move(continues);
 			bodyContext.catches = std::move(allCatches);
 			bodyContext.uncaught = shareArray(catchContext.uncaught);
+			bodyContext.resumesAfterThrow = true;
 			zv::Val bodyLive = liveBefore(childTable != NULL ? childAt(childTable, 0) : NULL, std::move(normal), bodyContext);
 			if (UNEXPECTED(bodyLive.isUndef()) || !hasDeadCatches) return bodyLive;
 			return unionOf(bodyLive, deadCatches);
 		}
 		if (kind == PT_VLR_READ_ALL) {
 			readNames = unionOf(readNames, mentionedNames);
-			return unionOf(next, allReadKeys);
+			return unionOf(unionOf(next, allReadKeys), propertyReadKeys);
 		}
+		if (kind == PT_VLR_READ_PROPERTIES) return unionOf(next, propertyReadKeys);
 		return next;
 	}
 
@@ -1426,19 +1493,19 @@ private:
 	}
 
 	/* Mirrors compileAccesses(); false = pending exception. */
-	[[nodiscard]] bool compileAccesses()
+	[[nodiscard]] bool compileAccesses(const zv::Val &accessesByName)
 	{
 		zend_string *containerSlot = zend_string_init(PT_LC("container"), 0);
 		zend_string *unknownSlot = zend_string_init(PT_LC("unknown"), 0);
-		bool ok = compileAccessesWith(containerSlot, unknownSlot);
+		bool ok = compileAccessesWith(accessesByName, containerSlot, unknownSlot);
 		zend_string_release(containerSlot);
 		zend_string_release(unknownSlot);
 		return ok;
 	}
 
-	bool compileAccessesWith(zend_string *containerSlot, zend_string *unknownSlot)
+	bool compileAccessesWith(const zv::Val &accessesByName, zend_string *containerSlot, zend_string *unknownSlot)
 	{
-		for (auto nameEntry : zv::TableRef(tableOf(accesses))) {
+		for (auto nameEntry : zv::TableRef(tableOf(accessesByName))) {
 			zend_string *name = nameEntry.stringKeyOrNull();
 			zv::Ref accessList = nameEntry.value().deref();
 			if (UNEXPECTED(name == NULL || !accessList.isArray())) continue;
@@ -1520,6 +1587,14 @@ private:
 					ZVAL_TRUE(&trueValue);
 					zend_hash_update(Z_ARRVAL_P(byName), key.get(), &trueValue);
 				}
+			}
+			if (isTrueAt(propertyAccesses, name)) {
+				zv::Str key = accessKey(name, unknownSlot, 0);
+				zval *bySlot = innerSlotByKey(keysBySlot, unknownSlot);
+				zval nullValue;
+				ZVAL_NULL(&nullValue);
+				zend_hash_update(Z_ARRVAL_P(bySlot), key.get(), &nullValue);
+				setTrue(propertyReadKeys, key.get());
 			}
 			/* the keys of every slot, shared by all writes of the whole
 			 * variable instead of copied into each of them */

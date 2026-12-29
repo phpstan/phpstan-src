@@ -78,6 +78,10 @@ final class UnsetHandler implements StmtHandler
 			$exprResult = $nodeScopeResolver->processExprNode($stmt, $var, $scope, $storage, $nodeCallback, ExpressionContext::createDeep($context->shouldResolveTemplateArguments())->enterUnsetTarget());
 			$dependencies[] = $exprResult->getDependencies();
 			$variableFlows[] = VariableFlowBuilder::targetRead($var, $storage, $this->hasDestructionSideEffects($exprResult->getType()));
+			if (($var instanceof ArrayDimFetch || $var instanceof PropertyFetch) && !$nodeScopeResolver->readStoredResult($var->var, $storage)->getType()->isArray()->yes()) {
+				// __unset() or offsetUnset()
+				$variableFlows[] = VariableFlow::all(VariableFlow::READ_PROPERTIES);
+			}
 			$root = $var;
 			while ($root instanceof ArrayDimFetch) {
 				$root = $root->var;

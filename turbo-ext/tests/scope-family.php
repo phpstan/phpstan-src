@@ -1886,7 +1886,7 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'applySpecifiedTypes(sure, dim fetch)' => static fn () => $scope->applySpecifiedTypes($specified([$sfKey($dimFetch) => [$dimFetch, $string]])),
 				'applySpecifiedTypes(sure not, this)' => static fn () => $scope->applySpecifiedTypes($specified([], [$sfKey($thisVar) => [$thisVar, $string]])),
 				'applySpecifiedTypes(sure not, untracked variable)' => static fn () => $scope->applySpecifiedTypes($specified([], [$sfKey($assignVar) => [$assignVar, $string]])),
-				'variable copies' => static function () use ($scope, $sfHarness, $specified, $type, $int, $string, $yes): array {
+				'variable copies' => static function () use ($scope, $sfHarness, $sfKey, $specified, $type, $int, $string, $yes): array {
 					$mixed = $type(\PHPStan\Type\MixedType::class);
 					$vars = [];
 					$base = $scope;

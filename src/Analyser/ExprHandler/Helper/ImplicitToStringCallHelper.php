@@ -11,6 +11,7 @@ use PHPStan\Analyser\Generics\TemplateArgumentFrame;
 use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\SpecifiedTypes;
+use PHPStan\Analyser\VariableFlow;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ParametersAcceptorSelector;
@@ -60,6 +61,7 @@ final class ImplicitToStringCallHelper
 				isAlwaysTerminating: false,
 				throwPoints: [],
 				impurePoints: [],
+				variableFlow: $exprType->isObject()->no() ? null : VariableFlow::all(VariableFlow::READ_PROPERTIES),
 				typeCallback: static fn () => new MixedType(),
 				specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 			);
@@ -104,6 +106,7 @@ final class ImplicitToStringCallHelper
 			isAlwaysTerminating: false,
 			throwPoints: $throwPoints,
 			impurePoints: $impurePoints,
+			variableFlow: VariableFlow::all(VariableFlow::READ_PROPERTIES),
 			typeCallback: static fn () => new MixedType(),
 			specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 		);

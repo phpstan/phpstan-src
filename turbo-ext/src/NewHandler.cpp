@@ -744,7 +744,7 @@ public:
 			}
 			zv::Val argumentsFlow = pt_variable_flow_builder_arguments(expr, argsResult.raw(), storage);
 			if (UNEXPECTED(argumentsFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), true);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Val exitFlow = zv::Val::null();
 			if (isAlwaysTerminating) {

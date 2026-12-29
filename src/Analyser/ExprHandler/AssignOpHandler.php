@@ -36,6 +36,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\StaticTypeFactory;
 use PHPStan\Type\Type;
 use function array_merge;
+use function count;
 use function get_class;
 use function is_string;
 use function sprintf;
@@ -277,6 +278,7 @@ final class AssignOpHandler implements ExprHandler
 		) {
 			$throwPoints[] = InternalThrowPoint::createExplicit($scope, new ObjectType(DivisionByZeroError::class), $expr, false);
 		}
+		$toStringResult = null;
 		if ($expr instanceof Expr\AssignOp\Concat) {
 			$toStringResult = $this->implicitToStringCallHelper->processImplicitToStringCall($expr->expr, $scope, $rhsResult);
 			$throwPoints = array_merge($throwPoints, $toStringResult->getThrowPoints());
@@ -294,6 +296,8 @@ final class AssignOpHandler implements ExprHandler
 		$writeFlow = VariableFlow::sequence(
 			$rhsResult->getVariableFlow(),
 			$valueFlowWrite !== null && $context->isValueConsumed() ? VariableFlow::inputs($valueFlowWrite->getId(), $context->getValueFlowTarget() !== null ? $context->getValueFlowTarget()->getId() : null) : null,
+			$toStringResult?->getVariableFlow(),
+			count($throwPoints) > count($target->getThrowPoints()) + count($valueResult->getThrowPoints()) ? VariableFlow::all(VariableFlow::READ_PROPERTIES) : null,
 			VariableFlowBuilder::targetWrite($expr->var, VariableWrite::KIND_READ_MODIFY_WRITE, $scope, $storage),
 		);
 		$variableFlow = VariableFlow::sequence(

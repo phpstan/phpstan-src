@@ -789,8 +789,8 @@ foreach (['php' => $avSides['php'], 'native' => $avSides['native']] as $side => 
 	$flowClass = $side === 'php' ? \PHPStan\Analyser\VariableFlow::class : \PHPStanTurbo\VariableFlow::class;
 	$argsResult = new $c['ArgsResult']($newResult($avFlowCall, $avInt), null, [spl_object_id($avN['a']) => $newResult($avN['a'], $avInt, $flowClass::read('a'))], [spl_object_id($avN['arr']) => true]);
 	$avFlowThrowPoints[$side] = [
-		$avFlowDescribe(\PHPStanTurbo\VariableFlowBuilder::throws($avFlowCall, $throwPoints)),
-		$avFlowDescribe(\PHPStanTurbo\VariableFlowBuilder::throws($avN['a'], $throwPoints)),
+		$avFlowDescribe(\PHPStanTurbo\VariableFlowBuilder::effects($avFlowCall, $throwPoints, false)),
+		$avFlowDescribe(\PHPStanTurbo\VariableFlowBuilder::effects($avN['a'], $throwPoints, false)),
 		$avCatch(static fn () => \PHPStanTurbo\VariableFlowBuilder::arguments($avFlowCall, $argsResult, $storage)),
 	];
 }

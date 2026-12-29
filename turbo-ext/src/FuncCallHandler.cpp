@@ -1309,7 +1309,10 @@ public:
 			callFlow = getCallVariableFlow(NULL, normalizedExpr.raw(), argsResult.raw(), scope.raw());
 		}
 		if (UNEXPECTED(callFlow.isUndef())) return zv::Val();
-		zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+		bool pureBuiltin;
+		if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope.raw()), pureBuiltin))) return zv::Val();
+		if (pureBuiltin && UNEXPECTED(!isPureBuiltin(functionReflection.isNull() ? NULL : functionReflection.raw(), normalizedExpr.raw(), argsResult.raw(), pureBuiltin))) return zv::Val();
+		zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), !pureBuiltin);
 		if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 		zv::Val exitFlow = zv::Val::null();
 		if (isAlwaysTerminating) {
@@ -2669,6 +2672,67 @@ private:
 		if (UNEXPECTED(EG(exception))) return zv::Val();
 
 		return resolved;
+	}
+
+	/* Mirrors isPureBuiltin(); $functionReflection NULL for null; false = pending exception */
+	[[nodiscard]] static bool isPureBuiltin(zval *functionReflection, zval *call, zval *args, bool &out)
+	{
+		out = false;
+		if (functionReflection == NULL) return true;
+		bool isBuiltin;
+		if (UNEXPECTED(!pt_function_reflection_is_builtin(functionReflection, isBuiltin))) return false;
+		if (!isBuiltin) return true;
+		zv::Val sideEffectsHold;
+		zval *sideEffects = pt_function_reflection_has_side_effects(functionReflection, sideEffectsHold);
+		if (UNEXPECTED(sideEffects == NULL)) return false;
+		zend_long hasSideEffects = pt_type_trinary_value(sideEffects);
+		if (UNEXPECTED(hasSideEffects < 0)) return false;
+		if (hasSideEffects != PT_TRI_NO) return true;
+		zv::Val callArguments = callArgs(call);
+		if (UNEXPECTED(callArguments.isUndef())) return false;
+		if (Z_TYPE_P(callArguments.raw()) == IS_ARRAY) {
+			for (zv::ArrayEntry entry : zv::ArrRef(callArguments.raw())) {
+				zval *value = nodeProp(pt_fch_arg_value_site, entry.value().deref().raw(), PT_LC("value"));
+				if (UNEXPECTED(value == NULL)) return false;
+				zv::Val valueHold = zv::Val::copyOf(zv::Ref(value));
+				zv::Val resultHold;
+				zval *argResult = pt_args_result_find_arg_result(args, valueHold.raw(), resultHold);
+				if (UNEXPECTED(argResult == NULL)) return false;
+				if (Z_TYPE_P(argResult) == IS_NULL) continue;
+				zv::Val argType = pt_expression_result_get_type(argResult);
+				if (UNEXPECTED(argType.isUndef())) return false;
+				std::vector<zval *> outerArrays;
+				bool hasObject;
+				if (UNEXPECTED(!holdsObject(argType.raw(), outerArrays, hasObject))) return false;
+				if (hasObject) return true;
+			}
+		}
+		out = true;
+		return true;
+	}
+
+	/* Mirrors holdsObject(); false = pending exception */
+	[[nodiscard]] static bool holdsObject(zval *type, std::vector<zval *> &outerArrays, bool &out)
+	{
+		out = true;
+		zend_long isObject = typeCallTrinary(type, PT_LC("isobject"), "isObject");
+		if (UNEXPECTED(isObject < 0)) return false;
+		if (isObject != PT_TRI_NO) return true;
+		out = false;
+		zend_long isIterable = typeCallTrinary(type, PT_LC("isiterable"), "isIterable");
+		if (UNEXPECTED(isIterable < 0)) return false;
+		if (isIterable == PT_TRI_NO) return true;
+		for (zval *outerArray : outerArrays) {
+			zv::Val equals = pt_type_op(Z_OBJ_P(outerArray), PT_OP_EQUALS, 1, type);
+			if (UNEXPECTED(equals.isUndef())) return false;
+			if (zend_is_true(equals.raw())) return true;
+		}
+
+		outerArrays.push_back(type);
+
+		zv::Val valueType = pt_type_op(Z_OBJ_P(type), PT_OP_GET_ITERABLE_VALUE_TYPE, 0, NULL);
+		if (UNEXPECTED(valueType.isUndef())) return false;
+		return holdsObject(valueType.raw(), outerArrays, out);
 	}
 
 	/* Mirrors getCallVariableFlow(); $functionName NULL for null */

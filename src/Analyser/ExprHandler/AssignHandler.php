@@ -341,6 +341,8 @@ final class AssignHandler implements ExprHandler
 			VariableFlowBuilder::targetRead($expr->var, $storage, false),
 			$assignedExprResult->getVariableFlow(),
 			$valueFlowWrite !== null && $context->isValueConsumed() ? VariableFlow::inputs($valueFlowWrite->getId(), $context->getValueFlowTarget() !== null ? $context->getValueFlowTarget()->getId() : null) : null,
+			// the write itself throws or runs code: a set hook, __set(), offsetSet(), a type that does not accept the value
+			count($result->getThrowPoints()) > count($target->getThrowPoints()) + count($assignedExprResult->getThrowPoints()) ? VariableFlow::all(VariableFlow::READ_PROPERTIES) : null,
 			VariableFlowBuilder::targetWrite($expr->var, VariableWrite::KIND_ASSIGN, $scope, $storage, $redundantType),
 		);
 		if ($expr instanceof Assign && $expr->expr instanceof Expr\Array_ && self::hasArrayReference($expr->expr)) {

@@ -89,7 +89,7 @@ public:
 		}
 		/* foreach iterates the array it started with */
 		zv::Arr iterated = exprs != NULL ? zv::Arr::copyOfTable(Z_ARRVAL_P(exprs)) : zv::Arr::empty();
-		zv::Arr variableFlows = zv::Arr::create(zend_hash_num_elements(iterated.table()));
+		zv::Arr variableFlows = zv::Arr::create(zend_hash_num_elements(iterated.table()) * 2);
 		zv::Arr dependencies = zv::Arr::create(zend_hash_num_elements(iterated.table()));
 		for (auto entry : zv::TableRef(iterated.table())) {
 			zval *echoExpr = entry.value().deref().raw();
@@ -120,6 +120,11 @@ public:
 			}
 			zv::Val toStringResult = processImplicitToStringCall(OBJ_PROP_NUM(self, slots::implicitToStringCallHelper), echoExpr, scope, result.raw());
 			if (UNEXPECTED(toStringResult.isUndef())) return zv::Val();
+			{
+				zv::Val toStringFlow = pt_expression_result_variable_flow(toStringResult.raw());
+				if (UNEXPECTED(toStringFlow.isUndef())) return zv::Val();
+				variableFlows.push(std::move(toStringFlow));
+			}
 			{
 				zv::Val hold;
 				zval *toStringThrowPoints = pt_expression_result_throw_points(toStringResult.raw(), hold);

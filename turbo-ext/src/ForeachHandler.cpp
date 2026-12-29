@@ -968,12 +968,17 @@ public:
 		}
 		zv::Val loopFlow;
 		{
+			zend_long iterateeIsObject = pt_type_call_trinary(Z_OBJ_P(exprType.raw()), PT_LC("isobject"), 0, NULL);
+			if (UNEXPECTED(iterateeIsObject < 0)) return zv::Val();
 			zv::Val throwingFlow = zv::Val::null();
 			if (!traversableThrowPoint.isNull()) {
 				zv::Val hold;
 				zval *throwType = pt_internal_throw_point_type(traversableThrowPoint.raw(), hold);
 				if (UNEXPECTED(throwType == NULL)) return zv::Val();
 				throwingFlow = pt_variable_flow_throwing(throwType, true, false);
+				if (UNEXPECTED(throwingFlow.isUndef())) return zv::Val();
+			} else if (iterateeIsObject != PT_TRI_NO) {
+				throwingFlow = pt_variable_flow_all_read_properties();
 				if (UNEXPECTED(throwingFlow.isUndef())) return zv::Val();
 			}
 			zv::Val bodyFlowHold;

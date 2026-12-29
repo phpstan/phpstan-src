@@ -164,7 +164,18 @@ public:
 		zval *dependencies = pt_expression_result_dependencies(exprResult.raw(), dependenciesHold);
 		if (UNEXPECTED(dependencies == NULL)) return zv::Val();
 		pt_expression_result_args args(child.scope, beforeScope, expr, child.hasYield, child.isAlwaysTerminating, child.throwPoints, child.impurePoints, typeCallback.raw(), specifyTypesCallback.raw());
-		args.withVariableFlow(child.variableFlow.raw()).withDependencies(dependencies);
+		int isArrayCast = ptoh::isInstance(expr, PT_CLASS_CAST_ARRAY);
+		if (UNEXPECTED(isArrayCast < 0)) return zv::Val();
+		zv::Val variableFlow = std::move(child.variableFlow);
+		if (isArrayCast) {
+			zv::Val effectsFlow = pt_variable_flow_all_read_properties();
+			if (UNEXPECTED(effectsFlow.isUndef())) return zv::Val();
+			zv::Args flows{variableFlow.raw(), effectsFlow.raw()};
+			zv::Val sequence = pt_variable_flow_sequence(2, flows);
+			if (UNEXPECTED(sequence.isUndef())) return zv::Val();
+			variableFlow = std::move(sequence);
+		}
+		args.withVariableFlow(variableFlow.raw()).withDependencies(dependencies);
 		return pt_expression_result_create(OBJ_PROP_NUM(self, slots::expressionResultFactory), args);
 	}
 

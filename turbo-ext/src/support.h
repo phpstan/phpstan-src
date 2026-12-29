@@ -1878,7 +1878,7 @@ zv::Val pt_variable_flow_sequence_list(HashTable *flows);
 zv::Val pt_variable_flow_read(zend_string *name, zval *targetId, bool container, zval *offset);
 zv::Val pt_variable_flow_write(zval *write, zval *redundantType);
 zv::Val pt_variable_flow_escape(zend_string *name);
-zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable);
+zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable, bool readsProperties = true);
 
 /* }}} */
 
@@ -2092,6 +2092,7 @@ zv::Val pt_mutating_scope_apply_specified_types(zend_object *scope, zval *specif
  * VariableFlow::READ_ALL); UNDEF = pending exception */
 zv::Val pt_variable_flow_mention(zend_string *name);
 zv::Val pt_variable_flow_all_read_all();
+zv::Val pt_variable_flow_all_read_properties();
 
 /* the handler ports */
 extern zend_class_entry *pt_ce_scalar_handler;
@@ -2823,10 +2824,19 @@ zv::Val pt_expression_result_with_dependencies(zval *result, zval *dependencies)
 zv::Val pt_expression_result_get_keep_void_type(zval *result, bool nativeTypesPromoted);
 
 /* VariableFlow.cpp — VariableFlow::exit(VariableFlow::STOP);
- * VariableFlowBuilder.cpp — VariableFlowBuilder::throws($expr, $throwPoints)
- * / ::arguments($call, $argsResult, $storage); UNDEF = pending exception */
+ * VariableFlowBuilder.cpp — VariableFlowBuilder::effects($expr, $throwPoints,
+ * $readsProperties) / ::arguments($call, $argsResult, $storage); UNDEF =
+ * pending exception */
 zv::Val pt_variable_flow_exit_stop();
-zv::Val pt_variable_flow_builder_throws(zval *expr, HashTable *throwPoints);
+zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties);
+/* false = pending exception */
+[[nodiscard]] bool pt_variable_flow_builder_is_this(zval *expr, bool &out);
+[[nodiscard]] bool pt_variable_flow_builder_can_call_magic_method(zval *type, zend_string *methodName, bool &out);
+/* Mirrors VariableFlowBuilder::isPropertyName() */
+static inline bool pt_variable_flow_builder_is_property_name(zend_string *name)
+{
+	return ZSTR_LEN(name) >= 2 && ((ZSTR_VAL(name)[0] == '-' && ZSTR_VAL(name)[1] == '>') || (ZSTR_VAL(name)[0] == ':' && ZSTR_VAL(name)[1] == ':'));
+}
 zv::Val pt_variable_flow_builder_arguments(zval *call, zval *argsResult, zval *storage);
 
 /* TypeUtils.cpp — TypeUtils::findThisType($type) (the ThisType or null);
@@ -3144,6 +3154,7 @@ struct pt_variable_control_flow_args
 	zval *stmt = NULL;
 	zval *bindings = NULL;
 	zval *ownWrites = NULL;
+	bool readsProperties = true;
 };
 zv::Val pt_variable_control_flow_new(zend_string *kind, const pt_variable_control_flow_args &args);
 

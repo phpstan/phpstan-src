@@ -69,22 +69,23 @@ inline constexpr char strings[] =
 	"type\0" /* 362 */
 	"canContinue\0" /* 367 */
 	"canContainAnyThrowable\0" /* 379 */
-	"throwing\0" /* 402 */
-	"update\0" /* 411 */
-	"atLeastOnce\0" /* 418 */
-	"canExit\0" /* 430 */
-	"canRepeat\0" /* 438 */
-	"true\0" /* 448 */
-	"loop\0" /* 453 */
-	"stmt\0" /* 458 */
-	"PhpParser\\Node\\Stmt\\Foreach_|PhpParser\\Node\\Stmt\\For_\0" /* 463 */
-	"flow\0" /* 517 */
-	"bindings\0" /* 522 */
-	"ownWrites\0" /* 531 */
-	"loopStatement\0" /* 541 */
-	"catches\0" /* 555 */
-	"finally\0" /* 563 */
-	"tryCatch"; /* 571 */
+	"readsProperties\0" /* 402 */
+	"true\0" /* 418 */
+	"throwing\0" /* 423 */
+	"update\0" /* 432 */
+	"atLeastOnce\0" /* 439 */
+	"canExit\0" /* 451 */
+	"canRepeat\0" /* 459 */
+	"loop\0" /* 469 */
+	"stmt\0" /* 474 */
+	"PhpParser\\Node\\Stmt\\Foreach_|PhpParser\\Node\\Stmt\\For_\0" /* 479 */
+	"flow\0" /* 533 */
+	"bindings\0" /* 538 */
+	"ownWrites\0" /* 547 */
+	"loopStatement\0" /* 557 */
+	"catches\0" /* 571 */
+	"finally\0" /* 579 */
+	"tryCatch"; /* 587 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $kind */
 	reg::packed(17, MAY_BE_NULL, 23, false, true), /* sequence $flows */
@@ -129,22 +130,23 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(362, 0, 289), /* throwing $type */
 	reg::packed(367, MAY_BE_BOOL), /* throwing $canContinue */
 	reg::packed(379, MAY_BE_BOOL, reg::NoString, false, false, 161), /* throwing $canContainAnyThrowable */
+	reg::packed(402, MAY_BE_BOOL, reg::NoString, false, false, 418), /* throwing $readsProperties */
 	reg::packed(53, 0, 23), /* throwing return */
 	reg::packed(179, MAY_BE_NULL, 23), /* loop $condition */
 	reg::packed(119, MAY_BE_NULL, 23), /* loop $body */
-	reg::packed(411, MAY_BE_NULL, 23), /* loop $update */
-	reg::packed(418, MAY_BE_BOOL), /* loop $atLeastOnce */
-	reg::packed(430, MAY_BE_BOOL), /* loop $canExit */
-	reg::packed(438, MAY_BE_BOOL, reg::NoString, false, false, 448), /* loop $canRepeat */
+	reg::packed(432, MAY_BE_NULL, 23), /* loop $update */
+	reg::packed(439, MAY_BE_BOOL), /* loop $atLeastOnce */
+	reg::packed(451, MAY_BE_BOOL), /* loop $canExit */
+	reg::packed(459, MAY_BE_BOOL, reg::NoString, false, false, 418), /* loop $canRepeat */
 	reg::packed(53, 0, 23), /* loop return */
-	reg::packed(458, 0, 463), /* loopStatement $stmt */
-	reg::packed(517, MAY_BE_NULL, 23), /* loopStatement $flow */
-	reg::packed(522, MAY_BE_ARRAY), /* loopStatement $bindings */
-	reg::packed(531, MAY_BE_ARRAY), /* loopStatement $ownWrites */
+	reg::packed(474, 0, 479), /* loopStatement $stmt */
+	reg::packed(533, MAY_BE_NULL, 23), /* loopStatement $flow */
+	reg::packed(538, MAY_BE_ARRAY), /* loopStatement $bindings */
+	reg::packed(547, MAY_BE_ARRAY), /* loopStatement $ownWrites */
 	reg::packed(53, MAY_BE_NULL, 23), /* loopStatement return */
 	reg::packed(119, MAY_BE_NULL, 23), /* tryCatch $body */
-	reg::packed(555, MAY_BE_ARRAY), /* tryCatch $catches */
-	reg::packed(563, MAY_BE_NULL, 23), /* tryCatch $finally */
+	reg::packed(571, MAY_BE_ARRAY), /* tryCatch $catches */
+	reg::packed(579, MAY_BE_NULL, 23), /* tryCatch $finally */
 	reg::packed(53, 0, 23), /* tryCatch return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -166,10 +168,10 @@ inline constexpr sigtab::Sig escape = { { 330 /* escape */, 1, 30, 1, 31, ZEND_A
 inline constexpr sigtab::Sig mention = { { 337 /* mention */, 1, 32, 1, 33, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig all = { { 345 /* all */, 1, 34, 1, 35, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig exit = { { 357 /* exit */, 1, 36, 3, 39, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig throwing = { { 402 /* throwing */, 2, 40, 3, 43, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig loop = { { 453 /* loop */, 5, 44, 6, 50, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig loopStatement = { { 541 /* loopStatement */, 4, 51, 4, 55, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig tryCatch = { { 571 /* tryCatch */, 3, 56, 3, 59, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig throwing = { { 423 /* throwing */, 2, 40, 4, 44, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig loop = { { 469 /* loop */, 5, 45, 6, 51, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig loopStatement = { { 557 /* loopStatement */, 4, 52, 4, 56, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig tryCatch = { { 587 /* tryCatch */, 3, 57, 3, 60, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::VariableFlow

@@ -392,7 +392,7 @@ final class MethodCallHandler implements ExprHandler
 			$nameResult?->getVariableFlow(),
 			// the short-circuited world evaluates none of the arguments
 			$mayShortCircuit ? VariableFlow::choice($argumentsFlow, null) : $argumentsFlow,
-			VariableFlowBuilder::throws($expr, $throwPoints),
+			VariableFlowBuilder::effects($expr, $throwPoints, true),
 			$isAlwaysTerminating ? VariableFlow::exit(VariableFlow::STOP) : null,
 		);
 

@@ -565,7 +565,11 @@ final class ForeachHandler implements StmtHandler
 		// the body may run or not whatever the iterated type says: a write in it
 		// does not make an earlier write dead, and a read in it counts even
 		// when the iterated value is inferred empty
-		$loopFlow = VariableFlow::loop($traversableThrowPoint !== null ? VariableFlow::throwing($traversableThrowPoint->getType(), true) : null, VariableFlow::sequence($bindingFlow, $finalScopeResult->getVariableFlow()), null, false, true);
+		$iterationFlow = $exprType->isObject()->no() ? null : VariableFlow::all(VariableFlow::READ_PROPERTIES);
+		if ($traversableThrowPoint !== null) {
+			$iterationFlow = VariableFlow::throwing($traversableThrowPoint->getType(), true);
+		}
+		$loopFlow = VariableFlow::loop($iterationFlow, VariableFlow::sequence($bindingFlow, $finalScopeResult->getVariableFlow()), null, false, true);
 		$bindingWrites = VariableFlowBuilder::writes($bindingFlow);
 		$bindings = [];
 		foreach ($bindingWrites as $write) {

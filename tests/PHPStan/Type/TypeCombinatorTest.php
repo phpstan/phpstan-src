@@ -2703,6 +2703,38 @@ class TypeCombinatorTest extends PHPStanTestCase
 		];
 		yield [
 			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(Traversable::class),
+			],
+			UnionType::class,
+			'object{foo?: int}|Traversable',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(\ObjectShapesAcceptance\Foo::class),
+			],
+			UnionType::class,
+			'ObjectShapesAcceptance\Foo|object{foo?: int}',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(ClassWithFooIntProperty::class),
+			],
+			ObjectShapeType::class,
+			'object{foo?: int}',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(\ObjectShapesAcceptance\FinalClass::class),
+			],
+			PHP_VERSION_ID < 80200 ? UnionType::class : ObjectShapeType::class,
+			PHP_VERSION_ID < 80200 ? 'ObjectShapesAcceptance\FinalClass|object{foo?: int}' : 'object{foo?: int}',
+		];
+		yield [
+			[
 				new NeverType(),
 				new NonAcceptingNeverType(),
 			],
@@ -5657,6 +5689,47 @@ class TypeCombinatorTest extends PHPStanTestCase
 			],
 			PHP_VERSION_ID < 80200 ? IntersectionType::class : NeverType::class,
 			PHP_VERSION_ID < 80200 ? 'ObjectShapesAcceptance\FinalClass&object{foo: int}' : '*NEVER*=implicit',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(Traversable::class),
+			],
+			IntersectionType::class,
+			'object{foo?: int}&Traversable',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(\ObjectShapesAcceptance\Foo::class),
+			],
+			IntersectionType::class,
+			'ObjectShapesAcceptance\Foo&object{foo?: int}',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(ClassWithFooIntProperty::class),
+			],
+			ObjectType::class,
+			'ObjectShapesAcceptance\ClassWithFooIntProperty',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(\ObjectShapesAcceptance\FinalClass::class),
+			],
+			PHP_VERSION_ID < 80200 ? IntersectionType::class : ObjectType::class,
+			PHP_VERSION_ID < 80200 ? 'ObjectShapesAcceptance\FinalClass&object{foo?: int}' : 'ObjectShapesAcceptance\FinalClass',
+		];
+		yield [
+			[
+				new ObjectShapeType(['foo' => new IntegerType()], ['foo']),
+				new ObjectType(\ObjectShapesAcceptance\Foo::class),
+				new HasPropertyType('foo'),
+			],
+			IntersectionType::class,
+			'ObjectShapesAcceptance\Foo&object{foo: int}',
 		];
 		yield [
 			[

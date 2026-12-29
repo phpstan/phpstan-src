@@ -366,6 +366,10 @@ public:
 			zv::Val otherProperty = instancePropertyOrMissing(type, propertyNameString.raw(), scope.raw());
 			if (otherProperty.isUndef()) {
 				if (UNEXPECTED(EG(exception))) return zv::Val();
+				zv::Val maybe = pt_type_is_super_type_of_result(PT_TRI_MAYBE);
+				if (UNEXPECTED(maybe.isUndef())) return zv::Val();
+				result = resultAnd(std::move(result), maybe.raw());
+				if (UNEXPECTED(result.isUndef())) return zv::Val();
 				continue; /* MissingPropertyFromReflectionException */
 			}
 

@@ -334,6 +334,7 @@ class ObjectShapeType implements Type
 			try {
 				$otherProperty = $type->getInstanceProperty((string) $propertyName, $scope);
 			} catch (MissingPropertyFromReflectionException) {
+				$result = $result->and(IsSuperTypeOfResult::createMaybe());
 				continue;
 			}
 

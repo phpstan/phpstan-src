@@ -63,6 +63,8 @@ final class ScopeOps
 	// invalidate them through containment - so they can never be listed here.
 	private const COMPOSITIONAL_VIRTUAL_KEY_PREFIXES = ['__phpstanForeachValueByRef(', '__phpstanIntertwinedVariableByReference(', '__phpstanObjectAlias(', '__phpstanOffsetWriteBase(', '__phpstanPropertyInitialization(', '__phpstanRemembered('];
 
+	private const LOOSELY_COMPARING_FUNCTIONS = ['in_array', 'array_search'];
+
 	/**
 	 * Mirrors MutatingScope::getNodeKey().
 	 */
@@ -737,6 +739,7 @@ final class ScopeOps
 	 * expressions that read the state of the object in the invalidated key, and the conditional
 	 * expressions about them or conditioned on them, or returns null when nothing changed.
 	 *
+	 * @param list<string> $containerStrings keys of the values the invalidated object is held in, innermost first
 	 * @param array<string, ExpressionTypeHolder> $expressionTypes
 	 * @param array<string, ExpressionTypeHolder> $nativeExpressionTypes
 	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
@@ -745,6 +748,7 @@ final class ScopeOps
 	public static function invalidateMethodsOnExpression(
 		ExprPrinter $exprPrinter,
 		string $exprStringToInvalidate,
+		array $containerStrings,
 		array $expressionTypes,
 		array $nativeExpressionTypes,
 		array $conditionalExpressions,
@@ -755,7 +759,9 @@ final class ScopeOps
 		// Same compositional-key shortcut as in invalidateExpressionEntries(): the key of
 		// an expression embeds the keys of its receiver and operands verbatim, so when the
 		// invalidated key does not occur in the entry's key, none of them can match and
-		// the entry can be kept without printing them again.
+		// the entry can be kept without printing them again. The key of the outermost
+		// container is part of the keys of everything it holds.
+		$sharedString = $containerStrings === [] ? $exprStringToInvalidate : $containerStrings[count($containerStrings) - 1];
 		$canUseKeyPrefilter = !self::keyMayHideSubExpressions($exprStringToInvalidate)
 			&& !str_contains($exprStringToInvalidate, '/*');
 
@@ -763,12 +769,12 @@ final class ScopeOps
 			$exprString = (string) $exprString; // @phpstan-ignore cast.useless
 			if (
 				$canUseKeyPrefilter
-				&& !str_contains($exprString, $exprStringToInvalidate)
+				&& !str_contains($exprString, $sharedString)
 				&& !self::keyMayHideSubExpressions($exprString)
 			) {
 				continue;
 			}
-			if (!self::readsStateOf($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate)) {
+			if (!self::readsStateOf($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings)) {
 				continue;
 			}
 
@@ -783,19 +789,19 @@ final class ScopeOps
 				$key = (string) $key;
 				if (
 					$canUseKeyPrefilter
-					&& !str_contains($conditionalExprString, $exprStringToInvalidate)
-					&& !str_contains($key, $exprStringToInvalidate)
+					&& !str_contains($conditionalExprString, $sharedString)
+					&& !str_contains($key, $sharedString)
 					&& !self::keyMayHideSubExpressions($conditionalExprString)
 					&& !self::keyMayHideSubExpressions($key)
 				) {
 					continue;
 				}
-				$drop = self::readsStateOf($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate);
+				$drop = self::readsStateOf($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings);
 				foreach ($holder->getConditionExpressionTypeHolders() as $conditionTypeHolder) {
 					if ($drop) {
 						break;
 					}
-					$drop = self::readsStateOf($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate);
+					$drop = self::readsStateOf($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings);
 				}
 				if (!$drop) {
 					continue;
@@ -821,8 +827,12 @@ final class ScopeOps
 	 * holds: a method call on it, a fetch or call on what such a call returned -
 	 * like '$cache->current()->result' - or a comparison, function call or cast
 	 * that is given the object. Strict comparisons only ask which object it is.
+	 * Loose ones, also those of in_array(), compare what a value holds as well.
+	 * Other functions, such as count(), are not assumed to look that far.
+	 *
+	 * @param list<string> $containerStrings
 	 */
-	private static function readsStateOf(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate): bool
+	private static function readsStateOf(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate, array $containerStrings): bool
 	{
 		while (
 			$expr instanceof MethodCall
@@ -848,11 +858,16 @@ final class ScopeOps
 		}
 
 		$isStrictComparison = $expr instanceof Expr\BinaryOp\Identical || $expr instanceof Expr\BinaryOp\NotIdentical;
+		$readsHeldObjects = !$expr instanceof Expr\FuncCall
+			|| ($expr->name instanceof Name && in_array($expr->name->toLowerString(), self::LOOSELY_COMPARING_FUNCTIONS, true));
 		foreach ($operands as $operand) {
-			if (!$isStrictComparison && self::nodeKey($operand, $exprPrinter) === $exprStringToInvalidate) {
-				return true;
+			if (!$isStrictComparison) {
+				$operandString = self::nodeKey($operand, $exprPrinter);
+				if ($operandString === $exprStringToInvalidate || ($readsHeldObjects && in_array($operandString, $containerStrings, true))) {
+					return true;
+				}
 			}
-			if (self::readsStateOf($operand, $exprPrinter, $exprStringToInvalidate)) {
+			if (self::readsStateOf($operand, $exprPrinter, $exprStringToInvalidate, $containerStrings)) {
 				return true;
 			}
 		}

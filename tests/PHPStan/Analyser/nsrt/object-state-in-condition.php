@@ -14,6 +14,20 @@ class Counter
 
 	public int $value = 0;
 
+	public Counter $inner;
+
+	/** @phpstan-impure */
+	public function increment(): void
+	{
+		$this->value++;
+	}
+
+	/** @phpstan-pure */
+	public function get(): int
+	{
+		return $this->value;
+	}
+
 	public function __toString(): string
 	{
 		return (string) $this->value;
@@ -27,6 +41,12 @@ class Counter
 		}
 	}
 
+}
+
+/** @phpstan-impure */
+function incrementCounter(Counter $counter): void
+{
+	$counter->value++;
 }
 
 class Foo
@@ -128,6 +148,102 @@ class Foo
 		$a->value = 1;
 		if ($a == $b) {
 			assertType('1|2', $x);
+		}
+	}
+
+	public function objectInProperty(Counter $a, Counter $b): void
+	{
+		if ($a == $b) {
+			$a->inner->value = 1;
+			assertType('bool', $a == $b);
+		}
+		if ($a == $b) {
+			$b->inner->inner->value = 1;
+			assertType('bool', $a == $b);
+		}
+		if ($a == $b) {
+			$a->inner->increment();
+			assertType('bool', $a == $b);
+		}
+		if ($a !== $b) {
+			$a->inner->value = 1;
+			assertType('true', $a !== $b);
+		}
+	}
+
+	/** @param array<Counter> $counters */
+	public function objectInArray(Counter $a, array $counters, int $i): void
+	{
+		if (in_array($a, $counters)) {
+			$counters[0]->value = 1;
+			assertType('bool', in_array($a, $counters));
+		}
+		if (in_array($a, $counters)) {
+			$counters[$i]->increment();
+			assertType('bool', in_array($a, $counters));
+		}
+		if (in_array($a, $counters)) {
+			$counters[$i]->inner->increment();
+			assertType('bool', in_array($a, $counters));
+		}
+	}
+
+	/** @param array<Counter> $counters */
+	public function objectInArgument(Counter $a, array $counters): void
+	{
+		if (in_array($a, $counters)) {
+			incrementCounter($counters[0]);
+			assertType('bool', in_array($a, $counters));
+		}
+	}
+
+	/**
+	 * @param array<Counter> $counters
+	 * @param array<Counter> $others
+	 */
+	public function otherContainer(Counter $a, array $counters, array $others): void
+	{
+		if (in_array($a, $counters)) {
+			$others[0]->value = 1;
+			assertType('true', in_array($a, $counters));
+		}
+	}
+
+	/** @param array<Counter> $counters */
+	public function size(array $counters, int $i): void
+	{
+		if (count($counters) > 2) {
+			$x = 1;
+		} else {
+			$x = 2;
+		}
+		if (count($counters) == $i) {
+			$counters[0]->value = 1;
+			assertType('true', count($counters) == $i);
+		}
+		if (count($counters) > 2) {
+			assertType('1', $x);
+		}
+	}
+
+	public function unsetProperty(Counter $a, Counter $b): void
+	{
+		if ($a == $b) {
+			unset($a->value);
+			assertType('bool', $a == $b);
+		}
+		if ($a == $b) {
+			unset($a->inner->value);
+			assertType('bool', $a == $b);
+		}
+		if ($a->get() === 1) {
+			unset($a->value);
+			assertType('int', $a->get());
+		}
+		$c = $a;
+		if ($a == $b) {
+			unset($c->value);
+			assertType('bool', $a == $b);
 		}
 	}
 

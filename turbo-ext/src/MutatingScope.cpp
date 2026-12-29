@@ -473,6 +473,7 @@ static void ZEND_FASTCALL msAssignVariable(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msAssignExpression(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msSpecifyExpressionType(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msInvalidateExpression(INTERNAL_FUNCTION_PARAMETERS);
+static void ZEND_FASTCALL msInvalidateProperty(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msAssignObjectAlias(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msFilterByTruthyValue(INTERNAL_FUNCTION_PARAMETERS);
 static void ZEND_FASTCALL msFilterByFalseyValue(INTERNAL_FUNCTION_PARAMETERS);
@@ -7733,7 +7734,6 @@ public:
 		bool isPropertyFetch;
 		if (UNEXPECTED(!isInstance(zv::Ref(&exprZv), PT_CLASS_PROPERTY_FETCH, isPropertyFetch))) return zv::Val();
 		if (isPropertyFetch) {
-			std::vector<zv::Val> aliases;
 			std::vector<zv::Val> aliasedFetchesWithFacts;
 			bool nameIsIdentifier;
 			if (UNEXPECTED(!nodeNameIs(expr, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
@@ -7749,7 +7749,6 @@ public:
 					std::vector<zval *> names{name.deref().raw()};
 					HashTable *expressionTypes = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw());
 					for (ObjectAliasMember &member : members) {
-						aliases.push_back(zv::Val::copyOf(zv::Ref(member.expr.raw())));
 						zv::Val aliasedFetch = objectAliasFetchChain(member.expr.raw(), names);
 						if (UNEXPECTED(aliasedFetch.isUndef())) return zv::Val();
 						zv::Str aliasedFetchKey;
@@ -7765,36 +7764,11 @@ public:
 				}
 			}
 
-			/* invalidateExpression() also forgets the property on every alias of $expr->var */
-			scope = thisInvalidateExpression(&exprZv, false, NULL, false);
+			scope = thisCall(PT_LC("invalidateproperty"), msInvalidateProperty, 1, &exprZv, [&]() { return invalidateProperty(&exprZv); });
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			zend_object *scopeObject = requireObject(scope, "invalidateMethodsOnExpression");
-			if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-			zv::Ref var = nodeProp(expr, PT_LC("var"));
-			if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
-			if (UNEXPECTED(!var.deref().isObject())) {
-				pt_throw_should_not_happen();
-				return zv::Val();
-			}
-			zend_object *varObject = var.deref().asObject();
-			zval varZv;
-			ZVAL_OBJ(&varZv, varObject);
-			scope = otherPrivate(scopeObject, PT_LC("invalidatemethodsonexpression"), 1, &varZv, [&](MutatingScope &other) {
-				return other.invalidateMethodsOnExpression(varObject);
-			});
-			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			for (zv::Val &alias : aliases) {
-				scopeObject = requireObject(scope, "invalidateMethodsOnExpression");
-				if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
-				zend_object *aliasObject = alias.ref().asObject();
-				scope = otherPrivate(scopeObject, PT_LC("invalidatemethodsonexpression"), 1, alias.raw(), [&](MutatingScope &other) {
-					return other.invalidateMethodsOnExpression(aliasObject);
-				});
-				if (UNEXPECTED(scope.isUndef())) return zv::Val();
-			}
 			/* a remembered fact about the same property of an alias now holds the written value */
 			for (zv::Val &aliasedFetch : aliasedFetchesWithFacts) {
-				scopeObject = requireObject(scope, "specifyExpressionType");
+				zend_object *scopeObject = requireObject(scope, "specifyExpressionType");
 				if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
 				scope = otherSpecifyAssignedExpressionType(scopeObject, aliasedFetch.ref().asObject(), type, nativeType);
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
@@ -7814,6 +7788,46 @@ public:
 		zend_object *scopeObject = requireObject(scope, "specifyAssignedExpressionType");
 		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
 		return otherSpecifyAssignedExpressionType(scopeObject, expr, type, nativeType);
+	}
+
+	/* (twin invalidateProperty()) */
+	zv::Val invalidateProperty(zval *expr)
+	{
+		/* invalidateExpression() also forgets the property on every alias of $expr->var */
+		zv::Val scope = thisInvalidateExpression(expr, false, NULL, false);
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
+		if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+		if (UNEXPECTED(!var.deref().isObject())) {
+			pt_throw_should_not_happen();
+			return zv::Val();
+		}
+		scope = otherInvalidateMethodsOnExpression(scope, var.deref().raw());
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		bool nameIsIdentifier;
+		if (UNEXPECTED(!nodeNameIs(Z_OBJ_P(expr), PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
+		if (!nameIsIdentifier) return scope;
+
+		std::vector<ObjectAliasEdge> edges;
+		if (UNEXPECTED(!getObjectAliasEdges(edges))) return zv::Val();
+		if (edges.empty()) return scope;
+		std::vector<ObjectAliasMember> members;
+		if (UNEXPECTED(!findObjectAliasClass(var.deref().raw(), edges, members))) return zv::Val();
+		for (ObjectAliasMember &member : members) {
+			scope = otherInvalidateMethodsOnExpression(scope, member.expr.raw());
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		}
+		return scope;
+	}
+
+	/* $scope->invalidateMethodsOnExpression($expr) on any scope object */
+	static zv::Val otherInvalidateMethodsOnExpression(zv::Val &scope, zval *expr)
+	{
+		zend_object *scopeObject = requireObject(scope, "invalidateMethodsOnExpression");
+		if (UNEXPECTED(scopeObject == NULL)) return zv::Val();
+		return otherPrivate(scopeObject, PT_LC("invalidatemethodsonexpression"), 1, expr, [&](MutatingScope &other) {
+			return other.invalidateMethodsOnExpression(Z_OBJ_P(expr));
+		});
 	}
 
 	/* $scope->specifyAssignedExpressionType(...) on any scope object */
@@ -8634,15 +8648,27 @@ public:
 			preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) == IS_ARRAY ? Z_ARRVAL_P(preservedPropertyNames) : NULL,
 			writtenArrayKey);
 		if (UNEXPECTED(result.isUndef())) return zv::Val();
-		if (result.ref().isNull()) return self_();
-		zval *expressionTypes = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 0);
-		zval *nativeExpressionTypes = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 1);
-		zval *conditionalExpressions = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 2);
-		if (UNEXPECTED(expressionTypes == NULL || nativeExpressionTypes == NULL || conditionalExpressions == NULL)) {
-			zend_throw_error(NULL, "phpstan_turbo: ScopeOps::invalidateExpressionEntries() answered an unexpected shape");
-			return zv::Val();
+		zv::Val scope;
+		if (result.ref().isNull()) {
+			scope = self_();
+		} else {
+			zval *expressionTypes = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 0);
+			zval *nativeExpressionTypes = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 1);
+			zval *conditionalExpressions = zend_hash_index_find(Z_ARRVAL_P(result.raw()), 2);
+			if (UNEXPECTED(expressionTypes == NULL || nativeExpressionTypes == NULL || conditionalExpressions == NULL)) {
+				zend_throw_error(NULL, "phpstan_turbo: ScopeOps::invalidateExpressionEntries() answered an unexpected shape");
+				return zv::Val();
+			}
+			scope = scopeWith(Z_ARRVAL_P(expressionTypes), Z_ARRVAL_P(nativeExpressionTypes), Z_ARRVAL_P(conditionalExpressions), true);
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 		}
-		return scopeWith(Z_ARRVAL_P(expressionTypes), Z_ARRVAL_P(nativeExpressionTypes), Z_ARRVAL_P(conditionalExpressions), true);
+		if (!requireMoreCharacters) return scope;
+		bool isVariable;
+		if (UNEXPECTED(!isInstance(zv::Ref(expressionToInvalidate), PT_CLASS_VARIABLE, isVariable))) return zv::Val();
+		if (isVariable) return scope;
+
+		/* what is held in the object changed, and with it every value the object is held in */
+		return otherInvalidateMethodsOnExpression(scope, expressionToInvalidate);
 	}
 
 	/* ScopeOps::scopeWith($this, ...) with the twin's argument list: the
@@ -8725,9 +8751,26 @@ public:
 		zv::Str key = zv::Str::adopt(zval_get_string(exprString.raw()));
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_EXPRESSION_TYPES, "expressionTypes"))) return zv::Val();
 		if (UNEXPECTED(!requireSlot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS, "conditionalExpressions"))) return zv::Val();
+		zv::Arr containerStrings;
+		zv::Val container = zv::Val::copyOf(zv::Ref(&exprZv));
+		while (true) {
+			bool isHeld;
+			if (UNEXPECTED(!isInstance(container.ref(), PT_CLASS_PROPERTY_FETCH, isHeld))) return zv::Val();
+			if (!isHeld && UNEXPECTED(!isInstance(container.ref(), PT_CLASS_ARRAY_DIM_FETCH, isHeld))) return zv::Val();
+			if (!isHeld) break;
+			zv::Ref var = nodeProp(container.ref().asObject(), PT_LC("var"));
+			if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+			container = zv::Val::copyOf(var.deref());
+			zv::Val containerString = thisGetNodeKey(container.raw());
+			if (UNEXPECTED(containerString.isUndef())) return zv::Val();
+			if (containerStrings.isUndef()) containerStrings = zv::Arr::create(2);
+			containerStrings.push(std::move(containerString));
+		}
+		if (containerStrings.isUndef()) containerStrings = zv::Arr::empty();
 		zv::Val result = pt_scope_ops_invalidate_methods_on_expression(
 			exprPrinter.raw(),
 			key.get(),
+			containerStrings.table(),
 			Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).raw()),
 			Z_ARRVAL_P(slot(PT_MS_PROP_NATIVE_EXPRESSION_TYPES).raw()),
 			Z_ARRVAL_P(slot(PT_MS_PROP_CONDITIONAL_EXPRESSIONS).raw()));
@@ -14879,6 +14922,17 @@ static void ZEND_FASTCALL msAssignObjectAlias(INTERNAL_FUNCTION_PARAMETERS)
 {
 	zend_string *variableName;
 	zval *assignedExpr, *certainty = NULL;
+static void ZEND_FASTCALL msInvalidateProperty(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zval *expr;
+	zend_class_entry *propertyFetchCe = pt_class(PT_CLASS_PROPERTY_FETCH);
+	if (UNEXPECTED(propertyFetchCe == NULL)) RETURN_THROWS();
+	ZEND_PARSE_PARAMETERS_START(1, 1)
+		Z_PARAM_OBJECT_OF_CLASS(expr, propertyFetchCe)
+	ZEND_PARSE_PARAMETERS_END();
+	PT_RETURN_VAL(PT_THIS.invalidateProperty(expr));
+}
+
 	zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 	if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
 	ZEND_PARSE_PARAMETERS_START(2, 3)
@@ -15588,6 +15642,12 @@ zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expres
 {
 	if (invalidatingClass != NULL && Z_TYPE_P(invalidatingClass) == IS_NULL) invalidatingClass = NULL;
 	if (preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) != IS_ARRAY) preservedPropertyNames = NULL;
+zv::Val pt_mutating_scope_invalidate_property(zend_object *scope, zval *propertyFetch)
+{
+	if (PT_MS_INHERITS(scope, "invalidateproperty")) return MutatingScope(scope).invalidateProperty(propertyFetch);
+	return pt_type_call(scope, PT_LC("invalidateproperty"), 1, propertyFetch);
+}
+
 	if (PT_MS_INHERITS(scope, "invalidateexpression")) return MutatingScope(scope).invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, NULL);
 	if (!requireMoreCharacters && invalidatingClass == NULL && !keepPropertyFetches && preservedPropertyNames == NULL) return pt_type_call(scope, PT_LC("invalidateexpression"), 1, expressionToInvalidate);
 	if (preservedPropertyNames != NULL) {
@@ -16572,6 +16632,8 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 
 	cls.method(sigs::holdsSameObject, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *otherExpr;
+	cls.method(sigs::invalidateProperty, msInvalidateProperty);
+
 		zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 		if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
 		ZEND_PARSE_PARAMETERS_START(2, 2)

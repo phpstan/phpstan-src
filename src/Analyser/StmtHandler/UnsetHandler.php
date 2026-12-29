@@ -124,7 +124,7 @@ final class UnsetHandler implements StmtHandler
 					),
 				)->getScope();
 			} elseif ($var instanceof PropertyFetch) {
-				$scope = $scope->invalidateExpression($var);
+				$scope = $scope->invalidateProperty($var);
 				$impurePoints[] = new ImpurePoint(
 					$scope,
 					$var,

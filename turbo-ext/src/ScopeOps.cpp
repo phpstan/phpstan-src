@@ -37,6 +37,13 @@ static const pt_superglobal_name pt_so_compositional_virtual_key_prefixes[] = {
 	{ PT_LC("__phpstanRemembered(") },
 };
 
+/* the twin's private LOOSELY_COMPARING_FUNCTIONS (the list
+ * isLooselyComparingFunction() walks), built the same way */
+static const pt_superglobal_name pt_so_loosely_comparing_functions[] = {
+	{ PT_LC("in_array") },
+	{ PT_LC("array_search") },
+};
+
 /* {{{ scopeWith's cached property layout (owned by the request lifecycle) */
 
 typedef struct {
@@ -974,9 +981,10 @@ public:
 	 * Mirrors ScopeOps::readsStateOf(): whether the value of the expression
 	 * depends on what the invalidated object holds: a method call on it, a fetch
 	 * or call on what such a call returned, or a comparison, function call or
-	 * cast that is given the object. false with *failed set = pending exception.
+	 * cast that is given the object, loose comparisons also a value holding it.
+	 * false with *failed set = pending exception.
 	 */
-	static bool readsStateOf(zend_object *expr, zval *exprPrinter, zend_string *exprStringToInvalidate, bool *failed)
+	static bool readsStateOf(zend_object *expr, zval *exprPrinter, zend_string *exprStringToInvalidate, zv::TableRef containerStrings, bool *failed)
 	{
 		zend_class_entry *methodCallCe = pt_class(PT_CLASS_METHOD_CALL);
 		zend_class_entry *chainCes[] = {
@@ -1014,23 +1022,32 @@ public:
 			expr = var;
 		}
 
-		auto readsOperand = [&](zend_object *operand, bool isStrictComparison) -> bool {
+		auto readsOperand = [&](zend_object *operand, bool isStrictComparison, bool readsHeldObjects) -> bool {
 			if (operand == NULL) return false;
 			if (!isStrictComparison) {
-				bool isObject = hasNodeKey(operand, exprPrinter, exprStringToInvalidate, failed);
-				if (UNEXPECTED(*failed)) return false;
-				if (isObject) return true;
+				zv::Str operandString = zv::Str::adopt(pt_node_key(operand, exprPrinter));
+				if (UNEXPECTED(operandString.isNull())) {
+					*failed = true;
+					return false;
+				}
+				if (zend_string_equals(operandString.get(), exprStringToInvalidate)) return true;
+				if (readsHeldObjects) {
+					for (auto entry : containerStrings) {
+						zv::Ref containerString = entry.value().deref();
+						if (containerString.isString() && zend_string_equals(operandString.get(), containerString.asString())) return true;
+					}
+				}
 			}
-			return readsStateOf(operand, exprPrinter, exprStringToInvalidate, failed);
+			return readsStateOf(operand, exprPrinter, exprStringToInvalidate, containerStrings, failed);
 		};
 		if (instanceof_function(expr->ce, binaryOpCe)) {
 			bool isStrictComparison = instanceof_function(expr->ce, identicalCe) || instanceof_function(expr->ce, notIdenticalCe);
-			bool reads = readsOperand(childExpr(expr, "left", sizeof("left") - 1), isStrictComparison);
+			bool reads = readsOperand(childExpr(expr, "left", sizeof("left") - 1), isStrictComparison, true);
 			if (reads || UNEXPECTED(*failed)) return reads;
-			return readsOperand(childExpr(expr, "right", sizeof("right") - 1), isStrictComparison);
+			return readsOperand(childExpr(expr, "right", sizeof("right") - 1), isStrictComparison, true);
 		}
 		if (instanceof_function(expr->ce, castCe)) {
-			return readsOperand(childExpr(expr, "expr", sizeof("expr") - 1), false);
+			return readsOperand(childExpr(expr, "expr", sizeof("expr") - 1), false, true);
 		}
 		if (!instanceof_function(expr->ce, funcCallCe)) return false;
 		bool isPartial;
@@ -1047,15 +1064,41 @@ public:
 		}
 		if (Z_TYPE_P(args) != IS_ARRAY) return false;
 		for (auto entry : zv::ArrRef(args)) {
+		bool readsHeldObjects = isLooselyComparingFunction(expr, failed);
+		if (UNEXPECTED(*failed)) return false;
 			zv::Ref arg = entry.value().deref();
 			if (!arg.isObject()) continue;
-			bool reads = readsOperand(childExpr(arg.asObject(), "value", sizeof("value") - 1), false);
+			bool reads = readsOperand(childExpr(arg.asObject(), "value", sizeof("value") - 1), false, readsHeldObjects);
 			if (reads || UNEXPECTED(*failed)) return reads;
 		}
 		return false;
 	}
 
 	/* the node in a property of a node; NULL when it holds none */
+	/* whether the function named in the call is one of
+	 * ScopeOps::LOOSELY_COMPARING_FUNCTIONS; *failed = pending exception */
+	static bool isLooselyComparingFunction(zend_object *funcCall, bool *failed)
+	{
+		zend_class_entry *nameCe = pt_class(PT_CLASS_NAME);
+		if (UNEXPECTED(nameCe == NULL)) {
+			*failed = true;
+			return false;
+		}
+		zend_object *name = childExpr(funcCall, "name", sizeof("name") - 1);
+		if (name == NULL || !instanceof_function(name->ce, nameCe)) return false;
+		zval nameZv;
+		ZVAL_OBJ(&nameZv, name);
+		zv::Val lower = pt_name_node_to_lower_string(&nameZv);
+		if (UNEXPECTED(lower.isUndef())) {
+			*failed = true;
+			return false;
+		}
+		for (const pt_superglobal_name &function : pt_so_loosely_comparing_functions) {
+			if (lower.ref().stringEquals(function.name, function.len)) return true;
+		}
+		return false;
+	}
+
 	static zend_object *childExpr(zend_object *node, const char *name, size_t nameLen)
 	{
 		int32_t offset = pt_instance_prop_offset(node->ce, name, nameLen);
@@ -1081,7 +1124,7 @@ public:
 	 * conditional expressions about them or conditioned on them. Returns null
 	 * when nothing changed.
 	 */
-	static zv::Val invalidateMethodsOnExpression(zval *exprPrinter, zend_string *exprStringToInvalidate, zv::TableRef expressionTypes, zv::TableRef nativeExpressionTypes, zv::TableRef conditionalExpressions)
+	static zv::Val invalidateMethodsOnExpression(zval *exprPrinter, zend_string *exprStringToInvalidate, zv::TableRef containerStrings, zv::TableRef expressionTypes, zv::TableRef nativeExpressionTypes, zv::TableRef conditionalExpressions)
 	{
 		bool invalidated = false;
 		zv::Arr resultExpr, resultNative, resultConditional; /* stay UNDEF until the first hit */
@@ -1090,21 +1133,27 @@ public:
 		 * key of an expression embeds the keys of its receiver and operands
 		 * verbatim, so when the invalidated key does not occur in the entry's
 		 * key, none of them can match and the entry can be kept without
-		 * printing them again. */
+		 * printing them again. The key of the outermost container is part of
+		 * the keys of everything it holds. */
+		zend_string *sharedString = exprStringToInvalidate;
+		for (auto entry : containerStrings) {
+			zv::Ref containerString = entry.value().deref();
+			if (containerString.isString()) sharedString = containerString.asString();
+		}
 		const bool canUseKeyPrefilter = !keyMayHideSubExpressions(exprStringToInvalidate)
 			&& !strContains(exprStringToInvalidate, "/*", 2);
 
 		for (auto entry : expressionTypes) {
 			zend_string *entryKey = entry.stringKeyOrNull();
 			if (canUseKeyPrefilter && entryKey != NULL
-				&& !strContainsStr(entryKey, exprStringToInvalidate)
+				&& !strContainsStr(entryKey, sharedString)
 				&& !keyMayHideSubExpressions(entryKey)) {
 				continue;
 			}
 			zv::Ref holder = entry.value().deref();
 			if (UNEXPECTED(!pt_check_holder(holder.raw()))) return zv::Val();
 			bool failed = false;
-			bool reads = readsStateOf(holderExpr(holder), exprPrinter, exprStringToInvalidate, &failed);
+			bool reads = readsStateOf(holderExpr(holder), exprPrinter, exprStringToInvalidate, containerStrings, &failed);
 			if (UNEXPECTED(failed)) return zv::Val();
 			if (!reads) continue;
 
@@ -1126,8 +1175,8 @@ public:
 			for (auto holderEntry : holdersTable) {
 				zend_string *holderKey = holderEntry.stringKeyOrNull();
 				if (canUseKeyPrefilter && key != NULL && holderKey != NULL
-					&& !strContainsStr(key, exprStringToInvalidate)
-					&& !strContainsStr(holderKey, exprStringToInvalidate)
+					&& !strContainsStr(key, sharedString)
+					&& !strContainsStr(holderKey, sharedString)
 					&& !keyMayHideSubExpressions(key)
 					&& !keyMayHideSubExpressions(holderKey)) {
 					continue;
@@ -1140,14 +1189,14 @@ public:
 				zv::Ref typeHolder = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_TYPEHOLDER).deref();
 				if (UNEXPECTED(!pt_check_holder(typeHolder.raw()))) return zv::Val();
 				bool failed = false;
-				bool drop = readsStateOf(holderExpr(typeHolder), exprPrinter, exprStringToInvalidate, &failed);
+				bool drop = readsStateOf(holderExpr(typeHolder), exprPrinter, exprStringToInvalidate, containerStrings, &failed);
 				if (UNEXPECTED(failed)) return zv::Val();
 				zv::Ref conditions = zv::ObjRef(holder.asObject()).propAt(PT_CEH_PROP_CONDS);
 				if (!drop && conditions.isArray()) {
 					for (auto conditionEntry : zv::TableRef(conditions.asArrayTable())) {
 						zv::Ref conditionHolder = conditionEntry.value().deref();
 						if (UNEXPECTED(!pt_check_holder(conditionHolder.raw()))) return zv::Val();
-						drop = readsStateOf(holderExpr(conditionHolder), exprPrinter, exprStringToInvalidate, &failed);
+						drop = readsStateOf(holderExpr(conditionHolder), exprPrinter, exprStringToInvalidate, containerStrings, &failed);
 						if (UNEXPECTED(failed)) return zv::Val();
 						if (drop) break;
 					}
@@ -2581,6 +2630,13 @@ static void pt_so_compositional_virtual_key_prefixes_constant(zval *out)
 }
 
 PT_MINIT_REGISTRATION(pt_register_scope_ops)
+static HashTable *pt_so_loosely_comparing_functions_list = nullptr;
+
+static void pt_so_loosely_comparing_functions_constant(zval *out)
+{
+	pt_persistent_list_into(out, pt_so_loosely_comparing_functions_list);
+}
+
 {
 	reg::Class cls("PHPStan\\Analyser\\ScopeOps");
 	ptdecl::ScopeOps::declareClass(cls);
@@ -2589,6 +2645,8 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 	pt_so_compositional_virtual_key_prefixes_list = pt_persistent_string_list(pt_so_compositional_virtual_key_prefixes, sizeof(pt_so_compositional_virtual_key_prefixes) / sizeof(pt_so_compositional_virtual_key_prefixes[0]));
 	cls.privateClassConstantValue("COMPOSITIONAL_VIRTUAL_KEY_PREFIXES", pt_so_compositional_virtual_key_prefixes_constant);
 
+	pt_so_loosely_comparing_functions_list = pt_persistent_string_list(pt_so_loosely_comparing_functions, sizeof(pt_so_loosely_comparing_functions) / sizeof(pt_so_loosely_comparing_functions[0]));
+	cls.privateClassConstantValue("LOOSELY_COMPARING_FUNCTIONS", pt_so_loosely_comparing_functions_constant);
 	cls.method(sigs::mergeVariableHolders, [](INTERNAL_FUNCTION_PARAMETERS) {
 		HashTable *ours, *theirs;
 		zval *differing_zv = NULL;
@@ -2769,10 +2827,10 @@ PT_MINIT_REGISTRATION(pt_register_scope_ops)
 	cls.method(sigs::invalidateMethodsOnExpression, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr_printer;
 		zend_string *invalidate_str;
-		HashTable *expression_types, *native_expression_types, *conditional_expressions;
-		if (!zp::parse<zp::Obj, zp::Str, zp::Ht, zp::Ht, zp::Ht>(execute_data, expr_printer, invalidate_str, expression_types, native_expression_types, conditional_expressions)) RETURN_THROWS();
+		HashTable *container_strings, *expression_types, *native_expression_types, *conditional_expressions;
+		if (!zp::parse<zp::Obj, zp::Str, zp::Ht, zp::Ht, zp::Ht, zp::Ht>(execute_data, expr_printer, invalidate_str, container_strings, expression_types, native_expression_types, conditional_expressions)) RETURN_THROWS();
 		pt_init_strs();
-		zv::Val result = ScopeOps::invalidateMethodsOnExpression(expr_printer, invalidate_str, zv::TableRef(expression_types), zv::TableRef(native_expression_types), zv::TableRef(conditional_expressions));
+		zv::Val result = ScopeOps::invalidateMethodsOnExpression(expr_printer, invalidate_str, zv::TableRef(container_strings), zv::TableRef(expression_types), zv::TableRef(native_expression_types), zv::TableRef(conditional_expressions));
 		if (UNEXPECTED(result.isUndef())) RETURN_THROWS();
 		result.intoReturnValue(return_value);
 	});
@@ -2840,10 +2898,10 @@ zv::Val pt_scope_ops_get_literal_array_key_type(zend_object *expr)
 	return ScopeOps::getLiteralArrayKeyType(expr);
 }
 
-zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions)
+zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *containerStrings, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions)
 {
 	pt_init_strs();
-	return ScopeOps::invalidateMethodsOnExpression(exprPrinter, exprStringToInvalidate, zv::TableRef(expressionTypes), zv::TableRef(nativeExpressionTypes), zv::TableRef(conditionalExpressions));
+	return ScopeOps::invalidateMethodsOnExpression(exprPrinter, exprStringToInvalidate, zv::TableRef(containerStrings), zv::TableRef(expressionTypes), zv::TableRef(nativeExpressionTypes), zv::TableRef(conditionalExpressions));
 }
 
 zv::Val pt_scope_ops_intertwined_ref_root_variable_name(zend_object *expr)

@@ -4067,13 +4067,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	{
 		$scope = $this;
 		if ($expr instanceof PropertyFetch) {
-			$aliases = [];
 			$aliasedFetchesWithFacts = [];
 			if ($expr->name instanceof Node\Identifier) {
 				$edges = $this->getObjectAliasEdges();
 				if (count($edges) > 0) {
 					foreach ($this->findObjectAliasClass($expr->var, $edges) as [$alias, $certainty]) {
-						$aliases[] = $alias;
 						$aliasedFetch = new PropertyFetch($alias, $expr->name);
 						$aliasedFetchKey = $this->getNodeKey($aliasedFetch);
 						if (
@@ -4088,12 +4086,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				}
 			}
 
-			// invalidateExpression() also forgets the property on every alias of $expr->var
-			$scope = $this->invalidateExpression($expr)
-				->invalidateMethodsOnExpression($expr->var);
-			foreach ($aliases as $alias) {
-				$scope = $scope->invalidateMethodsOnExpression($alias);
-			}
+			$scope = $this->invalidateProperty($expr);
 			// a remembered fact about the same property of an alias now holds the written value
 			foreach ($aliasedFetchesWithFacts as $aliasedFetch) {
 				$scope = $scope->specifyAssignedExpressionType($aliasedFetch, $type, $nativeType);
@@ -4105,6 +4098,31 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		}
 
 		return $scope->specifyAssignedExpressionType($expr, $type, $nativeType);
+	}
+
+	/**
+	 * Forgets a property that was written or unset, and what was read from the
+	 * state of its object.
+	 *
+	 * @internal
+	 */
+	public function invalidateProperty(PropertyFetch $expr): self
+	{
+		// invalidateExpression() also forgets the property on every alias of $expr->var
+		$scope = $this->invalidateExpression($expr)->invalidateMethodsOnExpression($expr->var);
+		if (!$expr->name instanceof Node\Identifier) {
+			return $scope;
+		}
+
+		$edges = $this->getObjectAliasEdges();
+		if (count($edges) === 0) {
+			return $scope;
+		}
+		foreach ($this->findObjectAliasClass($expr->var, $edges) as [$alias]) {
+			$scope = $scope->invalidateMethodsOnExpression($alias);
+		}
+
+		return $scope;
 	}
 
 	/** specifyExpressionType() of a written value, which is not a narrowing of the one it replaces. */
@@ -4579,12 +4597,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$preservedPropertyNames,
 			$writtenArrayKey,
 		);
-		if ($result === null) {
-			return $this;
-		}
-
-		/** @var static */
-		return ScopeOps::scopeWith(
+		$scope = $result === null ? $this : ScopeOps::scopeWith(
 			$this,
 			$result[0],
 			$result[1],
@@ -4595,6 +4608,14 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$this->inFirstLevelStatement,
 			$this->afterExtractCall,
 		);
+		if (!$requireMoreCharacters || $expressionToInvalidate instanceof Variable) {
+			/** @var static */
+			return $scope;
+		}
+
+		// what is held in the object changed, and with it every value the object is held in
+		/** @var static */
+		return $scope->invalidateMethodsOnExpression($expressionToInvalidate);
 	}
 
 	/** @internal called by ScopeOps */
@@ -4621,9 +4642,17 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 	private function invalidateMethodsOnExpression(Expr $expressionToInvalidate): self
 	{
+		$containerStrings = [];
+		$container = $expressionToInvalidate;
+		while ($container instanceof PropertyFetch || $container instanceof Expr\ArrayDimFetch) {
+			$container = $container->var;
+			$containerStrings[] = $this->getNodeKey($container);
+		}
+
 		$result = ScopeOps::invalidateMethodsOnExpression(
 			$this->services->exprPrinter,
 			$this->getNodeKey($expressionToInvalidate),
+			$containerStrings,
 			$this->expressionTypes,
 			$this->nativeExpressionTypes,
 			$this->conditionalExpressions,

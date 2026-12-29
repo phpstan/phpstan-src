@@ -164,6 +164,7 @@ class NodeScopeResolverTest extends TypeInferenceTestCase
 
 		if (PHP_VERSION_ID >= 80000) {
 			yield __DIR__ . '/../Rules/Methods/data/bug-6635.php';
+			yield __DIR__ . '/data/bug-16023.php';
 		}
 
 		if (PHP_VERSION_ID >= 80300) {

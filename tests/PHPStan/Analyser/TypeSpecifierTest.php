@@ -1281,7 +1281,6 @@ class TypeSpecifierTest extends PHPStanTestCase
 					'$foo' => 'array<string, mixed>',
 					'array_filter($foo, \'is_string\', ARRAY_FILTER_USE_KEY)' => 'array<mixed, mixed>',
 					'array_filter($foo, \'is_string\', ARRAY_FILTER_USE_KEY) === $foo' => 'true',
-					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1299,7 +1298,6 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$foo' => 'non-empty-array<mixed, mixed>',
 					'count($foo)' => 'mixed~(NAN|float<min, 1.9999999999999998>|int<min, 1>|false|null)',
-					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1317,7 +1315,6 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$foo' => 'non-empty-array<mixed, mixed>',
 					'count($foo)' => '2',
-					'is_array($foo)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1351,7 +1348,6 @@ class TypeSpecifierTest extends PHPStanTestCase
 				[
 					'$int' => 'int',
 					'(int) $int' => 'int',
-					'is_numeric($int)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],
@@ -1365,8 +1361,8 @@ class TypeSpecifierTest extends PHPStanTestCase
 				),
 				[
 					'$float' => 'float<-9.223372036854776E+18, 9.223372036854776E+18>|int|numeric-string',
+					// PHP 7 compares any string with a number as the number the string starts with
 					'(int) $float' => PHP_VERSION_ID < 80000 ? 'bool|float<min, max>|int|object|resource|string|null' : '\'-INF\'|\'INF\'|bool|float<min, max>|int|object|resource|numeric-string|null',
-					'is_numeric($float)' => self::SURE_NOT_FALSEY,
 				],
 				[],
 			],

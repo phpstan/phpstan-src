@@ -156,17 +156,18 @@ inline constexpr char strings[] =
 	"specifyTypesFromCallableCall\0" /* 2291 */
 	"defaultFuncCallNarrowing\0" /* 2320 */
 	"specifiedTypes\0" /* 2345 */
-	"rememberCall\0" /* 2360 */
-	"isAnsweredByArgument\0" /* 2373 */
-	"isFuncCallNarrowable\0" /* 2394 */
-	"normalizedNode\0" /* 2415 */
-	"getDynamicFunctionReturnType\0" /* 2430 */
-	"functionName\0" /* 2459 */
-	"args\0" /* 2472 */
-	"PHPStan\\Analyser\\VariableFlow\0" /* 2477 */
-	"getCallVariableFlow\0" /* 2507 */
-	"type\0" /* 2527 */
-	"compactNames"; /* 2532 */
+	"conditionalReturnTypes\0" /* 2360 */
+	"rememberCall\0" /* 2383 */
+	"isAnsweredByArgument\0" /* 2396 */
+	"isFuncCallNarrowable\0" /* 2417 */
+	"normalizedNode\0" /* 2438 */
+	"getDynamicFunctionReturnType\0" /* 2453 */
+	"functionName\0" /* 2482 */
+	"args\0" /* 2495 */
+	"PHPStan\\Analyser\\VariableFlow\0" /* 2500 */
+	"getCallVariableFlow\0" /* 2530 */
+	"type\0" /* 2550 */
+	"compactNames"; /* 2555 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 19), /* __construct $reflectionProvider */
 	reg::packed(57, 0, 92), /* __construct $dynamicFunctionThrowTypeExtensions */
@@ -263,8 +264,9 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2194, MAY_BE_NULL, 2210), /* rememberCall $callSideEffects */
 	reg::packed(1971, MAY_BE_NULL, 1982), /* rememberCall $argsResult */
 	reg::packed(2345, 0, 2246), /* rememberCall $specifiedTypes */
+	reg::packed(2360, MAY_BE_NULL, 2246), /* rememberCall $conditionalReturnTypes */
 	reg::packed(1229, 0, 2246), /* rememberCall return */
-	reg::packed(2345, 0, 2246), /* isAnsweredByArgument $specifiedTypes */
+	reg::packed(2360, 0, 2246), /* isAnsweredByArgument $conditionalReturnTypes */
 	reg::packed(1971, 0, 1982), /* isAnsweredByArgument $argsResult */
 	reg::packed(1317, 0, 1323), /* isAnsweredByArgument $scope */
 	reg::packed(1229, MAY_BE_BOOL), /* isAnsweredByArgument return */
@@ -274,16 +276,16 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(2194, MAY_BE_NULL, 2210), /* isFuncCallNarrowable $callSideEffects */
 	reg::packed(1229, MAY_BE_BOOL), /* isFuncCallNarrowable return */
 	reg::packed(1317, 0, 1323), /* getDynamicFunctionReturnType $scope */
-	reg::packed(2415, 0, 1510), /* getDynamicFunctionReturnType $normalizedNode */
+	reg::packed(2438, 0, 1510), /* getDynamicFunctionReturnType $normalizedNode */
 	reg::packed(1702, 0, 1721), /* getDynamicFunctionReturnType $functionReflection */
 	reg::packed(1971, 0, 1982), /* getDynamicFunctionReturnType $argsResult */
 	reg::packed(1229, MAY_BE_NULL, 1550), /* getDynamicFunctionReturnType return */
-	reg::packed(2459, MAY_BE_NULL | MAY_BE_STRING), /* getCallVariableFlow $functionName */
+	reg::packed(2482, MAY_BE_NULL | MAY_BE_STRING), /* getCallVariableFlow $functionName */
 	reg::packed(1505, 0, 1510), /* getCallVariableFlow $call */
-	reg::packed(2472, 0, 1982), /* getCallVariableFlow $args */
+	reg::packed(2495, 0, 1982), /* getCallVariableFlow $args */
 	reg::packed(1317, 0, 1323), /* getCallVariableFlow $scope */
-	reg::packed(1229, MAY_BE_NULL, 2477), /* getCallVariableFlow return */
-	reg::packed(2527, 0, 1550), /* compactNames $type */
+	reg::packed(1229, MAY_BE_NULL, 2500), /* getCallVariableFlow return */
+	reg::packed(2550, 0, 1550), /* compactNames $type */
 	reg::packed(1229, MAY_BE_NULL | MAY_BE_ARRAY), /* compactNames return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -303,12 +305,12 @@ inline constexpr sigtab::Sig getDependencies = { { 2098 /* getDependencies */, 4
 inline constexpr sigtab::Sig specifyTypes = { { 2278 /* specifyTypes */, 7, 67, 8, 75, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig specifyTypesFromCallableCall = { { 2291 /* specifyTypesFromCallableCall */, 5, 76, 5, 81, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig defaultFuncCallNarrowing = { { 2320 /* defaultFuncCallNarrowing */, 5, 82, 5, 87, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig rememberCall = { { 2360 /* rememberCall */, 7, 88, 7, 95, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isAnsweredByArgument = { { 2373 /* isAnsweredByArgument */, 3, 96, 3, 99, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig isFuncCallNarrowable = { { 2394 /* isFuncCallNarrowable */, 4, 100, 4, 104, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getDynamicFunctionReturnType = { { 2430 /* getDynamicFunctionReturnType */, 4, 105, 4, 109, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getCallVariableFlow = { { 2507 /* getCallVariableFlow */, 4, 110, 4, 114, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig compactNames = { { 2532 /* compactNames */, 1, 115, 1, 116, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig rememberCall = { { 2383 /* rememberCall */, 8, 88, 8, 96, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isAnsweredByArgument = { { 2396 /* isAnsweredByArgument */, 3, 97, 3, 100, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isFuncCallNarrowable = { { 2417 /* isFuncCallNarrowable */, 4, 101, 4, 105, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getDynamicFunctionReturnType = { { 2453 /* getDynamicFunctionReturnType */, 4, 106, 4, 110, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getCallVariableFlow = { { 2530 /* getCallVariableFlow */, 4, 111, 4, 115, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig compactNames = { { 2555 /* compactNames */, 1, 116, 1, 117, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::FuncCallHandler

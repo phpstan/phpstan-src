@@ -148,4 +148,30 @@ class Foo
 		}
 	}
 
+	public function maybeInteger(mixed $m, int|string $i): void
+	{
+		if ($m == 5) {
+			$x = 1;
+		}
+		if ($m == 5) {
+			echo $x;
+		}
+		if ($i > 5) {
+			$y = 1;
+		}
+		if ($i > 5) {
+			echo $y;
+		}
+	}
+
+	public function numericString(string $s): void
+	{
+		if (is_numeric($s)) {
+			$x = 1;
+		}
+		if (is_numeric($s)) {
+			echo $x;
+		}
+	}
+
 }

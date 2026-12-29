@@ -526,39 +526,25 @@ final class ImpossibleCheckTypeHelper
 			return $this->isSpecified($scope, $node, $expr->left) || $this->isSpecified($scope, $node, $expr->right);
 		}
 
-		if (
-			!$node instanceof FuncCall
-			&& !$node instanceof MethodCall
-			&& !$node instanceof Expr\StaticCall
-		) {
-			return false;
-		}
-
-		if (!$scope->hasExpressionType($expr)->yes()) {
-			return false;
-		}
-
-		return !$this->isAnswered($scope, $expr);
+		return !$this->isRepeatableCondition($scope, $expr) && (
+			$node instanceof FuncCall
+			|| $node instanceof MethodCall
+			|| $node instanceof Expr\StaticCall
+		) && $scope->hasExpressionType($expr)->yes();
 	}
 
 	/**
-	 * A call remembered as true or false answers the check that asks it again,
-	 * unless its result can change in between, like the one of is_file().
+	 * What the scope remembers about a call used as a condition answers the
+	 * check that asks it again, unless its result can change in between, like
+	 * the one of is_file().
 	 */
-	private function isAnswered(Scope $scope, Expr $expr): bool
+	private function isRepeatableCondition(Scope $scope, Expr $expr): bool
 	{
-		if (
-			!$expr instanceof FuncCall
-			|| !$expr->name instanceof Node\Name
-			|| !$this->reflectionProvider->hasFunction($expr->name, $scope)
-			|| !$this->reflectionProvider->getFunction($expr->name, $scope)->getSideEffects()->has(SideEffects::READS_GLOBAL)->no()
-		) {
-			return false;
-		}
-
-		$type = $scope->getType($expr);
-
-		return $type->isTrue()->yes() || $type->isFalse()->yes();
+		return $expr instanceof FuncCall
+			&& $expr->name instanceof Node\Name
+			&& $this->reflectionProvider->hasFunction($expr->name, $scope)
+			&& $this->reflectionProvider->getFunction($expr->name, $scope)->getSideEffects()->has(SideEffects::READS_GLOBAL)->no()
+			&& $scope->getType($expr)->isBoolean()->yes();
 	}
 
 	/**

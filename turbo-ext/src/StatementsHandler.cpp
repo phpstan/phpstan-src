@@ -1160,7 +1160,11 @@ public:
 				if (inClass) {
 					zv::Val currentFunction = pt_mutating_scope_get_function(scopeObject);
 					if (UNEXPECTED(currentFunction.isUndef())) return zv::Val();
-					if (currentFunction.isNull()) continue;
+					if (currentFunction.isNull()) {
+						bool inAnonymousFunction;
+						if (UNEXPECTED(!pt_mutating_scope_is_in_anonymous_function(scopeObject, inAnonymousFunction))) return zv::Val();
+						if (!inAnonymousFunction) continue;
+					}
 				}
 
 				bool anyVariableExists;

@@ -4068,25 +4068,16 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$scope = $this;
 		if ($expr instanceof PropertyFetch) {
 			$aliasedFetchesWithFacts = [];
-			if ($expr->name instanceof Node\Identifier) {
-				$edges = $this->getObjectAliasEdges();
-				if (count($edges) > 0) {
-					foreach ($this->findObjectAliasClass($expr->var, $edges) as [$alias, $certainty]) {
-						$aliasedFetch = new PropertyFetch($alias, $expr->name);
-						$aliasedFetchKey = $this->getNodeKey($aliasedFetch);
-						if (
-							!$certainty->yes()
-							|| !array_key_exists($aliasedFetchKey, $this->expressionTypes)
-							|| !$this->expressionTypes[$aliasedFetchKey]->getCertainty()->yes()
-						) {
-							continue;
-						}
-						$aliasedFetchesWithFacts[] = $aliasedFetch;
-					}
+			$aliases = $this->findAliasesOfFetchedObject($expr);
+			foreach ($aliases as [$alias, $certainty]) {
+				$aliasedFetch = new PropertyFetch($alias, $expr->name);
+				if (!$certainty->yes() || !array_key_exists($this->getNodeKey($aliasedFetch), $this->expressionTypes)) {
+					continue;
 				}
+				$aliasedFetchesWithFacts[] = $aliasedFetch;
 			}
 
-			$scope = $this->invalidateProperty($expr);
+			$scope = $this->invalidatePropertyOfAliases($expr, $aliases);
 			// a remembered fact about the same property of an alias now holds the written value
 			foreach ($aliasedFetchesWithFacts as $aliasedFetch) {
 				$scope = $scope->specifyAssignedExpressionType($aliasedFetch, $type, $nativeType);
@@ -4108,21 +4099,34 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 */
 	public function invalidateProperty(PropertyFetch $expr): self
 	{
+		return $this->invalidatePropertyOfAliases($expr, $this->findAliasesOfFetchedObject($expr));
+	}
+
+	/** @param array<string, array{Expr, TrinaryLogic}> $aliases */
+	private function invalidatePropertyOfAliases(PropertyFetch $expr, array $aliases): self
+	{
 		// invalidateExpression() also forgets the property on every alias of $expr->var
 		$scope = $this->invalidateExpression($expr)->invalidateMethodsOnExpression($expr->var);
-		if (!$expr->name instanceof Node\Identifier) {
-			return $scope;
-		}
-
-		$edges = $this->getObjectAliasEdges();
-		if (count($edges) === 0) {
-			return $scope;
-		}
-		foreach ($this->findObjectAliasClass($expr->var, $edges) as [$alias]) {
+		foreach ($aliases as [$alias]) {
 			$scope = $scope->invalidateMethodsOnExpression($alias);
 		}
 
 		return $scope;
+	}
+
+	/** @return array<string, array{Expr, TrinaryLogic}> */
+	private function findAliasesOfFetchedObject(PropertyFetch $expr): array
+	{
+		if (!$expr->name instanceof Node\Identifier) {
+			return [];
+		}
+
+		$edges = $this->getObjectAliasEdges();
+		if (count($edges) === 0) {
+			return [];
+		}
+
+		return $this->findObjectAliasClass($expr->var, $edges);
 	}
 
 	/** specifyExpressionType() of a written value, which is not a narrowing of the one it replaces. */

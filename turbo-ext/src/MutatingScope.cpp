@@ -7735,36 +7735,25 @@ public:
 		if (UNEXPECTED(!isInstance(zv::Ref(&exprZv), PT_CLASS_PROPERTY_FETCH, isPropertyFetch))) return zv::Val();
 		if (isPropertyFetch) {
 			std::vector<zv::Val> aliasedFetchesWithFacts;
-			bool nameIsIdentifier;
-			if (UNEXPECTED(!nodeNameIs(expr, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
-			if (nameIsIdentifier) {
-				std::vector<ObjectAliasEdge> edges;
-				if (UNEXPECTED(!getObjectAliasEdges(edges))) return zv::Val();
-				if (!edges.empty()) {
-					zv::Ref fetchedOn = nodeProp(expr, PT_LC("var"));
-					zv::Ref name = nodeProp(expr, PT_LC("name"));
-					if (UNEXPECTED(fetchedOn.raw() == NULL || name.raw() == NULL)) return zv::Val();
-					std::vector<ObjectAliasMember> members;
-					if (UNEXPECTED(!findObjectAliasClass(fetchedOn.deref().raw(), edges, members))) return zv::Val();
-					std::vector<zval *> names{name.deref().raw()};
-					HashTable *expressionTypes = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw());
-					for (ObjectAliasMember &member : members) {
-						zv::Val aliasedFetch = objectAliasFetchChain(member.expr.raw(), names);
-						if (UNEXPECTED(aliasedFetch.isUndef())) return zv::Val();
-						zv::Str aliasedFetchKey;
-						if (UNEXPECTED(!objectAliasNodeKey(aliasedFetch.raw(), aliasedFetchKey))) return zv::Val();
-						if (member.certainty != PT_TRI_YES) continue;
-						zval *holder = zend_symtable_find(expressionTypes, aliasedFetchKey.get());
-						if (holder == NULL) continue;
-						zend_long holderCertaintyValue = holderCertainty(zv::Ref(holder));
-						if (UNEXPECTED(holderCertaintyValue < 0)) return zv::Val();
-						if (holderCertaintyValue != PT_TRI_YES) continue;
-						aliasedFetchesWithFacts.push_back(std::move(aliasedFetch));
-					}
+			std::vector<ObjectAliasMember> aliases;
+			if (UNEXPECTED(!findAliasesOfFetchedObject(expr, aliases))) return zv::Val();
+			if (!aliases.empty()) {
+				zv::Ref name = nodeProp(expr, PT_LC("name"));
+				if (UNEXPECTED(name.raw() == NULL)) return zv::Val();
+				std::vector<zval *> names{name.deref().raw()};
+				HashTable *expressionTypes = Z_ARRVAL_P(slot(PT_MS_PROP_EXPRESSION_TYPES).deref().raw());
+				for (ObjectAliasMember &alias : aliases) {
+					zv::Val aliasedFetch = objectAliasFetchChain(alias.expr.raw(), names);
+					if (UNEXPECTED(aliasedFetch.isUndef())) return zv::Val();
+					zv::Str aliasedFetchKey;
+					if (UNEXPECTED(!objectAliasNodeKey(aliasedFetch.raw(), aliasedFetchKey))) return zv::Val();
+					if (alias.certainty != PT_TRI_YES) continue;
+					if (zend_symtable_find(expressionTypes, aliasedFetchKey.get()) == NULL) continue;
+					aliasedFetchesWithFacts.push_back(std::move(aliasedFetch));
 				}
 			}
 
-			scope = thisCall(PT_LC("invalidateproperty"), msInvalidateProperty, 1, &exprZv, [&]() { return invalidateProperty(&exprZv); });
+			scope = invalidatePropertyOfAliases(&exprZv, aliases);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			/* a remembered fact about the same property of an alias now holds the written value */
 			for (zv::Val &aliasedFetch : aliasedFetchesWithFacts) {
@@ -7793,31 +7782,9 @@ public:
 	/* (twin invalidateProperty()) */
 	zv::Val invalidateProperty(zval *expr)
 	{
-		/* invalidateExpression() also forgets the property on every alias of $expr->var */
-		zv::Val scope = thisInvalidateExpression(expr, false, NULL, false);
-		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
-		if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
-		if (UNEXPECTED(!var.deref().isObject())) {
-			pt_throw_should_not_happen();
-			return zv::Val();
-		}
-		scope = otherInvalidateMethodsOnExpression(scope, var.deref().raw());
-		if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		bool nameIsIdentifier;
-		if (UNEXPECTED(!nodeNameIs(Z_OBJ_P(expr), PT_CLASS_IDENTIFIER, nameIsIdentifier))) return zv::Val();
-		if (!nameIsIdentifier) return scope;
-
-		std::vector<ObjectAliasEdge> edges;
-		if (UNEXPECTED(!getObjectAliasEdges(edges))) return zv::Val();
-		if (edges.empty()) return scope;
-		std::vector<ObjectAliasMember> members;
-		if (UNEXPECTED(!findObjectAliasClass(var.deref().raw(), edges, members))) return zv::Val();
-		for (ObjectAliasMember &member : members) {
-			scope = otherInvalidateMethodsOnExpression(scope, member.expr.raw());
-			if (UNEXPECTED(scope.isUndef())) return zv::Val();
-		}
-		return scope;
+		std::vector<ObjectAliasMember> aliases;
+		if (UNEXPECTED(!findAliasesOfFetchedObject(Z_OBJ_P(expr), aliases))) return zv::Val();
+		return invalidatePropertyOfAliases(expr, aliases);
 	}
 
 	/* $scope->invalidateMethodsOnExpression($expr) on any scope object */
@@ -8445,6 +8412,42 @@ public:
 	done:
 		for (size_t i = 1; i < members.size(); i++) out.push_back(std::move(members[i]));
 		return true;
+	}
+
+	/* private (twin invalidatePropertyOfAliases()) */
+	zv::Val invalidatePropertyOfAliases(zval *expr, std::vector<ObjectAliasMember> &aliases)
+	{
+		/* invalidateExpression() also forgets the property on every alias of $expr->var */
+		zv::Val scope = thisInvalidateExpression(expr, false, NULL, false);
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		zv::Ref var = nodeProp(Z_OBJ_P(expr), PT_LC("var"));
+		if (UNEXPECTED(var.raw() == NULL)) return zv::Val();
+		if (UNEXPECTED(!var.deref().isObject())) {
+			pt_throw_should_not_happen();
+			return zv::Val();
+		}
+		scope = otherInvalidateMethodsOnExpression(scope, var.deref().raw());
+		if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		for (ObjectAliasMember &alias : aliases) {
+			scope = otherInvalidateMethodsOnExpression(scope, alias.expr.raw());
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+		}
+		return scope;
+	}
+
+	/* private (twin findAliasesOfFetchedObject()) */
+	[[nodiscard]] bool findAliasesOfFetchedObject(zend_object *expr, std::vector<ObjectAliasMember> &aliases)
+	{
+		bool nameIsIdentifier;
+		if (UNEXPECTED(!nodeNameIs(expr, PT_CLASS_IDENTIFIER, nameIsIdentifier))) return false;
+		if (!nameIsIdentifier) return true;
+
+		std::vector<ObjectAliasEdge> edges;
+		if (UNEXPECTED(!getObjectAliasEdges(edges))) return false;
+		if (edges.empty()) return true;
+		zv::Ref var = nodeProp(expr, PT_LC("var"));
+		if (UNEXPECTED(var.raw() == NULL)) return false;
+		return findObjectAliasClass(var.deref().raw(), edges, aliases);
 	}
 
 	/* private (twin findObjectAliasInvalidationTargets()) */

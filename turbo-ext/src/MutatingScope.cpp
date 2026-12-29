@@ -9367,6 +9367,14 @@ public:
 			zend_long certainty = holderCertainty(factHolder);
 			if (UNEXPECTED(certainty < 0)) return zv::Val();
 			if (certainty != PT_TRI_YES) continue;
+			zv::Ref left = nodeProp(Z_OBJ_P(fact.raw()), PT_LC("left"));
+			zv::Ref right = nodeProp(Z_OBJ_P(fact.raw()), PT_LC("right"));
+			if (UNEXPECTED(left.raw() == NULL || right.raw() == NULL)) return zv::Val();
+			/* a constant has nothing to learn from the other operand */
+			bool isLeftScalar, isRightScalar;
+			if (UNEXPECTED(!isInstance(left.deref(), PT_CLASS_SCALAR, isLeftScalar))) return zv::Val();
+			if (UNEXPECTED(!isInstance(right.deref(), PT_CLASS_SCALAR, isRightScalar))) return zv::Val();
+			if (isLeftScalar || isRightScalar) continue;
 			zend_string *skey = entry.stringKeyOrNull();
 			zv::Str factString = zv::Str::adopt(skey != NULL ? zend_string_copy(skey) : zend_long_to_str((zend_long) entry.indexKey()));
 			if (zend_symtable_exists(changedExpressions, factString.get())) continue;
@@ -9406,16 +9414,12 @@ public:
 			if (!mayReadChanged) continue;
 
 			zend_object *factObject = Z_OBJ_P(fact.raw());
-			zv::Ref left = nodeProp(factObject, PT_LC("left"));
-			zv::Ref right = nodeProp(factObject, PT_LC("right"));
-			if (UNEXPECTED(left.raw() == NULL || right.raw() == NULL)) return zv::Val();
 			zval *sides[2] = { left.deref().raw(), right.deref().raw() };
 			bool sideChanged[2] = { false, false };
 			bool relatable = true;
 			for (int side = 0; side < 2; side++) {
 				zv::Val reads = pt_binary_op_handler_get_relatable_reads(sides[side]);
 				if (UNEXPECTED(reads.isUndef())) return zv::Val();
-				/* a constant has nothing to learn from the other operand */
 				if (reads.ref().isNull() || zend_hash_num_elements(Z_ARRVAL_P(reads.raw())) == 0) {
 					relatable = false;
 					break;
@@ -14918,10 +14922,6 @@ static void ZEND_FASTCALL msInvalidateExpression(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_THIS.invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, writtenArrayKey));
 }
 
-static void ZEND_FASTCALL msAssignObjectAlias(INTERNAL_FUNCTION_PARAMETERS)
-{
-	zend_string *variableName;
-	zval *assignedExpr, *certainty = NULL;
 static void ZEND_FASTCALL msInvalidateProperty(INTERNAL_FUNCTION_PARAMETERS)
 {
 	zval *expr;
@@ -14933,6 +14933,10 @@ static void ZEND_FASTCALL msInvalidateProperty(INTERNAL_FUNCTION_PARAMETERS)
 	PT_RETURN_VAL(PT_THIS.invalidateProperty(expr));
 }
 
+static void ZEND_FASTCALL msAssignObjectAlias(INTERNAL_FUNCTION_PARAMETERS)
+{
+	zend_string *variableName;
+	zval *assignedExpr, *certainty = NULL;
 	zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 	if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
 	ZEND_PARSE_PARAMETERS_START(2, 3)
@@ -15638,16 +15642,16 @@ zv::Val pt_mutating_scope_specify_expression_type(zend_object *scope, zend_objec
 	return pt_type_call(scope, PT_LC("specifyexpressiontype"), 4, argv);
 }
 
-zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames)
-{
-	if (invalidatingClass != NULL && Z_TYPE_P(invalidatingClass) == IS_NULL) invalidatingClass = NULL;
-	if (preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) != IS_ARRAY) preservedPropertyNames = NULL;
 zv::Val pt_mutating_scope_invalidate_property(zend_object *scope, zval *propertyFetch)
 {
 	if (PT_MS_INHERITS(scope, "invalidateproperty")) return MutatingScope(scope).invalidateProperty(propertyFetch);
 	return pt_type_call(scope, PT_LC("invalidateproperty"), 1, propertyFetch);
 }
 
+zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, zval *preservedPropertyNames)
+{
+	if (invalidatingClass != NULL && Z_TYPE_P(invalidatingClass) == IS_NULL) invalidatingClass = NULL;
+	if (preservedPropertyNames != NULL && Z_TYPE_P(preservedPropertyNames) != IS_ARRAY) preservedPropertyNames = NULL;
 	if (PT_MS_INHERITS(scope, "invalidateexpression")) return MutatingScope(scope).invalidateExpression(expressionToInvalidate, requireMoreCharacters, invalidatingClass, keepPropertyFetches, preservedPropertyNames, NULL);
 	if (!requireMoreCharacters && invalidatingClass == NULL && !keepPropertyFetches && preservedPropertyNames == NULL) return pt_type_call(scope, PT_LC("invalidateexpression"), 1, expressionToInvalidate);
 	if (preservedPropertyNames != NULL) {
@@ -16628,12 +16632,12 @@ PT_MINIT_REGISTRATION(pt_register_mutating_scope)
 		reg::withDefault(reg::obj("writtenArrayKey", type, true), "null"),
 	}, msInvalidateExpression, &returnsSelf);
 
+	cls.method(sigs::invalidateProperty, msInvalidateProperty);
+
 	cls.method(sigs::assignObjectAlias, msAssignObjectAlias);
 
 	cls.method(sigs::holdsSameObject, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *otherExpr;
-	cls.method(sigs::invalidateProperty, msInvalidateProperty);
-
 		zend_class_entry *exprCe = pt_class(PT_CLASS_EXPR);
 		if (UNEXPECTED(exprCe == NULL)) RETURN_THROWS();
 		ZEND_PARSE_PARAMETERS_START(2, 2)

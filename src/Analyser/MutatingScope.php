@@ -4912,6 +4912,10 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			if (!BinaryOpHandler::isRelationalComparison($fact) || !$factHolder->getCertainty()->yes()) {
 				continue;
 			}
+			// a constant has nothing to learn from the other operand
+			if ($fact->left instanceof Node\Scalar || $fact->right instanceof Node\Scalar) {
+				continue;
+			}
 			$factString = (string) $factString; // @phpstan-ignore cast.useless
 			if (array_key_exists($factString, $changedExpressions)) {
 				continue;
@@ -4940,7 +4944,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$sideChanged = [];
 			foreach ([$fact->left, $fact->right] as $side) {
 				$reads = BinaryOpHandler::getRelatableReads($side);
-				// a constant has nothing to learn from the other operand
 				if ($reads === null || $reads === []) {
 					continue 2;
 				}

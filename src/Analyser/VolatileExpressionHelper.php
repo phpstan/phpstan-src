@@ -190,7 +190,11 @@ final class VolatileExpressionHelper
 	{
 		$changed = false;
 		foreach ([$expressionTypes, $nativeExpressionTypes] as $types) {
-			foreach (array_keys($types) as $exprString) {
+			$exprStrings = array_keys($types);
+			if (!self::readsSuperglobal(implode(' ', $exprStrings))) {
+				continue;
+			}
+			foreach ($exprStrings as $exprString) {
 				$exprString = (string) $exprString; // @phpstan-ignore cast.useless
 				if (!self::readsSuperglobal($exprString)) {
 					continue;

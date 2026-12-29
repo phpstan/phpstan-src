@@ -893,6 +893,21 @@ final class BinaryOpHandler implements ExprHandler
 	}
 
 	/**
+	 * Whether the type remembered for an expression is a comparison that was
+	 * true in one of the merged branches and false in the other. It says less
+	 * than the operands do, which might have been narrowed since the merge.
+	 */
+	public static function isUndecidedComparison(Expr $expr, Type $rememberedType): bool
+	{
+		if (!self::isRelationalComparison($expr)) {
+			return false;
+		}
+		$verdict = $rememberedType->toBoolean();
+
+		return !$verdict->isTrue()->yes() && !$verdict->isFalse()->yes();
+	}
+
+	/**
 	 * The variables, property and offset fetches and function calls an operand
 	 * built from those, arithmetic and scalars reads, or null for any other
 	 * operand. Assigning a read forgets a verdict containing it; the caller

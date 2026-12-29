@@ -174,4 +174,45 @@ class Foo
 		}
 	}
 
+	public function eitherValueTwice(string $s): void
+	{
+		if ($s == 'a' || $s == 'b') {
+			if ($s == 'a') {
+				echo 1;
+			}
+			if ($s == 'b') {
+				echo 2;
+			}
+		}
+		if ($s == 'a' || $s == 'b') {
+			if ($s == 'a') {
+				$x = 1;
+			} elseif ($s == 'b') {
+				$x = 2;
+			}
+			echo $x;
+		}
+	}
+
+	/** @param array<string> $strings */
+	public function eitherValueInLoop(string $s, array $strings): void
+	{
+		foreach ($strings as $string) {
+			if ($s == 'a') {
+				echo $string;
+			}
+			if ($s == 'b') {
+				$s = $string;
+			}
+		}
+		if ($s == 'a' || $s == 'b') {
+			if ($s == 'a') {
+				$x = 1;
+			} elseif ($s == 'b') {
+				$x = 2;
+			}
+			echo $x;
+		}
+	}
+
 }

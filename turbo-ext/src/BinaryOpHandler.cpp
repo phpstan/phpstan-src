@@ -965,6 +965,20 @@ public:
 		return kind <= KIND_NOT_IDENTICAL ? 1 : 0;
 	}
 
+	/* Mirrors isUndecidedComparison(); -1 = pending exception */
+	static int isUndecidedComparison(zval *expr, zval *rememberedType)
+	{
+		int relational = isRelationalComparison(expr);
+		if (relational <= 0) return relational;
+		ptoh::BooleanOf verdict;
+		if (UNEXPECTED(!verdict.init(rememberedType))) return -1;
+		int isTrue = verdict.isTrue();
+		if (isTrue != 0) return isTrue < 0 ? -1 : 0;
+		int isFalse = verdict.isFalse();
+		if (UNEXPECTED(isFalse < 0)) return -1;
+		return isFalse ? 0 : 1;
+	}
+
 	/* Mirrors getRelatableReads(): appends the reads to `reads` in the
 	 * twin's order; 1 = relatable, 0 = null, -1 = pending exception */
 	static int getRelatableReads(zval *expr, zv::Arr &reads)
@@ -2197,6 +2211,11 @@ int pt_binary_op_handler_is_relational_comparison(zval *expr)
 	return BinaryOpHandler::isRelationalComparison(expr);
 }
 
+int pt_binary_op_handler_is_undecided_comparison(zval *expr, zval *rememberedType)
+{
+	return BinaryOpHandler::isUndecidedComparison(expr, rememberedType);
+}
+
 int pt_binary_op_handler_is_repeatable(zval *impurePoints)
 {
 	return BinaryOpHandler::isRepeatable(impurePoints);
@@ -2317,6 +2336,17 @@ PT_MINIT_REGISTRATION(pt_register_binary_op_handler)
 		int relational = BinaryOpHandler::isRelationalComparison(expr);
 		if (UNEXPECTED(relational < 0)) RETURN_THROWS();
 		RETURN_BOOL(relational != 0);
+	});
+
+	cls.method(sigs::isUndecidedComparison, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *rememberedType;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT(expr)
+			Z_PARAM_OBJECT(rememberedType)
+		ZEND_PARSE_PARAMETERS_END();
+		int undecided = BinaryOpHandler::isUndecidedComparison(expr, rememberedType);
+		if (UNEXPECTED(undecided < 0)) RETURN_THROWS();
+		RETURN_BOOL(undecided != 0);
 	});
 
 	cls.method(sigs::getRelatableReads, [](INTERNAL_FUNCTION_PARAMETERS) {

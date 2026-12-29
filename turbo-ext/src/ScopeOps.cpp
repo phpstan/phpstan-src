@@ -182,8 +182,8 @@ public:
 
 	/*
 	 * Mirrors ScopeOps::expressionTypeByKey(): for non-Variable/Closure/
-	 * ArrowFunction nodes whose entry in expressionTypes has certainty Yes,
-	 * returns the tracked type; null otherwise.
+	 * ArrowFunction nodes whose entry in expressionTypes has certainty Yes and
+	 * is not an undecided comparison, returns the tracked type; null otherwise.
 	 */
 	static zv::Val expressionTypeByKey(zval *scope, zend_object *node, zend_string *exprString)
 	{
@@ -205,7 +205,12 @@ public:
 		zv::Ref holder = zv::Ref(found).deref();
 		if (UNEXPECTED(!pt_check_holder(holder.raw()))) return zv::Val();
 		if (pt_holder_certainty_value(holder.asObject()) != PT_TRI_YES) return zv::Val::null();
-		return zv::Val::copyOf(zv::ObjRef(holder.asObject()).propAt(PT_ETH_PROP_TYPE));
+		zv::Val type = zv::Val::copyOf(zv::ObjRef(holder.asObject()).propAt(PT_ETH_PROP_TYPE));
+		zval nodeZv;
+		ZVAL_OBJ(&nodeZv, node);
+		int undecided = pt_binary_op_handler_is_undecided_comparison(&nodeZv, type.raw());
+		if (UNEXPECTED(undecided < 0)) return zv::Val();
+		return undecided ? zv::Val::null() : std::move(type);
 	}
 
 	/* Mirrors ScopeOps::hasExpressionType(). */

@@ -2,6 +2,7 @@
 
 namespace RememberedCondition;
 
+use function PHPStan\Testing\assertNativeType;
 use function PHPStan\Testing\assertType;
 
 class Foo
@@ -104,6 +105,27 @@ class Foo
 		if ($_SESSIONS == 'x') {
 			$this->impure();
 			assertType('true', $_SESSIONS == 'x');
+		}
+	}
+
+	public function operandNarrowedAfterMerge(string $s): void
+	{
+		if ($s == 'a' || $s == 'b') {
+			if ($s == 'a') {
+				echo 1;
+			}
+			if ($s == 'b') {
+				echo 2;
+			}
+		}
+		if ($s == 'a' || $s == 'b') {
+			assertType('bool', $s == 'b');
+			if ($s !== 'a') {
+				assertType('array{1}', array_filter([1], static fn (int $i) => $s == 'b'));
+				assertType('true', $s == 'b');
+				assertNativeType('true', $s == 'b');
+				assertType("'yes'", $s == 'b' ? 'yes' : 'no');
+			}
 		}
 	}
 

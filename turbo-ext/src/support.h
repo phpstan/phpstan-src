@@ -3671,6 +3671,8 @@ extern zend_class_entry *pt_ce_binary_op_handler;
 /* BinaryOpHandler::isRelationalComparison($expr): -1 = pending exception;
  * ::getRelatableReads($expr): a list or null, UNDEF = pending exception */
 int pt_binary_op_handler_is_relational_comparison(zval *expr);
+/* ::isUndecidedComparison($expr, $rememberedType); -1 = pending exception */
+int pt_binary_op_handler_is_undecided_comparison(zval *expr, zval *rememberedType);
 zv::Val pt_binary_op_handler_get_relatable_reads(zval *expr);
 /* PHPStan\Analyser\ExprHandler\BinaryOpHandler::isRepeatable($impurePoints),
  * -1 = pending exception */

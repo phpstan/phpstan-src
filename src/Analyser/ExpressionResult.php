@@ -4,6 +4,7 @@ namespace PHPStan\Analyser;
 
 use PhpParser\Node;
 use PhpParser\Node\Expr;
+use PHPStan\Analyser\ExprHandler\BinaryOpHandler;
 use PHPStan\Analyser\ExprHandler\Helper\DefaultNarrowingHelper;
 use PHPStan\Analyser\Traverser\VoidToNullTraverser;
 use PHPStan\Dependency\Dependencies;
@@ -582,7 +583,13 @@ final class ExpressionResult
 		return !$this->expr instanceof Expr\Variable
 			&& !$this->expr instanceof Expr\Closure
 			&& !$this->expr instanceof Expr\ArrowFunction
-			&& $scope->hasExpressionType($this->expr)->yes();
+			&& $this->isAnsweredByTrackedType($scope);
+	}
+
+	private function isAnsweredByTrackedType(MutatingScope $scope): bool
+	{
+		return $scope->hasExpressionType($this->expr)->yes()
+			&& !BinaryOpHandler::isUndecidedComparison($this->expr, $scope->getTrackedExpressionType($this->expr));
 	}
 
 	/**
@@ -729,7 +736,7 @@ final class ExpressionResult
 
 		return !$this->expr instanceof Expr\Closure
 			&& !$this->expr instanceof Expr\ArrowFunction
-			&& $scope->hasExpressionType($this->expr)->yes();
+			&& $this->isAnsweredByTrackedType($scope);
 	}
 
 	/**

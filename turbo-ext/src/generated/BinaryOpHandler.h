@@ -95,14 +95,16 @@ inline constexpr char strings[] =
 	"impurePoints\0" /* 1206 */
 	"isRepeatable\0" /* 1219 */
 	"isRelationalComparison\0" /* 1232 */
-	"getRelatableReads\0" /* 1255 */
-	"getEquivalentComparisonForms\0" /* 1273 */
-	"PhpParser\\Node\\Expr\\BinaryOp\\Equal\0" /* 1302 */
-	"resolveEqualType\0" /* 1337 */
-	"rootExpr\0" /* 1354 */
-	"type\0" /* 1363 */
-	"createRangeTypes\0" /* 1368 */
-	"cannotBeNan"; /* 1385 */
+	"rememberedType\0" /* 1255 */
+	"isUndecidedComparison\0" /* 1270 */
+	"getRelatableReads\0" /* 1292 */
+	"getEquivalentComparisonForms\0" /* 1310 */
+	"PhpParser\\Node\\Expr\\BinaryOp\\Equal\0" /* 1339 */
+	"resolveEqualType\0" /* 1374 */
+	"rootExpr\0" /* 1391 */
+	"type\0" /* 1400 */
+	"createRangeTypes\0" /* 1405 */
+	"cannotBeNan"; /* 1422 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 28), /* __construct $initializerExprTypeResolver */
 	reg::packed(75, 0, 100), /* __construct $richerScopeGetTypeHelper */
@@ -145,22 +147,25 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(659, MAY_BE_BOOL), /* isRepeatable return */
 	reg::packed(634, 0, 639), /* isRelationalComparison $expr */
 	reg::packed(659, MAY_BE_BOOL), /* isRelationalComparison return */
+	reg::packed(634, 0, 639), /* isUndecidedComparison $expr */
+	reg::packed(1255, 0, 972), /* isUndecidedComparison $rememberedType */
+	reg::packed(659, MAY_BE_BOOL), /* isUndecidedComparison return */
 	reg::packed(634, 0, 639), /* getRelatableReads $expr */
 	reg::packed(659, MAY_BE_NULL | MAY_BE_ARRAY), /* getRelatableReads return */
 	reg::packed(634, 0, 935), /* getEquivalentComparisonForms $expr */
 	reg::packed(964, MAY_BE_CALLABLE), /* getEquivalentComparisonForms $getType */
 	reg::packed(659, MAY_BE_NULL | MAY_BE_ARRAY), /* getEquivalentComparisonForms return */
 	reg::packed(747, 0, 753), /* resolveEqualType $scope */
-	reg::packed(634, 0, 1302), /* resolveEqualType $expr */
+	reg::packed(634, 0, 1339), /* resolveEqualType $expr */
 	reg::packed(1069, 0, 889), /* resolveEqualType $leftResult */
 	reg::packed(1080, 0, 889), /* resolveEqualType $rightResult */
 	reg::packed(659, 0, 972), /* resolveEqualType return */
-	reg::packed(1354, MAY_BE_NULL, 639), /* createRangeTypes $rootExpr */
+	reg::packed(1391, MAY_BE_NULL, 639), /* createRangeTypes $rootExpr */
 	reg::packed(634, 0, 639), /* createRangeTypes $expr */
-	reg::packed(1363, 0, 972), /* createRangeTypes $type */
+	reg::packed(1400, 0, 972), /* createRangeTypes $type */
 	reg::packed(846, 0, 1092), /* createRangeTypes $context */
 	reg::packed(659, 0, 1037), /* createRangeTypes return */
-	reg::packed(1363, 0, 972), /* cannotBeNan $type */
+	reg::packed(1400, 0, 972), /* cannotBeNan $type */
 	reg::packed(659, MAY_BE_BOOL), /* cannotBeNan return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -176,11 +181,12 @@ inline constexpr sigtab::Sig specifyRememberedComparisonForms = { { 1130 /* spec
 inline constexpr sigtab::Sig rememberRelationalFact = { { 1183 /* rememberRelationalFact */, 6, 30, 6, 36, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig isRepeatable = { { 1219 /* isRepeatable */, 1, 37, 1, 38, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isRelationalComparison = { { 1232 /* isRelationalComparison */, 1, 39, 1, 40, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getRelatableReads = { { 1255 /* getRelatableReads */, 1, 41, 1, 42, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig getEquivalentComparisonForms = { { 1273 /* getEquivalentComparisonForms */, 2, 43, 2, 45, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveEqualType = { { 1337 /* resolveEqualType */, 4, 46, 4, 50, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig createRangeTypes = { { 1368 /* createRangeTypes */, 4, 51, 4, 55, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig cannotBeNan = { { 1385 /* cannotBeNan */, 1, 56, 1, 57, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isUndecidedComparison = { { 1270 /* isUndecidedComparison */, 2, 41, 2, 43, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getRelatableReads = { { 1292 /* getRelatableReads */, 1, 44, 1, 45, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getEquivalentComparisonForms = { { 1310 /* getEquivalentComparisonForms */, 2, 46, 2, 48, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveEqualType = { { 1374 /* resolveEqualType */, 4, 49, 4, 53, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig createRangeTypes = { { 1405 /* createRangeTypes */, 4, 54, 4, 58, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig cannotBeNan = { { 1422 /* cannotBeNan */, 1, 59, 1, 60, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::BinaryOpHandler

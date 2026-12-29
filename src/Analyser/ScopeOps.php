@@ -11,6 +11,7 @@ use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\NodeFinder;
+use PHPStan\Analyser\ExprHandler\BinaryOpHandler;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\ObjectAliasExpr;
 use PHPStan\Node\Printer\ExprPrinter;
@@ -109,7 +110,8 @@ final class ScopeOps
 	/**
 	 * The tracked-expression fast path of MutatingScope::resolveType(): for
 	 * non-Variable/Closure/ArrowFunction nodes whose expressionTypes entry has
-	 * certainty Yes, returns the tracked type; null otherwise.
+	 * certainty Yes and is not an undecided comparison, returns the tracked type;
+	 * null otherwise.
 	 */
 	public static function expressionTypeByKey(MutatingScope $scope, Expr $node, string $exprString): ?Type
 	{
@@ -126,7 +128,9 @@ final class ScopeOps
 			return null;
 		}
 
-		return $holder->getType();
+		$type = $holder->getType();
+
+		return BinaryOpHandler::isUndecidedComparison($node, $type) ? null : $type;
 	}
 
 	/**

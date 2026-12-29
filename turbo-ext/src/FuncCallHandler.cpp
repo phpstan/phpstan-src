@@ -1309,10 +1309,14 @@ public:
 			callFlow = getCallVariableFlow(NULL, normalizedExpr.raw(), argsResult.raw(), scope.raw());
 		}
 		if (UNEXPECTED(callFlow.isUndef())) return zv::Val();
-		bool pureBuiltin;
-		if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope.raw()), pureBuiltin))) return zv::Val();
-		if (pureBuiltin && UNEXPECTED(!isPureBuiltin(functionReflection.isNull() ? NULL : functionReflection.raw(), normalizedExpr.raw(), argsResult.raw(), pureBuiltin))) return zv::Val();
-		zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), !pureBuiltin);
+		bool readsProperties;
+		if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope.raw()), readsProperties))) return zv::Val();
+		if (readsProperties) {
+			bool pureBuiltin;
+			if (UNEXPECTED(!isPureBuiltin(functionReflection.isNull() ? NULL : functionReflection.raw(), normalizedExpr.raw(), argsResult.raw(), pureBuiltin))) return zv::Val();
+			readsProperties = !pureBuiltin;
+		}
+		zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), readsProperties, scope.raw());
 		if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 		zv::Val exitFlow = zv::Val::null();
 		if (isAlwaysTerminating) {

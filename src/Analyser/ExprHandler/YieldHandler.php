@@ -92,7 +92,7 @@ final class YieldHandler implements ExprHandler
 			$scope,
 			beforeScope: $beforeScope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($keyResult?->getVariableFlow(), $valueResult?->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, true)),
+			variableFlow: VariableFlow::sequence($keyResult?->getVariableFlow(), $valueResult?->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, true, $scope)),
 			hasYield: true,
 			isAlwaysTerminating: $isAlwaysTerminating,
 			throwPoints: $throwPoints,

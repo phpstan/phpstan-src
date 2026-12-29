@@ -112,7 +112,7 @@ final class PipeHandler implements ExprHandler
 			$callResult->getScope(),
 			beforeScope: $scope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence(VariableFlowBuilder::child($expr->left, $storage), VariableFlowBuilder::child($expr->right, $storage), VariableFlowBuilder::effects($expr, $callResult->getThrowPoints(), true)),
+			variableFlow: VariableFlow::sequence(VariableFlowBuilder::child($expr->left, $storage), VariableFlowBuilder::child($expr->right, $storage), VariableFlowBuilder::effects($expr, $callResult->getThrowPoints(), true, $scope)),
 			hasYield: $callResult->hasYield(),
 			isAlwaysTerminating: $callResult->isAlwaysTerminating(),
 			throwPoints: $callResult->getThrowPoints(),

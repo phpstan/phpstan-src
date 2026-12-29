@@ -61,7 +61,7 @@ final class ImplicitToStringCallHelper
 				isAlwaysTerminating: false,
 				throwPoints: [],
 				impurePoints: [],
-				variableFlow: $exprType->isObject()->no() ? null : VariableFlow::all(VariableFlow::READ_PROPERTIES),
+				variableFlow: !$scope->isInClass() || $exprType->isObject()->no() ? null : VariableFlow::all(VariableFlow::READ_PROPERTIES),
 				typeCallback: static fn () => new MixedType(),
 				specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
 			);

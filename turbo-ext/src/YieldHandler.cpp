@@ -174,7 +174,7 @@ public:
 				valueFlow = pt_expression_result_variable_flow(valueResult.raw());
 				if (UNEXPECTED(valueFlow.isUndef())) return zv::Val();
 			}
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), true);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), true, scope);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{keyFlow.raw(), valueFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(3, flows);

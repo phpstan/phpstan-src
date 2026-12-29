@@ -830,7 +830,7 @@ public:
 				if (UNEXPECTED(choice.isUndef())) return zv::Val();
 				argumentsFlow = std::move(choice);
 			}
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), true);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), true, currentScope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Val exitFlow = zv::Val::null();
 			if (isAlwaysTerminating) {

@@ -2825,10 +2825,10 @@ zv::Val pt_expression_result_get_keep_void_type(zval *result, bool nativeTypesPr
 
 /* VariableFlow.cpp — VariableFlow::exit(VariableFlow::STOP);
  * VariableFlowBuilder.cpp — VariableFlowBuilder::effects($expr, $throwPoints,
- * $readsProperties) / ::arguments($call, $argsResult, $storage); UNDEF =
- * pending exception */
+ * $readsProperties, $scope) / ::arguments($call, $argsResult, $storage);
+ * UNDEF = pending exception */
 zv::Val pt_variable_flow_exit_stop();
-zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties);
+zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties, zval *scope);
 /* false = pending exception */
 [[nodiscard]] bool pt_variable_flow_builder_is_this(zval *expr, bool &out);
 [[nodiscard]] bool pt_variable_flow_builder_can_call_magic_method(zval *type, zend_string *methodName, bool &out);

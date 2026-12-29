@@ -174,7 +174,7 @@ final class ArrayDimFetchHandler implements ExprHandler
 					? VariableFlow::choice($dimResult->getVariableFlow(), null)
 					: $dimResult->getVariableFlow(),
 				self::offsetRead($expr, $dimResult, $context),
-				VariableFlowBuilder::effects($expr, $throwPoints, $offsetGetCall !== null),
+				VariableFlowBuilder::effects($expr, $throwPoints, $offsetGetCall !== null, $scope),
 			),
 			hasYield: $dimResult->hasYield() || $varResult->hasYield(),
 			isAlwaysTerminating: (!$mayShortCircuit && $dimResult->isAlwaysTerminating()) || $varResult->isAlwaysTerminating(),

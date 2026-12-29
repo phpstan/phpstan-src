@@ -643,7 +643,7 @@ public:
 			if (UNEXPECTED(left == NULL || !pt_variable_flow_builder_is_this(left, leftIsThis))) return zv::Val();
 			right = ptoh::binaryOpRight(expr);
 			if (UNEXPECTED(right == NULL || !pt_variable_flow_builder_is_this(right, rightIsThis))) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), leftIsThis || rightIsThis);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), leftIsThis || rightIsThis, resultScope);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{leftFlow.raw(), rightFlow.raw(), leftToStringFlow.raw(), rightToStringFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(5, flows);

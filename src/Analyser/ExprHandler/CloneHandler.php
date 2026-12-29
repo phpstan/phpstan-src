@@ -58,7 +58,7 @@ final class CloneHandler implements ExprHandler
 			$exprResult->getScope(),
 			beforeScope: $scope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), VariableFlowBuilder::effects($expr, [], true)),
+			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), VariableFlowBuilder::effects($expr, [], true, $scope)),
 			hasYield: $exprResult->hasYield(),
 			isAlwaysTerminating: $exprResult->isAlwaysTerminating(),
 			throwPoints: $exprResult->getThrowPoints(),

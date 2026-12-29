@@ -213,12 +213,14 @@ public:
 				}
 			}
 			bool readsProperties = !getHook.isNull();
-			if (!readsProperties) {
+			bool isInClass;
+			if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope.raw()), isInClass))) return zv::Val();
+			if (!readsProperties && isInClass) {
 				zv::Val varType = pt_expression_result_get_type(varResult);
 				if (UNEXPECTED(varType.isUndef())) return zv::Val();
 				if (UNEXPECTED(!pt_variable_flow_builder_can_call_magic_method(varType.raw(), pt_pfh_magic_get, readsProperties))) return zv::Val();
 			}
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), readsProperties);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), readsProperties, scope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{varFlow.raw(), nameFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(3, flows);

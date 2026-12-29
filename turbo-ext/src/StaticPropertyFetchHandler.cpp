@@ -210,7 +210,7 @@ public:
 					nameFlow = std::move(choice);
 				}
 			}
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), false);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), false, scope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{classFlow.raw(), nameFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(3, flows);

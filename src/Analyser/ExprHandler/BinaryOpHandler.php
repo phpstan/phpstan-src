@@ -722,7 +722,7 @@ final class BinaryOpHandler implements ExprHandler
 			$scope,
 			beforeScope: $beforeScope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($leftResult->getVariableFlow(), $rightResult->getVariableFlow(), $leftToStringResult?->getVariableFlow(), $rightToStringResult?->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, VariableFlowBuilder::isThis($expr->left) || VariableFlowBuilder::isThis($expr->right))),
+			variableFlow: VariableFlow::sequence($leftResult->getVariableFlow(), $rightResult->getVariableFlow(), $leftToStringResult?->getVariableFlow(), $rightToStringResult?->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, VariableFlowBuilder::isThis($expr->left) || VariableFlowBuilder::isThis($expr->right), $scope)),
 			hasYield: $leftResult->hasYield() || $rightResult->hasYield(),
 			isAlwaysTerminating: $leftResult->isAlwaysTerminating() || $rightResult->isAlwaysTerminating(),
 			throwPoints: $throwPoints,

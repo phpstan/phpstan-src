@@ -600,7 +600,7 @@ final class FuncCallHandler implements ExprHandler
 			$nameResult?->getVariableFlow(),
 			VariableFlowBuilder::arguments($expr, $argsResult, $storage),
 			self::getCallVariableFlow($functionReflection?->getName(), $normalizedExpr, $argsResult, $scope),
-			VariableFlowBuilder::effects($expr, $throwPoints, !$scope->isInClass() || !self::isPureBuiltin($functionReflection, $normalizedExpr, $argsResult)),
+			VariableFlowBuilder::effects($expr, $throwPoints, $scope->isInClass() && !self::isPureBuiltin($functionReflection, $normalizedExpr, $argsResult), $scope),
 			$byRefFlow,
 			$isAlwaysTerminating ? VariableFlow::exit(VariableFlow::STOP) : null,
 		);

@@ -98,7 +98,7 @@ public:
 		{
 			zv::Val exprFlow = pt_expression_result_variable_flow(exprResult.raw());
 			if (UNEXPECTED(exprFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), false);
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), false, resultScope);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Val toStringFlow = pt_expression_result_variable_flow(toStringResult.raw());
 			if (UNEXPECTED(toStringFlow.isUndef())) return zv::Val();

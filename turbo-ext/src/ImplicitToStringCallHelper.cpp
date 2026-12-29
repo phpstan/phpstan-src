@@ -91,7 +91,9 @@ public:
 			if (UNEXPECTED(toStringMethod.isUndef())) return zv::Val();
 		}
 		if (toStringMethod.isNull()) {
-			return createResult(expr, scope, NULL, NULL, isObject != PT_TRI_NO);
+			bool isInClass;
+			if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope), isInClass))) return zv::Val();
+			return createResult(expr, scope, NULL, NULL, isInClass && isObject != PT_TRI_NO);
 		}
 
 		zv::Arr throwPoints = zv::Arr::empty();

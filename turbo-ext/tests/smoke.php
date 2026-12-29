@@ -3154,6 +3154,7 @@ $covered[\PHPStan\Dependency\Dependencies::class] = true;
 // Shared nodes and a scope; per side a storage of the side's class holding
 // ExpressionResults that carry a flow and a type (set through reflection —
 // the results' construction is not what is under test), and an ArgsResult.
+$vfbClassScope = $vehScope->enterClass($scClassA);
 $vfbScope = $vehScope
 	->assignVariable('arr', new \PHPStan\Type\ArrayType($vfInt, $vfString), new \PHPStan\Type\ArrayType($vfInt, $vfString), \PHPStan\TrinaryLogic::createYes())
 	->assignVariable('str', $vfString, $vfString, \PHPStan\TrinaryLogic::createYes())
@@ -3293,10 +3294,10 @@ foreach ($vfbSides as $side => [$builder, $vf, $storageClass]) {
 	);
 
 	$r = [];
-	foreach ([true, false] as $readsProperties) {
-		$r[] = [$vfDescribe($builder::effects($vfbN['callArgs'], $vfbThrowPoints, $readsProperties)), $vfDescribe($builder::effects($vfbN['fcc'], $vfbThrowPoints, $readsProperties)), $vfDescribe($builder::effects($vfbN['a'], [], $readsProperties)), $vfDescribe($builder::effects($vfbN['a'], $vfbThrowPoints, $readsProperties))];
+	foreach ([[true, $vfbClassScope], [false, $vfbClassScope], [true, $vfbScope], [false, $vfbScope]] as [$readsProperties, $effectsScope]) {
+		$r[] = [$vfDescribe($builder::effects($vfbN['callArgs'], $vfbThrowPoints, $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['fcc'], $vfbThrowPoints, $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['a'], [], $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['a'], $vfbThrowPoints, $readsProperties, $effectsScope))];
 		foreach (['prop', 'propExpr', 'nullsafeProp', 'staticProp', 'staticPropExpr'] as $key) {
-			$r[] = [$key, $vfDescribe($builder::effects($vfbN[$key], [], $readsProperties))];
+			$r[] = [$key, $vfDescribe($builder::effects($vfbN[$key], [], $readsProperties, $effectsScope))];
 		}
 	}
 	$r[] = [$builder::isThis($vfbN['this']), $builder::isThis($vfbN['a']), $builder::isThis($vfbN['varVar']), $builder::isThis($vfbN['prop'])];
@@ -3319,7 +3320,7 @@ foreach ($vfbSides as $side => [$builder, $vf, $storageClass]) {
 			ini_set('zend.assertions', $previousAssertions);
 		}
 	}
-	$r[] = [$vfDescribe($builder::arguments($vfbN['overridingCall'], $argsResult, $storage)), $vfDescribe($builder::effects($vfbN['overridingCall'], $vfbThrowPoints, false)), $vfDescribe($builder::effects($vfbN['overridingFcc'], $vfbThrowPoints, false))];
+	$r[] = [$vfDescribe($builder::arguments($vfbN['overridingCall'], $argsResult, $storage)), $vfDescribe($builder::effects($vfbN['overridingCall'], $vfbThrowPoints, false, $vfbScope)), $vfDescribe($builder::effects($vfbN['overridingFcc'], $vfbThrowPoints, false, $vfbScope))];
 	$r[] = [$vfDescribe($builder::child($vfbN['a'], $storage)), $builder::child($vfbN['unknown'], $storage), $builder::child($vfbN['name'], $storage), $builder::child(null, $storage), $builder::child($vfbN['one'], $storage)];
 	foreach (['a', 'this', 'get', 'varVar', 'list', 'array', 'dimArrK', 'dimArrNested', 'dimArrNull', 'dimCall', 'dimVarVar', 'dimProp', 'prop', 'propExpr', 'nullsafeProp', 'staticProp', 'staticPropExpr', 'call', 'k'] as $key) {
 		$r[] = [$key, $vfDescribe($builder::targetRead($vfbN[$key], $storage, true)), $vfDescribe($builder::targetRead($vfbN[$key], $storage, false)), $vfDescribe($builder::targetRead($vfbN[$key], $storage, true, 5))];

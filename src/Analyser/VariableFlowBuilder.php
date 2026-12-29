@@ -26,8 +26,11 @@ final class VariableFlowBuilder
 	 * @param InternalThrowPoint[] $throwPoints
 	 * @param bool $readsProperties whether it runs code that can read any property
 	 */
-	public static function effects(Expr $expr, array $throwPoints, bool $readsProperties): ?VariableFlow
+	public static function effects(Expr $expr, array $throwPoints, bool $readsProperties, MutatingScope $scope): ?VariableFlow
 	{
+		// only a class writes its private properties, see findOwnProperty()
+		$isInClass = $scope->isInClass();
+		$readsProperties = $readsProperties && $isInClass;
 		// a callback the callee invokes immediately throws through the call -
 		// its throw points are re-created on the callback argument node
 		$callbackArguments = [];
@@ -53,7 +56,7 @@ final class VariableFlowBuilder
 		}
 		if ($readsProperties) {
 			$throws[] = VariableFlow::all(VariableFlow::READ_PROPERTIES);
-		} elseif ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\StaticPropertyFetch) {
+		} elseif ($isInClass && ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\StaticPropertyFetch)) {
 			$throws[] = self::propertyRead($expr);
 		}
 

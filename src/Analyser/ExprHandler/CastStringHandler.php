@@ -71,7 +71,7 @@ final class CastStringHandler implements ExprHandler
 			$scope,
 			beforeScope: $beforeScope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), $toStringResult->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, false)),
+			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), $toStringResult->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, false, $scope)),
 			hasYield: $exprResult->hasYield(),
 			isAlwaysTerminating: $exprResult->isAlwaysTerminating(),
 			throwPoints: $throwPoints,

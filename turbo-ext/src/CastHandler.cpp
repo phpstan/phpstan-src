@@ -168,7 +168,7 @@ public:
 		if (UNEXPECTED(isArrayCast < 0)) return zv::Val();
 		zv::Val variableFlow = std::move(child.variableFlow);
 		if (isArrayCast) {
-			zv::Val effectsFlow = pt_variable_flow_all_read_properties();
+			zv::Val effectsFlow = pt_variable_flow_builder_effects(expr, (HashTable *) &zend_empty_array, true, child.scope);
 			if (UNEXPECTED(effectsFlow.isUndef())) return zv::Val();
 			zv::Args flows{variableFlow.raw(), effectsFlow.raw()};
 			zv::Val sequence = pt_variable_flow_sequence(2, flows);

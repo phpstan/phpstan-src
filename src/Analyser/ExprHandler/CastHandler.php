@@ -74,7 +74,7 @@ final class CastHandler implements ExprHandler
 			$scope,
 			beforeScope: $beforeScope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), VariableFlowBuilder::effects($expr, [], $expr instanceof Cast\Array_)),
+			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), VariableFlowBuilder::effects($expr, [], $expr instanceof Cast\Array_, $scope)),
 			hasYield: $exprResult->hasYield(),
 			isAlwaysTerminating: $exprResult->isAlwaysTerminating(),
 			throwPoints: $exprResult->getThrowPoints(),

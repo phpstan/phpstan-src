@@ -158,8 +158,13 @@ class VariableFlowBuilder
 {
 public:
 	/* Mirrors effects(). */
-	static zv::Val effects(zval *expr, HashTable *throwPoints, bool readsProperties)
+	static zv::Val effects(zval *expr, HashTable *throwPoints, bool readsProperties, zval *scope)
 	{
+		// only a class writes its private properties, see findOwnProperty()
+		bool isInClass;
+		if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope), isInClass))) return zv::Val();
+		readsProperties = readsProperties && isInClass;
+
 		NodeClasses classes;
 		if (UNEXPECTED(!classes.resolve())) return zv::Val();
 
@@ -222,7 +227,7 @@ public:
 			zv::Val flow = pt_variable_flow_all_read_properties();
 			if (UNEXPECTED(flow.isUndef())) return zv::Val();
 			throws.push(std::move(flow));
-		} else if (instanceof_function(Z_OBJCE_P(expr), classes.propertyFetch) || instanceof_function(Z_OBJCE_P(expr), classes.staticPropertyFetch)) {
+		} else if (isInClass && (instanceof_function(Z_OBJCE_P(expr), classes.propertyFetch) || instanceof_function(Z_OBJCE_P(expr), classes.staticPropertyFetch))) {
 			zv::Val flow = propertyRead(expr);
 			if (UNEXPECTED(flow.isUndef())) return zv::Val();
 			throws.push(std::move(flow));
@@ -941,9 +946,9 @@ namespace {
 
 } // namespace
 
-zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties)
+zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties, zval *scope)
 {
-	return VariableFlowBuilder::effects(expr, throwPoints, readsProperties);
+	return VariableFlowBuilder::effects(expr, throwPoints, readsProperties, scope);
 }
 
 bool pt_variable_flow_builder_is_this(zval *expr, bool &out)
@@ -971,8 +976,9 @@ PT_MINIT_REGISTRATION(pt_register_variable_flow_builder)
 		zval *expr;
 		HashTable *throwPoints;
 		bool readsProperties;
-		if (!zp::parse<zp::Obj, zp::Ht, zp::Bool>(execute_data, expr, throwPoints, readsProperties)) RETURN_THROWS();
-		PT_VFB_RETURN(VariableFlowBuilder::effects(expr, throwPoints, readsProperties));
+		zval *scope;
+		if (!zp::parse<zp::Obj, zp::Ht, zp::Bool, zp::Obj>(execute_data, expr, throwPoints, readsProperties, scope)) RETURN_THROWS();
+		PT_VFB_RETURN(VariableFlowBuilder::effects(expr, throwPoints, readsProperties, scope));
 	});
 
 	cls.method(sigs::isThis, [](INTERNAL_FUNCTION_PARAMETERS) {

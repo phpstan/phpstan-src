@@ -161,6 +161,20 @@ if ($csgOutside !== null) {
 	check($csgThrown['php'] !== null && $csgThrown['php'] === $csgThrown['native'], 'ClassStatementsGatherer: a node outside any class throws the same exception (' . json_encode($csgThrown) . ')');
 }
 
+// addTrait(): first visit returns true, repeat returns false
+$csgReflections = array_values($csgClasses);
+$csgAddTrait = [];
+foreach (['php' => \PHPStan\Node\ClassStatementsGatherer::class, 'native' => \PHPStanTurbo\ClassStatementsGatherer::class] as $csgSide => $csgClass) {
+	$csgGatherer = new $csgClass($csgReflections[0], static function (): void {
+	});
+	$csgAddTrait[$csgSide] = [
+		$csgGatherer->addTrait($csgReflections[0]),
+		$csgGatherer->addTrait($csgReflections[0]),
+		$csgGatherer->addTrait($csgReflections[1]),
+	];
+}
+check($csgAddTrait['php'] === [true, false, true] && $csgAddTrait['php'] === $csgAddTrait['native'], 'ClassStatementsGatherer: addTrait() tracks seen traits identically');
+
 if (isset($csgStandalone)) {
 	echo $failures === 0 ? "ALL OK\n" : "$failures FAILURE(S)\n";
 	exit($failures === 0 ? 0 : 1);

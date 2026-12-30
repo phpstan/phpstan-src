@@ -71,6 +71,9 @@ final class ClassStatementsGatherer
 	/** @var array<string, array<int, array{string, PropertyWrite}>> lowercase method name => AssignRef object id => bound variable name and by-reference write */
 	private array $referenceBindings = [];
 
+	/** @var array<string, true> */
+	private array $traits = [];
+
 	/**
 	 * @param callable(Node $node, Scope $scope): void $nodeCallback
 	 */
@@ -144,6 +147,15 @@ final class ClassStatementsGatherer
 	public function getPropertyAssigns(): array
 	{
 		return $this->propertyAssigns;
+	}
+
+	public function addTrait(ClassReflection $traitReflection): bool
+	{
+		if (array_key_exists($traitReflection->getName(), $this->traits)) {
+			return false;
+		}
+
+		return $this->traits[$traitReflection->getName()] = true;
 	}
 
 	public function __invoke(Node $node, Scope $scope): void

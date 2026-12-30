@@ -31,6 +31,7 @@ namespace sigs = ptdecl::ClassStatementsGatherer::sig;
 #include "Engine.h"
 
 static zend_class_entry *pt_ce_class_statements_gatherer = nullptr;
+static pt_method_site pt_csg_add_trait_site;
 
 /* private const PROPERTY_ENUMERATING_FUNCTIONS = ['get_object_vars', 'array_walk'] */
 /* a persistent immutable list of interned strings, as the twin's constant
@@ -113,6 +114,30 @@ public:
 	{
 		if (UNEXPECTED(!pt_engine_call_node_callback(OBJ_PROP_NUM(self, slots::nodeCallback), node, scope))) return false;
 		return gatherNodes(Z_OBJ_P(node), scope);
+	}
+
+	/* Mirrors addTrait(): returns true the first time a trait is seen in this
+	 * class walk, false on a repeat; false return = pending exception */
+	[[nodiscard]] bool addTrait(zval *traitReflection, bool &added)
+	{
+		zv::Val traitName = pt_class_reflection_get_name(Z_OBJ_P(traitReflection));
+		if (UNEXPECTED(traitName.isUndef())) return false;
+		if (UNEXPECTED(Z_TYPE_P(traitName.raw()) != IS_STRING)) {
+			zend_type_error("Illegal offset type");
+			return false;
+		}
+		zval *traits = OBJ_PROP_NUM(self, slots::traits);
+		ZVAL_DEREF(traits);
+		if (zend_symtable_exists(Z_ARRVAL_P(traits), Z_STR_P(traitName.raw()))) {
+			added = false;
+			return true;
+		}
+		SEPARATE_ARRAY(traits);
+		zval trueValue;
+		ZVAL_TRUE(&trueValue);
+		zend_symtable_update(Z_ARRVAL_P(traits), Z_STR_P(traitName.raw()), &trueValue);
+		added = true;
+		return true;
 	}
 
 private:
@@ -762,6 +787,21 @@ zv::Val pt_class_statements_gatherer_get(zval *gatherer, pt_class_statements_gat
 	return zv::Val::copyOf(zv::Ref(OBJ_PROP_NUM(Z_OBJ_P(gatherer), listSlots[list])));
 }
 
+bool pt_class_statements_gatherer_add_trait(zval *nodeCallback, zval *traitReflection, bool &added)
+{
+	added = true;
+	if (Z_TYPE_P(nodeCallback) != IS_OBJECT) return true;
+	zend_object *object = Z_OBJ_P(nodeCallback);
+	if (EXPECTED(object->ce == pt_ce_class_statements_gatherer)) {
+		return ClassStatementsGatherer(object).addTrait(traitReflection, added);
+	}
+	if (!pt_shadow_instanceof(object->ce, pt_ce_class_statements_gatherer, ZEND_STRL("PHPStan\\Node\\ClassStatementsGatherer"))) return true;
+	zv::Val result = pt_call_method_cached(pt_csg_add_trait_site, object, PT_LC("addtrait"), 1, traitReflection);
+	if (UNEXPECTED(result.isUndef())) return false;
+	added = zend_is_true(result.raw());
+	return true;
+}
+
 /* }}} */
 
 /* {{{ engine ABI glue: parameter parsing + registration */
@@ -782,6 +822,7 @@ PT_MINIT_REGISTRATION(pt_register_class_statements_gatherer)
 	cls.privateTypedArrayPropertyDefaultEmpty("returnStatementNodes");
 	cls.privateTypedArrayPropertyDefaultEmpty("propertyAssigns");
 	cls.privateTypedArrayPropertyDefaultEmpty("referenceBindings");
+	cls.privateTypedArrayPropertyDefaultEmpty("traits");
 	cls.privateTypedClassProperty("classReflection", "PHPStan\\Reflection\\ClassReflection", false);
 	cls.privateClassConstantValue("PROPERTY_ENUMERATING_FUNCTIONS", pt_csg_property_enumerating_functions_constant);
 
@@ -826,6 +867,13 @@ PT_MINIT_REGISTRATION(pt_register_class_statements_gatherer)
 	cls.method(sigs::getPropertyAssigns, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		RETURN_COPY(OBJ_PROP_NUM(Z_OBJ_P(ZEND_THIS), slots::propertyAssigns));
+	});
+	cls.method(sigs::addTrait, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *traitReflection;
+		if (!zp::parse<zp::Obj>(execute_data, traitReflection)) RETURN_THROWS();
+		bool added;
+		if (UNEXPECTED(!ClassStatementsGatherer(Z_OBJ_P(ZEND_THIS)).addTrait(traitReflection, added))) RETURN_THROWS();
+		RETURN_BOOL(added);
 	});
 
 	cls.method(sigs::__invoke, [](INTERNAL_FUNCTION_PARAMETERS) {

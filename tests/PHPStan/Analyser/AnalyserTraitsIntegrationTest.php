@@ -112,6 +112,21 @@ class AnalyserTraitsIntegrationTest extends PHPStanTestCase
 		$this->assertCount(0, $errors);
 	}
 
+	public function testDiamondTraits(): void
+	{
+		$errors = $this->runAnalyse([__DIR__ . '/traits/diamond-traits.php']);
+		$this->assertCount(2, $errors);
+		$expectedFile = sprintf('%s (in context of class DiamondTraits\Consumer)', $this->fileHelper->normalizePath(__DIR__ . '/traits/diamond-traits.php'));
+
+		$this->assertSame('Method DiamondTraits\Consumer::doFoo() should return int but returns string.', $errors[0]->getMessage());
+		$this->assertSame($expectedFile, $errors[0]->getFile());
+		$this->assertSame(10, $errors[0]->getLine());
+
+		$this->assertSame('Method DiamondTraits\Consumer::renamed() should return int but returns string.', $errors[1]->getMessage());
+		$this->assertSame($expectedFile, $errors[1]->getFile());
+		$this->assertSame(10, $errors[1]->getLine());
+	}
+
 	public function testFindErrorsInTrait(): void
 	{
 		$errors = $this->runAnalyse([__DIR__ . '/traits/trait-error.php']);

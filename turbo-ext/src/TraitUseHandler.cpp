@@ -393,6 +393,13 @@ private:
 			}
 		}
 
+		// a trait used by several traits of the class is still composed into it only once
+		if (zend_hash_num_elements(adaptations.table()) == 0) {
+			bool added;
+			if (UNEXPECTED(!pt_class_statements_gatherer_add_trait(nodeCallback, traitReflection.raw(), added))) return false;
+			if (!added) return true;
+		}
+
 		zv::Val parserNodes = pt_call_method_cached(pt_tuh_parse_file_site, Z_OBJ_P(OBJ_PROP_NUM(self, slots::parser)), PT_LC("parsefile"), 1, fileName.raw());
 		if (UNEXPECTED(parserNodes.isUndef())) return false;
 

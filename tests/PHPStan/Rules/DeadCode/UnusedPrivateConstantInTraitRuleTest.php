@@ -2,7 +2,7 @@
 
 namespace PHPStan\Rules\DeadCode;
 
-use PHPStan\Analyser\Scope;
+use PHPStan\Analyser\ScopeContext;
 use PHPStan\DependencyInjection\DirectExtensionsCollection;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Reflection\ClassConstantReflection;
@@ -94,7 +94,8 @@ class UnusedPrivateConstantInTraitRuleTest extends RuleTestCase
 			],
 		];
 		$rule = new UnusedPrivateConstantInTraitRule();
-		$scope = $this->createStub(Scope::class);
+		$scope = self::createScopeFactory(self::createReflectionProvider(), self::getContainer()->getService('typeSpecifier'))
+			->create(ScopeContext::create(__FILE__));
 		$this->assertCount(1, $rule->processNode(new CollectedDataNode($collectedData, false), $scope));
 		$this->assertCount(0, $rule->processNode(new CollectedDataNode($collectedData, true), $scope));
 	}

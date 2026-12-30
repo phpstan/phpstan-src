@@ -175,7 +175,11 @@ final class UnusedPrivateMethodRule implements Rule
 				}
 				foreach ($arrayType->getConstantArrays() as $constantArray) {
 					foreach ($constantArray->findTypeAndMethodNames() as $typeAndMethod) {
-						if ($typeAndMethod->isUnknown() || !$typeAndMethod->getCertainty()->yes()) {
+						if ($typeAndMethod->isUnknown()) {
+							$methods = [];
+							break 3;
+						}
+						if (!$typeAndMethod->getCertainty()->yes()) {
 							$methods = [];
 							break 3;
 						}

@@ -116,11 +116,12 @@ public:
 	/* Mirrors accepts(). */
 	zv::Val accepts(zval *acceptingType, zval *acceptedType, bool strictTypes) const
 	{
-		/* [$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType); */
+		/* [$transformedAcceptedType, $checkForUnion] = $this->transformAcceptedType($acceptingType, $acceptedType, $this->checkNullables); */
+		zend_long ownFlags = flags();
 		bool checkForUnion;
-		zv::Val transformedAccepted = transformAcceptedType(acceptingType, acceptedType, checkForUnion);
+		zv::Val transformedAccepted = transformAcceptedType(ownFlags, acceptingType, acceptedType, checkForUnion);
 		if (UNEXPECTED(transformedAccepted.isUndef())) return zv::Val();
-		zv::Val transformedAccepting = transformCommonType(flags(), acceptingType);
+		zv::Val transformedAccepting = transformCommonType(ownFlags, acceptingType);
 		if (UNEXPECTED(transformedAccepting.isUndef())) return zv::Val();
 
 		zval args[2];
@@ -153,14 +154,39 @@ public:
 			ZVAL_COPY_VALUE(&resultArgs[1], reasonsHold.raw());
 		}
 
-		/* if (!$result) return new RuleLevelHelperAcceptsResult(false, $accepts->reasons); */
-		if (Z_TYPE(resultArgs[0]) == IS_TRUE) {
-			/* return $this->acceptsWitnessType(...) ?? new RuleLevelHelperAcceptsResult(true, $accepts->reasons); */
-			bool witnessDecided;
-			zv::Val witnessResult = acceptsWitnessType(acceptingType, acceptedType, strictTypes, witnessDecided);
-			if (witnessDecided) return witnessResult;
-			if (UNEXPECTED(EG(exception))) return zv::Val();
+		if (Z_TYPE(resultArgs[0]) == IS_FALSE) {
+			// a type can stop matching when null is removed from the types nested in it
+			if (!(ownFlags & PT_RLH_CHECK_NULLABLES)) {
+				zend_long isNull = pt_type_call_trinary(Z_OBJ_P(acceptedType), PT_LC("isnull"), 0, NULL);
+				if (UNEXPECTED(isNull < 0)) return zv::Val();
+				if (isNull != PT_TRI_YES) {
+					zv::Val withoutOuterNull = pt_type_combinator_remove_null(acceptedType);
+					if (UNEXPECTED(withoutOuterNull.isUndef())) return zv::Val();
+					bool unusedCheckForUnion;
+					zv::Val typeWithNestedNulls = transformAcceptedType(ownFlags | PT_RLH_CHECK_NULLABLES, acceptingType, withoutOuterNull.raw(), unusedCheckForUnion);
+					if (UNEXPECTED(typeWithNestedNulls.isUndef())) return zv::Val();
+					zval recheckArgs[2];
+					ZVAL_COPY_VALUE(&recheckArgs[0], typeWithNestedNulls.raw());
+					ZVAL_BOOL(&recheckArgs[1], strictTypes);
+					zend_long recheck = pt_type_call_result_trinary(Z_OBJ_P(transformedAccepting.raw()), PT_LC("accepts"), 2, recheckArgs);
+					if (UNEXPECTED(recheck < 0)) return zv::Val();
+					if (recheck == PT_TRI_YES) {
+						zval okArgs[2];
+						ZVAL_TRUE(&okArgs[0]);
+						ZVAL_EMPTY_ARRAY(&okArgs[1]);
+						return pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, okArgs);
+					}
+				}
+			}
+
+			return pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, resultArgs);
 		}
+
+		/* return $this->acceptsWitnessType(...) ?? new RuleLevelHelperAcceptsResult(true, $accepts->reasons); */
+		bool witnessDecided;
+		zv::Val witnessResult = acceptsWitnessType(acceptingType, acceptedType, strictTypes, witnessDecided);
+		if (witnessDecided) return witnessResult;
+		if (UNEXPECTED(EG(exception))) return zv::Val();
 		return pt_type_new(PT_CLASS_RULE_LEVEL_HELPER_ACCEPTS_RESULT, 2, resultArgs);
 	}
 
@@ -539,10 +565,9 @@ private:
 
 	/* Mirrors transformAcceptedType(): the transformed type, $checkForUnion
 	 * in the out parameter. */
-	zv::Val transformAcceptedType(zval *acceptingType, zval *acceptedType, bool &checkForUnion) const
+	static zv::Val transformAcceptedType(zend_long ownFlags, zval *acceptingType, zval *acceptedType, bool &checkForUnion)
 	{
 		/* $checkForUnion = $this->checkUnionTypes; */
-		zend_long ownFlags = flags();
 		zval state;
 		ZVAL_LONG(&state, ownFlags);
 		zv::Val callback = pt_type_native_callback(transformAcceptedTypeCallback, &state, acceptingType);

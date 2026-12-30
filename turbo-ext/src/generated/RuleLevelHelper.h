@@ -99,6 +99,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(229, 0, 234), /* traverseWithoutMapping $type */
 	reg::packed(252, MAY_BE_NULL, 234), /* traverseWithoutMapping $acceptingType */
 	reg::packed(266, MAY_BE_CALLABLE), /* traverseWithoutMapping $traverse */
+	reg::packed(57, MAY_BE_BOOL), /* traverseWithoutMapping $checkNullables */
 	reg::packed(275, 0, 234), /* traverseWithoutMapping return */
 	reg::packed(252, 0, 234), /* findSoleAcceptingMember $acceptingType */
 	reg::packed(299, MAY_BE_CALLABLE), /* findSoleAcceptingMember $canTake */
@@ -116,6 +117,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(275, 0, 234), /* transformGenericObjectTypeArguments return */
 	reg::packed(252, 0, 234), /* transformAcceptedType $acceptingType */
 	reg::packed(506, 0, 234), /* transformAcceptedType $acceptedType */
+	reg::packed(57, MAY_BE_BOOL), /* transformAcceptedType $checkNullables */
 	reg::packed(275, MAY_BE_ARRAY), /* transformAcceptedType return */
 	reg::packed(252, 0, 234), /* accepts $acceptingType */
 	reg::packed(506, 0, 234), /* accepts $acceptedType */
@@ -144,18 +146,18 @@ using Sig = reg::Sig<strings, args>;
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
 inline constexpr sigtab::Sig __construct = { { 217 /* __construct */, 8, 0, 9, reg::NoArg, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseWithoutMapping = { { 276 /* traverseWithoutMapping */, 3, 9, 3, 12, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig findSoleAcceptingMember = { { 307 /* findSoleAcceptingMember */, 2, 13, 2, 15, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getAcceptingReturnType = { { 331 /* getAcceptingReturnType */, 1, 16, 1, 17, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig isThis = { { 385 /* isThis */, 1, 18, 1, 19, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig transformCommonType = { { 392 /* transformCommonType */, 1, 20, 1, 21, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformMixedType = { { 412 /* transformMixedType */, 1, 22, 1, 23, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformGenericObjectTypeArguments = { { 470 /* transformGenericObjectTypeArguments */, 2, 24, 2, 26, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig transformAcceptedType = { { 519 /* transformAcceptedType */, 2, 27, 2, 29, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig accepts = { { 596 /* accepts */, 3, 30, 3, 33, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig acceptsWitnessType = { { 604 /* acceptsWitnessType */, 3, 34, 3, 37, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig findTypeToCheck = { { 737 /* findTypeToCheck */, 4, 38, 4, 42, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 764 /* findTypeToCheckImplementation */, 5, 43, 6, 49, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig traverseWithoutMapping = { { 276 /* traverseWithoutMapping */, 4, 9, 4, 13, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findSoleAcceptingMember = { { 307 /* findSoleAcceptingMember */, 2, 14, 2, 16, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getAcceptingReturnType = { { 331 /* getAcceptingReturnType */, 1, 17, 1, 18, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig isThis = { { 385 /* isThis */, 1, 19, 1, 20, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig transformCommonType = { { 392 /* transformCommonType */, 1, 21, 1, 22, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformMixedType = { { 412 /* transformMixedType */, 1, 23, 1, 24, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformGenericObjectTypeArguments = { { 470 /* transformGenericObjectTypeArguments */, 2, 25, 2, 27, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig transformAcceptedType = { { 519 /* transformAcceptedType */, 3, 28, 3, 31, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig accepts = { { 596 /* accepts */, 3, 32, 3, 35, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig acceptsWitnessType = { { 604 /* acceptsWitnessType */, 3, 36, 3, 39, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig findTypeToCheck = { { 737 /* findTypeToCheck */, 4, 40, 4, 44, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig findTypeToCheckImplementation = { { 764 /* findTypeToCheckImplementation */, 5, 45, 6, 51, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::RuleLevelHelper

@@ -3,8 +3,10 @@
 namespace PHPStan\Rules\DeadCode;
 
 use PhpParser\Node;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredExtensions;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\ClassConstantsNode;
@@ -13,7 +15,10 @@ use PHPStan\Rules\Constants\AlwaysUsedClassConstantsExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
+use function array_diff_key;
+use function array_intersect_key;
 use function array_key_exists;
+use function array_keys;
 use function in_array;
 use function sprintf;
 
@@ -26,10 +31,13 @@ final class UnusedPrivateConstantRule implements Rule
 
 	/**
 	 * @param ExtensionsCollection<AlwaysUsedClassConstantsExtension> $extensions
+	 * @param 'open'|'closed' $projectType
 	 */
 	public function __construct(
 		#[AutowiredExtensions(of: AlwaysUsedClassConstantsExtension::class)]
 		private ExtensionsCollection $extensions,
+		#[AutowiredParameter]
+		private string $projectType,
 	)
 	{
 	}
@@ -39,7 +47,7 @@ final class UnusedPrivateConstantRule implements Rule
 		return ClassConstantsNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope): array
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		if (!$node->getClass() instanceof Node\Stmt\Class_ && !$node->getClass() instanceof Node\Stmt\Enum_) {
 			return [];
@@ -51,9 +59,13 @@ final class UnusedPrivateConstantRule implements Rule
 		// A gathered ClassConst that is not one of the class' own statements comes from an
 		// inlined trait body, which NodeScopeResolver only traverses for analysed files.
 		// Its presence therefore proves the trait's own fetches are visible.
+		$ownConstants = [];
 		$constantNamesDeclaredInTraitBody = [];
 		foreach ($node->getConstants() as $constant) {
 			if (in_array($constant, $node->getClass()->stmts, true)) {
+				foreach ($constant->consts as $const) {
+					$ownConstants[$const->name->toString()] = $const;
+				}
 				continue;
 			}
 
@@ -125,8 +137,17 @@ final class UnusedPrivateConstantRule implements Rule
 			unset($constants[$fetchNode->name->toString()]);
 		}
 
+		// Another class using the trait can use its constant, UnusedPrivateConstantInTraitRule decides about it.
+		$usedTraitConstants = array_diff_key($constantNamesDeclaredInTraitBody, $constants);
+		if ($this->projectType === 'closed' && $usedTraitConstants !== []) {
+			$scope->emitCollectedData(UsedPrivateConstantInTraitCollector::class, [
+				'class' => $classReflection->getName(),
+				'constants' => array_keys($usedTraitConstants),
+			]);
+		}
+
 		$errors = [];
-		foreach ($constants as $constantName => $constantNode) {
+		foreach (array_intersect_key($ownConstants, $constants) as $constantName => $constantNode) {
 			$errors[] = RuleErrorBuilder::message(sprintf('Constant %s::%s is unused.', $classReflection->getDisplayName(), $constantName))
 				->line($constantNode->getStartLine())
 				->identifier('classConstant.unused')

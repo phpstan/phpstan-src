@@ -64,4 +64,14 @@ class Foo
 		assertType('*NEVER*', iterator_to_array($illegalGenerator()));
 		assertType('list<\'b\'|\'c\'>', iterator_to_array($illegalGenerator(), false));
 	}
+
+	/**
+	 * @param Traversable<string, int> $foo
+	 */
+	public function testUnknownPreserveKeys(Traversable $foo, bool $preserveKeys): void
+	{
+		assertType('array<string, int>|list<int>', iterator_to_array($foo, $preserveKeys));
+		assertType('array<string, int>', iterator_to_array($foo, 1));
+		assertType('list<int>', iterator_to_array($foo, 0));
+	}
 }

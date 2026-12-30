@@ -114,4 +114,14 @@ class Foo
 		}
 	}
 
+	/**
+	 * @param array<string, int> $arr
+	 */
+	public function unknownPreserveKeys(array $arr, bool $preserveKeys): void
+	{
+		assertType('list<non-empty-array<string, int>>|list<non-empty-list<int>>', array_chunk($arr, 2, $preserveKeys));
+		assertType('list<non-empty-array<string, int>>', array_chunk($arr, 2, 1));
+		assertType('array{array{1, 2}, array{2: 3}|array{3}}', array_chunk([1, 2, 3], 2, $preserveKeys));
+	}
+
 }

@@ -6,6 +6,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\TrinaryLogic;
 use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
@@ -14,6 +15,7 @@ use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use function strtolower;
 
 #[AutowiredService]
@@ -35,27 +37,29 @@ final class IteratorToArrayFunctionReturnTypeExtension implements DynamicFunctio
 
 		$traversableType = $scope->getType($arguments[0]->value);
 
-		if (isset($arguments[1])) {
-			$preserveKeysType = $scope->getType($arguments[1]->value);
+		$preserveKeys = isset($arguments[1])
+			? $scope->getType($arguments[1]->value)->toBoolean()->isTrue()
+			: TrinaryLogic::createYes();
 
-			if ($preserveKeysType->isFalse()->yes()) {
-				return new IntersectionType([new ArrayType(
-					IntegerRangeType::createAllGreaterThanOrEqualTo(0),
+		$results = [];
+		if (!$preserveKeys->yes()) {
+			$results[] = new IntersectionType([new ArrayType(
+				IntegerRangeType::createAllGreaterThanOrEqualTo(0),
+				$traversableType->getIterableValueType(),
+			), new AccessoryArrayListType()]);
+		}
+
+		if (!$preserveKeys->no()) {
+			$arrayKeyType = $traversableType->getIterableKeyType()->toArrayKey();
+			$results[] = $arrayKeyType instanceof ErrorType
+				? new NeverType(true)
+				: new ArrayType(
+					$arrayKeyType,
 					$traversableType->getIterableValueType(),
-				), new AccessoryArrayListType()]);
-			}
+				);
 		}
 
-		$arrayKeyType = $traversableType->getIterableKeyType()->toArrayKey();
-
-		if ($arrayKeyType instanceof ErrorType) {
-			return new NeverType(true);
-		}
-
-		return new ArrayType(
-			$arrayKeyType,
-			$traversableType->getIterableValueType(),
-		);
+		return TypeCombinator::union(...$results);
 	}
 
 }

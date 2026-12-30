@@ -546,14 +546,14 @@ private:
 			}
 			zend_string *key = zval_get_string(keyVal.raw());
 			zval *group = zend_symtable_find(groupsHt, key);
-			if (group === nullptr) {
+			if (group == nullptr) {
 				zval newGroup;
 				array_init(&newGroup);
 				zend_symtable_update(groupsHt, key, &newGroup);
 				group = zend_symtable_find(groupsHt, key);
 			}
 			zend_string_release(key);
-			if (UNEXPECTED(group === nullptr)) {
+			if (UNEXPECTED(group == nullptr)) {
 				zval_ptr_dtor(&groups);
 				return zv::Val();
 			}

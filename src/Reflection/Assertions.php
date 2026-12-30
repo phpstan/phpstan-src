@@ -11,6 +11,7 @@ use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function array_map;
 use function array_merge;
+use function array_reduce;
 use function count;
 use function sprintf;
 use function str_ends_with;

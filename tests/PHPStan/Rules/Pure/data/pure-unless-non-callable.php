@@ -45,3 +45,12 @@ class Baz implements Bar
 	}
 
 }
+
+/**
+ * @param int|(pure-callable(): int) $n
+ * @pure-unless-callable-is-impure $n
+ */
+function maybeCallable($n): int
+{
+	return is_int($n) ? $n : $n();
+}

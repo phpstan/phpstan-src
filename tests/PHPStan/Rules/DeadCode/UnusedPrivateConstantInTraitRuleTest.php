@@ -2,7 +2,9 @@
 
 namespace PHPStan\Rules\DeadCode;
 
+use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\DirectExtensionsCollection;
+use PHPStan\Node\CollectedDataNode;
 use PHPStan\Reflection\ClassConstantReflection;
 use PHPStan\Rules\Constants\AlwaysUsedClassConstantsExtension;
 use PHPStan\Rules\Rule;
@@ -80,6 +82,21 @@ class UnusedPrivateConstantInTraitRuleTest extends RuleTestCase
 		$this->assertSame('Constant UnusedPrivateConstantInTraitSeparateFile\SeparateFileTrait::SEPARATE is unused.', $errors[0]->getMessage());
 		$this->assertSame(self::getFileHelper()->normalizePath($traitFile), self::getFileHelper()->normalizePath($errors[0]->getFile()));
 		$this->assertSame(18, $errors[0]->getLine());
+	}
+
+	public function testOnlyFilesAnalysis(): void
+	{
+		$collectedData = [
+			__FILE__ => [
+				PrivateConstantInTraitCollector::class => [
+					['trait' => 'FooTrait', 'file' => __FILE__, 'class' => 'Foo', 'constants' => ['BAR' => 1]],
+				],
+			],
+		];
+		$rule = new UnusedPrivateConstantInTraitRule();
+		$scope = $this->createStub(Scope::class);
+		$this->assertCount(1, $rule->processNode(new CollectedDataNode($collectedData, false), $scope));
+		$this->assertCount(0, $rule->processNode(new CollectedDataNode($collectedData, true), $scope));
 	}
 
 	#[RequiresPhp('>= 8.2.0')]

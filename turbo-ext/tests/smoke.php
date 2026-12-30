@@ -871,17 +871,24 @@ $scClassA = $scReflectionProvider->getClass(\PHPStan\Type\IntegerType::class);
 $scClassA2 = $scReflectionProvider->getClass(\PHPStan\Type\IntegerType::class);
 $scClassB = $scReflectionProvider->getClass(\PHPStan\Type\StringType::class);
 $scTrait = $scReflectionProvider->getClass(\PHPStan\Type\Traits\ConstantScalarTypeTrait::class);
+$scAnonymous = $scReflectionProvider->getAnonymousClassReflection(
+	new \PhpParser\Node\Stmt\Class_(null, [], ['startLine' => 1, 'endLine' => 1, 'startFilePos' => 0, 'endFilePos' => 0]),
+	$scContainer->getByType(\PHPStan\Analyser\ScopeFactory::class)->create(\PHPStan\Analyser\ScopeContext::create(__FILE__)),
+);
 $scResults = [];
 foreach (['php' => \PHPStan\Analyser\ScopeContext::class, 'native' => \PHPStanTurbo\ScopeContext::class] as $side => $scClass) {
 	$r = [];
 	$file = $scClass::create('/a.php');
 	$r[] = [$file instanceof $scClass, $file->getFile(), $file->getClassReflection(), $file->getTraitReflection()];
 	$inClass = $file->enterClass($scClassA);
-	$r[] = [$inClass->getFile(), $inClass->getClassReflection() === $scClassA, $inClass->getTraitReflection()];
+	$r[] = [$inClass->getFile(), $inClass->getClassReflection() === $scClassA, $inClass->getTraitReflection(), $inClass->getTraitContext() === null];
 	$inTrait = $inClass->enterTrait($scTrait);
-	$r[] = [$inTrait->getClassReflection() === $scClassA, $inTrait->getTraitReflection() === $scTrait];
+	$r[] = [$inTrait->getClassReflection() === $scClassA, $inTrait->getTraitReflection() === $scTrait, $inTrait->getTraitContext() === $inTrait];
+	$inAnonInTrait = $inTrait->enterClass($scAnonymous);
+	$inNestedAnonInTrait = $inAnonInTrait->enterClass($scAnonymous);
+	$r[] = [$inAnonInTrait->getTraitReflection() === null, $inAnonInTrait->getTraitContext() === $inTrait, $inNestedAnonInTrait->getTraitContext() === $inTrait];
 	$begun = $inTrait->beginFile();
-	$r[] = [$begun->getFile(), $begun->getClassReflection(), $begun->getTraitReflection()];
+	$r[] = [$begun->getFile(), $begun->getClassReflection(), $begun->getTraitReflection(), $begun->getTraitContext() === null];
 	$contexts = [
 		'file' => $file, 'file2' => $scClass::create('/a.php'), 'other' => $scClass::create('/b.php'),
 		'classA' => $inClass, 'classA2' => $scClass::create('/a.php')->enterClass($scClassA2), 'classB' => $file->enterClass($scClassB),

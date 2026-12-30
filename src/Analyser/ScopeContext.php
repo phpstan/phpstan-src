@@ -14,6 +14,7 @@ final class ScopeContext
 		private string $file,
 		private ?ClassReflection $classReflection,
 		private ?ClassReflection $traitReflection,
+		private ?self $enclosingTraitContext = null,
 	)
 	{
 	}
@@ -37,7 +38,7 @@ final class ScopeContext
 		if ($classReflection->isTrait()) {
 			throw new ShouldNotHappenException();
 		}
-		return new self($this->file, $classReflection, traitReflection: null);
+		return new self($this->file, $classReflection, traitReflection: null, enclosingTraitContext: $this->getTraitContext());
 	}
 
 	public function enterTrait(ClassReflection $traitReflection): self
@@ -90,6 +91,14 @@ final class ScopeContext
 	public function getTraitReflection(): ?ClassReflection
 	{
 		return $this->traitReflection;
+	}
+
+	/**
+	 * Unlike getTraitReflection(), it also answers for an anonymous class inside a trait.
+	 */
+	public function getTraitContext(): ?self
+	{
+		return $this->traitReflection !== null ? $this : $this->enclosingTraitContext;
 	}
 
 }

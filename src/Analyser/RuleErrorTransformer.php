@@ -114,6 +114,11 @@ final class RuleErrorTransformer
 		// the file $fileNodes come from - the error can point to another one with RuleErrorBuilder::file()
 		$fileNodesFile = $traitFilePath ?? $filePath;
 
+		if ($traitFilePath === null && $fileName !== $filePath) {
+			// an anonymous class inside a trait
+			$traitFilePath = $scope->getClassReflection()?->getFileName();
+		}
+
 		if (
 			$ruleError instanceof LineRuleError
 			&& $ruleError->getLine() !== -1

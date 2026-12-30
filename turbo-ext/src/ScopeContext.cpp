@@ -5,7 +5,7 @@
  * The PHP twin's constructor is private; instances come only from
  * create()/beginFile()/enterClass()/enterTrait().
  *
- * State lives in the three declared private property slots, so the standard
+ * State lives in the four declared private property slots, so the standard
  * object handlers do GC/free/clone — no custom object struct.
  *
  * The file also carries pt_scope_is_in_class() / pt_scope_get_class_reflection(),
@@ -42,19 +42,20 @@ zval *pt_scope_context_trait_reflection(zend_object *context)
 namespace phpstanturbo {
 
 /* Mirrors PHPStan\Analyser\ScopeContext. State lives in the PHP object's
- * file/classReflection/traitReflection properties. */
+ * file/classReflection/traitReflection/enclosingTraitContext properties. */
 class ScopeContext
 {
 public:
 	explicit ScopeContext(zval *self) : self(self) {}
 
 	/* the private constructor's body: $this->file/... = the arguments */
-	void construct(zv::Ref file, zv::Ref classReflection, zv::Ref traitReflection)
+	void construct(zv::Ref file, zv::Ref classReflection, zv::Ref traitReflection, zv::Ref enclosingTraitContext)
 	{
 		zv::ObjRef obj(self);
 		obj.propAtWrite(slots::file, zv::Val::copyOf(file));
 		obj.propAtWrite(slots::classReflection, zv::Val::copyOf(classReflection));
 		obj.propAtWrite(slots::traitReflection, zv::Val::copyOf(traitReflection));
+		obj.propAtWrite(slots::enclosingTraitContext, zv::Val::copyOf(enclosingTraitContext));
 	}
 
 	/* UNDEF = pending exception */
@@ -62,7 +63,7 @@ public:
 	{
 		zval null;
 		ZVAL_NULL(&null);
-		return newSelf(file, zv::Ref(&null), zv::Ref(&null));
+		return newSelf(file, zv::Ref(&null), zv::Ref(&null), zv::Ref(&null));
 	}
 
 	/* UNDEF = pending exception */
@@ -70,7 +71,7 @@ public:
 	{
 		zval null;
 		ZVAL_NULL(&null);
-		return newSelf(file(), zv::Ref(&null), zv::Ref(&null));
+		return newSelf(file(), zv::Ref(&null), zv::Ref(&null), zv::Ref(&null));
 	}
 
 	/* UNDEF = pending exception (ShouldNotHappenException on a non-anonymous
@@ -95,7 +96,7 @@ public:
 		}
 		zval null;
 		ZVAL_NULL(&null);
-		return newSelf(file(), classReflection, zv::Ref(&null));
+		return newSelf(file(), classReflection, zv::Ref(&null), traitContextRef());
 	}
 
 	/* UNDEF = pending exception (ShouldNotHappenException outside a class,
@@ -113,7 +114,9 @@ public:
 			return zv::Val();
 		}
 
-		return newSelf(file(), this->classReflection(), traitReflection);
+		zval null;
+		ZVAL_NULL(&null);
+		return newSelf(file(), this->classReflection(), traitReflection, zv::Ref(&null));
 	}
 
 	/* false = pending exception (from a getName() call). Reads the slots the
@@ -154,6 +157,7 @@ public:
 	zv::Val getFile() const { return zv::Val::copyOf(file()); }
 	zv::Val getClassReflection() const { return zv::Val::copyOf(classReflection()); }
 	zv::Val getTraitReflection() const { return zv::Val::copyOf(traitReflection()); }
+	zv::Val getTraitContext() const { return zv::Val::copyOf(traitContextRef()); }
 
 private:
 	zval *self;
@@ -161,17 +165,19 @@ private:
 	zv::Ref file() const { return zv::ObjRef(self).propAt(slots::file); }
 	zv::Ref classReflection() const { return zv::ObjRef(self).propAt(slots::classReflection); }
 	zv::Ref traitReflection() const { return zv::ObjRef(self).propAt(slots::traitReflection); }
+	zv::Ref enclosingTraitContext() const { return zv::ObjRef(self).propAt(slots::enclosingTraitContext); }
+	zv::Ref traitContextRef() const { return !traitReflection().isNull() ? zv::Ref(self) : enclosingTraitContext(); }
 
 	/* new self(...): instantiates the class and fills the slots directly, as
 	 * the private PHP constructor would; UNDEF = pending exception */
-	static zv::Val newSelf(zv::Ref file, zv::Ref classReflection, zv::Ref traitReflection)
+	static zv::Val newSelf(zv::Ref file, zv::Ref classReflection, zv::Ref traitReflection, zv::Ref enclosingTraitContext)
 	{
 		zend_class_entry *impl = pt_ce_scope_context;
 		if (UNEXPECTED(impl == NULL)) return zv::Val();
 		zval raw;
 		if (UNEXPECTED(object_init_ex(&raw, impl) != SUCCESS)) return zv::Val();
 		zv::Val context = zv::Val::adopt(raw);
-		ScopeContext(context.raw()).construct(file, classReflection, traitReflection);
+		ScopeContext(context.raw()).construct(file, classReflection, traitReflection, enclosingTraitContext);
 		return context;
 	}
 
@@ -222,12 +228,17 @@ PT_MINIT_REGISTRATION(pt_register_scope_context)
 	 * the same way; the native factories fill the slots without it */
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zend_string *file;
-		zval *classReflection, *traitReflection;
-		if (!zp::parse<zp::Str, zp::ObjOrNull, zp::ObjOrNull>(execute_data, file, classReflection, traitReflection)) RETURN_THROWS();
+		zval *classReflection, *traitReflection, *enclosingTraitContext = NULL;
+		if (!zp::parse<zp::Str, zp::ObjOrNull, zp::ObjOrNull, zp::Opt<zp::ObjOrNull>>(execute_data, file, classReflection, traitReflection, enclosingTraitContext)) RETURN_THROWS();
 		zval fileZv, null;
 		ZVAL_STR(&fileZv, file);
 		ZVAL_NULL(&null);
-		ScopeContext(ZEND_THIS).construct(zv::Ref(&fileZv), zv::Ref(classReflection != NULL ? classReflection : &null), zv::Ref(traitReflection != NULL ? traitReflection : &null));
+		ScopeContext(ZEND_THIS).construct(
+			zv::Ref(&fileZv),
+			zv::Ref(classReflection != NULL ? classReflection : &null),
+			zv::Ref(traitReflection != NULL ? traitReflection : &null),
+			zv::Ref(enclosingTraitContext != NULL ? enclosingTraitContext : &null)
+		);
 	});
 
 	cls.method(sigs::create, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -286,6 +297,11 @@ PT_MINIT_REGISTRATION(pt_register_scope_context)
 	cls.method(sigs::getTraitReflection, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		ScopeContext(ZEND_THIS).getTraitReflection().intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::getTraitContext, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		ScopeContext(ZEND_THIS).getTraitContext().intoReturnValue(return_value);
 	});
 
 	cls.shadow(&pt_ce_scope_context);

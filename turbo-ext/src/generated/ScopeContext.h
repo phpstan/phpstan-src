@@ -13,6 +13,7 @@ namespace slot {
 inline constexpr uint32_t file = 0;
 inline constexpr uint32_t classReflection = 1;
 inline constexpr uint32_t traitReflection = 2;
+inline constexpr uint32_t enclosingTraitContext = 3;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -26,6 +27,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("file", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_STRING);
 	cls.property("classReflection", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Reflection\\ClassReflection");
 	cls.property("traitReflection", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Reflection\\ClassReflection");
+	cls.property("enclosingTraitContext", ZEND_ACC_PRIVATE, reg::PropertyKind::Typed, MAY_BE_NULL, "PHPStan\\Analyser\\ScopeContext");
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -35,49 +37,55 @@ inline constexpr char strings[] =
 	"classReflection\0" /* 5 */
 	"PHPStan\\Reflection\\ClassReflection\0" /* 21 */
 	"traitReflection\0" /* 56 */
-	"__construct\0" /* 72 */
-	"\0" /* 84 */
-	"PHPStan\\Analyser\\ScopeContext\0" /* 85 */
-	"create\0" /* 115 */
-	"beginFile\0" /* 122 */
-	"enterClass\0" /* 132 */
-	"enterTrait\0" /* 143 */
-	"otherContext\0" /* 154 */
-	"equals\0" /* 167 */
-	"getFile\0" /* 174 */
-	"getClassReflection\0" /* 182 */
-	"getTraitReflection"; /* 201 */
+	"enclosingTraitContext\0" /* 72 */
+	"PHPStan\\Analyser\\ScopeContext\0" /* 94 */
+	"null\0" /* 124 */
+	"__construct\0" /* 129 */
+	"\0" /* 141 */
+	"create\0" /* 142 */
+	"beginFile\0" /* 149 */
+	"enterClass\0" /* 159 */
+	"enterTrait\0" /* 170 */
+	"otherContext\0" /* 181 */
+	"equals\0" /* 194 */
+	"getFile\0" /* 201 */
+	"getClassReflection\0" /* 209 */
+	"getTraitReflection\0" /* 228 */
+	"getTraitContext"; /* 247 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $file */
 	reg::packed(5, MAY_BE_NULL, 21), /* __construct $classReflection */
 	reg::packed(56, MAY_BE_NULL, 21), /* __construct $traitReflection */
+	reg::packed(72, MAY_BE_NULL, 94, false, false, 124), /* __construct $enclosingTraitContext */
 	reg::packed(0, MAY_BE_STRING), /* create $file */
-	reg::packed(84, 0, 85), /* create return */
-	reg::packed(84, 0, 85), /* beginFile return */
+	reg::packed(141, 0, 94), /* create return */
+	reg::packed(141, 0, 94), /* beginFile return */
 	reg::packed(5, 0, 21), /* enterClass $classReflection */
-	reg::packed(84, 0, 85), /* enterClass return */
+	reg::packed(141, 0, 94), /* enterClass return */
 	reg::packed(56, 0, 21), /* enterTrait $traitReflection */
-	reg::packed(84, 0, 85), /* enterTrait return */
-	reg::packed(154, 0, 85), /* equals $otherContext */
-	reg::packed(84, MAY_BE_BOOL), /* equals return */
-	reg::packed(84, MAY_BE_STRING), /* getFile return */
-	reg::packed(84, MAY_BE_NULL, 21), /* getClassReflection return */
-	reg::packed(84, MAY_BE_NULL, 21), /* getTraitReflection return */
+	reg::packed(141, 0, 94), /* enterTrait return */
+	reg::packed(181, 0, 94), /* equals $otherContext */
+	reg::packed(141, MAY_BE_BOOL), /* equals return */
+	reg::packed(141, MAY_BE_STRING), /* getFile return */
+	reg::packed(141, MAY_BE_NULL, 21), /* getClassReflection return */
+	reg::packed(141, MAY_BE_NULL, 21), /* getTraitReflection return */
+	reg::packed(141, MAY_BE_NULL, 94), /* getTraitContext return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 72 /* __construct */, 3, 0, 3, reg::NoArg, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig create = { { 115 /* create */, 1, 3, 1, 4, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig beginFile = { { 122 /* beginFile */, 0, 5, 0, 5, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig enterClass = { { 132 /* enterClass */, 1, 6, 1, 7, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig enterTrait = { { 143 /* enterTrait */, 1, 8, 1, 9, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig equals = { { 167 /* equals */, 1, 10, 1, 11, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getFile = { { 174 /* getFile */, 0, 12, 0, 12, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getClassReflection = { { 182 /* getClassReflection */, 0, 13, 0, 13, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getTraitReflection = { { 201 /* getTraitReflection */, 0, 14, 0, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 129 /* __construct */, 3, 0, 4, reg::NoArg, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig create = { { 142 /* create */, 1, 4, 1, 5, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig beginFile = { { 149 /* beginFile */, 0, 6, 0, 6, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig enterClass = { { 159 /* enterClass */, 1, 7, 1, 8, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig enterTrait = { { 170 /* enterTrait */, 1, 9, 1, 10, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig equals = { { 194 /* equals */, 1, 11, 1, 12, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getFile = { { 201 /* getFile */, 0, 13, 0, 13, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getClassReflection = { { 209 /* getClassReflection */, 0, 14, 0, 14, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTraitReflection = { { 228 /* getTraitReflection */, 0, 15, 0, 15, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTraitContext = { { 247 /* getTraitContext */, 0, 16, 0, 16, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::ScopeContext

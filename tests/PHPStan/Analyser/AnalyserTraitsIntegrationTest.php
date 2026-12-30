@@ -134,6 +134,19 @@ class AnalyserTraitsIntegrationTest extends PHPStanTestCase
 		$this->assertSame(18, $errors[0]->getLine());
 	}
 
+	public function testAnonymousClassInTrait(): void
+	{
+		$errors = $this->runAnalyse([
+			__DIR__ . '/traits/ClassUsingTraitWithAnonymousClass.php',
+			__DIR__ . '/traits/TraitWithAnonymousClass.php',
+		]);
+		$this->assertCount(1, $errors);
+		$traitFile = $this->fileHelper->normalizePath(__DIR__ . '/traits/TraitWithAnonymousClass.php');
+		$this->assertSame(sprintf('%s (in context of class AnalyseTraits\ClassUsingTraitWithAnonymousClass)', $traitFile), $errors[0]->getFile());
+		$this->assertSame($traitFile, $errors[0]->getTraitFilePath());
+		$this->assertSame(14, $errors[0]->getLine());
+	}
+
 	public function testDuplicateMethodDefinition(): void
 	{
 		$errors = $this->runAnalyse([__DIR__ . '/traits/duplicateMethod/Lesson.php']);

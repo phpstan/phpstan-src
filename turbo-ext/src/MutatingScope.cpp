@@ -1192,11 +1192,11 @@ public:
 
 	zv::Val getFileDescription()
 	{
-		zv::Val traitReflection = contextTraitReflection();
-		if (UNEXPECTED(traitReflection.isUndef())) return zv::Val();
-		if (traitReflection.isNull()) return thisGetFile();
+		zv::Val traitContext = contextCall(PT_LC("gettraitcontext"), 0, NULL);
+		if (UNEXPECTED(traitContext.isUndef())) return zv::Val();
+		if (traitContext.isNull()) return thisGetFile();
 
-		zv::Val classReflection = contextClassReflection();
+		zv::Val classReflection = pt_type_call(Z_OBJ_P(traitContext.raw()), PT_LC("getclassreflection"), 0, NULL);
 		if (UNEXPECTED(classReflection.isUndef())) return zv::Val();
 		if (UNEXPECTED(Z_TYPE_P(classReflection.raw()) != IS_OBJECT)) {
 			zend_throw_error(NULL, "Call to a member function getDisplayName() on %s", zend_zval_value_name(classReflection.raw()));
@@ -1213,8 +1213,7 @@ public:
 			zend_string_release(name);
 		}
 
-		/* $traitReflection = $this->context->getTraitReflection(); — read again, as the twin does */
-		traitReflection = contextTraitReflection();
+		zv::Val traitReflection = pt_type_call(Z_OBJ_P(traitContext.raw()), PT_LC("gettraitreflection"), 0, NULL);
 		if (UNEXPECTED(traitReflection.isUndef())) return zv::Val();
 		if (UNEXPECTED(Z_TYPE_P(traitReflection.raw()) != IS_OBJECT)) {
 			zend_throw_error(NULL, "Call to a member function getFileName() on %s", zend_zval_value_name(traitReflection.raw()));

@@ -22,6 +22,7 @@ use Generator;
 use InvalidArgumentException;
 use Iterator;
 use LogicException;
+use ObjectTypeEnums\CountableEnum;
 use ObjectTypeEnums\FooEnum;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\TrinaryLogic;
@@ -41,8 +42,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\RequiresPhp;
 use ReflectionClassConstant;
 use ReflectionProperty;
+use Serializable;
 use SimpleXMLElement;
 use stdClass;
+use Stringable;
 use Throwable;
 use ThrowPoints\TryCatch\MyInvalidArgumentException;
 use Traversable;
@@ -88,6 +91,7 @@ class ObjectTypeTest extends PHPStanTestCase
 		yield [new ObjectType('Countable'), TrinaryLogic::createMaybe()];
 		yield [new ObjectType('Stringable'), TrinaryLogic::createNo()];
 		yield [new ObjectType('Throwable'), TrinaryLogic::createNo()];
+		yield [new ObjectType('Serializable'), TrinaryLogic::createNo()];
 		yield [new ObjectType('DateTime'), TrinaryLogic::createNo()];
 	}
 
@@ -126,7 +130,7 @@ class ObjectTypeTest extends PHPStanTestCase
 	{
 		$reflectionProvider = self::createReflectionProvider();
 
-		return [
+		$cases = [
 			0 => [
 				new ObjectType('UnknownClassA'),
 				new ObjectType('UnknownClassB'),
@@ -484,6 +488,63 @@ class ObjectTypeTest extends PHPStanTestCase
 				TrinaryLogic::createNo(),
 			],
 		];
+
+		if (PHP_VERSION_ID >= 80100) {
+			$cases[] = [
+				new ObjectType(DateTime::class),
+				new ObjectType('UnitEnum'),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('UnitEnum'),
+				new ObjectType(DateTime::class),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType(DateTime::class),
+				new ObjectType('BackedEnum'),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('BackedEnum'),
+				new ObjectType(DateTime::class),
+				TrinaryLogic::createNo(),
+			];
+			$cases[] = [
+				new ObjectType('UnitEnum'),
+				new ObjectType(Countable::class),
+				TrinaryLogic::createMaybe(),
+			];
+			$cases[] = [
+				new ObjectType(Countable::class),
+				new ObjectType('UnitEnum'),
+				TrinaryLogic::createMaybe(),
+			];
+			$cases[] = [
+				new ObjectType(Countable::class),
+				new ObjectType(CountableEnum::class),
+				TrinaryLogic::createYes(),
+			];
+			$cases[] = [
+				new ObjectType(CountableEnum::class),
+				new ObjectType(Countable::class),
+				TrinaryLogic::createMaybe(),
+			];
+			foreach ([Stringable::class, Throwable::class, DateTimeInterface::class, Serializable::class] as $interface) {
+				$cases[] = [
+					new ObjectType('UnitEnum'),
+					new ObjectType($interface),
+					TrinaryLogic::createNo(),
+				];
+				$cases[] = [
+					new ObjectType($interface),
+					new ObjectType('UnitEnum'),
+					TrinaryLogic::createNo(),
+				];
+			}
+		}
+
+		return $cases;
 	}
 
 	#[DataProvider('dataIsSuperTypeOf')]

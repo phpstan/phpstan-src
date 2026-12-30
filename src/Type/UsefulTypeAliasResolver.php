@@ -39,9 +39,6 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 	private LruCache $resolvedTypeAliases;
 
 	/** @var array<string, true> */
-	private array $resolvingClassTypeAliases = [];
-
-	/** @var array<string, true> */
 	private array $inProcess = [];
 
 	/**
@@ -271,23 +268,11 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 			$arguments,
 			static fn (Type $type): Type => self::resolveForeignTemplatesToBounds($type, $className),
 			function () use ($className, $aliasName): ?TypeAlias {
-				// prevent infinite recursion
-				if (array_key_exists($className, $this->resolvingClassTypeAliases)) {
-					return null;
-				}
-
 				if (!$this->reflectionProvider->hasClass($className)) {
 					return null;
 				}
 
-				$this->resolvingClassTypeAliases[$className] = true;
-				try {
-					$localTypeAliases = $this->reflectionProvider->getClass($className)->getTypeAliases();
-				} finally {
-					unset($this->resolvingClassTypeAliases[$className]);
-				}
-
-				return $localTypeAliases[$aliasName] ?? null;
+				return $this->reflectionProvider->getClass($className)->getTypeAliases()[$aliasName] ?? null;
 			},
 		);
 	}
@@ -326,6 +311,12 @@ final class UsefulTypeAliasResolver implements TypeAliasResolver
 		$unresolvedAlias = $findAlias();
 		if ($unresolvedAlias === null) {
 			return null;
+		}
+
+		// finding the alias can resolve it
+		$resolvedAlias = $this->resolvedTypeAliases->get($key);
+		if ($resolvedAlias !== null) {
+			return [$resolvedAlias[0], $resolvedAlias[1], false];
 		}
 
 		// an imported alias is the one of the class that declares it, where the references

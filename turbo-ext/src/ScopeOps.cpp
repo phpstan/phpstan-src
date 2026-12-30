@@ -813,12 +813,16 @@ public:
 								ZVAL_LONG(&cacheVal, theirExprIsSuperTypeOfGuard);
 								pt_ht_update(theirExprIsSuperTypeOfGuardCache.table(), guardKey, guardIdx, &cacheVal);
 							}
-							if (
-								theirExprIsSuperTypeOfGuard == PT_TRI_YES
-								&& theirExprSlot != NULL
-								&& pt_holder_certainty_value(zv::Ref(theirExprSlot).deref().asObject()) == PT_TRI_YES
-							) {
-								skip = true;
+							if (theirExprIsSuperTypeOfGuard == PT_TRI_YES) {
+								bool targetCertainlyOnTheir = theirExprSlot != NULL
+									&& pt_holder_certainty_value(zv::Ref(theirExprSlot).deref().asObject()) == PT_TRI_YES;
+								bool targetCanBeUndefined;
+								if (UNEXPECTED(!canBeUndefined(holderExpr(holder), &targetCanBeUndefined))) {
+									return zv::Val();
+								}
+								if (targetCertainlyOnTheir || !targetCanBeUndefined) {
+									skip = true;
+								}
 							}
 						}
 
@@ -1746,26 +1750,12 @@ private:
 		return result;
 	}
 
-	/* $type->isSuperTypeOf($otherType)->result->value */
+	/* $type->isSuperTypeOf($otherType); -1 = pending exception */
 	static bool isSuperTypeOfValue(zval *type, zval *otherType, zend_long *out)
 	{
-		zv::Val result = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, otherType);
-		if (UNEXPECTED(result.isUndef())) return false;
-		if (UNEXPECTED(!result.ref().isObject())) {
-			zend_throw_error(NULL, "phpstan_turbo: isSuperTypeOf did not return an object");
-			return false;
-		}
-		int32_t resultOffset = pt_instance_prop_offset(Z_OBJCE_P(result.raw()), "result", sizeof("result") - 1);
-		if (UNEXPECTED(resultOffset < 0)) {
-			zend_throw_error(NULL, "phpstan_turbo: IsSuperTypeOfResult::result not found");
-			return false;
-		}
-		zv::Ref resultProp = zv::ObjRef(result.ref().asObject()).propAtOffset((uint32_t) resultOffset).deref();
-		if (UNEXPECTED(!resultProp.instanceOf(pt_ce_trinary))) {
-			zend_throw_error(NULL, "phpstan_turbo: IsSuperTypeOfResult::result is not a TrinaryLogic");
-			return false;
-		}
-		*out = pt_trinary_value(resultProp.asObject());
+		zend_long value = pt_type_result_trinary(pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, otherType).raw());
+		if (UNEXPECTED(value < 0)) return false;
+		*out = value;
 		return true;
 	}
 

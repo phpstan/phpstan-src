@@ -622,8 +622,10 @@ final class ScopeOps
 						)
 						|| (
 							($theirExprIsSuperTypeOfGuardCache[$guardExprString] ??= $theirExpressionTypes[$guardExprString]->getType()->isSuperTypeOf($guardHolder->getType()))->yes()
-							&& array_key_exists($exprString, $theirExpressionTypes)
-							&& $theirExpressionTypes[$exprString]->getCertainty()->yes()
+							&& (
+								(array_key_exists($exprString, $theirExpressionTypes) && $theirExpressionTypes[$exprString]->getCertainty()->yes())
+								|| !self::canBeUndefined($holder->getExpr())
+							)
 						)
 					) {
 						continue;

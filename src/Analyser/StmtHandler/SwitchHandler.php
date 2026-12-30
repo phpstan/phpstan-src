@@ -76,6 +76,7 @@ final class SwitchHandler implements StmtHandler
 		$switchConditionArms = [];
 		$alwaysMatchingCaseFound = false;
 		$lastNonDefaultCaseKey = null;
+		$lastBranchFinalScopeResult = null;
 		foreach ($stmt->cases as $caseKey => $caseNode) {
 			if ($caseNode->cond === null) {
 				continue;
@@ -168,6 +169,7 @@ final class SwitchHandler implements StmtHandler
 			} else {
 				$prevCasesHaveNoStatements = $caseNode->stmts === [] && ($prevScope === null || $prevCasesHaveNoStatements);
 				$prevScope = $branchScope;
+				$lastBranchFinalScopeResult = $branchFinalScopeResult;
 			}
 		}
 
@@ -194,7 +196,7 @@ final class SwitchHandler implements StmtHandler
 
 		if ($prevScope !== null) {
 			$finalScope = $prevScope->mergeWith($finalScope);
-			$alwaysTerminating = $alwaysTerminating && $branchFinalScopeResult->isAlwaysTerminating();
+			$alwaysTerminating = $alwaysTerminating && $lastBranchFinalScopeResult->isAlwaysTerminating();
 		}
 
 		if ((!$hasDefaultCase && !$exhaustive) || $finalScope === null) {

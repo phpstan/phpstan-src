@@ -536,14 +536,14 @@ final class ScopeOps
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
 			if ($remainder instanceof NeverType) {
 				if (
-					$theirHolder->getType()->isSuperTypeOf($holder->getType())->yes()
-					&& !$holder->getType()->equals($theirHolder->getType())
-					&& $holder->getType()->isConstantScalarValue()->yes()
+					!$theirHolder->getType()->isSuperTypeOf($holder->getType())->yes()
+					|| $holder->getType()->equals($theirHolder->getType())
+					|| !$holder->getType()->isConstantScalarValue()->yes()
 				) {
-					$remainder = $holder->getType();
-				} else {
 					continue;
 				}
+
+				$remainder = $holder->getType();
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
 				// matching this guard later would not discriminate the branches -

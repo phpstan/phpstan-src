@@ -592,15 +592,15 @@ public:
 				if (UNEXPECTED(!pt_holder_equal_types(ourHolder.raw(), holder.raw(), &ourEqualTheir))) return zv::Val();
 				if (!ourEqualTheir) {
 					zend_long theirSuperOur;
-					if (UNEXPECTED(!isSuperTypeOfValue(holderType(holder.raw()), holderType(ourHolder.raw()), &theirSuperOur))) return zv::Val();
+					if (UNEXPECTED(!isSuperTypeOfValue(holderType(holder), holderType(ourHolder), &theirSuperOur))) return zv::Val();
 					if (theirSuperOur == PT_TRI_YES) {
 						zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
-						bool equalsMerged;
-						if (UNEXPECTED(!pt_types_identical_or_equal(holderType(ourHolder.raw()), holderType(mergedHolder.raw()), &equalsMerged))) return zv::Val();
+						bool equalsMerged = pt_types_identical_or_equal(holderType(ourHolder), holderType(mergedHolder));
+						if (UNEXPECTED(EG(exception))) return zv::Val();
 						if (!equalsMerged) {
-							zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder.raw())), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+							zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
 							if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
-							zend_long isFloat = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder.raw())), PT_OP_IS_FLOAT, 0, NULL);
+							zend_long isFloat = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder)), PT_OP_IS_FLOAT, 0, NULL);
 							if (UNEXPECTED(isFloat < 0)) return zv::Val();
 							if (isConstantScalar == PT_TRI_YES && isFloat != PT_TRI_YES) {
 								continue;
@@ -661,18 +661,20 @@ public:
 			if (remainder.ref().instanceOf(neverTypeCe)) {
 				zend_long theirSuperOur;
 				if (UNEXPECTED(!isSuperTypeOfValue(holderType(theirHolder), holderType(holder), &theirSuperOur))) return zv::Val();
-				bool holderEqualsTheir;
-				if (UNEXPECTED(!pt_types_identical_or_equal(holderType(holder), holderType(theirHolder), &holderEqualsTheir))) return zv::Val();
-				if (theirSuperOur == PT_TRI_YES && !holderEqualsTheir) {
-					zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(holder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
-					if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
-					if (isConstantScalar != PT_TRI_YES) {
-						continue;
-					}
-					remainder = zv::Val(holderType(holder), zv::Copy::yes);
-				} else {
+				if (theirSuperOur != PT_TRI_YES) {
 					continue;
 				}
+				bool holderEqualsTheir = pt_types_identical_or_equal(holderType(holder), holderType(theirHolder));
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+				if (holderEqualsTheir) {
+					continue;
+				}
+				zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(holder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+				if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
+				if (isConstantScalar != PT_TRI_YES) {
+					continue;
+				}
+				remainder = zv::Val::copyOf(zv::Ref(holderType(holder)));
 			}
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();

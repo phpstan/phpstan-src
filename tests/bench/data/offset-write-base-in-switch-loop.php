@@ -1,9 +1,9 @@
 <?php declare(strict_types = 1);
 
 /*
- * instructions: 8.757B
- * cycles: 10.92B
- * memory: 46.98MiB
+ * instructions: 15.01B
+ * cycles: 17.75B
+ * memory: 51.42MiB
  */
 
 namespace BenchOffsetWriteBaseInSwitchLoop;

@@ -56,5 +56,5 @@ class UserRepository extends Repository
 function (UserRepository $r): void {
 	assertType(User::class, $r->store(new User()));
 	assertType(Admin::class, $r->store(new Admin()));
-	assertType('F of Bug4643\User (method Bug4643\Repository::store(), parameter)', $r->store(new Article())); // should be User::class, but inheriting template tags is now broken like that
+	assertType(User::class, $r->store(new Article()));
 };

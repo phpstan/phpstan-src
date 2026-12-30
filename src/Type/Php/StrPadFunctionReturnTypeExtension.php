@@ -42,7 +42,7 @@ final class StrPadFunctionReturnTypeExtension implements DynamicFunctionReturnTy
 		$lengthType = $scope->getType($args[1]->value);
 
 		$accessoryTypes = [];
-		if ($inputType->isNonFalsyString()->yes()) {
+		if ($inputType->isNonFalsyString()->yes() || IntegerRangeType::fromInterval(2, null)->isSuperTypeOf($lengthType)->yes()) {
 			$accessoryTypes[] = new AccessoryNonFalsyStringType();
 		} elseif ($inputType->isNonEmptyString()->yes() || IntegerRangeType::fromInterval(1, null)->isSuperTypeOf($lengthType)->yes()) {
 			$accessoryTypes[] = new AccessoryNonEmptyStringType();

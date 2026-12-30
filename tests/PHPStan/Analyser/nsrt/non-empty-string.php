@@ -398,6 +398,7 @@ class MoreNonEmptyStringFunctions
 		assertType('non-empty-string', str_pad($nonEmpty, 1));
 		assertType('string', str_pad($s, 0));
 		assertType('non-empty-string', str_pad($s, 1));
+		assertType('non-falsy-string', str_pad($s, 2, '0', STR_PAD_LEFT));
 
 		assertType('non-empty-string', str_repeat($nonEmpty, 1));
 		assertType('\'\'', str_repeat($nonEmpty, 0));

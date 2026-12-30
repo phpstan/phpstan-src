@@ -9254,10 +9254,12 @@ public:
 		}
 		// Keep explicit truthiness for matching guards even when float still includes zero.
 		if (subtract) {
-			zv::Val falsey = pt_static_type_factory_falsey();
-			if (UNEXPECTED(falsey.isUndef())) return false;
-			bool excludesZero = Z_OBJ_P(fallbackType) == Z_OBJ_P(falsey.raw());
-			if (instanceof_function(Z_OBJCE_P(fallbackType), pt_ce_constant_float_type)) {
+			bool excludesZero = false;
+			if (instanceof_function(Z_OBJCE_P(fallbackType), pt_ce_union_type)) {
+				zv::Val falsey = pt_static_type_factory_falsey();
+				if (UNEXPECTED(falsey.isUndef())) return false;
+				excludesZero = Z_OBJ_P(fallbackType) == Z_OBJ_P(falsey.raw());
+			} else if (instanceof_function(Z_OBJCE_P(fallbackType), pt_ce_constant_float_type)) {
 				double value;
 				if (UNEXPECTED(!pt_constant_float_get_value(Z_OBJ_P(fallbackType), value))) return false;
 				excludesZero = value == 0.0;

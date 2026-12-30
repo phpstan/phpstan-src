@@ -5178,7 +5178,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			// exclusion of both signed zeros just for matching conditional guards.
 			if (
 				!$typeSpecification['sure']
-				&& ($type === StaticTypeFactory::falsey() || ($type instanceof ConstantFloatType && $type->getValue() === 0.0))
+				&& (($type instanceof UnionType && $type === StaticTypeFactory::falsey()) || ($type instanceof ConstantFloatType && $type->getValue() === 0.0))
 				&& $holderType->isSuperTypeOf(new FloatType())->yes()
 			) {
 				$holderType = new IntersectionType([$holderType, new MixedType(subtractedType: $type)]);

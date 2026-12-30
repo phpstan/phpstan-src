@@ -1485,4 +1485,9 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16018(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16018.php'], []);
+	}
+
 }

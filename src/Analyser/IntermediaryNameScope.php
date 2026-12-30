@@ -69,6 +69,14 @@ final class IntermediaryNameScope
 		return $this->functionName;
 	}
 
+	public function withFunctionName(string $functionName): self
+	{
+		$self = clone $this;
+		$self->functionName = $functionName;
+
+		return $self;
+	}
+
 	/**
 	 * @return array<string, array{string, TemplateTagValueNode}>
 	 */

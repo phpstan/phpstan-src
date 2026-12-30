@@ -482,7 +482,8 @@ final class FileTypeMapper
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
 		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
-		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v12: an aliased trait method has a name scope under its original name and under all its aliases
+		$variableCacheKey = sprintf('v12-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -541,7 +542,7 @@ final class FileTypeMapper
 	}
 
 	/**
-	 * @param array<string, string> $traitMethodAliases
+	 * @param array<string, list<string>> $traitMethodAliases
 	 * @param array<string, true> $activeTraitResolutions
 	 * @return array{array<string, IntermediaryNameScope>, list<string>}
 	 */
@@ -608,11 +609,7 @@ final class FileTypeMapper
 						$functionStack[] = null;
 					}
 				} elseif ($node instanceof Node\Stmt\ClassMethod) {
-					if (array_key_exists($node->name->name, $traitMethodAliases)) {
-						$functionStack[] = $traitMethodAliases[$node->name->name];
-					} else {
-						$functionStack[] = $node->name->name;
-					}
+					$functionStack[] = $node->name->name;
 				} elseif ($node instanceof Node\Stmt\Function_) {
 					$functionStack[] = ltrim(sprintf('%s\\%s', $namespaceUsesTracker->getNamespaceUses()->getNamespace(), $node->name->name), '\\');
 				} elseif ($node instanceof Node\PropertyHook) {
@@ -713,6 +710,12 @@ final class FileTypeMapper
 						functionTypeAliasTagValueNodes: $parentNameScope !== null ? $parentNameScope->getFunctionTypeAliasTagValueNodes() : [],
 						functionTypeAliasImportTagValueNodes: $parentNameScope !== null ? $parentNameScope->getFunctionTypeAliasImportTagValueNodes() : [],
 					);
+
+					if ($node instanceof Node\Stmt\ClassMethod) {
+						foreach ($traitMethodAliases[$node->name->name] ?? [] as $alias) {
+							$nameScopeMap[$this->getNameScopeKey($originalClassFileName, $className, $lookForTrait, $alias)] = $nameScopeMap[$nameScopeKey]->withFunctionName($alias);
+						}
+					}
 				}
 
 				if ($node instanceof Node\Stmt\ClassLike || $node instanceof Node\Stmt\ClassMethod || $node instanceof Node\Stmt\Function_ || $node instanceof Node\PropertyHook) {
@@ -724,29 +727,6 @@ final class FileTypeMapper
 				}
 
 				if ($node instanceof Node\Stmt\TraitUse) {
-					$traitMethodAliases = [];
-					foreach ($node->adaptations as $traitUseAdaptation) {
-						if (!$traitUseAdaptation instanceof Node\Stmt\TraitUseAdaptation\Alias) {
-							continue;
-						}
-
-						if ($traitUseAdaptation->newName === null) {
-							continue;
-						}
-
-						$methodName = $traitUseAdaptation->method->toString();
-						$newTraitName = $traitUseAdaptation->newName->toString();
-
-						if ($traitUseAdaptation->trait === null) {
-							foreach ($node->traits as $traitName) {
-								$traitMethodAliases[$traitName->toString()][$methodName] = $newTraitName;
-							}
-							continue;
-						}
-
-						$traitMethodAliases[$traitUseAdaptation->trait->toString()][$methodName] = $newTraitName;
-					}
-
 					foreach ($node->traits as $traitName) {
 						/** @var class-string $traitName */
 						$traitName = (string) $traitName;
@@ -779,11 +759,26 @@ final class FileTypeMapper
 						$nestedActiveTraitResolutions = $activeTraitResolutions;
 						$nestedActiveTraitResolutions[$traitResolutionKey] = true;
 
+						// a method keeps its original name, and the aliases of the outer use apply to both names
+						$usedTraitMethodAliases = $traitMethodAliases;
+						foreach ($node->adaptations as $adaptation) {
+							if (!$adaptation instanceof Node\Stmt\TraitUseAdaptation\Alias || $adaptation->newName === null) {
+								continue;
+							}
+							if ($adaptation->trait !== null && $adaptation->trait->toString() !== $traitName) {
+								continue;
+							}
+
+							$methodName = $adaptation->method->toString();
+							$alias = $adaptation->newName->toString();
+							$usedTraitMethodAliases[$methodName] = array_merge($usedTraitMethodAliases[$methodName] ?? [], [$alias], $traitMethodAliases[$alias] ?? []);
+						}
+
 						[$traitNameScopeMap, $traitFiles] = $this->createPhpDocNodeMap(
 							$traitReflection->getFileName(),
 							$traitName,
 							$className,
-							$traitMethodAliases[$traitName] ?? [],
+							$usedTraitMethodAliases,
 							$originalClassFileName,
 							$nestedActiveTraitResolutions,
 						);

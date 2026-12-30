@@ -30,7 +30,7 @@ class UnusedPrivateConstantRuleTest extends RuleTestCase
 
 				},
 			]),
-			'open',
+			new PrivateMemberInTraitHelper('open'),
 		);
 	}
 

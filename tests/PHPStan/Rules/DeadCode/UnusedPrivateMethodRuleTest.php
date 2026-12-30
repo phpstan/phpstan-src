@@ -29,6 +29,7 @@ class UnusedPrivateMethodRuleTest extends RuleTestCase
 
 				},
 			]),
+			new PrivateMemberInTraitHelper('open'),
 		);
 	}
 

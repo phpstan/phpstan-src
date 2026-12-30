@@ -8,11 +8,13 @@ use PHPStan\Collectors\Collector;
 use PHPStan\ShouldNotHappenException;
 
 /**
- * Not registered as a collector, UnusedPrivateConstantRule emits the data.
+ * Not registered as a collector, the data is emitted with PrivateMemberInTraitHelper::emitUsage().
  *
- * @implements Collector<never, array{class: string, constants: list<string>}>
+ * @phpstan-import-type MemberUsage from PrivateMemberInTraitHelper
+ *
+ * @implements Collector<never, array{class: string, kind: PrivateMemberInTraitHelper::KIND_*, members: array<string, MemberUsage>}>
  */
-final class UsedPrivateConstantInTraitCollector implements Collector
+final class PrivateMemberInTraitUsageCollector implements Collector
 {
 
 	public function getNodeType(): string

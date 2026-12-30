@@ -58,6 +58,7 @@ class UnusedPrivatePropertyRuleTest extends RuleTestCase
 			$this->alwaysWrittenTags,
 			$this->alwaysReadTags,
 			$this->checkUninitializedProperties,
+			new PrivateMemberInTraitHelper('open'),
 		);
 	}
 

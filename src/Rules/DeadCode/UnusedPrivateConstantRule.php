@@ -6,19 +6,17 @@ use PhpParser\Node;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredExtensions;
-use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\ExtensionsCollection;
 use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\ClassConstantsNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Rules\Constants\AlwaysUsedClassConstantsExtension;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\ObjectType;
-use function array_diff_key;
 use function array_intersect_key;
 use function array_key_exists;
-use function array_keys;
 use function in_array;
 use function sprintf;
 
@@ -31,13 +29,11 @@ final class UnusedPrivateConstantRule implements Rule
 
 	/**
 	 * @param ExtensionsCollection<AlwaysUsedClassConstantsExtension> $extensions
-	 * @param 'open'|'closed' $projectType
 	 */
 	public function __construct(
 		#[AutowiredExtensions(of: AlwaysUsedClassConstantsExtension::class)]
 		private ExtensionsCollection $extensions,
-		#[AutowiredParameter]
-		private string $projectType,
+		private PrivateMemberInTraitHelper $privateMemberInTraitHelper,
 	)
 	{
 	}
@@ -137,25 +133,26 @@ final class UnusedPrivateConstantRule implements Rule
 			unset($constants[$fetchNode->name->toString()]);
 		}
 
-		// Another class using the trait can use its constant, UnusedPrivateConstantInTraitRule decides about it.
-		$usedTraitConstants = array_diff_key($constantNamesDeclaredInTraitBody, $constants);
-		if ($this->projectType === 'closed' && $usedTraitConstants !== []) {
-			$scope->emitCollectedData(UsedPrivateConstantInTraitCollector::class, [
-				'class' => $classReflection->getName(),
-				'constants' => array_keys($usedTraitConstants),
-			]);
-		}
+		$this->privateMemberInTraitHelper->emitUsed($scope, $classReflection, PrivateMemberInTraitHelper::KIND_CONSTANT, $constantNamesDeclaredInTraitBody, $constants);
 
 		$errors = [];
 		foreach (array_intersect_key($ownConstants, $constants) as $constantName => $constantNode) {
-			$errors[] = RuleErrorBuilder::message(sprintf('Constant %s::%s is unused.', $classReflection->getDisplayName(), $constantName))
+			$errors[] = self::createErrorBuilder(sprintf('Constant %s::%s', $classReflection->getDisplayName(), $constantName))
 				->line($constantNode->getStartLine())
-				->identifier('classConstant.unused')
-				->tip(sprintf('See: %s', 'https://phpstan.org/developing-extensions/always-used-class-constants'))
 				->build();
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * @return RuleErrorBuilder<IdentifierRuleError>
+	 */
+	public static function createErrorBuilder(string $constantDescription): RuleErrorBuilder
+	{
+		return RuleErrorBuilder::message(sprintf('%s is unused.', $constantDescription))
+			->identifier('classConstant.unused')
+			->tip(sprintf('See: %s', 'https://phpstan.org/developing-extensions/always-used-class-constants'));
 	}
 
 	/**

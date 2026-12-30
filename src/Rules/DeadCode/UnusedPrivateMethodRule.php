@@ -4,6 +4,7 @@ namespace PHPStan\Rules\DeadCode;
 
 use PhpParser\Node;
 use PhpParser\Node\Identifier;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredExtensions;
 use PHPStan\DependencyInjection\ExtensionsCollection;
@@ -11,11 +12,13 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\ClassMethodsNode;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Methods\AlwaysUsedMethodExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ObjectType;
+use function array_diff_key;
 use function array_map;
 use function count;
 use function sprintf;
@@ -34,6 +37,7 @@ final class UnusedPrivateMethodRule implements Rule
 	public function __construct(
 		#[AutowiredExtensions(of: AlwaysUsedMethodExtension::class)]
 		private ExtensionsCollection $extensions,
+		private PrivateMemberInTraitHelper $privateMemberInTraitHelper,
 	)
 	{
 	}
@@ -43,7 +47,7 @@ final class UnusedPrivateMethodRule implements Rule
 		return ClassMethodsNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope): array
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		if (!$node->getClass() instanceof Node\Stmt\Class_ && !$node->getClass() instanceof Node\Stmt\Enum_) {
 			return [];
@@ -56,11 +60,19 @@ final class UnusedPrivateMethodRule implements Rule
 		}
 
 		$methods = [];
+		$traitMethods = [];
 		foreach ($node->getMethods() as $method) {
 			if (!$method->getNode()->isPrivate()) {
 				continue;
 			}
-			if ($method->isDeclaredInTrait()) {
+			if (
+				$method->isDeclaredInTrait()
+				&& (
+					!$this->privateMemberInTraitHelper->isClosedProject()
+					// the class refers to the method when it gives it an alias
+					|| $method->getNode()->hasAttribute('originalTraitMethodName')
+				)
+			) {
 				continue;
 			}
 			$methodName = $method->getNode()->name->toString();
@@ -71,7 +83,7 @@ final class UnusedPrivateMethodRule implements Rule
 				continue;
 			}
 
-			if ($this->isOverridingPrivateTraitMethod($classReflection, $methodName)) {
+			if (!$method->isDeclaredInTrait() && $this->isOverridingPrivateTraitMethod($classReflection, $methodName)) {
 				continue;
 			}
 
@@ -83,6 +95,11 @@ final class UnusedPrivateMethodRule implements Rule
 			}
 
 			$methods[strtolower($methodName)] = $method;
+			if (!$method->isDeclaredInTrait()) {
+				continue;
+			}
+
+			$traitMethods[strtolower($methodName)] = $method;
 		}
 
 		$arrayCalls = [];
@@ -158,11 +175,9 @@ final class UnusedPrivateMethodRule implements Rule
 				}
 				foreach ($arrayType->getConstantArrays() as $constantArray) {
 					foreach ($constantArray->findTypeAndMethodNames() as $typeAndMethod) {
-						if ($typeAndMethod->isUnknown()) {
-							return [];
-						}
-						if (!$typeAndMethod->getCertainty()->yes()) {
-							return [];
+						if ($typeAndMethod->isUnknown() || !$typeAndMethod->getCertainty()->yes()) {
+							$methods = [];
+							break 3;
 						}
 
 						$methodName = $typeAndMethod->getMethod();
@@ -187,20 +202,30 @@ final class UnusedPrivateMethodRule implements Rule
 			}
 		}
 
+		$this->privateMemberInTraitHelper->emitUsed($scope, $classReflection, PrivateMemberInTraitHelper::KIND_METHOD, $traitMethods, $methods);
+
 		$errors = [];
-		foreach ($methods as $method) {
+		foreach (array_diff_key($methods, $traitMethods) as $method) {
 			$originalMethodName = $method->getNode()->name->toString();
 			$methodType = 'Method';
 			if ($method->getNode()->isStatic()) {
 				$methodType = 'Static method';
 			}
-			$errors[] = RuleErrorBuilder::message(sprintf('%s %s::%s() is unused.', $methodType, $classReflection->getDisplayName(), $originalMethodName))
+			$errors[] = self::createErrorBuilder(sprintf('%s %s::%s()', $methodType, $classReflection->getDisplayName(), $originalMethodName))
 				->line($method->getNode()->getStartLine())
-				->identifier('method.unused')
 				->build();
 		}
 
 		return $errors;
+	}
+
+	/**
+	 * @return RuleErrorBuilder<IdentifierRuleError>
+	 */
+	public static function createErrorBuilder(string $methodDescription): RuleErrorBuilder
+	{
+		return RuleErrorBuilder::message(sprintf('%s is unused.', $methodDescription))
+			->identifier('method.unused');
 	}
 
 	/**

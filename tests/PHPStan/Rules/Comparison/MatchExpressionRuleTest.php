@@ -602,6 +602,17 @@ class MatchExpressionRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.0.0')]
+	public function testStringComparisonFunctions(): void
+	{
+		$this->analyse([__DIR__ . '/data/match-string-comparison.php'], [
+			[
+				'Match expression does not handle remaining values: int<min, -2>|int<2, max>',
+				9,
+			],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
 	public function testBug11374(): void
 	{
 		$this->treatPhpDocTypesAsCertain = true;

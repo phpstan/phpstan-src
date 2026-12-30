@@ -44,6 +44,7 @@ use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\Generic\GenericClassStringType;
 use PHPStan\Type\Generic\GenericObjectType;
 use PHPStan\Type\Generic\GenericStaticType;
+use PHPStan\Type\Generic\TemplateArrayType;
 use PHPStan\Type\Generic\TemplateBenevolentUnionType;
 use PHPStan\Type\Generic\TemplateBooleanType;
 use PHPStan\Type\Generic\TemplateIntersectionType;
@@ -6652,6 +6653,37 @@ class TypeCombinatorTest extends PHPStanTestCase
 			['PHPStan\Type\Test\C\Contravariant<DateTime>', 'PHPStan\Type\Test\C\Contravariant<DateTimeInterface>'],
 			GenericObjectType::class,
 			'PHPStan\Type\Test\C\Contravariant<DateTimeInterface>',
+		];
+		yield [
+			[
+				TemplateTypeFactory::create(
+					TemplateTypeScope::createWithFunction('a'),
+					'T',
+					new IterableType(new IntegerType(), new ObjectWithoutClassType()),
+					TemplateTypeVariance::createInvariant(),
+				),
+				new ArrayType(new MixedType(), new MixedType()),
+			],
+			TemplateArrayType::class,
+			'T of array<int, object> (function a(), parameter)',
+		];
+		yield [
+			[
+				TemplateTypeFactory::create(
+					TemplateTypeScope::createWithFunction('a'),
+					'T',
+					new IterableType(new IntegerType(), new MixedType()),
+					TemplateTypeVariance::createInvariant(),
+				),
+				TemplateTypeFactory::create(
+					TemplateTypeScope::createWithFunction('a'),
+					'U',
+					new ArrayType(new MixedType(), new ObjectWithoutClassType()),
+					TemplateTypeVariance::createInvariant(),
+				),
+			],
+			IntersectionType::class,
+			'T of iterable<int, mixed> (function a(), parameter)&U of array<object> (function a(), parameter)',
 		];
 	}
 

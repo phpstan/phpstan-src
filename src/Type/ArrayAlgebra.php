@@ -12,6 +12,7 @@ use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Generic\ArrayKeyTemplateHelper;
 use PHPStan\Type\Generic\TemplateType;
+use PHPStan\Type\Generic\TemplateTypeFactory;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
@@ -259,6 +260,13 @@ final class ArrayAlgebra
 			return null;
 		}
 
+		if ($type instanceof TemplateType) {
+			return $otherType instanceof TemplateType ? null : self::narrowBound($type, $otherType);
+		}
+		if ($otherType instanceof TemplateType) {
+			return self::narrowBound($otherType, $type);
+		}
+
 		$keyType = TypeCombinator::intersect($otherType->getIterableKeyType(), $type->getKeyType());
 		$itemType = TypeCombinator::intersect($otherType->getItemType(), $type->getItemType());
 		if ($type instanceof IterableType && $otherType instanceof IterableType) {
@@ -266,6 +274,19 @@ final class ArrayAlgebra
 		}
 
 		return new ArrayType($keyType, $itemType);
+	}
+
+	/** The template with its bound narrowed to the other type, as T of A|B becomes T of A. */
+	private static function narrowBound(TemplateType $type, Type $otherType): Type
+	{
+		return TemplateTypeFactory::create(
+			$type->getScope(),
+			$type->getName(),
+			TypeCombinator::intersect($type->getBound(), $otherType),
+			$type->getVariance(),
+			$type->getStrategy(),
+			$type->getDefault(),
+		);
 	}
 
 	/**

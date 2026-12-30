@@ -482,7 +482,8 @@ final class FileTypeMapper
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
 		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
-		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v12: anonymous classes inside traits are keyed with a null trait name
+		$variableCacheKey = sprintf('v12-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -624,6 +625,10 @@ final class FileTypeMapper
 
 				$className = array_last($classStack);
 				$functionName = array_last($functionStack);
+				if (count($classStack) > 1) {
+					// an anonymous class inside a trait is not a part of the trait
+					$lookForTrait = null;
+				}
 				$nameScopeKey = $this->getNameScopeKey($originalClassFileName, $className, $lookForTrait, $functionName);
 
 				$phpDocNode = null;

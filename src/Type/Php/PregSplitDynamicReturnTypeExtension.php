@@ -126,6 +126,13 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 			);
 			$capturedArrayType = $arrayTypeBuilder->getArray();
 
+			// a subject with nothing but separators has no non-empty parts
+			$isNonEmptyList = $subjectType->isNonEmptyString()->yes()
+				&& (
+					$capturesOffset === null
+					|| $this->bitwiseFlagAnalyser->bitwiseOrContainsConstant($capturesOffset->value, $scope, 'PREG_SPLIT_NO_EMPTY')->no()
+				);
+
 			$returnInternalValueType = $returnStringType;
 			if ($capturesOffset !== null) {
 				$flagState = $this->bitwiseFlagAnalyser->bitwiseOrContainsConstant($capturesOffset->value, $scope, 'PREG_SPLIT_OFFSET_CAPTURE');
@@ -135,7 +142,7 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 						new AccessoryArrayListType(),
 					]);
 
-					if ($subjectType->isNonEmptyString()->yes()) {
+					if ($isNonEmptyList) {
 						$capturedArrayListType = TypeCombinator::intersect($capturedArrayListType, new NonEmptyArrayType());
 					}
 					return new UnionType([$capturedArrayListType, new ConstantBooleanType(false)]);
@@ -146,7 +153,7 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 			}
 
 			$returnListType = new IntersectionType([new ArrayType(IntegerRangeType::createAllGreaterThanOrEqualTo(0), $returnInternalValueType), new AccessoryArrayListType()]);
-			if ($subjectType->isNonEmptyString()->yes()) {
+			if ($isNonEmptyList) {
 				$returnListType = new IntersectionType([new NonEmptyArrayType(), ...$returnListType->getTypes()]);
 			}
 

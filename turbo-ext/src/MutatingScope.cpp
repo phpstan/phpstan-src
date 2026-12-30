@@ -9240,7 +9240,7 @@ public:
 	}
 
 	/* $specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType) */
-	static bool recordSpecifiedExpression(zv::Arr &specifiedExpressions, zend_object *scopeObject, zend_string *exprString, zend_object *expr, zval *fallbackType)
+	static bool recordSpecifiedExpression(zv::Arr &specifiedExpressions, zend_object *scopeObject, zend_string *exprString, zend_object *expr, zval *fallbackType, bool subtract = false)
 	{
 		HashTable *table = otherTable(scopeObject, PT_MS_PROP_EXPRESSION_TYPES, PT_LC("expressionTypes"));
 		if (UNEXPECTED(table == NULL)) return false;
@@ -9251,6 +9251,33 @@ public:
 			if (UNEXPECTED(trackedType.isUndef())) return false;
 		} else {
 			trackedType = zv::Val::copyOf(zv::Ref(fallbackType));
+		}
+		// Keep explicit truthiness for matching guards even when float still includes zero.
+		if (subtract) {
+			zv::Val falsey = pt_static_type_factory_falsey();
+			if (UNEXPECTED(falsey.isUndef())) return false;
+			bool excludesZero = Z_OBJ_P(fallbackType) == Z_OBJ_P(falsey.raw());
+			if (instanceof_function(Z_OBJCE_P(fallbackType), pt_ce_constant_float_type)) {
+				double value;
+				if (UNEXPECTED(!pt_constant_float_get_value(Z_OBJ_P(fallbackType), value))) return false;
+				excludesZero = value == 0.0;
+			}
+			if (excludesZero) {
+				zv::Val floatType = newFloatType();
+				bool containsFloat;
+				if (UNEXPECTED(floatType.isUndef() || !isSuperTypeOfYes(Z_OBJ_P(trackedType.raw()), floatType.raw(), containsFloat))) return false;
+				if (containsFloat) {
+					zval guard;
+					if (UNEXPECTED(!pt_mixed_type_new(&guard, false, fallbackType))) return false;
+					zv::Val exclusion = zv::Val::adopt(guard);
+					zv::Arr types = zv::Arr::create(2);
+					types.push(trackedType.ref());
+					types.push(exclusion.ref());
+					zval intersection;
+					if (UNEXPECTED(!pt_intersection_type_new(&intersection, types.raw()))) return false;
+					trackedType = zv::Val::adopt(intersection);
+				}
+			}
 		}
 		zval exprZv;
 		ZVAL_OBJ(&exprZv, expr);
@@ -9725,7 +9752,7 @@ public:
 				if (UNEXPECTED(!specifyInBatch(expr, newType.raw(), newNativeType.raw(), scope, scopeObject, scopeIsWorkingCopy, hasTracked ? trackedType.raw() : NULL, hasTrackedNative ? trackedNativeType.raw() : NULL))) return zv::Val();
 			}
 
-			if (UNEXPECTED(!recordSpecifiedExpression(specifiedExpressions, scopeObject, exprString, expr, type))) return zv::Val();
+			if (UNEXPECTED(!recordSpecifiedExpression(specifiedExpressions, scopeObject, exprString, expr, type, !specification.sure))) return zv::Val();
 		}
 
 		/* narrowing an offset narrows the array and the key it is read

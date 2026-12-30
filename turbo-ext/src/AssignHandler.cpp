@@ -2470,6 +2470,16 @@ private:
 				truthyChanged = !equal;
 			}
 			if (truthyChanged) {
+				// A general float still contains 0.0 after removeFalsey().
+				zval floatZv;
+				AH_OKB(pt_float_type_new(&floatZv));
+				zv::Val floatType = zv::Val::adopt(floatZv);
+				zend_long containsFloat = ahTypeOpTri(truthyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, floatType.raw());
+				AH_OKB(containsFloat >= 0);
+				if (containsFloat == PT_TRI_YES) {
+					AH_SETB(truthyType, pt_static_type_factory_truthy());
+				}
+
 				zend_object *truthyContext = pt_type_specifier_context_create_truthy();
 				AH_OKB(truthyContext != NULL);
 				zval truthyContextZv;
@@ -2705,7 +2715,20 @@ private:
 		// isSuperTypeOf() is not symmetric for constant arrays that are not
 		// sealed - array{'a'} is a supertype of array{'a', 'b'} - and a remainder
 		// matching values of the other arm would prove the wrong outcome.
-		AH_VALB(truthyRemainder, pt_type_combinator_remove(truthyType.raw(), falseyType.raw()));
+		auto armRemainder = [](zval *arm, zval *other) -> zv::Val {
+			zv::Val remainder = pt_type_combinator_remove(arm, other);
+			if (remainder.isUndef() || !ahIsCe(other, pt_ce_constant_float_type)) return remainder;
+			double value;
+			if (UNEXPECTED(!pt_constant_float_get_value(Z_OBJ_P(other), value))) return zv::Val();
+			if (value != 0.0) return remainder;
+			zend_long contains = ahTypeOpTri(remainder.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, other);
+			if (UNEXPECTED(contains < 0)) return zv::Val();
+			if (contains != PT_TRI_YES) return remainder;
+			zval guard;
+			if (UNEXPECTED(!pt_mixed_type_new(&guard, false, other))) return zv::Val();
+			return zv::Val::adopt(guard);
+		};
+		AH_VALB(truthyRemainder, armRemainder(truthyType.raw(), falseyType.raw()));
 		zend_long truthyDisjoint = ahTypeOpTri(falseyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, truthyRemainder.raw());
 		AH_OKB(truthyDisjoint >= 0);
 		if (truthyDisjoint == PT_TRI_NO) {
@@ -2717,7 +2740,7 @@ private:
 			AH_OKB(processSureNotTypesForConditionalExpressionsAfterAssign(nsr, condScope.raw(), storage, varName, conditionalExpressions, truthySpecifiedTypes.raw(), truthyRemainder.raw(), impurePoints, assignedExpr, stored));
 			AH_OKB(processTernaryArmValueImpliedTypesAfterAssign(nsr, truthyScope.raw(), storage, varName, conditionalExpressions, ifExpr, truthyRemainder.raw(), falseyType.raw(), impurePoints, assignedExpr, stored));
 		}
-		AH_VALB(falseyRemainder, pt_type_combinator_remove(falseyType.raw(), truthyType.raw()));
+		AH_VALB(falseyRemainder, armRemainder(falseyType.raw(), truthyType.raw()));
 		zend_long falseyDisjoint = ahTypeOpTri(truthyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, falseyRemainder.raw());
 		AH_OKB(falseyDisjoint >= 0);
 		if (falseyDisjoint == PT_TRI_NO) {

@@ -51,9 +51,11 @@ final class UnusedPrivateConstantRule implements Rule
 		// A gathered ClassConst that is not one of the class' own statements comes from an
 		// inlined trait body, which NodeScopeResolver only traverses for analysed files.
 		// Its presence therefore proves the trait's own fetches are visible.
+		$ownConstants = [];
 		$constantNamesDeclaredInTraitBody = [];
 		foreach ($node->getConstants() as $constant) {
 			if (in_array($constant, $node->getClass()->stmts, true)) {
+				$ownConstants[] = $constant;
 				continue;
 			}
 
@@ -63,7 +65,7 @@ final class UnusedPrivateConstantRule implements Rule
 		}
 
 		$constants = [];
-		foreach ($node->getConstants() as $constant) {
+		foreach ($ownConstants as $constant) {
 			if (!$constant->isPrivate()) {
 				continue;
 			}

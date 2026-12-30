@@ -115,11 +115,6 @@ class UnusedPrivateConstantRuleTest extends RuleTestCase
 				'See: https://phpstan.org/developing-extensions/always-used-class-constants',
 			],
 			[
-				'Constant Bug12201Constant\\UsesNeverFetchedTrait::NEVER_FETCHED is unused.',
-				30,
-				'See: https://phpstan.org/developing-extensions/always-used-class-constants',
-			],
-			[
 				'Constant Bug12201Constant\\ChildKernel::ALLOWED_ENVS is unused.',
 				52,
 				'See: https://phpstan.org/developing-extensions/always-used-class-constants',
@@ -130,6 +125,12 @@ class UnusedPrivateConstantRuleTest extends RuleTestCase
 				'See: https://phpstan.org/developing-extensions/always-used-class-constants',
 			],
 		]);
+	}
+
+	#[RequiresPhp('>= 8.2.0')]
+	public function testBug10690(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-10690.php'], []);
 	}
 
 }

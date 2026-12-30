@@ -1734,6 +1734,10 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				// each holds the other and they merge: the explicit mixed is kept, whichever side it is on
 				'intersectButNotNever(explicit mixed, mixed) explicit' => static fn () => ($scopeClass . '::intersectButNotNever')($type(\PHPStan\Type\MixedType::class, true), $type(\PHPStan\Type\MixedType::class))->isExplicitMixed(),
 				'intersectButNotNever(mixed, explicit mixed) explicit' => static fn () => ($scopeClass . '::intersectButNotNever')($type(\PHPStan\Type\MixedType::class), $type(\PHPStan\Type\MixedType::class, true))->isExplicitMixed(),
+				'intersectButNotNever(array, array<mixed>) explicit' => static fn () => ($scopeClass . '::intersectButNotNever')(
+					$type(\PHPStan\Type\ArrayType::class, $type(\PHPStan\Type\MixedType::class), $type(\PHPStan\Type\MixedType::class)),
+					$type(\PHPStan\Type\ArrayType::class, $type(\PHPStan\Type\MixedType::class), $type(\PHPStan\Type\MixedType::class, true)),
+				)->getItemType()->isExplicitMixed(),
 				'enterExpressionAssign' => static fn () => $scope->enterExpressionAssign($propFetch),
 				'enterExpressionAssign(not plain)' => static fn () => $scope->enterExpressionAssign($propFetch, false),
 				'exitExpressionAssign' => static fn () => $scope->exitExpressionAssign($propFetch),

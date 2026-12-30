@@ -56,6 +56,7 @@ use PHPStan\Type\Traits\NonGenericTypeTrait;
 use PHPStan\Type\Traits\OperatorTypeTrait;
 use PHPStan\Type\Traits\SubstractableTypeTrait;
 use PHPStan\Type\Traits\UndecidedComparisonTypeTrait;
+use Serializable;
 use Stringable;
 use Throwable;
 use Traversable;
@@ -696,10 +697,22 @@ class ObjectType implements TypeWithClassName, SubtractableType
 		}
 
 		if ($thisClassReflection->isInterface() && !$thatClassReflection->isFinalByKeyword()) {
+			// only enums can implement UnitEnum
+			if (
+				($thisClassReflection->is('UnitEnum') && $type->isEnum()->no())
+				|| ($thatClassReflection->isInterface() && $thatClassReflection->is('UnitEnum') && $this->isEnum()->no())
+			) {
+				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
+			}
+
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 
 		if ($thatClassReflection->isInterface() && !$thisClassReflection->isFinalByKeyword()) {
+			if ($thatClassReflection->is('UnitEnum')) {
+				return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createNo();
+			}
+
 			return self::$superTypes[$thisDescription][$description] = IsSuperTypeOfResult::createMaybe();
 		}
 
@@ -1092,6 +1105,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 			&& !$classReflection->is(Stringable::class) // enums cannot have __toString
 			&& !$classReflection->is(Throwable::class) // enums cannot extend Exception/Error
 			&& !$classReflection->is(DateTimeInterface::class) // userland classes cannot extend DateTimeInterface
+			&& !$classReflection->is(Serializable::class) // enums cannot implement Serializable
 		) {
 			return TrinaryLogic::createMaybe();
 		}

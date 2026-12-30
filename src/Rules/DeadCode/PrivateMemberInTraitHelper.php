@@ -2,6 +2,8 @@
 
 namespace PHPStan\Rules\DeadCode;
 
+use PhpParser\Node\Stmt\ClassLike;
+use PhpParser\Node\Stmt\TraitUseAdaptation\Alias;
 use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
@@ -58,6 +60,26 @@ final class PrivateMemberInTraitHelper
 			'kind' => $kind,
 			'members' => $members,
 		]);
+	}
+
+	/**
+	 * The methods the class-like refers to when it gives them an alias or a visibility. They can come from any trait
+	 * the used trait uses, and the class has them under another name or can call them from outside.
+	 */
+	public function emitAdaptedMethods(CollectedDataEmitter $scope, ClassReflection $classReflection, ClassLike $classLike): void
+	{
+		$usages = [];
+		foreach ($classLike->getTraitUses() as $traitUse) {
+			foreach ($traitUse->adaptations as $adaptation) {
+				if (!$adaptation instanceof Alias) {
+					continue;
+				}
+
+				$usages[$adaptation->method->toLowerString()] = ['read' => true, 'written' => true, 'uninitialized' => false];
+			}
+		}
+
+		$this->emitUsage($scope, $classReflection, self::KIND_METHOD, $usages);
 	}
 
 	/**

@@ -41,6 +41,7 @@ lint:
 		--exclude tests/PHPStan/Rules/Classes/data/invalid-promoted-properties.php \
 		--exclude tests/PHPStan/Rules/Classes/data/duplicate-promoted-property.php \
 		--exclude tests/PHPStan/Rules/Properties/data/default-value-for-promoted-property.php \
+		--exclude tests/PHPStan/Rules/DeadCode/data/unused-private-property-in-trait-invalid-promoted.php \
 		--exclude tests/PHPStan/Rules/Operators/data/invalid-assign-var.php \
 		--exclude tests/PHPStan/Rules/Functions/data/arrow-function-nullsafe-by-ref.php \
 		--exclude tests/PHPStan/Levels/data/namedArguments.php \

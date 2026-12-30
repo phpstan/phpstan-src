@@ -69,7 +69,7 @@ final class UnusedPrivateMethodRule implements Rule
 				$method->isDeclaredInTrait()
 				&& (
 					!$this->privateMemberInTraitHelper->isClosedProject()
-					// the class refers to the method when it gives it an alias
+					// the name is an alias, see PrivateMemberInTraitHelper::emitAdaptedMethods()
 					|| $method->getNode()->hasAttribute('originalTraitMethodName')
 				)
 			) {
@@ -202,6 +202,7 @@ final class UnusedPrivateMethodRule implements Rule
 			}
 		}
 
+		$this->privateMemberInTraitHelper->emitAdaptedMethods($scope, $classReflection, $node->getClass());
 		$this->privateMemberInTraitHelper->emitUsed($scope, $classReflection, PrivateMemberInTraitHelper::KIND_METHOD, $traitMethods, $methods);
 
 		$errors = [];

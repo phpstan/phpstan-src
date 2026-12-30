@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\DeadCode;
 
 use PhpParser\Node;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\Collectors\CollectorWithPaths;
 use PHPStan\DependencyInjection\RegisteredCollector;
@@ -31,11 +32,14 @@ final class PrivateMemberInTraitCollector implements CollectorWithPaths
 		return InTraitNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope)
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope)
 	{
 		if (!$this->helper->isClosedProject()) {
 			return null;
 		}
+
+		$classReflection = $node->getImplementingClassReflection();
+		$this->helper->emitAdaptedMethods($scope, $classReflection, $node->getOriginalNode());
 
 		$traitReflection = $node->getTraitReflection();
 		$file = $traitReflection->getFileName();
@@ -56,7 +60,7 @@ final class PrivateMemberInTraitCollector implements CollectorWithPaths
 					$members[] = $this->createProperty($traitReflection, $prop->name->toString(), $stmt->isStatic(), $prop);
 				}
 			} elseif ($stmt instanceof Node\Stmt\ClassMethod) {
-				if ($stmt->isPrivate()) {
+				if ($stmt->isPrivate() && !$stmt->isAbstract()) {
 					$members[] = $this->createMember(
 						PrivateMemberInTraitHelper::KIND_METHOD,
 						$stmt->name->toLowerString(),
@@ -66,6 +70,10 @@ final class PrivateMemberInTraitCollector implements CollectorWithPaths
 				}
 				foreach ($stmt->params as $param) {
 					if (!$param->isPrivate() || !$param->var instanceof Node\Expr\Variable || !is_string($param->var->name)) {
+						continue;
+					}
+					if (!$traitReflection->hasNativeProperty($param->var->name)) {
+						// promoted outside of the constructor
 						continue;
 					}
 
@@ -81,7 +89,7 @@ final class PrivateMemberInTraitCollector implements CollectorWithPaths
 		return [
 			'trait' => $traitReflection->getName(),
 			'file' => $file,
-			'class' => $node->getImplementingClassReflection()->getName(),
+			'class' => $classReflection->getName(),
 			'members' => $members,
 		];
 	}

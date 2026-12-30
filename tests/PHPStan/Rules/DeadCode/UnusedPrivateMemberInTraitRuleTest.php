@@ -105,6 +105,15 @@ class UnusedPrivateMemberInTraitRuleTest extends RuleTestCase
 	}
 
 	#[RequiresPhp('>= 8.0.0')]
+	public function testAdaptedMethods(): void
+	{
+		$this->analyse([__DIR__ . '/data/unused-private-method-in-trait-adaptations.php'], [
+			['Method UnusedPrivateMethodInTraitAdaptations\Inner::notAdapted() is unused.', 25],
+			['Method UnusedPrivateMethodInTraitAdaptations\ImplementsAbstractMethod::dependency() is unused.', 150],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
 	public function testProperties(): void
 	{
 		$this->analyse([__DIR__ . '/data/unused-private-property-in-trait.php'], [
@@ -117,6 +126,14 @@ class UnusedPrivateMemberInTraitRuleTest extends RuleTestCase
 			['Property UnusedPrivatePropertyInTrait\Promoted::$promotedNeverRead is never read, only written.', 68, self::PROPERTY_TIP],
 			['Property UnusedPrivatePropertyInTrait\Redeclared::$redeclaredUnused is never read, only written.', 137, self::PROPERTY_TIP],
 			['Property UnusedPrivatePropertyInTrait\Redeclares::$redeclaredUnused is never read, only written.', 148, self::PROPERTY_TIP],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.0.0')]
+	public function testPromotedPropertyOutsideOfConstructor(): void
+	{
+		$this->analyse([__DIR__ . '/data/unused-private-property-in-trait-invalid-promoted.php'], [
+			['Property UnusedPrivatePropertyInTraitInvalidPromoted\PromotesOutsideOfConstructor::$unused is unused.', 10, self::PROPERTY_TIP],
 		]);
 	}
 

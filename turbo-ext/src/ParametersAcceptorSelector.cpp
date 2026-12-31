@@ -1328,6 +1328,23 @@ private:
 	/* $combineTypes($a, $b): the union of alternatives' parameter types, or
 	 * the intersection of union members' ones - a never no argument suits,
 	 * unlike the implicit never of an unresolvable type, accepts nothing */
+	static bool isCallableOrClosure(zval *type, bool &error)
+	{
+		zv::Ref r(type);
+		if (r.instanceOf(pt_ce_callable_type) || r.instanceOf(pt_ce_closure_type)) return true;
+		if (!r.instanceOf(pt_ce_union_type) || r.instanceOf(pt_ce_benevolent_union_type)) return false;
+		zv::Val types = pt_type_op(Z_OBJ_P(type), PT_OP_GET_TYPES, 0, NULL);
+		if (UNEXPECTED(types.isUndef())) { error = true; return false; }
+		if (Z_TYPE_P(types.raw()) != IS_ARRAY) return false;
+		for (zv::ArrayEntry entry : zv::TableRef(Z_ARRVAL_P(types.raw()))) {
+			zv::Ref m = entry.value().deref();
+			if (!m.isObject() || (!m.instanceOf(pt_ce_callable_type) && !m.instanceOf(pt_ce_closure_type))) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	static zv::Val combineTypes(zval *a, zval *b, bool forEveryAcceptor)
 	{
 		if (!forEveryAcceptor) return union2(a, b);
@@ -1339,7 +1356,20 @@ private:
 		zv::Args argv{a, b};
 		zv::Val type = pt_type_combinator_intersect(2, argv);
 		if (UNEXPECTED(type.isUndef())) return zv::Val();
-		if (!type.ref().instanceOf(pt_ce_never_type) || zv::Ref(a).instanceOf(pt_ce_never_type) || zv::Ref(b).instanceOf(pt_ce_never_type)) return type;
+		if (!type.ref().instanceOf(pt_ce_never_type) || zv::Ref(a).instanceOf(pt_ce_never_type) || zv::Ref(b).instanceOf(pt_ce_never_type)) {
+			if (type.ref().instanceOf(pt_ce_null_type) && !zv::Ref(a).instanceOf(pt_ce_benevolent_union_type) && !zv::Ref(b).instanceOf(pt_ce_benevolent_union_type)) {
+				zv::Val aNonNull = pt_type_combinator_remove_null(a);
+				if (UNEXPECTED(aNonNull.isUndef())) return zv::Val();
+				bool err = false;
+				if (isCallableOrClosure(aNonNull.raw(), err)) {
+					zv::Val bNonNull = pt_type_combinator_remove_null(b);
+					if (UNEXPECTED(bNonNull.isUndef())) return zv::Val();
+					if (isCallableOrClosure(bNonNull.raw(), err)) return union2(a, b);
+				}
+				if (UNEXPECTED(err)) return zv::Val();
+			}
+			return type;
+		}
 		// callables answer isSuperTypeOf() with no when their parameters
 		// differ, which intersect() reads as disjoint: combined as alternatives
 		zend_long aCallable = pt_type_op_trinary(Z_OBJ_P(a), PT_OP_IS_CALLABLE, 0, NULL);

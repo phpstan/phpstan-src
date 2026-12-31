@@ -7,10 +7,13 @@ use PHPStan\DependencyInjection\ContainerFactory;
 use PHPStan\File\FileHelper;
 use PHPStan\Internal\DirectoryCreator;
 use PHPStan\Internal\DirectoryCreatorException;
+use PHPStan\ShouldNotHappenException;
 use RuntimeException;
+use function array_map;
 use function array_merge;
+use function getcwd;
 use function hash;
-use function implode;
+use function serialize;
 use function sys_get_temp_dir;
 use const PHP_VERSION_ID;
 
@@ -59,7 +62,17 @@ trait PHPStanTestCaseTrait
 	 */
 	private static function getContainerForConfigFiles(array $additionalConfigFiles, array $composerAutoloaderProjectPaths): Container
 	{
-		$cacheKey = hash('sha256', implode("\n", $additionalConfigFiles) . "\0" . implode("\n", $composerAutoloaderProjectPaths));
+		$currentWorkingDirectory = getcwd();
+		if ($currentWorkingDirectory === false) {
+			throw new ShouldNotHappenException();
+		}
+
+		$fileHelper = new FileHelper($currentWorkingDirectory);
+		$normalizePath = static fn (string $path): string => $fileHelper->normalizePath($fileHelper->absolutizePath($path));
+		$cacheKey = hash('sha256', serialize([
+			array_map($normalizePath, $additionalConfigFiles),
+			array_map($normalizePath, $composerAutoloaderProjectPaths),
+		]));
 
 		if (!isset(self::$containers[$cacheKey])) {
 			$tmpDir = sys_get_temp_dir() . '/phpstan-tests';
@@ -69,9 +82,7 @@ trait PHPStanTestCaseTrait
 				throw new RuntimeException($e->getMessage(), previous: $e);
 			}
 
-			$rootDir = __DIR__ . '/../..';
-			$fileHelper = new FileHelper($rootDir);
-			$rootDir = $fileHelper->normalizePath($rootDir, '/');
+			$rootDir = $fileHelper->normalizePath(__DIR__ . '/../..', '/');
 			$containerFactory = new ContainerFactory($rootDir);
 			$container = $containerFactory->create($tmpDir, array_merge([
 				$containerFactory->getConfigDirectory() . '/config.level8.neon',

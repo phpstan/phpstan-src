@@ -31,7 +31,6 @@ use PHPStan\Type\ArrayType;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\CallableType;
-use PHPStan\Type\ClosureType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\ErrorType;
@@ -957,29 +956,8 @@ final class ParametersAcceptorSelector
 			$minimumNumberOfParameters = $acceptorParametersMinCount;
 		}
 
-		$isCallableOrClosureMember = static fn (Type $t): bool => $t instanceof ClosureType
-			|| ($t->isCallable()->yes() && !$t->isString()->yes() && !$t->isArray()->yes() && !$t->isObject()->yes());
-
-		$isCallableOrClosure = static function (Type $type) use ($isCallableOrClosureMember): bool {
-			if ($isCallableOrClosureMember($type)) {
-				return true;
-			}
-
-			if (!$type instanceof UnionType || $type instanceof BenevolentUnionType) {
-				return false;
-			}
-
-			foreach ($type->getTypes() as $member) {
-				if (!$isCallableOrClosureMember($member)) {
-					return false;
-				}
-			}
-
-			return true;
-		};
-
 		$combineTypes = $forEveryAcceptor
-			? static function (Type $a, Type $b) use ($isCallableOrClosure): Type {
+			? static function (Type $a, Type $b): Type {
 				// members of one generic class often declare the same parameters, intersected thousands of times
 				if ($a === $b || $a->equals($b)) {
 					return $a;
@@ -987,17 +965,24 @@ final class ParametersAcceptorSelector
 
 				$type = TypeCombinator::intersect($a, $b);
 				if (!$type instanceof NeverType || $a instanceof NeverType || $b instanceof NeverType) {
-					if (
-						$type->isNull()->yes()
-						&& !$a instanceof BenevolentUnionType
-						&& !$b instanceof BenevolentUnionType
-						&& $isCallableOrClosure(TypeCombinator::removeNull($a))
-						&& $isCallableOrClosure(TypeCombinator::removeNull($b))
-					) {
-						return TypeCombinator::union($a, $b);
+					if (!$type->isNull()->yes()) {
+						return $type;
 					}
 
-					return $type;
+					foreach ([$a, $b] as $operand) {
+						if ($operand instanceof BenevolentUnionType) {
+							return $type;
+						}
+
+						$nonNull = TypeCombinator::removeNull($operand);
+						foreach ($nonNull instanceof UnionType ? $nonNull->getTypes() : [$nonNull] as $member) {
+							if (!$member instanceof CallableParametersAcceptor) {
+								return $type;
+							}
+						}
+					}
+
+					return TypeCombinator::union($a, $b);
 				}
 
 				if ($a->isCallable()->yes() && $b->isCallable()->yes()) {

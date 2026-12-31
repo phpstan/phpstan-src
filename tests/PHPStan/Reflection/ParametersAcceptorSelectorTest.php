@@ -6,12 +6,14 @@ use DateInterval;
 use DateTimeInterface;
 use Generator;
 use PhpParser\Node\Name;
+use PHPStan\DependencyInjection\BleedingEdgeToggle;
 use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\Php\DummyParameter;
 use PHPStan\Reflection\Php\ExtendedDummyParameter;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\Accessory\AccessoryNonEmptyStringType;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\FloatType;
@@ -29,6 +31,7 @@ use PHPStan\Type\ObjectType;
 use PHPStan\Type\ResourceType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
 use PHPStan\Type\VoidType;
@@ -526,6 +529,21 @@ class ParametersAcceptorSelectorTest extends PHPStanTestCase
 			$selectedAcceptor->getReturnType()->describe(VerbosityLevel::precise()),
 		);
 		$this->assertSame($expected->isVariadic(), $selectedAcceptor->isVariadic());
+	}
+
+	public function testCompatibleNullableCallablesKeepTheirIntersection(): void
+	{
+		BleedingEdgeToggle::withBleedingEdge(true, static function (): void {
+			$specific = TypeCombinator::addNull(new CallableType([], new IntegerType(), false));
+			$acceptors = [];
+			foreach ([TypeCombinator::addNull(new CallableType()), $specific] as $type) {
+				$parameter = new NativeParameterReflection('cb', false, $type, PassedByReference::createNo(), false, null);
+				$acceptors[] = new FunctionVariant(TemplateTypeMap::createEmpty(), null, [$parameter], false, new VoidType());
+			}
+
+			$combined = ParametersAcceptorSelector::combineUnionMemberAcceptors($acceptors);
+			self::assertTrue($specific->equals($combined->getParameters()[0]->getType()));
+		});
 	}
 
 }

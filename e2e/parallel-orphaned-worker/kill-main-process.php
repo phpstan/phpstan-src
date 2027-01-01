@@ -4,9 +4,10 @@
 // its worker is starting. A worker runs the bootstrap files before it connects,
 // so the main process is always gone before it can accept the connection.
 
-if (!in_array('worker', $_SERVER['argv'], true)) {
+$mainPid = (int) getenv('MAIN_PID');
+if ($mainPid === 0 || !in_array('worker', $_SERVER['argv'], true)) {
 	return;
 }
 
 file_put_contents(__DIR__ . '/worker.pid', (string) getmypid());
-posix_kill(posix_getppid(), SIGKILL);
+posix_kill($mainPid, SIGKILL);

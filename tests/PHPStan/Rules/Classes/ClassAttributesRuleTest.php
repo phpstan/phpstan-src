@@ -217,10 +217,7 @@ class ClassAttributesRuleTest extends RuleTestCase
 				13,
 			],
 			[
-				sprintf(
-					'Attribute class Deprecated cannot be used with %s DeprecatedAttrOnClass\Baz.',
-					PHP_VERSION_ID >= 80100 ? 'enum' : 'class',
-				),
+				'Attribute class Deprecated cannot be used with enum DeprecatedAttrOnClass\Baz.',
 				19,
 			],
 		]);

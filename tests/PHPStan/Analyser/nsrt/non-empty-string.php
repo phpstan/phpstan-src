@@ -307,8 +307,11 @@ class MoreNonEmptyStringFunctions
 	 * @param non-empty-string $nonEmpty
 	 * @param non-falsy-string $nonFalsy
 	 * @param '1'|'2'|'5'|'10' $constUnion
+	 * @param int<1, 1> $one
+	 * @param int<2, max> $twoOrMore
+	 * @param 1|2 $oneOrTwo
 	 */
-	public function doFoo(string $s, string $nonEmpty, string $nonFalsy, int $i, bool $bool, $constUnion)
+	public function doFoo(string $s, string $nonEmpty, string $nonFalsy, int $i, bool $bool, $constUnion, $one, $twoOrMore, $oneOrTwo)
 	{
 		assertType('string', addslashes($s));
 		assertType('non-empty-string', addslashes($nonEmpty));
@@ -399,6 +402,9 @@ class MoreNonEmptyStringFunctions
 		assertType('string', str_pad($s, 0));
 		assertType('non-empty-string', str_pad($s, 1));
 		assertType('non-falsy-string', str_pad($s, 2, '0', STR_PAD_LEFT));
+		assertType('non-empty-string', str_pad($s, $one));
+		assertType('non-falsy-string', str_pad($s, $twoOrMore));
+		assertType('non-empty-string', str_pad($s, $oneOrTwo));
 
 		assertType('non-empty-string', str_repeat($nonEmpty, 1));
 		assertType('\'\'', str_repeat($nonEmpty, 0));

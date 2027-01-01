@@ -128,33 +128,34 @@ inline constexpr char strings[] =
 	"isNonNumericString\0" /* 1569 */
 	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 1588 */
 	"valueComparisonCallback\0" /* 1628 */
-	"resolveConstantArrayTypeComparison\0" /* 1652 */
-	"class\0" /* 1687 */
-	"PhpParser\\Node\\Name|PhpParser\\Node\\Expr\0" /* 1693 */
-	"constantName\0" /* 1733 */
-	"classReflection\0" /* 1746 */
-	"PHPStan\\Reflection\\ClassReflection\0" /* 1762 */
-	"false\0" /* 1797 */
-	"getClassConstFetchTypeByReflection\0" /* 1803 */
-	"fetchedOnType\0" /* 1838 */
-	"transformStaticType\0" /* 1852 */
-	"getClassConstFetchType\0" /* 1872 */
-	"getUnaryPlusType\0" /* 1895 */
-	"getUnaryMinusType\0" /* 1912 */
-	"getBitwiseNotType\0" /* 1930 */
-	"getBitwiseNotTypeFromType\0" /* 1948 */
-	"name\0" /* 1974 */
-	"PhpParser\\Node\\Name\0" /* 1979 */
-	"resolveName\0" /* 1999 */
-	"PHPStan\\Type\\TypeWithClassName\0" /* 2011 */
-	"resolveTypeByName\0" /* 2042 */
-	"classType\0" /* 2060 */
-	"methodReflectionCandidate\0" /* 2070 */
-	"PHPStan\\Reflection\\MethodReflection\0" /* 2096 */
-	"resolveTypeByNameWithLateStaticBinding\0" /* 2132 */
-	"PHPStan\\Reflection\\ReflectionProvider\0" /* 2171 */
-	"getReflectionProvider\0" /* 2209 */
-	"getNeverType"; /* 2231 */
+	"keyOrderMatters\0" /* 1652 */
+	"resolveConstantArrayTypeComparison\0" /* 1668 */
+	"class\0" /* 1703 */
+	"PhpParser\\Node\\Name|PhpParser\\Node\\Expr\0" /* 1709 */
+	"constantName\0" /* 1749 */
+	"classReflection\0" /* 1762 */
+	"PHPStan\\Reflection\\ClassReflection\0" /* 1778 */
+	"false\0" /* 1813 */
+	"getClassConstFetchTypeByReflection\0" /* 1819 */
+	"fetchedOnType\0" /* 1854 */
+	"transformStaticType\0" /* 1868 */
+	"getClassConstFetchType\0" /* 1888 */
+	"getUnaryPlusType\0" /* 1911 */
+	"getUnaryMinusType\0" /* 1928 */
+	"getBitwiseNotType\0" /* 1946 */
+	"getBitwiseNotTypeFromType\0" /* 1964 */
+	"name\0" /* 1990 */
+	"PhpParser\\Node\\Name\0" /* 1995 */
+	"resolveName\0" /* 2015 */
+	"PHPStan\\Type\\TypeWithClassName\0" /* 2027 */
+	"resolveTypeByName\0" /* 2058 */
+	"classType\0" /* 2076 */
+	"methodReflectionCandidate\0" /* 2086 */
+	"PHPStan\\Reflection\\MethodReflection\0" /* 2112 */
+	"resolveTypeByNameWithLateStaticBinding\0" /* 2148 */
+	"PHPStan\\Reflection\\ReflectionProvider\0" /* 2187 */
+	"getReflectionProvider\0" /* 2225 */
+	"getNeverType"; /* 2247 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 17), /* __construct $constantResolver */
 	reg::packed(51, 0, 78), /* __construct $reflectionProviderProvider */
@@ -271,18 +272,19 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(1488, 0, 1588), /* resolveConstantArrayTypeComparison $leftType */
 	reg::packed(1497, 0, 1588), /* resolveConstantArrayTypeComparison $rightType */
 	reg::packed(1628, MAY_BE_CALLABLE), /* resolveConstantArrayTypeComparison $valueComparisonCallback */
+	reg::packed(1652, MAY_BE_BOOL), /* resolveConstantArrayTypeComparison $keyOrderMatters */
 	reg::packed(626, 0, 1507), /* resolveConstantArrayTypeComparison return */
-	reg::packed(1687, 0, 1693), /* getClassConstFetchTypeByReflection $class */
-	reg::packed(1733, MAY_BE_STRING), /* getClassConstFetchTypeByReflection $constantName */
-	reg::packed(1746, MAY_BE_NULL, 1762), /* getClassConstFetchTypeByReflection $classReflection */
+	reg::packed(1703, 0, 1709), /* getClassConstFetchTypeByReflection $class */
+	reg::packed(1749, MAY_BE_STRING), /* getClassConstFetchTypeByReflection $constantName */
+	reg::packed(1762, MAY_BE_NULL, 1778), /* getClassConstFetchTypeByReflection $classReflection */
 	reg::packed(714, MAY_BE_CALLABLE), /* getClassConstFetchTypeByReflection $getTypeCallback */
-	reg::packed(1035, MAY_BE_BOOL, reg::NoString, false, false, 1797), /* getClassConstFetchTypeByReflection $nativeTypesPromoted */
+	reg::packed(1035, MAY_BE_BOOL, reg::NoString, false, false, 1813), /* getClassConstFetchTypeByReflection $nativeTypesPromoted */
 	reg::packed(626, 0, 627), /* getClassConstFetchTypeByReflection return */
 	reg::packed(907, 0, 627), /* transformStaticType $type */
-	reg::packed(1838, 0, 627), /* transformStaticType $fetchedOnType */
+	reg::packed(1854, 0, 627), /* transformStaticType $fetchedOnType */
 	reg::packed(626, 0, 627), /* transformStaticType return */
-	reg::packed(1687, 0, 1693), /* getClassConstFetchType $class */
-	reg::packed(1733, MAY_BE_STRING), /* getClassConstFetchType $constantName */
+	reg::packed(1703, 0, 1709), /* getClassConstFetchType $class */
+	reg::packed(1749, MAY_BE_STRING), /* getClassConstFetchType $constantName */
 	reg::packed(653, MAY_BE_NULL | MAY_BE_STRING), /* getClassConstFetchType $className */
 	reg::packed(714, MAY_BE_CALLABLE), /* getClassConstFetchType $getTypeCallback */
 	reg::packed(626, 0, 627), /* getClassConstFetchType return */
@@ -297,17 +299,17 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(626, 0, 627), /* getBitwiseNotType return */
 	reg::packed(880, 0, 627), /* getBitwiseNotTypeFromType $exprType */
 	reg::packed(626, 0, 627), /* getBitwiseNotTypeFromType return */
-	reg::packed(1974, 0, 1979), /* resolveName $name */
-	reg::packed(1746, MAY_BE_NULL, 1762), /* resolveName $classReflection */
+	reg::packed(1990, 0, 1995), /* resolveName $name */
+	reg::packed(1762, MAY_BE_NULL, 1778), /* resolveName $classReflection */
 	reg::packed(626, MAY_BE_STRING), /* resolveName return */
-	reg::packed(1974, 0, 1979), /* resolveTypeByName $name */
-	reg::packed(1746, MAY_BE_NULL, 1762), /* resolveTypeByName $classReflection */
-	reg::packed(626, 0, 2011), /* resolveTypeByName return */
-	reg::packed(1687, 0, 1979), /* resolveTypeByNameWithLateStaticBinding $class */
-	reg::packed(2060, 0, 627), /* resolveTypeByNameWithLateStaticBinding $classType */
-	reg::packed(2070, 0, 2096), /* resolveTypeByNameWithLateStaticBinding $methodReflectionCandidate */
+	reg::packed(1990, 0, 1995), /* resolveTypeByName $name */
+	reg::packed(1762, MAY_BE_NULL, 1778), /* resolveTypeByName $classReflection */
+	reg::packed(626, 0, 2027), /* resolveTypeByName return */
+	reg::packed(1703, 0, 1995), /* resolveTypeByNameWithLateStaticBinding $class */
+	reg::packed(2076, 0, 627), /* resolveTypeByNameWithLateStaticBinding $classType */
+	reg::packed(2086, 0, 2112), /* resolveTypeByNameWithLateStaticBinding $methodReflectionCandidate */
 	reg::packed(626, 0, 627), /* resolveTypeByNameWithLateStaticBinding return */
-	reg::packed(626, 0, 2171), /* getReflectionProvider return */
+	reg::packed(626, 0, 2187), /* getReflectionProvider return */
 	reg::packed(1488, 0, 627), /* getNeverType $leftType */
 	reg::packed(1497, 0, 627), /* getNeverType $rightType */
 	reg::packed(626, 0, 627), /* getNeverType return */
@@ -345,19 +347,19 @@ inline constexpr sigtab::Sig getShiftRightType = { { 1470 /* getShiftRightType *
 inline constexpr sigtab::Sig resolveIdenticalType = { { 1531 /* resolveIdenticalType */, 2, 102, 2, 104, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig resolveEqualType = { { 1552 /* resolveEqualType */, 2, 105, 3, 108, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isNonNumericString = { { 1569 /* isNonNumericString */, 2, 109, 2, 111, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig resolveConstantArrayTypeComparison = { { 1652 /* resolveConstantArrayTypeComparison */, 3, 112, 3, 115, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClassConstFetchTypeByReflection = { { 1803 /* getClassConstFetchTypeByReflection */, 4, 116, 5, 121, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig transformStaticType = { { 1852 /* transformStaticType */, 2, 122, 2, 124, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getClassConstFetchType = { { 1872 /* getClassConstFetchType */, 4, 125, 4, 129, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnaryPlusType = { { 1895 /* getUnaryPlusType */, 2, 130, 2, 132, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getUnaryMinusType = { { 1912 /* getUnaryMinusType */, 2, 133, 2, 135, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getBitwiseNotType = { { 1930 /* getBitwiseNotType */, 2, 136, 2, 138, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getBitwiseNotTypeFromType = { { 1948 /* getBitwiseNotTypeFromType */, 1, 139, 1, 140, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig resolveName = { { 1999 /* resolveName */, 2, 141, 2, 143, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveTypeByName = { { 2042 /* resolveTypeByName */, 2, 144, 2, 146, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig resolveTypeByNameWithLateStaticBinding = { { 2132 /* resolveTypeByNameWithLateStaticBinding */, 3, 147, 3, 150, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getReflectionProvider = { { 2209 /* getReflectionProvider */, 0, 151, 0, 151, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getNeverType = { { 2231 /* getNeverType */, 2, 152, 2, 154, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveConstantArrayTypeComparison = { { 1668 /* resolveConstantArrayTypeComparison */, 4, 112, 4, 116, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getClassConstFetchTypeByReflection = { { 1819 /* getClassConstFetchTypeByReflection */, 4, 117, 5, 122, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig transformStaticType = { { 1868 /* transformStaticType */, 2, 123, 2, 125, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getClassConstFetchType = { { 1888 /* getClassConstFetchType */, 4, 126, 4, 130, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnaryPlusType = { { 1911 /* getUnaryPlusType */, 2, 131, 2, 133, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getUnaryMinusType = { { 1928 /* getUnaryMinusType */, 2, 134, 2, 136, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getBitwiseNotType = { { 1946 /* getBitwiseNotType */, 2, 137, 2, 139, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getBitwiseNotTypeFromType = { { 1964 /* getBitwiseNotTypeFromType */, 1, 140, 1, 141, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig resolveName = { { 2015 /* resolveName */, 2, 142, 2, 144, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveTypeByName = { { 2058 /* resolveTypeByName */, 2, 145, 2, 147, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig resolveTypeByNameWithLateStaticBinding = { { 2148 /* resolveTypeByNameWithLateStaticBinding */, 3, 148, 3, 151, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getReflectionProvider = { { 2225 /* getReflectionProvider */, 0, 152, 0, 152, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getNeverType = { { 2247 /* getNeverType */, 2, 153, 2, 155, ZEND_ACC_PRIVATE } };
 } // namespace sig
 
 } // namespace ptdecl::InitializerExprTypeResolver

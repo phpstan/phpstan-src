@@ -74,11 +74,11 @@ class Foo
 		assertType("'?,?,?,'", str_repeat('?,', 3));
 		assertType("*NEVER*", str_repeat('?,', -3));
 
-		assertType('non-empty-string', str_pad($string, 5, $string));
-		assertType('non-empty-string', str_pad($literalString, 5, $string));
-		assertType('non-empty-string', str_pad($string, 5, $literalString));
-		assertType('literal-string&non-empty-string', str_pad($literalString, 5, $literalString));
-		assertType('literal-string&non-empty-string', str_pad($literalString, 5));
+		assertType('non-falsy-string', str_pad($string, 5, $string));
+		assertType('non-falsy-string', str_pad($literalString, 5, $string));
+		assertType('non-falsy-string', str_pad($string, 5, $literalString));
+		assertType('literal-string&non-falsy-string', str_pad($literalString, 5, $literalString));
+		assertType('literal-string&non-falsy-string', str_pad($literalString, 5));
 
 		assertType('string', implode([$string]));
 		assertType('literal-string', implode([$literalString]));

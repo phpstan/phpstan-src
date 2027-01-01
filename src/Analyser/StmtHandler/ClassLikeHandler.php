@@ -223,6 +223,7 @@ final class ClassLikeHandler implements StmtHandler
 
 		return $this->classReflectionFactory->create(
 			$betterReflectionClass->getName(),
+			// ReflectionEnum is polyfill'ed by BetterReflection but only works on PHP 8.0+, as we cannot downgrade things like :mixed return types.
 			$betterReflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80000
 				? new \PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum($betterReflectionClass)
 				: new ReflectionClass($betterReflectionClass),

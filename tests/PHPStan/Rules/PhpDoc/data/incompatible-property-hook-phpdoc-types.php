@@ -63,4 +63,11 @@ class GenericFoo
 		}
 	}
 
+	public int $p {
+		/** @pure-unless-callable-is-impure $callback */
+		set (int $value) {
+
+		}
+	}
+
 }

@@ -1,0 +1,3 @@
+parameters:
+	stubFiles:
+		- data/pure-unless-stub-parameter-names.stub

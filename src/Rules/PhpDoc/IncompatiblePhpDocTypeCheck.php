@@ -4,6 +4,7 @@ namespace PHPStan\Rules\PhpDoc;
 
 use PhpParser\Node;
 use PHPStan\Analyser\Scope;
+use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Internal\SprintfHelper;
 use PHPStan\PhpDoc\ResolvedPhpDocBlock;
@@ -18,6 +19,7 @@ use PHPStan\Type\ClosureType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\Type;
 use PHPStan\Type\VerbosityLevel;
+use function array_keys;
 use function array_merge;
 use function in_array;
 use function sprintf;
@@ -30,6 +32,8 @@ final class IncompatiblePhpDocTypeCheck
 		private GenericObjectTypeCheck $genericObjectTypeCheck,
 		private UnresolvableTypeHelper $unresolvableTypeHelper,
 		private NestedTemplateTypeRuleHelper $nestedTemplateTypeRuleHelper,
+		#[AutowiredParameter(ref: '%featureToggles.reportUnknownPureUnlessParameter%')]
+		private bool $reportUnknownPureUnlessParameter,
 	)
 	{
 	}
@@ -184,6 +188,25 @@ final class IncompatiblePhpDocTypeCheck
 							))->identifier('paramClosureThis.nonClosure')->build();
 						}
 					}
+				}
+			}
+		}
+
+		if ($this->reportUnknownPureUnlessParameter) {
+			foreach ([
+				'@pure-unless-callable-is-impure' => $resolvedPhpDoc->getParamsPureUnlessCallableIsImpure(),
+				'@pure-unless-parameter-passed' => $resolvedPhpDoc->getParamsPureUnlessParameterPassed(),
+			] as $tagName => $parameters) {
+				foreach (array_keys($parameters) as $parameterName) {
+					if (isset($nativeParameterTypes[$parameterName])) {
+						continue;
+					}
+
+					$errors[] = RuleErrorBuilder::message(sprintf(
+						'PHPDoc tag %s references unknown parameter: $%s',
+						$tagName,
+						$parameterName,
+					))->identifier('parameter.notFound')->build();
 				}
 			}
 		}

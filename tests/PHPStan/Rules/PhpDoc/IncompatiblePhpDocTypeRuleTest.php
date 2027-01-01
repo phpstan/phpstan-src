@@ -51,6 +51,7 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 						true,
 					),
 				),
+				true,
 			),
 		);
 	}
@@ -781,6 +782,32 @@ class IncompatiblePhpDocTypeRuleTest extends RuleTestCase
 	{
 		return array_merge(parent::getAdditionalConfigFiles(), [
 			__DIR__ . '/generic-global-type-aliases.neon',
+		]);
+	}
+
+	public function testUnknownPureUnlessParameter(): void
+	{
+		$this->analyse([__DIR__ . '/data/unknown-pure-unless-parameter.php'], [
+			[
+				'PHPDoc tag @pure-unless-callable-is-impure references unknown parameter: $callback',
+				9,
+			],
+			[
+				'PHPDoc tag @pure-unless-parameter-passed references unknown parameter: $counter',
+				18,
+			],
+			[
+				'PHPDoc tag @pure-unless-callable-is-impure references unknown parameter: $callback',
+				41,
+			],
+			[
+				'PHPDoc tag @pure-unless-parameter-passed references unknown parameter: $counter',
+				41,
+			],
+			[
+				'PHPDoc tag @pure-unless-callable-is-impure references unknown parameter: $callback',
+				49,
+			],
 		]);
 	}
 

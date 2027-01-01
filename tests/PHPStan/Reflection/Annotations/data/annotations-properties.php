@@ -88,3 +88,18 @@ trait FooTrait
 {
 
 }
+
+/**
+ * @property-write positive-int $number
+ * @property-read positive-int $readNumber
+ * @property-write string $magicNumber
+ */
+#[AllowDynamicProperties]
+class NativeAsymmetric
+{
+
+	public int $number;
+
+	public int $readNumber;
+
+}

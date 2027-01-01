@@ -7,14 +7,18 @@ use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\ShouldNotHappenException;
+use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\FloatType;
 use PHPStan\Type\IntegerType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeCombinator;
 use function count;
 use function in_array;
+use function intval;
+use function is_int;
 
 #[AutowiredService]
 final class StrvalFamilyFunctionReturnTypeExtension implements DynamicFunctionReturnTypeExtension
@@ -50,6 +54,15 @@ final class StrvalFamilyFunctionReturnTypeExtension implements DynamicFunctionRe
 			case 'strval':
 				return $argType->toString();
 			case 'intval':
+				if (count($args) === 2 && $argType->isString()->yes()) {
+					$typeWithBase = $this->resolveIntvalWithBase($argType, $scope->getType($args[1]->value));
+					if ($typeWithBase !== null) {
+						return $typeWithBase;
+					}
+
+					return new IntegerType();
+				}
+
 				$type = $argType->toInteger();
 				return $type instanceof ErrorType ? new IntegerType() : $type;
 			case 'boolval':
@@ -61,6 +74,31 @@ final class StrvalFamilyFunctionReturnTypeExtension implements DynamicFunctionRe
 			default:
 				throw new ShouldNotHappenException();
 		}
+	}
+
+	private function resolveIntvalWithBase(Type $stringType, Type $baseType): ?Type
+	{
+		$baseValues = $baseType->getConstantScalarValues();
+		if (count($baseValues) !== 1 || !is_int($baseValues[0])) {
+			return null;
+		}
+
+		$base = $baseValues[0];
+		if ($base !== 0 && ($base < 2 || $base > 36)) {
+			return null;
+		}
+
+		$constantStrings = $stringType->getConstantStrings();
+		if ($constantStrings === []) {
+			return null;
+		}
+
+		$types = [];
+		foreach ($constantStrings as $constantString) {
+			$types[] = new ConstantIntegerType(intval($constantString->getValue(), $base));
+		}
+
+		return TypeCombinator::union(...$types);
 	}
 
 }

@@ -50,3 +50,4 @@ parameters:
 		checkStaticAccessThroughStrings: true
 		checkUnionReceiverMembers: true
 		reportCircularInheritance: true
+		checkSeeTagTargets: true

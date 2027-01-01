@@ -59,6 +59,14 @@ final class IntermediaryNameScope
 		return $this->namespaceUses->getConstUses();
 	}
 
+	/**
+	 * @return array<string, string>
+	 */
+	public function getFunctionUses(): array
+	{
+		return $this->namespaceUses->getFunctionUses();
+	}
+
 	public function getClassName(): ?string
 	{
 		return $this->className;

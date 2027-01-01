@@ -21,10 +21,11 @@ final class ExportedNodeDecoder
 	 * @param non-empty-string|null $namespace
 	 * @param array<string, string> $uses
 	 * @param array<string, string> $constUses
+	 * @param array<string, string> $functionUses
 	 */
-	public function getNamespaceUses(?string $namespace, array $uses, array $constUses): NamespaceUses
+	public function getNamespaceUses(?string $namespace, array $uses, array $constUses, array $functionUses = []): NamespaceUses
 	{
-		$namespaceUses = new NamespaceUses($namespace, $uses, $constUses);
+		$namespaceUses = new NamespaceUses($namespace, $uses, $constUses, $functionUses);
 		foreach ($this->namespaceUses as $existing) {
 			if ($existing->equals($namespaceUses)) {
 				return $existing;

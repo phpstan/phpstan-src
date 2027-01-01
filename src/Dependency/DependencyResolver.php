@@ -144,7 +144,7 @@ final class DependencyResolver
 		$usedTraitsByFile = [];
 		/** @var array<string, string> $fileDependencies */
 		$fileDependencies = [];
-		$dependencies->walk(static function (string $file, array $types, array $classNames, array $reflections, array $filePaths, array $usedTraits) use (&$foundByFile, &$typesByFile, &$usedTraitsByFile, &$fileDependencies): void {
+		$dependencies->walk(function (string $file, array $types, array $classNames, array $reflections, array $filePaths, array $usedTraits) use (&$foundByFile, &$typesByFile, &$usedTraitsByFile, &$fileDependencies): void {
 			foreach ($types as $type) {
 				$typeId = spl_object_id($type);
 				if (isset($typesByFile[$file][$typeId])) {
@@ -163,7 +163,8 @@ final class DependencyResolver
 				$foundByFile[$file]['r' . spl_object_id($reflection)] = $reflection;
 			}
 			foreach ($filePaths as $filePath) {
-				$fileDependencies[$filePath] = $filePath;
+				$normalizedPath = $this->fileHelper->normalizePath($this->fileHelper->absolutizePath($filePath));
+				$fileDependencies[$normalizedPath] = $normalizedPath;
 			}
 			foreach ($usedTraits as $usedTrait) {
 				$usedTraitsByFile[$file][spl_object_id($usedTrait)] = $usedTrait;

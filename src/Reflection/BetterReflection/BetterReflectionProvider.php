@@ -161,7 +161,7 @@ final class BetterReflectionProvider implements ReflectionProvider
 		$this->recordMissingAncestors($reflectionClass);
 
 		// ReflectionEnum is polyfill'ed by BetterReflection but only works on PHP 8.0+, as we cannot downgrade things like :mixed return types.
-		if ($reflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80100) {
+		if ($reflectionClass instanceof ReflectionEnum && PHP_VERSION_ID >= 80000) {
 			$adaptedClass = new \PHPStan\BetterReflection\Reflection\Adapter\ReflectionEnum($reflectionClass);
 		} else {
 			$adaptedClass = new ReflectionClass($reflectionClass);

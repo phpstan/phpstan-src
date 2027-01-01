@@ -92,6 +92,17 @@ class RedeclaredBuiltinRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFullyQualifiedExistenceChecks(): void
+	{
+		$this->checkWholePhpVersionRange = true;
+		$this->analyse([__DIR__ . '/../../../notAutoloaded/redeclared-builtins/fully-qualified-existence-checks.php'], [
+			[
+				'Cannot declare interface Stringable because PHP 8.0 and later declare it.',
+				17,
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [

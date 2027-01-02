@@ -54,3 +54,12 @@ function maybeCallable($n): int
 {
 	return is_int($n) ? $n : $n();
 }
+
+/**
+ * @param (pure-callable(): int)|(callable(): string) $f
+ * @pure-unless-callable-is-impure $f
+ */
+function pureOrImpureCallable(callable $f): int|string
+{
+	return $f();
+}

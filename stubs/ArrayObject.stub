@@ -65,13 +65,13 @@ class ArrayObject implements IteratorAggregate, ArrayAccess
 
 	/**
 	 * @param callable(TValue, TValue): int $cmp_function
-	 * @return void
+	 * @return true
 	 */
 	public function uasort($cmp_function) { }
 
 	/**
 	 * @param callable(TKey, TKey): int $cmp_function
-	 * @return void
+	 * @return true
 	 */
 	public function uksort($cmp_function) { }
 

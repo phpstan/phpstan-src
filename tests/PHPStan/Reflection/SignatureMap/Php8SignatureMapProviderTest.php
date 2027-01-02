@@ -8,7 +8,6 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Php8StubsMap;
 use PHPStan\Reflection\BetterReflection\SourceLocator\FileNodesFetcher;
 use PHPStan\Reflection\InitializerExprTypeResolver;
-use PHPStan\Reflection\Native\NativeParameterReflection;
 use PHPStan\Reflection\PassedByReference;
 use PHPStan\Reflection\ReflectionProvider\ReflectionProviderProvider;
 use PHPStan\Testing\PHPStanTestCase;
@@ -16,7 +15,6 @@ use PHPStan\Type\Accessory\AccessoryArrayListType;
 use PHPStan\Type\ArrayType;
 use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
-use PHPStan\Type\CallableType;
 use PHPStan\Type\ClassStringType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
@@ -33,7 +31,6 @@ use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
 use PHPStan\Type\UnionType;
 use PHPStan\Type\VerbosityLevel;
-use PHPStan\Type\VoidType;
 use PHPUnit\Framework\Attributes\DataProvider;
 use function array_map;
 use function array_merge;
@@ -222,42 +219,32 @@ class Php8SignatureMapProviderTest extends PHPStanTestCase
 			],
 			[
 				'ArrayIterator',
-				'uasort',
+				'asort',
 				[
 					[
-						'name' => 'callback',
-						'optional' => false,
-						'type' => new CallableType([
-							new NativeParameterReflection('', false, new MixedType(true), PassedByReference::createNo(), false, null),
-							new NativeParameterReflection('', false, new MixedType(true), PassedByReference::createNo(), false, null),
-						], new IntegerType(), false),
-						'nativeType' => new CallableType(),
+						'name' => 'flags',
+						'optional' => true,
+						'type' => new IntegerType(),
+						'nativeType' => new IntegerType(),
 						'passedByReference' => PassedByReference::createNo(),
 						'variadic' => false,
 					],
 				],
-				new VoidType(),
+				new ConstantBooleanType(true),
 				new MixedType(),
 				false,
 			],
 			[
+				// RecursiveArrayIterator in php-8-stubs does not declare key(), so its signature comes from the function map alone
 				'RecursiveArrayIterator',
-				'uasort',
-				[
-					[
-						'name' => 'callback',
-						'optional' => false,
-						'type' => new CallableType([
-							new NativeParameterReflection('', false, new MixedType(true), PassedByReference::createNo(), false, null),
-							new NativeParameterReflection('', false, new MixedType(true), PassedByReference::createNo(), false, null),
-						], new IntegerType(), false),
-						'nativeType' => new MixedType(), // todo - because uasort is not found in file with RecursiveArrayIterator
-						'passedByReference' => PassedByReference::createNo(),
-						'variadic' => false,
-					],
-				],
-				new VoidType(),
-				new MixedType(), // todo - because uasort is not found in file with RecursiveArrayIterator
+				'key',
+				[],
+				new UnionType([
+					new IntegerType(),
+					new StringType(),
+					new ConstantBooleanType(false),
+				]),
+				new MixedType(),
 				false,
 			],
 		];

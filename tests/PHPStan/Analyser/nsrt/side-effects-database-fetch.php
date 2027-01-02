@@ -55,7 +55,7 @@ class Foo
 			assertType('stdClass|false|null', $result->fetch_object());
 		}
 		if ($result->fetch_row() === null) {
-			assertType('array|null', $result->fetch_row());
+			assertType('array|false|null', $result->fetch_row());
 		}
 		if ($stmt->fetch() === null) {
 			assertType('bool|null', $stmt->fetch());

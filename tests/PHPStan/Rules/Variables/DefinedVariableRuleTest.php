@@ -658,4 +658,20 @@ class DefinedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testReadByReference(): void
+	{
+		$this->cliArgumentsVariablesRegistered = true;
+		$this->checkMaybeUndefinedVariables = true;
+		$this->analyse([__DIR__ . '/data/read-by-reference.php'], [
+			[
+				'Undefined variable: $stack',
+				7,
+			],
+			[
+				'Undefined variable: $offset',
+				12,
+			],
+		]);
+	}
+
 }

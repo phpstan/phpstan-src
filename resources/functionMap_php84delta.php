@@ -17,9 +17,6 @@ return [
 	'new' => [
 		'bcround' => ['numeric-string', 'num'=>'numeric-string', 'precision='=>'int', 'mode='=>'RoundingMode'],
 		'http_get_last_response_headers' => ['list<string>|null'],
-		'http_clear_last_response_headers' => ['void'],
-		'mb_lcfirst' => ['string', 'string'=>'string', 'encoding='=>'string'],
-		'mb_ucfirst' => ['string', 'string'=>'string', 'encoding='=>'string'],
 		'round' => ['float', 'number'=>'float', 'precision='=>'int', 'mode='=>'int<1, 8>|RoundingMode'],
 		'simplexml_import_dom' => ['SimpleXMLElement|null', 'node'=>'object', 'class_name='=>'string'],
 	],

@@ -29,6 +29,8 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 
 	private int $phpVersionId = PHP_VERSION_ID;
 
+	private bool $checkImportedClassNameCase = true;
+
 	protected function getRule(): Rule
 	{
 		$reflectionProvider = self::createReflectionProvider();
@@ -37,7 +39,7 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 			new FunctionDefinitionCheck(
 				$reflectionProvider,
 				new ClassNameCheck(
-					new ClassCaseSensitivityCheck($reflectionProvider, true, true),
+					new ClassCaseSensitivityCheck($reflectionProvider, true, $this->checkImportedClassNameCase),
 					new ClassForbiddenNameCheck($container->getExtensionsCollection(ForbiddenClassNameExtension::class)),
 					$reflectionProvider,
 					new DirectExtensionsCollection([
@@ -67,7 +69,7 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 				new PhpVersion($this->phpVersionId),
 				true,
 				false,
-				true,
+				$this->checkImportedClassNameCase,
 				true,
 			),
 		);
@@ -595,8 +597,19 @@ class ExistingClassesInTypehintsRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14617-group-use.php'], []);
 	}
 
-	public function testBug14693(): void
+	public static function dataCheckImportedClassNameCase(): array
 	{
+		return [
+			'enabled' => [true],
+			'disabled' => [false],
+		];
+	}
+
+	#[DataProvider('dataCheckImportedClassNameCase')]
+	public function testBug14693(bool $checkImportedClassNameCase): void
+	{
+		$this->checkImportedClassNameCase = $checkImportedClassNameCase;
+
 		$this->analyse([__DIR__ . '/data/bug-14693.php'], [
 			[
 				'Parameter $identity of method Bug14693\App\Handler::archive() has typehint with deprecated class Bug14693\Definitions\Identity.',

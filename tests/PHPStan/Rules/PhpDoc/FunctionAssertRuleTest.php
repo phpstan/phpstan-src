@@ -85,6 +85,24 @@ class FunctionAssertRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug12801(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-12801.php'], [
+			[
+				'Asserted type int for $data with type int does not narrow down the type.',
+				39,
+			],
+			[
+				'Asserted type int for $data with type string can never happen.',
+				51,
+			],
+			[
+				'Asserted type int for $data with type int does not narrow down the type.',
+				61,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBoolReturnType(): void
 	{

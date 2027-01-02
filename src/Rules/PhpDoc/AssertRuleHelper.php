@@ -10,8 +10,8 @@ use PHPStan\Node\Expr\TypeExpr;
 use PHPStan\PhpDoc\Tag\AssertTag;
 use PHPStan\Reflection\Assertions;
 use PHPStan\Reflection\ExtendedMethodReflection;
+use PHPStan\Reflection\ExtendedParametersAcceptor;
 use PHPStan\Reflection\FunctionReflection;
-use PHPStan\Reflection\ParametersAcceptor;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
@@ -56,12 +56,13 @@ final class AssertRuleHelper
 		Scope $scope,
 		Node $node,
 		ExtendedMethodReflection|FunctionReflection $reflection,
-		ParametersAcceptor $acceptor,
+		ExtendedParametersAcceptor $acceptor,
 	): array
 	{
 		$parametersByName = [];
 		foreach ($acceptor->getParameters() as $parameter) {
-			$parametersByName[$parameter->getName()] = $parameter->getType();
+			// asserts apply after the call, when the argument already has its @param-out type
+			$parametersByName[$parameter->getName()] = $parameter->getOutType() ?? $parameter->getType();
 		}
 
 		if ($reflection instanceof ExtendedMethodReflection && !$reflection->isStatic()) {

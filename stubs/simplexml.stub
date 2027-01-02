@@ -1,0 +1,31 @@
+<?php
+
+/**
+ * @template T of SimpleXMLElement
+ *
+ * @param class-string<T>|string|null $class_name
+ * @return ($class_name is class-string<T> ? T|false : SimpleXMLElement|false)
+ */
+function simplexml_load_string(string $data, ?string $class_name = SimpleXMLElement::class, int $options = 0, string $namespace_or_prefix = "", bool $is_prefix = false): SimpleXMLElement|false
+{
+}
+
+/**
+ * @template T of SimpleXMLElement
+ *
+ * @param class-string<T>|string|null $class_name
+ * @return ($class_name is class-string<T> ? T|false : SimpleXMLElement|false)
+ */
+function simplexml_load_file(string $filename, ?string $class_name = SimpleXMLElement::class, int $options = 0, string $namespace_or_prefix = "", bool $is_prefix = false): SimpleXMLElement|false
+{
+}
+
+/**
+ * @template T of SimpleXMLElement
+ *
+ * @param class-string<T>|string|null $class_name
+ * @return ($class_name is class-string<T> ? T|null : SimpleXMLElement|null)
+ */
+function simplexml_import_dom(object $node, ?string $class_name = SimpleXMLElement::class): ?SimpleXMLElement
+{
+}

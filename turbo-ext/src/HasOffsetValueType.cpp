@@ -240,33 +240,39 @@ public:
 		return pt_type_new_mixed_type();
 	}
 
-	/* $this for an appended value or another offset; new self with the
-	 * value for the offset itself (a ShouldNotHappenException for one that
-	 * is no constant); offsetType NULL = the twin's null; UNDEF = pending
-	 * exception */
+	/* $this for an appended value; offsetType NULL = the twin's null;
+	 * UNDEF = pending exception */
 	zv::Val setOffsetValueType(zval *offsetTypeArg, zval *newValueType) const
 	{
 		if (offsetTypeArg == NULL) return thisValue();
-		bool equal;
-		if (UNEXPECTED(!offsetEquals(offsetTypeArg, equal))) return zv::Val();
-		if (!equal) return thisValue();
-		if (!instanceof_function(Z_OBJCE_P(offsetTypeArg), pt_ce_constant_integer_type) && !instanceof_function(Z_OBJCE_P(offsetTypeArg), pt_ce_constant_string_type)) {
-			pt_throw_should_not_happen();
-			return zv::Val();
-		}
-		return create(offsetTypeArg, newValueType);
+		return setExistingOffsetValueType(offsetTypeArg, newValueType);
 	}
 
-	/* $this for another offset, new self with the value for the offset
-	 * itself; UNDEF = pending exception */
+	/* new self with the value for the offset itself, $this for another
+	 * offset, new self with both values when the write might have hit this
+	 * offset; UNDEF = pending exception */
 	zv::Val setExistingOffsetValueType(zval *offsetTypeArg, zval *newValueType) const
 	{
 		bool equal;
 		if (UNEXPECTED(!offsetEquals(offsetTypeArg, equal))) return zv::Val();
-		if (!equal) return thisValue();
 		zval *offset = offsetType();
 		if (UNEXPECTED(offset == NULL)) return zv::Val();
-		return create(offset, newValueType);
+		if (equal) return create(offset, newValueType);
+
+		zv::Val arrayKey = pt_type_op(Z_OBJ_P(offsetTypeArg), PT_OP_TO_ARRAY_KEY, 0, NULL);
+		if (UNEXPECTED(arrayKey.isUndef())) return zv::Val();
+		zend_long hitsOffset = resultTrinaryOf(arrayKey.raw(), PT_LC("issupertypeof"), offset);
+		if (UNEXPECTED(hitsOffset < 0)) return zv::Val();
+		if (hitsOffset == PT_TRI_NO) return thisValue();
+
+		zval *value = valueType();
+		if (UNEXPECTED(value == NULL)) return zv::Val();
+		zval types[2];
+		ZVAL_COPY_VALUE(&types[0], value);
+		ZVAL_COPY_VALUE(&types[1], newValueType);
+		zv::Val both = pt_type_combinator_union(2, types);
+		if (UNEXPECTED(both.isUndef())) return zv::Val();
+		return create(offset, both.raw());
 	}
 
 	/* new ErrorType() when the offset is unset, $this otherwise; UNDEF =

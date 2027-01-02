@@ -172,7 +172,7 @@ function counters(string $fromDate): void
 			if ($code == 19911) { ++$areport[$method][12]; }
 		}
 	}
-	assertType('non-empty-array<array{0?: mixed, 1?: int<0, max>, 2?: int<0, max>, 3?: int<0, max>, 4?: int<0, max>, 5?: int<0, max>, 6?: int<0, max>, 7?: int<0, max>, 8?: int<0, max>, 9?: int<0, max>, 10?: int<0, max>, 11?: int<0, max>, 12?: int<0, max>}>', $areport);
+	assertType('non-empty-array<array{0?: mixed, 1?: int<0, max>, 2?: int<0, max>, 3?: int<0, max>, 4?: int<0, max>, 5?: int<0, max>, 6?: int<0, max>, 7?: int<0, max>, 8?: int<0, max>, 9?: int<0, max>, 10?: int<0, max>, 11?: int<0, max>, 12?: int<0, max>}>&hasOffsetValue(\'zzz\', non-empty-array<int, mixed>)', $areport);
 }
 
 /** @param array<string, mixed>|false $vitals

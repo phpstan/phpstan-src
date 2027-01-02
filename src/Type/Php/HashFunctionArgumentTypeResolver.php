@@ -5,7 +5,6 @@ namespace PHPStan\Type\Php;
 use PhpParser\Node\Arg;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\Type;
-use PHPStan\Type\TypeUtils;
 use function count;
 
 final class HashFunctionArgumentTypeResolver
@@ -58,13 +57,11 @@ final class HashFunctionArgumentTypeResolver
 						continue;
 					}
 
-					$constantIntegers = TypeUtils::getConstantIntegers($keyType);
-					if (count($constantIntegers) === 1) {
-						if ($constantIntegers[0]->getValue() === $position) {
-							return $valueType;
-						}
-						continue;
+					if (!$keyType->isInteger()->yes()) {
+						return null;
 					}
+				} else {
+					return null;
 				}
 
 				if ($index === $position) {

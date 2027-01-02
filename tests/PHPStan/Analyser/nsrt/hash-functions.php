@@ -42,6 +42,8 @@ class HashFunctionTests
 	public function hashUnpacked(string $string, array $flags): void
 	{
 		assertType('non-falsy-string', hash(...['sha256', $string, true]));
+		assertType('non-falsy-string', hash('sha256', $string, ...[true]));
+		assertType('non-falsy-string', hash(...[2 => 'sha256', 0 => '', 1 => true]));
 		assertType('lowercase-string&non-falsy-string', hash('sha256', $string, ...[false]));
 		assertType('non-falsy-string', hash('sha256', $string, ...$flags));
 		assertType('lowercase-string&non-falsy-string', hash(...['sha256', $string]));
@@ -90,6 +92,9 @@ class HashFunctionTests
 	public function md5AndSha1Unpacked(string $string, bool $binary, array $flags): void
 	{
 		assertType('non-falsy-string', md5(...[$string, true]));
+		assertType('non-falsy-string', md5($string, ...[true]));
+		assertType('non-falsy-string', md5(...[1 => '', 0 => true]));
+		assertType('non-falsy-string', md5(...[$string], ...[true]));
 		assertType('non-falsy-string', md5(...[$string, $binary]));
 		assertType('lowercase-string&non-falsy-string', md5(...[$string, false]));
 		assertType('lowercase-string&non-falsy-string', md5($string, ...[false]));

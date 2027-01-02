@@ -60,10 +60,6 @@ final class HashFunctionArgumentTypeResolver
 					continue;
 				}
 
-				if (!$keyType->isInteger()->yes()) {
-					return null;
-				}
-
 				if ($index === $position) {
 					return $valueType;
 				}

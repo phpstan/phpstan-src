@@ -42,4 +42,9 @@ class TooWideFunctionThrowTypeRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testSwitchImplicitDefault(): void
+	{
+		$this->analyse([__DIR__ . '/data/switch-implicit-default-throws.php'], []);
+	}
+
 }

@@ -1,6 +1,11 @@
 # these services are not registered using an attribute for one reason or another
 
 services:
+	-
+		class: PHPStan\Type\Php\Md5Sha1ReturnTypeExtension
+		tags:
+			- phpstan.broker.dynamicFunctionReturnTypeExtension
+
 	# not registered using attributes because it's in vendor/
 	-
 		class: PhpParser\BuilderFactory

@@ -53,12 +53,18 @@ class HashFunctionTests
 		assertType('lowercase-string&non-falsy-string', md5($string, 0));
 		assertType('non-falsy-string', md5($string, 1));
 		assertType('lowercase-string&non-falsy-string', sha1($string));
+		assertType('lowercase-string&non-falsy-string', sha1($string, 0));
 		assertType('non-falsy-string', sha1($string, true));
+		assertType('non-falsy-string', sha1($string, 1));
 		assertType('non-falsy-string', sha1($string, $binary));
 		assertType('(lowercase-string&non-falsy-string)|false', md5_file($string));
+		assertType('(lowercase-string&non-falsy-string)|false', md5_file($string, 0));
 		assertType('non-falsy-string|false', md5_file($string, true));
+		assertType('non-falsy-string|false', md5_file($string, 1));
 		assertType('(lowercase-string&non-falsy-string)|false', sha1_file($string));
+		assertType('(lowercase-string&non-falsy-string)|false', sha1_file($string, 0));
 		assertType('non-falsy-string|false', sha1_file($string, true));
+		assertType('non-falsy-string|false', sha1_file($string, 1));
 	}
 
 	public function hash_hkdf(): void

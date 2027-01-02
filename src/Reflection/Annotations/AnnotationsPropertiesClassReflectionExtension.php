@@ -58,14 +58,22 @@ final class AnnotationsPropertiesClassReflectionExtension implements PropertiesC
 		$propertyTags = $classReflection->getPropertyTags();
 		if (isset($propertyTags[$propertyName])) {
 			$propertyTag = $propertyTags[$propertyName];
+			$readableType = $propertyTag->getReadableType();
+			$writableType = $propertyTag->getWritableType();
 
 			$isReadable = $propertyTags[$propertyName]->isReadable();
 			$isWritable = $propertyTags[$propertyName]->isWritable();
 			if ($classReflection->hasNativeProperty($propertyName)) {
 				$nativeProperty = $classReflection->getNativeProperty($propertyName);
 				if (!$nativeProperty->isPrivate() && !$nativeProperty->isStatic()) {
-					$isReadable = $isReadable || $nativeProperty->isReadable();
-					$isWritable = $isWritable || $nativeProperty->isWritable();
+					if ($nativeProperty->isReadable()) {
+						$isReadable = true;
+						$readableType ??= $nativeProperty->getReadableType();
+					}
+					if ($nativeProperty->isWritable()) {
+						$isWritable = true;
+						$writableType ??= $nativeProperty->getWritableType();
+					}
 				}
 			}
 
@@ -73,13 +81,13 @@ final class AnnotationsPropertiesClassReflectionExtension implements PropertiesC
 				$propertyName,
 				$declaringClass,
 				TemplateTypeHelper::resolveTemplateTypes(
-					$propertyTag->getReadableType() ?? new NeverType(),
+					$readableType ?? new NeverType(),
 					$classReflection->getActiveTemplateTypeMap(),
 					$classReflection->getCallSiteVarianceMap(),
 					TemplateTypeVariance::createCovariant(),
 				),
 				TemplateTypeHelper::resolveTemplateTypes(
-					$propertyTag->getWritableType() ?? new NeverType(),
+					$writableType ?? new NeverType(),
 					$classReflection->getActiveTemplateTypeMap(),
 					$classReflection->getCallSiteVarianceMap(),
 					TemplateTypeVariance::createContravariant(),

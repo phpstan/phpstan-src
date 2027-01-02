@@ -8,6 +8,7 @@ use AnnotationsProperties\Baz;
 use AnnotationsProperties\BazBaz;
 use AnnotationsProperties\Foo;
 use AnnotationsProperties\FooInterface;
+use AnnotationsProperties\NativeAsymmetric;
 use PHPStan\Analyser\Scope;
 use PHPStan\Testing\PHPStanTestCase;
 use PHPStan\Type\VerbosityLevel;
@@ -240,6 +241,32 @@ class AnnotationsPropertiesClassReflectionExtensionTest extends PHPStanTestCase
 						'writableType' => 'float|int',
 						'writable' => true,
 						'readable' => true,
+					],
+				],
+			],
+			[
+				NativeAsymmetric::class,
+				[
+					'number' => [
+						'class' => NativeAsymmetric::class,
+						'readableType' => 'int',
+						'writableType' => 'int<1, max>',
+						'writable' => true,
+						'readable' => true,
+					],
+					'readNumber' => [
+						'class' => NativeAsymmetric::class,
+						'readableType' => 'int<1, max>',
+						'writableType' => 'int',
+						'writable' => true,
+						'readable' => true,
+					],
+					'magicNumber' => [
+						'class' => NativeAsymmetric::class,
+						'readableType' => '*NEVER*',
+						'writableType' => 'string',
+						'writable' => true,
+						'readable' => false,
 					],
 				],
 			],

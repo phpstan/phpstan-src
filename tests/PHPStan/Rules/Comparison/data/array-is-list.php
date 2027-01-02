@@ -11,7 +11,7 @@ class Foo
 	public function doFoo(array $stringKeyedArray)
 	{
 		if (array_is_list($stringKeyedArray)) {
-
+			// Fine - it might be empty
 		}
 	}
 
@@ -43,6 +43,16 @@ class Foo
 
 		if (array_is_list(['foo', 'foo' => 'bar', 'bar' => 'baz'])) {
 			// Fine
+		}
+	}
+
+	/**
+	 * @param non-empty-array<string, int> $nonEmpty
+	 */
+	public function doLorem(array $nonEmpty)
+	{
+		if (array_is_list($nonEmpty)) {
+
 		}
 	}
 }

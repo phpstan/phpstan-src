@@ -76,7 +76,7 @@ function array_udiff(
 
 /**
  * @param array<array-key, mixed> $value
- * @return ($value is list ? true : false)
+ * @return ($value is list ? true : ($value is non-empty-array ? false : bool))
  */
 function array_is_list(array $value): bool {}
 

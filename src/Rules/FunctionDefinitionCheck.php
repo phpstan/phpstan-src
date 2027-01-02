@@ -855,7 +855,8 @@ final class FunctionDefinitionCheck
 			$resolvedName = $typeNode->toString();
 			if ($this->checkImportedClassNameCase) {
 				$nameAsWritten = ClassCaseSensitivityCheck::getNameAsWritten($typeNode);
-				if ($nameAsWritten === $resolvedName) {
+				// A use alias can name a different class. Keep the resolved type for extension checks.
+				if ($nameAsWritten === $resolvedName || strtolower($nameAsWritten) !== strtolower($resolvedName)) {
 					return [];
 				}
 
@@ -880,7 +881,7 @@ final class FunctionDefinitionCheck
 				$originalCaseClassName = $originalName->toString();
 			}
 
-			if ($originalCaseClassName === $resolvedName) {
+			if ($originalCaseClassName === $resolvedName || strtolower($originalCaseClassName) !== strtolower($resolvedName)) {
 				return [];
 			}
 

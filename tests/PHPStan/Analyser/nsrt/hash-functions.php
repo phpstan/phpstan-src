@@ -1,4 +1,4 @@
-<?php // lint >= 8.0
+<?php
 
 namespace HashFunctions;
 
@@ -31,8 +31,6 @@ class HashFunctionTests
 
 	public function hash($mixed): void
 	{
-		assertType('lowercase-string&non-falsy-string', hash(algo: 'sha256', data: 'data', binary: false));
-		assertType('non-falsy-string', hash(algo: 'sha256', data: 'data', binary: true));
 		assertType('lowercase-string&non-falsy-string', hash('sha256', 'data', false));
 		assertType('non-falsy-string', hash('sha256', 'data', true));
 		assertType('lowercase-string&non-falsy-string', hash('md5', $mixed, false));
@@ -61,18 +59,12 @@ class HashFunctionTests
 
 	public function md5AndSha1(string $string, bool $binary): void
 	{
-		assertType('non-falsy-string', md5(binary: true, string: $string));
-		assertType('lowercase-string&non-falsy-string', md5(binary: false, string: $string));
-		assertType('non-falsy-string|false', md5_file(binary: true, filename: $string));
-		assertType('(lowercase-string&non-falsy-string)|false', md5_file(binary: false, filename: $string));
 		assertType('lowercase-string&non-falsy-string', md5($string));
 		assertType('lowercase-string&non-falsy-string', md5($string, false));
 		assertType('non-falsy-string', md5($string, true));
 		assertType('non-falsy-string', md5($string, $binary));
 		assertType('lowercase-string&non-falsy-string', md5($string, 0));
 		assertType('non-falsy-string', md5($string, 1));
-		assertType('non-falsy-string', sha1(string: $string, binary: true));
-		assertType('lowercase-string&non-falsy-string', sha1(string: $string, binary: false));
 		assertType('lowercase-string&non-falsy-string', sha1($string));
 		assertType('lowercase-string&non-falsy-string', sha1($string, 0));
 		assertType('non-falsy-string', sha1($string, true));

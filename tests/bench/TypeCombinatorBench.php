@@ -38,6 +38,8 @@ use Tally\ScratchDirectory;
 final class TypeCombinatorBench
 {
 
+	private const OBJECT_TABLE_WARMUP_LIMIT = 32_768;
+
 	/** @var list<ConstantStringType> */
 	private array $strings = [];
 
@@ -131,6 +133,14 @@ final class TypeCombinatorBench
 	public function boot(int $types): void
 	{
 		BenchContainer::create($this->scratch);
+
+		// Keep PHP's object table above the 32,768-object boundary in setup,
+		// outside the counted benchmark call.
+		$objects = [];
+		for ($i = 0; $i < self::OBJECT_TABLE_WARMUP_LIMIT; $i++) {
+			$objects[] = new stdClass();
+		}
+		unset($objects);
 
 		// TypeCombinator memoizes its results, so the warm-up uses other types than the benchmarks
 		$this->createTypes('warmup', 4);

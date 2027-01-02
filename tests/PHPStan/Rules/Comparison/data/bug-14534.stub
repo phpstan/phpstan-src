@@ -1,6 +1,21 @@
 <?php
 
+namespace {
+
 /**
  * @phpstan-all-methods-impure
  */
 class SplFileObject {}
+
+}
+
+namespace Bug14534 {
+
+/**
+ * @phpstan-all-methods-impure
+ *
+ * @implements \Iterator<int, int>
+ */
+class LibraryIterator implements \Iterator {}
+
+}

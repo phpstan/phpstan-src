@@ -998,19 +998,28 @@ final class PhpClassReflectionExtension
 		// A @pure-unless-* tag on the method, written or inherited, states its purity
 		// just like @phpstan-pure does, so the class-level tags do not override it.
 		if ($isPure === null && $pureUnlessCallableIsImpureParameters === [] && $pureUnlessParameterPassedParameters === []) {
-			$classResolvedPhpDoc = $phpDocBlockClassReflection->getResolvedPhpDoc();
-			if ($classResolvedPhpDoc !== null && $classResolvedPhpDoc->areAllMethodsPure()) {
-				if (
-					strtolower($methodReflection->getName()) === '__construct'
-					|| (
-						($phpDocReturnType === null || !$phpDocReturnType->isVoid()->yes())
-						&& !$nativeReturnType->isVoid()->yes()
-					)
-				) {
-					$isPure = true;
+			// The method PHPDoc can come from the stub of an ancestor, the tags of the class itself take precedence.
+			foreach ([$fileDeclaringClass, $phpDocBlockClassReflection] as $purityClassReflection) {
+				$classResolvedPhpDoc = $purityClassReflection->getResolvedPhpDoc();
+				if ($classResolvedPhpDoc === null) {
+					continue;
 				}
-			} elseif ($classResolvedPhpDoc !== null && $classResolvedPhpDoc->areAllMethodsImpure()) {
-				$isPure = false;
+				if ($classResolvedPhpDoc->areAllMethodsPure()) {
+					if (
+						strtolower($methodReflection->getName()) === '__construct'
+						|| (
+							($phpDocReturnType === null || !$phpDocReturnType->isVoid()->yes())
+							&& !$nativeReturnType->isVoid()->yes()
+						)
+					) {
+						$isPure = true;
+					}
+					break;
+				}
+				if ($classResolvedPhpDoc->areAllMethodsImpure()) {
+					$isPure = false;
+					break;
+				}
 			}
 		}
 

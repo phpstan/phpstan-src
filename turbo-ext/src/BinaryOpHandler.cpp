@@ -235,6 +235,8 @@ NodeProp pt_boh_property_fetch_var = PT_NODE_PROP(PT_CLASS_PROPERTY_FETCH, "var"
 NodeProp pt_boh_property_fetch_name = PT_NODE_PROP(PT_CLASS_PROPERTY_FETCH, "name");
 NodeProp pt_boh_array_dim_fetch_var = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "var");
 NodeProp pt_boh_array_dim_fetch_dim = PT_NODE_PROP(PT_CLASS_ARRAY_DIM_FETCH, "dim");
+NodeProp pt_boh_class_const_fetch_class = PT_NODE_PROP(PT_CLASS_CLASS_CONST_FETCH, "class");
+NodeProp pt_boh_class_const_fetch_name = PT_NODE_PROP(PT_CLASS_CLASS_CONST_FETCH, "name");
 NodeProp pt_boh_unary_plus_expr = PT_NODE_PROP(PT_CLASS_UNARY_PLUS, "expr");
 NodeProp pt_boh_arg_by_ref = PT_NODE_PROP(PT_CLASS_ARG, "byRef");
 NodeProp pt_boh_arg_name = PT_NODE_PROP(PT_CLASS_ARG, "name");
@@ -875,14 +877,13 @@ public:
 			if (UNEXPECTED(kind < 0)) return zv::Val();
 			if (kind == KIND_GREATER || kind == KIND_GREATER_OR_EQUAL) return specifiedTypes;
 		}
-		{
-			zv::Val leftHold, rightHold;
-			zval *leftImpure = pt_expression_result_impure_points(leftResult, leftHold);
-			if (UNEXPECTED(leftImpure == NULL)) return zv::Val();
-			if (Z_TYPE_P(leftImpure) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(leftImpure)) > 0) return specifiedTypes;
-			zval *rightImpure = pt_expression_result_impure_points(rightResult, rightHold);
-			if (UNEXPECTED(rightImpure == NULL)) return zv::Val();
-			if (Z_TYPE_P(rightImpure) != IS_ARRAY || zend_hash_num_elements(Z_ARRVAL_P(rightImpure)) > 0) return specifiedTypes;
+		for (zval *operandResult : { leftResult, rightResult }) {
+			zv::Val hold;
+			zval *impurePoints = pt_expression_result_impure_points(operandResult, hold);
+			if (UNEXPECTED(impurePoints == NULL)) return zv::Val();
+			int repeatable = isRepeatable(impurePoints);
+			if (UNEXPECTED(repeatable < 0)) return zv::Val();
+			if (!repeatable) return specifiedTypes;
 		}
 		zval *left = ptoh::binaryOpLeft(expr);
 		if (UNEXPECTED(left == NULL)) return zv::Val();
@@ -894,26 +895,41 @@ public:
 		zv::Arr rightReads = zv::Arr::create(0);
 		int rightRelatable = getRelatableReads(right, rightReads);
 		if (UNEXPECTED(rightRelatable < 0)) return zv::Val();
-		if (!leftRelatable || zend_hash_num_elements(leftReads.table()) == 0 || !rightRelatable || zend_hash_num_elements(rightReads.table()) == 0) return specifiedTypes;
+		if (!leftRelatable || !rightRelatable) return specifiedTypes;
+		uint32_t leftReadCount = zend_hash_num_elements(leftReads.table());
+		uint32_t rightReadCount = zend_hash_num_elements(rightReads.table());
+		bool hasConstantOperand = leftReadCount == 0 || rightReadCount == 0;
+		int kind = kindOf(expr);
+		if (UNEXPECTED(kind < 0)) return zv::Val();
+		bool isStrict = kind == KIND_IDENTICAL || kind == KIND_NOT_IDENTICAL;
+		if (hasConstantOperand && (isStrict || leftReadCount == rightReadCount)) return specifiedTypes;
 
 		zv::Val leftType = nativeTypesPromoted ? pt_expression_result_get_native_type(leftResult) : pt_expression_result_get_type(leftResult);
 		if (UNEXPECTED(leftType.isUndef())) return zv::Val();
 		zv::Val rightType = nativeTypesPromoted ? pt_expression_result_get_native_type(rightResult) : pt_expression_result_get_type(rightResult);
 		if (UNEXPECTED(rightType.isUndef())) return zv::Val();
-		if (UNEXPECTED(Z_TYPE_P(leftType.raw()) != IS_OBJECT)) {
-			zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(leftType.raw()));
-			return zv::Val();
+		if (leftType.ref().instanceOf(pt_ce_never_type) || rightType.ref().instanceOf(pt_ce_never_type)) return specifiedTypes;
+		bool narrowsExactly = isStrict;
+		if (!narrowsExactly) {
+			int leftIsInteger = trinaryYes(leftType.raw(), PT_OP_IS_INTEGER);
+			if (UNEXPECTED(leftIsInteger < 0)) return zv::Val();
+			int rightIsInteger = leftIsInteger ? trinaryYes(rightType.raw(), PT_OP_IS_INTEGER) : 0;
+			if (UNEXPECTED(rightIsInteger < 0)) return zv::Val();
+			narrowsExactly = rightIsInteger != 0;
 		}
-		zv::Val leftFinite = pt_type_call(Z_OBJ_P(leftType.raw()), PT_LC("getfinitetypes"), 0, NULL);
-		if (UNEXPECTED(leftFinite.isUndef())) return zv::Val();
-		if (Z_TYPE_P(leftFinite.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(leftFinite.raw())) == 1) return specifiedTypes;
-		if (UNEXPECTED(Z_TYPE_P(rightType.raw()) != IS_OBJECT)) {
-			zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(rightType.raw()));
-			return zv::Val();
+		if (narrowsExactly) {
+			for (zval *operandType : { leftType.raw(), rightType.raw() }) {
+				if (hasConstantOperand) break;
+				if (UNEXPECTED(Z_TYPE_P(operandType) != IS_OBJECT)) {
+					zend_throw_error(NULL, "Call to a member function getFiniteTypes() on %s", zend_zval_value_name(operandType));
+					return zv::Val();
+				}
+				zv::Val finite = pt_type_call(Z_OBJ_P(operandType), PT_LC("getfinitetypes"), 0, NULL);
+				if (UNEXPECTED(finite.isUndef())) return zv::Val();
+				hasConstantOperand = Z_TYPE_P(finite.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(finite.raw())) == 1;
+			}
+			if (hasConstantOperand) return specifiedTypes;
 		}
-		zv::Val rightFinite = pt_type_call(Z_OBJ_P(rightType.raw()), PT_LC("getfinitetypes"), 0, NULL);
-		if (UNEXPECTED(rightFinite.isUndef())) return zv::Val();
-		if (Z_TYPE_P(rightFinite.raw()) == IS_ARRAY && zend_hash_num_elements(Z_ARRVAL_P(rightFinite.raw())) == 1) return specifiedTypes;
 
 		zend_string *exprKey = pt_expr_printer_print(OBJ_PROP_NUM(self, slots::exprPrinter), Z_OBJ_P(expr));
 		if (UNEXPECTED(exprKey == NULL)) return zv::Val();
@@ -929,12 +945,37 @@ public:
 		return pt_specified_types_union_with(Z_OBJ_P(specifiedTypes.raw()), factTypes.raw());
 	}
 
+	/* Mirrors isRepeatable(); -1 = pending exception */
+	static int isRepeatable(zval *impurePoints)
+	{
+		if (Z_TYPE_P(impurePoints) != IS_ARRAY) return 0;
+		for (auto entry : zv::ArrRef(impurePoints)) {
+			zv::Val hold;
+			zval *identifier = pt_impure_point_identifier(entry.value().deref().raw(), hold);
+			if (UNEXPECTED(identifier == NULL)) return -1;
+			if (Z_TYPE_P(identifier) != IS_STRING || !zend_string_equals_literal(Z_STR_P(identifier), "superglobal")) return 0;
+		}
+		return 1;
+	}
+
 	/* Mirrors isRelationalComparison(); -1 = pending exception */
 	static int isRelationalComparison(zval *expr)
 	{
 		int kind = kindOf(expr);
 		if (UNEXPECTED(kind < 0)) return -1;
 		return kind <= KIND_NOT_IDENTICAL ? 1 : 0;
+	}
+
+	/* Mirrors isUndecidedComparison(); -1 = pending exception */
+	static int isUndecidedComparison(zval *expr, zval *rememberedType)
+	{
+		int relational = isRelationalComparison(expr);
+		if (relational <= 0) return relational;
+		if (Z_OBJCE_P(rememberedType) == pt_ce_constant_boolean_type) return 0;
+		if (Z_OBJCE_P(rememberedType) == pt_ce_boolean_type) return 1;
+		zv::Val values = pt_type_call_array(Z_OBJ_P(rememberedType), PT_LC("getconstantscalarvalues"), 0, NULL);
+		if (UNEXPECTED(values.isUndef())) return -1;
+		return zend_hash_num_elements(Z_ARRVAL_P(values.raw())) != 1;
 	}
 
 	/* Mirrors getRelatableReads(): appends the reads to `reads` in the
@@ -944,6 +985,19 @@ public:
 		int isScalar = ptoh::isInstance(expr, PT_CLASS_SCALAR);
 		if (UNEXPECTED(isScalar < 0)) return -1;
 		if (isScalar) return 1;
+		int isConstFetch = ptoh::isInstance(expr, PT_CLASS_CONST_FETCH);
+		if (isConstFetch != 0) return isConstFetch;
+		int isClassConstFetch = ptoh::isInstance(expr, PT_CLASS_CLASS_CONST_FETCH);
+		if (UNEXPECTED(isClassConstFetch < 0)) return -1;
+		if (isClassConstFetch) {
+			zval *classNode = ptoh::operand(pt_boh_class_const_fetch_class, expr);
+			if (UNEXPECTED(classNode == NULL)) return -1;
+			int classIsName = ptoh::isInstance(classNode, PT_CLASS_NAME);
+			if (classIsName <= 0) return classIsName;
+			zval *constantName = ptoh::operand(pt_boh_class_const_fetch_name, expr);
+			if (UNEXPECTED(constantName == NULL)) return -1;
+			return ptoh::isInstance(constantName, PT_CLASS_IDENTIFIER);
+		}
 		int isUnaryMinus = ptoh::isInstance(expr, PT_CLASS_UNARY_MINUS);
 		if (UNEXPECTED(isUnaryMinus < 0)) return -1;
 		if (isUnaryMinus) {
@@ -2156,6 +2210,16 @@ int pt_binary_op_handler_is_relational_comparison(zval *expr)
 	return BinaryOpHandler::isRelationalComparison(expr);
 }
 
+int pt_binary_op_handler_is_undecided_comparison(zval *expr, zval *rememberedType)
+{
+	return BinaryOpHandler::isUndecidedComparison(expr, rememberedType);
+}
+
+int pt_binary_op_handler_is_repeatable(zval *impurePoints)
+{
+	return BinaryOpHandler::isRepeatable(impurePoints);
+}
+
 zv::Val pt_binary_op_handler_get_relatable_reads(zval *expr)
 {
 	zv::Arr reads = zv::Arr::create(0);
@@ -2253,6 +2317,16 @@ PT_MINIT_REGISTRATION(pt_register_binary_op_handler)
 		PT_RETURN_VAL(BinaryOpHandler(Z_OBJ_P(ZEND_THIS)).rememberRelationalFact(zv::Val::copyOf(zv::Ref(specifiedTypes)), expr, leftResult, rightResult, context, nativeTypesPromoted));
 	});
 
+	cls.method(sigs::isRepeatable, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *impurePoints;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_ARRAY(impurePoints)
+		ZEND_PARSE_PARAMETERS_END();
+		int repeatable = BinaryOpHandler::isRepeatable(impurePoints);
+		if (UNEXPECTED(repeatable < 0)) RETURN_THROWS();
+		RETURN_BOOL(repeatable != 0);
+	});
+
 	cls.method(sigs::isRelationalComparison, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr;
 		ZEND_PARSE_PARAMETERS_START(1, 1)
@@ -2261,6 +2335,17 @@ PT_MINIT_REGISTRATION(pt_register_binary_op_handler)
 		int relational = BinaryOpHandler::isRelationalComparison(expr);
 		if (UNEXPECTED(relational < 0)) RETURN_THROWS();
 		RETURN_BOOL(relational != 0);
+	});
+
+	cls.method(sigs::isUndecidedComparison, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *expr, *rememberedType;
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT(expr)
+			Z_PARAM_OBJECT(rememberedType)
+		ZEND_PARSE_PARAMETERS_END();
+		int undecided = BinaryOpHandler::isUndecidedComparison(expr, rememberedType);
+		if (UNEXPECTED(undecided < 0)) RETURN_THROWS();
+		RETURN_BOOL(undecided != 0);
 	});
 
 	cls.method(sigs::getRelatableReads, [](INTERNAL_FUNCTION_PARAMETERS) {

@@ -712,6 +712,14 @@ $sfSyntheticExprs = [
 	// tracked method call on $a (invalidateMethodsOnExpression() drops that)
 	[new \PhpParser\Node\Expr\StaticPropertyFetch(new \PhpParser\Node\Name('Holder'), 'shared'), \PHPStan\Type\IntegerType::class, [], true],
 	[new \PhpParser\Node\Expr\MethodCall(new \PhpParser\Node\Expr\Variable('a'), 'm'), \PHPStan\Type\StringType::class, [], true],
+	// questions about what $a holds, dropped with it, and which object it is, kept
+	[new \PhpParser\Node\Expr\BinaryOp\Equal(new \PhpParser\Node\Expr\Variable('a'), new \PhpParser\Node\Expr\Variable('m')), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\BinaryOp\Identical(new \PhpParser\Node\Expr\Variable('m'), new \PhpParser\Node\Expr\Variable('a')), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name('f'), [new \PhpParser\Node\Arg(new \PhpParser\Node\Expr\Cast\String_(new \PhpParser\Node\Expr\Variable('a')))]), \PHPStan\Type\BooleanType::class, [], true],
+	// questions about the array holding $arr[0], dropped with it when they look at the objects in it
+	[new \PhpParser\Node\Expr\BinaryOp\Equal(new \PhpParser\Node\Expr\Variable('arr'), new \PhpParser\Node\Expr\Variable('m')), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name\FullyQualified('In_Array'), [new \PhpParser\Node\Arg(new \PhpParser\Node\Expr\Variable('m')), new \PhpParser\Node\Arg(new \PhpParser\Node\Expr\Variable('arr'))]), \PHPStan\Type\BooleanType::class, [], true],
+	[new \PhpParser\Node\Expr\FuncCall(new \PhpParser\Node\Name('count'), [new \PhpParser\Node\Arg(new \PhpParser\Node\Expr\Variable('arr'))]), \PHPStan\Type\IntegerType::class, [], true],
 ];
 $sfNativeOnlyExpr = new \PhpParser\Node\Expr\Variable('nativeOnly');
 $sfSyntheticTables = static function (string $side) use ($sfHarness, $sfSyntheticExprs, $sfNativeOnlyExpr): array {
@@ -1769,6 +1777,9 @@ foreach ($sfScopes as $sfId => [$sfWalkScope, $sfExprs, $sfStorage]) {
 				'invalidateExpression(var, more characters)' => static fn () => $scope->invalidateExpression($thisVar, true),
 				'invalidateExpression(var, keep property fetches)' => static fn () => $scope->invalidateExpression($thisVar, false, null, true),
 				'invalidateExpression(property)' => static fn () => $scope->invalidateExpression($propFetch),
+				'invalidateExpression(object in array, more characters)' => static fn () => $scope->invalidateExpression(new \PhpParser\Node\Expr\ArrayDimFetch(new \PhpParser\Node\Expr\Variable('arr'), new \PhpParser\Node\Scalar\Int_(0)), true),
+				'invalidateProperty(property of tracked receiver)' => static fn () => $scope->invalidateProperty($trackedReceiverPropFetch),
+				'invalidateProperty(property of object in array)' => static fn () => $scope->invalidateProperty(new \PhpParser\Node\Expr\PropertyFetch(new \PhpParser\Node\Expr\ArrayDimFetch(new \PhpParser\Node\Expr\Variable('arr'), new \PhpParser\Node\Scalar\Int_(0)), 'p')),
 				'invalidateExpression(property, invalidating class)' => static fn () => $scope->invalidateExpression($propFetch, false, $sfHolderReflection),
 				'invalidateExpression(var, other literal offset written)' => static fn () => $scope->invalidateExpression($iteratee, writtenArrayKey: $type(\PHPStan\Type\Constant\ConstantIntegerType::class, 1)),
 				'invalidateExpression(var, same literal offset written)' => static fn () => $scope->invalidateExpression($iteratee, writtenArrayKey: $type(\PHPStan\Type\Constant\ConstantIntegerType::class, 0)),

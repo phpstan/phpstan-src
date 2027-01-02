@@ -1,8 +1,8 @@
 <?php // lint >= 8.0
 
 /*
- * instructions: 3.192B
- * cycles: 4.415B
+ * instructions: 3.921B
+ * cycles: 5.303B
  * memory: 69.14MiB
  */
 

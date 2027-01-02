@@ -309,7 +309,9 @@ private:
 		} else {
 			bool isPropertyFetch = ptsh::isInstanceOf(var, PT_CLASS_PROPERTY_FETCH, error);
 			if (UNEXPECTED(error)) return false;
-			zv::Val invalidated = pt_mutating_scope_invalidate_expression(Z_OBJ_P(state.scope.raw()), var, false, NULL, false);
+			zv::Val invalidated = isPropertyFetch
+				? pt_mutating_scope_invalidate_property(Z_OBJ_P(state.scope.raw()), var)
+				: pt_mutating_scope_invalidate_expression(Z_OBJ_P(state.scope.raw()), var, false, NULL, false);
 			if (UNEXPECTED(invalidated.isUndef())) return false;
 			state.scope = std::move(invalidated);
 			if (isPropertyFetch) {

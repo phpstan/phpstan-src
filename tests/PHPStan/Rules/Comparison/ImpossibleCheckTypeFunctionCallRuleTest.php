@@ -516,7 +516,16 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 
 	public function testBug14705(): void
 	{
-		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-14705.php'], []);
+		$this->analyse([__DIR__ . '/../../Analyser/nsrt/bug-14705.php'], [
+			[
+				'Call to function array_key_exists() with \'name\'|\'owners\' and array{name: string, owners: array<int, string>} will always evaluate to true.',
+				144,
+			],
+			[
+				'Call to function array_key_exists() with \'name\'|\'owners\' and array{name: string, owners: array<int, string>} will always evaluate to true.',
+				145,
+			],
+		]);
 	}
 
 	#[RequiresPhp('>= 8.0.0')]
@@ -1262,6 +1271,10 @@ class ImpossibleCheckTypeFunctionCallRuleTest extends RuleTestCase
 			[
 				'Call to function method_exists() with Bug6211\Hell and \'test\' will always evaluate to true.',
 				107,
+			],
+			[
+				'Call to function property_exists() with Bug6211\Baz and \'magicProp\' will always evaluate to true.',
+				114,
 			],
 			[
 				'Call to function property_exists() with Bug6211\Baz and \'realProp\' will always evaluate to true.',

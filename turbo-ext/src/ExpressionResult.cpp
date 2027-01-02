@@ -648,9 +648,7 @@ public:
 		}
 
 		if (instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
-		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
-		if (UNEXPECTED(has < 0)) return -1;
-		return has == PT_TRI_YES ? 1 : 0;
+		return isAnsweredByTrackedType(scope);
 	}
 
 	/* Mirrors askScopeVariableStateMatches(); -1 = pending exception, else 0/1. */
@@ -1152,9 +1150,23 @@ private:
 		if (UNEXPECTED(variableCe == NULL || closureCe == NULL || arrowFunctionCe == NULL)) return -1;
 		zend_object *expr = Z_OBJ_P(slot(slots::expr));
 		if (instanceof_function(expr->ce, variableCe) || instanceof_function(expr->ce, closureCe) || instanceof_function(expr->ce, arrowFunctionCe)) return 0;
+		return isAnsweredByTrackedType(scope);
+	}
+
+	/* Mirrors isAnsweredByTrackedType(); -1 = pending exception, else 0/1. */
+	[[nodiscard]] zend_long isAnsweredByTrackedType(zval *scope) const
+	{
 		zend_long has = scopeHasExpressionType(scope, slot(slots::expr));
 		if (UNEXPECTED(has < 0)) return -1;
-		return has == PT_TRI_YES ? 1 : 0;
+		if (has != PT_TRI_YES) return 0;
+		int relational = pt_binary_op_handler_is_relational_comparison(slot(slots::expr));
+		if (UNEXPECTED(relational < 0)) return -1;
+		if (!relational) return 1;
+		zv::Val type = scopeGetTrackedExpressionType(scope, slot(slots::expr));
+		if (UNEXPECTED(type.isUndef())) return -1;
+		int undecided = pt_binary_op_handler_is_undecided_comparison(slot(slots::expr), type.raw());
+		if (UNEXPECTED(undecided < 0)) return -1;
+		return undecided ? 0 : 1;
 	}
 
 	/* Mirrors hasOwnLazyResolution(). */

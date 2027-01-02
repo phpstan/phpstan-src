@@ -22,6 +22,7 @@ use PHPStan\Analyser\ExprHandler\Helper\CountNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\DefaultNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\IdenticalNarrowingHelper;
 use PHPStan\Analyser\ExprHandler\Helper\ImplicitToStringCallHelper;
+use PHPStan\Analyser\ImpurePoint;
 use PHPStan\Analyser\InternalThrowPoint;
 use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
@@ -47,6 +48,7 @@ use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
+use PHPStan\Type\NeverType;
 use PHPStan\Type\ObjectType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -812,8 +814,13 @@ final class BinaryOpHandler implements ExprHandler
 	 * in the scope. When an operand narrows later, MutatingScope::applySpecifiedTypes()
 	 * specifies the comparison again on the narrowed scope, so the other
 	 * operand narrows with the same rules as when the comparison is written
-	 * after the narrowing. An operand with a constant value relates to nothing -
-	 * its own narrowing is all there is.
+	 * after the narrowing.
+	 *
+	 * An operand with a constant value relates to nothing, but the types of the
+	 * other operand often cannot tell the verdicts apart: `$s == 'a'` leaves a
+	 * string either way. The verdict does, when the same comparison is asked
+	 * again. Strict comparisons and those of integers narrow well enough
+	 * without it.
 	 */
 	private function rememberRelationalFact(SpecifiedTypes $specifiedTypes, BinaryOp $expr, ExpressionResult $leftResult, ExpressionResult $rightResult, TypeSpecifierContext $context, bool $nativeTypesPromoted): SpecifiedTypes
 	{
@@ -828,23 +835,52 @@ final class BinaryOpHandler implements ExprHandler
 		if ($expr instanceof BinaryOp\Greater || $expr instanceof BinaryOp\GreaterOrEqual) {
 			return $specifiedTypes;
 		}
-		if ($leftResult->getImpurePoints() !== [] || $rightResult->getImpurePoints() !== []) {
+		if (!self::isRepeatable($leftResult->getImpurePoints()) || !self::isRepeatable($rightResult->getImpurePoints())) {
 			return $specifiedTypes;
 		}
 		$leftReads = self::getRelatableReads($expr->left);
 		$rightReads = self::getRelatableReads($expr->right);
-		if ($leftReads === null || $leftReads === [] || $rightReads === null || $rightReads === []) {
+		if ($leftReads === null || $rightReads === null) {
+			return $specifiedTypes;
+		}
+		$hasConstantOperand = $leftReads === [] || $rightReads === [];
+		$isStrict = $expr instanceof BinaryOp\Identical || $expr instanceof BinaryOp\NotIdentical;
+		if ($hasConstantOperand && ($isStrict || $leftReads === $rightReads)) {
 			return $specifiedTypes;
 		}
 		$leftType = $nativeTypesPromoted ? $leftResult->getNativeType() : $leftResult->getType();
 		$rightType = $nativeTypesPromoted ? $rightResult->getNativeType() : $rightResult->getType();
-		if (count($leftType->getFiniteTypes()) === 1 || count($rightType->getFiniteTypes()) === 1) {
+		if ($leftType instanceof NeverType || $rightType instanceof NeverType) {
+			return $specifiedTypes;
+		}
+		if (
+			($isStrict || ($leftType->isInteger()->yes() && $rightType->isInteger()->yes()))
+			&& ($hasConstantOperand || count($leftType->getFiniteTypes()) === 1 || count($rightType->getFiniteTypes()) === 1)
+		) {
 			return $specifiedTypes;
 		}
 
 		return $specifiedTypes->unionWith(new SpecifiedTypes([
 			$this->exprPrinter->printExpr($expr) => [$expr, new ConstantBooleanType($context->true())],
 		], []));
+	}
+
+	/**
+	 * Whether evaluating an operand with these impure points again gives the
+	 * same value. Reading a superglobal does until an impure call forgets it
+	 * (VolatileExpressionHelper::invalidateSuperglobals()).
+	 *
+	 * @param ImpurePoint[] $impurePoints
+	 */
+	public static function isRepeatable(array $impurePoints): bool
+	{
+		foreach ($impurePoints as $impurePoint) {
+			if ($impurePoint->getIdentifier() !== 'superglobal') {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/** @phpstan-assert-if-true BinaryOp\Identical|BinaryOp\NotIdentical|BinaryOp\Equal|BinaryOp\NotEqual|BinaryOp\Smaller|BinaryOp\SmallerOrEqual|BinaryOp\Greater|BinaryOp\GreaterOrEqual $expr */
@@ -861,19 +897,30 @@ final class BinaryOpHandler implements ExprHandler
 	}
 
 	/**
+	 * Whether the type remembered for an expression is a comparison that was
+	 * true in one of the merged branches and false in the other. It says less
+	 * than the operands do, which might have been narrowed since the merge.
+	 */
+	public static function isUndecidedComparison(Expr $expr, Type $rememberedType): bool
+	{
+		return self::isRelationalComparison($expr) && count($rememberedType->getConstantScalarValues()) !== 1;
+	}
+
+	/**
 	 * The variables, property and offset fetches and function calls an operand
 	 * built from those, arithmetic and scalars reads, or null for any other
 	 * operand. Assigning a read forgets a verdict containing it; the caller
-	 * checks that evaluating the operand is pure. A method call is left out: a
-	 * write to its object forgets the call's own entry, not a comparison
-	 * containing it (ScopeOps::invalidateMethodsOnExpression()).
+	 * checks that evaluating the operand is pure. Method calls are left out.
 	 *
 	 * @return list<Expr>|null
 	 */
 	public static function getRelatableReads(Expr $expr): ?array
 	{
-		if ($expr instanceof Node\Scalar) {
+		if ($expr instanceof Node\Scalar || $expr instanceof Expr\ConstFetch) {
 			return [];
+		}
+		if ($expr instanceof Expr\ClassConstFetch) {
+			return $expr->class instanceof Name && $expr->name instanceof Node\Identifier ? [] : null;
 		}
 		if ($expr instanceof Expr\UnaryMinus || $expr instanceof Expr\UnaryPlus) {
 			return self::getRelatableReads($expr->expr);

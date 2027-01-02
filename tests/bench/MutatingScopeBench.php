@@ -100,7 +100,7 @@ final class MutatingScopeBench
 	}
 
 	#[DataProvider(method: 'keepVoidExprs')]
-	#[ExpectedFor(dataSet: 'func-call', instructions: '377.0K', cycles: '1.247M', memory: '15.49KiB')]
+	#[ExpectedFor(dataSet: 'func-call', instructions: '384.7K', cycles: '1.283M', memory: '15.49KiB')]
 	#[ExpectedFor(dataSet: 'variable', instructions: '7.615K', cycles: '55.59K', memory: '128B')]
 	public function benchGetKeepVoidType(string $expr): Type
 	{
@@ -110,7 +110,7 @@ final class MutatingScopeBench
 	/**
 	 * A function without a dynamic return type extension: the extensions for it are remembered (#4644).
 	 */
-	#[Expected(instructions: '360.9K', cycles: '1.197M', memory: '15.49KiB')]
+	#[Expected(instructions: '368.5K', cycles: '1.231M', memory: '15.49KiB')]
 	public function benchGetTypeOfFuncCall(): Type
 	{
 		return $this->scope()->getType(self::funcCall('ucfirst'));
@@ -169,7 +169,7 @@ final class MutatingScopeBench
 	/**
 	 * Invalidates the method calls on $this without searching each tracked expression (#4692).
 	 */
-	#[Expected(instructions: '502.0K', cycles: '835.7K', memory: '34.66KiB')]
+	#[Expected(instructions: '515.2K', cycles: '861.4K', memory: '34.66KiB')]
 	public function benchAssignPropertyFetch(): MutatingScope
 	{
 		return $this->scope()->assignExpression(self::propertyFetch(0), new IntegerType(), new IntegerType());

@@ -371,6 +371,26 @@ class ImpossibleCheckTypeMethodCallRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testRepeatedAssertion(): void
+	{
+		$this->treatPhpDocTypesAsCertain = true;
+		$this->analyse([__DIR__ . '/data/repeated-assertion.php'], [
+			[
+				'Call to method PHPStan\Tests\AssertionClass::assertArray() with array<mixed, mixed> will always evaluate to true.',
+				14,
+			],
+			[
+				'Call to method PHPStan\Tests\AssertionClass::assertArray() with array will always evaluate to true.',
+				20,
+			],
+			[
+				'Call to method PHPStan\Tests\AssertionClass::assertArray() with array<int> will always evaluate to true.',
+				21,
+				'Because the type is coming from a PHPDoc, you can turn off this check by setting <fg=cyan>treatPhpDocTypesAsCertain: false</> in your <fg=cyan>%configurationFile%</>.',
+			],
+		]);
+	}
+
 	public static function getAdditionalConfigFiles(): array
 	{
 		return [

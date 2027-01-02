@@ -11,6 +11,7 @@ use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Name;
 use PhpParser\NodeFinder;
+use PHPStan\Analyser\ExprHandler\BinaryOpHandler;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\ObjectAliasExpr;
 use PHPStan\Node\Printer\ExprPrinter;
@@ -34,6 +35,7 @@ use function array_filter;
 use function array_key_exists;
 use function array_key_first;
 use function array_keys;
+use function array_map;
 use function array_slice;
 use function count;
 use function get_class;
@@ -61,6 +63,8 @@ final class ScopeOps
 	// synthesized Variable child on purpose - reassigning the variable must
 	// invalidate them through containment - so they can never be listed here.
 	private const COMPOSITIONAL_VIRTUAL_KEY_PREFIXES = ['__phpstanForeachValueByRef(', '__phpstanIntertwinedVariableByReference(', '__phpstanObjectAlias(', '__phpstanOffsetWriteBase(', '__phpstanPropertyInitialization(', '__phpstanRemembered('];
+
+	private const LOOSELY_COMPARING_FUNCTIONS = ['in_array', 'array_search'];
 
 	/**
 	 * Mirrors MutatingScope::getNodeKey().
@@ -106,7 +110,8 @@ final class ScopeOps
 	/**
 	 * The tracked-expression fast path of MutatingScope::resolveType(): for
 	 * non-Variable/Closure/ArrowFunction nodes whose expressionTypes entry has
-	 * certainty Yes, returns the tracked type; null otherwise.
+	 * certainty Yes and is not an undecided comparison, returns the tracked type;
+	 * null otherwise.
 	 */
 	public static function expressionTypeByKey(MutatingScope $scope, Expr $node, string $exprString): ?Type
 	{
@@ -123,7 +128,9 @@ final class ScopeOps
 			return null;
 		}
 
-		return $holder->getType();
+		$type = $holder->getType();
+
+		return BinaryOpHandler::isUndecidedComparison($node, $type) ? null : $type;
 	}
 
 	/**
@@ -512,31 +519,33 @@ final class ScopeOps
 				continue;
 			}
 
-			// The set difference between the branch types is the part of our type
-			// the other branch cannot produce: observing it later proves this
-			// branch was taken, even when the full branch types overlap - so a
-			// representable remainder makes a sound guard where the full type
-			// would not (the full our-branch type may even equal the merged
-			// type). When the subtraction is not representable, createGuardType()
-			// keeps our full type and the merged-type comparison below restores
-			// the long-standing behavior for such guards.
+			// The part of our type the other branch cannot produce: observing it
+			// later proves this branch was taken, even when the full branch types
+			// overlap.
 			$remainder = self::createGuardType($holder->getType(), $theirHolder->getType());
 			if ($remainder instanceof NeverType) {
 				continue;
+			}
+			$guardIsSuperTypeOfTheirExpr = $remainder->isSuperTypeOf($theirHolder->getType());
+			$guardIsSuperTypeOfTheirExprCache[$exprString] = $guardIsSuperTypeOfTheirExpr;
+			if (
+				!$guardIsSuperTypeOfTheirExpr->no()
+				// an object of both classes is possible, but not what the branches tell apart
+				&& !($remainder->isObject()->yes() && $remainder->equals($holder->getType()))
+			) {
+				$provingRemainder = self::withoutOverlappingMembers($remainder, $theirHolder->getType());
+				if ($provingRemainder instanceof NeverType) {
+					continue;
+				}
+				if ($provingRemainder !== $remainder) {
+					$remainder = $provingRemainder;
+					unset($guardIsSuperTypeOfTheirExprCache[$exprString]);
+				}
 			}
 			if ($mergedExpressionTypes[$exprString]->getType()->equals($remainder)) {
 				// matching this guard later would not discriminate the branches -
 				// the merged scope already guarantees it
 				continue;
-			}
-			if ($remainder !== $holder->getType() && !$remainder->equals($holder->getType())) {
-				// the subtraction may take away only some of the values the other
-				// branch produces: string|null without non-empty-string|null is
-				// string, and seeing a string proves nothing
-				$guardIsSuperTypeOfTheirExprCache[$exprString] = $remainder->isSuperTypeOf($theirHolder->getType());
-				if (!$guardIsSuperTypeOfTheirExprCache[$exprString]->no()) {
-					continue;
-				}
 			}
 
 			$typeGuards[$exprString] = $remainder === $holder->getType()
@@ -700,10 +709,46 @@ final class ScopeOps
 	}
 
 	/**
+	 * The members of a guard type the other branch cannot produce. What
+	 * createGuardType() could not subtract is still there: string|null without
+	 * non-empty-string is string|null, and only the null proves anything.
+	 * Constant arrays are settled by createGuardType().
+	 */
+	private static function withoutOverlappingMembers(Type $guardType, Type $theirType): Type
+	{
+		if (!$guardType instanceof UnionType || $guardType instanceof TemplateType) {
+			return $guardType->isConstantArray()->yes() ? $guardType : new NeverType();
+		}
+
+		$members = $guardType->getTypes();
+		$theirMembers = $theirType instanceof UnionType && !$theirType instanceof TemplateType ? $theirType->getTypes() : [$theirType];
+		$provingMembers = [];
+		foreach ($members as $member) {
+			if (!$member->isConstantArray()->yes()) {
+				foreach ($theirMembers as $theirMember) {
+					if (!TypeCombinator::intersect($member, $theirMember) instanceof NeverType) {
+						continue 2;
+					}
+				}
+			}
+			$provingMembers[] = $member;
+		}
+		if (count($provingMembers) === count($members)) {
+			return $guardType;
+		}
+		if ($provingMembers === []) {
+			return new NeverType();
+		}
+
+		return count($provingMembers) === 1 ? $provingMembers[0] : new UnionType($provingMembers);
+	}
+
+	/**
 	 * The scan of MutatingScope::invalidateMethodsOnExpression(): drops tracked
-	 * expressions that read a method call on the invalidated key, and the conditional
+	 * expressions that read the state of the object in the invalidated key, and the conditional
 	 * expressions about them or conditioned on them, or returns null when nothing changed.
 	 *
+	 * @param list<string> $containerStrings keys of the values the invalidated object is held in, innermost first
 	 * @param array<string, ExpressionTypeHolder> $expressionTypes
 	 * @param array<string, ExpressionTypeHolder> $nativeExpressionTypes
 	 * @param array<string, ConditionalExpressionHolder[]> $conditionalExpressions
@@ -712,6 +757,7 @@ final class ScopeOps
 	public static function invalidateMethodsOnExpression(
 		ExprPrinter $exprPrinter,
 		string $exprStringToInvalidate,
+		array $containerStrings,
 		array $expressionTypes,
 		array $nativeExpressionTypes,
 		array $conditionalExpressions,
@@ -719,10 +765,12 @@ final class ScopeOps
 	{
 		$invalidated = false;
 
-		// Same compositional-key shortcut as in invalidateExpressionEntries(): a method
-		// call's key embeds its receiver's key verbatim, so when the invalidated key
-		// does not occur in the entry's key, the receiver cannot match and the entry
-		// can be kept without re-printing the receiver.
+		// Same compositional-key shortcut as in invalidateExpressionEntries(): the key of
+		// an expression embeds the keys of its receiver and operands verbatim, so when the
+		// invalidated key does not occur in the entry's key, none of them can match and
+		// the entry can be kept without printing them again. The key of the outermost
+		// container is part of the keys of everything it holds.
+		$sharedString = $containerStrings === [] ? $exprStringToInvalidate : $containerStrings[count($containerStrings) - 1];
 		$canUseKeyPrefilter = !self::keyMayHideSubExpressions($exprStringToInvalidate)
 			&& !str_contains($exprStringToInvalidate, '/*');
 
@@ -730,12 +778,12 @@ final class ScopeOps
 			$exprString = (string) $exprString; // @phpstan-ignore cast.useless
 			if (
 				$canUseKeyPrefilter
-				&& !str_contains($exprString, $exprStringToInvalidate)
+				&& !str_contains($exprString, $sharedString)
 				&& !self::keyMayHideSubExpressions($exprString)
 			) {
 				continue;
 			}
-			if (!self::readsMethodCallOn($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate)) {
+			if (!self::readsStateOf($exprTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings)) {
 				continue;
 			}
 
@@ -750,19 +798,19 @@ final class ScopeOps
 				$key = (string) $key;
 				if (
 					$canUseKeyPrefilter
-					&& !str_contains($conditionalExprString, $exprStringToInvalidate)
-					&& !str_contains($key, $exprStringToInvalidate)
+					&& !str_contains($conditionalExprString, $sharedString)
+					&& !str_contains($key, $sharedString)
 					&& !self::keyMayHideSubExpressions($conditionalExprString)
 					&& !self::keyMayHideSubExpressions($key)
 				) {
 					continue;
 				}
-				$drop = self::readsMethodCallOn($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate);
+				$drop = self::readsStateOf($holder->getTypeHolder()->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings);
 				foreach ($holder->getConditionExpressionTypeHolders() as $conditionTypeHolder) {
 					if ($drop) {
 						break;
 					}
-					$drop = self::readsMethodCallOn($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate);
+					$drop = self::readsStateOf($conditionTypeHolder->getExpr(), $exprPrinter, $exprStringToInvalidate, $containerStrings);
 				}
 				if (!$drop) {
 					continue;
@@ -784,10 +832,16 @@ final class ScopeOps
 	}
 
 	/**
-	 * Whether the expression is a method call on the invalidated receiver, or a fetch
-	 * or call on what such a call returned - like '$cache->current()->result'.
+	 * Whether the value of the expression depends on what the invalidated object
+	 * holds: a method call on it, a fetch or call on what such a call returned -
+	 * like '$cache->current()->result' - or a comparison, function call or cast
+	 * that is given the object. Strict comparisons only ask which object it is.
+	 * Loose ones, also those of in_array(), compare what a value holds as well.
+	 * Other functions, such as count(), are not assumed to look that far.
+	 *
+	 * @param list<string> $containerStrings
 	 */
-	private static function readsMethodCallOn(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate): bool
+	private static function readsStateOf(Expr $expr, ExprPrinter $exprPrinter, string $exprStringToInvalidate, array $containerStrings): bool
 	{
 		while (
 			$expr instanceof MethodCall
@@ -800,6 +854,31 @@ final class ScopeOps
 				return true;
 			}
 			$expr = $expr->var;
+		}
+
+		if ($expr instanceof Expr\BinaryOp) {
+			$operands = [$expr->left, $expr->right];
+		} elseif ($expr instanceof Expr\Cast) {
+			$operands = [$expr->expr];
+		} elseif ($expr instanceof Expr\FuncCall && !$expr->isPartialFunctionApplication()) {
+			$operands = array_map(static fn (Node\Arg $arg): Expr => $arg->value, $expr->getArgs());
+		} else {
+			return false;
+		}
+
+		$isStrictComparison = $expr instanceof Expr\BinaryOp\Identical || $expr instanceof Expr\BinaryOp\NotIdentical;
+		$readsHeldObjects = !$expr instanceof Expr\FuncCall
+			|| ($expr->name instanceof Name && in_array($expr->name->toLowerString(), self::LOOSELY_COMPARING_FUNCTIONS, true));
+		foreach ($operands as $operand) {
+			if (!$isStrictComparison) {
+				$operandString = self::nodeKey($operand, $exprPrinter);
+				if ($operandString === $exprStringToInvalidate || ($readsHeldObjects && in_array($operandString, $containerStrings, true))) {
+					return true;
+				}
+			}
+			if (self::readsStateOf($operand, $exprPrinter, $exprStringToInvalidate, $containerStrings)) {
+				return true;
+			}
 		}
 
 		return false;

@@ -17,6 +17,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\ParametersAcceptorSelector;
 use PHPStan\Reflection\ReflectionProvider;
+use PHPStan\Reflection\SideEffects;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
 use PHPStan\Type\Constant\ConstantArrayType;
@@ -393,7 +394,7 @@ final class ImpossibleCheckTypeHelper
 
 		$rootExpr = $specifiedTypes->getRootExpr();
 		if ($rootExpr !== null) {
-			if (self::isSpecified($typeSpecifierScope, $node, $rootExpr)) {
+			if ($this->isSpecified($typeSpecifierScope, $node, $rootExpr)) {
 				return null;
 			}
 
@@ -436,7 +437,7 @@ final class ImpossibleCheckTypeHelper
 				continue;
 			}
 
-			if (self::isSpecified($typeSpecifierScope, $node, $sureType[0])) {
+			if ($this->isSpecified($typeSpecifierScope, $node, $sureType[0])) {
 				$results[] = TrinaryLogic::createMaybe();
 				continue;
 			}
@@ -473,7 +474,7 @@ final class ImpossibleCheckTypeHelper
 				continue;
 			}
 
-			if (self::isSpecified($typeSpecifierScope, $node, $sureNotType[0])) {
+			if ($this->isSpecified($typeSpecifierScope, $node, $sureNotType[0])) {
 				$results[] = TrinaryLogic::createMaybe();
 				continue;
 			}
@@ -507,7 +508,7 @@ final class ImpossibleCheckTypeHelper
 		return $result->maybe() ? null : $result->yes();
 	}
 
-	private static function isSpecified(Scope $scope, Expr $node, Expr $expr): bool
+	private function isSpecified(Scope $scope, Expr $node, Expr $expr): bool
 	{
 		if ($expr === $node) {
 			return true;
@@ -518,18 +519,32 @@ final class ImpossibleCheckTypeHelper
 		}
 
 		if ($expr instanceof Expr\BooleanNot) {
-			return self::isSpecified($scope, $node, $expr->expr);
+			return $this->isSpecified($scope, $node, $expr->expr);
 		}
 
 		if ($expr instanceof Expr\BinaryOp) {
-			return self::isSpecified($scope, $node, $expr->left) || self::isSpecified($scope, $node, $expr->right);
+			return $this->isSpecified($scope, $node, $expr->left) || $this->isSpecified($scope, $node, $expr->right);
 		}
 
-		return (
+		return !$this->isRepeatableCondition($scope, $expr) && (
 			$node instanceof FuncCall
 			|| $node instanceof MethodCall
 			|| $node instanceof Expr\StaticCall
 		) && $scope->hasExpressionType($expr)->yes();
+	}
+
+	/**
+	 * What the scope remembers about a call used as a condition answers the
+	 * check that asks it again, unless its result can change in between, like
+	 * the one of is_file().
+	 */
+	private function isRepeatableCondition(Scope $scope, Expr $expr): bool
+	{
+		return $expr instanceof FuncCall
+			&& $expr->name instanceof Node\Name
+			&& $this->reflectionProvider->hasFunction($expr->name, $scope)
+			&& $this->reflectionProvider->getFunction($expr->name, $scope)->getSideEffects()->has(SideEffects::READS_GLOBAL)->no()
+			&& $scope->getType($expr)->isBoolean()->yes();
 	}
 
 	/**

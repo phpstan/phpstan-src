@@ -338,7 +338,7 @@ class IfConstantConditionRuleTest extends RuleTestCase
 				107,
 			],
 			[
-				'If condition is always true.',
+				'Call to function property_exists() with Bug6211\Baz and \'magicProp\' will always evaluate to true.',
 				114,
 			],
 			[

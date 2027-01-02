@@ -1103,7 +1103,12 @@ final class FuncCallHandler implements ExprHandler
 							continue;
 						}
 
-						return $extension->specifyTypes($functionReflection, $normalizedExpr, $scope, $context);
+						$specifiedTypes = $extension->specifyTypes($functionReflection, $normalizedExpr, $scope, $context);
+						$conditionalReturnTypes = count($args) > 0 && $resolvedParametersAcceptor !== null
+							? $this->defaultNarrowingHelper->specifyTypesFromConditionalReturnType($context, $expr, $resolvedParametersAcceptor, $scope)
+							: null;
+
+						return $this->rememberCall($scope, $expr, $nameResult, $context, $callSideEffects, $argsResult, $specifiedTypes, $conditionalReturnTypes);
 					}
 				} finally {
 					$popPrimedStorage();
@@ -1112,7 +1117,7 @@ final class FuncCallHandler implements ExprHandler
 				if (count($args) > 0 && $resolvedParametersAcceptor !== null) {
 					$specifiedTypes = $this->defaultNarrowingHelper->specifyTypesFromConditionalReturnType($context, $expr, $resolvedParametersAcceptor, $scope);
 					if ($specifiedTypes !== null) {
-						return $specifiedTypes;
+						return $this->rememberCall($scope, $expr, $nameResult, $context, $callSideEffects, $argsResult, $specifiedTypes, $specifiedTypes);
 					}
 				}
 
@@ -1209,6 +1214,54 @@ final class FuncCallHandler implements ExprHandler
 		}
 
 		return $this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context);
+	}
+
+	/**
+	 * Narrowing the arguments often leaves overlapping types in both branches,
+	 * like in_array() asked about an array<mixed>. The call's own result tells
+	 * them apart when the same call is asked again, as long as its arguments
+	 * read the same values then.
+	 *
+	 * @param SpecifiedTypes|null $conditionalReturnTypes what the conditional return type of the function says about the arguments
+	 */
+	private function rememberCall(MutatingScope $scope, FuncCall $expr, ?ExpressionResult $nameResult, TypeSpecifierContext $context, ?SideEffects $callSideEffects, ?ArgsResult $argsResult, SpecifiedTypes $specifiedTypes, ?SpecifiedTypes $conditionalReturnTypes): SpecifiedTypes
+	{
+		if (
+			$argsResult === null
+			|| !BinaryOpHandler::isRepeatable($argsResult->getImpurePoints())
+			|| BinaryOpHandler::getRelatableReads($expr) === null
+			|| !$this->isFuncCallNarrowable($scope, $expr, $nameResult, $callSideEffects)
+			|| ($conditionalReturnTypes !== null && self::isAnsweredByArgument($conditionalReturnTypes, $argsResult, $scope))
+		) {
+			return $specifiedTypes;
+		}
+
+		return $specifiedTypes->unionWith($this->defaultNarrowingHelper->specifyDefaultTypes($expr, $context))->setRootExpr($specifiedTypes->getRootExpr());
+	}
+
+	/**
+	 * Whether an argument has no type in common when the call returns true and
+	 * when it returns false, like the one of is_int(). Asking the call again is
+	 * answered by the argument then, and so is a call that cannot return false.
+	 * The argument of is_numeric() is a string either way.
+	 */
+	private static function isAnsweredByArgument(SpecifiedTypes $conditionalReturnTypes, ArgsResult $argsResult, MutatingScope $scope): bool
+	{
+		foreach ([$conditionalReturnTypes->getSureTypes(), $conditionalReturnTypes->getSureNotTypes()] as $types) {
+			foreach ($types as [$expr, $type]) {
+				$argResult = $argsResult->findArgResult($expr);
+				if ($argResult === null) {
+					continue;
+				}
+
+				$otherType = TypeCombinator::remove($argResult->getTypeOnScope($scope, $scope->nativeTypesPromoted), $type);
+				if (TypeCombinator::intersect($type, $otherType) instanceof NeverType) {
+					return true;
+				}
+			}
+		}
+
+		return false;
 	}
 
 	private function isFuncCallNarrowable(MutatingScope $scope, FuncCall $expr, ?ExpressionResult $nameResult, ?SideEffects $callSideEffects): bool

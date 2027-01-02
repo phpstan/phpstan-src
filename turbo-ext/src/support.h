@@ -1700,7 +1700,7 @@ zv::Val pt_scope_ops_scope_with(zval *scope, HashTable *expressionTypes, HashTab
 zv::Val pt_scope_ops_invalidate_expression_entries(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *expressionToInvalidate, bool requireMoreCharacters, zval *invalidatingClass, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions, bool keepPropertyFetches, HashTable *preservedPropertyNames = NULL, zval *writtenArrayKey = NULL);
 /* ScopeOps::getLiteralArrayKeyType(); null for a non-literal offset, UNDEF = pending exception */
 zv::Val pt_scope_ops_get_literal_array_key_type(zend_object *expr);
-zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions);
+zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *containerStrings, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions);
 zv::Val pt_scope_ops_intertwined_ref_root_variable_name(zend_object *expr);
 zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpressions, HashTable *specifiedExpressions);
 zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys);
@@ -2580,6 +2580,7 @@ zv::Val pt_mutating_scope_assign_variable(zend_object *scope, zend_string *varia
 zv::Val pt_mutating_scope_assign_expression(zend_object *scope, zend_object *expr, zval *type, zval *nativeType);
 zv::Val pt_mutating_scope_specify_expression_type(zend_object *scope, zend_object *expr, zval *type, zval *nativeType, zval *certainty);
 zv::Val pt_mutating_scope_assign_object_alias(zend_object *scope, zend_string *variableName, zval *assignedExpr, zend_long certainty = PT_TRI_YES);
+zv::Val pt_mutating_scope_invalidate_property(zend_object *scope, zval *propertyFetch);
 zv::Val pt_mutating_scope_invalidate_expression(zend_object *scope, zval *expressionToInvalidate, bool requireMoreCharacters = false, zval *invalidatingClass = NULL, bool keepPropertyFetches = false, zval *preservedPropertyNames = NULL);
 
 /* ExpressionResult.cpp — $result->withScope($scope) / getArgsResult() /
@@ -3670,7 +3671,12 @@ extern zend_class_entry *pt_ce_binary_op_handler;
 /* BinaryOpHandler::isRelationalComparison($expr): -1 = pending exception;
  * ::getRelatableReads($expr): a list or null, UNDEF = pending exception */
 int pt_binary_op_handler_is_relational_comparison(zval *expr);
+/* ::isUndecidedComparison($expr, $rememberedType); -1 = pending exception */
+int pt_binary_op_handler_is_undecided_comparison(zval *expr, zval *rememberedType);
 zv::Val pt_binary_op_handler_get_relatable_reads(zval *expr);
+/* PHPStan\Analyser\ExprHandler\BinaryOpHandler::isRepeatable($impurePoints),
+ * -1 = pending exception */
+int pt_binary_op_handler_is_repeatable(zval *impurePoints);
 
 /* }}} */
 

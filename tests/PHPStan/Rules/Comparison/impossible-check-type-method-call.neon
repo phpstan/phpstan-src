@@ -10,6 +10,10 @@ services:
 		tags:
 			- phpstan.typeSpecifier.methodTypeSpecifyingExtension
 	-
+		class: PHPStan\Rules\Comparison\AssertArray
+		tags:
+			- phpstan.typeSpecifier.methodTypeSpecifyingExtension
+	-
 		class: PHPStan\Rules\Comparison\FooIsSame
 		tags:
 			- phpstan.typeSpecifier.methodTypeSpecifyingExtension

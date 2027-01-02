@@ -167,33 +167,34 @@ inline constexpr char strings[] =
 	"projectsVoidToNull\0" /* 1387 */
 	"getKeepVoidType\0" /* 1406 */
 	"hasTrackedExpressionType\0" /* 1422 */
-	"canResolveOwnType\0" /* 1447 */
-	"hasOwnLazyResolution\0" /* 1465 */
-	"context\0" /* 1486 */
-	"PHPStan\\Analyser\\TypeSpecifierContext\0" /* 1494 */
-	"getSpecifiedTypesForScope\0" /* 1532 */
-	"getSpecifiedTypes\0" /* 1558 */
-	"getCreatedTypesForScope\0" /* 1576 */
-	"getCreatedTypes\0" /* 1600 */
-	"getTypeOnScope\0" /* 1616 */
-	"answersOnScope\0" /* 1631 */
-	"isScopeAuthoritative\0" /* 1646 */
-	"ruleFacingAsk\0" /* 1667 */
-	"askScopeVariableStateMatches\0" /* 1681 */
-	"changedReadState\0" /* 1710 */
-	"positionScope\0" /* 1727 */
-	"readStateMatches\0" /* 1741 */
-	"replacesWalkOnScope\0" /* 1758 */
-	"isRepeatableOnScope\0" /* 1778 */
-	"names\0" /* 1798 */
-	"variableStatesMatch\0" /* 1804 */
-	"atAskPosition\0" /* 1824 */
-	"onNonNullabilityDevicedScopes\0" /* 1838 */
-	"asEvaluatedFrom\0" /* 1868 */
-	"getReadVariableNames\0" /* 1884 */
-	"node\0" /* 1905 */
-	"PhpParser\\Node\0" /* 1910 */
-	"collectReadVariableNames"; /* 1925 */
+	"isAnsweredByTrackedType\0" /* 1447 */
+	"canResolveOwnType\0" /* 1471 */
+	"hasOwnLazyResolution\0" /* 1489 */
+	"context\0" /* 1510 */
+	"PHPStan\\Analyser\\TypeSpecifierContext\0" /* 1518 */
+	"getSpecifiedTypesForScope\0" /* 1556 */
+	"getSpecifiedTypes\0" /* 1582 */
+	"getCreatedTypesForScope\0" /* 1600 */
+	"getCreatedTypes\0" /* 1624 */
+	"getTypeOnScope\0" /* 1640 */
+	"answersOnScope\0" /* 1655 */
+	"isScopeAuthoritative\0" /* 1670 */
+	"ruleFacingAsk\0" /* 1691 */
+	"askScopeVariableStateMatches\0" /* 1705 */
+	"changedReadState\0" /* 1734 */
+	"positionScope\0" /* 1751 */
+	"readStateMatches\0" /* 1765 */
+	"replacesWalkOnScope\0" /* 1782 */
+	"isRepeatableOnScope\0" /* 1802 */
+	"names\0" /* 1822 */
+	"variableStatesMatch\0" /* 1828 */
+	"atAskPosition\0" /* 1848 */
+	"onNonNullabilityDevicedScopes\0" /* 1862 */
+	"asEvaluatedFrom\0" /* 1892 */
+	"getReadVariableNames\0" /* 1908 */
+	"node\0" /* 1929 */
+	"PhpParser\\Node\0" /* 1934 */
+	"collectReadVariableNames"; /* 1949 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, 0, 33), /* __construct $expressionTypeResolverExtensions */
 	reg::packed(82, 0, 105), /* __construct $defaultNarrowingHelper */
@@ -276,20 +277,22 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(845, 0, 528), /* getKeepVoidType return */
 	reg::packed(164, 0, 170), /* hasTrackedExpressionType $scope */
 	reg::packed(845, MAY_BE_BOOL), /* hasTrackedExpressionType return */
+	reg::packed(164, 0, 170), /* isAnsweredByTrackedType $scope */
+	reg::packed(845, MAY_BE_BOOL), /* isAnsweredByTrackedType return */
 	reg::packed(845, MAY_BE_BOOL), /* canResolveOwnType return */
 	reg::packed(845, MAY_BE_BOOL), /* hasOwnLazyResolution return */
 	reg::packed(164, 0, 170), /* getSpecifiedTypesForScope $scope */
-	reg::packed(1486, 0, 1494), /* getSpecifiedTypesForScope $context */
+	reg::packed(1510, 0, 1518), /* getSpecifiedTypesForScope $context */
 	reg::packed(845, 0, 1152), /* getSpecifiedTypesForScope return */
-	reg::packed(1486, 0, 1494), /* getSpecifiedTypes $context */
+	reg::packed(1510, 0, 1518), /* getSpecifiedTypes $context */
 	reg::packed(1286, MAY_BE_BOOL, reg::NoString, false, false, 343), /* getSpecifiedTypes $nativeTypesPromoted */
 	reg::packed(845, 0, 1152), /* getSpecifiedTypes return */
 	reg::packed(164, 0, 170), /* getCreatedTypesForScope $scope */
 	reg::packed(523, 0, 528), /* getCreatedTypesForScope $type */
-	reg::packed(1486, 0, 1494), /* getCreatedTypesForScope $context */
+	reg::packed(1510, 0, 1518), /* getCreatedTypesForScope $context */
 	reg::packed(845, MAY_BE_NULL, 1152), /* getCreatedTypesForScope return */
 	reg::packed(523, 0, 528), /* getCreatedTypes $type */
-	reg::packed(1486, 0, 1494), /* getCreatedTypes $context */
+	reg::packed(1510, 0, 1518), /* getCreatedTypes $context */
 	reg::packed(1286, MAY_BE_BOOL, reg::NoString, false, false, 343), /* getCreatedTypes $nativeTypesPromoted */
 	reg::packed(845, MAY_BE_NULL, 1152), /* getCreatedTypes return */
 	reg::packed(164, 0, 170), /* getTypeOnScope $scope */
@@ -302,22 +305,22 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(845, MAY_BE_BOOL), /* isScopeAuthoritative return */
 	reg::packed(164, 0, 170), /* askScopeVariableStateMatches $scope */
 	reg::packed(986, MAY_BE_BOOL), /* askScopeVariableStateMatches $useNativeTypes */
-	reg::packed(1667, MAY_BE_BOOL, reg::NoString, false, false, 343), /* askScopeVariableStateMatches $ruleFacingAsk */
+	reg::packed(1691, MAY_BE_BOOL, reg::NoString, false, false, 343), /* askScopeVariableStateMatches $ruleFacingAsk */
 	reg::packed(845, MAY_BE_BOOL), /* askScopeVariableStateMatches return */
 	reg::packed(845, MAY_BE_BOOL), /* changedReadState return */
 	reg::packed(164, 0, 170), /* readStateMatches $scope */
-	reg::packed(1727, 0, 170), /* readStateMatches $positionScope */
+	reg::packed(1751, 0, 170), /* readStateMatches $positionScope */
 	reg::packed(986, MAY_BE_BOOL), /* readStateMatches $useNativeTypes */
 	reg::packed(845, MAY_BE_BOOL), /* readStateMatches return */
 	reg::packed(164, 0, 170), /* replacesWalkOnScope $scope */
 	reg::packed(845, MAY_BE_BOOL), /* replacesWalkOnScope return */
 	reg::packed(164, 0, 170), /* isRepeatableOnScope $scope */
 	reg::packed(845, MAY_BE_BOOL), /* isRepeatableOnScope return */
-	reg::packed(1798, MAY_BE_ARRAY), /* variableStatesMatch $names */
+	reg::packed(1822, MAY_BE_ARRAY), /* variableStatesMatch $names */
 	reg::packed(164, 0, 170), /* variableStatesMatch $scope */
-	reg::packed(1727, 0, 170), /* variableStatesMatch $positionScope */
+	reg::packed(1751, 0, 170), /* variableStatesMatch $positionScope */
 	reg::packed(986, MAY_BE_BOOL), /* variableStatesMatch $useNativeTypes */
-	reg::packed(1667, MAY_BE_BOOL), /* variableStatesMatch $ruleFacingAsk */
+	reg::packed(1691, MAY_BE_BOOL), /* variableStatesMatch $ruleFacingAsk */
 	reg::packed(845, MAY_BE_BOOL), /* variableStatesMatch return */
 	reg::packed(164, 0, 170), /* atAskPosition $scope */
 	reg::packed(845, 0, 443), /* atAskPosition return */
@@ -327,7 +330,7 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(201, 0, 170), /* asEvaluatedFrom $beforeScope */
 	reg::packed(845, 0, 443), /* asEvaluatedFrom return */
 	reg::packed(845, MAY_BE_ARRAY), /* getReadVariableNames return */
-	reg::packed(1905, 0, 1910), /* collectReadVariableNames $node */
+	reg::packed(1929, 0, 1934), /* collectReadVariableNames $node */
 	reg::packed(845, MAY_BE_ARRAY), /* collectReadVariableNames return */
 };
 using Sig = reg::Sig<strings, args>;
@@ -365,26 +368,27 @@ inline constexpr sigtab::Sig projectVoidToNull = { { 1369 /* projectVoidToNull *
 inline constexpr sigtab::Sig projectsVoidToNull = { { 1387 /* projectsVoidToNull */, 1, 75, 1, 76, ZEND_ACC_PRIVATE } };
 inline constexpr sigtab::Sig getKeepVoidType = { { 1406 /* getKeepVoidType */, 1, 77, 1, 78, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig hasTrackedExpressionType = { { 1422 /* hasTrackedExpressionType */, 1, 79, 1, 80, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig canResolveOwnType = { { 1447 /* canResolveOwnType */, 0, 81, 0, 81, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig hasOwnLazyResolution = { { 1465 /* hasOwnLazyResolution */, 0, 82, 0, 82, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getSpecifiedTypesForScope = { { 1532 /* getSpecifiedTypesForScope */, 2, 83, 2, 85, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getSpecifiedTypes = { { 1558 /* getSpecifiedTypes */, 1, 86, 2, 88, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCreatedTypesForScope = { { 1576 /* getCreatedTypesForScope */, 3, 89, 3, 92, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getCreatedTypes = { { 1600 /* getCreatedTypes */, 2, 93, 3, 96, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getTypeOnScope = { { 1616 /* getTypeOnScope */, 2, 97, 2, 99, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig answersOnScope = { { 1631 /* answersOnScope */, 2, 100, 2, 102, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isScopeAuthoritative = { { 1646 /* isScopeAuthoritative */, 1, 103, 1, 104, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig askScopeVariableStateMatches = { { 1681 /* askScopeVariableStateMatches */, 2, 105, 3, 108, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig changedReadState = { { 1710 /* changedReadState */, 0, 109, 0, 109, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig readStateMatches = { { 1741 /* readStateMatches */, 3, 110, 3, 113, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig replacesWalkOnScope = { { 1758 /* replacesWalkOnScope */, 1, 114, 1, 115, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isRepeatableOnScope = { { 1778 /* isRepeatableOnScope */, 1, 116, 1, 117, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig variableStatesMatch = { { 1804 /* variableStatesMatch */, 5, 118, 5, 123, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig atAskPosition = { { 1824 /* atAskPosition */, 1, 124, 1, 125, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig onNonNullabilityDevicedScopes = { { 1838 /* onNonNullabilityDevicedScopes */, 2, 126, 2, 128, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig asEvaluatedFrom = { { 1868 /* asEvaluatedFrom */, 1, 129, 1, 130, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getReadVariableNames = { { 1884 /* getReadVariableNames */, 0, 131, 0, 131, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig collectReadVariableNames = { { 1925 /* collectReadVariableNames */, 1, 132, 1, 133, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isAnsweredByTrackedType = { { 1447 /* isAnsweredByTrackedType */, 1, 81, 1, 82, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig canResolveOwnType = { { 1471 /* canResolveOwnType */, 0, 83, 0, 83, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig hasOwnLazyResolution = { { 1489 /* hasOwnLazyResolution */, 0, 84, 0, 84, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getSpecifiedTypesForScope = { { 1556 /* getSpecifiedTypesForScope */, 2, 85, 2, 87, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getSpecifiedTypes = { { 1582 /* getSpecifiedTypes */, 1, 88, 2, 90, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCreatedTypesForScope = { { 1600 /* getCreatedTypesForScope */, 3, 91, 3, 94, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getCreatedTypes = { { 1624 /* getCreatedTypes */, 2, 95, 3, 98, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getTypeOnScope = { { 1640 /* getTypeOnScope */, 2, 99, 2, 101, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig answersOnScope = { { 1655 /* answersOnScope */, 2, 102, 2, 104, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isScopeAuthoritative = { { 1670 /* isScopeAuthoritative */, 1, 105, 1, 106, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig askScopeVariableStateMatches = { { 1705 /* askScopeVariableStateMatches */, 2, 107, 3, 110, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig changedReadState = { { 1734 /* changedReadState */, 0, 111, 0, 111, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig readStateMatches = { { 1765 /* readStateMatches */, 3, 112, 3, 115, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig replacesWalkOnScope = { { 1782 /* replacesWalkOnScope */, 1, 116, 1, 117, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isRepeatableOnScope = { { 1802 /* isRepeatableOnScope */, 1, 118, 1, 119, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig variableStatesMatch = { { 1828 /* variableStatesMatch */, 5, 120, 5, 125, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig atAskPosition = { { 1848 /* atAskPosition */, 1, 126, 1, 127, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig onNonNullabilityDevicedScopes = { { 1862 /* onNonNullabilityDevicedScopes */, 2, 128, 2, 130, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig asEvaluatedFrom = { { 1892 /* asEvaluatedFrom */, 1, 131, 1, 132, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig getReadVariableNames = { { 1908 /* getReadVariableNames */, 0, 133, 0, 133, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig collectReadVariableNames = { { 1949 /* collectReadVariableNames */, 1, 134, 1, 135, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ExpressionResult

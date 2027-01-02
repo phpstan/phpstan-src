@@ -2,6 +2,7 @@
 
 namespace PHPStan\Tests;
 
+use function is_array;
 use function is_int;
 
 class AssertionClass
@@ -32,6 +33,19 @@ class AssertionClass
 	public function assertNotInt($arg): bool
 	{
 		if (is_int($arg)) {
+			throw new AssertionException();
+		}
+
+		return true;
+	}
+
+	/**
+	 * @param mixed $arg
+	 * @throws AssertionException
+	 */
+	public function assertArray($arg): bool
+	{
+		if (!is_array($arg)) {
 			throw new AssertionException();
 		}
 

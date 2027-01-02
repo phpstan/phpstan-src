@@ -60,6 +60,53 @@ class AssertNotInt implements MethodTypeSpecifyingExtension, TypeSpecifierAwareE
 
 }
 
+class AssertArray implements MethodTypeSpecifyingExtension, TypeSpecifierAwareExtension
+{
+
+	/** @var TypeSpecifier */
+	private $typeSpecifier;
+
+	public function setTypeSpecifier(TypeSpecifier $typeSpecifier): void
+	{
+		$this->typeSpecifier = $typeSpecifier;
+	}
+
+	public function getClass(): string
+	{
+		return \PHPStan\Tests\AssertionClass::class;
+	}
+
+	public function isMethodSupported(
+		MethodReflection $methodReflection,
+		MethodCall $node,
+		TypeSpecifierContext $context
+	): bool
+	{
+		return $methodReflection->getName() === 'assertArray'
+			&& count($node->args) > 0;
+	}
+
+	public function specifyTypes(
+		MethodReflection $methodReflection,
+		MethodCall $node,
+		Scope $scope,
+		TypeSpecifierContext $context
+	): SpecifiedTypes
+	{
+		return $this->typeSpecifier->specifyTypesInCondition(
+			$scope,
+			new \PhpParser\Node\Expr\FuncCall(
+				new \PhpParser\Node\Name('is_array'),
+				[
+					$node->args[0],
+				]
+			),
+			TypeSpecifierContext::createTruthy()
+		);
+	}
+
+}
+
 class FooIsSame implements MethodTypeSpecifyingExtension, TypeSpecifierAwareExtension
 {
 

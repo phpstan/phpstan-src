@@ -9,6 +9,7 @@ use PhpParser\Node\Stmt\Continue_;
 use PhpParser\Node\Stmt\Switch_;
 use PHPStan\Analyser\ExpressionContext;
 use PHPStan\Analyser\ExpressionResultStorage;
+use PHPStan\Analyser\ExprHandler\BinaryOpHandler;
 use PHPStan\Analyser\ExprHandler\Helper\IdenticalNarrowingHelper;
 use PHPStan\Analyser\InternalStatementResult;
 use PHPStan\Analyser\MutatingScope;
@@ -136,7 +137,12 @@ final class SwitchHandler implements StmtHandler
 				$branchScope = $caseEqualTypes !== null
 					? $caseNarrowingScope->applySpecifiedTypes($caseEqualTypes->setRootExpr($condExpr))
 					: $nodeScopeResolver->narrowScopeWithCondition($caseNarrowingScope, $condExpr, TypeSpecifierContext::createTruthy());
-				$scopeForBranches = $nodeScopeResolver->narrowScopeWithCondition($caseScope, $condExpr, TypeSpecifierContext::createFalsey());
+				$otherCasesTypes = $caseScope->specifyTypesOfNewWorldHandlerNode($condExpr, TypeSpecifierContext::createFalsey());
+				if (BinaryOpHandler::getRelatableReads($caseNode->cond) === []) {
+					// nothing compares the subject with the constant of a case again
+					$otherCasesTypes = $otherCasesTypes->removeExpr($caseScope->getNodeKey($condExpr));
+				}
+				$scopeForBranches = $caseScope->applySpecifiedTypes($otherCasesTypes);
 			} else {
 				$hasDefaultCase = true;
 				$branchScope = $scopeForBranches;

@@ -588,6 +588,26 @@ public:
 					if (UNEXPECTED(!pt_holder_equal_types(ourHolder.raw(), holder.raw(), &ourEqualTypes))) return zv::Val();
 					if (ourEqualTypes) continue;
 				}
+				bool ourEqualTheir;
+				if (UNEXPECTED(!pt_holder_equal_types(ourHolder.raw(), holder.raw(), &ourEqualTheir))) return zv::Val();
+				if (!ourEqualTheir) {
+					zend_long theirSuperOur;
+					if (UNEXPECTED(!isSuperTypeOfValue(holderType(holder), holderType(ourHolder), &theirSuperOur))) return zv::Val();
+					if (theirSuperOur == PT_TRI_YES) {
+						zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
+						bool equalsMerged = pt_types_identical_or_equal(holderType(ourHolder), holderType(mergedHolder));
+						if (UNEXPECTED(EG(exception))) return zv::Val();
+						if (!equalsMerged) {
+							zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+							if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
+							zend_long isFloat = pt_type_op_trinary(Z_OBJ_P(holderType(ourHolder)), PT_OP_IS_FLOAT, 0, NULL);
+							if (UNEXPECTED(isFloat < 0)) return zv::Val();
+							if (isConstantScalar == PT_TRI_YES && isFloat != PT_TRI_YES) {
+								continue;
+							}
+						}
+					}
+				}
 			}
 
 			zval trueZv;
@@ -638,7 +658,24 @@ public:
 			 * remainder falls back to the merged-type comparison */
 			zv::Val remainder = createGuardType(holderType(holder), holderType(theirHolder));
 			if (UNEXPECTED(remainder.isUndef())) return zv::Val();
-			if (remainder.ref().instanceOf(neverTypeCe)) continue;
+			if (remainder.ref().instanceOf(neverTypeCe)) {
+				zend_long theirSuperOur;
+				if (UNEXPECTED(!isSuperTypeOfValue(holderType(theirHolder), holderType(holder), &theirSuperOur))) return zv::Val();
+				if (theirSuperOur != PT_TRI_YES) {
+					continue;
+				}
+				bool holderEqualsTheir = pt_types_identical_or_equal(holderType(holder), holderType(theirHolder));
+				if (UNEXPECTED(EG(exception))) return zv::Val();
+				if (holderEqualsTheir) {
+					continue;
+				}
+				zend_long isConstantScalar = pt_type_op_trinary(Z_OBJ_P(holderType(holder)), PT_OP_IS_CONSTANT_SCALAR_VALUE, 0, NULL);
+				if (UNEXPECTED(isConstantScalar < 0)) return zv::Val();
+				if (isConstantScalar != PT_TRI_YES) {
+					continue;
+				}
+				remainder = zv::Val::copyOf(zv::Ref(holderType(holder)));
+			}
 			{
 				zv::Ref mergedHolder = zv::Ref(mergedSlot).deref();
 				if (UNEXPECTED(!pt_check_holder(mergedHolder.raw()))) return zv::Val();
@@ -777,7 +814,15 @@ public:
 								pt_ht_update(theirExprIsSuperTypeOfGuardCache.table(), guardKey, guardIdx, &cacheVal);
 							}
 							if (theirExprIsSuperTypeOfGuard == PT_TRI_YES) {
-								skip = true;
+								bool targetCertainlyOnTheir = theirExprSlot != NULL
+									&& pt_holder_certainty_value(zv::Ref(theirExprSlot).deref().asObject()) == PT_TRI_YES;
+								bool targetCanBeUndefined;
+								if (UNEXPECTED(!canBeUndefined(holderExpr(holder), &targetCanBeUndefined))) {
+									return zv::Val();
+								}
+								if (targetCertainlyOnTheir || !targetCanBeUndefined) {
+									skip = true;
+								}
 							}
 						}
 
@@ -1705,26 +1750,12 @@ private:
 		return result;
 	}
 
-	/* $type->isSuperTypeOf($otherType)->result->value */
+	/* $type->isSuperTypeOf($otherType); -1 = pending exception */
 	static bool isSuperTypeOfValue(zval *type, zval *otherType, zend_long *out)
 	{
-		zv::Val result = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, otherType);
-		if (UNEXPECTED(result.isUndef())) return false;
-		if (UNEXPECTED(!result.ref().isObject())) {
-			zend_throw_error(NULL, "phpstan_turbo: isSuperTypeOf did not return an object");
-			return false;
-		}
-		int32_t resultOffset = pt_instance_prop_offset(Z_OBJCE_P(result.raw()), "result", sizeof("result") - 1);
-		if (UNEXPECTED(resultOffset < 0)) {
-			zend_throw_error(NULL, "phpstan_turbo: IsSuperTypeOfResult::result not found");
-			return false;
-		}
-		zv::Ref resultProp = zv::ObjRef(result.ref().asObject()).propAtOffset((uint32_t) resultOffset).deref();
-		if (UNEXPECTED(!resultProp.instanceOf(pt_ce_trinary))) {
-			zend_throw_error(NULL, "phpstan_turbo: IsSuperTypeOfResult::result is not a TrinaryLogic");
-			return false;
-		}
-		*out = pt_trinary_value(resultProp.asObject());
+		zend_long value = pt_type_result_trinary(pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUPER_TYPE_OF, 1, otherType).raw());
+		if (UNEXPECTED(value < 0)) return false;
+		*out = value;
 		return true;
 	}
 

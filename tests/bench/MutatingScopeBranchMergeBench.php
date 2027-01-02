@@ -68,7 +68,7 @@ final class MutatingScopeBranchMergeBench
 	}
 
 	#[DataProvider(method: 'branches')]
-	#[ExpectedFor(dataSet: 'absorbed-targets-16', instructions: '2.940M', cycles: '4.538M', memory: '93.27KiB')]
+	#[ExpectedFor(dataSet: 'absorbed-targets-16', instructions: '4.287M', cycles: '6.119M', memory: '93.75KiB')]
 	#[ExpectedFor(dataSet: 'differing-unions-4', instructions: '3.706M', cycles: '4.659M', memory: '81.34KiB')]
 	#[ExpectedFor(dataSet: 'differing-unions-16', instructions: '17.30M', cycles: '20.58M', memory: '627.2KiB')]
 	#[ExpectedFor(dataSet: 'maybe-defined-64', instructions: '782.4K', cycles: '1.106M', memory: '18.70KiB')]

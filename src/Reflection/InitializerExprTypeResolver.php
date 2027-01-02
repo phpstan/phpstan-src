@@ -621,6 +621,7 @@ final class InitializerExprTypeResolver
 							continue;
 						}
 
+						$isList = false;
 						$keyValue = $slotKeyType->getValue();
 						if (isset($hasOffsetValueTypes[$keyValue])) {
 							$hasOffsetValueTypes[$keyValue] = new HasOffsetValueType(
@@ -655,6 +656,9 @@ final class InitializerExprTypeResolver
 					$arrayBuilder->setOffsetValueType($offsetType, $valueType->getIterableValueType(), !$valueType->isIterableAtLeastOnce()->yes());
 				}
 			} else {
+				if ($arrayItem->key !== null && $isList === true) {
+					$isList = false;
+				}
 				$arrayBuilder->setOffsetValueType(
 					$arrayItem->key !== null ? $getTypeCallback($arrayItem->key) : null,
 					$valueType,

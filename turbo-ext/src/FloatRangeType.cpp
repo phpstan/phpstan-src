@@ -10,9 +10,8 @@
  * handlers do GC/clone. Everything the class does not declare is inherited
  * from FloatType.
  *
- * The ordinals are the twin's pack('d') / unpack('q') reinterpretation of
- * the double's bits in the machine byte order — a memcpy here — so both
- * sides agree on every bound bit for bit.
+ * The neighbouring float is nextafter() here and a step of the double's
+ * bits in the twin, so both sides agree on every bound bit for bit.
  */
 
 #include "TypeTraits.h"
@@ -63,7 +62,7 @@ public:
 
 	/* ShouldNotHappenException for a NAN bound, never for an empty
 	 * interval, the constant for a single point, the range otherwise —
-	 * its bounds normalized through the ordinals (a zero bound is 0.0) */
+	 * its zero bound normalized to 0.0 */
 	static zv::Val fromInterval(double min, double max)
 	{
 		if (std::isnan(min) || std::isnan(max)) {
@@ -71,36 +70,36 @@ public:
 			return zv::Val();
 		}
 
-		zend_long minOrdinal = toOrdinal(min);
-		zend_long maxOrdinal = toOrdinal(max);
-		if (minOrdinal > maxOrdinal) return pt_type_new_never_type();
+		if (min > max) return pt_type_new_never_type();
 
-		if (minOrdinal == maxOrdinal) return pt_type_new_constant_float(fromOrdinal(minOrdinal));
+		min = normalizeZero(min);
+		max = normalizeZero(max);
+		if (min == max) return pt_type_new_constant_float(min);
 
-		return create(fromOrdinal(minOrdinal), fromOrdinal(maxOrdinal));
+		return create(min, max);
 	}
 
-	/* the double's bits read as an integer, negated for a negative double,
-	 * 0 for either zero */
-	static zend_long toOrdinal(double value)
+	static double normalizeZero(double value)
 	{
-		if (value == 0.0) return 0;
+		return value == 0.0 ? 0.0 : value;
+	}
 
-		int64_t bits;
+	/* the neighbouring floats of a value that is not NAN, nor the infinity
+	 * stepped towards. The twin moves the bits: the float above the biggest
+	 * negative one is its -0.0. */
+	static double next(double value) { return std::nextafter(value, HUGE_VAL); }
+
+	static double previous(double value) { return std::nextafter(value, -HUGE_VAL); }
+
+	/* moveMagnitude() as the twin runs it on a non-negative value */
+	static double moveMagnitude(double value, bool away)
+	{
+		uint64_t bits;
+		value = normalizeZero(value);
 		memcpy(&bits, &value, sizeof bits);
-		if (bits >= 0) return (zend_long) bits;
-
-		return -(zend_long) (bits & INT64_MAX);
-	}
-
-	static double fromOrdinal(zend_long ordinal)
-	{
-		if (ordinal == 0) return 0.0;
-
-		int64_t bits = ordinal < 0 ? -(int64_t) ordinal : (int64_t) ordinal;
-		double value;
+		bits += away ? 1 : -1;
 		memcpy(&value, &bits, sizeof value);
-		return ordinal < 0 ? -value : value;
+		return value;
 	}
 
 	/* the floats smaller than / at most / greater than / at least $value,
@@ -108,7 +107,7 @@ public:
 	static zv::Val createAllSmallerThan(double value)
 	{
 		if (std::isnan(value) || value == -HUGE_VAL) return pt_type_new_never_type();
-		return fromInterval(-HUGE_VAL, fromOrdinal(toOrdinal(value) - 1));
+		return fromInterval(-HUGE_VAL, previous(value));
 	}
 
 	static zv::Val createAllSmallerThanOrEqualTo(double value)
@@ -120,7 +119,7 @@ public:
 	static zv::Val createAllGreaterThan(double value)
 	{
 		if (std::isnan(value) || value == HUGE_VAL) return pt_type_new_never_type();
-		return fromInterval(fromOrdinal(toOrdinal(value) + 1), HUGE_VAL);
+		return fromInterval(next(value), HUGE_VAL);
 	}
 
 	static zv::Val createAllGreaterThanOrEqualTo(double value)
@@ -129,17 +128,14 @@ public:
 		return fromInterval(value, HUGE_VAL);
 	}
 
-	/* [min, max] of a range or [o, o] of a non-NAN constant in ordinals
+	/* [min, max] of a range or [value, value] of a non-NAN constant
 	 * (found = true), found = false for anything else; false = pending
 	 * exception */
-	[[nodiscard]] static bool getOrdinalBounds(zval *type, bool &found, zend_long &min, zend_long &max)
+	[[nodiscard]] static bool getBounds(zval *type, bool &found, double &min, double &max)
 	{
 		found = false;
 		if (instanceof_function(Z_OBJCE_P(type), pt_ce_float_range_type)) {
-			double typeMin = 0.0, typeMax = 0.0;
-			if (UNEXPECTED(!FloatRangeType(Z_OBJ_P(type)).bounds(typeMin, typeMax))) return false;
-			min = toOrdinal(typeMin);
-			max = toOrdinal(typeMax);
+			if (UNEXPECTED(!FloatRangeType(Z_OBJ_P(type)).bounds(min, max))) return false;
 			found = true;
 			return true;
 		}
@@ -148,23 +144,26 @@ public:
 			double value = 0.0;
 			if (UNEXPECTED(!pt_constant_float_get_value(Z_OBJ_P(type), value))) return false;
 			if (std::isnan(value)) return true;
-			min = max = toOrdinal(value);
+			min = max = value;
 			found = true;
 		}
 
 		return true;
 	}
 
-	/* getOrdinalBounds() as the twin returns it: array{int, int}|null */
-	static zv::Val getOrdinalBoundsValue(zval *type)
+	/* getBounds() as the twin returns it: array{float, float}|null */
+	static zv::Val getBoundsValue(zval *type)
 	{
 		bool found;
-		zend_long min = 0, max = 0;
-		if (UNEXPECTED(!getOrdinalBounds(type, found, min, max))) return zv::Val();
+		double min = 0.0, max = 0.0;
+		if (UNEXPECTED(!getBounds(type, found, min, max))) return zv::Val();
 		if (!found) return zv::Val::null();
 		zv::Arr result = zv::Arr::create(2);
-		result.push(zv::Val::integer(min));
-		result.push(zv::Val::integer(max));
+		zval bound;
+		ZVAL_DOUBLE(&bound, min);
+		result.push(zv::Val::adopt(bound));
+		ZVAL_DOUBLE(&bound, max);
+		result.push(zv::Val::adopt(bound));
 		return zv::Val(std::move(result));
 	}
 
@@ -306,17 +305,17 @@ public:
 		return pt_type_accepts_result(PT_TRI_NO);
 	}
 
-	/* no/yes/maybe by the ordinal bounds of a range or a non-NAN constant,
+	/* no/yes/maybe by the bounds of a range or a non-NAN constant,
 	 * no for NAN, maybe for any other FloatType, the CompoundType callback,
 	 * no otherwise; UNDEF = pending exception */
 	zv::Val isSuperTypeOf(zval *type) const
 	{
 		bool found;
-		zend_long typeMin = 0, typeMax = 0;
-		if (UNEXPECTED(!getOrdinalBounds(type, found, typeMin, typeMax))) return zv::Val();
+		double typeMin = 0.0, typeMax = 0.0;
+		if (UNEXPECTED(!getBounds(type, found, typeMin, typeMax))) return zv::Val();
 		if (found) {
-			zend_long min = 0, max = 0;
-			if (UNEXPECTED(!ordinalBounds(min, max))) return zv::Val();
+			double min = 0.0, max = 0.0;
+			if (UNEXPECTED(!bounds(min, max))) return zv::Val();
 			if (typeMax < min || max < typeMin) return pt_type_is_super_type_of_result(PT_TRI_NO);
 
 			if (min <= typeMin && typeMax <= max) return pt_type_is_super_type_of_result(PT_TRI_YES);
@@ -553,9 +552,9 @@ public:
 	/* true when the range lies on one side of the zeros, bool otherwise */
 	zv::Val toBoolean() const
 	{
-		zend_long min = 0, max = 0;
-		if (UNEXPECTED(!ordinalBounds(min, max))) return zv::Val();
-		if (min > 0 || max < 0) {
+		double min = 0.0, max = 0.0;
+		if (UNEXPECTED(!bounds(min, max))) return zv::Val();
+		if (excludesZero(min, max)) {
 			zval result;
 			if (UNEXPECTED(!pt_constant_boolean_type_new(&result, true))) return zv::Val();
 			return zv::Val::adopt(result);
@@ -610,9 +609,9 @@ public:
 	{
 		double min = 0.0, max = 0.0;
 		if (UNEXPECTED(!bounds(min, max))) return zv::Val();
-		if (toOrdinal(min) >= 0) return pt_this_value(self);
+		if (min >= 0.0) return pt_this_value(self);
 
-		if (toOrdinal(max) <= 0) return fromInterval(-max, -min);
+		if (max <= 0.0) return fromInterval(-max, -min);
 
 		/* max(-$this->min, $this->max): both are positive here */
 		return fromInterval(0.0, -min >= max ? -min : max);
@@ -626,13 +625,13 @@ public:
 		if (instanceof_function(Z_OBJCE_P(otherType), pt_ce_template_float_range_type)) return zv::Val::null();
 
 		bool found;
-		zend_long otherMin = 0, otherMax = 0;
-		if (UNEXPECTED(!getOrdinalBounds(otherType, found, otherMin, otherMax))) return zv::Val();
+		double otherMin = 0.0, otherMax = 0.0;
+		if (UNEXPECTED(!getBounds(otherType, found, otherMin, otherMax))) return zv::Val();
 		if (found) {
-			zend_long min = 0, max = 0;
-			if (UNEXPECTED(!ordinalBounds(min, max))) return zv::Val();
+			double min = 0.0, max = 0.0;
+			if (UNEXPECTED(!bounds(min, max))) return zv::Val();
 
-			return fromInterval(fromOrdinal(min > otherMin ? min : otherMin), fromOrdinal(max < otherMax ? max : otherMax));
+			return fromInterval(min > otherMin ? min : otherMin, max < otherMax ? max : otherMax);
 		}
 
 		/* NAN */
@@ -655,28 +654,26 @@ public:
 		if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_template_float_range_type)) return zv::Val::null();
 
 		bool found;
-		zend_long removeMin = 0, removeMax = 0;
-		if (UNEXPECTED(!getOrdinalBounds(typeToRemove, found, removeMin, removeMax))) return zv::Val();
+		double removeMin = 0.0, removeMax = 0.0;
+		if (UNEXPECTED(!getBounds(typeToRemove, found, removeMin, removeMax))) return zv::Val();
 		if (!found) {
 			/* NAN is in no range */
 			if (instanceof_function(Z_OBJCE_P(typeToRemove), pt_ce_constant_float_type)) return pt_this_value(self);
 			return zv::Val::null();
 		}
 
-		double minValue = 0.0, maxValue = 0.0;
-		if (UNEXPECTED(!bounds(minValue, maxValue))) return zv::Val();
-		zend_long min = toOrdinal(minValue);
-		zend_long max = toOrdinal(maxValue);
+		double min = 0.0, max = 0.0;
+		if (UNEXPECTED(!bounds(min, max))) return zv::Val();
 		if (removeMax < min || max < removeMin) return pt_this_value(self);
 
 		zv::Arr parts = zv::Arr::create(2);
 		if (min < removeMin) {
-			zv::Val part = fromInterval(minValue, fromOrdinal(removeMin - 1));
+			zv::Val part = fromInterval(min, previous(removeMin));
 			if (UNEXPECTED(part.isUndef())) return zv::Val();
 			parts.push(std::move(part));
 		}
 		if (removeMax < max) {
-			zv::Val part = fromInterval(fromOrdinal(removeMax + 1), maxValue);
+			zv::Val part = fromInterval(next(removeMax), max);
 			if (UNEXPECTED(part.isUndef())) return zv::Val();
 			parts.push(std::move(part));
 		}
@@ -723,7 +720,7 @@ private:
 
 	static bool excludesZero(double min, double max)
 	{
-		return toOrdinal(min) > 0 || toOrdinal(max) < 0;
+		return min > 0.0 || max < 0.0;
 	}
 
 	static bool push(zv::Arr &types, zv::Val type)
@@ -772,15 +769,6 @@ private:
 		zval result;
 		if (UNEXPECTED(!pt_null_type_new(&result))) return zv::Val();
 		return zv::Val::adopt(result);
-	}
-
-	bool ordinalBounds(zend_long &min, zend_long &max) const
-	{
-		double minValue = 0.0, maxValue = 0.0;
-		if (UNEXPECTED(!bounds(minValue, maxValue))) return false;
-		min = toOrdinal(minValue);
-		max = toOrdinal(maxValue);
-		return true;
 	}
 
 	/* $this->isSuperTypeOf($type) — through the object's class, which a
@@ -848,14 +836,9 @@ zv::Val pt_float_range_from_interval(double min, double max)
 	return FloatRangeType::fromInterval(min, max);
 }
 
-zend_long pt_float_range_to_ordinal(double value)
+double pt_float_range_next(double value)
 {
-	return FloatRangeType::toOrdinal(value);
-}
-
-double pt_float_range_from_ordinal(zend_long ordinal)
-{
-	return FloatRangeType::fromOrdinal(ordinal);
+	return FloatRangeType::next(value);
 }
 
 zv::Val pt_float_range_create_all(double value, bool greater, bool orEqual)
@@ -931,22 +914,35 @@ PT_MINIT_REGISTRATION(pt_register_float_range_type)
 		PT_RETURN_VAL(FloatRangeType::fromInterval(min, max));
 	});
 
-	cls.method(sigs::toOrdinal, [](INTERNAL_FUNCTION_PARAMETERS) {
+	cls.method(sigs::normalizeZero, [](INTERNAL_FUNCTION_PARAMETERS) {
 		double value;
 		if (!zp::parse<zp::Double>(execute_data, value)) RETURN_THROWS();
-		RETURN_LONG(FloatRangeType::toOrdinal(value));
+		RETURN_DOUBLE(FloatRangeType::normalizeZero(value));
 	});
 
-	cls.method(sigs::fromOrdinal, [](INTERNAL_FUNCTION_PARAMETERS) {
-		zend_long ordinal;
-		if (!zp::parse<zp::Long>(execute_data, ordinal)) RETURN_THROWS();
-		RETURN_DOUBLE(FloatRangeType::fromOrdinal(ordinal));
+	cls.method(sigs::next, [](INTERNAL_FUNCTION_PARAMETERS) {
+		double value;
+		if (!zp::parse<zp::Double>(execute_data, value)) RETURN_THROWS();
+		RETURN_DOUBLE(FloatRangeType::next(value));
 	});
 
-	cls.method(sigs::getOrdinalBounds, [](INTERNAL_FUNCTION_PARAMETERS) {
+	cls.method(sigs::previous, [](INTERNAL_FUNCTION_PARAMETERS) {
+		double value;
+		if (!zp::parse<zp::Double>(execute_data, value)) RETURN_THROWS();
+		RETURN_DOUBLE(FloatRangeType::previous(value));
+	});
+
+	cls.method(sigs::moveMagnitude, [](INTERNAL_FUNCTION_PARAMETERS) {
+		double value;
+		bool away;
+		if (!zp::parse<zp::Double, zp::Bool>(execute_data, value, away)) RETURN_THROWS();
+		RETURN_DOUBLE(FloatRangeType::moveMagnitude(value, away));
+	});
+
+	cls.method(sigs::getBounds, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *type;
 		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
-		PT_RETURN_VAL(FloatRangeType::getOrdinalBoundsValue(type));
+		PT_RETURN_VAL(FloatRangeType::getBoundsValue(type));
 	});
 
 	cls.method(sigs::createAllSmallerThan, [](INTERNAL_FUNCTION_PARAMETERS) {

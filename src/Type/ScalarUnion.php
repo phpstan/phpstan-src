@@ -5,6 +5,7 @@ namespace PHPStan\Type;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use function array_keys;
 use function count;
+use function is_float;
 use function is_int;
 use function ksort;
 use function max;
@@ -47,7 +48,7 @@ final class ScalarUnion
 			}
 			$floatIntervals = $numbers->getFloatIntervals();
 			foreach ($floatIntervals as [$min, $max]) {
-				$floats[] = [FloatRangeType::toOrdinal($min), FloatRangeType::toOrdinal($max), $type, $index];
+				$floats[] = [$min, $max, $type, $index];
 			}
 			if (!$numbers->hasNan()) {
 				continue;
@@ -69,9 +70,9 @@ final class ScalarUnion
 		);
 		[$floatRanges, $floatConstants] = self::mergeIntervals(
 			$floats,
-			static fn (int $max, int $min): bool => $min - 1 <= $max,
-			static fn (int $min, int $max): Type => FloatRangeType::fromInterval(FloatRangeType::fromOrdinal($min), FloatRangeType::fromOrdinal($max)),
-			// both zeros are one ordinal, but two constants
+			static fn (float $max, float $min): bool => $min <= $max || $min === FloatRangeType::next($max),
+			static fn (float $min, float $max): Type => FloatRangeType::fromInterval($min, $max),
+			// both zeros are one bound, but two constants
 			static fn (array $item): string => pack('d', $item[2]->getConstantScalarValues()[0]),
 		);
 
@@ -98,7 +99,7 @@ final class ScalarUnion
 	}
 
 	/**
-	 * @template T of int|null
+	 * @template T of int|float|null
 	 * @param list<array{T, T, Type, int}> $items
 	 * @param callable(T, T): bool $touches whether an interval starting at the second bound meets one ending at the first
 	 * @param callable(T, T): Type $create
@@ -113,13 +114,13 @@ final class ScalarUnion
 
 		// A range repeated adds nothing: sorted after the first one of its
 		// bounds, it never takes that one's place. A constant stays, both
-		// zeros being one ordinal but two constants.
+		// zeros being one bound but two constants.
 		$seenBounds = [];
 		foreach ($items as $k => $item) {
 			if ($item[0] !== null && $item[0] === $item[1]) {
 				continue;
 			}
-			$bounds = ($item[0] ?? 'min') . ':' . ($item[1] ?? 'max');
+			$bounds = is_float($item[0]) ? pack('d2', $item[0], $item[1]) : ($item[0] ?? 'min') . ':' . ($item[1] ?? 'max');
 			if (isset($seenBounds[$bounds])) {
 				unset($items[$k]);
 				continue;
@@ -359,7 +360,7 @@ final class ScalarUnion
 	}
 
 	/** Orders the lower bounds, null being the smallest. */
-	private static function compareBound(?int $a, ?int $b): int
+	private static function compareBound(int|float|null $a, int|float|null $b): int
 	{
 		if ($a === null || $b === null) {
 			return ($a === null ? 0 : 1) <=> ($b === null ? 0 : 1);

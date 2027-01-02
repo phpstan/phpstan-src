@@ -59,7 +59,7 @@ function maybeCallable($n): int
  * @param (pure-callable(): int)|(callable(): string) $f
  * @pure-unless-callable-is-impure $f
  */
-function pureOrImpureCallable(callable $f): int|string
+function pureOrImpureCallable(callable $f)
 {
 	return $f();
 }

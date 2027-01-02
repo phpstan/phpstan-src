@@ -7479,6 +7479,11 @@ public:
 			|| !writeScopeTable(self, PT_MS_PROP_NATIVE_EXPRESSION_TYPES, PT_LC("nativeExpressionTypes"), key.get(), ownedNativeHolder.raw()))) {
 			return false;
 		}
+		/* an ExpressionTypeResolverExtension may have asked this scope for a
+		 * type between two writes */
+		zval emptyMemo;
+		ZVAL_EMPTY_ARRAY(&emptyMemo);
+		writeSlot(PT_MS_PROP_RESOLVED_TYPES, zv::Val::adopt(emptyMemo));
 
 		bool isAlwaysRemembered;
 		if (UNEXPECTED(!isInstance(zv::Ref(&exprZv), PT_CLASS_ALWAYS_REMEMBERED_EXPR, isAlwaysRemembered))) return false;
@@ -13960,6 +13965,29 @@ public:
 				if (certainty == PT_TRI_NO) return pt_type_new_error_type();
 				return asked.thisGetVariableType(name.raw());
 			}
+		}
+
+		zv::Ref extensions = service(PT_MSS_EXPRESSION_TYPE_RESOLVER_EXTENSIONS);
+		if (UNEXPECTED(!extensions.isObject())) return uninitializedProperty("expressionTypeResolverExtensions");
+		zv::Val all = pt_extensions_collection_get_all(extensions.asObject());
+		if (UNEXPECTED(all.isUndef())) return zv::Val();
+		if (EXPECTED(Z_TYPE_P(all.raw()) == IS_ARRAY)) {
+			for (auto entry : zv::ArrRef(all.raw())) {
+				zv::Ref extension = entry.value().deref();
+				zv::Val askScope = native ? thisDoNotTreatPhpDocTypesAsCertain() : self_();
+				if (UNEXPECTED(askScope.isUndef())) return zv::Val();
+				if (UNEXPECTED(!extension.isObject())) {
+					zend_throw_error(NULL, "Call to a member function getType() on %s", zend_zval_value_name(extension.raw()));
+					return zv::Val();
+				}
+				zv::Args args{expr, askScope.raw()};
+				zv::Val extensionType = pt_type_call(extension.asObject(), PT_LC("gettype"), 2, args);
+				if (UNEXPECTED(extensionType.isUndef())) return zv::Val();
+				if (!extensionType.isNull()) return pt_type_utils_resolve_late_resolvable_types(extensionType.raw());
+			}
+		} else {
+			zend_error(E_WARNING, "foreach() argument must be of type array|object, %s given", zend_zval_value_name(all.raw()));
+			if (UNEXPECTED(EG(exception))) return zv::Val();
 		}
 
 		bool isArrayDimFetch;

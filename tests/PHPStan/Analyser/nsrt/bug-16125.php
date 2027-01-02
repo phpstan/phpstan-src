@@ -28,7 +28,7 @@ function test(NativeProperties $value): void
 final class GenericNative
 {
 	/** @var T */
-	public mixed $value;
+	public $value;
 }
 
 /** @param GenericNative<string> $box */

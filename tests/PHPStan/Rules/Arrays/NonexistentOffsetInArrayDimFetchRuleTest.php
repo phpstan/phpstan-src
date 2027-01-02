@@ -1546,4 +1546,14 @@ class NonexistentOffsetInArrayDimFetchRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testBug16088(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-16088.php'], [
+			[
+				"Offset 'base' does not exist on array{child: int}.",
+				30,
+			],
+		]);
+	}
+
 }

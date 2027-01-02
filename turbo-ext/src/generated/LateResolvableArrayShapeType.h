@@ -61,18 +61,19 @@ inline constexpr char strings[] =
 	"PHPStan\\Type\\VerbosityLevel\0" /* 229 */
 	"describe\0" /* 257 */
 	"isResolvable\0" /* 266 */
-	"getResult\0" /* 279 */
-	"keyType\0" /* 289 */
-	"toArrayKeyType\0" /* 297 */
-	"getUnsealedKeyType\0" /* 312 */
-	"cb\0" /* 331 */
-	"traverse\0" /* 334 */
-	"right\0" /* 343 */
-	"traverseSimultaneously\0" /* 349 */
-	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 372 */
-	"toPhpDocNode\0" /* 411 */
-	"isImplicitMixed\0" /* 424 */
-	"keyNameNode"; /* 440 */
+	"keyType\0" /* 279 */
+	"isKeyResolvable\0" /* 287 */
+	"getResult\0" /* 303 */
+	"toArrayKeyType\0" /* 313 */
+	"getUnsealedKeyType\0" /* 328 */
+	"cb\0" /* 347 */
+	"traverse\0" /* 350 */
+	"right\0" /* 359 */
+	"traverseSimultaneously\0" /* 365 */
+	"PHPStan\\PhpDocParser\\Ast\\Type\\TypeNode\0" /* 388 */
+	"toPhpDocNode\0" /* 427 */
+	"isImplicitMixed\0" /* 440 */
+	"keyNameNode"; /* 456 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* __construct $items */
 	reg::packed(6, MAY_BE_NULL | MAY_BE_ARRAY), /* __construct $unsealed */
@@ -91,19 +92,21 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(223, 0, 229), /* describe $level */
 	reg::packed(32, MAY_BE_STRING), /* describe return */
 	reg::packed(32, MAY_BE_BOOL), /* isResolvable return */
+	reg::packed(279, 0, 33), /* isKeyResolvable $keyType */
+	reg::packed(32, MAY_BE_BOOL), /* isKeyResolvable return */
 	reg::packed(32, 0, 33), /* getResult return */
-	reg::packed(289, 0, 33), /* toArrayKeyType $keyType */
+	reg::packed(279, 0, 33), /* toArrayKeyType $keyType */
 	reg::packed(32, 0, 33), /* toArrayKeyType return */
 	reg::packed(32, 0, 33), /* getUnsealedKeyType return */
-	reg::packed(331, MAY_BE_CALLABLE), /* traverse $cb */
+	reg::packed(347, MAY_BE_CALLABLE), /* traverse $cb */
 	reg::packed(32, 0, 33), /* traverse return */
-	reg::packed(343, 0, 33), /* traverseSimultaneously $right */
-	reg::packed(331, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
+	reg::packed(359, 0, 33), /* traverseSimultaneously $right */
+	reg::packed(347, MAY_BE_CALLABLE), /* traverseSimultaneously $cb */
 	reg::packed(32, 0, 33), /* traverseSimultaneously return */
-	reg::packed(32, 0, 372), /* toPhpDocNode return */
+	reg::packed(32, 0, 388), /* toPhpDocNode return */
 	reg::packed(211, 0, 33), /* isImplicitMixed $type */
 	reg::packed(32, MAY_BE_BOOL), /* isImplicitMixed return */
-	reg::packed(289, 0, 33), /* keyNameNode $keyType */
+	reg::packed(279, 0, 33), /* keyNameNode $keyType */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -119,14 +122,15 @@ inline constexpr sigtab::Sig getReferencedTemplateTypes = { { 184 /* getReferenc
 inline constexpr sigtab::Sig equals = { { 216 /* equals */, 1, 12, 1, 13, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig describe = { { 257 /* describe */, 1, 14, 1, 15, ZEND_ACC_PUBLIC } };
 inline constexpr sigtab::Sig isResolvable = { { 266 /* isResolvable */, 0, 16, 0, 16, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig getResult = { { 279 /* getResult */, 0, 17, 0, 17, ZEND_ACC_PROTECTED } };
-inline constexpr sigtab::Sig toArrayKeyType = { { 297 /* toArrayKeyType */, 1, 18, 1, 19, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig getUnsealedKeyType = { { 312 /* getUnsealedKeyType */, 0, 20, 0, 20, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig traverse = { { 334 /* traverse */, 1, 21, 1, 22, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig traverseSimultaneously = { { 349 /* traverseSimultaneously */, 2, 23, 2, 25, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig toPhpDocNode = { { 411 /* toPhpDocNode */, 0, 26, 0, 26, ZEND_ACC_PUBLIC } };
-inline constexpr sigtab::Sig isImplicitMixed = { { 424 /* isImplicitMixed */, 1, 27, 1, 28, ZEND_ACC_PRIVATE } };
-inline constexpr sigtab::Sig keyNameNode = { { 440 /* keyNameNode */, 1, 29, 1, reg::NoArg, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isKeyResolvable = { { 287 /* isKeyResolvable */, 1, 17, 1, 18, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig getResult = { { 303 /* getResult */, 0, 19, 0, 19, ZEND_ACC_PROTECTED } };
+inline constexpr sigtab::Sig toArrayKeyType = { { 313 /* toArrayKeyType */, 1, 20, 1, 21, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig getUnsealedKeyType = { { 328 /* getUnsealedKeyType */, 0, 22, 0, 22, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig traverse = { { 350 /* traverse */, 1, 23, 1, 24, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig traverseSimultaneously = { { 365 /* traverseSimultaneously */, 2, 25, 2, 27, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig toPhpDocNode = { { 427 /* toPhpDocNode */, 0, 28, 0, 28, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig isImplicitMixed = { { 440 /* isImplicitMixed */, 1, 29, 1, 30, ZEND_ACC_PRIVATE } };
+inline constexpr sigtab::Sig keyNameNode = { { 456 /* keyNameNode */, 1, 31, 1, reg::NoArg, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::LateResolvableArrayShapeType

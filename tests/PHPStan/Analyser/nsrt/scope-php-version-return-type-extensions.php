@@ -58,7 +58,7 @@ function countCharsAndHash(string $s): void
 		assertType('string', count_chars($s, 3));
 		assertType('*NEVER*', hash('nope', $s));
 	} else {
-		assertType('(string|false)', count_chars($s, 3));
+		assertType('string', count_chars($s, 3));
 		assertType('false', hash('nope', $s));
 	}
 }

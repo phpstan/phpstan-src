@@ -42,19 +42,41 @@ final class CountCharsFunctionDynamicReturnTypeExtension implements DynamicFunct
 		$modeType = count($args) === 2 ? $scope->getType($args[1]->value) : new ConstantIntegerType(0);
 		$throwsValueError = $scope->getPhpVersion()->throwsValueErrorForInternalFunctions();
 
-		if (IntegerRangeType::fromInterval(0, 2)->isSuperTypeOf($modeType)->yes()) {
-			$arrayType = new ArrayType(new IntegerType(), new IntegerType());
+		$arrayType = new ArrayType(new IntegerType(), new IntegerType());
+		$stringType = new StringType();
+		$arrayMode = IntegerRangeType::fromInterval(0, 2)->isSuperTypeOf($modeType);
+		$stringMode = IntegerRangeType::fromInterval(3, 4)->isSuperTypeOf($modeType);
+		$validMode = IntegerRangeType::fromInterval(0, 4)->isSuperTypeOf($modeType);
 
-			return $throwsValueError->yes()
-				? $arrayType
-				: TypeUtils::toBenevolentUnion(new UnionType([$arrayType, new ConstantBooleanType(false)]));
+		$returnTypes = [];
+		if (!$arrayMode->no()) {
+			$returnTypes[] = $arrayType;
+		}
+		if (!$stringMode->no()) {
+			$returnTypes[] = $stringType;
 		}
 
-		$stringType = new StringType();
+		if ($throwsValueError->yes()) {
+			if ($returnTypes === []) {
+				$returnTypes[] = $stringType;
+			}
 
-		return $throwsValueError->yes()
-			? $stringType
-			: TypeUtils::toBenevolentUnion(new UnionType([$stringType, new ConstantBooleanType(false)]));
+			return count($returnTypes) === 1
+				? $returnTypes[0]
+				: new UnionType($returnTypes);
+		}
+
+		if (!$validMode->yes()) {
+			$returnTypes[] = new ConstantBooleanType(false);
+		}
+
+		if ($returnTypes === []) {
+			$returnTypes[] = new ConstantBooleanType(false);
+		}
+
+		return count($returnTypes) === 1
+			? $returnTypes[0]
+			: TypeUtils::toBenevolentUnion(new UnionType($returnTypes));
 	}
 
 }

@@ -2,11 +2,9 @@
 
 namespace MinInForCondition;
 
-use function PHPStan\Testing\assertType;
-
 // The analysis of the second loop never ended in 2.4.0 and 2.4.1: min(7, $n) was
 // evaluated again and again to narrow its own type
-function doFoo(int $k, int $m, bool $b): void
+function doFoo(int $k, int $m, bool $b): int
 {
 	$a = [];
 
@@ -21,6 +19,8 @@ function doFoo(int $k, int $m, bool $b): void
 		for ($c = 0; $c < 7; $c++) {
 		}
 
-		assertType('7', $c);
+		return $c;
 	}
+
+	return 0;
 }

@@ -82,6 +82,12 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 		$this->assertNoErrors($errors);
 	}
 
+	public function testMinInForConditionDoesNotCauseInfiniteLoop(): void
+	{
+		$errors = $this->runAnalyse(__DIR__ . '/data/min-in-for-condition.php');
+		$this->assertNoErrors($errors);
+	}
+
 	public function testExtendingUnknownClass(): void
 	{
 		$errors = $this->runAnalyse(__DIR__ . '/data/extending-unknown-class.php');

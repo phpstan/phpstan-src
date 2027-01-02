@@ -45,22 +45,38 @@ final class CountCharsFunctionDynamicReturnTypeExtension implements DynamicFunct
 		$arrayType = new ArrayType(new IntegerType(), new IntegerType());
 		$stringType = new StringType();
 		$arrayMode = IntegerRangeType::fromInterval(0, 2)->isSuperTypeOf($modeType);
+		$stringMode = IntegerRangeType::fromInterval(3, 4)->isSuperTypeOf($modeType);
+		$validMode = IntegerRangeType::fromInterval(0, 4)->isSuperTypeOf($modeType);
 
-		if ($arrayMode->yes()) {
-			return $throwsValueError->yes()
-				? $arrayType
-				: TypeUtils::toBenevolentUnion(new UnionType([$arrayType, new ConstantBooleanType(false)]));
+		$returnTypes = [];
+		if (!$arrayMode->no()) {
+			$returnTypes[] = $arrayType;
+		}
+		if (!$stringMode->no()) {
+			$returnTypes[] = $stringType;
 		}
 
-		if ($arrayMode->maybe()) {
-			return $throwsValueError->yes()
-				? new UnionType([$arrayType, $stringType])
-				: TypeUtils::toBenevolentUnion(new UnionType([$arrayType, $stringType, new ConstantBooleanType(false)]));
+		if ($throwsValueError->yes()) {
+			if ($returnTypes === []) {
+				$returnTypes[] = $stringType;
+			}
+
+			return count($returnTypes) === 1
+				? $returnTypes[0]
+				: new UnionType($returnTypes);
 		}
 
-		return $throwsValueError->yes()
-			? $stringType
-			: TypeUtils::toBenevolentUnion(new UnionType([$stringType, new ConstantBooleanType(false)]));
+		if (!$validMode->yes()) {
+			$returnTypes[] = new ConstantBooleanType(false);
+		}
+
+		if ($returnTypes === []) {
+			$returnTypes[] = new ConstantBooleanType(false);
+		}
+
+		return count($returnTypes) === 1
+			? $returnTypes[0]
+			: TypeUtils::toBenevolentUnion(new UnionType($returnTypes));
 	}
 
 }

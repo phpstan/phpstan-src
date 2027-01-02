@@ -28,4 +28,14 @@ class Y {
 	function arrayOrStringMode(int $mode): void {
 		assertType('array<int, int>|string', count_chars(self::ABC, $mode));
 	}
+
+	/** @param 2|4 $mode */
+	function arrayOrStringMode2(int $mode): void {
+		assertType('array<int, int>|string', count_chars(self::ABC, $mode));
+	}
+
+	/** @param 2|5 $mode */
+	function arrayOrInvalidMode(int $mode): void {
+		assertType('array<int, int>', count_chars(self::ABC, $mode));
+	}
 }

@@ -28,6 +28,7 @@ use PHPStan\TrinaryLogic;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Accessory\AccessoryNonEmptyStringType;
 use PHPStan\Type\ArrayType;
+use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\CallableType;
 use PHPStan\Type\Constant\ConstantArrayTypeBuilder;
@@ -964,7 +965,24 @@ final class ParametersAcceptorSelector
 
 				$type = TypeCombinator::intersect($a, $b);
 				if (!$type instanceof NeverType || $a instanceof NeverType || $b instanceof NeverType) {
-					return $type;
+					if (!$type->isNull()->yes()) {
+						return $type;
+					}
+
+					foreach ([$a, $b] as $operand) {
+						if ($operand instanceof BenevolentUnionType) {
+							return $type;
+						}
+
+						$nonNull = TypeCombinator::removeNull($operand);
+						foreach ($nonNull instanceof UnionType ? $nonNull->getTypes() : [$nonNull] as $member) {
+							if (!$member instanceof CallableParametersAcceptor) {
+								return $type;
+							}
+						}
+					}
+
+					return TypeCombinator::union($a, $b);
 				}
 
 				if ($a->isCallable()->yes() && $b->isCallable()->yes()) {

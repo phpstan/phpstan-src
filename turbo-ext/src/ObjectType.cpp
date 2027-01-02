@@ -522,7 +522,8 @@ public:
 		if (UNEXPECTED(classHasProperty.isUndef())) return -1;
 		bool isError;
 		if (UNEXPECTED(!pt_type_instanceof_ce(classHasProperty.raw(), pt_ce_error_type, isError))) return -1;
-		if (zv::Ref(classHasProperty.raw()).isTrue() || isError) return PT_TRI_YES;
+		if (zv::Ref(classHasProperty.raw()).isTrue()) return PT_TRI_YES;
+		if (isError) return PT_TRI_MAYBE;
 
 		if (kind != PT_OT_STATIC_PROPERTY) {
 			bool allowsDynamic;

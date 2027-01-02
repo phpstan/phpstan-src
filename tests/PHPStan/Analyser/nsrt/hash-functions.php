@@ -86,6 +86,7 @@ class HashFunctionTests
 		assertType('lowercase-string&non-falsy-string', md5(...[$string, false]));
 		assertType('lowercase-string&non-falsy-string', md5($string, ...[false]));
 		assertType('non-falsy-string', md5($string, ...$flags));
+		assertType('lowercase-string&non-falsy-string', md5($string, ...[]));
 		assertType('lowercase-string&non-falsy-string', md5(...[$string], ...[false]));
 		assertType('non-falsy-string', md5(...[3 => $string, 1 => true]));
 		assertType('non-falsy-string', sha1(...[$string, true]));

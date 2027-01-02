@@ -31,7 +31,11 @@ final class HashFunctionArgumentTypeResolver
 				return null;
 			}
 			$array = $constantArrays[0];
-			if (!$array->isUnsealed()->no() || $array->getOptionalKeys() !== [] || !$array->isKeyOrderKnown()) {
+			if (
+				!$array->isUnsealed()->no()
+				|| $array->getOptionalKeys() !== []
+				|| (count($array->getKeyTypes()) > 1 && !$array->isKeyOrderKnown())
+			) {
 				return null;
 			}
 			foreach ($array->getKeyTypes() as $keyType) {

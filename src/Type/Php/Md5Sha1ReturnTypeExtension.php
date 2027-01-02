@@ -6,6 +6,7 @@ use PhpParser\Node\Expr\FuncCall;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
+use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\Accessory\AccessoryLowercaseStringType;
 use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
 use PHPStan\Type\BooleanType;
@@ -41,6 +42,9 @@ final class Md5Sha1ReturnTypeExtension implements DynamicFunctionReturnTypeExten
 		}
 
 		$functionName = strtolower($functionReflection->getName());
+		if (!isset(self::SUPPORTED_FUNCTIONS[$functionName])) {
+			throw new ShouldNotHappenException();
+		}
 		$binaryType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 1, new ConstantBooleanType(false))
 			?? new BooleanType();
 

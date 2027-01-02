@@ -5,6 +5,7 @@ namespace PHPStan\Type\Php;
 use PhpParser\Node\Arg;
 use PHPStan\Analyser\Scope;
 use PHPStan\Type\Type;
+use PHPStan\Type\TypeUtils;
 use function count;
 
 final class HashFunctionArgumentTypeResolver
@@ -13,12 +14,18 @@ final class HashFunctionArgumentTypeResolver
 	/**
 	 * @param array<int, Arg> $args
 	 */
-	public static function resolve(array $args, Scope $scope, int $position, ?Type $default = null): ?Type
+	public static function resolve(array $args, Scope $scope, int $position, ?string $parameterName = null, ?Type $default = null): ?Type
 	{
 		$index = 0;
 		foreach ($args as $arg) {
 			$type = $scope->getType($arg->value);
 			if (!$arg->unpack) {
+				if ($arg->name !== null) {
+					if ($parameterName !== null && $arg->name->toString() === $parameterName) {
+						return $type;
+					}
+					continue;
+				}
 				if ($index === $position) {
 					return $type;
 				}
@@ -38,12 +45,28 @@ final class HashFunctionArgumentTypeResolver
 			) {
 				return null;
 			}
-			foreach ($array->getKeyTypes() as $keyType) {
-				if (!$keyType->isInteger()->yes()) {
-					return null;
+			$keyTypes = $array->getKeyTypes();
+			$valueTypes = $array->getValueTypes();
+			foreach ($valueTypes as $offset => $valueType) {
+				$keyType = $keyTypes[$offset] ?? null;
+				if ($keyType !== null) {
+					$constantStrings = $keyType->getConstantStrings();
+					if (count($constantStrings) === 1) {
+						if ($parameterName !== null && $constantStrings[0]->getValue() === $parameterName) {
+							return $valueType;
+						}
+						continue;
+					}
+
+					$constantIntegers = TypeUtils::getConstantIntegers($keyType);
+					if (count($constantIntegers) === 1) {
+						if ($constantIntegers[0]->getValue() === $position) {
+							return $valueType;
+						}
+						continue;
+					}
 				}
-			}
-			foreach ($array->getValueTypes() as $valueType) {
+
 				if ($index === $position) {
 					return $valueType;
 				}

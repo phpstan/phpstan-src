@@ -45,7 +45,13 @@ final class Md5Sha1ReturnTypeExtension implements DynamicFunctionReturnTypeExten
 		if (!isset(self::SUPPORTED_FUNCTIONS[$functionName])) {
 			throw new ShouldNotHappenException();
 		}
-		$binaryType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 1, new ConstantBooleanType(false))
+		$binaryType = HashFunctionArgumentTypeResolver::resolve(
+			$args,
+			$scope,
+			1,
+			'binary',
+			new ConstantBooleanType(false),
+		)
 			?? new BooleanType();
 
 		$stringTypes = [

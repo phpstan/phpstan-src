@@ -37,31 +37,37 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 			'cryptographic' => false,
 			'possiblyFalse' => false,
 			'binary' => 2,
+			'binaryName' => 'binary',
 		],
 		'hash_file' => [
 			'cryptographic' => false,
 			'possiblyFalse' => true,
 			'binary' => 2,
+			'binaryName' => 'binary',
 		],
 		'hash_hkdf' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => true,
+			'binaryName' => null,
 		],
 		'hash_hmac' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => 3,
+			'binaryName' => 'binary',
 		],
 		'hash_hmac_file' => [
 			'cryptographic' => true,
 			'possiblyFalse' => true,
 			'binary' => 3,
+			'binaryName' => 'binary',
 		],
 		'hash_pbkdf2' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => 5,
+			'binaryName' => 'binary',
 		],
 	];
 
@@ -108,14 +114,20 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		if (is_bool($functionData['binary'])) {
 			$binaryType = new ConstantBooleanType($functionData['binary']);
 		} else {
-			$binaryType = HashFunctionArgumentTypeResolver::resolve($args, $scope, $functionData['binary'], new ConstantBooleanType(false))
+			$binaryType = HashFunctionArgumentTypeResolver::resolve(
+				$args,
+				$scope,
+				$functionData['binary'],
+				$functionData['binaryName'],
+				new ConstantBooleanType(false),
+			)
 				?? new BooleanType();
 		}
 
 		$stringReturnType = $this->getStringReturnType($binaryType);
 
 		$throwsValueError = $scope->getPhpVersion()->throwsValueErrorForInternalFunctions();
-		$algorithmType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 0) ?? new MixedType();
+		$algorithmType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 0, 'algo') ?? new MixedType();
 		$constantAlgorithmTypes = $algorithmType->getConstantStrings();
 		if (count($constantAlgorithmTypes) === 0) {
 			if ($functionData['possiblyFalse'] || !$throwsValueError->yes()) {

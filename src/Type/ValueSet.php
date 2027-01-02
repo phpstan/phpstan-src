@@ -1960,6 +1960,8 @@ final class ValueSet
 			$integerMin = null;
 		} elseif ($min > self::EXACT_FLOAT_INTEGER_LIMIT) {
 			$integerMin = self::EXACT_FLOAT_INTEGER_LIMIT;
+		} elseif ($min === (float) -self::EXACT_FLOAT_INTEGER_LIMIT) {
+			$integerMin = -self::EXACT_FLOAT_INTEGER_LIMIT - 1;
 		} else {
 			$integerMin = (int) ceil($min);
 		}
@@ -1968,6 +1970,8 @@ final class ValueSet
 			$integerMax = null;
 		} elseif ($max < -self::EXACT_FLOAT_INTEGER_LIMIT) {
 			$integerMax = -self::EXACT_FLOAT_INTEGER_LIMIT;
+		} elseif ($max === (float) self::EXACT_FLOAT_INTEGER_LIMIT) {
+			$integerMax = self::EXACT_FLOAT_INTEGER_LIMIT + 1;
 		} else {
 			$integerMax = (int) floor($max);
 		}

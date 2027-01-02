@@ -809,4 +809,14 @@ class PureFunctionRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testPureUnlessNonCallable(): void
+	{
+		$this->analyse([__DIR__ . '/data/pure-unless-non-callable.php'], [
+			[
+				'Function PureUnlessNonCallable\\maybeCallable() is marked @pure-unless-callable-is-impure for parameter $n, but $n is already a pure callable, so function PureUnlessNonCallable\\maybeCallable() can be marked @phpstan-pure instead.',
+				53,
+			],
+		]);
+	}
+
 }

@@ -190,6 +190,25 @@ class UninitializedPropertyRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-12547.php'], []);
 	}
 
+	#[RequiresPhp('>= 8.4.0')]
+	public function testBug14507(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-14507.php'], [
+			[
+				'Class Bug14507\\DirectRead has an uninitialized property $expensive. Give it default value or assign it in the constructor.',
+				30,
+			],
+			[
+				'Class Bug14507\\ConditionalInitialization has an uninitialized property $expensive. Give it default value or assign it in the constructor.',
+				37,
+			],
+			[
+				'Class Bug14507\\SelfReadingInitializer has an uninitialized property $expensive. Give it default value or assign it in the constructor.',
+				50,
+			],
+		]);
+	}
+
 	#[RequiresPhp('>= 8.0.0')]
 	public function testBug14983(): void
 	{

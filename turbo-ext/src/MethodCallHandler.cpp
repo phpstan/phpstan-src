@@ -964,6 +964,17 @@ public:
 
 		bool narrowable;
 		if (UNEXPECTED(!isMethodCallNarrowable(scope, expr, varResult, callSideEffects, narrowable))) return zv::Val();
+		// a call on an impure receiver, like $queue->next()->isDone(), is made
+		// on another object next time - only the receiver's impure points are
+		// read: walking the receiver for increments at every call of a long
+		// chain would cost the square of its length
+		if (narrowable) {
+			zval *var = exprVar(expr);
+			if (UNEXPECTED(var == NULL)) return zv::Val();
+			zend_class_entry *alwaysRememberedCe = pt_class(PT_CLASS_ALWAYS_REMEMBERED_EXPR);
+			if (UNEXPECTED(alwaysRememberedCe == NULL)) return zv::Val();
+			if (!instanceof_function(Z_OBJCE_P(var), alwaysRememberedCe) && UNEXPECTED(!pt_default_narrowing_helper_are_impure_points_remembered(OBJ_PROP_NUM(self, slots::defaultNarrowingHelper), varResult, narrowable))) return zv::Val();
+		}
 		if (!narrowable) {
 			zv::Val empty = pt_specified_types_new();
 			if (UNEXPECTED(empty.isUndef())) return zv::Val();

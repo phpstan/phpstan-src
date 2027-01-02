@@ -176,7 +176,18 @@ final class DefaultNarrowingHelper
 			return false;
 		}
 
-		foreach ($subjectResult->getImpurePoints() as $impurePoint) {
+		return $this->areImpurePointsRemembered($subjectResult);
+	}
+
+	/**
+	 * The impure points half of isSubjectValueRemembered(): whether no call,
+	 * include, eval, yield or shell execution in the result's subtree makes
+	 * its value differ next time. It does not walk the expression for
+	 * increments, compound assignments, new and clone.
+	 */
+	public function areImpurePointsRemembered(ExpressionResult $result): bool
+	{
+		foreach ($result->getImpurePoints() as $impurePoint) {
 			$node = $impurePoint->getNode();
 			if (
 				!$node instanceof Expr\FuncCall
@@ -394,14 +405,20 @@ final class DefaultNarrowingHelper
 	 */
 	public function specifyDefaultTypesWithNullsafeFan(Expr $expr, TypeSpecifierContext $context, MutatingScope $beforeScope, bool $nativeTypesPromoted): SpecifiedTypes
 	{
-		$default = $this->specifyDefaultTypes($expr, $context);
-		if (!$context->truthy() || $context->falsey()) {
-			return $default;
-		}
-
 		$s = $nativeTypesPromoted ? $beforeScope->doNotTreatPhpDocTypesAsCertain() : $beforeScope;
 		$storage = $s->getCurrentExpressionResultStorage();
 		$result = $storage?->findExpressionResult($expr);
+		// a property or an offset of an impure call's value, like
+		// $queue->next()->done, may differ next time - asked of the fetched
+		// value, so that an increment in the offset, like $list[++$i], does not count
+		$subject = $expr instanceof PropertyFetch || $expr instanceof ArrayDimFetch ? $expr->var : $expr;
+		$default = $this->specifyDefaultTypes($expr, $context);
+		if ($result !== null && !$this->isSubjectValueRemembered($result, $subject)) {
+			$default = (new SpecifiedTypes([], []))->setRootExpr($expr);
+		}
+		if (!$context->truthy() || $context->falsey()) {
+			return $default;
+		}
 		if ($result === null) {
 			return $default;
 		}

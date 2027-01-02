@@ -8,6 +8,7 @@ use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Reflection\FunctionReflection;
 use PHPStan\Type\Accessory\AccessoryLowercaseStringType;
 use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
+use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\IntersectionType;
@@ -40,9 +41,8 @@ final class Md5Sha1ReturnTypeExtension implements DynamicFunctionReturnTypeExten
 		}
 
 		$functionName = strtolower($functionReflection->getName());
-		$binaryType = isset($args[1])
-			? $scope->getType($args[1]->value)
-			: new ConstantBooleanType(false);
+		$binaryType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 1, new ConstantBooleanType(false))
+			?? new BooleanType();
 
 		$stringTypes = [
 			new StringType(),

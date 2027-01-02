@@ -25,6 +25,9 @@ class HashFunctionTests80
 	{
 		assertType('*NEVER*', hash('invalid', 'data', false));
 		assertType('lowercase-string&non-falsy-string', hash($string, 'data'));
+		assertType('*NEVER*', hash('invalid', 'data', ...[true]));
+		assertType('*NEVER*', hash(...['invalid', 'data', true]));
+		assertType('non-falsy-string', md5(...['string' => $string, 'binary' => true]));
 	}
 
 	public function hash_file(): void

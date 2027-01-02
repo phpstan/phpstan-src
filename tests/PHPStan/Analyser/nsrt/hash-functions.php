@@ -36,6 +36,17 @@ class HashFunctionTests
 		assertType('lowercase-string&non-falsy-string', hash('md5', $mixed, false));
 	}
 
+	/** @param list<bool> $flags */
+	public function hashUnpacked(string $string, array $flags): void
+	{
+		assertType('non-falsy-string', hash(...['sha256', $string, true]));
+		assertType('lowercase-string&non-falsy-string', hash('sha256', $string, ...[false]));
+		assertType('non-falsy-string', hash('sha256', $string, ...$flags));
+		assertType('lowercase-string&non-falsy-string', hash(...['sha256', $string]));
+		assertType('non-falsy-string|false', hash_file(...['sha256', $string, true]));
+		assertType('non-falsy-string', hash_hmac(...['sha256', $string, 'key', true]));
+	}
+
 	public function hash_file(): void
 	{
 		assertType('(lowercase-string&non-falsy-string)|false', hash_file('sha256', 'filename', false));
@@ -65,6 +76,30 @@ class HashFunctionTests
 		assertType('(lowercase-string&non-falsy-string)|false', sha1_file($string, 0));
 		assertType('non-falsy-string|false', sha1_file($string, true));
 		assertType('non-falsy-string|false', sha1_file($string, 1));
+	}
+
+	/** @param list<bool> $flags */
+	public function md5AndSha1Unpacked(string $string, bool $binary, array $flags): void
+	{
+		assertType('non-falsy-string', md5(...[$string, true]));
+		assertType('non-falsy-string', md5(...[$string, $binary]));
+		assertType('lowercase-string&non-falsy-string', md5(...[$string, false]));
+		assertType('lowercase-string&non-falsy-string', md5($string, ...[false]));
+		assertType('non-falsy-string', md5($string, ...$flags));
+		assertType('lowercase-string&non-falsy-string', md5(...[$string], ...[false]));
+		assertType('non-falsy-string', md5(...[3 => $string, 1 => true]));
+		assertType('non-falsy-string', sha1(...[$string, true]));
+		assertType('lowercase-string&non-falsy-string', sha1($string, ...[false]));
+		assertType('non-falsy-string|false', md5_file(...[$string, true]));
+		assertType('(lowercase-string&non-falsy-string)|false', md5_file($string, ...[false]));
+		assertType('non-falsy-string|false', sha1_file(...[$string, true]));
+		assertType('(lowercase-string&non-falsy-string)|false', sha1_file($string, ...[false]));
+	}
+
+	/** @param array{string, bool?} $args */
+	public function md5WithOptionalUnpackedFlag(array $args): void
+	{
+		assertType('non-falsy-string', md5(...$args));
 	}
 
 	public function hash_hkdf(): void

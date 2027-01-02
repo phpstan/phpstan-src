@@ -4210,6 +4210,11 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-10897.php'], []);
 	}
 
+	public function testBug15986(): void
+	{
+		$this->analyse([__DIR__ . '/data/bug-15986.php'], []);
+	}
+
 	public function testBug10076(): void
 	{
 		$this->analyse([__DIR__ . '/data/bug-10076.php'], []);

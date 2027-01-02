@@ -69,7 +69,7 @@ class BenevolentUnionType extends UnionType
 		}
 
 		// a join of what the members answer
-		return TypeUtils::toBenevolentUnion(TypeCombinator::widen(TypeCombinator::union(...$resultTypes)));
+		return TypeUtils::toBenevolentUnion(TypeCombinator::widenJoin(TypeCombinator::union(...$resultTypes), $resultTypes));
 	}
 
 	protected function pickFromTypes(

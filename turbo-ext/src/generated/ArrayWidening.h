@@ -26,24 +26,29 @@ inline constexpr char strings[] =
 	"\0" /* 6 */
 	"widen\0" /* 7 */
 	"isWithinLimit\0" /* 13 */
-	"countShapes\0" /* 27 */
-	"array\0" /* 39 */
-	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 45 */
-	"widenValueTypes\0" /* 85 */
-	"type\0" /* 101 */
-	"PHPStan\\Type\\Type\0" /* 106 */
-	"asShape"; /* 124 */
+	"type\0" /* 27 */
+	"PHPStan\\Type\\Type\0" /* 32 */
+	"join\0" /* 50 */
+	"isAsBigAs\0" /* 55 */
+	"countShapes\0" /* 65 */
+	"array\0" /* 77 */
+	"PHPStan\\Type\\Constant\\ConstantArrayType\0" /* 83 */
+	"widenValueTypes\0" /* 123 */
+	"asShape"; /* 139 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_ARRAY), /* widen $types */
 	reg::packed(6, MAY_BE_ARRAY), /* widen return */
 	reg::packed(0, MAY_BE_ARRAY), /* isWithinLimit $types */
 	reg::packed(6, MAY_BE_BOOL), /* isWithinLimit return */
+	reg::packed(27, 0, 32), /* isAsBigAs $type */
+	reg::packed(50, 0, 32), /* isAsBigAs $join */
+	reg::packed(6, MAY_BE_BOOL), /* isAsBigAs return */
 	reg::packed(0, MAY_BE_ARRAY), /* countShapes $types */
 	reg::packed(6, MAY_BE_LONG), /* countShapes return */
-	reg::packed(39, 0, 45), /* widenValueTypes $array */
-	reg::packed(6, 0, 45), /* widenValueTypes return */
-	reg::packed(101, 0, 106), /* asShape $type */
-	reg::packed(6, MAY_BE_NULL, 45), /* asShape return */
+	reg::packed(77, 0, 83), /* widenValueTypes $array */
+	reg::packed(6, 0, 83), /* widenValueTypes return */
+	reg::packed(27, 0, 32), /* asShape $type */
+	reg::packed(6, MAY_BE_NULL, 83), /* asShape return */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
@@ -52,9 +57,10 @@ using Sig = reg::Sig<strings, args>;
 namespace sig {
 inline constexpr sigtab::Sig widen = { { 7 /* widen */, 1, 0, 1, 1, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 inline constexpr sigtab::Sig isWithinLimit = { { 13 /* isWithinLimit */, 1, 2, 1, 3, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig countShapes = { { 27 /* countShapes */, 1, 4, 1, 5, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig widenValueTypes = { { 85 /* widenValueTypes */, 1, 6, 1, 7, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
-inline constexpr sigtab::Sig asShape = { { 124 /* asShape */, 1, 8, 1, 9, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig isAsBigAs = { { 55 /* isAsBigAs */, 2, 4, 2, 6, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig countShapes = { { 65 /* countShapes */, 1, 7, 1, 8, ZEND_ACC_PRIVATE | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig widenValueTypes = { { 123 /* widenValueTypes */, 1, 9, 1, 10, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
+inline constexpr sigtab::Sig asShape = { { 139 /* asShape */, 1, 11, 1, 12, ZEND_ACC_PUBLIC | ZEND_ACC_STATIC } };
 } // namespace sig
 
 } // namespace ptdecl::ArrayWidening

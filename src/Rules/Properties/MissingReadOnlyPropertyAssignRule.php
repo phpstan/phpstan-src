@@ -45,6 +45,7 @@ final class MissingReadOnlyPropertyAssignRule implements Rule
 				$propertyName,
 			))
 				->line($propertyNode->getStartLine())
+				->file($scope->getFile(), $node->getPropertyFileDescription($propertyNode, $scope))
 				->identifier('property.uninitializedReadonly')
 				->build();
 		}
@@ -64,7 +65,7 @@ final class MissingReadOnlyPropertyAssignRule implements Rule
 				->build();
 		}
 
-		foreach ($additionalAssigns as [$propertyName, $line, $propertyNode]) {
+		foreach ($additionalAssigns as [$propertyName, $line, $propertyNode, $file, $fileDescription]) {
 			if (!$propertyNode->isReadOnly()) {
 				continue;
 			}
@@ -74,6 +75,7 @@ final class MissingReadOnlyPropertyAssignRule implements Rule
 				$propertyName,
 			))
 				->line($line)
+				->file($file, $fileDescription)
 				->identifier('assign.readOnlyProperty')
 				->build();
 		}

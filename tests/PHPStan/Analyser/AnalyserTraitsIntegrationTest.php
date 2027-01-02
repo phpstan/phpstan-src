@@ -10,6 +10,7 @@ use PHPUnit\Framework\Attributes\RequiresPhp;
 use function array_map;
 use function array_merge;
 use function array_unique;
+use function sort;
 use function sprintf;
 use function usort;
 
@@ -215,6 +216,37 @@ class AnalyserTraitsIntegrationTest extends PHPStanTestCase
 		$this->assertSame('Access to an uninitialized property TraitsUnititializedProperty\FooClass::$z.', $error->getMessage());
 		$this->assertSame(17, $error->getLine());
 		$this->assertSame($expectedFile, $error->getFile());
+	}
+
+	#[RequiresPhp('>= 8.1.0')]
+	public function testUninitializedPropertyDeclaredInTrait(): void
+	{
+		$directory = __DIR__ . '/traits/uninitializedPropertyDeclaration';
+		$errors = $this->runAnalyse([
+			$directory . '/FirstClass.php',
+			$directory . '/SecondClass.php',
+			$directory . '/FooTrait.php',
+		]);
+
+		$actual = [];
+		foreach ($errors as $error) {
+			$actual[] = [$error->getFile(), $error->getLine(), $error->getMessage()];
+		}
+
+		$expected = [];
+		foreach (['FirstClass', 'SecondClass'] as $class) {
+			$className = 'TraitsUninitializedPropertyDeclaration\\' . $class;
+			$file = sprintf('%s (in context of class %s)', $this->fileHelper->normalizePath($directory . '/FooTrait.php'), $className);
+			$expected[] = [$file, 10, sprintf('Class %s has an uninitialized readonly property $native. Assign it in the constructor.', $className)];
+			$expected[] = [$file, 13, sprintf('Class %s has an uninitialized @readonly property $phpDoc. Assign it in the constructor.', $className)];
+			$expected[] = [$file, 15, sprintf('Class %s has an uninitialized property $plain. Give it default value or assign it in the constructor.', $className)];
+			$expected[] = [$file, 25, sprintf('Readonly property %s::$assignedTwice is already assigned.', $className)];
+			$expected[] = [$file, 27, sprintf('@readonly property %s::$phpDocAssignedTwice is already assigned.', $className)];
+		}
+
+		sort($actual);
+		sort($expected);
+		$this->assertSame($expected, $actual);
 	}
 
 	/**

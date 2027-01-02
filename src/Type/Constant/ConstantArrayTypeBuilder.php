@@ -329,10 +329,10 @@ final class ConstantArrayTypeBuilder
 
 				if ($offsetType instanceof ConstantIntegerType) {
 					if (count($this->nextAutoIndexes) > 0) {
-						$min = min($this->nextAutoIndexes);
 						$max = max($this->nextAutoIndexes);
 						$offsetValue = $offsetType->getValue();
 						if ($offsetValue >= 0) {
+							$min = min($this->nextAutoIndexes);
 							if ($offsetValue > $max) {
 								$this->markNonListKey($optional);
 							} elseif ($offsetValue > $min) {

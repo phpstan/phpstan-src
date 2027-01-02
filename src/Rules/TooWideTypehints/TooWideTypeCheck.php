@@ -283,9 +283,6 @@ final class TooWideTypeCheck
 			return null;
 		}
 
-		// when the declared type accepts a returned value only by coercion, like int by float, or does not accept it at all,
-		// it is not known which member the value belongs to and removing members could break the function
-		$functionReturnType = TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($nativeFunctionReturnType, $phpDocFunctionReturnType));
 		$returnType = $this->getReturnedType($node);
 		if ($returnType !== null) {
 			$returnedNull = !(new VoidType())->isSuperTypeOf($returnType)->no();
@@ -293,6 +290,9 @@ final class TooWideTypeCheck
 			if ($returnedNull) {
 				$returnType = TypeCombinator::addNull($returnType);
 			}
+			// when the declared type accepts a returned value only by coercion, like int by float, or does not accept it at all,
+			// it is not known which member the value belongs to and removing members could break the function
+			$functionReturnType = TypeUtils::resolveLateResolvableTypes(TypehintHelper::decideType($nativeFunctionReturnType, $phpDocFunctionReturnType));
 			if (!$functionReturnType->isSuperTypeOf($returnType)->yes()) {
 				return null;
 			}

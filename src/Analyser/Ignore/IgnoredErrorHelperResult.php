@@ -437,10 +437,9 @@ final class IgnoredErrorHelperResult
 			), $matchedFile ?? '', $matchedLine, false))->withIdentifier('ignore.count');
 		}
 
-		$analysedFilesKeys = array_fill_keys($analysedFiles, true);
-
 		if (!$hasInternalErrors && !$collectedDataRuleSkipped) {
 			$judge = null;
+			$analysedFilesKeys = array_fill_keys($analysedFiles, true);
 			foreach ($unmatchedIgnoredErrors as $i => $unmatchedIgnoredError) {
 				$reportUnmatched = is_array($unmatchedIgnoredError)
 					? ($unmatchedIgnoredError['reportUnmatched'] ?? $this->reportUnmatchedIgnoredErrors)

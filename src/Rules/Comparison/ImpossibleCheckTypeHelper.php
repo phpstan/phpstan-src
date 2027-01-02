@@ -150,10 +150,10 @@ final class ImpossibleCheckTypeHelper
 			if ($node->isPartialFunctionApplication()) {
 				return null;
 			}
-			$args = $node->getArgs();
-			$argsCount = count($args);
 			if ($node->name instanceof Node\Name) {
 				$functionName = strtolower((string) $node->name);
+				$args = $node->getArgs();
+				$argsCount = count($args);
 				if ($functionName === 'assert' && $argsCount >= 1) {
 					$arg = $args[0]->value;
 					// through the argument's own result (an assign-in-argument

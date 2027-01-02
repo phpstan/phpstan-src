@@ -114,20 +114,20 @@ final class PregSplitDynamicReturnTypeExtension implements DynamicFunctionReturn
 				$returnStringType = new StringType();
 			}
 
-			$arrayTypeBuilder = ConstantArrayTypeBuilder::createEmpty();
-			$arrayTypeBuilder->makeKeyOrderKnown();
-			$arrayTypeBuilder->setOffsetValueType(
-				new ConstantIntegerType(0),
-				$returnStringType,
-			);
-			$arrayTypeBuilder->setOffsetValueType(
-				new ConstantIntegerType(1),
-				IntegerRangeType::fromInterval(0, null),
-			);
-			$capturedArrayType = $arrayTypeBuilder->getArray();
-
 			$returnInternalValueType = $returnStringType;
 			if ($capturesOffset !== null) {
+				$arrayTypeBuilder = ConstantArrayTypeBuilder::createEmpty();
+				$arrayTypeBuilder->makeKeyOrderKnown();
+				$arrayTypeBuilder->setOffsetValueType(
+					new ConstantIntegerType(0),
+					$returnStringType,
+				);
+				$arrayTypeBuilder->setOffsetValueType(
+					new ConstantIntegerType(1),
+					IntegerRangeType::fromInterval(0, null),
+				);
+				$capturedArrayType = $arrayTypeBuilder->getArray();
+
 				$flagState = $this->bitwiseFlagAnalyser->bitwiseOrContainsConstant($capturesOffset->value, $scope, 'PREG_SPLIT_OFFSET_CAPTURE');
 				if ($flagState->yes()) {
 					$capturedArrayListType = new IntersectionType([

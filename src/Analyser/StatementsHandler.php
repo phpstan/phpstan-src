@@ -2271,11 +2271,11 @@ final class StatementsHandler
 					$certainty = TrinaryLogic::createYes();
 				}
 
-				$variableNode = new Variable($name, $stmt->getAttributes());
 				$originalType = $scope->getVariableType($name);
 				// inside the body, the declaring function's and class's templates are arguments, as in @param types
 				$varTagType = TemplateTypeHelper::toArgument($varTag->getType());
 				if (!$originalType->equals($varTagType)) {
+					$variableNode = new Variable($name, $stmt->getAttributes());
 					$nodeScopeResolver->callNodeCallback($nodeCallback, new VarTagChangedExpressionTypeNode($varTag, $variableNode), $scope, $storage);
 				}
 				$templateArgumentFrame = $nodeScopeResolver->observingTemplateArgumentFrame($scope);

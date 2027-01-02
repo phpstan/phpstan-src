@@ -152,8 +152,6 @@ final class MethodCallCheck
 		}
 
 		$methodReflection = $type->getMethod($methodName, $scope);
-		$declaringClass = $methodReflection->getDeclaringClass();
-		$messagesMethodName = SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()');
 		$errors = [];
 		if (!$scope->canCallMethod($methodReflection)) {
 			$inaccessibleMethod = $this->checkUnionReceiverMembers ? InaccessibleClassMemberFinder::findMethod($scope, $methodReflection) : $methodReflection;
@@ -173,6 +171,8 @@ final class MethodCallCheck
 			&& strtolower($methodReflection->getName()) === strtolower($methodName)
 			&& $methodReflection->getName() !== $methodName
 		) {
+			$declaringClass = $methodReflection->getDeclaringClass();
+			$messagesMethodName = SprintfHelper::escapeFormatString($declaringClass->getDisplayName() . '::' . $methodReflection->getName() . '()');
 			$errors[] = RuleErrorBuilder::message(
 				sprintf('Call to method %s with incorrect case: %s', $messagesMethodName, $methodName),
 			)

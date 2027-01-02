@@ -435,12 +435,6 @@ final class MethodCallHandler implements ExprHandler
 		// method reflection and dynamic-return-type extensions run on the
 		// reflection scope (the lexical context / beforeScope).
 		$calledOnType = $nativeTypesPromoted ? $varResult->getNativeType() : $varResult->getType();
-		// a call on a nullsafe chain whose receiver is currently nullable
-		// short-circuits to null - the receiver result carries whether the chain
-		// contains a ?-> (a plain nullable receiver does not propagate).
-		$shortCircuit = static fn (Type $type): Type => $varResult->containsNullsafe() && TypeCombinator::containsNull($calledOnType)
-			? TypeCombinator::addNull($type)
-			: $type;
 
 		$resolveMethod = function (string $methodName, MethodCall $methodCall) use ($reflectionScope, $nativeTypesPromoted, $calledOnType, $preResolvedAcceptor, $argsResult): Type {
 			if ($nativeTypesPromoted) {
@@ -465,6 +459,12 @@ final class MethodCallHandler implements ExprHandler
 		if ($expr->name instanceof Identifier) {
 			$methodName = $expr->name->name;
 			$frame = $nativeTypesPromoted ? null : $reflectionScope->getCurrentTemplateArgumentFrame();
+			// a call on a nullsafe chain whose receiver is currently nullable
+			// short-circuits to null - the receiver result carries whether the chain
+			// contains a ?-> (a plain nullable receiver does not propagate).
+			$shortCircuit = static fn (Type $type): Type => $varResult->containsNullsafe() && TypeCombinator::containsNull($calledOnType)
+				? TypeCombinator::addNull($type)
+				: $type;
 			if ($frame !== null && !$frame->isObserving()) {
 				// what the read saw while observing, with the writes reaching it
 				$flowReadType = $frame->getFlowReadType($expr);

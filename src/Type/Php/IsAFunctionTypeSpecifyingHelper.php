@@ -18,13 +18,12 @@ final class IsAFunctionTypeSpecifyingHelper
 	{
 		$result = $classType->toObjectTypeForIsACheck($objectOrClassType, $allowString, $allowSameClass);
 
-		// `getConstantStrings() === []` propagates uncertainty from
-		// the input as a whole — preserved from the original
-		// `$isUncertain` initial state to keep the false-positive
-		// suppression below identical.
-		$isUncertain = $result->uncertainty || $classType->getConstantStrings() === [];
-
 		if ($result->type->isSuperTypeOf($objectOrClassType)->yes()) {
+			// `getConstantStrings() === []` propagates uncertainty from
+			// the input as a whole — preserved from the original
+			// `$isUncertain` initial state to keep the false-positive
+			// suppression below identical.
+			$isUncertain = $result->uncertainty || $classType->getConstantStrings() === [];
 			// prevent false-positives
 			if ($isUncertain) {
 				return null;

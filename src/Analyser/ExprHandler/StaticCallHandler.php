@@ -501,15 +501,6 @@ final class StaticCallHandler implements ExprHandler
 		$classType = $classResult !== null
 			? ($nativeTypesPromoted ? $classResult->getNativeType() : $classResult->getType())
 			: null;
-		// a call on a nullsafe chain whose class-receiver is currently nullable
-		// short-circuits to null - the class result carries whether the chain
-		// contains a ?-> (a plain nullable receiver does not propagate).
-		$shortCircuit = static fn (Type $type): Type => $expr->class instanceof Expr
-			&& $classResult !== null
-			&& $classResult->containsNullsafe()
-			&& TypeCombinator::containsNull($classType)
-			? TypeCombinator::addNull($type)
-			: $type;
 
 		// the method reflection and dynamic-return-type extensions run on the
 		// reflection scope (the lexical context / beforeScope); the class-
@@ -552,6 +543,15 @@ final class StaticCallHandler implements ExprHandler
 		};
 
 		if ($expr->name instanceof Identifier) {
+			// a call on a nullsafe chain whose class-receiver is currently nullable
+			// short-circuits to null - the class result carries whether the chain
+			// contains a ?-> (a plain nullable receiver does not propagate).
+			$shortCircuit = static fn (Type $type): Type => $expr->class instanceof Expr
+				&& $classResult !== null
+				&& $classResult->containsNullsafe()
+				&& TypeCombinator::containsNull($classType)
+				? TypeCombinator::addNull($type)
+				: $type;
 			return $shortCircuit($resolveStaticMethod($expr->name->toString(), $expr));
 		}
 

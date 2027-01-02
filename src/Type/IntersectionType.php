@@ -2101,7 +2101,6 @@ class IntersectionType implements CompoundType
 
 			if ($isList || $isArray) {
 				if ($type instanceof ArrayType) {
-					$keyType = $type->getKeyType();
 					$valueType = $type->getItemType();
 					if ($isList) {
 						$isMixedValueType = MixedType::isBareMixed($valueType, VerbosityLevel::value()) && !$valueType->isExplicitMixed();
@@ -2114,6 +2113,7 @@ class IntersectionType implements CompoundType
 							$describedTypes[$i] = $identifierTypeNode;
 						}
 					} else {
+						$keyType = $type->getKeyType();
 						$isMixedKeyType = MixedType::isBareMixed($keyType, VerbosityLevel::value()) && !$keyType->isExplicitMixed();
 						$isMixedValueType = MixedType::isBareMixed($valueType, VerbosityLevel::value()) && !$valueType->isExplicitMixed();
 						$identifierTypeNode = new IdentifierTypeNode($isNonEmptyArray ? 'non-empty-array' : 'array');

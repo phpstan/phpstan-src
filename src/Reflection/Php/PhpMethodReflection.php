@@ -296,9 +296,9 @@ final class PhpMethodReflection implements ExtendedMethodReflection
 	private function getReturnType(): Type
 	{
 		if ($this->returnType === null) {
-			$name = strtolower($this->getName());
 			$returnType = $this->reflection->getReturnType();
 			if ($returnType === null) {
+				$name = strtolower($this->getName());
 				if (in_array($name, ['__construct', '__destruct', '__unset', '__wakeup', '__clone'], true)) {
 					return $this->returnType = TypehintHelper::decideType(new VoidType(), $this->phpDocReturnType);
 				}

@@ -150,9 +150,6 @@ final class PropertyFetchHandler implements ExprHandler
 				// short-circuits to null - the receiver result carries whether the
 				// chain contains a ?-> (a plain nullable receiver does not propagate)
 				$receiverType = $nativeTypesPromoted ? $varResult->getNativeType() : $varResult->getType();
-				$shortCircuit = static fn (Type $type): Type => $varResult->containsNullsafe() && TypeCombinator::containsNull($receiverType)
-					? TypeCombinator::addNull($type)
-					: $type;
 
 				// the property's class/visibility/assign context is lexical, so it
 				// comes from beforeScope; the scope-dependent receiver type is read
@@ -176,6 +173,9 @@ final class PropertyFetchHandler implements ExprHandler
 				};
 
 				if ($expr->name instanceof Identifier) {
+					$shortCircuit = static fn (Type $type): Type => $varResult->containsNullsafe() && TypeCombinator::containsNull($receiverType)
+						? TypeCombinator::addNull($type)
+						: $type;
 					return $shortCircuit($resolveProperty($expr->name->toString()));
 				}
 

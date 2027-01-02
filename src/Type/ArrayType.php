@@ -1286,9 +1286,9 @@ class ArrayType implements Type
 		}
 
 		$isMixedKeyType = MixedType::isBareMixed($this->keyType, VerbosityLevel::value()) && !$this->keyType->isExplicitMixed();
-		$isMixedItemType = MixedType::isBareMixed($this->itemType, VerbosityLevel::value()) && !$this->itemType->isExplicitMixed();
 
 		if ($isMixedKeyType) {
+			$isMixedItemType = MixedType::isBareMixed($this->itemType, VerbosityLevel::value()) && !$this->itemType->isExplicitMixed();
 			if ($isMixedItemType) {
 				return new IdentifierTypeNode('array');
 			}

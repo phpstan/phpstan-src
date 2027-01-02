@@ -283,8 +283,8 @@ final class ClassPropertiesNode extends NodeAbstract implements VirtualNode
 			$methodScope = null;
 			foreach ($returnStatementsNode->getExecutionEnds() as $executionEnd) {
 				$statementResult = $executionEnd->getStatementResult();
-				$endNode = $executionEnd->getNode();
 				if ($statementResult->isAlwaysTerminating()) {
+					$endNode = $executionEnd->getNode();
 					if ($endNode instanceof Node\Stmt\Expression) {
 						$exprType = $statementResult->getScope()->getType($endNode->expr);
 						if ($exprType instanceof NeverType && $exprType->isExplicit()) {

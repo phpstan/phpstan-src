@@ -38,11 +38,11 @@ final class TooWideMethodReturnTypehintRule implements Rule
 	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		$method = $node->getMethodReflection();
-		$classReflection = $node->getClassReflection();
 		$isClosedProject = $this->overridableMemberHelper->isClosedProject();
 		$isFixEnabled = $this->check->isReturnTypeFixEnabled();
 		// the fix of an overridden method keeps what the overriding methods return and declare
 		if ($isClosedProject || ($isFixEnabled && $this->checkProtectedAndPublicMethods)) {
+			$classReflection = $node->getClassReflection();
 			foreach ($this->overridableMemberHelper->findOverriddenMethods($classReflection, $method->getName()) as $overriddenMethod) {
 				$usedMembers = $this->check->getUsedOverriddenReturnTypeMembers($node, $overriddenMethod->getOnlyVariant(), $scope);
 				if ($usedMembers === null) {

@@ -58,16 +58,15 @@ final class CallToNonExistentFunctionRule implements Rule
 			];
 		}
 
-		$function = $this->reflectionProvider->getFunction($node->name, $scope);
-		$name = (string) $node->name;
-
 		if ($this->checkFunctionNameCase) {
 			/** @var string $calledFunctionName */
 			$calledFunctionName = $this->reflectionProvider->resolveFunctionName($node->name, $scope);
+			$function = $this->reflectionProvider->getFunction($node->name, $scope);
 			if (
 				strtolower($function->getName()) === strtolower($calledFunctionName)
 				&& $function->getName() !== $calledFunctionName
 			) {
+				$name = (string) $node->name;
 				return [
 					RuleErrorBuilder::message(sprintf(
 						'Call to function %s() with incorrect case: %s',

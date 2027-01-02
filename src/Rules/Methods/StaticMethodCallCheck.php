@@ -351,16 +351,15 @@ final class StaticMethodCallCheck
 			];
 		}
 
-		$lowercasedMethodName = SprintfHelper::escapeFormatString(sprintf(
-			'%s %s',
-			$method->isStatic() ? 'static method' : 'method',
-			$method->getDeclaringClass()->getDisplayName() . '::' . $method->getName() . '()',
-		));
-
 		if (
 			$this->checkFunctionNameCase
 			&& $method->getName() !== $methodName
 		) {
+			$lowercasedMethodName = SprintfHelper::escapeFormatString(sprintf(
+				'%s %s',
+				$method->isStatic() ? 'static method' : 'method',
+				$method->getDeclaringClass()->getDisplayName() . '::' . $method->getName() . '()',
+			));
 			$errors[] = RuleErrorBuilder::message(sprintf(
 				'Call to %s with incorrect case: %s',
 				$lowercasedMethodName,

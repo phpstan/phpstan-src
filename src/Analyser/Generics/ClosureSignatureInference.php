@@ -518,7 +518,6 @@ final class ClosureSignatureInference
 	 */
 	public static function collectAbsorbedInUnion(array $types): TemplateArgumentConstraints
 	{
-		$constraints = TemplateArgumentConstraints::createEmpty();
 		$carriesMarkers = false;
 		foreach ($types as $type) {
 			if (!self::hasMarkers($type)) {
@@ -528,7 +527,7 @@ final class ClosureSignatureInference
 			break;
 		}
 		if (!$carriesMarkers) {
-			return $constraints;
+			return TemplateArgumentConstraints::createEmpty();
 		}
 
 		return self::collectAbsorbedInto($types, TypeCombinator::union(...$types));

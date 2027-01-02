@@ -672,7 +672,6 @@ final class ParametersAcceptorSelector
 				&& $args[0]->value instanceof Node\Expr\Variable
 				&& is_string($args[0]->value->name)
 			) {
-				$closureVarName = $args[0]->value->name;
 				$inFunction = $scope->getFunction();
 				if ($inFunction !== null) {
 					$closureThisParameters = [];
@@ -682,6 +681,7 @@ final class ParametersAcceptorSelector
 						}
 						$closureThisParameters[$parameter->getName()] = $parameter->getClosureThisType();
 					}
+					$closureVarName = $args[0]->value->name;
 					if (array_key_exists($closureVarName, $closureThisParameters)) {
 						if ($scope->hasExpressionType(new ParameterVariableOriginalValueExpr($closureVarName))->yes()) {
 							$acceptor = $parametersAcceptors[0];

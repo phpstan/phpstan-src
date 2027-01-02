@@ -107,7 +107,6 @@ final class UnusedVariableRule implements Rule
 				continue;
 			}
 
-			$unusedVariable = !isset($namesWithReadWrite[$name]) && !$node->isVariableEverRead($name);
 			$parentId = $write->getParentId();
 			if ($parentId !== null) {
 				$parent = $writesById[$parentId] ?? null;
@@ -140,6 +139,7 @@ final class UnusedVariableRule implements Rule
 				$message = $this->getMessage($write->getKind(), $this->exprPrinter->printExpr($target), false, $node->isRead($write), $node->isOverwritten($write));
 				$identifier = $this->getIdentifier($write->getKind(), false, $node->isRead($write), $node->isOverwritten($write));
 			} else {
+				$unusedVariable = !isset($namesWithReadWrite[$name]) && !$node->isVariableEverRead($name);
 				$message = $this->getMessage($write->getKind(), 'variable $' . $name, $unusedVariable, $node->isRead($write), $node->isOverwritten($write));
 				$identifier = $this->getIdentifier($write->getKind(), $unusedVariable, $node->isRead($write), $node->isOverwritten($write));
 			}

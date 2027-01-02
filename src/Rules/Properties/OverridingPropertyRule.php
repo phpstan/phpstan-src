@@ -536,19 +536,6 @@ final class OverridingPropertyRule implements Rule
 		}
 
 		$isSuperType = $prototype->getReadableType()->isSuperTypeOf($propertyReflection->getReadableType());
-		$canBeTurnedOffError = RuleErrorBuilder::message(sprintf(
-			'PHPDoc type %s of property %s::$%s is not the same as PHPDoc type %s of overridden property %s::$%s.',
-			$propertyReflection->getReadableType()->describe($verbosity),
-			$classReflection->getDisplayName(),
-			$node->getName(),
-			$prototype->getReadableType()->describe($verbosity),
-			$prototype->getDeclaringClass()->getDisplayName(),
-			$node->getName(),
-		))->identifier('property.phpDocType')->tip(sprintf(
-			"You can fix 3rd party PHPDoc types with stub files:\n   %s\n   This error can be turned off by setting\n   %s",
-			'<fg=cyan>https://phpstan.org/user-guide/stub-files</>',
-			'<fg=cyan>reportMaybesInPropertyPhpDocTypes: false</> in your <fg=cyan>%configurationFile%</>.',
-		))->build();
 		$cannotBeTurnedOffError = RuleErrorBuilder::message(sprintf(
 			'PHPDoc type %s of property %s::$%s is %s PHPDoc type %s of overridden property %s::$%s.',
 			$propertyReflection->getReadableType()->describe($verbosity),
@@ -566,6 +553,19 @@ final class OverridingPropertyRule implements Rule
 			if (!$isSuperType->yes()) {
 				$errors[] = $cannotBeTurnedOffError;
 			} else {
+				$canBeTurnedOffError = RuleErrorBuilder::message(sprintf(
+					'PHPDoc type %s of property %s::$%s is not the same as PHPDoc type %s of overridden property %s::$%s.',
+					$propertyReflection->getReadableType()->describe($verbosity),
+					$classReflection->getDisplayName(),
+					$node->getName(),
+					$prototype->getReadableType()->describe($verbosity),
+					$prototype->getDeclaringClass()->getDisplayName(),
+					$node->getName(),
+				))->identifier('property.phpDocType')->tip(sprintf(
+					"You can fix 3rd party PHPDoc types with stub files:\n   %s\n   This error can be turned off by setting\n   %s",
+					'<fg=cyan>https://phpstan.org/user-guide/stub-files</>',
+					'<fg=cyan>reportMaybesInPropertyPhpDocTypes: false</> in your <fg=cyan>%configurationFile%</>.',
+				))->build();
 				$errors[] = $canBeTurnedOffError;
 			}
 		} else {

@@ -238,7 +238,7 @@ public:
 			if (UNEXPECTED(right == NULL)) return zv::Val();
 			zv::Val rightFlow = pt_variable_flow_builder_child(right, storage);
 			if (UNEXPECTED(rightFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(child.throwPoints));
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(child.throwPoints), true, scope);
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{leftFlow.raw(), rightFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(3, flows);

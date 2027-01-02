@@ -179,8 +179,6 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_CLASS_METHOD_STMT */ {"classMethodStmt", "PhpParser\\Node\\Stmt\\ClassMethod"},
 	/* PT_CLASS_ADAPTER_REFLECTION_CLASS */ {"adapterReflectionClass", "PHPStan\\BetterReflection\\Reflection\\Adapter\\ReflectionClass"},
 	/* PT_CLASS_BETTER_REFLECTION_CLASS */ {"betterReflectionClass", "PHPStan\\BetterReflection\\Reflection\\ReflectionClass"},
-	/* PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR */ {"originalForeachValueExpr", "PHPStan\\Node\\Expr\\OriginalForeachValueExpr"},
-	/* PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR */ {"originalForeachKeyExpr", "PHPStan\\Node\\Expr\\OriginalForeachKeyExpr"},
 	/* PT_CLASS_SET_EXISTING_OFFSET_VALUE_TYPE_EXPR */ {"setExistingOffsetValueTypeExpr", "PHPStan\\Node\\Expr\\SetExistingOffsetValueTypeExpr"},
 	/* PT_CLASS_NATIVE_TYPE_EXPR */ {"nativeTypeExpr", "PHPStan\\Node\\Expr\\NativeTypeExpr"},
 	/* PT_CLASS_CLONE_REINITIALIZATION_EXPR */ {"cloneReinitializationExpr", "PHPStan\\Node\\Expr\\CloneReinitializationExpr"},
@@ -442,6 +440,8 @@ static const pt_class_template pt_class_templates[PT_CLASS_COUNT] = {
 	/* PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION */ {"unionTypeClassConstantReflection", "PHPStan\\Reflection\\Type\\UnionTypeClassConstantReflection"},
 	/* PT_CLASS_UNION_TYPE_METHOD_REFLECTION */ {"unionTypeMethodReflection", "PHPStan\\Reflection\\Type\\UnionTypeMethodReflection"},
 	/* PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION */ {"unionTypePropertyReflection", "PHPStan\\Reflection\\Type\\UnionTypePropertyReflection"},
+	/* PT_CLASS_STATIC_VAR */ {"staticVar", "PhpParser\\Node\\StaticVar"},
+	/* PT_CLASS_CLOSURE_USE */ {"closureUse", "PhpParser\\Node\\ClosureUse"},
 };
 
 zend_class_entry *pt_class(int idx)
@@ -1371,6 +1371,28 @@ void pt_holder_create(zval *result, zval *expr, zval *type, zend_long certainty)
 	ZVAL_COPY(OBJ_PROP_NUM(obj, PT_ETH_PROP_TYPE), type);
 	ZVAL_COPY(OBJ_PROP_NUM(obj, PT_ETH_PROP_CERTAINTY), pt_trinary_singleton(certainty));
 	ZVAL_NULL(OBJ_PROP_NUM(obj, PT_ETH_PROP_NARROWED_FROM));
+	ZVAL_NULL(OBJ_PROP_NUM(obj, PT_ETH_PROP_VALUE_ID));
+}
+
+/* $valueId of a holder nothing else refers to yet, 0 for null */
+static zend_always_inline void pt_holder_init_value_id(zval *holder, zend_long value_id)
+{
+	if (value_id != 0) {
+		ZVAL_LONG(OBJ_PROP_NUM(Z_OBJ_P(holder), PT_ETH_PROP_VALUE_ID), value_id);
+	}
+}
+
+/* the ID both holders have, 0 when they differ */
+static zend_always_inline zend_long pt_holder_common_value_id(zend_object *a, zend_object *b)
+{
+	zend_long value_id = pt_holder_value_id(a);
+	return value_id == pt_holder_value_id(b) ? value_id : 0;
+}
+
+zend_long pt_holder_create_value_id()
+{
+	static zend_long last_value_id = 0;
+	return ++last_value_id;
 }
 
 void pt_holder_create_narrowed(zval *result, zval *expr, zval *type, zend_long certainty, zval *narrowed_from)
@@ -1391,6 +1413,43 @@ static zval *pt_holder_origin(zend_object *holder)
 void pt_holder_narrow(zval *holder, zval *expr, zval *type, zend_long certainty, zval *result)
 {
 	pt_holder_create_narrowed(result, expr, type, certainty, pt_holder_origin(Z_OBJ_P(holder)));
+	pt_holder_init_value_id(result, pt_holder_value_id(Z_OBJ_P(holder)));
+}
+
+void pt_holder_with_value_id(zval *holder, zend_long value_id, zval *result)
+{
+	zend_object *object = Z_OBJ_P(holder);
+	if (pt_holder_value_id(object) == value_id) {
+		ZVAL_COPY(result, holder);
+		return;
+	}
+	pt_holder_create_narrowed(
+		result,
+		OBJ_PROP_NUM(object, PT_ETH_PROP_EXPR),
+		OBJ_PROP_NUM(object, PT_ETH_PROP_TYPE),
+		pt_holder_certainty_value(object),
+		OBJ_PROP_NUM(object, PT_ETH_PROP_NARROWED_FROM));
+	pt_holder_init_value_id(result, value_id);
+}
+
+void pt_holder_join_value_id(zval *holder, zval *ours, zval *theirs, HashTable *joined_value_ids, zval *result)
+{
+	zend_long our_id = pt_holder_value_id(Z_OBJ_P(ours));
+	zend_long their_id = pt_holder_value_id(Z_OBJ_P(theirs));
+	if (our_id == 0 || their_id == 0 || our_id == their_id) {
+		pt_holder_with_value_id(holder, our_id == their_id ? our_id : 0, result);
+		return;
+	}
+	/* $joinedValueIds[$ours->valueId . '-' . $theirs->valueId] ??= self::createValueId() */
+	zend_string *key = zend_strpprintf(0, ZEND_LONG_FMT "-" ZEND_LONG_FMT, our_id, their_id);
+	zval *joined = zend_hash_find(joined_value_ids, key);
+	if (joined == NULL) {
+		zval created;
+		ZVAL_LONG(&created, pt_holder_create_value_id());
+		joined = zend_hash_add_new(joined_value_ids, key, &created);
+	}
+	zend_string_release(key);
+	pt_holder_with_value_id(holder, zval_get_long(joined), result);
 }
 
 bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result)
@@ -1402,6 +1461,7 @@ bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result)
 		&& pt_types_identical_or_equal(origin, pt_holder_origin(oo));
 	if (UNEXPECTED(EG(exception))) return false;
 	pt_holder_create_narrowed(result, OBJ_PROP_NUM(ho, PT_ETH_PROP_EXPR), type, pt_holder_certainty_value(ho), sameOrigin ? origin : NULL);
+	pt_holder_init_value_id(result, pt_holder_common_value_id(ho, oo));
 	return true;
 }
 
@@ -1423,6 +1483,8 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 		return true;
 	}
 	if (UNEXPECTED(EG(exception))) return false;
+
+	zend_long value_id = pt_holder_common_value_id(ao, bo);
 	{
 		/* paths that only narrowed the same value bring no new value to keep as a witness */
 		zval *a_origin = pt_holder_origin(ao);
@@ -1462,11 +1524,13 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 				if (UNEXPECTED(covers < 0)) return false;
 				if (covers == PT_TRI_YES) {
 					pt_holder_create(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), a_origin, ac & bc);
+					pt_holder_init_value_id(result, value_id);
 					return true;
 				}
 				type = std::move(widened);
 			}
 			pt_holder_create_narrowed(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), type.raw(), ac & bc, a_origin);
+			pt_holder_init_value_id(result, value_id);
 			return true;
 		}
 		if (UNEXPECTED(EG(exception))) return false;
@@ -1479,6 +1543,7 @@ bool pt_holder_and(zval *a, zval *b, zval *result)
 		zval_ptr_dtor(&union_type);
 		if (UNEXPECTED(widened.isUndef())) return false;
 		pt_holder_create(result, OBJ_PROP_NUM(ao, PT_ETH_PROP_EXPR), widened.raw(), ac & bc);
+		pt_holder_init_value_id(result, value_id);
 	}
 	return true;
 }

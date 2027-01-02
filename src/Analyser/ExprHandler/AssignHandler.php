@@ -63,7 +63,6 @@ use PHPStan\Node\Expr\ForeachValueByRefExpr;
 use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\OffsetWriteBaseExpr;
-use PHPStan\Node\Expr\OriginalForeachKeyExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
 use PHPStan\Node\Expr\SetOffsetValueTypeExpr;
 use PHPStan\Node\Expr\TypeExpr;
@@ -73,6 +72,8 @@ use PHPStan\Node\PropertyAssignNode;
 use PHPStan\Node\Variable\VariableWrite;
 use PHPStan\Node\VariableAssignNode;
 use PHPStan\Node\VirtualNode;
+use PHPStan\Parser\VariableCopyVisitor;
+use PHPStan\Reflection\ExtendedPropertyReflection;
 use PHPStan\Rules\Properties\PropertyReflectionFinder;
 use PHPStan\ShouldNotHappenException;
 use PHPStan\TrinaryLogic;
@@ -340,6 +341,8 @@ final class AssignHandler implements ExprHandler
 			VariableFlowBuilder::targetRead($expr->var, $storage, false),
 			$assignedExprResult->getVariableFlow(),
 			$valueFlowWrite !== null && $context->isValueConsumed() ? VariableFlow::inputs($valueFlowWrite->getId(), $context->getValueFlowTarget() !== null ? $context->getValueFlowTarget()->getId() : null) : null,
+			// the write itself throws or runs code: a set hook, __set(), offsetSet(), a type that does not accept the value
+			count($result->getThrowPoints()) > count($target->getThrowPoints()) + count($assignedExprResult->getThrowPoints()) ? VariableFlow::all(VariableFlow::READ_PROPERTIES) : null,
 			VariableFlowBuilder::targetWrite($expr->var, VariableWrite::KIND_ASSIGN, $scope, $storage, $redundantType),
 		);
 		if ($expr instanceof Assign && $expr->expr instanceof Expr\Array_ && self::hasArrayReference($expr->expr)) {
@@ -1525,6 +1528,18 @@ final class AssignHandler implements ExprHandler
 					TrinaryLogic::createYes(),
 					[],
 				)->assignObjectAlias($var->name, $assignedExpr)->assignNarrowedFrom($var->name, $assignedExpr);
+				if ($var->getAttribute(VariableCopyVisitor::ATTRIBUTE_NAME) === $assignedExpr) {
+					if ($assignedExpr instanceof Variable) {
+						$scope = $scope->assignValueCopy($var, $assignedExpr);
+					} elseif (
+						$storedAssignedExprResult !== null
+						&& $this->defaultNarrowingHelper->isSubjectValueRemembered($storedAssignedExprResult, $assignedExpr)
+						&& $this->isExistingProperty($nodeScopeResolver, $assignedExpr, $scope)
+					) {
+						$scope = $scope->specifyExpressionType($assignedExpr, $type, $nativeType, TrinaryLogic::createYes())
+							->assignValueCopy($var, $assignedExpr);
+					}
+				}
 				foreach ($conditionalExpressions as $exprString => $holders) {
 					$scope = $scope->addConditionalExpressions((string) $exprString, $holders);
 				}
@@ -1767,6 +1782,7 @@ final class AssignHandler implements ExprHandler
 
 						if ($assignedTypeIsCompatible) {
 							$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+							$scope = $this->assignValueCopyToProperty($scope, $var, $assignedExpr, $propertyReflection, $propertyName);
 						} else {
 							$scope = $scope->assignExpression(
 								$var,
@@ -1776,6 +1792,7 @@ final class AssignHandler implements ExprHandler
 						}
 					} else {
 						$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+						$scope = $this->assignValueCopyToProperty($scope, $var, $assignedExpr, $propertyReflection, $propertyName);
 					}
 				}
 				$declaringClass = $propertyReflection->getDeclaringClass();
@@ -1865,6 +1882,7 @@ final class AssignHandler implements ExprHandler
 
 						if ($assignedTypeIsCompatible) {
 							$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+							$scope = $this->assignValueCopyToProperty($scope, $var, $assignedExpr, $propertyReflection, $propertyName);
 						} else {
 							$scope = $scope->assignExpression(
 								$var,
@@ -1874,6 +1892,7 @@ final class AssignHandler implements ExprHandler
 						}
 					} else {
 						$scope = $scope->assignExpression($var, $assignedExprType, $this->readAssignedValueType($nodeScopeResolver, $assignedValueResult, $assignedExpr, $scope->doNotTreatPhpDocTypesAsCertain()));
+						$scope = $this->assignValueCopyToProperty($scope, $var, $assignedExpr, $propertyReflection, $propertyName);
 					}
 				}
 			} else {
@@ -2303,6 +2322,33 @@ final class AssignHandler implements ExprHandler
 		}
 
 		return $assignedExpr;
+	}
+
+	/** Tracking an undefined property would hide that the next read of it is undefined too. */
+	private function isExistingProperty(NodeScopeResolver $nodeScopeResolver, Expr $expr, MutatingScope $scope): bool
+	{
+		if ($expr instanceof PropertyFetch && $expr->name instanceof Node\Identifier) {
+			return $nodeScopeResolver->readTypeOfMaybeStored($expr->var, $scope)->hasInstanceProperty($expr->name->toString())->yes();
+		}
+
+		return $expr instanceof StaticPropertyFetch
+			&& $expr->class instanceof Name
+			&& $expr->name instanceof Node\VarLikeIdentifier
+			&& $scope->resolveTypeByName($expr->class)->hasStaticProperty($expr->name->toString())->yes();
+	}
+
+	/** A magic property need not give back what was written, and a typed one only when the type did not convert it. */
+	private function assignValueCopyToProperty(MutatingScope $scope, PropertyFetch|StaticPropertyFetch $propertyFetch, Expr $assignedExpr, ExtendedPropertyReflection $propertyReflection, string $propertyName): MutatingScope
+	{
+		$assignedExpr = $this->unwrapAssign($assignedExpr);
+		if (
+			$propertyFetch->getAttribute(VariableCopyVisitor::ATTRIBUTE_NAME) !== $assignedExpr
+			|| !$propertyReflection->getDeclaringClass()->hasNativeProperty($propertyName)
+		) {
+			return $scope;
+		}
+
+		return $scope->assignValueCopy($propertyFetch, $assignedExpr);
 	}
 
 	private function unwrapAssign(Expr $expr): Expr
@@ -3644,7 +3690,7 @@ final class AssignHandler implements ExprHandler
 		if (
 			!$dim instanceof Variable
 			|| !is_string($dim->name)
-			|| !$scope->hasExpressionType(new OriginalForeachKeyExpr($dim->name))->yes()
+			|| !ExpressionTypeHolder::isForeachKeyValueId($scope->getVariableValueId($dim->name))
 		) {
 			return false;
 		}

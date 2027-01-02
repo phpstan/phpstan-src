@@ -261,6 +261,61 @@ foreach (['covered' => true, 'not covered' => false] as $ethLabel => $ethCovered
 }
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['origin'], $int2)) === 'int', 'ETH generalize keeps a shared origin');
 check($narrowedFromOf($nGeneralize['narrowed']->generalize($nGeneralize['otherNarrowed'], $int2)) === null, 'ETH generalize drops differing origins');
+// value IDs: kept by narrow(), by and() and generalize() when both sides have
+// them, and joined pairwise. The numbers are the side's own, so only which of
+// the inputs' IDs (or a new one) a result has is compared
+$ethValueIds = static function (string $side) use ($pH, $nH, $pAll, $nAll, $expr1, $int, $string, $int2): array {
+	$class = $side === 'php' ? \PHPStan\Analyser\ExpressionTypeHolder::class : \PHPStanTurbo\ExpressionTypeHolder::class;
+	$h = $side === 'php' ? $pH : $nH;
+	$all = $side === 'php' ? $pAll : $nAll;
+	$first = $class::createValueId();
+	$second = $class::createValueId();
+	$name = static fn (?int $id): string => $id === null ? 'null' : ($id === $first ? 'first' : ($id === $second ? 'second' : 'new'));
+	$result = ['distinct' => $first !== $second, 'constructor' => $name((new $class($expr1, $int, $all['yes'], null, $second))->getValueId())];
+	$holders = [
+		'first' => $h($expr1, $int, $all['yes'])->withValueId($first),
+		'firstString' => $h($expr1, $string, $all['maybe'])->withValueId($first),
+		'firstNarrowed' => $h($expr1, $int, $all['yes'])->withValueId($first)->narrow($expr1, $string, $all['yes']),
+		'second' => $h($expr1, $int, $all['maybe'])->withValueId($second),
+		'none' => $h($expr1, $int, $all['yes']),
+	];
+	foreach ($holders as $a => $holder) {
+		$result["$a own"] = $name($holder->getValueId());
+		$result["$a unchanged"] = $holder->withValueId($holder->getValueId()) === $holder;
+		$result["$a removed"] = $name($holder->withValueId(null)->getValueId());
+		foreach ($holders as $b => $other) {
+			$joinedValueIds = [];
+			$and = $holder->and($other);
+			$joined = $and->joinValueId($holder, $other, $joinedValueIds);
+			$again = $holder->joinValueId($holder, $other, $joinedValueIds);
+			$result["$a/$b"] = [
+				'and' => $name($and->getValueId()),
+				'generalize' => $name($holder->generalize($other, $int2)->getValueId()),
+				'joined' => $name($joined->getValueId()),
+				'joined count' => count($joinedValueIds),
+				'joined again' => $joined->getValueId() === $again->getValueId(),
+				'equals' => $holder->equals($other),
+			];
+		}
+	}
+	$foreach = new \PhpParser\Node\Stmt\Foreach_($expr1, $expr1);
+	$result['foreach'] = [$class::createForeachValueId($foreach, false) === -2 * spl_object_id($foreach), $class::createForeachValueId($foreach, true) === -2 * spl_object_id($foreach) - 1];
+	$result['foreach key'] = array_map([$class, 'isForeachKeyValueId'], [null, 1, 2, -2, -3, $class::createForeachValueId($foreach, false), $class::createForeachValueId($foreach, true)]);
+	$merge = $side === 'php' ? [\PHPStan\Analyser\ScopeOps::class, 'mergeVariableHolders'] : [\PHPStanTurbo\ScopeOps::class, 'mergeVariableHolders'];
+	$ours = ['$a' => $holders['first'], '$b' => $holders['firstString'], '$c' => $holders['first'], '$d' => $holders['none']];
+	$theirs = ['$a' => $holders['second'], '$b' => $holders['second'], '$c' => $holders['first'], '$d' => $holders['second']];
+	$differing = [];
+	$joinedValueIds = [];
+	$merged = $merge($ours, $theirs, $differing, $joinedValueIds);
+	$result['merged'] = array_map(static fn ($holder) => $name($holder->getValueId()), $merged);
+	$result['merged share'] = $merged['$a']->getValueId() === $merged['$b']->getValueId() && [$merged['$a']->getValueId()] === array_values($joinedValueIds);
+
+	return $result;
+};
+$ethValueIdsPhp = $ethValueIds('php');
+check($ethValueIdsPhp === $ethValueIds('native'), 'ETH value IDs');
+check($ethValueIdsPhp['foreach'] === [true, true] && $ethValueIdsPhp['foreach key'] === [false, false, false, false, true, false, true], 'ETH value IDs: of what a foreach binds');
+check($ethValueIdsPhp['merged'] === ['$a' => 'new', '$b' => 'new', '$c' => 'first', '$d' => 'null'] && $ethValueIdsPhp['merged share'], 'ETH value IDs: variables that shared a value on each side share one after the merge');
 // identity semantics of and(): same type object, certainty yes+yes -> $this
 $n1 = $nH($expr1, $int, $nYes);
 $n2 = $nH($expr2, $int, $nYes);
@@ -543,8 +598,6 @@ $epBuildExprs = static function () use ($smokeParser, $nodeFinder, $epSnippets):
 	$exprs['CloneReinitializationExpr'] = new \PHPStan\Node\Expr\CloneReinitializationExpr('prop');
 	$exprs['ForeachValueByRefExpr'] = new \PHPStan\Node\Expr\ForeachValueByRefExpr($var);
 	$exprs['ParameterVariableOriginalValueExpr'] = new \PHPStan\Node\Expr\ParameterVariableOriginalValueExpr('p');
-	$exprs['OriginalForeachKeyExpr'] = new \PHPStan\Node\Expr\OriginalForeachKeyExpr('k');
-	$exprs['OriginalForeachValueExpr'] = new \PHPStan\Node\Expr\OriginalForeachValueExpr('v');
 	$exprs['IntertwinedVariableByReferenceWithExpr'] = new \PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr('r', $var, $dim);
 	$exprs['IssetExpr'] = new \PHPStan\Node\IssetExpr($var);
 	// a form containing a newline: printExpr() remembers it even though
@@ -708,6 +761,7 @@ $covered[\PHPStan\Parser\ParentStmtTypesVisitor::class] = true;
 $covered[\PHPStan\Parser\TraitCollectingVisitor::class] = true;
 $covered[\PHPStan\Parser\TryCatchTypeVisitor::class] = true;
 $covered[\PHPStan\Parser\TypeTraverserInstanceofVisitor::class] = true;
+$covered[\PHPStan\Parser\VariableCopyVisitor::class] = true;
 require __DIR__ . '/parser-visitors.php';
 
 // ---- ScopeOps ----
@@ -2973,9 +3027,9 @@ foreach (['php' => \PHPStan\Analyser\VariableFlow::class, 'native' => \PHPStanTu
 	$r[] = [$vfDescribe($vf::switch($readA, [[$readB, $readA, false], [null, null, true]], true)), $vfDescribe($vf::switch(null, [], false))];
 	$r[] = [$vfDescribe($vf::write($vfWriteA)), $vfDescribe($vf::write($vfWriteItem, $vfInt)), $vfDescribe($vf::write($vfWriteOffset, null)), $vfDescribe($vf::discard($vfWriteA)), $vfDescribe($vf::discard($vfWriteItem))];
 	$r[] = [$vfDescribe($vf::inputs(11, null)), $vfDescribe($vf::inputs(12, 7))];
-	$r[] = [$vfDescribe($vf::escape('a')), $vfDescribe($vf::escape('this')), $vfDescribe($vf::mention('b')), $vfDescribe($vf::all($vf::READ_ALL)), $vfDescribe($vf::all($vf::MENTION_ALL)), $vfDescribe($vf::all($vf::OPAQUE))];
+	$r[] = [$vfDescribe($vf::escape('a')), $vfDescribe($vf::escape('this')), $vfDescribe($vf::mention('b')), $vfDescribe($vf::all($vf::READ_ALL)), $vfDescribe($vf::all($vf::MENTION_ALL)), $vfDescribe($vf::all($vf::READ_PROPERTIES)), $vfDescribe($vf::all($vf::OPAQUE))];
 	$r[] = [$vfDescribe($vf::exit($vf::RETURN)), $vfDescribe($vf::exit($vf::BREAK, 2)), $vfDescribe($vf::exit($vf::CONTINUE, 1, 'x')), $vfDescribe($vf::exit($vf::STOP, 3, null))];
-	$r[] = [$vfDescribe($vf::throwing($vfInt, true)), $vfDescribe($vf::throwing($vfString, false, true))];
+	$r[] = [$vfDescribe($vf::throwing($vfInt, true)), $vfDescribe($vf::throwing($vfString, false, true)), $vfDescribe($vf::throwing($vfString, true, true, false))];
 	$r[] = [$vfDescribe($vf::loop($readA, $readB, null, true, false)), $vfDescribe($vf::loop(null, null, $readA, false, true, false))];
 	$r[] = [$vf::loopStatement($vfForeach, $readA, [], [$vfWriteA]) === $readA, $vf::loopStatement($vfForeach, null, [], []), $vfDescribe($vf::loopStatement($vfForeach, $readA, [$vfWriteA], [$vfWriteA, $vfWriteOffset]))];
 	$r[] = [$vfDescribe($vf::tryCatch($readA, [[$vfInt, $readB], [$vfString, null]], null)), $vfDescribe($vf::tryCatch(null, [], $readB))];
@@ -3100,6 +3154,7 @@ $covered[\PHPStan\Dependency\Dependencies::class] = true;
 // Shared nodes and a scope; per side a storage of the side's class holding
 // ExpressionResults that carry a flow and a type (set through reflection —
 // the results' construction is not what is under test), and an ArgsResult.
+$vfbClassScope = $vehScope->enterClass($scClassA);
 $vfbScope = $vehScope
 	->assignVariable('arr', new \PHPStan\Type\ArrayType($vfInt, $vfString), new \PHPStan\Type\ArrayType($vfInt, $vfString), \PHPStan\TrinaryLogic::createYes())
 	->assignVariable('str', $vfString, $vfString, \PHPStan\TrinaryLogic::createYes())
@@ -3239,7 +3294,14 @@ foreach ($vfbSides as $side => [$builder, $vf, $storageClass]) {
 	);
 
 	$r = [];
-	$r[] = [$vfDescribe($builder::throws($vfbN['callArgs'], $vfbThrowPoints)), $vfDescribe($builder::throws($vfbN['fcc'], $vfbThrowPoints)), $builder::throws($vfbN['a'], []), $vfDescribe($builder::throws($vfbN['a'], $vfbThrowPoints))];
+	foreach ([[true, $vfbClassScope], [false, $vfbClassScope], [true, $vfbScope], [false, $vfbScope]] as [$readsProperties, $effectsScope]) {
+		$r[] = [$vfDescribe($builder::effects($vfbN['callArgs'], $vfbThrowPoints, $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['fcc'], $vfbThrowPoints, $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['a'], [], $readsProperties, $effectsScope)), $vfDescribe($builder::effects($vfbN['a'], $vfbThrowPoints, $readsProperties, $effectsScope))];
+		foreach (['prop', 'propExpr', 'nullsafeProp', 'staticProp', 'staticPropExpr'] as $key) {
+			$r[] = [$key, $vfDescribe($builder::effects($vfbN[$key], [], $readsProperties, $effectsScope))];
+		}
+	}
+	$r[] = [$builder::isThis($vfbN['this']), $builder::isThis($vfbN['a']), $builder::isThis($vfbN['varVar']), $builder::isThis($vfbN['prop'])];
+	$r[] = array_map([$builder, 'isPropertyName'], ['->a', '::a', 'a', '', '-', '-:', ':>']);
 	$r[] = [$vfDescribe($builder::arguments($vfbN['callArgs'], $argsResult, $storage)), $builder::arguments($vfbN['call'], $argsResult, $storage)];
 	// the CallLike readers (support.cpp): getArgs() of a first-class callable
 	// asserts, a call class overriding getRawArgs() answers through it
@@ -3258,7 +3320,7 @@ foreach ($vfbSides as $side => [$builder, $vf, $storageClass]) {
 			ini_set('zend.assertions', $previousAssertions);
 		}
 	}
-	$r[] = [$vfDescribe($builder::arguments($vfbN['overridingCall'], $argsResult, $storage)), $vfDescribe($builder::throws($vfbN['overridingCall'], $vfbThrowPoints)), $vfDescribe($builder::throws($vfbN['overridingFcc'], $vfbThrowPoints))];
+	$r[] = [$vfDescribe($builder::arguments($vfbN['overridingCall'], $argsResult, $storage)), $vfDescribe($builder::effects($vfbN['overridingCall'], $vfbThrowPoints, false, $vfbScope)), $vfDescribe($builder::effects($vfbN['overridingFcc'], $vfbThrowPoints, false, $vfbScope))];
 	$r[] = [$vfDescribe($builder::child($vfbN['a'], $storage)), $builder::child($vfbN['unknown'], $storage), $builder::child($vfbN['name'], $storage), $builder::child(null, $storage), $builder::child($vfbN['one'], $storage)];
 	foreach (['a', 'this', 'get', 'varVar', 'list', 'array', 'dimArrK', 'dimArrNested', 'dimArrNull', 'dimCall', 'dimVarVar', 'dimProp', 'prop', 'propExpr', 'nullsafeProp', 'staticProp', 'staticPropExpr', 'call', 'k'] as $key) {
 		$r[] = [$key, $vfDescribe($builder::targetRead($vfbN[$key], $storage, true)), $vfDescribe($builder::targetRead($vfbN[$key], $storage, false)), $vfDescribe($builder::targetRead($vfbN[$key], $storage, true, 5))];
@@ -3268,7 +3330,7 @@ foreach ($vfbSides as $side => [$builder, $vf, $storageClass]) {
 		$r[] = [$key, $vfDescribe($write), $vfDescribe($builder::targetWrite($vfbN[$key], \PHPStan\Node\Variable\VariableWrite::KIND_PRE_INC, $vfbScope, $storage, $vfInt)), $vfDescribeWrite($builder::writeSite($vfbN[$key], \PHPStan\Node\Variable\VariableWrite::KIND_ASSIGN, $vfbScope, $storage)), array_map($vfDescribeWrite, $builder::writes($write))];
 	}
 	$r[] = [$builder::writes(null), array_map($vfDescribeWrite, $builder::writes($vf::sequence($vf::write($vfWriteA), $vf::sequence($vf::escape('x'), $vf::write($vfWriteItem)), $vf::choice($vf::write($vfWriteOffset), null)))), $builder::writes($vf::all($vf::OPAQUE))];
-	foreach (['a', 'this', 'varVar', 'dimArrNested', 'dimCall', 'dimVarVar', 'prop', 'call'] as $key) {
+	foreach (['a', 'this', 'varVar', 'dimArrNested', 'dimCall', 'dimVarVar', 'dimProp', 'prop', 'propExpr', 'nullsafeProp', 'staticProp', 'call'] as $key) {
 		$r[] = [$key, $vfDescribe($builder::escapeRoot($vfbN[$key]))];
 	}
 	$vfbResults[$side] = $r;
@@ -3285,9 +3347,9 @@ check($vfbResults['php'] === $vfbResults['native over a PHP storage'], 'Variable
 // catch types, which the prefixed declaration cannot mix (see type-family.php).
 $vlrDescribe = static function (\PHPStan\Node\VariableWritesNode $node) use ($vfDescribeWrite): array {
 	$d = [];
-	foreach (['writes', 'readWriteIds', 'usedWriteIds', 'coveredWriteIds', 'overwrittenWriteIds', 'readVariableNames', 'redundantWriteTypes', 'referencedVariableNames', 'untrackedVariableNames', 'variableOverwritingLoops', 'opaque', 'allVariableNamesReferenced'] as $property) {
+	foreach (['writes', 'readWriteIds', 'usedWriteIds', 'coveredWriteIds', 'overwrittenWriteIds', 'readVariableNames', 'redundantWriteTypes', 'referencedVariableNames', 'untrackedVariableNames', 'variableOverwritingLoops', 'opaque', 'allVariableNamesReferenced', 'overwrittenPropertyWrites'] as $property) {
 		$value = (new ReflectionProperty($node, $property))->getValue($node);
-		if ($property === 'writes') {
+		if ($property === 'writes' || $property === 'overwrittenPropertyWrites') {
 			$value = array_map($vfDescribeWrite, $value);
 		} elseif ($property === 'redundantWriteTypes') {
 			$value = array_map(static fn (\PHPStan\Type\Type $type): string => $type->describe(\PHPStan\Type\VerbosityLevel::precise()), $value);
@@ -3430,6 +3492,37 @@ $vlrFlows = [
 	'read all' => $vlrF::sequence($vlrF::write($vlrWrite('a', 1)), $vlrF::write($vlrWrite('o', 2, \PHPStan\Node\Variable\VariableWrite::KIND_ARRAY_DIM_WRITE, true, 'k')), $vlrF::all($vlrF::READ_ALL), $vlrF::write($vlrWrite('b', 3)), $vlrF::mention('c')),
 	'mention all' => $vlrF::sequence($vlrF::write($vlrWrite('a', 1)), $vlrF::all($vlrF::MENTION_ALL)),
 	'opaque' => $vlrF::sequence($vlrF::write($vlrWrite('a', 1)), $vlrF::all($vlrF::OPAQUE), $vlrF::read('a')),
+	// overwritten: 1, 5, 9, 13, 16; not overwritten are the ones read by outside
+	// code (2), a name (3), a return (7), a catch (11), and the last ones
+	'properties' => $vlrF::sequence(
+		$vlrF::write($vlrWrite('->a', 1)),
+		$vlrF::write($vlrWrite('->a', 2)),
+		$vlrF::all($vlrF::READ_PROPERTIES),
+		$vlrF::write($vlrWrite('->a', 3)),
+		$vlrF::read('->a'),
+		$vlrF::write($vlrWrite('->a', 4)),
+		$vlrF::write($vlrWrite('::a', 5)),
+		$vlrF::throwing($vlrRuntime, true, false, false),
+		$vlrF::write($vlrWrite('::a', 6)),
+		$vlrF::write($vlrWrite('->b', 7)),
+		$vlrF::conditional(null, $vlrF::exit($vlrF::RETURN), null),
+		$vlrF::write($vlrWrite('->b', 8)),
+		$vlrF::tryCatch($vlrF::sequence(
+			$vlrF::write($vlrWrite('->c', 9)),
+			$vlrF::write($vlrWrite('->c', 10)),
+			$vlrF::write($vlrWrite('->d', 11)),
+			$vlrF::throwing($vlrRuntime, true, false, false),
+			$vlrF::write($vlrWrite('->d', 12)),
+		), [[$vlrException, $vlrF::read('->d')]], null),
+		$vlrF::loop(null, $vlrF::sequence($vlrF::write($vlrWrite('->e', 13)), $vlrF::write($vlrWrite('->e', 14))), null, false, true),
+		$vlrF::escape('->f'),
+		$vlrF::write($vlrWrite('->f', 15)),
+		$vlrF::write($vlrWrite('->f', 17)),
+		$vlrF::write($vlrWrite('->once', 18)),
+		$vlrF::write($vlrWrite('->g', 16)),
+		$vlrF::write($vlrWrite('->g', 19)),
+		$vlrF::exit($vlrF::STOP),
+	),
 ];
 // the native side resolves native copies of the trees, over the same writes,
 // nodes and types (built through the native constructors)
@@ -3462,6 +3555,7 @@ $vlrToNative = static function ($flow) use (&$vlrToNative) {
 		$flow->stmt,
 		$flow->bindings,
 		$flow->ownWrites,
+		$flow->readsProperties,
 	);
 };
 $vlrSideFlows = ['php' => $vlrFlows, 'native' => array_map($vlrToNative, $vlrFlows)];
@@ -3485,6 +3579,8 @@ foreach ($vlrResults['php'] as $label => $described) {
 $vlrOverwritten = array_values(array_filter(array_keys($vlrResults['php']['function / overwrites']['overwrittenWriteIds']), static fn (int $id): bool => $id < 100));
 sort($vlrOverwritten);
 check($vlrOverwritten === [1, 3, 4, 5, 6, 7, 13, 18], 'VariableLivenessResolver: overwrite markers ' . json_encode($vlrOverwritten));
+$vlrOverwrittenProperties = (new ReflectionProperty(\PHPStan\Node\VariableWritesNode::class, 'overwrittenPropertyWrites'))->getValue(\PHPStanTurbo\VariableLivenessResolver::resolve($vlrFunctions['function'], $vlrSideFlows['native']['properties']));
+check(array_map(static fn (\PHPStan\Node\Variable\VariableWrite $write): int => $write->getId(), $vlrOverwrittenProperties) === [1, 5, 9, 13, 16], 'VariableLivenessResolver: overwritten property writes');
 check(count($vlrResults['php']['function / loops']['variableOverwritingLoops']) === 2 && $vlrResults['php']['function / read all']['readVariableNames'] !== [], 'VariableLivenessResolver: the fixture exercises binding probes and READ_ALL');
 
 // ---- MutatingScope ----

@@ -800,7 +800,9 @@ public:
 			}
 		}
 
-		return 1;
+		bool sharesSameValues;
+		if (UNEXPECTED(!pt_mutating_scope_shares_same_values_as(Z_OBJ_P(readScope), Z_OBJ_P(positionScope), names, sharesSameValues))) return -1;
+		return sharesSameValues ? 1 : 0;
 	}
 
 	/* Mirrors atAskPosition(). */

@@ -877,7 +877,7 @@ final class ExpressionResult
 			}
 		}
 
-		return true;
+		return $readScope->sharesSameValuesAs($positionScope, $names);
 	}
 
 	/**

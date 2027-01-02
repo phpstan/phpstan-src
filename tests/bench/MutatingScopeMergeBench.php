@@ -62,9 +62,9 @@ final class MutatingScopeMergeBench
 	}
 
 	#[DataProvider(method: 'merges')]
-	#[ExpectedFor(dataSet: 'property-fetches-on-one-side', instructions: '1.871M', cycles: '2.437M', memory: '86.38KiB')]
+	#[ExpectedFor(dataSet: 'property-fetches-on-one-side', instructions: '1.915M', cycles: '2.484M', memory: '93.77KiB')]
 	#[ExpectedFor(dataSet: 'same-scope', instructions: '1.128K', cycles: '8.328K', memory: '0B')]
-	#[ExpectedFor(dataSet: 'variables-on-one-side', instructions: '953.9K', cycles: '1.299M', memory: '55.38KiB')]
+	#[ExpectedFor(dataSet: 'variables-on-one-side', instructions: '992.2K', cycles: '1.376M', memory: '60.14KiB')]
 	public function benchMergeWith(string $merge): MutatingScope
 	{
 		if ($this->ours === null || $this->theirs === null) {

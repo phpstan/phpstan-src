@@ -109,6 +109,8 @@ final class BinaryOpHandler implements ExprHandler
 		) {
 			$throwPoints[] = InternalThrowPoint::createExplicit($leftResult->getScope(), new ObjectType(DivisionByZeroError::class), $expr, false);
 		}
+		$leftToStringResult = null;
+		$rightToStringResult = null;
 		if ($expr instanceof BinaryOp\Concat) {
 			$leftToStringResult = $this->implicitToStringCallHelper->processImplicitToStringCall($expr->left, $scope, $leftResult);
 			$rightToStringResult = $this->implicitToStringCallHelper->processImplicitToStringCall($expr->right, $leftResult->getScope(), $rightResult);
@@ -720,7 +722,7 @@ final class BinaryOpHandler implements ExprHandler
 			$scope,
 			beforeScope: $beforeScope,
 			expr: $expr,
-			variableFlow: VariableFlow::sequence($leftResult->getVariableFlow(), $rightResult->getVariableFlow(), VariableFlowBuilder::throws($expr, $throwPoints)),
+			variableFlow: VariableFlow::sequence($leftResult->getVariableFlow(), $rightResult->getVariableFlow(), $leftToStringResult?->getVariableFlow(), $rightToStringResult?->getVariableFlow(), VariableFlowBuilder::effects($expr, $throwPoints, VariableFlowBuilder::isThis($expr->left) || VariableFlowBuilder::isThis($expr->right), $scope)),
 			hasYield: $leftResult->hasYield() || $rightResult->hasYield(),
 			isAlwaysTerminating: $leftResult->isAlwaysTerminating() || $rightResult->isAlwaysTerminating(),
 			throwPoints: $throwPoints,

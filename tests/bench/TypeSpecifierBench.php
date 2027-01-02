@@ -89,9 +89,9 @@ final class TypeSpecifierBench
 	 * 'a' === $t || 'b' === $t || ..., which PHP parses to a chain as deep as it is long.
 	 */
 	#[DataProvider(method: 'chains')]
-	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.84M', cycles: '17.43M', memory: '475.7KiB')]
+	#[ExpectedFor(dataSet: 'falsey-16', instructions: '11.93M', cycles: '17.57M', memory: '476.2KiB')]
 	#[ExpectedFor(dataSet: 'falsey-64', instructions: '51.91M', cycles: '72.50M', memory: '1.888MiB')]
-	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.79M', cycles: '23.79M', memory: '493.1KiB')]
+	#[ExpectedFor(dataSet: 'truthy-16', instructions: '16.89M', cycles: '23.94M', memory: '493.5KiB')]
 	#[ExpectedFor(dataSet: 'truthy-64', instructions: '96.62M', cycles: '125.1M', memory: '2.012MiB')]
 	public function benchSpecifyBooleanOrChain(string $context, int $arms): SpecifiedTypes
 	{
@@ -121,7 +121,7 @@ final class TypeSpecifierBench
 	/**
 	 * An int remembered by match() compared with a string is always false.
 	 */
-	#[Expected(instructions: '39.04M', cycles: '53.31M', memory: '284.4KiB')]
+	#[Expected(instructions: '39.86M', cycles: '54.41M', memory: '232.7KiB')]
 	public function benchSpecifyAlwaysFalseIdentical(): int
 	{
 		$exprs = $this->meter->exclude(static function (): array {

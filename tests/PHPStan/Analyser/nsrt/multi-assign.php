@@ -26,14 +26,14 @@ function (bool $b): void {
 	$foo = $bar = $baz = $b;
 	if ($b) {
 		assertType('true', $b);
-		assertType('bool', $foo);
-		assertType('bool', $bar);
-		assertType('bool', $baz);
+		assertType('true', $foo);
+		assertType('true', $bar);
+		assertType('true', $baz);
 	} else {
 		assertType('false', $b);
-		assertType('bool', $foo);
-		assertType('bool', $bar);
-		assertType('bool', $baz);
+		assertType('false', $foo);
+		assertType('false', $bar);
+		assertType('false', $baz);
 	}
 };
 
@@ -42,13 +42,13 @@ function (bool $b): void {
 	if ($foo) {
 		assertType('true', $b);
 		assertType('true', $foo);
-		assertType('bool', $bar);
-		assertType('bool', $baz);
+		assertType('true', $bar);
+		assertType('true', $baz);
 	} else {
 		assertType('false', $b);
 		assertType('false', $foo);
-		assertType('bool', $bar);
-		assertType('bool', $baz);
+		assertType('false', $bar);
+		assertType('false', $baz);
 	}
 };
 
@@ -56,14 +56,14 @@ function (bool $b): void {
 	$foo = $bar = $baz = $b;
 	if ($bar) {
 		assertType('true', $b);
-		assertType('bool', $foo);
+		assertType('true', $foo);
 		assertType('true', $bar);
-		assertType('bool', $baz);
+		assertType('true', $baz);
 	} else {
 		assertType('false', $b);
-		assertType('bool', $foo);
+		assertType('false', $foo);
 		assertType('false', $bar);
-		assertType('bool', $baz);
+		assertType('false', $baz);
 	}
 };
 
@@ -71,13 +71,13 @@ function (bool $b): void {
 	$foo = $bar = $baz = $b;
 	if ($baz) {
 		assertType('true', $b);
-		assertType('bool', $foo);
-		assertType('bool', $bar);
+		assertType('true', $foo);
+		assertType('true', $bar);
 		assertType('true', $baz);
 	} else {
 		assertType('false', $b);
-		assertType('bool', $foo);
-		assertType('bool', $bar);
+		assertType('false', $foo);
+		assertType('false', $bar);
 		assertType('false', $baz);
 	}
 };

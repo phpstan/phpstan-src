@@ -83,7 +83,7 @@ final class MutatingScopeBench
 	/**
 	 * Only the cases with a left side that may be set narrow the scope by isset() (#4661).
 	 */
-	#[Expected(instructions: '1.165M', cycles: '2.352M', memory: '94.09KiB')]
+	#[Expected(instructions: '1.197M', cycles: '2.399M', memory: '94.25KiB')]
 	public function benchGetTypeOfCoalesceWithNullLeft(): Type
 	{
 		return $this->scope()->getType(self::coalesce());
@@ -100,7 +100,7 @@ final class MutatingScopeBench
 	}
 
 	#[DataProvider(method: 'keepVoidExprs')]
-	#[ExpectedFor(dataSet: 'func-call', instructions: '377.0K', cycles: '1.247M', memory: '15.49KiB')]
+	#[ExpectedFor(dataSet: 'func-call', instructions: '392.1K', cycles: '1.298M', memory: '15.49KiB')]
 	#[ExpectedFor(dataSet: 'variable', instructions: '7.615K', cycles: '55.59K', memory: '128B')]
 	public function benchGetKeepVoidType(string $expr): Type
 	{
@@ -110,7 +110,7 @@ final class MutatingScopeBench
 	/**
 	 * A function without a dynamic return type extension: the extensions for it are remembered (#4644).
 	 */
-	#[Expected(instructions: '360.9K', cycles: '1.197M', memory: '15.49KiB')]
+	#[Expected(instructions: '375.9K', cycles: '1.249M', memory: '15.49KiB')]
 	public function benchGetTypeOfFuncCall(): Type
 	{
 		return $this->scope()->getType(self::funcCall('ucfirst'));
@@ -146,7 +146,7 @@ final class MutatingScopeBench
 	/**
 	 * The keys of the narrowed expressions are not printed again (#4691).
 	 */
-	#[Expected(instructions: '2.564M', cycles: '4.647M', memory: '108.8KiB')]
+	#[Expected(instructions: '3.308M', cycles: '5.545M', memory: '108.9KiB')]
 	public function benchFilterByTruthyValue(): MutatingScope
 	{
 		return $this->scope()->filterByTruthyValue(self::condition());
@@ -156,7 +156,7 @@ final class MutatingScopeBench
 	 * The scope remembers what the properties assigned in `if ($s !== null)` are when it holds,
 	 * but not what they are otherwise, so they are not intersected with anything (#4690).
 	 */
-	#[Expected(instructions: '795.6K', cycles: '1.650M', memory: '26.15KiB')]
+	#[Expected(instructions: '832.0K', cycles: '1.703M', memory: '26.20KiB')]
 	public function benchFilterByConditionOfConditionalExpressions(): MutatingScope
 	{
 		if ($this->conditionalScope === null) {

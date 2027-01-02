@@ -37,7 +37,7 @@ class Foo extends BarParent
 								if ($this instanceof BarInterface) {
 									if ($parent instanceof parent) {
 										assertType('PhpParser\Node\Expr\ArrayDimFetch', $foo);
-										assertType('PhpParser\Node\Expr', $bar);
+										assertType('PhpParser\Node\Expr\ArrayDimFetch', $bar);
 										assertType('*ERROR*', $baz);
 										assertType('InstanceOfNamespace\Lorem', $lorem);
 										assertType('InstanceOfNamespace\Dolor', $dolor);

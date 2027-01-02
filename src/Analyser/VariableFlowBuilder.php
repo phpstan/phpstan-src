@@ -5,6 +5,7 @@ namespace PHPStan\Analyser;
 use PhpParser\Node;
 use PhpParser\Node\Expr;
 use PHPStan\Node\Variable\VariableWrite;
+use PHPStan\Reflection\Php\PhpPropertyReflection;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
@@ -12,15 +13,24 @@ use function array_pop;
 use function in_array;
 use function is_string;
 use function spl_object_id;
+use function str_starts_with;
 
 /** Compose variable flow for assignment targets and arguments. */
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/VariableFlowBuilder.cpp')]
 final class VariableFlowBuilder
 {
 
-	/** @param InternalThrowPoint[] $throwPoints */
-	public static function throws(Expr $expr, array $throwPoints): ?VariableFlow
+	/**
+	 * What evaluating $expr does once its operands are evaluated.
+	 *
+	 * @param InternalThrowPoint[] $throwPoints
+	 * @param bool $readsProperties whether it runs code that can read any property
+	 */
+	public static function effects(Expr $expr, array $throwPoints, bool $readsProperties, MutatingScope $scope): ?VariableFlow
 	{
+		// only a class writes its private properties, see findOwnProperty()
+		$isInClass = $scope->isInClass();
+		$readsProperties = $readsProperties && $isInClass;
 		// a callback the callee invokes immediately throws through the call -
 		// its throw points are re-created on the callback argument node
 		$callbackArguments = [];
@@ -42,9 +52,48 @@ final class VariableFlowBuilder
 				continue;
 			}
 
-			$throws[] = VariableFlow::throwing($throw->getType(), true, $throw->canContainAnyThrowable());
+			$throws[] = VariableFlow::throwing($throw->getType(), true, $throw->canContainAnyThrowable(), $readsProperties || $throw->isExplicit());
 		}
+		if ($readsProperties) {
+			$throws[] = VariableFlow::all(VariableFlow::READ_PROPERTIES);
+		} elseif ($isInClass && ($expr instanceof Expr\PropertyFetch || $expr instanceof Expr\StaticPropertyFetch)) {
+			$throws[] = self::propertyRead($expr);
+		}
+
 		return VariableFlow::sequence(...$throws);
+	}
+
+	public static function isThis(Expr $expr): bool
+	{
+		return $expr instanceof Expr\Variable && $expr->name === 'this';
+	}
+
+	private static function propertyRead(Expr\PropertyFetch|Expr\NullsafePropertyFetch|Expr\StaticPropertyFetch $fetch): ?VariableFlow
+	{
+		$name = self::propertyName($fetch);
+
+		return $name !== null ? VariableFlow::read($name) : VariableFlow::all(VariableFlow::READ_PROPERTIES);
+	}
+
+	/**
+	 * The name a property is accessed under, the same for every object and class
+	 * because two expressions can hold the same object. Null for a dynamic name.
+	 */
+	private static function propertyName(Expr $fetch): ?string
+	{
+		if ($fetch instanceof Expr\PropertyFetch || $fetch instanceof Expr\NullsafePropertyFetch) {
+			return $fetch->name instanceof Node\Identifier ? '->' . $fetch->name->name : null;
+		}
+		if ($fetch instanceof Expr\StaticPropertyFetch) {
+			return $fetch->name instanceof Node\Identifier ? '::' . $fetch->name->name : null;
+		}
+
+		return null;
+	}
+
+	public static function isPropertyName(string $name): bool
+	{
+		return str_starts_with($name, '->') || str_starts_with($name, '::');
 	}
 
 	public static function arguments(Expr\CallLike $call, ArgsResult $argsResult, ExpressionResultStorage $storage): ?VariableFlow
@@ -87,17 +136,17 @@ final class VariableFlowBuilder
 			return VariableFlow::sequence(self::targetRead($target->var, $storage, true, $targetId), self::child($target->dim, $storage));
 		}
 		if ($target instanceof Expr\PropertyFetch || $target instanceof Expr\NullsafePropertyFetch) {
-			return VariableFlow::sequence(self::child($target->var, $storage), self::child($target->name, $storage));
+			return VariableFlow::sequence(self::child($target->var, $storage), self::child($target->name, $storage), $read ? self::propertyRead($target) : null);
 		}
 		if ($target instanceof Expr\StaticPropertyFetch) {
-			return VariableFlow::sequence(self::child($target->class, $storage), self::child($target->name, $storage));
+			return VariableFlow::sequence(self::child($target->class, $storage), self::child($target->name, $storage), $read ? self::propertyRead($target) : null);
 		}
 		return self::child($target, $storage);
 	}
 
 	/**
-	 * The writes of a flow composed only of accesses and sequences - an
-	 * assignment target or a loop head.
+	 * The writes to variables in a flow composed only of accesses and
+	 * sequences - an assignment target or a loop head.
 	 *
 	 * @return list<VariableWrite>
 	 */
@@ -107,7 +156,7 @@ final class VariableFlowBuilder
 			return [];
 		}
 		if ($flow instanceof VariableAccessFlow) {
-			return $flow->write !== null ? [$flow->write] : [];
+			return $flow->write !== null && !self::isPropertyName($flow->name) ? [$flow->write] : [];
 		}
 		if (!$flow instanceof VariableSequenceFlow) {
 			return [];
@@ -184,6 +233,9 @@ final class VariableFlowBuilder
 			}
 			return VariableFlow::sequence(...$writes);
 		}
+		if ($target instanceof Expr\PropertyFetch || $target instanceof Expr\StaticPropertyFetch) {
+			return self::propertyWrite($target, $kind, $scope, $storage);
+		}
 		$write = self::writeSite($target, $kind, $scope, $storage);
 		if ($write === null) {
 			return null;
@@ -202,6 +254,76 @@ final class VariableFlowBuilder
 		}
 
 		return $flow;
+	}
+
+	/** @param VariableWrite::KIND_* $kind */
+	private static function propertyWrite(Expr\PropertyFetch|Expr\StaticPropertyFetch $target, int $kind, MutatingScope $scope, ExpressionResultStorage $storage): ?VariableFlow
+	{
+		$property = self::findOwnProperty($target, $scope);
+		if ($property === null) {
+			$objectType = $target instanceof Expr\PropertyFetch ? $storage->findExpressionResult($target->var)?->getType() : null;
+
+			return $objectType !== null && self::canCallMagicMethod($objectType, '__set') ? VariableFlow::all(VariableFlow::READ_PROPERTIES) : null;
+		}
+		if ($property->hasHook('set')) {
+			return VariableFlow::all(VariableFlow::READ_PROPERTIES);
+		}
+		$name = self::propertyName($target);
+		if (
+			$name === null
+			|| $property->isReadOnly()
+			|| $property->hasHook('get')
+			|| in_array($kind, [VariableWrite::KIND_FOREACH_KEY, VariableWrite::KIND_FOREACH_VALUE, VariableWrite::KIND_FOREACH_VALUE_WITH_KEY], true)
+		) {
+			return null;
+		}
+		$flow = VariableFlow::write(new VariableWrite($name, $target, spl_object_id($target), $kind));
+		if (self::holdsDestructibleObject($scope->getStateType($target))) {
+			// the destructor observes the value, see targetWrite()
+			return VariableFlow::sequence($flow, VariableFlow::read($name));
+		}
+
+		return $flow;
+	}
+
+	/**
+	 * The private property $this->p or self::$p of the current class. A write to
+	 * any other one can be observed by a hook of a subclass or through an alias.
+	 */
+	private static function findOwnProperty(Expr\PropertyFetch|Expr\StaticPropertyFetch $fetch, MutatingScope $scope): ?PhpPropertyReflection
+	{
+		if (
+			!$fetch->name instanceof Node\Identifier
+			|| ($fetch instanceof Expr\PropertyFetch
+				? !self::isThis($fetch->var)
+				: !$fetch->class instanceof Node\Name || $fetch->class->toLowerString() !== 'self')
+		) {
+			return null;
+		}
+		$classReflection = $scope->getClassReflection();
+		if ($classReflection === null || !$classReflection->hasNativeProperty($fetch->name->name)) {
+			return null;
+		}
+		$property = $classReflection->getNativeProperty($fetch->name->name);
+
+		return $property->isPrivate()
+			&& $property->isStatic() === ($fetch instanceof Expr\StaticPropertyFetch)
+			&& $property->getDeclaringClass()->getName() === $classReflection->getName()
+			? $property
+			: null;
+	}
+
+	/** Whether an access to a property of $type can run its __get() or __set(). An object of an unknown class can have any. */
+	public static function canCallMagicMethod(Type $type, string $methodName): bool
+	{
+		$classReflections = TypeCombinator::removeNull($type)->getObjectClassReflections();
+		foreach ($classReflections as $classReflection) {
+			if ($classReflection->hasNativeMethod($methodName)) {
+				return true;
+			}
+		}
+
+		return $classReflections === [];
 	}
 
 	private static function holdsDestructibleObject(Type $type): bool
@@ -254,7 +376,9 @@ final class VariableFlowBuilder
 		while ($expr instanceof Expr\ArrayDimFetch) {
 			$expr = $expr->var;
 		}
-		return $expr instanceof Expr\Variable && is_string($expr->name) ? VariableFlow::escape($expr->name) : null;
+		$name = $expr instanceof Expr\Variable && is_string($expr->name) ? $expr->name : self::propertyName($expr);
+
+		return $name !== null ? VariableFlow::escape($name) : null;
 	}
 
 }

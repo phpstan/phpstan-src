@@ -40,8 +40,6 @@ use PHPStan\Node\Expr\IntertwinedVariableByReferenceWithExpr;
 use PHPStan\Node\Expr\NativeTypeExpr;
 use PHPStan\Node\Expr\ObjectAliasExpr;
 use PHPStan\Node\Expr\OffsetWriteBaseExpr;
-use PHPStan\Node\Expr\OriginalForeachKeyExpr;
-use PHPStan\Node\Expr\OriginalForeachValueExpr;
 use PHPStan\Node\Expr\ParameterVariableOriginalValueExpr;
 use PHPStan\Node\Expr\PropertyInitializationExpr;
 use PHPStan\Node\Expr\SetExistingOffsetValueTypeExpr;
@@ -120,6 +118,7 @@ use PHPStan\Type\VoidType;
 use Serializable;
 use Throwable;
 use function abs;
+use function array_diff_assoc;
 use function array_diff_key;
 use function array_filter;
 use function array_intersect_key;
@@ -154,6 +153,7 @@ use function str_contains;
 use function str_starts_with;
 use function strcmp;
 use function strlen;
+use function strpos;
 use function strtolower;
 use function substr;
 use function uksort;
@@ -162,6 +162,7 @@ use const INF;
 use const NAN;
 use const PHP_INT_MAX;
 use const PHP_INT_MIN;
+use const SORT_STRING;
 
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/MutatingScope.cpp')]
 class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter, DependencyTracker
@@ -1448,26 +1449,70 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				}
 			}
 		}
-		$conditionalTables = [
-			[$this->conditionalExpressions, $other->conditionalExpressions],
-			[$other->conditionalExpressions, $this->conditionalExpressions],
-		];
-		foreach ($conditionalTables as [$ours, $theirs]) {
-			foreach ($ours as $key => $holders) {
-				if (isset($theirs[$key]) && $theirs[$key] === $holders) {
-					continue;
-				}
-				$variables = self::getVariablesOfExpressionKey($key);
-				if ($variables === null) {
-					return null;
-				}
-				foreach ($variables as $variable) {
-					$roots[$variable] = true;
-				}
+		foreach ($this->conditionalExpressions as $key => $holders) {
+			$theirHolders = $other->conditionalExpressions[$key] ?? null;
+			if ($theirHolders !== null && ($theirHolders === $holders || self::areSameConditionalHolders($theirHolders, $holders))) {
+				continue;
+			}
+			$variables = self::getVariablesOfExpressionKey($key);
+			if ($variables === null) {
+				return null;
+			}
+			foreach ($variables as $variable) {
+				$roots[$variable] = true;
+			}
+		}
+		foreach (array_keys($other->conditionalExpressions) as $key) {
+			if (isset($this->conditionalExpressions[$key])) {
+				continue;
+			}
+			$variables = self::getVariablesOfExpressionKey($key);
+			if ($variables === null) {
+				return null;
+			}
+			foreach ($variables as $variable) {
+				$roots[$variable] = true;
 			}
 		}
 
+		// a statement narrowing one of the expressions that hold the same value
+		// narrows the others too, so it differs in effect even when it mentions
+		// only one whose own state is the same
+		$ourSharedValues = self::describeSharedValues($this->expressionTypes);
+		$theirSharedValues = self::describeSharedValues($other->expressionTypes);
+		foreach ($ourSharedValues + $theirSharedValues as $key => $description) {
+			if (($ourSharedValues[$key] ?? null) === ($theirSharedValues[$key] ?? null)) {
+				$differs = false;
+				foreach (explode(' ', $description) as $sharingKey) {
+					$variable = self::getRootVariableOfSharingKey($sharingKey);
+					if ($variable !== null && isset($roots[$variable])) {
+						$differs = true;
+						break;
+					}
+				}
+				if (!$differs) {
+					continue;
+				}
+			}
+			$variable = self::getRootVariableOfSharingKey($key);
+			if ($variable === null) {
+				return null;
+			}
+			$roots[$variable] = true;
+		}
+
 		return array_keys($roots);
+	}
+
+	/** The variable in the key of an expression with a value ID, null for a static property. */
+	private static function getRootVariableOfSharingKey(string $key): ?string
+	{
+		if ($key[0] !== '$') {
+			return null;
+		}
+		$end = strpos($key, '->');
+
+		return $end === false ? substr($key, 1) : substr($key, 1, $end - 1);
 	}
 
 	/**
@@ -1532,6 +1577,18 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
+	 * Every walk of a statement creates its holders anew, so equal ones are
+	 * recognized by their keys, which describe the whole holder.
+	 *
+	 * @param ConditionalExpressionHolder[] $holders
+	 * @param ConditionalExpressionHolder[] $otherHolders
+	 */
+	private static function areSameConditionalHolders(array $holders, array $otherHolders): bool
+	{
+		return count($holders) === count($otherHolders) && array_diff_key($holders, $otherHolders) === [];
+	}
+
+	/**
 	 * This scope after a statement whose recorded walk stands: the entries the
 	 * statement changed or removed between its recorded entry and exit scopes
 	 * are carried over, everything else keeps this scope's state.
@@ -1546,7 +1603,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 			$currentHolders = $conditionalExpressions[$key] ?? [];
-			if ($currentHolders !== $entryHolders) {
+			if ($currentHolders !== $entryHolders && !self::areSameConditionalHolders($currentHolders, $entryHolders)) {
 				// the statement changed the holders of an expression whose holders
 				// differ here (e.g. it assigned the guard of one): the recorded
 				// exit's holders describe the recorded state, so keep only this
@@ -1560,9 +1617,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$conditionalExpressions[$key] = $exitHolders;
 		}
 
+		$valueIds = [];
+
 		return $this->duplicateWith(
-			self::applyRecordedHolderDelta($this->expressionTypes, $recordedEntry->expressionTypes, $recordedExit->expressionTypes),
-			self::applyRecordedHolderDelta($this->nativeExpressionTypes, $recordedEntry->nativeExpressionTypes, $recordedExit->nativeExpressionTypes),
+			self::applyRecordedHolderDelta($this->expressionTypes, $recordedEntry->expressionTypes, $recordedExit->expressionTypes, $valueIds),
+			self::applyRecordedHolderDelta($this->nativeExpressionTypes, $recordedEntry->nativeExpressionTypes, $recordedExit->nativeExpressionTypes, $valueIds),
 			$conditionalExpressions,
 			[],
 			[],
@@ -1576,22 +1635,58 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * @param array<string, ExpressionTypeHolder> $current
 	 * @param array<string, ExpressionTypeHolder> $recordedEntry
 	 * @param array<string, ExpressionTypeHolder> $recordedExit
+	 * @param array<int, int> $valueIds the ID in the current scope of each value the recorded entry has an ID for
 	 * @return array<string, ExpressionTypeHolder>
 	 */
-	private static function applyRecordedHolderDelta(array $current, array $recordedEntry, array $recordedExit): array
+	private static function applyRecordedHolderDelta(array $current, array $recordedEntry, array $recordedExit, array &$valueIds): array
 	{
+		$entry = $current;
+		$changedValueIds = [];
 		foreach ($recordedExit as $key => $holder) {
 			$entryHolder = $recordedEntry[$key] ?? null;
-			if ($entryHolder !== null && ($entryHolder === $holder || $entryHolder->equals($holder))) {
+			if (
+				$entryHolder !== null
+				&& (
+					$entryHolder === $holder
+					|| ($entryHolder->getValueId() === $holder->getValueId() && $entryHolder->equals($holder))
+				)
+			) {
 				continue;
 			}
-			$current[$key] = $holder;
+			// the statement can give another ID to a variable it does not mention, whose type can differ here
+			$current[$key] = $entryHolder !== null && isset($entry[$key]) && $entryHolder->equals($holder) ? $entry[$key]->withValueId($holder->getValueId()) : $holder;
+			if ($holder->getValueId() === null || $holder->getValueId() < 0) {
+				continue;
+			}
+			$changedValueIds[$key] = $holder->getValueId();
 		}
 		foreach (array_keys($recordedEntry) as $key) {
 			if (isset($recordedExit[$key])) {
 				continue;
 			}
 			unset($current[$key]);
+		}
+		if ($changedValueIds === []) {
+			return $current;
+		}
+
+		// the recorded walk knew the values the statement reads under its own IDs
+		foreach ($recordedEntry as $key => $entryHolder) {
+			$recordedValueId = $entryHolder->getValueId();
+			if ($recordedValueId === null || $recordedValueId < 0 || !isset($entry[$key])) {
+				continue;
+			}
+			$valueIds[$recordedValueId] ??= $entry[$key]->getValueId() ?? ExpressionTypeHolder::createValueId();
+			if (!isset($current[$key]) || $current[$key] !== $entry[$key]) {
+				continue;
+			}
+			$current[$key] = $entry[$key]->withValueId($valueIds[$recordedValueId]);
+		}
+		foreach ($changedValueIds as $key => $valueId) {
+			if (!isset($valueIds[$valueId])) {
+				continue;
+			}
+			$current[$key] = $current[$key]->withValueId($valueIds[$valueId]);
 		}
 
 		return $current;
@@ -3151,11 +3246,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$nativeValueType,
 			TrinaryLogic::createYes(),
 		);
-		// Track the original foreach value so narrowings applied to the value
-		// variable (e.g. is_string($type)) can later be projected back onto the
-		// corresponding array dim fetch without being confused by a reassignment
-		// ($type = 'foo' invalidates this expression, same as OriginalForeachKeyExpr).
-		$scope = $scope->assignExpression(new OriginalForeachValueExpr($valueName), $valueType, $nativeValueType);
 		if ($valueByRef && $iterateeType->isArray()->yes() && $iterateeType->isConstantArray()->no()) {
 			// the write-through rebuilds the iteratee AT FOREACH ENTRY with the
 			// value variable's latest type - captured here, not read live: a
@@ -3201,8 +3291,6 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			TrinaryLogic::createYes(),
 		);
 
-		$originalForeachKeyExpr = new OriginalForeachKeyExpr($keyName);
-		$scope = $scope->assignExpression($originalForeachKeyExpr, $keyType, $nativeKeyType);
 		if ($iterateeType->isArray()->yes()) {
 			$scope = $scope->assignExpression(
 				new Expr\ArrayDimFetch($iteratee, new Variable($keyName)),
@@ -4249,6 +4337,132 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	}
 
 	/**
+	 * Remembers that $expr, just assigned the value of $assignedExpr, holds the
+	 * same value until either of them is written. Each is a variable or a property.
+	 *
+	 * A property can change without the scope noticing, so every read of it gets
+	 * a new ID: variables with the same ID always hold the same value.
+	 */
+	public function assignValueCopy(Expr $expr, Expr $assignedExpr): self
+	{
+		$exprString = $this->getNodeKey($expr);
+		$assignedExprString = $this->getNodeKey($assignedExpr);
+		$holders = [];
+		foreach ([$exprString, $assignedExprString] as $key) {
+			if (
+				!isset($this->expressionTypes[$key])
+				|| !isset($this->nativeExpressionTypes[$key])
+				|| !$this->nativeExpressionTypes[$key]->getCertainty()->yes()
+			) {
+				return $this;
+			}
+			$holders[$key] = [$this->expressionTypes[$key], $this->nativeExpressionTypes[$key]];
+		}
+
+		$valueId = $assignedExpr instanceof Variable ? $this->expressionTypes[$assignedExprString]->getValueId() : null;
+		$valueId ??= ExpressionTypeHolder::createValueId();
+		$scope = $this->openSpecificationScope();
+		foreach ($holders as $key => [$holder, $nativeHolder]) {
+			$scope->expressionTypes[$key] = $holder->withValueId($valueId);
+			$scope->nativeExpressionTypes[$key] = $nativeHolder->withValueId($valueId);
+		}
+
+		return $scope;
+	}
+
+	/**
+	 * Gives $variableName, just bound by a foreach, the ID of the value the current
+	 * iteration binds, see ExpressionTypeHolder::createForeachValueId(). The variables
+	 * that have the ID hold the value of an earlier iteration, so they get another one.
+	 */
+	public function assignForeachValueId(string $variableName, int $valueId): self
+	{
+		$earlierValueId = null;
+		$scope = $this->openSpecificationScope();
+		$scope->expressionTypes = self::withForeachValueId($scope->expressionTypes, '$' . $variableName, $valueId, $earlierValueId);
+		$scope->nativeExpressionTypes = self::withForeachValueId($scope->nativeExpressionTypes, '$' . $variableName, $valueId, $earlierValueId);
+
+		return $scope;
+	}
+
+	/**
+	 * @param array<string, ExpressionTypeHolder> $expressionTypes
+	 * @return array<string, ExpressionTypeHolder>
+	 */
+	private static function withForeachValueId(array $expressionTypes, string $boundExprString, int $valueId, ?int &$earlierValueId): array
+	{
+		foreach ($expressionTypes as $exprString => $holder) {
+			if ($exprString === $boundExprString) {
+				$expressionTypes[$exprString] = $holder->withValueId($valueId);
+				continue;
+			}
+			if ($holder->getValueId() !== $valueId) {
+				continue;
+			}
+			$expressionTypes[$exprString] = $holder->withValueId($earlierValueId ??= ExpressionTypeHolder::createValueId());
+		}
+
+		return $expressionTypes;
+	}
+
+	/** The ID of the value the variable holds, see ExpressionTypeHolder. */
+	public function getVariableValueId(string $variableName): ?int
+	{
+		return ($this->expressionTypes['$' . $variableName] ?? null)?->getValueId();
+	}
+
+	/**
+	 * Whether the scope knows that both expressions are variables holding the same value.
+	 *
+	 * @internal
+	 */
+	public function holdsSameValue(Expr $expr, Expr $otherExpr): bool
+	{
+		if (!$expr instanceof Variable || !$otherExpr instanceof Variable || !is_string($expr->name) || !is_string($otherExpr->name)) {
+			return false;
+		}
+
+		$holder = $this->expressionTypes['$' . $expr->name] ?? null;
+		$otherHolder = $this->expressionTypes['$' . $otherExpr->name] ?? null;
+
+		return $holder !== null
+			&& $otherHolder !== null
+			&& $holder->getValueId() !== null
+			&& $holder->getValueId() === $otherHolder->getValueId();
+	}
+
+	/**
+	 * Whether the same ones of the given variables hold the same value in both scopes.
+	 *
+	 * @internal
+	 * @param list<string> $variableNames
+	 */
+	public function sharesSameValuesAs(self $other, array $variableNames): bool
+	{
+		$first = [];
+		$otherFirst = [];
+		foreach ($variableNames as $variableName) {
+			$holder = $this->expressionTypes['$' . $variableName] ?? null;
+			$otherHolder = $other->expressionTypes['$' . $variableName] ?? null;
+			if ($holder === null || $otherHolder === null) {
+				continue;
+			}
+			$valueId = $holder->getValueId();
+			$otherValueId = $otherHolder->getValueId();
+			if ($valueId !== $otherValueId && (($valueId !== null && $valueId < 0) || ($otherValueId !== null && $otherValueId < 0))) {
+				return false;
+			}
+			$sharedWith = $valueId === null ? $variableName : ($first[$valueId] ??= $variableName);
+			$otherSharedWith = $otherValueId === null ? $variableName : ($otherFirst[$otherValueId] ??= $variableName);
+			if ($sharedWith !== $otherSharedWith) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
 	 * Whether the scope knows that both variables hold the same object.
 	 *
 	 * @internal
@@ -4857,15 +5071,103 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	public function applySpecifiedTypes(SpecifiedTypes $specifiedTypes): self
 	{
 		[$scope, $changedExpressions] = $this->applySpecifiedTypesBatch($specifiedTypes);
+		[$scope, $changedExpressions] = $scope->narrowExpressionsHoldingSameValue($this, $changedExpressions);
 		for ($round = 0; $changedExpressions !== [] && $round < self::RELATIONAL_FACT_ROUNDS_LIMIT; $round++) {
 			$factTypes = $scope->respecifyRelationalFacts($changedExpressions);
 			if ($factTypes === null) {
 				break;
 			}
 			[$scope, $changedExpressions] = $scope->applySpecifiedTypesBatch($factTypes);
+			[$scope, $changedExpressions] = $scope->narrowExpressionsHoldingSameValue($this, $changedExpressions);
 		}
 
 		return $scope;
+	}
+
+	/**
+	 * A narrowing of one variable or property narrows its value, so every other one holding it.
+	 *
+	 * @param array<string, ExpressionTypeHolder> $changedExpressions
+	 * @return array{static, array<string, ExpressionTypeHolder>} also $changedExpressions with the expressions narrowed here
+	 */
+	private function narrowExpressionsHoldingSameValue(self $before, array $changedExpressions): array
+	{
+		if ($changedExpressions === []) {
+			return [$this, $changedExpressions];
+		}
+
+		$narrowedStrings = [];
+		foreach ($this->expressionTypes as $exprString => $holder) {
+			$valueId = $holder->getValueId();
+			if ($valueId === null) {
+				continue;
+			}
+			$holderBefore = $before->expressionTypes[$exprString] ?? null;
+			if ($holderBefore === $holder || ($holderBefore !== null && $holderBefore->equalTypes($holder))) {
+				continue;
+			}
+			$narrowedStrings[$valueId][] = $exprString;
+		}
+		if ($narrowedStrings === []) {
+			return [$this, $changedExpressions];
+		}
+
+		$groups = [];
+		foreach ($this->expressionTypes as $exprString => $holder) {
+			$valueId = $holder->getValueId();
+			if ($valueId === null || !isset($narrowedStrings[$valueId])) {
+				continue;
+			}
+			$groups[$valueId][] = $exprString;
+		}
+
+		$scope = $this;
+		$specifiedExpressions = [];
+		foreach ($groups as $valueId => $group) {
+			foreach ($narrowedStrings[$valueId] as $narrowedString) {
+				$narrowed = $this->expressionTypes[$narrowedString];
+				$narrowedNative = $this->nativeExpressionTypes[$narrowedString] ?? $narrowed;
+				foreach ($group as $exprString) {
+					$holder = $scope->expressionTypes[$exprString];
+					if ($exprString === $narrowedString || $holder->equalTypes($narrowed)) {
+						continue;
+					}
+					$type = self::intersectKeepingNarrower($holder->getType(), $narrowed->getType());
+					if ($type->equals($holder->getType())) {
+						continue;
+					}
+					if ($scope === $this) {
+						$scope = $this->openSpecificationScope();
+					}
+					$nativeType = isset($scope->nativeExpressionTypes[$exprString])
+						? self::intersectKeepingNarrower($scope->nativeExpressionTypes[$exprString]->getType(), $narrowedNative->getType())
+						: $type;
+					$scope->specifyExpressionTypeInPlace($holder->getExpr(), $type, $nativeType, TrinaryLogic::createYes());
+					$specifiedExpressions[$exprString] = $scope->expressionTypes[$exprString];
+				}
+			}
+		}
+		if ($specifiedExpressions === []) {
+			return [$this, $changedExpressions];
+		}
+
+		/** @var static $scope */
+		$scope = $scope->processConditionalExpressionsAfterSpecifying($specifiedExpressions);
+
+		return [$scope, $specifiedExpressions + $changedExpressions];
+	}
+
+	/** Intersecting each part of two unions can lose what the narrower one knows, so it is kept as it is. */
+	private static function intersectKeepingNarrower(Type $type, Type $narrowedType): Type
+	{
+		if ($type->isSuperTypeOf($narrowedType)->yes()) {
+			return $narrowedType;
+		}
+		if ($narrowedType->isSuperTypeOf($type)->yes()) {
+			return $type;
+		}
+
+		return TypeCombinator::intersect($type, $narrowedType);
 	}
 
 	/**
@@ -5293,7 +5595,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			} else {
 				if (!array_key_exists($conditionalExprString, $scope->expressionTypes)) {
 					if (count($expressions) === 1) {
-						$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder();
+						$scope->expressionTypes[$conditionalExprString] = $expressions[0]->getTypeHolder()->withValueId(null);
 						continue;
 					}
 				} elseif ($scope->expressionTypes[$conditionalExprString]->getType() instanceof NeverType) {
@@ -5315,7 +5617,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				if (array_key_exists($conditionalExprString, $scope->expressionTypes)) {
 					$scope->expressionTypes[$conditionalExprString] = $scope->expressionTypes[$conditionalExprString]->narrow(
 						$scope->expressionTypes[$conditionalExprString]->getExpr(),
-						TypeCombinator::intersect($scope->expressionTypes[$conditionalExprString]->getType(), $type),
+						self::intersectKeepingNarrower($scope->expressionTypes[$conditionalExprString]->getType(), $type),
 						TrinaryLogic::maxMin($scope->expressionTypes[$conditionalExprString]->getCertainty(), $certainty),
 					);
 				} else {
@@ -5527,12 +5829,13 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		$theirNativeExpressionTypes = $otherScope->nativeExpressionTypes;
 
 		$differingExpressionKeys = [];
-		$mergedExpressionTypes = ScopeOps::mergeVariableHolders($ourExpressionTypes, $theirExpressionTypes, $differingExpressionKeys);
+		$joinedValueIds = [];
+		$mergedExpressionTypes = ScopeOps::mergeVariableHolders($ourExpressionTypes, $theirExpressionTypes, $differingExpressionKeys, $joinedValueIds);
 		$completedKeys = $this->completeOffsetWriteBases($differingExpressionKeys, $ourExpressionTypes, $theirExpressionTypes, $ourNativeExpressionTypes, $theirNativeExpressionTypes);
 		if ($completedKeys !== []) {
 			// the holders merge one key at a time, so only the completed ones merge again
 			$completedDifferingKeys = [];
-			foreach (ScopeOps::mergeVariableHolders(array_intersect_key($ourExpressionTypes, $completedKeys), array_intersect_key($theirExpressionTypes, $completedKeys), $completedDifferingKeys) as $exprString => $holder) {
+			foreach (ScopeOps::mergeVariableHolders(array_intersect_key($ourExpressionTypes, $completedKeys), array_intersect_key($theirExpressionTypes, $completedKeys), $completedDifferingKeys, $joinedValueIds) as $exprString => $holder) {
 				$mergedExpressionTypes[$exprString] = $holder;
 			}
 		}
@@ -5582,6 +5885,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$theirExpressionTypes,
 			$ourNativeExpressionTypes,
 			$theirNativeExpressionTypes,
+			$joinedValueIds,
 		);
 
 		$afterExtractCall = $this->afterExtractCall && $otherScope->afterExtractCall;
@@ -6130,17 +6434,28 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		foreach ($finallyVariableTypeHolders as $exprString => $variableTypeHolder) {
 			if (
 				isset($originalVariableTypeHolders[$exprString])
-				&& !$originalVariableTypeHolders[$exprString]->equalTypes($variableTypeHolder)
+				&& $originalVariableTypeHolders[$exprString]->equals($variableTypeHolder)
 			) {
-				$ourVariableTypeHolders[$exprString] = $variableTypeHolder;
-				continue;
-			}
-
-			if (isset($originalVariableTypeHolders[$exprString])) {
+				if (
+					isset($ourVariableTypeHolders[$exprString])
+					&& ($variableTypeHolder->getValueId() === null || $originalVariableTypeHolders[$exprString]->getValueId() !== $variableTypeHolder->getValueId())
+				) {
+					// the finally block can have written a value of the same type
+					$ourVariableTypeHolders[$exprString] = $ourVariableTypeHolders[$exprString]->withValueId($variableTypeHolder->getValueId());
+				}
 				continue;
 			}
 
 			$ourVariableTypeHolders[$exprString] = $variableTypeHolder;
+		}
+
+		foreach (array_keys($originalVariableTypeHolders) as $exprString) {
+			if (isset($finallyVariableTypeHolders[$exprString])) {
+				continue;
+			}
+
+			// the finally block unset or invalidated the expression
+			unset($ourVariableTypeHolders[$exprString]);
 		}
 
 		return $ourVariableTypeHolders;
@@ -6255,7 +6570,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				continue;
 			}
 
-			$expressionTypes[$exprString] = new ExpressionTypeHolder($expr, $holder->getType(), $certainty);
+			$expressionTypes[$exprString] = new ExpressionTypeHolder($expr, $holder->getType(), $certainty, valueId: $certainty->yes() ? $holder->getValueId() : null);
 		}
 
 		return $expressionTypes;
@@ -6405,17 +6720,20 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 				}
 			}
 		}
+		$joinedValueIds = [];
 		$variableTypeHolders = $this->generalizeVariableTypeHolders(
 			$this->expressionTypes,
 			$otherScope->expressionTypes,
 			$writableVariableNames,
 			$loopEntryScope !== null ? $loopEntryScope->expressionTypes : [],
+			$joinedValueIds,
 		);
 		$nativeTypes = $this->generalizeVariableTypeHolders(
 			$this->nativeExpressionTypes,
 			$otherScope->nativeExpressionTypes,
 			$writableVariableNames,
 			$loopEntryScope !== null ? $loopEntryScope->nativeExpressionTypes : [],
+			$joinedValueIds,
 		);
 
 		return $this->scopeFactory->create(
@@ -6478,6 +6796,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 	 * @param array<string, ExpressionTypeHolder> $otherVariableTypeHolders
 	 * @param array<string, true>|null $writableVariableNames
 	 * @param array<string, ExpressionTypeHolder> $entryVariableTypeHolders
+	 * @param array<string, int> $joinedValueIds see ExpressionTypeHolder::joinValueId()
 	 * @return array<string, ExpressionTypeHolder>
 	 */
 	private function generalizeVariableTypeHolders(
@@ -6485,6 +6804,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		array $otherVariableTypeHolders,
 		?array $writableVariableNames,
 		array $entryVariableTypeHolders,
+		array &$joinedValueIds,
 	): array
 	{
 		uksort($variableTypeHolders, static fn (string $exprA, string $exprB): int => strlen($exprA) <=> strlen($exprB));
@@ -6503,7 +6823,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 					continue 2;
 				}
 
-				$newVariableTypeHolders[$variableExprString] = $variableTypeHolder;
+				$newVariableTypeHolders[$variableExprString] = $variableTypeHolder->withValueId(null);
 				continue;
 			}
 
@@ -6538,7 +6858,8 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			) {
 				$generalizedExpressions[$variableExprString] = $variableTypeHolder->getExpr();
 			}
-			$newVariableTypeHolders[$variableExprString] = $variableTypeHolder->generalize($otherVariableTypeHolders[$variableExprString], $generalizedType);
+			$newVariableTypeHolders[$variableExprString] = $variableTypeHolder->generalize($otherVariableTypeHolders[$variableExprString], $generalizedType)
+				->joinValueId($variableTypeHolder, $otherVariableTypeHolders[$variableExprString], $joinedValueIds);
 		}
 
 		return $newVariableTypeHolders;
@@ -7332,7 +7653,7 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 		return $this->compareConditionalExpressions($this->conditionalExpressions, $otherScope->conditionalExpressions);
 	}
 
-	/** Whether an expression both scopes track has a different type in this one. */
+	/** Whether an expression both scopes track has a different type or holds a different value in this one. */
 	public function changesTypesTrackedBy(self $before): bool
 	{
 		if ($this === $before) {
@@ -7341,7 +7662,11 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		foreach ($before->expressionTypes as $exprString => $typeHolder) {
 			$currentTypeHolder = $this->expressionTypes[$exprString] ?? null;
-			if ($currentTypeHolder !== null && $currentTypeHolder !== $typeHolder && !$currentTypeHolder->equals($typeHolder)) {
+			if (
+				$currentTypeHolder !== null
+				&& $currentTypeHolder !== $typeHolder
+				&& ($currentTypeHolder->getValueId() !== $typeHolder->getValueId() || !$currentTypeHolder->equals($typeHolder))
+			) {
 				return true;
 			}
 		}
@@ -7409,10 +7734,20 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 
 		foreach ($typeHoldersAfter as $exprString => $typeHolder) {
 			$typeHolderBefore = $typeHoldersBefore[$exprString] ?? null;
-			if ($typeHolderBefore !== null && ($typeHolderBefore === $typeHolder || $typeHolderBefore->equals($typeHolder))) {
+			if (
+				$typeHolderBefore !== null
+				&& (
+					$typeHolderBefore === $typeHolder
+					|| ($typeHolderBefore->getValueId() === $typeHolder->getValueId() && $typeHolderBefore->equals($typeHolder))
+				)
+			) {
 				continue;
 			}
-			if (!isset($typeHolders[$exprString]) || !$typeHolders[$exprString]->equals($typeHolder)) {
+			if (
+				!isset($typeHolders[$exprString])
+				|| $typeHolders[$exprString]->getValueId() !== $typeHolder->getValueId()
+				|| !$typeHolders[$exprString]->equals($typeHolder)
+			) {
 				return false;
 			}
 		}
@@ -7487,7 +7822,52 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			}
 		}
 
-		return true;
+		$sharedValues = self::describeSharedValues($variableTypeHolders);
+		$otherSharedValues = self::describeSharedValues($otherVariableTypeHolders);
+
+		return count($sharedValues) === count($otherSharedValues)
+			&& array_diff_assoc($sharedValues, $otherSharedValues) === [];
+	}
+
+	/**
+	 * For each variable or property that holds the same value as another one, all
+	 * those holding that value. Two scopes that know the same ones to be equal
+	 * give the same descriptions, whatever IDs they know the values under.
+	 *
+	 * The ID of a value bound by a foreach is the same in every scope, and says
+	 * something about a variable that shares it with no other one, so it is a
+	 * part of the description.
+	 *
+	 * @param array<string, ExpressionTypeHolder> $expressionTypes
+	 * @return array<string, string>
+	 */
+	private static function describeSharedValues(array $expressionTypes): array
+	{
+		$groups = [];
+		foreach ($expressionTypes as $exprString => $holder) {
+			$valueId = $holder->getValueId();
+			if ($valueId === null) {
+				continue;
+			}
+			$groups[$valueId][] = $exprString;
+		}
+
+		$descriptions = [];
+		foreach ($groups as $valueId => $group) {
+			if (count($group) < 2 && $valueId > 0) {
+				continue;
+			}
+			sort($group, SORT_STRING);
+			$description = implode(' ', $group);
+			if ($valueId < 0) {
+				$description .= ' ' . $valueId;
+			}
+			foreach ($group as $exprString) {
+				$descriptions[$exprString] = $description;
+			}
+		}
+
+		return $descriptions;
 	}
 
 	/**

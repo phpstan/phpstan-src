@@ -65,8 +65,9 @@ zval *identifierName(zval *identifier) { return nodeProperty(pt_pfh_identifier_n
 
 /* }}} */
 
-/* the 'get' hook name, a permanent interned string (module startup) */
+/* the 'get' hook name and '__get', permanent interned strings (module startup) */
 zend_string *pt_pfh_get = nullptr;
+zend_string *pt_pfh_magic_get = nullptr;
 
 } // namespace
 
@@ -211,7 +212,15 @@ public:
 					nameFlow = std::move(choice);
 				}
 			}
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+			bool readsProperties = !getHook.isNull();
+			bool isInClass;
+			if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope.raw()), isInClass))) return zv::Val();
+			if (!readsProperties && isInClass) {
+				zv::Val varType = pt_expression_result_get_type(varResult);
+				if (UNEXPECTED(varType.isUndef())) return zv::Val();
+				if (UNEXPECTED(!pt_variable_flow_builder_can_call_magic_method(varType.raw(), pt_pfh_magic_get, readsProperties))) return zv::Val();
+			}
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), readsProperties, scope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{varFlow.raw(), nameFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(3, flows);
@@ -559,6 +568,7 @@ zv::Val pt_property_fetch_handler_compose_result(zval *handler, zval *nodeScopeR
 PT_MINIT_REGISTRATION(pt_register_property_fetch_handler)
 {
 	pt_pfh_get = zend_string_init_interned(PT_LC("get"), 1);
+	pt_pfh_magic_get = zend_string_init_interned(PT_LC("__get"), 1);
 
 	reg::Class cls("PHPStan\\Analyser\\ExprHandler\\PropertyFetchHandler");
 	ptdecl::PropertyFetchHandler::declareClass(cls);

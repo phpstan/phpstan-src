@@ -137,7 +137,7 @@ final class PropertyFetchHandler implements ExprHandler
 				$nameResult !== null && $mayShortCircuit
 					? VariableFlow::choice($nameResult->getVariableFlow(), null)
 					: $nameResult?->getVariableFlow(),
-				VariableFlowBuilder::throws($expr, $throwPoints),
+				VariableFlowBuilder::effects($expr, $throwPoints, $getHook !== null || ($scope->isInClass() && VariableFlowBuilder::canCallMagicMethod($varResult->getType(), '__get')), $scope),
 			),
 			hasYield: $hasYield,
 			isAlwaysTerminating: $isAlwaysTerminating,

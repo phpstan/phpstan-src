@@ -273,6 +273,7 @@ private:
 		bool error = false;
 		bool isArrayDimFetch = ptsh::isInstanceOf(var, PT_CLASS_ARRAY_DIM_FETCH, error);
 		if (UNEXPECTED(error)) return false;
+		if (UNEXPECTED(!magicUnsetFlow(nodeScopeResolver, var, isArrayDimFetch, storage, state))) return false;
 		if (UNEXPECTED(!discardFlow(var, isArrayDimFetch, storage, state))) return false;
 
 		{
@@ -318,6 +319,28 @@ private:
 				state.impurePoints.push(std::move(impurePoint));
 			}
 		}
+		return true;
+	}
+
+	/* VariableFlow::all(READ_PROPERTIES) of an unset that can call __unset() or
+	 * offsetUnset(); false = pending exception */
+	[[nodiscard]] static bool magicUnsetFlow(zval *nodeScopeResolver, zval *var, bool isArrayDimFetch, zval *storage, State &state)
+	{
+		bool error = false;
+		if (!isArrayDimFetch && !ptsh::isInstanceOf(var, PT_CLASS_PROPERTY_FETCH, error)) return !error;
+		zv::Ref fetchedOn = zv::ObjRef(Z_OBJ_P(var)).prop(PT_LC("var"));
+		if (UNEXPECTED(fetchedOn.raw() == NULL)) return true;
+		zv::Val fetchedOnHold = zv::Val::copyOf(fetchedOn.deref());
+		zv::Val stored = pt_node_scope_resolver_read_stored_result(nodeScopeResolver, fetchedOnHold.raw(), storage);
+		if (UNEXPECTED(stored.isUndef())) return false;
+		zv::Val type = pt_expression_result_get_type(stored.raw());
+		if (UNEXPECTED(type.isUndef())) return false;
+		zend_long isArray = pt_type_op_trinary(Z_OBJ_P(type.raw()), PT_OP_IS_ARRAY, 0, NULL);
+		if (UNEXPECTED(isArray < 0)) return false;
+		if (isArray == PT_TRI_YES) return true;
+		zv::Val flow = pt_variable_flow_all_read_properties();
+		if (UNEXPECTED(flow.isUndef())) return false;
+		state.variableFlows.push(std::move(flow));
 		return true;
 	}
 

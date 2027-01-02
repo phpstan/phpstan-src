@@ -27,13 +27,14 @@ class ExpressionTypeHolder
 public:
 	explicit ExpressionTypeHolder(zval *self) : self(self) {}
 
-	void construct(zv::Ref expr, zv::Ref type, zv::Ref certainty, zval *narrowedFrom)
+	void construct(zv::Ref expr, zv::Ref type, zv::Ref certainty, zval *narrowedFrom, zend_long valueId, bool valueIdIsNull)
 	{
 		zv::ObjRef obj(self);
 		obj.propAtWrite(PT_ETH_PROP_EXPR, zv::Val::copyOf(expr));
 		obj.propAtWrite(PT_ETH_PROP_TYPE, zv::Val::copyOf(type));
 		obj.propAtWrite(PT_ETH_PROP_CERTAINTY, zv::Val::copyOf(certainty));
 		obj.propAtWrite(PT_ETH_PROP_NARROWED_FROM, narrowedFrom != NULL ? zv::Val::copyOf(zv::Ref(narrowedFrom)) : zv::Val::null());
+		obj.propAtWrite(PT_ETH_PROP_VALUE_ID, valueIdIsNull ? zv::Val::null() : zv::Val::integer(valueId));
 	}
 
 	static zv::Val createYes(zval *expr, zval *type)
@@ -84,10 +85,26 @@ public:
 		return zv::Val::adopt(result);
 	}
 
+	/* $valueId 0 for null */
+	zv::Val withValueId(zend_long valueId) const
+	{
+		zval result;
+		pt_holder_with_value_id(self, valueId, &result);
+		return zv::Val::adopt(result);
+	}
+
+	zv::Val joinValueId(zval *ours, zval *theirs, HashTable *joinedValueIds) const
+	{
+		zval result;
+		pt_holder_join_value_id(self, ours, theirs, joinedValueIds, &result);
+		return zv::Val::adopt(result);
+	}
+
 	zv::Val getExpr() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_EXPR)); }
 	zv::Val getType() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_TYPE)); }
 	zv::Val getCertainty() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_CERTAINTY)); }
 	zv::Val getNarrowedFrom() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_NARROWED_FROM)); }
+	zv::Val getValueId() const { return zv::Val::copyOf(zv::ObjRef(self).propAt(PT_ETH_PROP_VALUE_ID)); }
 
 private:
 	zval *self;
@@ -110,14 +127,17 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 
 	cls.method(sigs::__construct, [](INTERNAL_FUNCTION_PARAMETERS) {
 		zval *expr, *type, *certainty, *narrowedFrom = NULL;
-		ZEND_PARSE_PARAMETERS_START(3, 4)
+		zend_long valueId = 0;
+		bool valueIdIsNull = true;
+		ZEND_PARSE_PARAMETERS_START(3, 5)
 			Z_PARAM_OBJECT(expr)
 			Z_PARAM_OBJECT(type)
 			Z_PARAM_OBJECT_OF_CLASS(certainty, pt_ce_trinary)
 			Z_PARAM_OPTIONAL
 			Z_PARAM_OBJECT_OR_NULL(narrowedFrom)
+			Z_PARAM_LONG_OR_NULL(valueId, valueIdIsNull)
 		ZEND_PARSE_PARAMETERS_END();
-		ExpressionTypeHolder(ZEND_THIS).construct(zv::Ref(expr), zv::Ref(type), zv::Ref(certainty), narrowedFrom);
+		ExpressionTypeHolder(ZEND_THIS).construct(zv::Ref(expr), zv::Ref(type), zv::Ref(certainty), narrowedFrom, valueId, valueIdIsNull);
 	});
 
 	cls.method(sigs::narrow, [](INTERNAL_FUNCTION_PARAMETERS) {
@@ -199,6 +219,56 @@ PT_MINIT_REGISTRATION(pt_register_expression_type_holder)
 	cls.method(sigs::getNarrowedFrom, [](INTERNAL_FUNCTION_PARAMETERS) {
 		ZEND_PARSE_PARAMETERS_NONE();
 		ExpressionTypeHolder(ZEND_THIS).getNarrowedFrom().intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::createValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		RETURN_LONG(pt_holder_create_value_id());
+	});
+
+	cls.method(sigs::createForeachValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *foreach;
+		bool isKey;
+		zend_class_entry *foreachCe = pt_class(PT_CLASS_FOREACH_STMT);
+		if (UNEXPECTED(foreachCe == NULL)) RETURN_THROWS();
+		ZEND_PARSE_PARAMETERS_START(2, 2)
+			Z_PARAM_OBJECT_OF_CLASS(foreach, foreachCe)
+			Z_PARAM_BOOL(isKey)
+		ZEND_PARSE_PARAMETERS_END();
+		RETURN_LONG(pt_holder_create_foreach_value_id(Z_OBJ_P(foreach), isKey));
+	});
+
+	cls.method(sigs::isForeachKeyValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_long valueId = 0;
+		bool valueIdIsNull;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_LONG_OR_NULL(valueId, valueIdIsNull)
+		ZEND_PARSE_PARAMETERS_END();
+		RETURN_BOOL(!valueIdIsNull && pt_holder_is_foreach_key_value_id(valueId));
+	});
+
+	cls.method(sigs::withValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zend_long valueId = 0;
+		bool valueIdIsNull;
+		ZEND_PARSE_PARAMETERS_START(1, 1)
+			Z_PARAM_LONG_OR_NULL(valueId, valueIdIsNull)
+		ZEND_PARSE_PARAMETERS_END();
+		ExpressionTypeHolder(ZEND_THIS).withValueId(valueIdIsNull ? 0 : valueId).intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::joinValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *ours, *theirs, *joinedValueIds;
+		ZEND_PARSE_PARAMETERS_START(3, 3)
+			Z_PARAM_OBJECT_OF_CLASS(ours, pt_ce_expr_type_holder)
+			Z_PARAM_OBJECT_OF_CLASS(theirs, pt_ce_expr_type_holder)
+			Z_PARAM_ARRAY_EX2(joinedValueIds, false, true, true)
+		ZEND_PARSE_PARAMETERS_END();
+		ExpressionTypeHolder(ZEND_THIS).joinValueId(ours, theirs, Z_ARRVAL_P(joinedValueIds)).intoReturnValue(return_value);
+	});
+
+	cls.method(sigs::getValueId, [](INTERNAL_FUNCTION_PARAMETERS) {
+		ZEND_PARSE_PARAMETERS_NONE();
+		ExpressionTypeHolder(ZEND_THIS).getValueId().intoReturnValue(return_value);
 	});
 
 	cls.shadow(&pt_ce_expr_type_holder);

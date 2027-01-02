@@ -11,8 +11,8 @@ use function count;
 /**
  * A MutatingScope subclass overriding addConditionalExpressions(), so the
  * native engine has to hand the holder tables over through a PHP call.
- * enterForeach() and mergeWith() answer $this to keep this subclass the
- * scope ForeachHandler narrows.
+ * enterForeach(), assignForeachValueId() and mergeWith() answer $this to keep
+ * this subclass the scope ForeachHandler narrows.
  */
 final class ConditionalExpressionsRecordingScope extends MutatingScope
 {
@@ -21,6 +21,11 @@ final class ConditionalExpressionsRecordingScope extends MutatingScope
 	public array $added = [];
 
 	public function enterForeach(MutatingScope $originalScope, Expr $iteratee, Type $iterateeType, Type $nativeIterateeType, string $valueName, ?string $keyName, bool $valueByRef): MutatingScope
+	{
+		return $this;
+	}
+
+	public function assignForeachValueId(string $variableName, int $valueId): MutatingScope
 	{
 		return $this;
 	}

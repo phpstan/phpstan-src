@@ -757,34 +757,22 @@ public:
 		/* re-read, like the twin's property reads after the walks */
 		if (UNEXPECTED(!parts.read(stmt))) return zv::Val();
 		iteratee = parts.expr.raw();
-		zval *keyVarExpr = NULL;
-		zv::Val originalKeyVarExpr;
-		if (parts.keyVarName != NULL) {
-			keyVarExpr = parts.keyVar.raw();
-			zval nameZv;
-			ZVAL_STR(&nameZv, parts.keyVarName);
-			originalKeyVarExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &nameZv);
-			if (UNEXPECTED(originalKeyVarExpr.isUndef())) return zv::Val();
-		}
-		zv::Val originalValueExpr;
-		if (parts.valueVarName != NULL) {
-			zval nameZv;
-			ZVAL_STR(&nameZv, parts.valueVarName);
-			originalValueExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR, 1, &nameZv);
-			if (UNEXPECTED(originalValueExpr.isUndef())) return zv::Val();
-		}
+		zval *keyVarExpr = parts.keyVarName != NULL ? parts.keyVar.raw() : NULL;
+		zend_long foreachValueId = pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), false);
 
-		// With a key variable, each iteration is tracked through the original key
-		// expression and the narrowed element is projected onto the array dim fetch.
-		// Without one (`foreach ($a as $v)`) we instead track the original value
-		// expression and rewrite the array value type directly from the value var.
-		zval *trackingExpr = !originalKeyVarExpr.isNull() ? originalKeyVarExpr.raw() : (!originalValueExpr.isNull() ? originalValueExpr.raw() : NULL);
+		// With a key variable, each iteration is tracked through the key and the
+		// narrowed element is projected onto the array dim fetch. Without one
+		// (`foreach ($a as $v)`) we instead track the value and rewrite the array
+		// value type directly from the value var. The body reassigned the tracked
+		// variable when it no longer has the ID enterForeach() gave it.
+		zend_string *trackedVarName = keyVarExpr != NULL ? parts.keyVarName : parts.valueVarName;
+		zend_long trackedValueId = keyVarExpr != NULL ? pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), true) : foreachValueId;
 
 		bool continueExitPointHasUnoriginalKeyType = false;
-		if (trackingExpr != NULL && !finalScope.isNull()) {
-			zend_long has = pt_mutating_scope_has_expression_type(Z_OBJ_P(finalScope.raw()), trackingExpr);
-			if (UNEXPECTED(has < 0)) return zv::Val();
-			if (has == PT_TRI_YES) {
+		if (trackedVarName != NULL && !finalScope.isNull()) {
+			zend_long valueId;
+			if (UNEXPECTED(!pt_mutating_scope_get_variable_value_id(Z_OBJ_P(finalScope.raw()), trackedVarName, valueId))) return zv::Val();
+			if (valueId == trackedValueId) {
 				scopesWithIterableValueType.push(zv::Ref(finalScope.raw()));
 			} else {
 				continueExitPointHasUnoriginalKeyType = true;
@@ -805,10 +793,10 @@ public:
 					return zv::Val();
 				}
 				bool tracked = false;
-				if (trackingExpr != NULL) {
-					zend_long has = pt_mutating_scope_has_expression_type(Z_OBJ_P(continueScope.raw()), trackingExpr);
-					if (UNEXPECTED(has < 0)) return zv::Val();
-					tracked = has == PT_TRI_YES;
+				if (trackedVarName != NULL) {
+					zend_long valueId;
+					if (UNEXPECTED(!pt_mutating_scope_get_variable_value_id(Z_OBJ_P(continueScope.raw()), trackedVarName, valueId))) return zv::Val();
+					tracked = valueId == trackedValueId;
 				}
 				if (!tracked) {
 					continueExitPointHasUnoriginalKeyType = true;
@@ -869,7 +857,7 @@ public:
 		}
 		zend_long hasExpr = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope.raw()), iteratee);
 		if (UNEXPECTED(hasExpr < 0)) return zv::Val();
-		if (UNEXPECTED(!rewriteIterateeAfterLoop(nodeScopeResolver, parts, keyVarExpr, originalValueExpr, breakExitPoints.raw(), scopesWithIterableValueType, continueExitPointHasUnoriginalKeyType, hasExpr, exprType.raw(), exprNativeType.raw(), finalScope))) return zv::Val();
+		if (UNEXPECTED(!rewriteIterateeAfterLoop(nodeScopeResolver, parts, keyVarExpr, foreachValueId, breakExitPoints.raw(), scopesWithIterableValueType, continueExitPointHasUnoriginalKeyType, hasExpr, exprType.raw(), exprNativeType.raw(), finalScope))) return zv::Val();
 
 		bool hasYield;
 		if (UNEXPECTED(!pt_expression_result_has_yield(condResult.raw(), hasYield))) return zv::Val();
@@ -980,12 +968,17 @@ public:
 		}
 		zv::Val loopFlow;
 		{
+			zend_long iterateeIsObject = pt_type_call_trinary(Z_OBJ_P(exprType.raw()), PT_LC("isobject"), 0, NULL);
+			if (UNEXPECTED(iterateeIsObject < 0)) return zv::Val();
 			zv::Val throwingFlow = zv::Val::null();
 			if (!traversableThrowPoint.isNull()) {
 				zv::Val hold;
 				zval *throwType = pt_internal_throw_point_type(traversableThrowPoint.raw(), hold);
 				if (UNEXPECTED(throwType == NULL)) return zv::Val();
 				throwingFlow = pt_variable_flow_throwing(throwType, true, false);
+				if (UNEXPECTED(throwingFlow.isUndef())) return zv::Val();
+			} else if (iterateeIsObject != PT_TRI_NO) {
+				throwingFlow = pt_variable_flow_all_read_properties();
 				if (UNEXPECTED(throwingFlow.isUndef())) return zv::Val();
 			}
 			zv::Val bodyFlowHold;
@@ -1199,12 +1192,12 @@ private:
 	/* the post-loop rewrite of the iteratee's array type from the narrowed
 	 * element (and key) types of the scopes the loop leaves through; false =
 	 * pending exception */
-	[[nodiscard]] bool rewriteIterateeAfterLoop(zval *nodeScopeResolver, StmtParts &parts, zval *keyVarExpr, zv::Val &originalValueExpr, zval *breakExitPoints, zv::Arr &scopesWithIterableValueType, bool continueExitPointHasUnoriginalKeyType, zend_long hasExpr, zval *exprType, zval *exprNativeType, zv::Val &finalScope) const
+	[[nodiscard]] bool rewriteIterateeAfterLoop(zval *nodeScopeResolver, StmtParts &parts, zval *keyVarExpr, zend_long foreachValueId, zval *breakExitPoints, zv::Arr &scopesWithIterableValueType, bool continueExitPointHasUnoriginalKeyType, zend_long hasExpr, zval *exprType, zval *exprNativeType, zv::Val &finalScope) const
 	{
 		if (ptlh::countOf(breakExitPoints) != 0) return true;
 		if (zend_hash_num_elements(scopesWithIterableValueType.table()) == 0) return true;
 		if (continueExitPointHasUnoriginalKeyType) return true;
-		if (keyVarExpr == NULL && originalValueExpr.isNull()) return true;
+		if (keyVarExpr == NULL && parts.valueVarName == NULL) return true;
 		if (hasExpr == PT_TRI_NO) {
 			bool error = false;
 			bool isVariable = ptsh::isInstanceOf(parts.expr.raw(), PT_CLASS_VARIABLE, error);
@@ -1241,21 +1234,20 @@ private:
 				// Condition-based narrowings like `is_string($type)` apply to the value
 				// variable but not automatically to the array dim fetch, even though the
 				// two describe the same element for a given iteration. If the value var
-				// hasn't been reassigned (OriginalForeachValueExpr still tracked) we use
+				// hasn't been reassigned (it still has the foreach's value ID) we use
 				// the narrowed value-var type in place of the broader dim fetch type so
 				// the loop's final array rewrite below picks up the sharper element type.
 				bool valueTracked = false;
-				if (!originalValueExpr.isNull()) {
-					zend_long has = pt_mutating_scope_has_expression_type(Z_OBJ_P(scopeWithIterableValueType), originalValueExpr.raw());
-					if (UNEXPECTED(has < 0)) return false;
-					valueTracked = has == PT_TRI_YES;
+				if (parts.valueVarName != NULL) {
+					zend_long valueId;
+					if (UNEXPECTED(!pt_mutating_scope_get_variable_value_id(Z_OBJ_P(scopeWithIterableValueType), parts.valueVarName, valueId))) return false;
+					valueTracked = valueId == foreachValueId;
 				}
 				if (valueTracked) {
 					// read the loop value variable's narrowed type directly by name -
 					// it is an assigned (not processExprNode-processed) variable, so
 					// getVariableType() consumes its tracked type without pricing the
-					// unprocessed node on demand. ($originalValueExpr !== null implies
-					// the value var is a string-named Variable.)
+					// unprocessed node on demand.
 					zv::Val valueVarType = pt_mutating_scope_get_variable_type(Z_OBJ_P(scopeWithIterableValueType), parts.valueVarName);
 					if (UNEXPECTED(valueVarType.isUndef())) return false;
 					zend_long superType = isSuperTypeOf(dimFetchType.raw(), valueVarType.raw());
@@ -1283,9 +1275,7 @@ private:
 				keyLoopNativeTypes.push(std::move(keyNativeType));
 			} else {
 				// No key variable: the narrowed value var is the array element type
-				// directly. Read it by name (assigned, not processExprNode-processed);
-				// no key var implies $originalValueExpr !== null, so the value var is
-				// a string-named Variable.
+				// directly. Read it by name (assigned, not processExprNode-processed).
 				dimFetchType = pt_mutating_scope_get_variable_type(Z_OBJ_P(scopeWithIterableValueType), parts.valueVarName);
 				if (UNEXPECTED(dimFetchType.isUndef())) return false;
 				zv::Val nativeScope = pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scopeWithIterableValueType));
@@ -1398,9 +1388,13 @@ private:
 		if (parts.valueVarName != NULL && (parts.keyVar.isNull() || parts.keyVarName != NULL)) {
 			scope = pt_mutating_scope_enter_foreach(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.valueVarName, parts.keyVarIsVariable ? parts.keyVarName : NULL, parts.byRef);
 			if (UNEXPECTED(scope.isUndef())) return zv::Val();
+			scope = pt_mutating_scope_assign_foreach_value_id(Z_OBJ_P(scope.raw()), parts.valueVarName, pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), false));
+			if (UNEXPECTED(scope.isUndef())) return zv::Val();
 			vars = zv::Arr::create(2);
 			vars.push(zv::Val::string(parts.valueVarName));
 			if (parts.keyVarIsVariable && parts.keyVarName != NULL) {
+				scope = pt_mutating_scope_assign_foreach_value_id(Z_OBJ_P(scope.raw()), parts.keyVarName, pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), true));
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 				vars.push(zv::Val::string(parts.keyVarName));
 			}
 			zv::Val pickerMemberHolders = pt_assign_handler_create_picker_member_conditional_expression_holders(OBJ_PROP_NUM(self, slots::assignHandler), nodeScopeResolver, originalScope, scope.raw(), parts.valueVarName, vars.raw(), iteratee, iterateeFlow, iterateeType, true);
@@ -1427,6 +1421,8 @@ private:
 			if (UNEXPECTED(!ptlh::arrayOf(assigned.raw(), vars))) return zv::Val();
 			if (parts.keyVarName != NULL) {
 				scope = pt_mutating_scope_enter_foreach_key(Z_OBJ_P(scope.raw()), Z_OBJ_P(originalScope), iteratee, iterateeType, nativeIterateeType, parts.keyVarName);
+				if (UNEXPECTED(scope.isUndef())) return zv::Val();
+				scope = pt_mutating_scope_assign_foreach_value_id(Z_OBJ_P(scope.raw()), parts.keyVarName, pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), true));
 				if (UNEXPECTED(scope.isUndef())) return zv::Val();
 				vars.push(zv::Val::string(parts.keyVarName));
 			} else if (!parts.keyVar.isNull()) {
@@ -1998,22 +1994,12 @@ private:
 
 				zv::Val iterScope = assignVariableYes(chainScope.raw(), valueVarName, valueType, nativeValueType.raw());
 				if (UNEXPECTED(iterScope.isUndef())) return false;
-				{
-					zval nameZv;
-					ZVAL_STR(&nameZv, valueVarName);
-					zv::Val originalValueExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR, 1, &nameZv);
-					if (UNEXPECTED(originalValueExpr.isUndef())) return false;
-					iterScope = pt_mutating_scope_assign_expression(Z_OBJ_P(iterScope.raw()), Z_OBJ_P(originalValueExpr.raw()), valueType, nativeValueType.raw());
-					if (UNEXPECTED(iterScope.isUndef())) return false;
-				}
+				iterScope = pt_mutating_scope_assign_foreach_value_id(Z_OBJ_P(iterScope.raw()), valueVarName, pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), false));
+				if (UNEXPECTED(iterScope.isUndef())) return false;
 				if (keyVarName != NULL) {
 					iterScope = assignVariableYes(iterScope.raw(), keyVarName, keyType, nativeKeyType.raw());
 					if (UNEXPECTED(iterScope.isUndef())) return false;
-					zval nameZv;
-					ZVAL_STR(&nameZv, keyVarName);
-					zv::Val originalKeyExpr = pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &nameZv);
-					if (UNEXPECTED(originalKeyExpr.isUndef())) return false;
-					iterScope = pt_mutating_scope_assign_expression(Z_OBJ_P(iterScope.raw()), Z_OBJ_P(originalKeyExpr.raw()), keyType, nativeKeyType.raw());
+					iterScope = pt_mutating_scope_assign_foreach_value_id(Z_OBJ_P(iterScope.raw()), keyVarName, pt_holder_create_foreach_value_id(Z_OBJ_P(stmt), true));
 					if (UNEXPECTED(iterScope.isUndef())) return false;
 					zv::Val dimFetch = newArrayDimFetch(parts.expr.raw(), parts.keyVar.raw());
 					if (UNEXPECTED(dimFetch.isUndef())) return false;

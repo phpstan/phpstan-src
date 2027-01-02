@@ -514,4 +514,49 @@ class UnusedVariableRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.1.0')]
+	public function testOverwrittenPropertyWrites(): void
+	{
+		$this->analyse([__DIR__ . '/data/overwritten-property-writes.php'], [
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 25],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 45],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 47],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 55],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 101],
+			['Value assigned to static property OverwrittenPropertyWrites\Foo::$s is never read before being overwritten.', 140],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$c is never read before being overwritten.', 155],
+			['Value of property OverwrittenPropertyWrites\Foo::$a after ++ is never read before being overwritten.', 213],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 214],
+			['Foreach value variable $x is never read before being overwritten.', 227],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 228],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 239],
+			['Value assigned to variable $x is never read before being overwritten.', 258],
+			['Value assigned to variable $x is never read.', 260],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$b is never read before being overwritten.', 266],
+			['Variable $y is never read.', 267],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$b is never read before being overwritten.', 291],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$c is never read before being overwritten.', 297],
+			['Variable $y is never read.', 338],
+			['Variable $z is never read.', 385],
+			['Variable $z is never read.', 387],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$b is never read before being overwritten.', 393],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 396],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 409],
+			['Value assigned to property OverwrittenPropertyWrites\Foo::$a is never read before being overwritten.', 418],
+			['Value assigned to property OverwrittenPropertyWrites\UsesT::$inTrait is never read before being overwritten.', 487],
+			['Value assigned to property OverwrittenPropertyWrites\UsesTPublic::$inTrait is never read before being overwritten.', 487],
+			['Value assigned to static property OverwrittenPropertyWrites\UsesT::$sInTrait is never read before being overwritten.', 488],
+			['Value assigned to static property OverwrittenPropertyWrites\UsesTPublic::$sInTrait is never read before being overwritten.', 488],
+			['Value assigned to property OverwrittenPropertyWrites\UsesT::$usesT is never read before being overwritten.', 493],
+		]);
+	}
+
+	#[RequiresPhp('>= 8.4.0')]
+	public function testOverwrittenPropertyWritesHooks(): void
+	{
+		$this->analyse([__DIR__ . '/data/overwritten-property-writes-hooks.php'], [
+			['Value assigned to property OverwrittenPropertyWritesHooks\Foo::$plain is never read before being overwritten.', 47],
+		]);
+	}
+
 }

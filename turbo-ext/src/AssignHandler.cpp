@@ -1383,8 +1383,20 @@ public:
 				}
 			}
 			AH_VAL(targetWriteFlow, pt_variable_flow_builder_target_write(exprVar, PT_AH_KIND_ASSIGN, scope.raw(), storage, redundantType.raw()));
-			zv::Args flows{targetReadFlow.raw(), assignedFlow.raw(), inputsFlow.raw(), targetWriteFlow.raw()};
-			AH_SET(variableFlow, pt_variable_flow_sequence(4, flows));
+			// the write itself throws or runs code: a set hook, __set(), offsetSet(), a type that does not accept the value
+			zv::Val writeEffectsFlow = ahNull();
+			{
+				AH_VAL(resultPoints, ahResultThrowPoints(result.raw()));
+				zv::Val targetPointsHold;
+				zval *targetPoints = pt_prepared_assign_target_throw_points(walk.target.raw(), targetPointsHold);
+				AH_OK(targetPoints != NULL);
+				AH_VAL(assignedPoints, ahResultThrowPoints(assignedExprResult.raw()));
+				if (zend_hash_num_elements(Z_ARRVAL_P(resultPoints.raw())) > zend_hash_num_elements(Z_ARRVAL_P(targetPoints)) + zend_hash_num_elements(Z_ARRVAL_P(assignedPoints.raw()))) {
+					AH_SET(writeEffectsFlow, pt_variable_flow_all_read_properties());
+				}
+			}
+			zv::Args flows{targetReadFlow.raw(), assignedFlow.raw(), inputsFlow.raw(), writeEffectsFlow.raw(), targetWriteFlow.raw()};
+			AH_SET(variableFlow, pt_variable_flow_sequence(5, flows));
 		}
 		if (isAssign && ahIs(exprExpr, PT_CLASS_ARRAY_EXPR) && hasArrayReference(exprExpr)) {
 			AH_VAL(escape, pt_variable_flow_builder_escape_root(exprVar));
@@ -2586,6 +2598,21 @@ private:
 			AH_SETB(scope, pt_mutating_scope_assign_variable(Z_OBJ_P(scope.raw()), varName, type.raw(), nativeType.raw(), ahTrinary(PT_TRI_YES)));
 			AH_SETB(scope, pt_mutating_scope_assign_object_alias(Z_OBJ_P(scope.raw()), varName, assignedExpr.raw()));
 			AH_SETB(scope, pt_mutating_scope_assign_narrowed_from(Z_OBJ_P(scope.raw()), varName, assignedExpr.raw()));
+			if (isCopyOf(var, assignedExpr.raw())) {
+				bool holdsAssignedValue = ahIs(assignedExpr.raw(), PT_CLASS_VARIABLE);
+				if (!holdsAssignedValue && stored != NULL && Z_TYPE_P(stored) != IS_NULL) {
+					AH_OKB(pt_default_narrowing_helper_is_subject_value_remembered(prop(slots::defaultNarrowingHelper), stored, assignedExpr.raw(), holdsAssignedValue));
+					if (holdsAssignedValue) {
+						AH_OKB(isExistingProperty(nsr, assignedExpr.raw(), scope.raw(), holdsAssignedValue));
+					}
+					if (holdsAssignedValue) {
+						AH_SETB(scope, pt_mutating_scope_specify_expression_type(Z_OBJ_P(scope.raw()), Z_OBJ_P(assignedExpr.raw()), type.raw(), nativeType.raw(), ahTrinary(PT_TRI_YES)));
+					}
+				}
+				if (holdsAssignedValue) {
+					AH_SETB(scope, pt_mutating_scope_assign_value_copy(Z_OBJ_P(scope.raw()), var, assignedExpr.raw()));
+				}
+			}
 			for (auto entry : zv::TableRef(Z_ARRVAL_P(conditionalExpressions.raw()))) {
 				zval *holders = entry.value().raw();
 				zend_string *exprString = entry.stringKeyOrNull();
@@ -4568,12 +4595,9 @@ private:
 		if (!ahIs(dim, PT_CLASS_VARIABLE)) return true;
 		zend_string *dimName = ahVariableName(dim);
 		if (dimName == NULL) return true;
-		zval nameZv;
-		ZVAL_STR(&nameZv, dimName);
-		AH_VALB(originalKeyExpr, pt_type_new(PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR, 1, &nameZv));
-		zend_long tracked = pt_mutating_scope_has_expression_type(Z_OBJ_P(scope), originalKeyExpr.raw());
-		AH_OKB(tracked >= 0);
-		if (tracked != PT_TRI_YES) return true;
+		zend_long valueId;
+		AH_OKB(pt_mutating_scope_get_variable_value_id(Z_OBJ_P(scope), dimName, valueId));
+		if (!pt_holder_is_foreach_key_value_id(valueId)) return true;
 
 		AH_VALB(keyType, ahTypeOp(offsetValueType, PT_OP_GET_ITERABLE_KEY_TYPE, 0, NULL));
 		zend_long isSuper = ahTypeOpTri(keyType.raw(), PT_OP_IS_SUPER_TYPE_OF, 1, offsetType);
@@ -4701,9 +4725,49 @@ private:
 
 	/* {{{ applyWrite() — the property branches (twin 1510, 1610) */
 
+	/* $target->getAttribute(VariableCopyVisitor::ATTRIBUTE_NAME) === $assignedExpr */
+	static bool isCopyOf(zval *target, zval *assignedExpr)
+	{
+		zv::Val source = pt_engine_node_get_attribute(Z_OBJ_P(target), PT_LC("variableCopyOf"));
+		return source.ref().isObject() && source.ref().asObject() == Z_OBJ_P(assignedExpr);
+	}
+
+	/* (twin isExistingProperty()) — tracking an undefined property would hide
+	 * that the next read of it is undefined too; false = pending exception */
+	[[nodiscard]] static bool isExistingProperty(zval *nsr, zval *expr, zval *scope, bool &out)
+	{
+		out = false;
+		zend_long has;
+		if (ahIs(expr, PT_CLASS_PROPERTY_FETCH)) {
+			if (!ahIs(AH_PROP(expr, name), PT_CLASS_IDENTIFIER)) return true;
+			AH_VALB(holderType, nsrReadTypeOfMaybeStored(nsr, AH_PROP(expr, var), scope));
+			has = ahTypeOpTri(holderType.raw(), PT_OP_HAS_INSTANCE_PROPERTY, 1, AH_PROP(AH_PROP(expr, name), name));
+		} else {
+			if (!ahIs(expr, PT_CLASS_STATIC_PROPERTY_FETCH) || !ahIs(AH_PROP(expr, class), PT_CLASS_NAME) || !ahIs(AH_PROP(expr, name), PT_CLASS_VAR_LIKE_IDENTIFIER)) return true;
+			AH_VALB(holderType, pt_mutating_scope_resolve_type_by_name(Z_OBJ_P(scope), Z_OBJ_P(AH_PROP(expr, class))));
+			has = ahCallTri(holderType.raw(), PT_LC("hasstaticproperty"), 1, AH_PROP(AH_PROP(expr, name), name));
+		}
+		AH_OKB(has >= 0);
+		out = has == PT_TRI_YES;
+		return true;
+	}
+
+	/* (twin assignValueCopyToProperty()) — a magic property need not give back
+	 * what was written, and a typed one only when the type did not convert it */
+	[[nodiscard]] static bool assignValueCopyToProperty(zv::Val &scope, zval *propertyFetch, zval *assignedExpr, zval *propertyReflection, zval *propertyName)
+	{
+		assignedExpr = unwrapAssign(assignedExpr);
+		if (!isCopyOf(propertyFetch, assignedExpr)) return true;
+		AH_VALB(declaringClass, ahCall(propertyReflection, PT_LC("getdeclaringclass"), 0, NULL));
+		AH_VALB(hasNativeProperty, ahCall(declaringClass.raw(), PT_LC("hasnativeproperty"), 1, propertyName));
+		if (!zend_is_true(hasNativeProperty.raw())) return true;
+		AH_SETB(scope, pt_mutating_scope_assign_value_copy(Z_OBJ_P(scope.raw()), propertyFetch, assignedExpr));
+		return true;
+	}
+
 	/* the writable-type send, the node callback and the type change of a
 	 * resolved property write (the part both property branches share) */
-	[[nodiscard]] bool assignResolvedProperty(zval *nsr, zval *nodeCallback, zval *storage, zval *var, zval *assignedExpr, zval *assignedValueResult, bool isAssignOp, zval *scopeBeforeAssignEval, zval *propertyReflection, zval *assignedExprType, zv::Val &scope, bool sendsWhenReflected)
+	[[nodiscard]] bool assignResolvedProperty(zval *nsr, zval *nodeCallback, zval *storage, zval *var, zval *assignedExpr, zval *assignedValueResult, bool isAssignOp, zval *scopeBeforeAssignEval, zval *propertyReflection, zval *propertyName, zval *assignedExprType, zv::Val &scope, bool sendsWhenReflected)
 	{
 		if (sendsWhenReflected) {
 			AH_VALB(templateArgumentFrame, nsrObservingTemplateArgumentFrame(nsr, scope.raw()));
@@ -4744,6 +4808,7 @@ private:
 				AH_VALB(nativeScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
 				AH_VALB(nativeType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, nativeScope.raw()));
 				AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), assignedExprType, nativeType.raw()));
+				AH_OKB(assignValueCopyToProperty(scope, var, assignedExpr, propertyReflection, propertyName));
 			} else {
 				bool strictTypes;
 				AH_OKB(pt_mutating_scope_is_declare_strict_types(Z_OBJ_P(scope.raw()), strictTypes));
@@ -4762,6 +4827,7 @@ private:
 			AH_VALB(nativeScope, pt_mutating_scope_do_not_treat_phpdoc_types_as_certain(Z_OBJ_P(scope.raw())));
 			AH_VALB(nativeType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, nativeScope.raw()));
 			AH_SETB(scope, pt_mutating_scope_assign_expression(Z_OBJ_P(scope.raw()), Z_OBJ_P(var), assignedExprType, nativeType.raw()));
+			AH_OKB(assignValueCopyToProperty(scope, var, assignedExpr, propertyReflection, propertyName));
 		}
 
 		return true;
@@ -4825,7 +4891,7 @@ private:
 			zv::Args getPropertyArgs{propertyName, scope.raw()};
 			AH_VALB(propertyReflection, ahCall(propertyHolderType.raw(), PT_LC("getinstanceproperty"), 2, getPropertyArgs));
 			AH_VALB(assignedExprType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, scope.raw()));
-			AH_OKB(assignResolvedProperty(nsr, nodeCallback, storage, var, assignedExpr, assignedValueResult, isAssignOp, scopeBeforeAssignEval.raw(), propertyReflection.raw(), assignedExprType.raw(), scope, true));
+			AH_OKB(assignResolvedProperty(nsr, nodeCallback, storage, var, assignedExpr, assignedValueResult, isAssignOp, scopeBeforeAssignEval.raw(), propertyReflection.raw(), propertyName, assignedExprType.raw(), scope, true));
 			AH_VALB(declaringClass, ahCall(propertyReflection.raw(), PT_LC("getdeclaringclass"), 0, NULL));
 			AH_VALB(hasNativeProperty, ahCall(declaringClass.raw(), PT_LC("hasnativeproperty"), 1, propertyName));
 			if (zend_is_true(hasNativeProperty.raw())) {
@@ -4910,7 +4976,7 @@ private:
 			AH_VALB(propertyReflection, pt_mutating_scope_get_static_property_reflection(Z_OBJ_P(scope.raw()), propertyHolderType, Z_STR_P(propertyName)));
 			AH_VALB(assignedExprType, readAssignedValueType(nsr, assignedValueResult, assignedExpr, scope.raw()));
 			zval *reflection = propertyReflection.isNull() ? NULL : propertyReflection.raw();
-			AH_OKB(assignResolvedProperty(nsr, nodeCallback, storage, var, assignedExpr, assignedValueResult, isAssignOp, scopeBeforeAssignEval.raw(), reflection, assignedExprType.raw(), scope, reflection != NULL));
+			AH_OKB(assignResolvedProperty(nsr, nodeCallback, storage, var, assignedExpr, assignedValueResult, isAssignOp, scopeBeforeAssignEval.raw(), reflection, propertyName, assignedExprType.raw(), scope, reflection != NULL));
 		} else {
 			// fallback
 			AH_OKB(assignUnresolvedProperty(nsr, nodeCallback, storage, var, assignedExpr, assignedValueResult, isAssignOp, scopeBeforeAssignEval.raw(), scope));

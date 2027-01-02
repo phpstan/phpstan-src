@@ -34,9 +34,9 @@ class Foo
 			];
 		}
 
-		$arrayCopy = $array;
-		$anotherArrayCopy = $array;
-		$yetAnotherArrayCopy = $array;
+		$arrayCopy = $array + [];
+		$anotherArrayCopy = $array + [];
+		$yetAnotherArrayCopy = $array + [];
 
 		if (!isset($array['b'])) {
 			return;

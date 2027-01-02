@@ -263,8 +263,6 @@ enum {
 	PT_CLASS_CLASS_METHOD_STMT,
 	PT_CLASS_ADAPTER_REFLECTION_CLASS,
 	PT_CLASS_BETTER_REFLECTION_CLASS,
-	PT_CLASS_ORIGINAL_FOREACH_VALUE_EXPR,
-	PT_CLASS_ORIGINAL_FOREACH_KEY_EXPR,
 	PT_CLASS_SET_EXISTING_OFFSET_VALUE_TYPE_EXPR,
 	PT_CLASS_NATIVE_TYPE_EXPR,
 	PT_CLASS_CLONE_REINITIALIZATION_EXPR,
@@ -553,6 +551,9 @@ enum {
 	PT_CLASS_UNION_TYPE_CLASS_CONSTANT_REFLECTION,
 	PT_CLASS_UNION_TYPE_METHOD_REFLECTION,
 	PT_CLASS_UNION_TYPE_PROPERTY_REFLECTION,
+	/* the references VariableCopyVisitor looks for */
+	PT_CLASS_STATIC_VAR,
+	PT_CLASS_CLOSURE_USE,
 	PT_CLASS_COUNT
 };
 
@@ -755,6 +756,7 @@ static constexpr zend_long pt_trinary_or(zend_long a, zend_long b) { return a > 
 #define PT_ETH_PROP_TYPE 1
 #define PT_ETH_PROP_CERTAINTY 2
 #define PT_ETH_PROP_NARROWED_FROM 3
+#define PT_ETH_PROP_VALUE_ID 4
 #define PT_CEH_PROP_CONDS 0
 #define PT_CEH_PROP_TYPEHOLDER 1
 
@@ -770,6 +772,13 @@ static zend_always_inline zend_long pt_trinary_value(zend_object *obj)
 static zend_always_inline zend_long pt_holder_certainty_value(zend_object *holder)
 {
 	return pt_trinary_value(Z_OBJ_P(OBJ_PROP_NUM(holder, PT_ETH_PROP_CERTAINTY)));
+}
+
+/* $holder->valueId, 0 for null (no ID is 0) */
+static zend_always_inline zend_long pt_holder_value_id(zend_object *holder)
+{
+	zval *valueId = OBJ_PROP_NUM(holder, PT_ETH_PROP_VALUE_ID);
+	return Z_TYPE_P(valueId) == IS_LONG ? Z_LVAL_P(valueId) : 0;
 }
 
 /* }}} */
@@ -1030,6 +1039,22 @@ bool pt_holder_and(zval *a, zval *b, zval *result);
 bool pt_holder_generalize(zval *holder, zval *other, zval *type, zval *result);
 bool pt_holder_equals(zval *a, zval *b, bool *out);
 bool pt_holder_equal_types(zval *a, zval *b, bool *out);
+/* ExpressionTypeHolder::createValueId() */
+zend_long pt_holder_create_value_id();
+/* ExpressionTypeHolder::createForeachValueId() */
+static zend_always_inline zend_long pt_holder_create_foreach_value_id(zend_object *foreach, bool isKey)
+{
+	return -2 * (zend_long) foreach->handle - (isKey ? 1 : 0);
+}
+/* ExpressionTypeHolder::isForeachKeyValueId(), 0 for null */
+static zend_always_inline bool pt_holder_is_foreach_key_value_id(zend_long value_id)
+{
+	return value_id < 0 && value_id % 2 != 0;
+}
+/* $holder->withValueId($valueId), 0 for null */
+void pt_holder_with_value_id(zval *holder, zend_long value_id, zval *result);
+/* $holder->joinValueId($ours, $theirs, $joinedValueIds) */
+void pt_holder_join_value_id(zval *holder, zval *ours, zval *theirs, HashTable *joined_value_ids, zval *result);
 
 /* ConditionalExpressionHolder::getKey() builder, shared with ScopeOps */
 zend_string *pt_ceh_key_build(HashTable *conds, zval *type_holder);
@@ -1703,8 +1728,8 @@ zv::Val pt_scope_ops_get_literal_array_key_type(zend_object *expr);
 zv::Val pt_scope_ops_invalidate_methods_on_expression(zval *exprPrinter, zend_string *exprStringToInvalidate, HashTable *expressionTypes, HashTable *nativeExpressionTypes, HashTable *conditionalExpressions);
 zv::Val pt_scope_ops_intertwined_ref_root_variable_name(zend_object *expr);
 zv::Val pt_scope_ops_match_conditional_expressions(HashTable *conditionalExpressions, HashTable *specifiedExpressions);
-zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys);
-zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes);
+zv::Val pt_scope_ops_merge_variable_holders(HashTable *ourVariableTypeHolders, HashTable *theirVariableTypeHolders, HashTable *differingKeys, HashTable *joinedValueIds);
+zv::Val pt_scope_ops_finish_merge(HashTable *mergedExpressionTypes, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *ourNativeExpressionTypes, HashTable *theirNativeExpressionTypes, HashTable *joinedValueIds);
 zv::Val pt_scope_ops_intersect_conditional_expressions(HashTable *ourConditionalExpressions, HashTable *theirConditionalExpressions);
 zv::Val pt_scope_ops_create_conditional_expressions(HashTable *conditionalExpressions, HashTable *ourExpressionTypes, HashTable *theirExpressionTypes, HashTable *mergedExpressionTypes, HashTable *differingKeys);
 bool pt_scope_ops_should_invalidate_expression(zval *scope, zval *exprPrinter, zend_string *exprStringToInvalidate, zval *exprToInvalidate, zend_object *expr, zend_string *exprString, bool requireMoreCharacters, zval *invalidatingClass, bool keepPropertyFetches, HashTable *preservedPropertyNames, bool *failed, zval *writtenArrayKey = NULL);
@@ -1853,7 +1878,7 @@ zv::Val pt_variable_flow_sequence_list(HashTable *flows);
 zv::Val pt_variable_flow_read(zend_string *name, zval *targetId, bool container, zval *offset);
 zv::Val pt_variable_flow_write(zval *write, zval *redundantType);
 zv::Val pt_variable_flow_escape(zend_string *name);
-zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable);
+zv::Val pt_variable_flow_throwing(zval *type, bool canContinue, bool canContainAnyThrowable, bool readsProperties = true);
 
 /* }}} */
 
@@ -2067,6 +2092,7 @@ zv::Val pt_mutating_scope_apply_specified_types(zend_object *scope, zval *specif
  * VariableFlow::READ_ALL); UNDEF = pending exception */
 zv::Val pt_variable_flow_mention(zend_string *name);
 zv::Val pt_variable_flow_all_read_all();
+zv::Val pt_variable_flow_all_read_properties();
 
 /* the handler ports */
 extern zend_class_entry *pt_ce_scalar_handler;
@@ -2560,6 +2586,14 @@ zv::Val pt_mutating_scope_get_tracked_expression_type(zend_object *scope, zend_o
 zv::Val pt_mutating_scope_get_narrowed_from_type(zend_object *scope, zend_object *expr);
 /* $scope->assignNarrowedFrom($variableName, $assignedExpr); UNDEF = pending exception */
 zv::Val pt_mutating_scope_assign_narrowed_from(zend_object *scope, zend_string *variableName, zval *assignedExpr);
+/* $scope->assignValueCopy($expr, $assignedExpr) */
+zv::Val pt_mutating_scope_assign_value_copy(zend_object *scope, zval *expr, zval *assignedExpr);
+/* $scope->assignForeachValueId($variableName, $valueId) */
+zv::Val pt_mutating_scope_assign_foreach_value_id(zend_object *scope, zend_string *variableName, zend_long valueId);
+/* $scope->getVariableValueId($variableName), 0 for null; false = pending exception */
+[[nodiscard]] bool pt_mutating_scope_get_variable_value_id(zend_object *scope, zend_string *variableName, zend_long &out);
+/* $scope->sharesSameValuesAs($other, $variableNames); false = pending exception */
+[[nodiscard]] bool pt_mutating_scope_shares_same_values_as(zend_object *scope, zend_object *other, zval *variableNames, bool &out);
 [[nodiscard]] bool pt_mutating_scope_equals(zend_object *scope, zend_object *otherScope, bool &out);
 zv::Val pt_mutating_scope_generalize_with(zend_object *scope, zend_object *otherScope);
 zv::Val pt_mutating_scope_get_differing_variable_roots(zend_object *scope, zend_object *other);
@@ -2792,10 +2826,19 @@ zv::Val pt_expression_result_with_dependencies(zval *result, zval *dependencies)
 zv::Val pt_expression_result_get_keep_void_type(zval *result, bool nativeTypesPromoted);
 
 /* VariableFlow.cpp — VariableFlow::exit(VariableFlow::STOP);
- * VariableFlowBuilder.cpp — VariableFlowBuilder::throws($expr, $throwPoints)
- * / ::arguments($call, $argsResult, $storage); UNDEF = pending exception */
+ * VariableFlowBuilder.cpp — VariableFlowBuilder::effects($expr, $throwPoints,
+ * $readsProperties, $scope) / ::arguments($call, $argsResult, $storage);
+ * UNDEF = pending exception */
 zv::Val pt_variable_flow_exit_stop();
-zv::Val pt_variable_flow_builder_throws(zval *expr, HashTable *throwPoints);
+zv::Val pt_variable_flow_builder_effects(zval *expr, HashTable *throwPoints, bool readsProperties, zval *scope);
+/* false = pending exception */
+[[nodiscard]] bool pt_variable_flow_builder_is_this(zval *expr, bool &out);
+[[nodiscard]] bool pt_variable_flow_builder_can_call_magic_method(zval *type, zend_string *methodName, bool &out);
+/* Mirrors VariableFlowBuilder::isPropertyName() */
+static inline bool pt_variable_flow_builder_is_property_name(zend_string *name)
+{
+	return ZSTR_LEN(name) >= 2 && ((ZSTR_VAL(name)[0] == '-' && ZSTR_VAL(name)[1] == '>') || (ZSTR_VAL(name)[0] == ':' && ZSTR_VAL(name)[1] == ':'));
+}
 zv::Val pt_variable_flow_builder_arguments(zval *call, zval *argsResult, zval *storage);
 
 /* TypeUtils.cpp — TypeUtils::findThisType($type) (the ThisType or null);
@@ -3113,6 +3156,7 @@ struct pt_variable_control_flow_args
 	zval *stmt = NULL;
 	zval *bindings = NULL;
 	zval *ownWrites = NULL;
+	bool readsProperties = true;
 };
 zv::Val pt_variable_control_flow_new(zend_string *kind, const pt_variable_control_flow_args &args);
 

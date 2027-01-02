@@ -56,10 +56,10 @@ final class ScopeOps
 
 	/** Virtual-node key prefixes whose printers include all children verbatim. */
 	// A prefix may be listed only when the printer emits every getSubNodeNames()
-	// sub-node verbatim (or the node walks no sub-nodes at all). The foreach/
-	// parameter original-value markers (__phpstanOriginalForeachKey etc.) hide a
-	// synthesized Variable child on purpose - reassigning the variable must
-	// invalidate them through containment - so they can never be listed here.
+	// sub-node verbatim (or the node walks no sub-nodes at all). The
+	// parameter original-value marker hides a synthesized Variable child on
+	// purpose - reassigning the variable must invalidate it through containment -
+	// so it can never be listed here.
 	private const COMPOSITIONAL_VIRTUAL_KEY_PREFIXES = ['__phpstanForeachValueByRef(', '__phpstanIntertwinedVariableByReference(', '__phpstanObjectAlias(', '__phpstanOffsetWriteBase(', '__phpstanPropertyInitialization(', '__phpstanRemembered('];
 
 	/**
@@ -204,22 +204,36 @@ final class ScopeOps
 	 * @param array<string, ExpressionTypeHolder> $ourVariableTypeHolders
 	 * @param array<string, ExpressionTypeHolder> $theirVariableTypeHolders
 	 * @param array<string, true> $differingKeys
+	 * @param array<string, int> $joinedValueIds see ExpressionTypeHolder::joinValueId()
 	 * @return array<string, ExpressionTypeHolder>
 	 */
-	public static function mergeVariableHolders(array $ourVariableTypeHolders, array $theirVariableTypeHolders, array &$differingKeys = []): array
+	public static function mergeVariableHolders(array $ourVariableTypeHolders, array $theirVariableTypeHolders, array &$differingKeys = [], array &$joinedValueIds = []): array
 	{
 		$intersectedVariableTypeHolders = [];
 		$globalVariableCallback = static fn (Node $node) => $node instanceof Variable && is_string($node->name) && in_array($node->name, Scope::SUPERGLOBAL_VARIABLES, true);
 		$nodeFinder = new NodeFinder();
 		foreach ($ourVariableTypeHolders as $exprString => $variableTypeHolder) {
 			if (isset($theirVariableTypeHolders[$exprString])) {
-				if ($variableTypeHolder === $theirVariableTypeHolders[$exprString]) {
+				$theirVariableTypeHolder = $theirVariableTypeHolders[$exprString];
+				if ($variableTypeHolder === $theirVariableTypeHolder) {
 					$intersectedVariableTypeHolders[$exprString] = $variableTypeHolder;
 					continue;
 				}
 
+				$mergedHolder = $variableTypeHolder->and($theirVariableTypeHolder);
+				if ($variableTypeHolder->getValueId() === $theirVariableTypeHolder->getValueId()) {
+					$differingKeys[$exprString] = true;
+					$intersectedVariableTypeHolders[$exprString] = $mergedHolder;
+					continue;
+				}
+
+				$intersectedVariableTypeHolders[$exprString] = $mergedHolder->joinValueId($variableTypeHolder, $theirVariableTypeHolder, $joinedValueIds);
+				if ($mergedHolder === $variableTypeHolder && $variableTypeHolder->getCertainty()->equals($theirVariableTypeHolder->getCertainty())) {
+					// only the value ID differs, which tells nothing about the other
+					// expressions
+					continue;
+				}
 				$differingKeys[$exprString] = true;
-				$intersectedVariableTypeHolders[$exprString] = $variableTypeHolder->and($theirVariableTypeHolders[$exprString]);
 			} else {
 				$differingKeys[$exprString] = true;
 				$expr = $variableTypeHolder->getExpr();
@@ -270,6 +284,7 @@ final class ScopeOps
 	 * @param array<string, ExpressionTypeHolder> $theirExpressionTypes
 	 * @param array<string, ExpressionTypeHolder> $ourNativeExpressionTypes
 	 * @param array<string, ExpressionTypeHolder> $theirNativeExpressionTypes
+	 * @param array<string, int> $joinedValueIds the IDs given when $mergedExpressionTypes were merged
 	 * @return array{array<string, ExpressionTypeHolder>, array<string, ExpressionTypeHolder>}
 	 */
 	public static function finishMerge(
@@ -278,6 +293,7 @@ final class ScopeOps
 		array $theirExpressionTypes,
 		array $ourNativeExpressionTypes,
 		array $theirNativeExpressionTypes,
+		array $joinedValueIds = [],
 	): array
 	{
 		$filter = static function (ExpressionTypeHolder $expressionTypeHolder) {
@@ -292,6 +308,7 @@ final class ScopeOps
 		};
 
 		$mergedExpressionTypes = array_filter($mergedExpressionTypes, $filter);
+		$differingNativeKeys = [];
 
 		$mergedNativeExpressionTypes = [];
 		foreach ($ourNativeExpressionTypes as $exprString => $expressionTypeHolder) {
@@ -324,7 +341,7 @@ final class ScopeOps
 			// unset from both native maps above), and array_merge would renumber
 			// integer-coerced expression keys (an expression printing as '5' is stored
 			// under int key 5), corrupting them. The native implementation preserves keys.
-			$mergedNativeExpressionTypes + array_filter(self::mergeVariableHolders($ourNativeExpressionTypes, $theirNativeExpressionTypes), $filter),
+			$mergedNativeExpressionTypes + array_filter(self::mergeVariableHolders($ourNativeExpressionTypes, $theirNativeExpressionTypes, $differingNativeKeys, $joinedValueIds), $filter),
 		];
 	}
 

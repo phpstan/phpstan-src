@@ -37,6 +37,7 @@ final class VariableControlFlow extends VariableFlow
 		public readonly Foreach_|For_|null $stmt = null,
 		public readonly array $bindings = [],
 		public readonly array $ownWrites = [],
+		public readonly bool $readsProperties = true,
 	)
 	{
 		parent::__construct($kind);

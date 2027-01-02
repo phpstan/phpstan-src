@@ -44,4 +44,14 @@ class StrictComparisonOfDifferentTypesRuleWithoutForeachPollutionTest extends Ru
 		$this->analyse([__DIR__ . '/../../Analyser/data/bug-14446.php'], []);
 	}
 
+	public function testVariableCopy(): void
+	{
+		$this->analyse([__DIR__ . '/data/variable-copy-without-foreach-pollution.php'], [
+			[
+				'Strict comparison using === between int and int will always evaluate to true.',
+				11,
+			],
+		]);
+	}
+
 }

@@ -516,6 +516,7 @@ public:
 				aohPush(throwPoints, std::move(throwPoint));
 			}
 		}
+		zv::Val toStringFlow = zv::Val::null();
 		if (aohIs(expr, PT_CLASS_ASSIGN_OP_CONCAT)) {
 			AOH_VAL(toStringResult, itschProcessImplicitToStringCall(prop(slots::implicitToStringCallHelper), exprExpr, scope.raw(), rhsResult.raw()));
 			{
@@ -526,6 +527,7 @@ public:
 				AOH_VAL(points, aohResultImpurePoints(toStringResult.raw()));
 				AOH_OK(aohMerge(impurePoints, points.raw()));
 			}
+			AOH_SET(toStringFlow, pt_expression_result_variable_flow(toStringResult.raw()));
 		}
 
 		if (isCoalesce) {
@@ -558,8 +560,18 @@ public:
 			zval null = {};
 			ZVAL_NULL(&null);
 			AOH_VAL(targetWriteFlow, pt_variable_flow_builder_target_write(exprVar, PT_AOH_KIND_READ_MODIFY_WRITE, scope.raw(), storage, &null));
-			zv::Args flows{rhsFlow.raw(), inputsFlow.raw(), targetWriteFlow.raw()};
-			AOH_SET(writeFlow, pt_variable_flow_sequence(3, flows));
+			zv::Val writeEffectsFlow = zv::Val::null();
+			{
+				zv::Val targetPointsHold;
+				zval *targetPoints = pt_prepared_assign_target_throw_points(target.raw(), targetPointsHold);
+				AOH_OK(targetPoints != NULL);
+				AOH_VAL(valuePoints, aohResultThrowPoints(valueResult.raw()));
+				if (zend_hash_num_elements(Z_ARRVAL_P(throwPoints.raw())) > zend_hash_num_elements(Z_ARRVAL_P(targetPoints)) + zend_hash_num_elements(Z_ARRVAL_P(valuePoints.raw()))) {
+					AOH_SET(writeEffectsFlow, pt_variable_flow_all_read_properties());
+				}
+			}
+			zv::Args flows{rhsFlow.raw(), inputsFlow.raw(), toStringFlow.raw(), writeEffectsFlow.raw(), targetWriteFlow.raw()};
+			AOH_SET(writeFlow, pt_variable_flow_sequence(5, flows));
 		}
 		zv::Val variableFlow;
 		{

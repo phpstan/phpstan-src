@@ -91,7 +91,9 @@ public:
 			if (UNEXPECTED(toStringMethod.isUndef())) return zv::Val();
 		}
 		if (toStringMethod.isNull()) {
-			return createResult(expr, scope, NULL, NULL);
+			bool isInClass;
+			if (UNEXPECTED(!pt_scope_is_in_class(Z_OBJ_P(scope), isInClass))) return zv::Val();
+			return createResult(expr, scope, NULL, NULL, isInClass && isObject != PT_TRI_NO);
 		}
 
 		zv::Arr throwPoints = zv::Arr::empty();
@@ -165,7 +167,7 @@ public:
 			}
 		}
 
-		return createResult(expr, scope, throwPoints.raw(), impurePoints.raw());
+		return createResult(expr, scope, throwPoints.raw(), impurePoints.raw(), true);
 	}
 
 private:
@@ -173,14 +175,19 @@ private:
 
 	/* $this->expressionResultFactory->create($scope, beforeScope: $scope, expr:
 	 * $expr, hasYield: false, isAlwaysTerminating: false, throwPoints: ...,
-	 * impurePoints: ..., typeCallback: static fn () => new MixedType(),
+	 * impurePoints: ..., variableFlow: $readsProperties ?
+	 * VariableFlow::all(VariableFlow::READ_PROPERTIES) : null, typeCallback: static fn () => new MixedType(),
 	 * specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback()) */
-	zv::Val createResult(zval *expr, zval *scope, zval *throwPoints, zval *impurePoints) const
+	zv::Val createResult(zval *expr, zval *scope, zval *throwPoints, zval *impurePoints, bool readsProperties) const
 	{
 		zv::Val typeCallback = pt_native_closure(&mixedTypeCallbackBody);
 		zv::Val specifyTypesCallback = pt_specified_types_empty_specify_callback();
 		if (UNEXPECTED(specifyTypesCallback.isUndef())) return zv::Val();
 		pt_expression_result_args args(scope, scope, expr, false, false, throwPoints, impurePoints, typeCallback.raw(), specifyTypesCallback.raw());
+		if (!readsProperties) return pt_expression_result_create(OBJ_PROP_NUM(self, slots::expressionResultFactory), args);
+		zv::Val variableFlow = pt_variable_flow_all_read_properties();
+		if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
+		args.withVariableFlow(variableFlow.raw());
 		return pt_expression_result_create(OBJ_PROP_NUM(self, slots::expressionResultFactory), args);
 	}
 

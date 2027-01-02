@@ -317,7 +317,7 @@ public:
 			}
 			zv::Val readFlow = offsetRead(expr, dimResult, context);
 			if (UNEXPECTED(readFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), !offsetGetCall.isNull(), scope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
 			zv::Args flows{varFlow.raw(), dimFlow.raw(), readFlow.raw(), throwsFlow.raw()};
 			variableFlow = pt_variable_flow_sequence(4, flows);

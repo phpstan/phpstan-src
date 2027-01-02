@@ -38,6 +38,7 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 	 * @param array<string, true> $untrackedVariableNames
 	 * @param array<int, Foreach_|For_> $variableOverwritingLoops
 	 * @param array<string, int> $observingAccessCounts
+	 * @param list<VariableWrite> $overwrittenPropertyWrites
 	 */
 	public function __construct(
 		private Node\FunctionLike $functionLike,
@@ -54,6 +55,7 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 		private bool $opaque,
 		private bool $allVariableNamesReferenced,
 		private array $observingAccessCounts = [],
+		private array $overwrittenPropertyWrites = [],
 	)
 	{
 		parent::__construct($functionLike->getAttributes());
@@ -70,6 +72,18 @@ final class VariableWritesNode extends NodeAbstract implements VirtualNode
 	public function getWrites(): array
 	{
 		return $this->writes;
+	}
+
+	/**
+	 * The writes to private properties of the current object or class that are
+	 * replaced by another write in the body before anything can read them. The
+	 * node of each is the property fetch.
+	 *
+	 * @return list<VariableWrite>
+	 */
+	public function getOverwrittenPropertyWrites(): array
+	{
+		return $this->overwrittenPropertyWrites;
 	}
 
 	/**

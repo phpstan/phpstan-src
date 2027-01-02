@@ -15,6 +15,8 @@ use PHPStan\Analyser\MutatingScope;
 use PHPStan\Analyser\NodeScopeResolver;
 use PHPStan\Analyser\Traverser\CloneTypeTraverser;
 use PHPStan\Analyser\TypeSpecifierContext;
+use PHPStan\Analyser\VariableFlow;
+use PHPStan\Analyser\VariableFlowBuilder;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Turbo\ShadowedByTurboExtension;
 use PHPStan\Type\ObjectWithoutClassType;
@@ -56,7 +58,7 @@ final class CloneHandler implements ExprHandler
 			$exprResult->getScope(),
 			beforeScope: $scope,
 			expr: $expr,
-			variableFlow: $exprResult->getVariableFlow(),
+			variableFlow: VariableFlow::sequence($exprResult->getVariableFlow(), VariableFlowBuilder::effects($expr, [], true, $scope)),
 			hasYield: $exprResult->hasYield(),
 			isAlwaysTerminating: $exprResult->isAlwaysTerminating(),
 			throwPoints: $exprResult->getThrowPoints(),

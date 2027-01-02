@@ -15,6 +15,10 @@ use function in_array;
 /**
  * Immutable source execution fragment, composed with expression and statement
  * results. Liveness is resolved at the body boundary, independently of types.
+ *
+ * A property is accessed under a name no variable has, see
+ * VariableFlowBuilder::propertyName(). Code outside of the function can read it
+ * too, whenever it runs: READ_PROPERTIES marks such a place.
  */
 #[ShadowedByTurboExtension(implementation: __DIR__ . '/../../turbo-ext/src/VariableFlow.cpp')]
 abstract class VariableFlow
@@ -33,6 +37,7 @@ abstract class VariableFlow
 	public const MENTION = 'mention';
 	public const READ_ALL = 'readAll';
 	public const MENTION_ALL = 'mentionAll';
+	public const READ_PROPERTIES = 'readProperties';
 	public const OPAQUE = 'opaque';
 	public const RETURN = 'return';
 	public const BREAK = 'break';
@@ -146,7 +151,7 @@ abstract class VariableFlow
 		return new VariableAccessFlow(self::MENTION, $name);
 	}
 
-	/** @param self::READ_ALL|self::MENTION_ALL|self::OPAQUE $kind */
+	/** @param self::READ_ALL|self::MENTION_ALL|self::READ_PROPERTIES|self::OPAQUE $kind */
 	public static function all(string $kind): self
 	{
 		return new VariableControlFlow($kind);
@@ -158,9 +163,13 @@ abstract class VariableFlow
 		return new VariableControlFlow($kind, name: $name, level: $level);
 	}
 
-	public static function throwing(Type $type, bool $canContinue, bool $canContainAnyThrowable = false): self
+	/**
+	 * Code that can throw can also read any property, unless it is a pure
+	 * built-in function, whose exceptions nobody expects outside of a try.
+	 */
+	public static function throwing(Type $type, bool $canContinue, bool $canContainAnyThrowable = false, bool $readsProperties = true): self
 	{
-		return new VariableControlFlow(self::THROW, type: $type, canExit: $canContinue, canContainAnyThrowable: $canContainAnyThrowable);
+		return new VariableControlFlow(self::THROW, type: $type, canExit: $canContinue, canContainAnyThrowable: $canContainAnyThrowable, readsProperties: $readsProperties);
 	}
 
 	public static function loop(?self $condition, ?self $body, ?self $update, bool $atLeastOnce, bool $canExit, bool $canRepeat = true): self

@@ -98,10 +98,12 @@ public:
 		{
 			zv::Val exprFlow = pt_expression_result_variable_flow(exprResult.raw());
 			if (UNEXPECTED(exprFlow.isUndef())) return zv::Val();
-			zv::Val throwsFlow = pt_variable_flow_builder_throws(expr, Z_ARRVAL_P(throwPoints.raw()));
+			zv::Val throwsFlow = pt_variable_flow_builder_effects(expr, Z_ARRVAL_P(throwPoints.raw()), false, resultScope.raw());
 			if (UNEXPECTED(throwsFlow.isUndef())) return zv::Val();
-			zv::Args flows{exprFlow.raw(), throwsFlow.raw()};
-			variableFlow = pt_variable_flow_sequence(2, flows);
+			zv::Val toStringFlow = pt_expression_result_variable_flow(toStringResult.raw());
+			if (UNEXPECTED(toStringFlow.isUndef())) return zv::Val();
+			zv::Args flows{exprFlow.raw(), toStringFlow.raw(), throwsFlow.raw()};
+			variableFlow = pt_variable_flow_sequence(3, flows);
 			if (UNEXPECTED(variableFlow.isUndef())) return zv::Val();
 		}
 		bool hasYield, isAlwaysTerminating;

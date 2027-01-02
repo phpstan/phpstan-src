@@ -100,7 +100,7 @@ final class NodeScopeResolverWalkBench
 	}
 
 	#[DataProvider(method: 'statements')]
-	#[ExpectedFor(dataSet: 'foreach', instructions: '27.01M', cycles: '38.78M', memory: '352.9KiB')]
+	#[ExpectedFor(dataSet: 'foreach', instructions: '26.98M', cycles: '38.79M', memory: '346.6KiB')]
 	#[ExpectedFor(dataSet: 'nested-dim-assign', instructions: '291.5M', cycles: '348.7M', memory: '846.6KiB')]
 	#[ExpectedFor(dataSet: 'or-chain-16', instructions: '23.40M', cycles: '32.75M', memory: '607.8KiB')]
 	#[ExpectedFor(dataSet: 'or-chain-32', instructions: '51.85M', cycles: '69.47M', memory: '1.207MiB')]

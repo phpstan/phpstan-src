@@ -24,6 +24,7 @@ inline constexpr uint32_t canContainAnyThrowable = 11;
 inline constexpr uint32_t stmt = 12;
 inline constexpr uint32_t bindings = 13;
 inline constexpr uint32_t ownWrites = 14;
+inline constexpr uint32_t readsProperties = 15;
 } // namespace slot
 
 inline void declareClass(reg::Class &cls)
@@ -49,6 +50,7 @@ inline void declareProperties(reg::Class &cls)
 	cls.property("stmt", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, reg::PropertyKind::TypedClassUnion, MAY_BE_NULL, "PhpParser\\Node\\Stmt\\Foreach_|PhpParser\\Node\\Stmt\\For_");
 	cls.property("bindings", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
 	cls.property("ownWrites", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_ARRAY);
+	cls.property("readsProperties", ZEND_ACC_PUBLIC | ZEND_ACC_READONLY, reg::PropertyKind::Typed, MAY_BE_BOOL);
 }
 
 /* the string and parameter tables the signatures below index into (see reg::Sig) */
@@ -77,7 +79,8 @@ inline constexpr char strings[] =
 	"PhpParser\\Node\\Stmt\\Foreach_|PhpParser\\Node\\Stmt\\For_\0" /* 181 */
 	"bindings\0" /* 235 */
 	"ownWrites\0" /* 244 */
-	"__construct"; /* 254 */
+	"readsProperties\0" /* 254 */
+	"__construct"; /* 270 */
 inline constexpr reg::PackedArg args[] = {
 	reg::packed(0, MAY_BE_STRING), /* __construct $kind */
 	reg::packed(5, MAY_BE_ARRAY, reg::NoString, false, false, 14), /* __construct $children */
@@ -94,13 +97,14 @@ inline constexpr reg::PackedArg args[] = {
 	reg::packed(176, MAY_BE_NULL, 181, false, false, 22), /* __construct $stmt */
 	reg::packed(235, MAY_BE_ARRAY, reg::NoString, false, false, 14), /* __construct $bindings */
 	reg::packed(244, MAY_BE_ARRAY, reg::NoString, false, false, 14), /* __construct $ownWrites */
+	reg::packed(254, MAY_BE_BOOL, reg::NoString, false, false, 84), /* __construct $readsProperties */
 };
 using Sig = reg::Sig<strings, args>;
 } // namespace sigtab
 
 /* the signatures of the methods the class declares itself (a used trait's are in the trait's header) */
 namespace sig {
-inline constexpr sigtab::Sig __construct = { { 254 /* __construct */, 1, 0, 15, reg::NoArg, ZEND_ACC_PUBLIC } };
+inline constexpr sigtab::Sig __construct = { { 270 /* __construct */, 1, 0, 16, reg::NoArg, ZEND_ACC_PUBLIC } };
 } // namespace sig
 
 } // namespace ptdecl::VariableControlFlow

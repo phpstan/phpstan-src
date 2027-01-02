@@ -1485,4 +1485,16 @@ class StrictComparisonOfDifferentTypesRuleTest extends RuleTestCase
 		]);
 	}
 
+	#[RequiresPhp('>= 8.0.0')]
+	public function testVariableCopy(): void
+	{
+		$this->treatPhpDocTypesAsCertain = false;
+		$this->analyse([__DIR__ . '/data/strict-comparison-of-variable-copy.php'], [
+			[
+				'Strict comparison using !== between non-falsy-string and non-falsy-string will always evaluate to false.',
+				18,
+			],
+		]);
+	}
+
 }

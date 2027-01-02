@@ -149,6 +149,28 @@ final class UnusedVariableRule implements Rule
 				->build();
 		}
 
+		foreach ($node->getOverwrittenPropertyWrites() as $write) {
+			$fetch = $write->getNode();
+			$classReflection = $scope->getClassReflection();
+			if (
+				(!$fetch instanceof Node\Expr\PropertyFetch && !$fetch instanceof Node\Expr\StaticPropertyFetch)
+				|| !$fetch->name instanceof Node\Identifier
+				|| $classReflection === null
+			) {
+				throw new ShouldNotHappenException();
+			}
+			$description = sprintf(
+				'%s %s::$%s',
+				$fetch instanceof Node\Expr\StaticPropertyFetch ? 'static property' : 'property',
+				$classReflection->getDisplayName(),
+				$fetch->name->toString(),
+			);
+			$errors[] = RuleErrorBuilder::message($this->getMessage($write->getKind(), $description, false, false, true))
+				->identifier($this->getIdentifier($write->getKind(), false, false, true))
+				->line($fetch->getStartLine())
+				->build();
+		}
+
 		return $errors;
 	}
 

@@ -342,7 +342,7 @@ final class NewHandler implements ExprHandler
 		$variableFlow = VariableFlow::sequence(
 			$classResult?->getVariableFlow(),
 			VariableFlowBuilder::arguments($expr, $argsResult, $storage),
-			VariableFlowBuilder::throws($expr, $throwPoints),
+			VariableFlowBuilder::effects($expr, $throwPoints, true, $scope),
 			$isAlwaysTerminating ? VariableFlow::exit(VariableFlow::STOP) : null,
 		);
 

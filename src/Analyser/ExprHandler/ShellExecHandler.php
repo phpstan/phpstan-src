@@ -73,6 +73,7 @@ final class ShellExecHandler implements ExprHandler
 			$toStringResult = $this->implicitToStringCallHelper->processImplicitToStringCall($part, $scope, $partResult);
 			$throwPoints = array_merge($throwPoints, $toStringResult->getThrowPoints());
 			$impurePoints = array_merge($impurePoints, $toStringResult->getImpurePoints());
+			$variableFlows[] = $toStringResult->getVariableFlow();
 
 			$isAlwaysTerminating = $isAlwaysTerminating || $partResult->isAlwaysTerminating();
 			$scope = $partResult->getScope();

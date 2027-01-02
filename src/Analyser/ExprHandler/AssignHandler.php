@@ -85,10 +85,12 @@ use PHPStan\Type\BenevolentUnionType;
 use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantArrayType;
 use PHPStan\Type\Constant\ConstantBooleanType;
+use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\Constant\ConstantIntegerType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\ConstantTypeHelper;
 use PHPStan\Type\ErrorType;
+use PHPStan\Type\FloatType;
 use PHPStan\Type\Generic\TemplateType;
 use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntegerType;
@@ -1410,12 +1412,18 @@ final class AssignHandler implements ExprHandler
 					// sealed - array{'a'} is a supertype of array{'a', 'b'} - and a remainder
 					// matching values of the other arm would prove the wrong outcome.
 					$truthyRemainder = TypeCombinator::remove($truthyType, $falseyType);
+					if ($falseyType instanceof ConstantFloatType && $falseyType->getValue() === 0.0 && $truthyRemainder->isSuperTypeOf($falseyType)->yes()) {
+						$truthyRemainder = new MixedType(subtractedType: $falseyType);
+					}
 					if ($falseyType->isSuperTypeOf($truthyRemainder)->no() && $truthyRemainder->isSuperTypeOf($falseyType)->no()) {
 						$conditionalExpressions = $this->processSureTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $condScope, $storage, $var->name, $conditionalExpressions, $truthySpecifiedTypes, $truthyRemainder, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 						$conditionalExpressions = $this->processSureNotTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $condScope, $storage, $var->name, $conditionalExpressions, $truthySpecifiedTypes, $truthyRemainder, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 						$conditionalExpressions = $this->processTernaryArmValueImpliedTypesAfterAssign($nodeScopeResolver, $truthyScope, $storage, $var->name, $conditionalExpressions, $if, $truthyRemainder, $falseyType, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 					}
 					$falseyRemainder = TypeCombinator::remove($falseyType, $truthyType);
+					if ($truthyType instanceof ConstantFloatType && $truthyType->getValue() === 0.0 && $falseyRemainder->isSuperTypeOf($truthyType)->yes()) {
+						$falseyRemainder = new MixedType(subtractedType: $truthyType);
+					}
 					if ($truthyType->isSuperTypeOf($falseyRemainder)->no() && $falseyRemainder->isSuperTypeOf($truthyType)->no()) {
 						$conditionalExpressions = $this->processSureTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $condScope, $storage, $var->name, $conditionalExpressions, $falseySpecifiedTypes, $falseyRemainder, $impurePoints, $assignedExpr, $storedAssignedExprResult);
 						$conditionalExpressions = $this->processSureNotTypesForConditionalExpressionsAfterAssign($nodeScopeResolver, $condScope, $storage, $var->name, $conditionalExpressions, $falseySpecifiedTypes, $falseyRemainder, $impurePoints, $assignedExpr, $storedAssignedExprResult);
@@ -1455,6 +1463,12 @@ final class AssignHandler implements ExprHandler
 				// a fast path (equals() has no such shortcut, and no-op removal is the common
 				// case here).
 				if ($truthyType !== $type && !$truthyType->equals($type)) {
+					// Removing falsey values can narrow int|float but leave 0.0 in float.
+					// Require proof of truthiness instead of accepting that entire remainder.
+					if ($truthyType->isSuperTypeOf(new FloatType())->yes()) {
+						$truthyType = StaticTypeFactory::truthy();
+					}
+
 					$truthySpecifiedTypes = $storedAssignedExprResult !== null
 						? $storedAssignedExprResult->getSpecifiedTypesForScope($scope, TypeSpecifierContext::createTruthy())
 						: $this->defaultNarrowingHelper->specifyTypesForNode($scope, $assignedExpr, TypeSpecifierContext::createTruthy());

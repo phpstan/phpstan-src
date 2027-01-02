@@ -5174,6 +5174,15 @@ class MutatingScope implements Scope, NodeCallbackInvoker, CollectedDataEmitter,
 			$holderType = array_key_exists($exprString, $scope->expressionTypes)
 				? $scope->expressionTypes[$exprString]->getType()
 				: $type;
+			// Float subtraction keeps the general float type. Retain the explicit
+			// exclusion of both signed zeros just for matching conditional guards.
+			if (
+				!$typeSpecification['sure']
+				&& (($type instanceof UnionType && $type === StaticTypeFactory::falsey()) || ($type instanceof ConstantFloatType && $type->getValue() === 0.0))
+				&& $holderType->isSuperTypeOf(new FloatType())->yes()
+			) {
+				$holderType = new IntersectionType([$holderType, new MixedType(subtractedType: $type)]);
+			}
 			$specifiedExpressions[$exprString] = ExpressionTypeHolder::createYes($expr, $holderType);
 		}
 

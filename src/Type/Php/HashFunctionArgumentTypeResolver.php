@@ -48,19 +48,19 @@ final class HashFunctionArgumentTypeResolver
 			$valueTypes = $array->getValueTypes();
 			foreach ($valueTypes as $offset => $valueType) {
 				$keyType = $keyTypes[$offset] ?? null;
-				if ($keyType !== null) {
-					$constantStrings = $keyType->getConstantStrings();
-					if (count($constantStrings) === 1) {
-						if ($parameterName !== null && $constantStrings[0]->getValue() === $parameterName) {
-							return $valueType;
-						}
-						continue;
-					}
+				if ($keyType === null) {
+					return null;
+				}
 
-					if (!$keyType->isInteger()->yes()) {
-						return null;
+				$constantStrings = $keyType->getConstantStrings();
+				if (count($constantStrings) === 1) {
+					if ($parameterName !== null && $constantStrings[0]->getValue() === $parameterName) {
+						return $valueType;
 					}
-				} else {
+					continue;
+				}
+
+				if (!$keyType->isInteger()->yes()) {
 					return null;
 				}
 

@@ -1093,6 +1093,23 @@ public:
 						optionalKeyTypes.push(zv::Ref(keyType));
 					}
 					newItemTypes.push(zv::Ref(newItemType.raw()));
+					zv::Val shapes = pt_type_call_array(Z_OBJ_P(newItemType.raw()), PT_LC("getconstantarrays"), 0, NULL);
+					if (UNEXPECTED(shapes.isUndef())) return zv::Val();
+					for (zv::ArrayEntry shapeEntry : zv::ArrRef(shapes.raw())) {
+						zval *shape = shapeEntry.value().deref().raw();
+						if (UNEXPECTED(Z_TYPE_P(shape) != IS_OBJECT)) {
+							zend_type_error("phpstan_turbo: getConstantArrays() must return ConstantArrayType instances");
+							return zv::Val();
+						}
+						bool known, shares;
+						if (UNEXPECTED(!pt_carr_is_key_order_known(shape, known))) return zv::Val();
+						if (!known) continue;
+						if (UNEXPECTED(!pt_carr_shares_key_order_with(shape, constArray, shares))) return zv::Val();
+						if (!shares) {
+							newItemTypes.push(zv::Ref(constArray));
+							break;
+						}
+					}
 
 					if (optionalKeyTypes.arrRef().size() == 0) continue;
 					for (zv::ArrayEntry optionalEntry : optionalKeyTypes.arrRef()) {

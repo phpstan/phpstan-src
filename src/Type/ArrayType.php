@@ -699,6 +699,15 @@ class ArrayType implements Type
 				}
 				$newItemTypes[] = $newItemType;
 
+				// Updating the values key by key keeps the old order. Include the
+				// written shape when that order cannot describe every entry.
+				foreach ($newItemType->getConstantArrays() as $shape) {
+					if ($shape->isKeyOrderKnown() && !$shape->sharesKeyOrderWith($constArray)) {
+						$newItemTypes[] = $constArray;
+						break;
+					}
+				}
+
 				if ($optionalKeyTypes === []) {
 					continue;
 				}

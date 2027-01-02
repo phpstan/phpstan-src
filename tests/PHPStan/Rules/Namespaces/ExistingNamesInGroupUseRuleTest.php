@@ -67,4 +67,10 @@ class ExistingNamesInGroupUseRuleTest extends RuleTestCase
 		$this->analyse([__DIR__ . '/data/bug-14617-use-function-group-alias.php'], []);
 	}
 
+	public function testFixFunctionNameCase(): void
+	{
+		require_once __DIR__ . '/data/uses-defined.php';
+		$this->fix(__DIR__ . '/data/fix-group-use-function-name-case.php', __DIR__ . '/data/fix-group-use-function-name-case.php.fixed');
+	}
+
 }

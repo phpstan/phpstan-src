@@ -1,0 +1,5 @@
+<?php
+
+use function Uses\{foo, foo as bar};
+use function uses\{foo as baz};
+use Uses\{Bar as ClassBar, function foo as lorem};

@@ -80,4 +80,10 @@ class ExistingNamesInUseRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testFixFunctionNameCase(): void
+	{
+		require_once __DIR__ . '/data/uses-defined.php';
+		$this->fix(__DIR__ . '/data/fix-use-function-name-case.php', __DIR__ . '/data/fix-use-function-name-case.php.fixed');
+	}
+
 }

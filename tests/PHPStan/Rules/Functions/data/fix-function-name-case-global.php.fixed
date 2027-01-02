@@ -1,0 +1,7 @@
+<?php
+
+use FixFunctionNameCase\Sub;
+
+strlen('foo');
+FixFunctionNameCase\fooBar();
+sub\subFunction();

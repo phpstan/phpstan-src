@@ -9,6 +9,7 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Reflection\ReflectionProvider;
 use PHPStan\Rules\ClassNameCheck;
 use PHPStan\Rules\ClassNameNodePair;
+use PHPStan\Rules\Functions\FunctionNameCaseHelper;
 use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -115,14 +116,20 @@ final class ExistingNamesInUseRule implements Rule
 					strtolower($realName) === strtolower($usedName)
 					&& $realName !== $usedName
 				) {
-					$errors[] = RuleErrorBuilder::message(sprintf(
+					$errorBuilder = RuleErrorBuilder::message(sprintf(
 						'Function %s used with incorrect case: %s.',
 						$realName,
 						$usedName,
 					))
 						->line($use->name->getStartLine())
-						->identifier('function.nameCase')
-						->build();
+						->identifier('function.nameCase');
+
+					$correctName = FunctionNameCaseHelper::correctCase($use->name, $usedName, $realName);
+					if ($correctName !== null) {
+						$errorBuilder->fixNode($use->name, static fn () => $correctName);
+					}
+
+					$errors[] = $errorBuilder->build();
 				}
 			}
 		}

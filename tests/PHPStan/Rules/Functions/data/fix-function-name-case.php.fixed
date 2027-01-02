@@ -1,0 +1,26 @@
+<?php
+
+namespace FixFunctionNameCase;
+
+use FixFunctionNameCase\Sub as SubAlias;
+use FIXFUNCTIONNAMECASE\sub as WrongCaseAlias;
+use function FixFunctionNameCase\Sub\SUBFUNCTION as aliasedFunction;
+
+fooBar();
+strlen('foo');
+\strlen('foo');
+\FixFunctionNameCase\fooBar();
+namespace\fooBar();
+Sub\subFunction();
+namespace\Sub\subFunction();
+SubAlias\subFunction();
+SUBALIAS\subFunction();
+WrongCaseAlias\subFunction();
+aliasedFunction();
+/* before */ fooBar /* after */ ();
+fooBar(strlen(
+	'foo', // comment
+));
+
+fooBar();
+\strlen('foo');

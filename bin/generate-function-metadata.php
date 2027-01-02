@@ -123,6 +123,8 @@ use Symfony\Component\Finder\Finder;
 		'curl_multi_info_read',
 		// use the global random number generator
 		'array_rand',
+		// writes its by-reference arguments
+		'intltz_get_offset',
 		// read files or ask the network
 		'bzopen',
 		'checkdnsrr',

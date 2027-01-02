@@ -3,6 +3,7 @@
 namespace PHPStan\Rules\DeadCode;
 
 use PhpParser\Node;
+use PHPStan\Analyser\CollectedDataEmitter;
 use PHPStan\Analyser\Scope;
 use PHPStan\DependencyInjection\AutowiredExtensions;
 use PHPStan\DependencyInjection\AutowiredParameter;
@@ -14,6 +15,7 @@ use PHPStan\Node\Property\PropertyRead;
 use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\MethodReflection;
 use PHPStan\Reflection\Php\PhpMethodFromParserNodeReflection;
+use PHPStan\Rules\IdentifierRuleError;
 use PHPStan\Rules\Properties\ReadWritePropertiesExtension;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
@@ -29,6 +31,8 @@ use function sprintf;
 use function str_contains;
 
 /**
+ * @phpstan-import-type MemberUsage from PrivateMemberInTraitHelper
+ *
  * @implements Rule<ClassPropertiesNode>
  */
 #[RegisteredRule(level: 4)]
@@ -49,6 +53,7 @@ final class UnusedPrivatePropertyRule implements Rule
 		private array $alwaysReadTags,
 		#[AutowiredParameter]
 		private bool $checkUninitializedProperties,
+		private PrivateMemberInTraitHelper $privateMemberInTraitHelper,
 	)
 	{
 	}
@@ -58,7 +63,7 @@ final class UnusedPrivatePropertyRule implements Rule
 		return ClassPropertiesNode::class;
 	}
 
-	public function processNode(Node $node, Scope $scope): array
+	public function processNode(Node $node, Scope&CollectedDataEmitter $scope): array
 	{
 		if (!$node->getClass() instanceof Node\Stmt\Class_) {
 			return [];
@@ -78,15 +83,18 @@ final class UnusedPrivatePropertyRule implements Rule
 		}
 
 		$properties = [];
+		$ownPropertyNames = [];
+		$traitPropertyNames = [];
 		foreach ($node->getProperties() as $property) {
 			if (!$property->isPrivate()) {
 				continue;
 			}
-			if ($property->isDeclaredInTrait()) {
+			if ($property->isDeclaredInTrait() && !$this->privateMemberInTraitHelper->isClosedProject()) {
 				continue;
 			}
 			if (
-				!array_key_exists($property->getName(), $propertyNamesDeclaredInTraitBody)
+				!$property->isDeclaredInTrait()
+				&& !array_key_exists($property->getName(), $propertyNamesDeclaredInTraitBody)
 				&& $this->isRedeclaringPrivateTraitProperty($classReflection, $property->getName())
 			) {
 				continue;
@@ -138,14 +146,22 @@ final class UnusedPrivatePropertyRule implements Rule
 				}
 			}
 
+			if ($property->isDeclaredInTrait()) {
+				$traitPropertyNames[$propertyName] = true;
+				if (array_key_exists($propertyName, $ownPropertyNames)) {
+					// the class redeclares the property
+					continue;
+				}
+			} else {
+				$ownPropertyNames[$propertyName] = true;
+			}
+
 			$read = $alwaysRead;
 			$written = $alwaysWritten || $property->getDefault() !== null;
 			$properties[$propertyName] = [
 				'read' => $read,
 				'written' => $written,
 				'node' => $property,
-				'onlyReadable' => $property->isReadable() && !$property->isWritable(),
-				'onlyWritable' => $property->isWritable() && !$property->isReadable(),
 				'hasTrueRead' => $alwaysRead,
 			];
 		}
@@ -268,52 +284,75 @@ final class UnusedPrivatePropertyRule implements Rule
 		[$uninitializedProperties] = $node->getUninitializedProperties($scope, []);
 
 		$errors = [];
+		$traitPropertyUsages = [];
 		foreach ($properties as $name => $data) {
+			$usage = [
+				'read' => $data['read'],
+				'written' => $data['written'],
+				'uninitialized' => $this->checkUninitializedProperties && array_key_exists($name, $uninitializedProperties),
+			];
+			if (array_key_exists($name, $traitPropertyNames)) {
+				$traitPropertyUsages[$name] = $usage;
+			}
+			if (!array_key_exists($name, $ownPropertyNames)) {
+				continue;
+			}
+
 			$propertyNode = $data['node'];
-			if ($propertyNode->isStatic()) {
-				$propertyName = sprintf('Static property %s::$%s', $classReflection->getDisplayName(), $name);
-			} else {
-				$propertyName = sprintf('Property %s::$%s', $classReflection->getDisplayName(), $name);
+			$errorBuilder = self::createErrorBuilder(
+				sprintf('%s %s::$%s', $propertyNode->isStatic() ? 'Static property' : 'Property', $classReflection->getDisplayName(), $name),
+				$usage,
+				$propertyNode->isReadable(),
+				$propertyNode->isWritable(),
+			);
+			if ($errorBuilder === null) {
+				continue;
 			}
-			$tip = sprintf('See: %s', 'https://phpstan.org/developing-extensions/always-read-written-properties');
-			if (!$data['read']) {
-				if (!$data['written']) {
-					$errors[] = RuleErrorBuilder::message(sprintf('%s is unused.', $propertyName))
-						->line($propertyNode->getStartLine())
-						->tip($tip)
-						->identifier('property.unused')
-						->build();
-				} else {
-					if ($data['onlyReadable']) {
-						$errors[] = RuleErrorBuilder::message(sprintf('Readable %s is never read.', lcfirst($propertyName)))
-							->line($propertyNode->getStartLine())
-							->identifier('property.neverRead')
-							->build();
-					} else {
-						$errors[] = RuleErrorBuilder::message(sprintf('%s is never read, only written.', $propertyName))
-							->line($propertyNode->getStartLine())
-							->identifier('property.onlyWritten')
-							->tip($tip)
-							->build();
-					}
-				}
-			} elseif (!$data['written'] && (!array_key_exists($name, $uninitializedProperties) || !$this->checkUninitializedProperties)) {
-				if ($data['onlyWritable']) {
-					$errors[] = RuleErrorBuilder::message(sprintf('Writable %s is never written.', lcfirst($propertyName)))
-						->line($propertyNode->getStartLine())
-						->identifier('property.neverWritten')
-						->build();
-				} else {
-					$errors[] = RuleErrorBuilder::message(sprintf('%s is never written, only read.', $propertyName))
-						->line($propertyNode->getStartLine())
-						->identifier('property.onlyRead')
-						->tip($tip)
-						->build();
-				}
-			}
+
+			$errors[] = $errorBuilder->line($propertyNode->getStartLine())->build();
 		}
 
+		$this->privateMemberInTraitHelper->emitUsage($scope, $classReflection, PrivateMemberInTraitHelper::KIND_PROPERTY, $traitPropertyUsages);
+
 		return $errors;
+	}
+
+	/**
+	 * @param MemberUsage $usage
+	 * @return RuleErrorBuilder<IdentifierRuleError>|null null when there is nothing to report
+	 */
+	public static function createErrorBuilder(string $propertyDescription, array $usage, bool $isReadable, bool $isWritable): ?RuleErrorBuilder
+	{
+		$tip = sprintf('See: %s', 'https://phpstan.org/developing-extensions/always-read-written-properties');
+		if (!$usage['read']) {
+			if (!$usage['written']) {
+				return RuleErrorBuilder::message(sprintf('%s is unused.', $propertyDescription))
+					->tip($tip)
+					->identifier('property.unused');
+			}
+
+			if ($isReadable && !$isWritable) {
+				return RuleErrorBuilder::message(sprintf('Readable %s is never read.', lcfirst($propertyDescription)))
+					->identifier('property.neverRead');
+			}
+
+			return RuleErrorBuilder::message(sprintf('%s is never read, only written.', $propertyDescription))
+				->identifier('property.onlyWritten')
+				->tip($tip);
+		}
+
+		if ($usage['written'] || $usage['uninitialized']) {
+			return null;
+		}
+
+		if ($isWritable && !$isReadable) {
+			return RuleErrorBuilder::message(sprintf('Writable %s is never written.', lcfirst($propertyDescription)))
+				->identifier('property.neverWritten');
+		}
+
+		return RuleErrorBuilder::message(sprintf('%s is never written, only read.', $propertyDescription))
+			->identifier('property.onlyRead')
+			->tip($tip);
 	}
 
 	/**

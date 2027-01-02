@@ -4,6 +4,7 @@ namespace PHPStan\Parallel;
 
 use Clue\React\NDJson\Decoder;
 use Clue\React\NDJson\Encoder;
+use Exception;
 use PHPStan\Analyser\FileAnalyser;
 use PHPStan\Analyser\InfiniteRecursionReport;
 use PHPStan\Analyser\InternalError;
@@ -19,6 +20,7 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\Rules\Registry as RuleRegistry;
 use PHPStan\Turbo\TurboExtensionEnabler;
+use React\EventLoop\LoopInterface;
 use React\EventLoop\StreamSelectLoop;
 use React\Socket\ConnectionInterface;
 use React\Socket\TcpConnector;
@@ -33,13 +35,16 @@ use function array_merge;
 use function array_unshift;
 use function array_values;
 use function defined;
+use function feof;
 use function filesize;
+use function fread;
 use function function_exists;
 use function hrtime;
 use function intdiv;
 use function memory_get_peak_usage;
 use function opcache_get_status;
 use function sprintf;
+use const STDIN;
 
 /**
  * The parallel worker logic that runs *after* the application boot.
@@ -99,6 +104,7 @@ final class WorkerRunner
 		string $identifier,
 		?string $tmpFile,
 		?string $insteadOfFile,
+		bool $stopOnStdInEnd = false,
 	): int
 	{
 		// every worker - spawned or forked - runs the bootstrapFiles itself,
@@ -121,7 +127,11 @@ final class WorkerRunner
 		$errorCount = 0;
 
 		$tcpConnector = new TcpConnector($loop);
-		$tcpConnector->connect(sprintf('127.0.0.1:%d', $port))->then(function (ConnectionInterface $connection) use ($identifier, $output, $analysedFiles, $tmpFile, $insteadOfFile, &$errorCount): void {
+		$tcpConnector->connect(sprintf('127.0.0.1:%d', $port))->then(function (ConnectionInterface $connection) use ($identifier, $output, $analysedFiles, $tmpFile, $insteadOfFile, $stopOnStdInEnd, $loop, &$errorCount): void {
+			if ($stopOnStdInEnd) {
+				$this->stopWithMainProcess($connection, $loop);
+			}
+
 			// phpcs:disable SlevomatCodingStandard.Namespaces.ReferenceUsedNamesOnly
 			$jsonInvalidUtf8Ignore = defined('JSON_INVALID_UTF8_IGNORE') ? JSON_INVALID_UTF8_IGNORE : 0;
 			// phpcs:enable
@@ -143,6 +153,30 @@ final class WorkerRunner
 		$loop->run();
 
 		return $errorCount > 0 ? 1 : 0;
+	}
+
+	/**
+	 * A spawned worker inherits the listening socket of the main process. When
+	 * the main process is gone before it accepts the connection, the worker is
+	 * connected to the socket it keeps open itself, and waits for a job that
+	 * never comes. Only the end of its STDIN tells that nobody is there.
+	 * Forked workers close the inherited socket (see ForkedProcess).
+	 *
+	 * @throws Exception
+	 */
+	private function stopWithMainProcess(ConnectionInterface $connection, LoopInterface $loop): void
+	{
+		$connection->on('close', static function () use ($loop): void {
+			$loop->stop();
+		});
+		$loop->addReadStream(STDIN, static function ($stdIn) use ($loop): void {
+			fread($stdIn, 1);
+			if (!feof($stdIn)) {
+				return;
+			}
+
+			$loop->stop();
+		});
 	}
 
 	/**

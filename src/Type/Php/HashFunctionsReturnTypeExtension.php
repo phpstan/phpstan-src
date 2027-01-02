@@ -10,10 +10,12 @@ use PHPStan\ShouldNotHappenException;
 use PHPStan\Type\Accessory\AccessoryLowercaseStringType;
 use PHPStan\Type\Accessory\AccessoryNonFalsyStringType;
 use PHPStan\Type\BenevolentUnionType;
+use PHPStan\Type\BooleanType;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\DynamicFunctionReturnTypeExtension;
 use PHPStan\Type\IntersectionType;
+use PHPStan\Type\MixedType;
 use PHPStan\Type\NeverType;
 use PHPStan\Type\StringType;
 use PHPStan\Type\Type;
@@ -35,31 +37,37 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 			'cryptographic' => false,
 			'possiblyFalse' => false,
 			'binary' => 2,
+			'binaryName' => 'binary',
 		],
 		'hash_file' => [
 			'cryptographic' => false,
 			'possiblyFalse' => true,
 			'binary' => 2,
+			'binaryName' => 'binary',
 		],
 		'hash_hkdf' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => true,
+			'binaryName' => null,
 		],
 		'hash_hmac' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => 3,
+			'binaryName' => 'binary',
 		],
 		'hash_hmac_file' => [
 			'cryptographic' => true,
 			'possiblyFalse' => true,
 			'binary' => 3,
+			'binaryName' => 'binary',
 		],
 		'hash_pbkdf2' => [
 			'cryptographic' => true,
 			'possiblyFalse' => false,
 			'binary' => 5,
+			'binaryName' => 'binary',
 		],
 	];
 
@@ -105,23 +113,21 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		$functionData = self::SUPPORTED_FUNCTIONS[$lowerFunctionName];
 		if (is_bool($functionData['binary'])) {
 			$binaryType = new ConstantBooleanType($functionData['binary']);
-		} elseif (isset($args[$functionData['binary']])) {
-			$binaryType = $scope->getType($args[$functionData['binary']]->value);
 		} else {
-			$binaryType = new ConstantBooleanType(false);
+			$binaryType = HashFunctionArgumentTypeResolver::resolve(
+				$args,
+				$scope,
+				$functionData['binary'],
+				$functionData['binaryName'],
+				new ConstantBooleanType(false),
+			)
+				?? new BooleanType();
 		}
 
-		$stringTypes = [
-			new StringType(),
-			new AccessoryNonFalsyStringType(),
-		];
-		if ($binaryType->isFalse()->yes()) {
-			$stringTypes[] = new AccessoryLowercaseStringType();
-		}
-		$stringReturnType = new IntersectionType($stringTypes);
+		$stringReturnType = $this->getStringReturnType($binaryType);
 
 		$throwsValueError = $scope->getPhpVersion()->throwsValueErrorForInternalFunctions();
-		$algorithmType = $scope->getType($args[0]->value);
+		$algorithmType = HashFunctionArgumentTypeResolver::resolve($args, $scope, 0, 'algo') ?? new MixedType();
 		$constantAlgorithmTypes = $algorithmType->getConstantStrings();
 		if (count($constantAlgorithmTypes) === 0) {
 			if ($functionData['possiblyFalse'] || !$throwsValueError->yes()) {
@@ -161,6 +167,19 @@ final class HashFunctionsReturnTypeExtension implements DynamicFunctionReturnTyp
 		}
 
 		return $returnType;
+	}
+
+	private function getStringReturnType(Type $binaryType): Type
+	{
+		$stringTypes = [
+			new StringType(),
+			new AccessoryNonFalsyStringType(),
+		];
+		if ($binaryType->toBoolean()->isFalse()->yes()) {
+			$stringTypes[] = new AccessoryLowercaseStringType();
+		}
+
+		return new IntersectionType($stringTypes);
 	}
 
 }

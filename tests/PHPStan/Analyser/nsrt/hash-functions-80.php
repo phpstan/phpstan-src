@@ -23,8 +23,23 @@ class HashFunctionTests80
 
 	public function hash(string $string): void
 	{
+		assertType('lowercase-string&non-falsy-string', hash(algo: 'sha256', data: 'data', binary: false));
+		assertType('non-falsy-string', hash(algo: 'sha256', data: 'data', binary: true));
 		assertType('*NEVER*', hash('invalid', 'data', false));
 		assertType('lowercase-string&non-falsy-string', hash($string, 'data'));
+		assertType('*NEVER*', hash('invalid', 'data', ...[true]));
+		assertType('*NEVER*', hash(...['invalid', 'data', true]));
+		assertType('non-falsy-string', md5(...['string' => $string, 'binary' => true]));
+	}
+
+	public function md5AndSha1NamedArguments(string $string): void
+	{
+		assertType('non-falsy-string', md5(binary: true, string: $string));
+		assertType('lowercase-string&non-falsy-string', md5(binary: false, string: $string));
+		assertType('non-falsy-string|false', md5_file(binary: true, filename: $string));
+		assertType('(lowercase-string&non-falsy-string)|false', md5_file(binary: false, filename: $string));
+		assertType('non-falsy-string', sha1(string: $string, binary: true));
+		assertType('lowercase-string&non-falsy-string', sha1(string: $string, binary: false));
 	}
 
 	public function hash_file(): void

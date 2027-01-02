@@ -2263,7 +2263,7 @@ final class StatementsHandler
 					continue;
 				}
 
-				if ($scope->isInClass() && $scope->getFunction() === null) {
+				if ($scope->isInClass() && $scope->getFunction() === null && !$scope->isInAnonymousFunction()) {
 					continue;
 				}
 

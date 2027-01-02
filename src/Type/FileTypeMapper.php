@@ -482,7 +482,8 @@ final class FileTypeMapper
 		// v9: the anonymous class names in the map depend on the PHPStan installation directory
 		// v10: class-level IntermediaryNameScope carries the type alias nodes of the class
 		// v11: function-level IntermediaryNameScope carries the type aliases declared and imported above the function
-		$variableCacheKey = sprintf('v11-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
+		// v12: a file whose only top-level statements are functions and classes has a name scope too
+		$variableCacheKey = sprintf('v12-%s-%s', ComposerHelper::getPhpDocParserVersion(), $this->anonymousClassNameHelper->getCacheKey());
 		$cached = $this->loadCachedPhpDocNodeMap($cacheKey, $variableCacheKey);
 		if ($cached === null) {
 			[$nameScopeMap, $files] = $this->createPhpDocNodeMap($fileName, null, null, [], $fileName);
@@ -614,6 +615,13 @@ final class FileTypeMapper
 						$functionStack[] = $node->name->name;
 					}
 				} elseif ($node instanceof Node\Stmt\Function_) {
+					if (count($classStack) === 0 && count($functionStack) === 0) {
+						// closures in the attributes and parameter defaults of a function are analysed in the scope of the file
+						$nameScopeMap[$this->getNameScopeKey($originalClassFileName, null, $lookForTrait, null)] ??= new IntermediaryNameScope(
+							$namespaceUsesTracker->getNamespaceUses(),
+							typeAliasClassName: $lookForTrait,
+						);
+					}
 					$functionStack[] = ltrim(sprintf('%s\\%s', $namespaceUsesTracker->getNamespaceUses()->getNamespace(), $node->name->name), '\\');
 				} elseif ($node instanceof Node\PropertyHook) {
 					$propertyName = $node->getAttribute('propertyName');

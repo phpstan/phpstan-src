@@ -160,8 +160,13 @@ PHP);
 		$oldModificationTime = 946684800;
 		$this->assertTrue(touch($resultCachePath, $oldModificationTime));
 
+		[$reusedOutput, $reusedExitCode] = $this->runPhpstan(['analyse', '--no-progress', '-vv']);
+		$this->assertSame(0, $reusedExitCode, $reusedOutput);
+		$this->assertStringContainsString('Result cache reused the errors of', $reusedOutput);
+
 		[$warmOutput, $warmExitCode] = $this->runPhpstan(['analyse', '--no-progress', '-vvv']);
 		$this->assertSame(0, $warmExitCode, $warmOutput);
+		$this->assertStringNotContainsString('Result cache reused the errors of', $warmOutput);
 		$this->assertStringContainsString('Result cache was not rewritten because it is unchanged.', $warmOutput);
 		clearstatcache(true, $resultCachePath);
 		$this->assertSame($oldModificationTime, filemtime($resultCachePath));

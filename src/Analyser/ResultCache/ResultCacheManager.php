@@ -1262,6 +1262,44 @@ final class ResultCacheManager
 		return null;
 	}
 
+	/**
+	 * With -vvv rules run again for diagnostics, so even unchanged results are new objects.
+	 * Compare one error at a time to avoid serializing all the results together.
+	 *
+	 * @param array<string, CollectedDataRuleResult> $results
+	 * @param array<string, CollectedDataRuleResult> $cached
+	 */
+	private function sameCollectedDataRuleResults(array $results, array $cached): bool
+	{
+		if (count($results) !== count($cached)) {
+			return false;
+		}
+
+		foreach ($results as $key => $result) {
+			$previous = $cached[$key] ?? null;
+			if ($result === $previous) {
+				continue;
+			}
+			if (
+				$previous === null
+				|| $result->getCollectorHashes() !== $previous->getCollectorHashes()
+				|| $result->getOnlyFiles() !== $previous->getOnlyFiles()
+				|| $result->getValueDependencies() !== $previous->getValueDependencies()
+				|| count($result->getErrors()) !== count($previous->getErrors())
+			) {
+				return false;
+			}
+
+			foreach ($result->getErrors() as $i => $error) {
+				if (serialize($error) !== serialize($previous->getErrors()[$i])) {
+					return false;
+				}
+			}
+		}
+
+		return true;
+	}
+
 	public function process(AnalyserResult $analyserResult, ResultCache $resultCache, Output $output, bool $onlyFiles, bool $save): ResultCacheProcessResult
 	{
 		$internalErrors = $analyserResult->getInternalErrors();
@@ -1419,7 +1457,7 @@ final class ResultCacheManager
 				&& $collectedData->getFresh() === []
 				&& $collectedData->getSpooled() === null
 				&& $collectedData->getCachedIndex() === $resultCache->getCollectedData()->getCachedIndex()
-				&& $collectedDataRuleResults === $resultCache->getCollectedDataRuleResults()
+				&& $this->sameCollectedDataRuleResults($collectedDataRuleResults, $resultCache->getCollectedDataRuleResults())
 				&& $packageDependencies === $resultCache->getPackageDependencies()
 				&& $exportedNodes === $resultCache->getExportedNodes()
 				&& $cachedExportedNodes->getFiles() === $resultCache->getCachedExportedNodes()->getFiles()

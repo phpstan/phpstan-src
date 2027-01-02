@@ -20,6 +20,7 @@ use PHPStan\File\FileReader;
 use PHPStan\Node\CollectedDataNode;
 use PHPStan\Node\CollectedDataNodeReads;
 use PHPStan\Rules\Registry as RuleRegistry;
+use PHPStan\Rules\ReusableCollectedDataRule;
 use Throwable;
 use function array_key_exists;
 use function array_map;
@@ -54,7 +55,7 @@ final class AnalyserResultFinalizer
 		private bool $reportUnmatchedIgnoredErrors,
 		private ValueDependencyCollector $valueDependencyCollector,
 		#[AutowiredParameter(ref: '%featureToggles.reuseCollectedDataRuleErrors%')]
-		private bool $reuseCollectedDataRuleErrors,
+		private ?bool $reuseCollectedDataRuleErrors,
 	)
 	{
 	}
@@ -64,8 +65,8 @@ final class AnalyserResultFinalizer
 	 * @param Closure(): void|null $postRuleCallback called when the rule's processNode() has returned or thrown, before its errors are processed
 	 * @param array<string, CollectedDataRuleResult> $previousCollectedDataRuleResults the rule results of the
 	 *        previous run, from the result cache - a rule whose input did not change reuses its errors.
-	 *        Only with the reuseCollectedDataRuleErrors feature toggle, otherwise every rule runs. A rule that
-	 *        does not call get() on the node always runs.
+	 *        By default only ReusableCollectedDataRule results are reused. The feature toggle explicitly
+	 *        enables or disables reuse for all rules. Rules that read no collectors always run.
 	 * @param AppearedSymbols|null $appearedSymbols what may have been declared since they were saved, see
 	 *        ResultCache::getAppearedSymbols() - anything when null
 	 */
@@ -120,7 +121,8 @@ final class AnalyserResultFinalizer
 				$ruleCountsByClass[$ruleClass] = ($ruleCountsByClass[$ruleClass] ?? 0) + 1;
 				$ruleKey = sprintf('%s#%d', $ruleClass, $ruleCountsByClass[$ruleClass]);
 
-				$previousResult = $this->reuseCollectedDataRuleErrors ? $previousCollectedDataRuleResults[$ruleKey] ?? null : null;
+				$reuse = $this->reuseCollectedDataRuleErrors ?? $rule instanceof ReusableCollectedDataRule;
+				$previousResult = $reuse ? $previousCollectedDataRuleResults[$ruleKey] ?? null : null;
 				if ($previousResult !== null && $this->canReuse($previousResult, $onlyFiles, $hashCollector, $appearedSymbols, $currentValues, $buildFixes)) {
 					$collectedDataRuleResults[$ruleKey] = $previousResult;
 					$reusedRulesCount++;
@@ -131,7 +133,7 @@ final class AnalyserResultFinalizer
 
 				$reads = new CollectedDataNodeReads();
 				$ruleNode = new CollectedDataNode($collectedData, $onlyFiles, $reads);
-				if ($this->reuseCollectedDataRuleErrors) {
+				if ($reuse) {
 					$this->valueDependencyCollector->startCollectedDataRule();
 				}
 				if ($preRuleCallback !== null) {
@@ -141,7 +143,7 @@ final class AnalyserResultFinalizer
 					$ruleErrors = $rule->processNode($ruleNode, $scope);
 					// a rule that never asked for collected data works with something else, so it runs
 					// every time - its result is not kept, and neither are the values it depends on
-					$isReusable = $this->reuseCollectedDataRuleErrors && $reads->getCollectorTypes() !== [];
+					$isReusable = $reuse && $reads->getCollectorTypes() !== [];
 					$ruleValueDependencies = $isReusable ? $this->valueDependencyCollector->getCollectedDataRuleValues() : [];
 					// the rule may have caught the read error and reported errors from partial data
 					$unreadableException = $collectedData->getUnreadableException();

@@ -18,7 +18,6 @@ use PHPStan\Type\Constant\ConstantStringType;
 use PHPStan\Type\Enum\EnumCaseObjectType;
 use PHPStan\Type\ErrorType;
 use PHPStan\Type\InstanceofDeprecated;
-use PHPStan\Type\IntegerRangeType;
 use PHPStan\Type\IntersectionType;
 use PHPStan\Type\IsSuperTypeOfResult;
 use PHPStan\Type\MixedType;
@@ -212,11 +211,9 @@ class HasOffsetType implements CompoundType, AccessoryType
 
 	public function sliceArray(Type $offsetType, Type $lengthType, TrinaryLogic $preserveKeys): Type
 	{
-		if (
-			$this->offsetType->isSuperTypeOf($offsetType)->yes()
-			&& ($lengthType->isNull()->yes() || IntegerRangeType::fromInterval(1, null)->isSuperTypeOf($lengthType)->yes())
-		) {
-			return $preserveKeys->yes()
+		// the offset of a slice is a position, which tells nothing about the key at it
+		if ((new ConstantIntegerType(0))->isSuperTypeOf($offsetType)->yes() && $lengthType->isNull()->yes()) {
+			return $preserveKeys->yes() || $this->offsetType->isInteger()->no()
 				? TypeCombinator::intersect($this, new NonEmptyArrayType())
 				: new NonEmptyArrayType();
 		}
@@ -227,7 +224,8 @@ class HasOffsetType implements CompoundType, AccessoryType
 	public function spliceArray(Type $offsetType, Type $lengthType, Type $replacementType): Type
 	{
 		if ((new ConstantIntegerType(0))->isSuperTypeOf($lengthType)->yes()) {
-			return $this;
+			// nothing is removed, but integer keys are renumbered
+			return $this->offsetType->isInteger()->no() ? $this : new NonEmptyArrayType();
 		}
 
 		return new MixedType();

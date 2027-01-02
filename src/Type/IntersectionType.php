@@ -1406,9 +1406,8 @@ class IntersectionType implements CompoundType
 
 		if (
 			$this->isList()->yes()
-			&& $this->isIterableAtLeastOnce()->yes()
-			&& (new ConstantIntegerType(0))->isSuperTypeOf($offsetType)->yes()
-			&& IntegerRangeType::fromInterval(1, null)->isSuperTypeOf($lengthType)->yes()
+			&& ($lengthType->isNull()->yes() || IntegerRangeType::fromInterval(1, null)->isSuperTypeOf($lengthType)->yes())
+			&& $this->hasOffsetValueType($offsetType)->yes()
 		) {
 			$result = TypeCombinator::intersect($result, new NonEmptyArrayType());
 		}

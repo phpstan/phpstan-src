@@ -321,7 +321,7 @@ function offsets(array $arr): void
 
 	if (array_key_exists(1, $arr)) {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffset(1)', $arr);
+		assertType('non-empty-array<(int<0, max>|string), mixed>', $arr);
 		assertType('array{}', $extract);
 	}
 
@@ -333,8 +333,16 @@ function offsets(array $arr): void
 
 	if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
 		$extract = array_splice($arr, 0, 0, 'hello');
-		assertType('non-empty-array<(int<0, max>|string), mixed>&hasOffsetValue(1, \'foo\')', $arr);
+		assertType('non-empty-array<(int<0, max>|string), mixed>', $arr);
 		assertType('array{}', $extract);
+	}
+}
+
+function stringOffset(array $arr): void
+{
+	if (array_key_exists('a', $arr)) {
+		array_splice($arr, 0, 0, 'hello');
+		assertType("non-empty-array<(int<0, max>|string), mixed>&hasOffset('a')", $arr);
 	}
 }
 

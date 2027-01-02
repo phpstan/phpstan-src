@@ -141,13 +141,35 @@ class Foo
 
 	public function offsets(array $arr): void
 	{
+		// the array can be [1 => 'foo'], which has nothing at position 1
 		if (array_key_exists(1, $arr)) {
-			assertType('non-empty-array', array_slice($arr, 1, null, false));
-			assertType('non-empty-array&hasOffset(1)', array_slice($arr, 1, null, true));
+			assertType('array', array_slice($arr, 1, null, false));
+			assertType('array', array_slice($arr, 1, null, true));
+			assertType('non-empty-array', array_slice($arr, 0, null, false));
+			assertType('non-empty-array&hasOffset(1)', array_slice($arr, 0, null, true));
 		}
 		if (array_key_exists(1, $arr) && $arr[1] === 'foo') {
-			assertType('non-empty-array', array_slice($arr, 1, null, false));
-			assertType("non-empty-array&hasOffsetValue(1, 'foo')", array_slice($arr, 1, null, true));
+			assertType('array', array_slice($arr, 1, null, false));
+			assertType('array', array_slice($arr, 1, null, true));
+			assertType('non-empty-array', array_slice($arr, 0, null, false));
+			assertType("non-empty-array&hasOffsetValue(1, 'foo')", array_slice($arr, 0, null, true));
+		}
+		if (array_key_exists('a', $arr)) {
+			assertType('array', array_slice($arr, 1));
+			assertType("non-empty-array&hasOffset('a')", array_slice($arr, 0));
+		}
+	}
+
+	/**
+	 * @param list<int> $list
+	 */
+	public function listOffsets(array $list): void
+	{
+		if (array_key_exists(2, $list)) {
+			assertType('non-empty-list<int>', array_slice($list, 2));
+			assertType('non-empty-list<int>', array_slice($list, 1, 1));
+			assertType('list<int>', array_slice($list, 3));
+			assertType('list<int>', array_slice($list, 2, -1));
 		}
 	}
 

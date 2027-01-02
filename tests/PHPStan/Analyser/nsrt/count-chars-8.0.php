@@ -19,4 +19,13 @@ class Y {
 		assertType('string', count_chars(self::ABC, -1));
 		assertType('string', count_chars(self::ABC, 5));
 	}
+
+	function unknownMode(int $mode): void {
+		assertType('array<int, int>|string', count_chars(self::ABC, $mode));
+	}
+
+	/** @param 0|3 $mode */
+	function arrayOrStringMode(int $mode): void {
+		assertType('array<int, int>|string', count_chars(self::ABC, $mode));
+	}
 }

@@ -19,4 +19,8 @@ class X {
 		assertType('string|false', count_chars(self::ABC, -1));
 		assertType('string|false', count_chars(self::ABC, 5));
 	}
+
+	function unknownMode(int $mode): void {
+		assertType('(array<int, int>|string|false)', count_chars(self::ABC, $mode));
+	}
 }

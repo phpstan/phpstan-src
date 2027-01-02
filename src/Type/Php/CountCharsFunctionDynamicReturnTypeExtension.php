@@ -42,15 +42,21 @@ final class CountCharsFunctionDynamicReturnTypeExtension implements DynamicFunct
 		$modeType = count($args) === 2 ? $scope->getType($args[1]->value) : new ConstantIntegerType(0);
 		$throwsValueError = $scope->getPhpVersion()->throwsValueErrorForInternalFunctions();
 
-		if (IntegerRangeType::fromInterval(0, 2)->isSuperTypeOf($modeType)->yes()) {
-			$arrayType = new ArrayType(new IntegerType(), new IntegerType());
+		$arrayType = new ArrayType(new IntegerType(), new IntegerType());
+		$stringType = new StringType();
+		$arrayMode = IntegerRangeType::fromInterval(0, 2)->isSuperTypeOf($modeType);
 
+		if ($arrayMode->yes()) {
 			return $throwsValueError->yes()
 				? $arrayType
 				: TypeUtils::toBenevolentUnion(new UnionType([$arrayType, new ConstantBooleanType(false)]));
 		}
 
-		$stringType = new StringType();
+		if ($arrayMode->maybe()) {
+			return $throwsValueError->yes()
+				? new UnionType([$arrayType, $stringType])
+				: TypeUtils::toBenevolentUnion(new UnionType([$arrayType, $stringType, new ConstantBooleanType(false)]));
+		}
 
 		return $throwsValueError->yes()
 			? $stringType

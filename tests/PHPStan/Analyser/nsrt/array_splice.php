@@ -109,7 +109,7 @@ function constantArrays(array $arr, array $arr2): void
 
 	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
 	$extract = array_splice($arr, 99, 0, ['hello']);
-	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\'}', $arr);
+	assertType('array{0: \'foo\', b: \'bar\', 1: \'baz\', 2: \'hello\'}', $arr);
 	assertType('array{}', $extract);
 
 	$arr = [17 => 'foo', 'b' => 'bar', 19 => 'baz'];
@@ -383,4 +383,42 @@ function more(array $arr): void
 	$extract = array_splice($arr, 0, 1, [17 => 'foo', 18 => 'bar']);
 	assertType('non-empty-array<0|1|string, string>', $arr);
 	assertType('array<string, string>', $extract);
+}
+
+/**
+ * @param array{} $empty
+ * @param array{int} $one
+ * @param array{0?: int} $optional
+ * @param list<string> $list
+ */
+function insertAtTheEnd(array $empty, array $one, array $optional, array $list, int $offset): void
+{
+	$arr = $empty;
+	$extract = array_splice($arr, 0, 0, ['hello']);
+	assertType("array{'hello'}", $arr);
+	assertType('array{}', $extract);
+
+	$arr = $empty;
+	array_splice($arr, 0, 1, 'hello');
+	assertType("array{'hello'}", $arr);
+
+	$arr = $empty;
+	array_splice($arr, 5, 2, ['a' => 1, 'b' => 2]);
+	assertType('array{1, 2}', $arr);
+
+	$arr = $empty;
+	array_splice($arr, $offset, 1, $list);
+	assertType('list<string>', $arr);
+
+	$arr = $empty;
+	array_splice($arr, 0, 1);
+	assertType('array{}', $arr);
+
+	$arr = $one;
+	array_splice($arr, 5, 0, ['hello']);
+	assertType("array{int, 'hello'}", $arr);
+
+	$arr = $optional;
+	array_splice($arr, 1, 0, ['hello']);
+	assertType("list{0: 'hello'|int, 1?: 'hello'}", $arr);
 }

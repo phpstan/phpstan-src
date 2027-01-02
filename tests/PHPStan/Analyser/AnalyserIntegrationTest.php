@@ -84,6 +84,7 @@ class AnalyserIntegrationTest extends PHPStanTestCase
 
 	public function testMinInForConditionDoesNotCauseInfiniteLoop(): void
 	{
+		// endless loop
 		$errors = $this->runAnalyse(__DIR__ . '/data/min-in-for-condition.php');
 		$this->assertNoErrors($errors);
 	}

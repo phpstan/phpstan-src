@@ -6,11 +6,15 @@ use PHPStan\Php\PhpVersion;
 use PHPStan\Type\Constant\ConstantBooleanType;
 use PHPStan\Type\Constant\ConstantFloatType;
 use PHPStan\Type\FloatRangeType;
+use PHPStan\Type\FloatType;
 use PHPStan\Type\IntegerRangeType;
+use PHPStan\Type\IntegerType;
 use PHPStan\Type\MixedType;
 use PHPStan\Type\NullType;
 use PHPStan\Type\Type;
 use PHPStan\Type\TypeCombinator;
+use function is_float;
+use function is_nan;
 use const NAN;
 
 trait ConstantNumericComparisonTypeTrait
@@ -23,6 +27,7 @@ trait ConstantNumericComparisonTypeTrait
 			new ConstantFloatType(NAN),
 			IntegerRangeType::createAllGreaterThanOrEqualTo($this->value),
 			FloatRangeType::createAllGreaterThanOrEqualTo($this->value),
+			...$this->getTypesUnorderedWithNan(),
 		];
 
 		if ($this->toBoolean()->isFalse()->yes()) {
@@ -39,6 +44,7 @@ trait ConstantNumericComparisonTypeTrait
 			new ConstantFloatType(NAN),
 			IntegerRangeType::createAllGreaterThan($this->value),
 			FloatRangeType::createAllGreaterThan($this->value),
+			...$this->getTypesUnorderedWithNan(),
 		];
 
 		if ($this->toBoolean()->isFalse()->yes()) {
@@ -56,6 +62,7 @@ trait ConstantNumericComparisonTypeTrait
 			new ConstantFloatType(NAN),
 			IntegerRangeType::createAllSmallerThanOrEqualTo($this->value),
 			FloatRangeType::createAllSmallerThanOrEqualTo($this->value),
+			...$this->getTypesUnorderedWithNan(),
 		];
 
 		if (!$this->toBoolean()->isFalse()->yes()) {
@@ -71,6 +78,7 @@ trait ConstantNumericComparisonTypeTrait
 			new ConstantFloatType(NAN),
 			IntegerRangeType::createAllSmallerThan($this->value),
 			FloatRangeType::createAllSmallerThan($this->value),
+			...$this->getTypesUnorderedWithNan(),
 		];
 
 		if (!$this->toBoolean()->isFalse()->yes()) {
@@ -79,6 +87,17 @@ trait ConstantNumericComparisonTypeTrait
 		}
 
 		return TypeCombinator::remove(new MixedType(), TypeCombinator::union(...$subtractedTypes));
+	}
+
+	/**
+	 * The range factories find no number on either side of NAN, so without
+	 * this every int and float would count as ordered before and after it.
+	 *
+	 * @return list<Type>
+	 */
+	private function getTypesUnorderedWithNan(): array
+	{
+		return is_float($this->value) && is_nan($this->value) ? [new IntegerType(), new FloatType()] : [];
 	}
 
 }

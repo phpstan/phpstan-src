@@ -146,13 +146,13 @@ class ArrayIterator implements SeekableIterator, ArrayAccess, Countable
 
 	/**
 	 * @param callable(TValue, TValue): int $cmp_function
-	 * @return void
+	 * @return true
 	 */
 	public function uasort($cmp_function) { }
 
 	/**
 	 * @param callable(TKey, TKey): int $cmp_function
-	 * @return void
+	 * @return true
 	 */
 	public function uksort($cmp_function) { }
 
@@ -284,7 +284,7 @@ class RecursiveArrayIterator extends ArrayIterator implements RecursiveIterator 
 
     /**
      * @param callable(TKey, TKey): int $cmp_function
-     * @return void
+     * @return true
      */
     public function uksort($cmp_function) { }
 }

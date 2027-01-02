@@ -517,7 +517,7 @@ final class FixerApplication
 		FileWriter::write($pubKeyPath, FileReader::read(__DIR__ . '/fixer-phar.pubkey'));
 		try {
 			$phar = new Phar($path);
-			$hashType = $phar->getSignature()['hash_type'];
+			$hashType = $phar->getSignature()['hash_type'] ?? null;
 		} catch (Throwable) {
 			$hashType = null;
 		} finally {
@@ -695,10 +695,11 @@ final class FixerApplication
 			throw new FixerProcessException();
 		}
 
-		if ($phar->getSignature()['hash_type'] !== 'OpenSSL') {
+		$hashType = $phar->getSignature()['hash_type'] ?? 'none';
+		if ($hashType !== 'OpenSSL') {
 			@unlink($pharPath);
 			@unlink($infoPath);
-			self::printMessage($output, Message::error('PHPStan Pro PHAR signature is corrupted.')->withDetails(sprintf('Wrong hash type: %s', $phar->getSignature()['hash_type'])));
+			self::printMessage($output, Message::error('PHPStan Pro PHAR signature is corrupted.')->withDetails(sprintf('Wrong hash type: %s', $hashType)));
 
 			throw new FixerProcessException();
 		}

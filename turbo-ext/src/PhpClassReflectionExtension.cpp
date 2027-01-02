@@ -2448,9 +2448,14 @@ public:
 			&& zend_hash_num_elements(pureUnlessCallableIsImpureParameters.table()) == 0
 			&& zend_hash_num_elements(pureUnlessParameterPassedParameters.table()) == 0
 		) {
-			zv::Val classResolvedPhpDoc = call(phpDocBlockClassReflection.raw(), PT_LC("getresolvedphpdoc"));
-			if (UNEXPECTED(classResolvedPhpDoc.isUndef())) return zv::Val();
-			if (Z_TYPE_P(classResolvedPhpDoc.raw()) != IS_NULL) {
+			// The method PHPDoc can come from the stub of an ancestor, the tags of the class itself take precedence.
+			zval *purityClassReflections[] = {fileDeclaringClass, phpDocBlockClassReflection.raw()};
+			for (zval *purityClassReflection : purityClassReflections) {
+				zv::Val classResolvedPhpDoc = call(purityClassReflection, PT_LC("getresolvedphpdoc"));
+				if (UNEXPECTED(classResolvedPhpDoc.isUndef())) return zv::Val();
+				if (Z_TYPE_P(classResolvedPhpDoc.raw()) == IS_NULL) {
+					continue;
+				}
 				bool allPure = resolvedPhpDocBool(classResolvedPhpDoc.raw(), PT_RPD_ARE_ALL_METHODS_PURE, ok);
 				if (UNEXPECTED(!ok)) return zv::Val();
 				if (allPure) {
@@ -2471,12 +2476,13 @@ public:
 					if (pure) {
 						isPure = 1;
 					}
-				} else {
-					bool allImpure = resolvedPhpDocBool(classResolvedPhpDoc.raw(), PT_RPD_ARE_ALL_METHODS_IMPURE, ok);
-					if (UNEXPECTED(!ok)) return zv::Val();
-					if (allImpure) {
-						isPure = 0;
-					}
+					break;
+				}
+				bool allImpure = resolvedPhpDocBool(classResolvedPhpDoc.raw(), PT_RPD_ARE_ALL_METHODS_IMPURE, ok);
+				if (UNEXPECTED(!ok)) return zv::Val();
+				if (allImpure) {
+					isPure = 0;
+					break;
 				}
 			}
 		}

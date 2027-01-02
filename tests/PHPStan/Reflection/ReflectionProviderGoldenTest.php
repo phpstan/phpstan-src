@@ -687,7 +687,8 @@ class ReflectionProviderGoldenTest extends PHPStanTestCase
 	private static function scrapeInputSymbolsFromFunctionMap(): array
 	{
 		$finder = new Finder();
-		$files = $finder->files()->name('functionMap*.php')->in(__DIR__ . '/../../../resources');
+		// functionMap.php already includes the rows of functionMap_php74parameterNames.php
+		$files = $finder->files()->name('functionMap*.php')->notName('functionMap_php74parameterNames.php')->in(__DIR__ . '/../../../resources');
 		$combinedMap = [];
 
 		foreach ($files as $file) {

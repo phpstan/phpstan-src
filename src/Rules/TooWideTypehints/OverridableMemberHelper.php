@@ -71,7 +71,7 @@ final class OverridableMemberHelper
 
 		$methods = [];
 		foreach ($classReflection->getParents() as $parentClass) {
-			if (!$parentClass->hasNativeMethod($methodName)) {
+			if ($parentClass->isBuiltin() || !$parentClass->hasNativeMethod($methodName)) {
 				continue;
 			}
 

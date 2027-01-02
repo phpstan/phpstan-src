@@ -170,9 +170,28 @@ public:
 		if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_COMPOUND_TYPE, compound))) return zv::Val();
 		if (compound) {
 			zv::Args args{self, strictTypes};
-			return pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
+			zv::Val result = pt_type_call(Z_OBJ_P(type), PT_LC("isacceptedby"), 2, args);
+			if (UNEXPECTED(result.isUndef())) return zv::Val();
+			zend_long resultValue = pt_type_result_trinary(result.raw());
+			if (UNEXPECTED(resultValue < 0)) return zv::Val();
+			bool wholeIntersection;
+			if (UNEXPECTED(!isPlainIntersection(type, wholeIntersection))) return zv::Val();
+			if (resultValue == PT_TRI_YES || !wholeIntersection) return result;
+
+			/* the members of an intersection have the properties together,
+			 * as Foo&hasProperty(bar) has those of Foo and $bar */
+			zv::Val together = acceptsProperties(type, strictTypes);
+			if (UNEXPECTED(together.isUndef())) return zv::Val();
+			return pickTogether(std::move(together), std::move(result), resultValue);
 		}
 
+		return acceptsProperties(type, strictTypes);
+	}
+
+	/* accepts() of a type as a whole: maybe for a universal object crate;
+	 * else property by property; UNDEF = pending exception */
+	zv::Val acceptsProperties(zval *type, bool strictTypes) const
+	{
 		bool universalObjectCrate;
 		if (UNEXPECTED(!isUniversalObjectCrate(type, universalObjectCrate))) return zv::Val();
 		if (universalObjectCrate) return pt_type_accepts_result(PT_TRI_MAYBE);
@@ -316,9 +335,29 @@ public:
 		if (compound) {
 			zval selfZv;
 			ZVAL_OBJ(&selfZv, self);
-			return pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUB_TYPE_OF, 1, &selfZv);
+			zv::Val result = pt_type_op(Z_OBJ_P(type), PT_OP_IS_SUB_TYPE_OF, 1, &selfZv);
+			if (UNEXPECTED(result.isUndef())) return zv::Val();
+			zend_long resultValue = pt_type_result_trinary(result.raw());
+			if (UNEXPECTED(resultValue < 0)) return zv::Val();
+			bool wholeIntersection;
+			if (UNEXPECTED(!isPlainIntersection(type, wholeIntersection))) return zv::Val();
+			if (resultValue == PT_TRI_YES || !wholeIntersection) return result;
+
+			/* the members of an intersection have the properties together,
+			 * as Foo&hasProperty(bar) has those of Foo and $bar */
+			zv::Val together = isSuperTypeOfProperties(type);
+			if (UNEXPECTED(together.isUndef())) return zv::Val();
+			return pickTogether(std::move(together), std::move(result), resultValue);
 		}
 
+		return isSuperTypeOfProperties(type);
+	}
+
+	/* isSuperTypeOf() of a type as a whole: maybe for object and a
+	 * universal object crate; else property by property; UNDEF = pending
+	 * exception */
+	zv::Val isSuperTypeOfProperties(zval *type) const
+	{
 		if (instanceof_function(Z_OBJCE_P(type), pt_ce_object_without_class_type)) return pt_type_is_super_type_of_result(PT_TRI_MAYBE);
 
 		bool universalObjectCrate;
@@ -1129,6 +1168,33 @@ private:
 			return zv::Val();
 		}
 		return pt_type_op(Z_OBJ_P(result.raw()), PT_OP_AND, 1, other);
+	}
+
+	/* $type instanceof IntersectionType && !$type instanceof TemplateType;
+	 * false with an exception pending */
+	[[nodiscard]] static bool isPlainIntersection(zval *type, bool &out)
+	{
+		out = false;
+		if (!instanceof_function(Z_OBJCE_P(type), pt_ce_intersection_type)) return true;
+		bool isTemplate;
+		if (UNEXPECTED(!pt_type_instanceof(type, PT_CLASS_TEMPLATE_TYPE, isTemplate))) return false;
+		out = !isTemplate;
+		return true;
+	}
+
+	/* what the members of an intersection have together ($together) over
+	 * what one of them has ($result, not a yes): a yes, or the same answer
+	 * with its reasons - no member has more to say than all of them; UNDEF =
+	 * pending exception */
+	static zv::Val pickTogether(zv::Val together, zv::Val result, zend_long resultValue)
+	{
+		zend_long togetherValue = pt_type_result_trinary(together.raw());
+		if (UNEXPECTED(togetherValue < 0)) return zv::Val();
+		if (togetherValue == PT_TRI_YES) return together;
+		if (togetherValue != resultValue) return result;
+		bool noReasons;
+		if (UNEXPECTED(!hasNoReasons(together.raw(), noReasons))) return zv::Val();
+		return noReasons ? std::move(result) : std::move(together);
 	}
 
 	/* count($result->reasons) === 0; false with an exception pending */

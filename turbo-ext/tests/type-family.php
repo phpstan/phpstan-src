@@ -5489,6 +5489,13 @@ foreach ([
 		'U of class' => $uClass,
 		'T of function' => $tFunction,
 		'TObj of class' => $tObject,
+		// what property_exists() and method_exists() found is not a different argument
+		'ArrayObject' => new \PHPStan\Type\ObjectType(\ArrayObject::class),
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'ArrayObject&hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+		'ArrayObject&hasMethod(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasMethodType('foo')]),
+		'ArrayObject&object{foo: mixed}' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\ObjectShapeType(['foo' => new \PHPStan\Type\MixedType()], [])]),
+		'T of class&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$tClass, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
 	];
 	$variances = [
 		'invariant' => \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant(),
@@ -5628,6 +5635,11 @@ foreach ([
 		'final stdClass' => $finalStd,
 		'array<int, final stdClass>' => new \PHPStan\Type\ArrayType($int, $finalStd),
 		'int' => $int,
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'array<int, ArrayObject&hasProperty(foo)&hasMethod(bar)>' => new \PHPStan\Type\ArrayType($int, new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasMethodType('bar')])),
+		'hasProperty(foo)&hasMethod(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasMethodType('bar')]),
+		'ArrayObject&object{foo: int}' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\ObjectType(\ArrayObject::class), new \PHPStan\Type\ObjectShapeType(['foo' => $int], [])]),
+		'T&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$t, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
 	];
 	$standins = [
 		'plain' => new \PHPStan\Type\Generic\TemplateTypeMap(['T' => $string, 'U' => new \PHPStan\Type\Constant\ConstantIntegerType(1), 'K' => $int, 'F' => new \PHPStan\Type\ObjectType(\ArrayObject::class)]),
@@ -5647,7 +5659,7 @@ foreach ([
 		'contravariant' => \PHPStan\Type\Generic\TemplateTypeVariance::createContravariant(),
 	];
 	foreach ($subjects as $label => $subject) {
-		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides'] as $method) {
+		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides', 'removeMemberPresence'] as $method) {
 			$result = \PHPStan\Type\Generic\TemplateTypeHelper::$method($subject);
 			$r["$method $label"] = $view($result);
 			$r["$method $label identity"] = $result === $subject;
@@ -5680,6 +5692,50 @@ foreach ([
 		$observations["template helper $key"] = $value;
 	}
 	$observations['native ' . \PHPStan\Type\Generic\TemplateTypeHelper::class] = (new ReflectionMethod(\PHPStan\Type\Generic\TemplateTypeHelper::class, 'resolveToBounds'))->isInternal();
+}
+
+// An object shape against intersections whose members have its properties
+// together: a class next to what property_exists() found, a class next to
+// another shape, a universal object crate, a template type.
+{
+	$r = [];
+	$int = new \PHPStan\Type\IntegerType();
+	$string = new \PHPStan\Type\StringType();
+	$mixed = new \PHPStan\Type\MixedType();
+	$arrayObject = new \PHPStan\Type\ObjectType(\ArrayObject::class);
+	$exception = new \PHPStan\Type\ObjectType(\Exception::class);
+	$stdClass = new \PHPStan\Type\ObjectType(\stdClass::class);
+	$templateObject = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithClass('Foo'), 'T', $arrayObject, \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant());
+	$shapes = [
+		'object{foo: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed], []),
+		'object{foo: int}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int], []),
+		'object{foo: mixed, bar: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed, 'bar' => $mixed], []),
+		'object{foo: mixed, bar?: mixed}' => new \PHPStan\Type\ObjectShapeType(['foo' => $mixed, 'bar' => $mixed], ['bar']),
+		'object{foo: int, message: string}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int, 'message' => $string], []),
+		'object{foo: int, message: int}' => new \PHPStan\Type\ObjectShapeType(['foo' => $int, 'message' => $int], []),
+		'object{}' => new \PHPStan\Type\ObjectShapeType([], []),
+	];
+	$intersections = [
+		'ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'ArrayObject&hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+		'ArrayObject&hasMethod(foo)' => new \PHPStan\Type\IntersectionType([$arrayObject, new \PHPStan\Type\Accessory\HasMethodType('foo')]),
+		'Exception&object{foo: int}' => new \PHPStan\Type\IntersectionType([$exception, new \PHPStan\Type\ObjectShapeType(['foo' => $int], [])]),
+		'Exception&object{foo: string}' => new \PHPStan\Type\IntersectionType([$exception, new \PHPStan\Type\ObjectShapeType(['foo' => $string], [])]),
+		'stdClass&object{foo: string}' => new \PHPStan\Type\IntersectionType([$stdClass, new \PHPStan\Type\ObjectShapeType(['foo' => $string], [])]),
+		'T of ArrayObject&hasProperty(foo)' => new \PHPStan\Type\IntersectionType([$templateObject, new \PHPStan\Type\Accessory\HasPropertyType('foo')]),
+		'hasProperty(foo)&hasProperty(bar)' => new \PHPStan\Type\IntersectionType([new \PHPStan\Type\Accessory\HasPropertyType('foo'), new \PHPStan\Type\Accessory\HasPropertyType('bar')]),
+	];
+	foreach ($shapes as $shapeLabel => $shape) {
+		foreach ($intersections as $intersectionLabel => $intersection) {
+			foreach ([false, true] as $strictTypes) {
+				$r[sprintf('%s accepts %s%s', $shapeLabel, $intersectionLabel, $strictTypes ? ' strict' : '')] = $view($shape->accepts($intersection, $strictTypes));
+			}
+			$r["$shapeLabel isSuperTypeOf $intersectionLabel"] = $view($shape->isSuperTypeOf($intersection));
+		}
+	}
+	foreach ($r as $key => $value) {
+		$observations["object shape whole intersection $key"] = $value;
+	}
 }
 
 
@@ -6506,7 +6562,7 @@ $templateMapView = static fn (\PHPStan\Type\Generic\TemplateTypeMap $map) => arr
 			$r["keyOf $name peer traverseSimultaneously $peerName"] = $view($subject->traverseSimultaneously($peer, static fn (\PHPStan\Type\Type $a, \PHPStan\Type\Type $b): \PHPStan\Type\Type => \PHPStan\Type\TypeCombinator::union($a, $b)));
 			$r["keyOf $name peer union $peerName"] = [$view(\PHPStan\Type\TypeCombinator::union($subject, $peer)), $view(\PHPStan\Type\TypeCombinator::intersect($subject, $peer))];
 		}
-		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides'] as $helperMethod) {
+		foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides', 'removeMemberPresence'] as $helperMethod) {
 			$helperResult = \PHPStan\Type\Generic\TemplateTypeHelper::$helperMethod($subject);
 			$r["keyOf $name helper $helperMethod"] = [$view($helperResult), $helperResult === $subject];
 		}

@@ -1988,7 +1988,7 @@ $tthAnonymous = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\
 $tthTypeScoped = \PHPStan\Type\Generic\TemplateTypeFactory::create(\PHPStan\Type\Generic\TemplateTypeScope::createWithType('callable<D>(D): D'), 'D', null, \PHPStan\Type\Generic\TemplateTypeVariance::createInvariant());
 $tthView = static fn (\PHPStan\Type\Type $type): array => [$turboNorm(get_class($type)), $type->describe(\PHPStan\Type\VerbosityLevel::precise())];
 foreach (['T' => $tthT, 'U' => $tthU, 'K' => $tthK, 'A' => $tthAnonymous, 'D' => $tthTypeScoped, 'T argument' => $tthT->toArgument()] as $tthLabel => $tthSubject) {
-	foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides'] as $tthMethod) {
+	foreach (['resolveToBounds', 'resolveToDefaults', 'toArgument', 'removeFinalByKeywordOverrides', 'removeMemberPresence'] as $tthMethod) {
 		$tthPhpResult = \PHPStan\Type\Generic\TemplateTypeHelper::$tthMethod($tthSubject);
 		$tthNativeResult = \PHPStanTurbo\TemplateTypeHelper::$tthMethod($tthSubject);
 		check($tthView($tthPhpResult) === $tthView($tthNativeResult), "TemplateTypeHelper::$tthMethod($tthLabel): " . json_encode($tthView($tthPhpResult)) . ' vs ' . json_encode($tthView($tthNativeResult)));

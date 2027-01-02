@@ -4255,4 +4255,25 @@ class CallToFunctionParametersRuleTest extends RuleTestCase
 		]);
 	}
 
+	public function testObjectShapeAcceptsIntersection(): void
+	{
+		$this->analyse([__DIR__ . '/data/object-shape-accepts-intersection.php'], [
+			[
+				'Parameter #1 $o of function ObjectShapeAcceptsIntersection\\takesTwo expects object{foo: mixed, bar: mixed}, ObjectShapeAcceptsIntersection\\Open given.',
+				47,
+				'ObjectShapeAcceptsIntersection\\Open might not have property $bar.',
+			],
+			[
+				'Parameter #1 $o of function ObjectShapeAcceptsIntersection\\takesShape expects object{foo: mixed}, ObjectShapeAcceptsIntersection\\Open given.',
+				54,
+				'ObjectShapeAcceptsIntersection\\Open might not have property $foo.',
+			],
+			[
+				'Parameter #1 $o of function ObjectShapeAcceptsIntersection\\takesABString expects object{a: int, b: string}, ObjectShapeAcceptsIntersection\\HasB&object{a: int} given.',
+				61,
+				'Property ($b) type string does not accept type int.',
+			],
+		]);
+	}
+
 }

@@ -119,6 +119,9 @@ public:
 	/* removeFinalByKeywordOverrides(); UNDEF = pending exception */
 	static zv::Val removeFinalByKeywordOverrides(zval *type) { return mapWith(type, removeFinalByKeywordOverridesCallback); }
 
+	/* removeMemberPresence(); UNDEF = pending exception */
+	static zv::Val removeMemberPresence(zval *type) { return mapWith(type, removeMemberPresenceCallback); }
+
 	/* generalizeInferredTemplateType(); UNDEF = pending exception */
 	static zv::Val generalizeInferredTemplateType(zval *templateType, zval *type)
 	{
@@ -213,6 +216,7 @@ private:
 	static void resolveToBoundsCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 	static void toArgumentCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 	static void removeFinalByKeywordOverridesCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
+	static void removeMemberPresenceCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 	static void forgetKeyOrderCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value);
 };
 
@@ -612,6 +616,50 @@ void TemplateTypeHelper::removeFinalByKeywordOverridesCallback(zval *state0, zva
 	(void) pt_type_traverser_traverse(return_value, traverse, type);
 }
 
+/* removeMemberPresence()'s closure: an IntersectionType that is not a
+ * TemplateType without its HasPropertyType and HasMethodType members -
+ * mixed when it has no other member */
+void TemplateTypeHelper::removeMemberPresenceCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value)
+{
+	(void) state0;
+	(void) state1;
+	zval *type, *traverse;
+	if (UNEXPECTED(!pt_tth_callback_args(argc, argv, type, traverse))) return;
+	if (zv::Ref(type).instanceOf(pt_ce_intersection_type)) {
+		bool isTemplate;
+		if (UNEXPECTED(!pt_tth_is_template(type, isTemplate))) return;
+		if (!isTemplate) {
+			zv::Val innerTypes = pt_type_op(Z_OBJ_P(type), PT_OP_GET_TYPES, 0, NULL);
+			if (UNEXPECTED(innerTypes.isUndef())) return;
+			if (UNEXPECTED(Z_TYPE_P(innerTypes.raw()) != IS_ARRAY)) {
+				zend_type_error("phpstan_turbo: getTypes() must return an array");
+				return;
+			}
+			uint32_t total = zend_hash_num_elements(Z_ARRVAL_P(innerTypes.raw()));
+			zv::Arr kept = zv::Arr::create(total);
+			for (zv::ArrayEntry entry : zv::ArrRef(innerTypes.raw())) {
+				zv::Ref innerType = entry.value().deref();
+				if (innerType.instanceOf(pt_ce_has_property_type) || innerType.instanceOf(pt_ce_has_method_type)) continue;
+				kept.push(innerType);
+			}
+			uint32_t count = zend_hash_num_elements(kept.table());
+			if (count == 0) {
+				zv::Val mixed = pt_type_new_mixed_type();
+				if (UNEXPECTED(mixed.isUndef())) return;
+				ZVAL_COPY(return_value, mixed.raw());
+				return;
+			}
+			if (count < total) {
+				zv::Val intersected = pt_type_combinator_intersect(count, kept.table()->arPacked);
+				if (UNEXPECTED(intersected.isUndef())) return;
+				(void) pt_type_traverser_traverse(return_value, traverse, intersected.raw());
+				return;
+			}
+		}
+	}
+	(void) pt_type_traverser_traverse(return_value, traverse, type);
+}
+
 /* generalizeInferredTemplateType()'s closure: a ConstantArrayType that is
  * not a TemplateType replaced by its forgetKeyOrder() */
 void TemplateTypeHelper::forgetKeyOrderCallback(zval *state0, zval *state1, uint32_t argc, zval *argv, zval *return_value)
@@ -662,6 +710,11 @@ zv::Val pt_type_template_type_helper_to_argument(zval *type)
 zv::Val pt_type_template_type_helper_remove_final_by_keyword_overrides(zval *type)
 {
 	return TemplateTypeHelper::removeFinalByKeywordOverrides(type);
+}
+
+zv::Val pt_type_template_type_helper_remove_member_presence(zval *type)
+{
+	return TemplateTypeHelper::removeMemberPresence(type);
 }
 
 /* }}} */
@@ -730,6 +783,13 @@ PT_MINIT_REGISTRATION(pt_register_template_type_helper)
 		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
 		if (UNEXPECTED(!pt_tth_check_arg(type, PT_CLASS_TYPE, 1))) RETURN_THROWS();
 		PT_RETURN_VAL(TemplateTypeHelper::removeFinalByKeywordOverrides(type));
+	});
+
+	cls.method(sigs::removeMemberPresence, [](INTERNAL_FUNCTION_PARAMETERS) {
+		zval *type;
+		if (!zp::parse<zp::Obj>(execute_data, type)) RETURN_THROWS();
+		if (UNEXPECTED(!pt_tth_check_arg(type, PT_CLASS_TYPE, 1))) RETURN_THROWS();
+		PT_RETURN_VAL(TemplateTypeHelper::removeMemberPresence(type));
 	});
 
 	cls.method(sigs::generalizeInferredTemplateType, [](INTERNAL_FUNCTION_PARAMETERS) {

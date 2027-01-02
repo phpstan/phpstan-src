@@ -460,7 +460,7 @@ final class Neon2AttributesMigrator
 		$interfaceTags = array_values(array_unique($interfaceTags));
 		sort($interfaceTags);
 
-		$knownTags = array_values($interfaceTagMapping);
+		$knownTags = $interfaceTagMapping;
 		foreach ($definition->tags as $tag) {
 			if (!in_array($tag, $knownTags, true)) {
 				return sprintf('tag %s is not mapped to an interface in the %s section', $tag, ExtensionInterfacesExtension::NAME);

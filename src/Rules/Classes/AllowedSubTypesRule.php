@@ -8,7 +8,6 @@ use PHPStan\DependencyInjection\RegisteredRule;
 use PHPStan\Node\InClassNode;
 use PHPStan\Rules\Rule;
 use PHPStan\Rules\RuleErrorBuilder;
-use function array_values;
 use function sprintf;
 use function strtolower;
 
@@ -32,7 +31,7 @@ final class AllowedSubTypesRule implements Rule
 		$classReflection = $node->getClassReflection();
 		$className = $classReflection->getName();
 
-		$parents = array_values($classReflection->getImmediateInterfaces());
+		$parents = $classReflection->getImmediateInterfaces();
 		$parentClass = $classReflection->getParentClass();
 		if ($parentClass !== null) {
 			$parents[] = $parentClass;

@@ -935,7 +935,7 @@ final class ArgumentsHandler
 				$impurePoints,
 				typeCallback: static fn () => new MixedType(),
 				specifyTypesCallback: SpecifiedTypes::emptySpecifyCallback(),
-				dependencies: Dependencies::merge(...array_map(static fn (ExpressionResult $argResult): ?Dependencies => $argResult->getDependencies(), array_values($argResults))),
+				dependencies: Dependencies::merge(...array_map(static fn (ExpressionResult $argResult): ?Dependencies => $argResult->getDependencies(), $argResults)),
 			),
 			$resolvedAcceptor,
 			$argResults,

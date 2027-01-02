@@ -616,7 +616,7 @@ final class ArrayUnion
 		}
 		ksort($result);
 
-		return array_merge($newArrays, array_values($result));
+		return array_merge($newArrays, $result);
 	}
 
 	/**

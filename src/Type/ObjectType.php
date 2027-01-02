@@ -1937,7 +1937,7 @@ class ObjectType implements TypeWithClassName, SubtractableType
 			return null;
 		}
 
-		$remainingAllowedSubTypes = array_merge(array_values($keyedAllowedSubTypes), array_values($otherAllowedSubTypes));
+		$remainingAllowedSubTypes = array_merge(array_values($keyedAllowedSubTypes), $otherAllowedSubTypes);
 		if (count($remainingAllowedSubTypes) === 1) {
 			return $remainingAllowedSubTypes[0];
 		}

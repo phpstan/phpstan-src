@@ -11,7 +11,6 @@ use Nette\Schema\Expect;
 use Override;
 use PHPStan\ShouldNotHappenException;
 use function array_keys;
-use function array_values;
 use function count;
 use function in_array;
 use function is_array;
@@ -40,7 +39,7 @@ final class ConditionalTagsExtension extends CompilerExtension
 	{
 		/** @var array<string, array<string, mixed>> $config */
 		$config = $this->config;
-		$tags = array_values(ValidateServiceTagsExtension::getExtendedInterfaceTagMapping($this->compiler));
+		$tags = ValidateServiceTagsExtension::getExtendedInterfaceTagMapping($this->compiler);
 		foreach ($config as $type => $typeTags) {
 			foreach (array_keys($typeTags) as $tag) {
 				if (in_array($tag, $tags, true)) {

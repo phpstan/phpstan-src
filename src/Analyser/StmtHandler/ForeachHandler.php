@@ -73,7 +73,6 @@ use Traversable;
 use function array_fill_keys;
 use function array_keys;
 use function array_merge;
-use function array_values;
 use function count;
 use function is_int;
 use function is_string;
@@ -1316,7 +1315,7 @@ final class ForeachHandler implements StmtHandler
 		foreach ($items as $itemIdx => $itemInfo) {
 			$exprString = '$' . $itemInfo['name'];
 			$variantConditionTypes = $variantValuesByItem[$itemIdx];
-			$itemUnionType = TypeCombinator::union(...array_values($variantConditionTypes));
+			$itemUnionType = TypeCombinator::union(...$variantConditionTypes);
 			$holders = [];
 			foreach (array_keys($constantArrays) as $variantIdx) {
 				$conditionType = $variantConditionTypes[$variantIdx];

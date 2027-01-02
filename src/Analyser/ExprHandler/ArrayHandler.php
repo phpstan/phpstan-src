@@ -47,7 +47,6 @@ use PHPStan\Type\TypeCombinator;
 use function array_key_exists;
 use function array_map;
 use function array_merge;
-use function array_values;
 use function count;
 use function in_array;
 use function is_int;
@@ -429,7 +428,7 @@ final class ArrayHandler implements ExprHandler
 
 		return $result->withDependencies(Dependencies::merge(
 			$this->getCallableDependencies($beforeScope, $expr, $itemResults, $result),
-			...array_map(static fn (ExpressionResult $itemResult): ?Dependencies => $itemResult->getDependencies(), array_values($itemResults)),
+			...array_map(static fn (ExpressionResult $itemResult): ?Dependencies => $itemResult->getDependencies(), $itemResults),
 		));
 	}
 

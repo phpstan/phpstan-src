@@ -8,7 +8,6 @@ use PHPStan\DependencyInjection\AutowiredParameter;
 use PHPStan\DependencyInjection\AutowiredService;
 use PHPStan\File\RelativePathHelper;
 use function array_keys;
-use function array_values;
 use function count;
 use function is_string;
 use function preg_replace;
@@ -123,7 +122,7 @@ final class TeamcityErrorFormatter implements ErrorFormatter
 			'~\r~' => '|r',
 			'~([\'\|\[\]])~' => '|$1',
 		];
-		return (string) preg_replace(array_keys($replacements), array_values($replacements), $string);
+		return (string) preg_replace(array_keys($replacements), $replacements, $string);
 	}
 
 }

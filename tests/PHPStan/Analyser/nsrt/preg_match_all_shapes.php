@@ -233,3 +233,14 @@ function testBranchReset(string $s): void {
 		assertType('array<list<string>>', $matches);
 	}
 }
+
+function emptyMatchesWithNonZeroStatus(string $errors, int $status): void
+{
+	$problems = preg_match_all('/^Warning:.*$/m', $errors, $matches) ? $matches[0] : [];
+	if ($problems === [] && $status === 0) {
+		assertType('array{}', $problems);
+		return;
+	}
+
+	assertType('list<string>', $problems);
+}

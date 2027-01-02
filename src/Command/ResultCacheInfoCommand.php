@@ -151,7 +151,6 @@ final class ResultCacheInfoCommand extends Command
 			throw new ShouldNotHappenException();
 		}
 
-		$stdOutput = $inceptionResult->getStdOutput();
 		if ($json) {
 			$output->writeln(Json::encode([
 				'resultCachePath' => $resultCachePath,
@@ -163,6 +162,7 @@ final class ResultCacheInfoCommand extends Command
 				'lastFullAnalysisTime' => $resultCacheUsed ? $resultCache->getLastFullAnalysisTime() : null,
 			], Json::PRETTY), OutputInterface::OUTPUT_RAW);
 		} else {
+			$stdOutput = $inceptionResult->getStdOutput();
 			$stdOutput->writeLineFormatted(sprintf('Result cache file: <fg=cyan>%s</>', $resultCachePath));
 			if ($resultCacheUsed) {
 				$stdOutput->writeLineFormatted('Result cache will be used.');

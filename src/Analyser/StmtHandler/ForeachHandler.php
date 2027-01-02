@@ -128,10 +128,6 @@ final class ForeachHandler implements StmtHandler
 		$throwPoints = $condResult->getThrowPoints();
 		$impurePoints = $condResult->getImpurePoints();
 		$scope = $condResult->getScope();
-		$arrayComparisonExpr = new BinaryOp\NotIdentical(
-			$stmt->expr,
-			new Array_([]),
-		);
 		$nodeScopeResolver->callNodeCallback($nodeCallback, new InForeachNode($stmt), $scope, $storage);
 		$originalScope = $scope;
 		$bodyScope = $scope;
@@ -172,6 +168,10 @@ final class ForeachHandler implements StmtHandler
 		if ($this->polluteScopeWithAlwaysIterableForeach) {
 			$identicalNarrowingHelper = $this->container->getByType(IdenticalNarrowingHelper::class);
 			$emptyArrayType = new ConstantArrayType([], []);
+			$arrayComparisonExpr = new BinaryOp\NotIdentical(
+				$stmt->expr,
+				new Array_([]),
+			);
 			$nonEmptyTypes = $identicalNarrowingHelper->specifyIdenticalAgainstType(
 				$stmt->expr,
 				$condResult,
@@ -474,7 +474,6 @@ final class ForeachHandler implements StmtHandler
 			}
 
 			$arrayDimFetchLoopType = TypeCombinator::union(...$arrayDimFetchLoopTypes);
-			$arrayDimFetchLoopNativeType = TypeCombinator::union(...$arrayDimFetchLoopNativeTypes);
 
 			$valueTypeChanged = !$arrayDimFetchLoopType->equals($exprType->getIterableValueType());
 			$keyTypeChanged = false;
@@ -498,6 +497,7 @@ final class ForeachHandler implements StmtHandler
 				$nativeExprType = $exprNativeType;
 				$newExprNativeType = $nativeExprType;
 				if ($valueTypeChanged) {
+					$arrayDimFetchLoopNativeType = TypeCombinator::union(...$arrayDimFetchLoopNativeTypes);
 					$newExprNativeType = $newExprNativeType->mapValueType(static fn (Type $type): Type => $arrayDimFetchLoopNativeType);
 				}
 				if ($keyTypeChanged) {
@@ -1046,9 +1046,6 @@ final class ForeachHandler implements StmtHandler
 				$valueType = $valueTypes[$i];
 				$isOptional = isset($optionalKeys[$i]);
 
-				$nativeKeyType = $nativeConstantArray !== null && isset($nativeConstantArray->getKeyTypes()[$i])
-					? $nativeConstantArray->getKeyTypes()[$i]
-					: $nativeIterateeKeyType;
 				$nativeValueType = $nativeConstantArray !== null && isset($nativeConstantArray->getValueTypes()[$i])
 					? $nativeConstantArray->getValueTypes()[$i]
 					: $nativeIterateeValueType;
@@ -1066,6 +1063,9 @@ final class ForeachHandler implements StmtHandler
 					$nativeValueType,
 				);
 				if ($keyVarName !== null) {
+					$nativeKeyType = $nativeConstantArray !== null && isset($nativeConstantArray->getKeyTypes()[$i])
+						? $nativeConstantArray->getKeyTypes()[$i]
+						: $nativeIterateeKeyType;
 					$iterScope = $iterScope->assignVariable(
 						$keyVarName,
 						$keyType,

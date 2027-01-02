@@ -56,24 +56,23 @@ final class BooleanAndConstantConditionRule implements Rule
 		$isInTrait = $scope->isInTrait();
 		$hasLeftOrRightError = false;
 		if ($leftType instanceof ConstantBooleanType) {
-			$addTipLeft = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $originalNode): RuleErrorBuilder {
-				if (!$this->treatPhpDocTypesAsCertain) {
-					return $ruleErrorBuilder;
-				}
-
-				$booleanNativeType = $this->helper->getNativeBooleanType($scope, $originalNode->left);
-				if ($booleanNativeType instanceof ConstantBooleanType) {
-					return $ruleErrorBuilder;
-				}
-				if (!$this->treatPhpDocTypesAsCertainTip) {
-					return $ruleErrorBuilder;
-				}
-
-				return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-			};
-
 			$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 			if (!$leftType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+				$addTipLeft = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $originalNode): RuleErrorBuilder {
+					if (!$this->treatPhpDocTypesAsCertain) {
+						return $ruleErrorBuilder;
+					}
+
+					$booleanNativeType = $this->helper->getNativeBooleanType($scope, $originalNode->left);
+					if ($booleanNativeType instanceof ConstantBooleanType) {
+						return $ruleErrorBuilder;
+					}
+					if (!$this->treatPhpDocTypesAsCertainTip) {
+						return $ruleErrorBuilder;
+					}
+
+					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+				};
 				$errorBuilder = $addTipLeft(RuleErrorBuilder::message(sprintf(
 					'Left side of %s is always %s.',
 					$nodeText,
@@ -106,27 +105,26 @@ final class BooleanAndConstantConditionRule implements Rule
 			$originalNode->right,
 		);
 		if ($rightType instanceof ConstantBooleanType && !$scope->isInFirstLevelStatement()) {
-			$addTipRight = function (RuleErrorBuilder $ruleErrorBuilder) use ($rightScope, $originalNode): RuleErrorBuilder {
-				if (!$this->treatPhpDocTypesAsCertain) {
-					return $ruleErrorBuilder;
-				}
-
-				$booleanNativeType = $this->helper->getNativeBooleanType(
-					$rightScope,
-					$originalNode->right,
-				);
-				if ($booleanNativeType instanceof ConstantBooleanType) {
-					return $ruleErrorBuilder;
-				}
-				if (!$this->treatPhpDocTypesAsCertainTip) {
-					return $ruleErrorBuilder;
-				}
-
-				return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-			};
-
 			$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 			if (!$rightType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+				$addTipRight = function (RuleErrorBuilder $ruleErrorBuilder) use ($rightScope, $originalNode): RuleErrorBuilder {
+					if (!$this->treatPhpDocTypesAsCertain) {
+						return $ruleErrorBuilder;
+					}
+
+					$booleanNativeType = $this->helper->getNativeBooleanType(
+						$rightScope,
+						$originalNode->right,
+					);
+					if ($booleanNativeType instanceof ConstantBooleanType) {
+						return $ruleErrorBuilder;
+					}
+					if (!$this->treatPhpDocTypesAsCertainTip) {
+						return $ruleErrorBuilder;
+					}
+
+					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+				};
 				$errorBuilder = $addTipRight(RuleErrorBuilder::message(sprintf(
 					'Right side of %s is always %s.',
 					$nodeText,
@@ -156,24 +154,23 @@ final class BooleanAndConstantConditionRule implements Rule
 		if (count($errors) === 0 && !$hasLeftOrRightError && !$scope->isInFirstLevelStatement()) {
 			$nodeType = $this->treatPhpDocTypesAsCertain ? $scope->getType($originalNode) : $scope->getNativeType($originalNode);
 			if ($nodeType instanceof ConstantBooleanType) {
-				$addTip = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $originalNode): RuleErrorBuilder {
-					if (!$this->treatPhpDocTypesAsCertain) {
-						return $ruleErrorBuilder;
-					}
-
-					$booleanNativeType = $scope->getNativeType($originalNode);
-					if ($booleanNativeType instanceof ConstantBooleanType) {
-						return $ruleErrorBuilder;
-					}
-					if (!$this->treatPhpDocTypesAsCertainTip) {
-						return $ruleErrorBuilder;
-					}
-
-					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-				};
-
 				$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 				if (!$nodeType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+					$addTip = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $originalNode): RuleErrorBuilder {
+						if (!$this->treatPhpDocTypesAsCertain) {
+							return $ruleErrorBuilder;
+						}
+
+						$booleanNativeType = $scope->getNativeType($originalNode);
+						if ($booleanNativeType instanceof ConstantBooleanType) {
+							return $ruleErrorBuilder;
+						}
+						if (!$this->treatPhpDocTypesAsCertainTip) {
+							return $ruleErrorBuilder;
+						}
+
+						return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+					};
 					$errorBuilder = $addTip(RuleErrorBuilder::message(sprintf(
 						'Result of %s is always %s.',
 						$nodeText,

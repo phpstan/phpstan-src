@@ -47,24 +47,23 @@ final class BooleanNotConstantConditionRule implements Rule
 	{
 		$exprType = $this->helper->getBooleanType($scope, $node->expr);
 		if ($exprType instanceof ConstantBooleanType) {
-			$addTip = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
-				if (!$this->treatPhpDocTypesAsCertain) {
-					return $ruleErrorBuilder;
-				}
-
-				$booleanNativeType = $this->helper->getNativeBooleanType($scope, $node->expr);
-				if ($booleanNativeType instanceof ConstantBooleanType) {
-					return $ruleErrorBuilder;
-				}
-				if (!$this->treatPhpDocTypesAsCertainTip) {
-					return $ruleErrorBuilder;
-				}
-
-				return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-			};
-
 			$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 			if ($exprType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+				$addTip = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
+					if (!$this->treatPhpDocTypesAsCertain) {
+						return $ruleErrorBuilder;
+					}
+
+					$booleanNativeType = $this->helper->getNativeBooleanType($scope, $node->expr);
+					if ($booleanNativeType instanceof ConstantBooleanType) {
+						return $ruleErrorBuilder;
+					}
+					if (!$this->treatPhpDocTypesAsCertainTip) {
+						return $ruleErrorBuilder;
+					}
+
+					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+				};
 				$errorBuilder = $addTip(RuleErrorBuilder::message(sprintf(
 					'Negated boolean expression is always %s.',
 					$exprType->getValue() ? 'false' : 'true',

@@ -160,7 +160,6 @@ final class MethodSignatureRule implements Rule
 					$parentMethod->getDeclaringClass()->getName() === Rule::class
 					&& strtolower($methodName) === 'processnode'
 				) {
-					$ruleErrorType = new ObjectType(RuleError::class);
 					$identifierRuleErrorType = new ObjectType(IdentifierRuleError::class);
 					$listOfIdentifierRuleErrors = new IntersectionType([
 						new ArrayType(IntegerRangeType::fromInterval(0, null), $identifierRuleErrorType),
@@ -168,6 +167,7 @@ final class MethodSignatureRule implements Rule
 					]);
 					if ($listOfIdentifierRuleErrors->isSuperTypeOf($parentReturnType)->yes()) {
 						$returnValueType = $returnType->getIterableValueType();
+						$ruleErrorType = new ObjectType(RuleError::class);
 						if (!$returnValueType->isString()->no()) {
 							$builder->tip('Rules can no longer return plain strings. See: https://phpstan.org/blog/using-rule-error-builder');
 						} elseif (

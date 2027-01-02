@@ -180,8 +180,8 @@ class IterableType implements CompoundType
 	public function describe(VerbosityLevel $level): string
 	{
 		$isMixedKeyType = MixedType::isBareMixed($this->keyType, $level);
-		$isMixedItemType = MixedType::isBareMixed($this->itemType, $level);
 		if ($isMixedKeyType) {
+			$isMixedItemType = MixedType::isBareMixed($this->itemType, $level);
 			if ($isMixedItemType) {
 				return 'iterable';
 			}
@@ -542,9 +542,9 @@ class IterableType implements CompoundType
 	public function toPhpDocNode(): TypeNode
 	{
 		$isMixedKeyType = MixedType::isBareMixed($this->keyType, VerbosityLevel::value());
-		$isMixedItemType = MixedType::isBareMixed($this->itemType, VerbosityLevel::value());
 
 		if ($isMixedKeyType) {
+			$isMixedItemType = MixedType::isBareMixed($this->itemType, VerbosityLevel::value());
 			if ($isMixedItemType) {
 				return new IdentifierTypeNode('iterable');
 			}

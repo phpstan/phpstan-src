@@ -48,10 +48,9 @@ final class ComposerProjectFactory
 			$installedPackages = $installedJson['packages'] ?? $installedJson;
 		}
 
-		$versions = $this->loadInstalledVersions($vendorDirectory);
-
 		$packagesByInstallPath = [];
 		if (is_array($installedPackages)) {
+			$versions = $this->loadInstalledVersions($vendorDirectory);
 			foreach ($installedPackages as $package) {
 				if (!is_array($package) || !isset($package['name']) || !is_string($package['name'])) {
 					continue;

@@ -3181,10 +3181,9 @@ final class AssignHandler implements ExprHandler
 			}
 
 			if ($arrayItem->key !== null) {
-				// the key was walked as part of the assigned array literal
-				$keyType = $nodeScopeResolver->readStoredResult($arrayItem->key, $storage)->getTypeOnScope($scope, $scope->nativeTypesPromoted)->toArrayKey();
-
 				if ($implicitIndex !== null) {
+					// the key was walked as part of the assigned array literal
+					$keyType = $nodeScopeResolver->readStoredResult($arrayItem->key, $storage)->getTypeOnScope($scope, $scope->nativeTypesPromoted)->toArrayKey();
 					$keyValues = $keyType->getConstantScalarValues();
 					if (count($keyValues) === 1) {
 						$keyValue = $keyValues[0];

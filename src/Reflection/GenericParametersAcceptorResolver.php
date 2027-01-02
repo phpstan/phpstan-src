@@ -608,10 +608,10 @@ final class GenericParametersAcceptorResolver
 	 */
 	private static function bindFreeTemplateTypes(ExtendedParametersAcceptor $parametersAcceptor, TemplateTypeMap $resolvedTemplateTypeMap, array $freeTemplateTypes): array
 	{
-		$freeTemplateTypeMap = new TemplateTypeMap($freeTemplateTypes);
 		$returnType = $parametersAcceptor->getReturnType();
 		$boundTemplateTypes = [];
 		if (($returnType instanceof ClosureType || $returnType instanceof CallableType) && !$returnType->isCommonCallable()) {
+			$freeTemplateTypeMap = new TemplateTypeMap($freeTemplateTypes);
 			foreach ($returnType->getParameters() as $parameter) {
 				$parameterType = TemplateTypeHelper::resolveTemplateTypes($parameter->getType(), $resolvedTemplateTypeMap, TemplateTypeVarianceMap::createEmpty(), TemplateTypeVariance::createContravariant());
 				foreach ($parameterType->getReferencedTemplateTypes(TemplateTypeVariance::createContravariant()) as $reference) {

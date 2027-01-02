@@ -1096,7 +1096,6 @@ final class ResultCacheManager
 		}
 
 		$filesToAnalyse = array_unique($filesToAnalyse);
-		$filesToAnalyseCount = count($filesToAnalyse);
 
 		if ($output->isVeryVerbose()) {
 			$elapsed = microtime(true) - $startTime;
@@ -1104,6 +1103,7 @@ final class ResultCacheManager
 				? sprintf(' in %.1f seconds', $elapsed)
 				: '';
 
+			$filesToAnalyseCount = count($filesToAnalyse);
 			$output->writeLineFormatted(sprintf(
 				'Result cache restored%s. %d %s will be reanalysed.',
 				$elapsedString,

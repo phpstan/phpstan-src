@@ -3303,10 +3303,10 @@ class ConstantArrayType implements Type
 				$keyTemplate = $this->getUnsealedKeyTemplate();
 				$keyDescription = $this->unsealed[0]->describe(VerbosityLevel::precise());
 				$isMixedKeyType = MixedType::isBareMixed($this->unsealed[0], $level) && !$this->unsealed[0]->isExplicitMixed();
-				$isMixedItemType = MixedType::isBareMixed($this->unsealed[1], $level) && !$this->unsealed[1]->isExplicitMixed();
 				if ($keyTemplate !== null) {
 					$append .= sprintf('<%s of %s, %s>', $keyTemplate[0]->getName(), $keyTemplate[0]->getBound()->describe($level->isTypeOnly() ? VerbosityLevel::value() : $level), $keyTemplate[2]->describe($level));
 				} elseif ($isMixedKeyType || ($this->isList()->yes() && $keyDescription === 'int<0, max>')) {
+					$isMixedItemType = MixedType::isBareMixed($this->unsealed[1], $level) && !$this->unsealed[1]->isExplicitMixed();
 					if (!$isMixedItemType) {
 						$append .= sprintf('<%s>', $this->unsealed[1]->describe($level));
 					}
@@ -4473,8 +4473,8 @@ class ConstantArrayType implements Type
 		if ($this->isUnsealed()->yes() && $this->unsealed !== null) {
 			$unsealedKeyTypeDescription = $this->unsealed[0]->describe(VerbosityLevel::precise());
 			$isMixedUnsealedKeyType = MixedType::isBareMixed($this->unsealed[0], VerbosityLevel::value()) && !$this->unsealed[0]->isExplicitMixed();
-			$isMixedUnsealedItemType = MixedType::isBareMixed($this->unsealed[1], VerbosityLevel::value()) && !$this->unsealed[1]->isExplicitMixed();
 			if ($isMixedUnsealedKeyType || ($this->isList()->yes() && $unsealedKeyTypeDescription === 'int<0, max>')) {
+				$isMixedUnsealedItemType = MixedType::isBareMixed($this->unsealed[1], VerbosityLevel::value()) && !$this->unsealed[1]->isExplicitMixed();
 				if ($isMixedUnsealedItemType) {
 					return ArrayShapeNode::createUnsealed(
 						$exportValuesOnly ? $values : $items,

@@ -56,7 +56,6 @@ final class TestCaseSourceLocatorFactory
 
 	public function create(): SourceLocator
 	{
-		$classLoaders = ClassLoader::getRegisteredLoaders();
 		$classLoaderReflection = new ReflectionClass(ClassLoader::class);
 		$cacheKey = hash('sha256', serialize([
 			$this->phpVersion->getVersionId(),
@@ -75,6 +74,7 @@ final class TestCaseSourceLocatorFactory
 			if (PHP_VERSION_ID < 80100) {
 				$vendorDirProperty->setAccessible(true);
 			}
+			$classLoaders = ClassLoader::getRegisteredLoaders();
 			foreach ($classLoaders as $classLoader) {
 				$vendorDir = $vendorDirProperty->getValue($classLoader);
 				if (!is_string($vendorDir)) {

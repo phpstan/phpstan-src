@@ -347,9 +347,9 @@ final class ConstantResolver
 
 		$result = null;
 		if (array_key_exists($constantName, $this->dynamicConstantNames)) {
-			$phpdocTypes = $this->dynamicConstantNames[$constantName];
 			if ($this->container !== null) {
 				$typeStringResolver = $this->container->getByType(TypeStringResolver::class);
+				$phpdocTypes = $this->dynamicConstantNames[$constantName];
 				$result = $typeStringResolver->resolve($phpdocTypes, new NameScope(null, [], className: null));
 			}
 		}
@@ -384,9 +384,9 @@ final class ConstantResolver
 
 		$result = null;
 		if (array_key_exists($lookupConstantName, $this->dynamicConstantNames)) {
-			$phpdocTypes = $this->dynamicConstantNames[$lookupConstantName];
 			if ($this->container !== null) {
 				$typeStringResolver = $this->container->getByType(TypeStringResolver::class);
+				$phpdocTypes = $this->dynamicConstantNames[$lookupConstantName];
 				$result = $typeStringResolver->resolve($phpdocTypes, new NameScope(null, [], $className));
 			}
 		}

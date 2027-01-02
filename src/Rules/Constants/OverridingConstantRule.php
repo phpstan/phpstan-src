@@ -107,8 +107,8 @@ final class OverridingConstantRule implements Rule
 		}
 
 		$prototypeNativeType = $prototype->getNativeType();
-		$constantNativeType = $constantReflection->getNativeType();
 		if ($prototypeNativeType !== null) {
+			$constantNativeType = $constantReflection->getNativeType();
 			if ($constantNativeType !== null) {
 				if (!$prototypeNativeType->isSuperTypeOf($constantNativeType)->yes()) {
 					$errors[] = RuleErrorBuilder::message(sprintf(

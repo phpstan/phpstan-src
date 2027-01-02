@@ -45,8 +45,8 @@ final class PropertyHookThrowPointsResolver
 		) {
 			return [];
 		}
-		$declaringClass = $propertyReflection->getDeclaringClass();
 		if (!$propertyReflection->hasHook($hookName)) {
+			$declaringClass = $propertyReflection->getDeclaringClass();
 			if (
 				$propertyReflection->isPrivate()
 				|| $propertyReflection->isFinal()->yes()

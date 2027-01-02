@@ -640,9 +640,8 @@ final class NewHandler implements ExprHandler
 			}
 		}
 
-		$objectType = $isStatic ? new StaticType($classReflection) : new ObjectType($resolvedClassName, classReflection: $classReflection);
 		if (!$classReflection->isGeneric()) {
-			return $objectType;
+			return $isStatic ? new StaticType($classReflection) : new ObjectType($resolvedClassName, classReflection: $classReflection);
 		}
 
 		$frame = $allowUnresolved ? $scope->getCurrentTemplateArgumentFrame() : null;

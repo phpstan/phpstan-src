@@ -95,10 +95,9 @@ final class ApiInstanceofRule implements Rule
 			return [];
 		}
 
-		$classType = new ObjectType($classReflection->getName(), classReflection: $classReflection);
-
 		$exprType = $scope->getType($node->expr);
 		if ($exprType instanceof UnionType) {
+			$classType = new ObjectType($classReflection->getName(), classReflection: $classReflection);
 			foreach ($exprType->getTypes() as $innerType) {
 				if ($innerType->getObjectClassNames() !== [] && $classType->isSuperTypeOf($innerType)->yes()) {
 					return [];

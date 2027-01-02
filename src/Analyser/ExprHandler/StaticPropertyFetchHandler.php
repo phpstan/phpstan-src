@@ -144,9 +144,6 @@ final class StaticPropertyFetchHandler implements ExprHandler
 				$classType = $classResult !== null
 					? ($nativeTypesPromoted ? $classResult->getNativeType() : $classResult->getType())
 					: null;
-				$shortCircuit = static fn (Type $type): Type => $classResult !== null && $classResult->containsNullsafe() && TypeCombinator::containsNull($classType)
-					? TypeCombinator::addNull($type)
-					: $type;
 
 				// the property's class/visibility/assign context is lexical, so it
 				// comes from beforeScope; the scope-dependent class-expression type
@@ -180,6 +177,9 @@ final class StaticPropertyFetchHandler implements ExprHandler
 				};
 
 				if ($expr->name instanceof VarLikeIdentifier) {
+					$shortCircuit = static fn (Type $type): Type => $classResult !== null && $classResult->containsNullsafe() && TypeCombinator::containsNull($classType)
+						? TypeCombinator::addNull($type)
+						: $type;
 					return $shortCircuit($resolveProperty($expr->name->toString()));
 				}
 

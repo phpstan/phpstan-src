@@ -58,7 +58,6 @@ final class ArrayKeyExistsFunctionTypeSpecifyingExtension implements FunctionTyp
 		$key = $args[0]->value;
 		$array = $args[1]->value;
 		$keyType = $scope->getType($key)->toArrayKey();
-		$arrayType = $scope->getType($array);
 
 		if (
 			!$keyType instanceof ConstantIntegerType
@@ -67,6 +66,7 @@ final class ArrayKeyExistsFunctionTypeSpecifyingExtension implements FunctionTyp
 			if ($context->true()) {
 				$specifiedTypes = new SpecifiedTypes();
 
+				$arrayType = $scope->getType($array);
 				$nonEmptyType = $arrayType->isArray()->yes()
 					? new NonEmptyArrayType()
 					: TypeCombinator::intersect(new ArrayType(new MixedType(), new MixedType()), new NonEmptyArrayType());

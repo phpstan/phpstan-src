@@ -173,9 +173,8 @@ final class GotoLabelVisitor extends NodeVisitorAbstract
 			$labelIndices[$s->name->toString()] = $idx;
 		}
 
-		$stmtCount = count($stmts);
-
 		if ($labelIndices !== []) {
+			$stmtCount = count($stmts);
 			foreach ($labelIndices as $labelName => $labelIdx) {
 				for ($j = $labelIdx + 1; $j < $stmtCount; $j++) {
 					$childId = spl_object_id($stmts[$j]);

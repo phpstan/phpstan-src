@@ -189,10 +189,10 @@ final class InstanceofHandler implements ExprHandler
 				$classNameType = $classResult->getTypeOnScope($s, $nativeTypesPromoted);
 				$result = $classNameType->toObjectTypeForInstanceofCheck();
 				$type = $result->type;
-				$uncertainty = $result->uncertainty;
 
 				if (!$type->isSuperTypeOf(new MixedType())->yes()) {
 					$exprType = $exprResult->getTypeOnScope($s, $nativeTypesPromoted);
+					$uncertainty = $result->uncertainty;
 					if ($context->true()) {
 						$type = TypeCombinator::intersect(
 							$type,

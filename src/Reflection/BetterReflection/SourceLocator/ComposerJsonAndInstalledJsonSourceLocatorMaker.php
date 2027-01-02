@@ -137,9 +137,9 @@ final class ComposerJsonAndInstalledJsonSourceLocatorMaker
 		$phpunitBridgeDir = $binDir . '/.phpunit';
 		if (!is_dir($vendorDirectory . '/phpunit/phpunit') && is_dir($phpunitBridgeDir)) {
 			// from https://github.com/composer/composer/blob/8ff237afb61b8766efa576b8ae1cc8560c8aed96/phpstan/locate-phpunit-autoloader.php
-			$bestDirFound = null;
 			$phpunitBridgeDirectories = glob($phpunitBridgeDir . '/phpunit-*', GLOB_ONLYDIR);
 			if ($phpunitBridgeDirectories !== false) {
+				$bestDirFound = null;
 				foreach (array_reverse($phpunitBridgeDirectories) as $dir) {
 					$bestDirFound = $dir;
 					if ($this->phpVersion->getVersionId() >= 80100 && str_contains($dir, 'phpunit-10')) {

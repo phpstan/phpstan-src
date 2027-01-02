@@ -383,17 +383,16 @@ final class CommandHelper
 			$additionalConfigFiles[] = $projectConfigFile;
 		}
 
-		$createDir = static function (string $path) use ($errorOutput): void {
-			try {
-				DirectoryCreator::ensureDirectoryExists($path, 0777);
-			} catch (DirectoryCreatorException $e) {
-				$errorOutput->getStyle()->error($e->getMessage());
-				throw new InceptionNotSuccessfulException();
-			}
-		};
-
 		if (!isset($tmpDir)) {
 			$tmpDir = sys_get_temp_dir() . '/phpstan';
+			$createDir = static function (string $path) use ($errorOutput): void {
+				try {
+					DirectoryCreator::ensureDirectoryExists($path, 0777);
+				} catch (DirectoryCreatorException $e) {
+					$errorOutput->getStyle()->error($e->getMessage());
+					throw new InceptionNotSuccessfulException();
+				}
+			};
 			$createDir($tmpDir);
 		}
 

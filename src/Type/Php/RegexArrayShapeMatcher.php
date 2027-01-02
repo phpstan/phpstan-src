@@ -546,8 +546,6 @@ final class RegexArrayShapeMatcher
 	{
 		$valueType = $baseType;
 
-		// unmatched groups return -1 as offset
-		$offsetType = IntegerRangeType::fromInterval(-1, null);
 		if ($this->containsUnmatchedAsNull($flags, $matchesAll)) {
 			$valueType = TypeCombinator::addNull($valueType);
 		}
@@ -560,6 +558,8 @@ final class RegexArrayShapeMatcher
 				new ConstantIntegerType(0),
 				$valueType,
 			);
+			// unmatched groups return -1 as offset
+			$offsetType = IntegerRangeType::fromInterval(-1, null);
 			$builder->setOffsetValueType(
 				new ConstantIntegerType(1),
 				$offsetType,

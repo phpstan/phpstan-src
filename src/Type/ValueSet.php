@@ -1013,10 +1013,6 @@ final class ValueSet
 	{
 		$leftNumberType = $this->toNumberType();
 		$rightNumberType = $right->toNumberType();
-		$isBenevolent = $this->benevolent
-			|| $right->benevolent
-			|| $leftNumberType instanceof BenevolentUnionType
-			|| $rightNumberType instanceof BenevolentUnionType;
 
 		$leftNumbers = $this->unknown || $right->unknown ? null : $leftNumberType?->toNumberSet();
 		$rightNumbers = $this->unknown || $right->unknown ? null : $rightNumberType?->toNumberSet();
@@ -1035,6 +1031,10 @@ final class ValueSet
 				$result = $leftNumbers->shiftRight($rightNumbers, $phpVersion);
 			}
 
+			$isBenevolent = $this->benevolent
+				|| $right->benevolent
+				|| $leftNumberType instanceof BenevolentUnionType
+				|| $rightNumberType instanceof BenevolentUnionType;
 			return $isBenevolent ? TypeUtils::toBenevolentUnion($result) : $result;
 		}
 

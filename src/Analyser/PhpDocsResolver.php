@@ -224,11 +224,11 @@ final class PhpDocsResolver
 			&& $node instanceof Node\FunctionLike
 			&& $scope->isInClass()
 		) {
-			// a set hook has no return type node of its own, but it always returns
-			// void - the class-level @phpstan-pure must not make it pure
-			$isSetHook = $node instanceof Node\PropertyHook && $node->name->toLowerString() === 'set';
 			$classResolvedPhpDoc = $scope->getClassReflection()->getResolvedPhpDoc();
 			if ($classResolvedPhpDoc !== null && $classResolvedPhpDoc->areAllMethodsPure()) {
+				// a set hook has no return type node of its own, but it always returns
+				// void - the class-level @phpstan-pure must not make it pure
+				$isSetHook = $node instanceof Node\PropertyHook && $node->name->toLowerString() === 'set';
 				if (
 					strtolower($functionName ?? '') === '__construct'
 					|| (

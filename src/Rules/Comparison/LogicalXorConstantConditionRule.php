@@ -48,24 +48,23 @@ final class LogicalXorConstantConditionRule implements Rule
 		$isInTrait = $scope->isInTrait();
 		$leftType = $this->helper->getBooleanType($scope, $node->left);
 		if ($leftType instanceof ConstantBooleanType) {
-			$addTipLeft = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
-				if (!$this->treatPhpDocTypesAsCertain) {
-					return $ruleErrorBuilder;
-				}
-
-				$booleanNativeType = $this->helper->getNativeBooleanType($scope, $node->left);
-				if ($booleanNativeType instanceof ConstantBooleanType) {
-					return $ruleErrorBuilder;
-				}
-				if (!$this->treatPhpDocTypesAsCertainTip) {
-					return $ruleErrorBuilder;
-				}
-
-				return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-			};
-
 			$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 			if (!$leftType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+				$addTipLeft = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
+					if (!$this->treatPhpDocTypesAsCertain) {
+						return $ruleErrorBuilder;
+					}
+
+					$booleanNativeType = $this->helper->getNativeBooleanType($scope, $node->left);
+					if ($booleanNativeType instanceof ConstantBooleanType) {
+						return $ruleErrorBuilder;
+					}
+					if (!$this->treatPhpDocTypesAsCertainTip) {
+						return $ruleErrorBuilder;
+					}
+
+					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+				};
 				$errorBuilder = $addTipLeft(RuleErrorBuilder::message(sprintf(
 					'Left side of xor is always %s.',
 					$leftType->getValue() ? 'true' : 'false',
@@ -92,27 +91,26 @@ final class LogicalXorConstantConditionRule implements Rule
 
 		$rightType = $this->helper->getBooleanType($scope, $node->right);
 		if ($rightType instanceof ConstantBooleanType) {
-			$addTipRight = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
-				if (!$this->treatPhpDocTypesAsCertain) {
-					return $ruleErrorBuilder;
-				}
-
-				$booleanNativeType = $this->helper->getNativeBooleanType(
-					$scope,
-					$node->right,
-				);
-				if ($booleanNativeType instanceof ConstantBooleanType) {
-					return $ruleErrorBuilder;
-				}
-				if (!$this->treatPhpDocTypesAsCertainTip) {
-					return $ruleErrorBuilder;
-				}
-
-				return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
-			};
-
 			$isLast = $node->getAttribute(LastConditionVisitor::ATTRIBUTE_NAME);
 			if (!$rightType->getValue() || $isLast !== true || $this->reportAlwaysTrueInLastCondition) {
+				$addTipRight = function (RuleErrorBuilder $ruleErrorBuilder) use ($scope, $node): RuleErrorBuilder {
+					if (!$this->treatPhpDocTypesAsCertain) {
+						return $ruleErrorBuilder;
+					}
+
+					$booleanNativeType = $this->helper->getNativeBooleanType(
+						$scope,
+						$node->right,
+					);
+					if ($booleanNativeType instanceof ConstantBooleanType) {
+						return $ruleErrorBuilder;
+					}
+					if (!$this->treatPhpDocTypesAsCertainTip) {
+						return $ruleErrorBuilder;
+					}
+
+					return $ruleErrorBuilder->treatPhpDocTypesAsCertainTip();
+				};
 				$errorBuilder = $addTipRight(RuleErrorBuilder::message(sprintf(
 					'Right side of xor is always %s.',
 					$rightType->getValue() ? 'true' : 'false',

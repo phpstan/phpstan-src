@@ -74,13 +74,13 @@ final class TooWideMethodThrowTypeRule implements Rule
 			}
 		}
 
-		$isFirstDeclaration = $method->getPrototype()->getDeclaringClass() === $method->getDeclaringClass();
 		$isOverridable = !$method->isPrivate() && !$method->getDeclaringClass()->isFinal() && !$method->isFinal()->yes();
 		if ($isOverridable && !$isClosedProject) {
 			if (!$this->checkProtectedAndPublicMethods) {
 				return [];
 			}
 
+			$isFirstDeclaration = $method->getPrototype()->getDeclaringClass() === $method->getDeclaringClass();
 			if ($isFirstDeclaration) {
 				return [];
 			}

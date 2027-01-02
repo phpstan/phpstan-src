@@ -56,9 +56,6 @@ final class DoWhileHandler implements StmtHandler
 	{
 		$finalScope = null;
 		$bodyScope = $scope;
-		$writtenVariableNames = null;
-		$count = 0;
-		$iterationLimitReached = false;
 		$hasYield = false;
 		$throwPoints = [];
 		$impurePoints = [];
@@ -71,11 +68,10 @@ final class DoWhileHandler implements StmtHandler
 		$previousPass = null;
 		$previousPassStorage = null;
 		$loopHeads = null;
-		$entryConverged = false;
-		// the loop's entry joined with the head it converged to when walked before
-		$loopEntryScope = $scope;
 		if ($context->shouldConvergeLoops()) {
 			$loopHeads = $context->getLoopHeads() ?? new ConvergedLoopHeads();
+			// the loop's entry joined with the head it converged to when walked before
+			$loopEntryScope = $scope;
 			// heads come from pass walks - a top-level walk converges from its own entry
 			if (!$context->isTopLevel()) {
 				$loopEntryScope = $loopHeads->warmStart($stmt, $scope);
@@ -84,6 +80,10 @@ final class DoWhileHandler implements StmtHandler
 				}
 			}
 			$bodyIsReplayable = !$context->isTopLevel() || $nodeScopeResolver->isReplayableConvergenceBody($stmt, $stmt->stmts);
+			$writtenVariableNames = null;
+			$count = 0;
+			$iterationLimitReached = false;
+			$entryConverged = false;
 			// each pass after the first re-walks only the statements whose
 			// entry state differs from the previous pass's (StatementsHandler::processLoopPassStmtNodes())
 			do {

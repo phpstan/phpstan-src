@@ -11,8 +11,10 @@ use PHPStan\Type\TypeCombinator;
 use function array_filter;
 use function array_map;
 use function array_merge;
+use function array_reduce;
 use function count;
 use function sprintf;
+use function str_ends_with;
 
 /**
  * Collection of @phpstan-assert annotations on a function or method.
@@ -89,7 +91,7 @@ final class Assertions
 			}
 		}
 
-		return array_merge($asserts, AssertTag::negateConjunction($oppositeAsserts));
+		return array_merge($asserts, self::negateOppositeAsserts($oppositeAsserts));
 	}
 
 	/**
@@ -113,7 +115,47 @@ final class Assertions
 			}
 		}
 
-		return array_merge($asserts, AssertTag::negateConjunction($oppositeAsserts));
+		return array_merge($asserts, self::negateOppositeAsserts($oppositeAsserts));
+	}
+
+	/**
+	 * @param list<AssertTag> $oppositeAsserts
+	 * @return list<AssertTag>
+	 */
+	private static function negateOppositeAsserts(array $oppositeAsserts): array
+	{
+		if ($oppositeAsserts === []) {
+			return [];
+		}
+
+		/** @var array<string, list<AssertTag>> $groups */
+		$groups = [];
+		foreach ($oppositeAsserts as $assert) {
+			$groups[self::getAssertKey($assert)][] = $assert;
+		}
+
+		if (
+			count($groups) > 1
+			&& !array_reduce(
+				$oppositeAsserts,
+				static fn (bool $isMethodSubject, AssertTag $assert): bool => $isMethodSubject && self::isMethodAssertSubject($assert),
+				true,
+			)
+		) {
+			return [];
+		}
+
+		$negated = [];
+		foreach ($groups as $group) {
+			$negated = array_merge($negated, AssertTag::negateConjunction($group));
+		}
+
+		return $negated;
+	}
+
+	private static function isMethodAssertSubject(AssertTag $assert): bool
+	{
+		return str_ends_with($assert->getParameter()->describe(), '()');
 	}
 
 	/** @param callable(Type): Type $callable */

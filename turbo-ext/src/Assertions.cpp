@@ -500,11 +500,83 @@ private:
 				oppositeTags.push(zv::Ref(tag));
 			}
 		}
-		/* AssertTag::negateConjunction($oppositeAsserts) */
-		zv::Val oppositeValue(std::move(oppositeTags));
-		zv::Val negatedValue = pt_call_static_cached(pt_as_negate_conjunction_site, PT_CLASS_ASSERT_TAG, PT_LC("negateconjunction"), 1, oppositeValue.raw());
+		/* self::negateOppositeAsserts($oppositeAsserts) */
+		zv::Val negatedValue = negateOppositeAsserts(oppositeTags.raw());
 		if (UNEXPECTED(negatedValue.isUndef())) return zv::Val();
 		return ptcall::arrayMerge(ownTags.raw(), negatedValue.raw());
+	}
+
+	/* self::negateOppositeAsserts() — group by getAssertKey() before negateConjunction() */
+	static zv::Val negateOppositeAsserts(zval *oppositeAsserts)
+	{
+		zv::Val negated(zv::Arr::create(0));
+		HashTable *table = Z_ARRVAL_P(oppositeAsserts);
+		if (zend_hash_num_elements(table) == 0) {
+			return negated;
+		}
+
+		zval groups;
+		array_init(&groups);
+		HashTable *groupsHt = Z_ARRVAL(groups);
+		bool allMethodSubjects = true;
+
+		for (zv::ArrayEntry entry : zv::TableRef(table)) {
+			zval *tag = entry.value().deref().raw();
+			if (allMethodSubjects) {
+				zv::Val parameter = tagCall(pt_as_get_parameter_site, tag, PT_LC("getparameter"));
+				if (UNEXPECTED(parameter.isUndef())) {
+					zval_ptr_dtor(&groups);
+					return zv::Val();
+				}
+				zv::Val description = tagCall(pt_as_parameter_describe_site, parameter.raw(), PT_LC("describe"));
+				if (UNEXPECTED(description.isUndef())) {
+					zval_ptr_dtor(&groups);
+					return zv::Val();
+				}
+				zend_string *desc = zval_get_string(description.raw());
+				allMethodSubjects = ZSTR_LEN(desc) >= 2
+					&& desc->val[ZSTR_LEN(desc) - 2] == '('
+					&& desc->val[ZSTR_LEN(desc) - 1] == ')';
+				zend_string_release(desc);
+			}
+			zv::Val keyVal = getAssertKey(tag);
+			if (UNEXPECTED(keyVal.isUndef())) {
+				zval_ptr_dtor(&groups);
+				return zv::Val();
+			}
+			zend_string *key = zval_get_string(keyVal.raw());
+			zval *group = zend_symtable_find(groupsHt, key);
+			if (group == nullptr) {
+				zval newGroup;
+				array_init(&newGroup);
+				zend_symtable_update(groupsHt, key, &newGroup);
+				group = zend_symtable_find(groupsHt, key);
+			}
+			zend_string_release(key);
+			if (UNEXPECTED(group == nullptr)) {
+				zval_ptr_dtor(&groups);
+				return zv::Val();
+			}
+			Z_ADDREF_P(tag);
+			add_next_index_zval(group, tag);
+		}
+
+		if (zend_hash_num_elements(groupsHt) > 1 && !allMethodSubjects) {
+			zval_ptr_dtor(&groups);
+			return negated;
+		}
+
+		for (zv::ArrayEntry groupEntry : zv::TableRef(groupsHt)) {
+			zv::Val groupNegated = pt_call_static_cached(pt_as_negate_conjunction_site, PT_CLASS_ASSERT_TAG, PT_LC("negateconjunction"), 1, groupEntry.value().deref().raw());
+			if (UNEXPECTED(groupNegated.isUndef())) {
+				zval_ptr_dtor(&groups);
+				return zv::Val();
+			}
+			negated = ptcall::arrayMerge(negated.raw(), groupNegated.raw());
+		}
+
+		zval_ptr_dtor(&groups);
+		return negated;
 	}
 };
 
